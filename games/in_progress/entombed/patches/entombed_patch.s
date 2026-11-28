@@ -423,7 +423,13 @@ hook_level_load:
         dbra    d0,.clrhb
         movea.l orig_base,a0
         adda.l  #O_LEVEL_LOAD,a0
-        jmp     (a0)
+        jsr     (a0)
+        tst.b   in_test_mode
+        beq.s   .no_ed_prog
+        moveq   #100,d0
+        bsr.w   ed_draw_progress
+.no_ed_prog:
+        rts
 
 ; +52: Tomb Select footer prompt ($012c28)
 hook_sel_draw:
@@ -1479,7 +1485,7 @@ hud_lo:             dc.b 0
         even
 hud_cache:          ds.b 14
 str_credit:
-        dc.b    "       enhanced by dad_prg v2.0",0,$ff
+        dc.b    "       enhanced by dad_prg v2.1",0,$ff
         even
 
 ; =============================================================================

@@ -172,6 +172,7 @@ editor_enter_fresh:
         move.b  #10,ed_cur_sec      ; 10 * 0.5s = 5.0s default
         clr.b   ed_time_sub
         st      ed_test_gear
+        move.w  #-1,ed_tp_arm_obj
         move.b  #$ff,ed_clip_valid
         ; Default: load Nick's Tomb 1 right into workspace so user can explore or clear!
         moveq   #0,d0
@@ -231,8 +232,12 @@ ed_main_loop:
 ; ---- Exit / Launch Transitions (sp ALWAYS holds [outer=$012668]) ----
 ed_do_test_room:
         clr.b   ed_launch_req
+        moveq   #10,d0
+        bsr.w   ed_draw_progress
         moveq   #1,d0               ; mode 1 = Test Current Room
         bsr.w   ed_compile_tomb
+        moveq   #85,d0
+        bsr.w   ed_draw_progress
         bsr.w   ed_mouse_off
         move.b  #1,in_test_mode
         st      use_custom_tomb
@@ -244,8 +249,12 @@ ed_do_test_room:
 
 ed_do_play_tomb:
         clr.b   ed_launch_req
+        moveq   #10,d0
+        bsr.w   ed_draw_progress
         moveq   #0,d0               ; mode 0 = Full Custom Tomb
         bsr.w   ed_compile_tomb
+        moveq   #85,d0
+        bsr.w   ed_draw_progress
         bsr.w   ed_mouse_off
         move.b  #2,in_test_mode
         st      use_custom_tomb
@@ -788,6 +797,44 @@ ed_ui_canvas_obj:
         move.w  ed_my,d1
         lsr.w   #4,d1               ; ty (0..11)
 
+        ; If armed to pick a Teleporter ('X') destination, set dst_x/dst_y now!
+        move.w  ed_tp_arm_obj,d7
+        bmi.s   .not_tp_arm
+        move.w  #-1,ed_tp_arm_obj
+        lsl.w   #5,d7
+        lea     ed_objs,a0
+        adda.w  d7,a0
+        tst.b   (a0)
+        beq.s   .not_tp_arm
+        cmpi.b  #'X',5(a0)
+        bne.s   .not_tp_arm
+        moveq   #0,d2
+        move.b  ed_cur_room,d2
+        move.w  d2,d3
+        andi.w  #7,d2
+        mulu.w  #320,d2
+        move.w  d0,d4
+        lsl.w   #5,d4
+        add.w   d4,d2               ; dst_x
+        move.w  d2,-(sp)
+        move.b  (sp)+,8(a0)
+        move.b  d2,9(a0)
+        lsr.w   #3,d3
+        mulu.w  #192,d3
+        move.w  d1,d4
+        lsl.w   #4,d4
+        subq.w  #8,d4
+        bpl.s   .tpy_ok
+        moveq   #0,d4
+.tpy_ok:add.w   d4,d3               ; dst_y
+        move.w  d3,-(sp)
+        move.b  (sp)+,10(a0)
+        move.b  d3,11(a0)
+        lea     msg_tp_set(pc),a0
+        bsr.w   ed_set_msg
+        rts
+.not_tp_arm:
+
         ; Ensure room is active
         moveq   #0,d2
         move.b  ed_cur_room,d2
@@ -869,11 +916,15 @@ ed_click_obj_inspector:
 .not_del:
         move.b  5(a0),d1            ; type char
         cmpi.b  #'M',d1
-        beq.s   .insp_patrol
+        beq.w   .insp_patrol
         cmpi.b  #'S',d1
-        beq.s   .insp_patrol
+        beq.w   .insp_patrol
         cmpi.b  #'-',d1
         beq.w   .insp_plat
+        cmpi.b  #'Q',d1
+        beq.w   .insp_slider
+        cmpi.b  #'X',d1
+        beq.w   .insp_tele
         cmpi.b  #'C',d1
         beq.w   .insp_cont
         cmpi.b  #'U',d1
@@ -882,45 +933,71 @@ ed_click_obj_inspector:
         beq.w   .insp_trap
         cmpi.b  #'}',d1
         beq.w   .insp_trap
-        ; Simple 1-byte value objects ('A', 'H', 'P', 'Q'): [-] x=40..67, [+] x=68..120
+        ; Simple 1-byte value objects ('A', 'H', 'P'): [-] x=40..67, [+] x=68..120
         cmpi.w  #68,d0
         bcs.s   .val_dec
         cmpi.w  #124,d0
         bcc.w   .done
+        cmpi.b  #'P',d1
+        bne.s   .v_norm
+        addq.b  #1,8(a0)
+        andi.b  #3,8(a0)            ; 'P' bonus index 0..3
+        rts
+.v_norm:
         cmpi.b  #99,8(a0)
         bcc.w   .done
         addq.b  #1,8(a0)
         rts
 .val_dec:
+        cmpi.b  #'P',d1
+        bne.s   .vd_norm
+        subq.b  #1,8(a0)
+        andi.b  #3,8(a0)
+        rts
+.vd_norm:
         cmpi.b  #1,8(a0)
         bls.w   .done
         subq.b  #1,8(a0)
         rts
 
-; Mummy / Skeleton inspector zones (4px/char aligned):
-; [L-] 0..27 | [L+] 28..55 | [R-] 56..83 | [R+] 84..115 | [SPD] 116..147 | [DIR] 148..179 | [FIR] 180..224
+; Mummy ('M') / Spitting Snake ('S') inspector zones (4px/char aligned):
+; [L-] 0..21 | [L+] 22..45 | [R-] 46..66 | [R+] 67..91 | [SPD] 92..121 | [DIR] 122..151 | [HP+] 152..181 | [FIR] 182..224
 .insp_patrol:
-        cmpi.w  #28,d0
-        bcs.s   .pl_dec
-        cmpi.w  #56,d0
-        bcs.s   .pl_inc
-        cmpi.w  #84,d0
-        bcs.s   .pr_dec
-        cmpi.w  #116,d0
-        bcs.s   .pr_inc
-        cmpi.w  #148,d0
-        bcs.s   .p_spd
-        cmpi.w  #180,d0
-        bcs.s   .p_dir
+        cmpi.w  #22,d0
+        bcs.w   .pl_dec
+        cmpi.w  #46,d0
+        bcs.w   .pl_inc
+        cmpi.w  #67,d0
+        bcs.w   .pr_dec
+        cmpi.w  #92,d0
+        bcs.w   .pr_inc
+        cmpi.w  #122,d0
+        bcs.w   .p_spd
+        cmpi.w  #152,d0
+        bcs.w   .p_dir
+        cmpi.w  #182,d0
+        bcs.s   .p_hp
         cmpi.w  #224,d0
         bcc.w   .done
         cmpi.b  #'S',d1
         bne.w   .done
-        ; Cycle Skeleton fire period: $10 -> $18 -> $24 -> $38
+        ; Cycle Snake venom spit period: $10 -> $18 -> $24 -> $38
         addi.b  #8,12(a0)
         andi.b  #$3f,12(a0)
         bne.w   .done
         move.b  #8,12(a0)
+        rts
+.p_hp:
+        ; Cycle HP (extra hits beyond 1): 0 -> 1 -> 2 -> 4 -> 0
+        lea     12(a0),a1
+        cmpi.b  #'S',d1
+        bne.s   .hp_ptr
+        lea     13(a0),a1
+.hp_ptr:
+        addq.b  #1,(a1)
+        cmpi.b  #5,(a1)
+        bcs.w   .done
+        clr.b   (a1)
         rts
 .pl_dec:
         tst.b   8(a0)
@@ -949,39 +1026,104 @@ ed_click_obj_inspector:
         eori.b  #1,10(a0)
         rts
 
-; Moving Platform ('-'): 8(a0)=left, 9(a0)=right, 10(a0)=vx, 11(a0)=spd
+; Moving Platform ('-'): 8(a0)=left, 9(a0)=right, 10(a0)=vx0, 11(a0)=-vx0 (engine swaps 10<->11 at ends!)
 .insp_plat:
-        cmpi.w  #28,d0
+        cmpi.w  #22,d0
         bcs.s   .pl_dec
-        cmpi.w  #56,d0
+        cmpi.w  #46,d0
         bcs.s   .pl_inc
-        cmpi.w  #84,d0
+        cmpi.w  #67,d0
         bcs.s   .pr_dec
-        cmpi.w  #116,d0
+        cmpi.w  #92,d0
         bcs.s   .pr_inc
-        cmpi.w  #148,d0
+        cmpi.w  #122,d0
         bcs.s   .pl_spd
-        cmpi.w  #180,d0
+        cmpi.w  #152,d0
         bcc.w   .done
-        neg.b   10(a0)              ; flip initial direction!
+        ; Swap 10(a0) <-> 11(a0) to flip initial travel direction!
+        move.b  10(a0),d2
+        move.b  11(a0),10(a0)
+        move.b  d2,11(a0)
         rts
 .pl_spd:
-        move.b  11(a0),d2
-        addq.b  #1,d2
-        cmpi.b  #5,d2
-        bcs.s   .ps_ok
-        moveq   #1,d2
-.ps_ok: move.b  d2,11(a0)
+        move.b  10(a0),d2
+        bpl.s   .ps_abs
+        neg.b   d2
+.ps_abs:
+        cmpi.b  #1,d2
+        bne.s   .ps2
+        moveq   #2,d2
+        bra.s   .ps_set
+.ps2:   cmpi.b  #2,d2
+        bne.s   .ps1
+        moveq   #4,d2
+        bra.s   .ps_set
+.ps1:   moveq   #1,d2
+.ps_set:
         tst.b   10(a0)
         bmi.s   .ps_neg
         move.b  d2,10(a0)
+        neg.b   d2
+        move.b  d2,11(a0)
         rts
 .ps_neg:
+        move.b  d2,11(a0)
         neg.b   d2
         move.b  d2,10(a0)
         rts
 
-; Chest ('C') contents: [NONE] [KEY] [BOW] [ARW] [HGL] [GEM] across x=32..199 (28px each)
+; Sliding Block ('Q'): 8(a0)=kind(0=Rock,1=Ice,2=Fire), 9(a0)=bg_tile($18), 10(a0)=vx(-2/0/+2), 11..12(a0)=lifetime
+.insp_slider:
+        cmpi.w  #88,d0
+        bcs.s   .sl_kind
+        cmpi.w  #148,d0
+        bcs.s   .sl_vx
+        cmpi.w  #212,d0
+        bcc.w   .done
+        ; Toggle lifetime: $ffff (infinite) <-> $0096 (~9s timed)
+        cmpi.b  #$ff,11(a0)
+        beq.s   .sl_tim
+        move.b  #$ff,11(a0)
+        move.b  #$ff,12(a0)
+        rts
+.sl_tim:
+        clr.b   11(a0)
+        move.b  #$96,12(a0)
+        rts
+.sl_kind:
+        addq.b  #1,8(a0)
+        cmpi.b  #3,8(a0)
+        bcs.w   .done
+        clr.b   8(a0)
+        rts
+.sl_vx:
+        move.b  10(a0),d2
+        cmpi.b  #$fe,d2
+        bne.s   .sv2
+        clr.b   10(a0)
+        rts
+.sv2:   tst.b   d2
+        bne.s   .sv3
+        move.b  #2,10(a0)
+        rts
+.sv3:   move.b  #$fe,10(a0)
+        rts
+
+; Teleporter Vortex ('X'): 8..9(a0)=dst_x, 10..11(a0)=dst_y, 12(a0)=reusable(0/1)
+.insp_tele:
+        cmpi.w  #104,d0
+        bcs.s   .tp_arm
+        cmpi.w  #204,d0
+        bcc.w   .done
+        eori.b  #1,12(a0)
+        rts
+.tp_arm:
+        move.w  ed_sel_obj,ed_tp_arm_obj
+        lea     msg_tp_arm(pc),a0
+        bsr.w   ed_set_msg
+        rts
+
+; Key Chest ('C') contents: [NONE] [KEY] [BOW] [ARW] [HGL] [GEM] across x=32..199 (28px each)
 .insp_cont:
         cmpi.w  #32,d0
         bcs.w   .done
@@ -992,15 +1134,22 @@ ed_click_obj_inspector:
         lea     8(a0),a1
         bra.s   .set_drop_payload
 
-; Locked Door ('U'): 8(a0)=00, payload at 9(a0)
+; Shootable Sarcophagus ('U'): 8(a0)=HP(0..3), payload at 9(a0); [HP+] at x=204..252
 .insp_door:
+        cmpi.w  #204,d0
+        bcs.s   .ud_drp
+        cmpi.w  #256,d0
+        bcc.w   .done
+        addq.b  #1,8(a0)
+        andi.b  #3,8(a0)
+        rts
+.ud_drp:
         cmpi.w  #32,d0
         bcs.w   .done
         cmpi.w  #200,d0
         bcc.w   .done
         subi.w  #32,d0
         divu.w  #28,d0
-        clr.b   8(a0)
         lea     9(a0),a1
 
 .set_drop_payload:
@@ -1531,10 +1680,10 @@ ed_ui_modal_tiles:
         clr.b   ed_modal
 .ret:   rts
 
-; ---- MODAL 2: Visual Object Picker (4 cols x 3 rows + Checkpoint button) ----
-; Box x=16..303, y=16..176
-; Grid: 4 cols (x=24, 92, 160, 228; width 64 each), 3 rows (y=36, 72, 108; height 30 each)
-; Bottom row y=148..168: [CHECKPOINT] x=24..140, [CLOSE] x=216..292
+; ---- MODAL 2: Visual 4x4 Object & Enemy Picker (with live sprite/tile icons!) ----
+; Box x=16..303, y=8..186
+; 4 cols (x=32, 96, 160, 224; stride 64, width 60 each) x 4 rows (y=22, 62, 102, 142; stride 40, height 38 each)
+; Slots 0..14 = object kinds 0..14; Slot 15 (col 3, row 3) = [CLOSE]!
 ed_ui_modal_objs:
         tst.b   ed_rclick
         bne.w   .close
@@ -1546,43 +1695,37 @@ ed_ui_modal_objs:
         bcs.w   .close
         cmpi.w  #303,d0
         bhi.w   .close
-        cmpi.w  #16,d1
+        cmpi.w  #8,d1
         bcs.s   .close
-        cmpi.w  #176,d1
+        cmpi.w  #186,d1
         bhi.s   .close
 
-        cmpi.w  #36,d1
+        cmpi.w  #22,d1
         bcs.s   .ret
-        cmpi.w  #144,d1
-        bcc.s   .bot_row
-        cmpi.w  #24,d0
-        bcs.s   .ret
-        cmpi.w  #292,d0
+        cmpi.w  #182,d1
         bcc.s   .ret
-        subi.w  #24,d0
-        divu.w  #68,d0              ; col 0..3
+        cmpi.w  #32,d0
+        bcs.s   .ret
+        cmpi.w  #284,d0
+        bcc.s   .ret
+        subi.w  #32,d0
+        lsr.w   #6,d0               ; col 0..3 (stride 64!)
         cmpi.w  #3,d0
         bhi.s   .ret
-        subi.w  #36,d1
-        divu.w  #36,d1              ; row 0..2
-        mulu.w  #4,d1
-        add.w   d0,d1               ; kind 0..11
+        subi.w  #22,d1
+        divu.w  #40,d1              ; row 0..3 (stride 40!)
+        cmpi.w  #3,d1
+        bhi.s   .ret
+        lsl.w   #2,d1
+        add.w   d0,d1               ; slot 0..15
+        cmpi.w  #15,d1
+        beq.s   .close              ; slot 15 = [CLOSE]
         move.b  d1,ed_cur_obj_kind
         move.b  #MODE_OBJ,ed_mode
+        move.w  #-1,ed_sel_obj
+        move.w  #-1,ed_tp_arm_obj
         clr.b   ed_modal
         rts
-.bot_row:
-        cmpi.w  #146,d1
-        bcs.s   .ret
-        cmpi.w  #140,d0
-        bhi.s   .chk_cl
-        move.b  #12,ed_cur_obj_kind ; 12 = Checkpoint
-        move.b  #MODE_OBJ,ed_mode
-        clr.b   ed_modal
-        rts
-.chk_cl:
-        cmpi.w  #216,d0
-        bcs.s   .ret
 .close: clr.b   ed_modal
 .ret:   rts
 
@@ -2393,6 +2536,16 @@ ed_compile_tomb:
         ; Emit each active room (240-byte grid + anchor descriptors)
         moveq   #0,d7               ; room 0..31
 .crm_loop:
+        ; Update progress 10%..34% every 8 rooms
+        move.w  d7,d0
+        andi.w  #7,d0
+        bne.s   .no_rp
+        move.w  d7,d0
+        mulu.w  #24,d0
+        lsr.w   #5,d0
+        addi.w  #10,d0
+        bsr.w   ed_draw_progress
+.no_rp:
         lea     ed_room_active,a0
         tst.b   0(a0,d7.w)
         beq.w   .next_crm
@@ -2462,7 +2615,10 @@ ed_compile_tomb:
         cmpi.w  #32,d7
         blt.w   .crm_loop
 
-        ; Emit Multi-Stage Timed Morph Schedule!
+        moveq   #35,d0
+        bsr.w   ed_draw_progress
+
+        ; Emit Multi-Stage Timed Morph Schedule (~50x faster via per-stage ed_sec_used[256]!)
         ; Find max stage used across ed_morph_stg and T $fe <stg> gates
         moveq   #-1,d7              ; max_stg (-1 = none)
         lea     ed_morph_stg,a0
@@ -2497,11 +2653,52 @@ ed_compile_tomb:
 
         moveq   #0,d6               ; stage = 0 .. d7
 .stg_loop:
-        ; Scan sec = 1..250 in ascending timestamp order for stage d6
+        ; Live progress update per stage: 35% .. 80%
+        move.w  d6,d0
+        mulu.w  #45,d0
+        move.w  d7,d1
+        addq.w  #1,d1
+        divu.w  d1,d0
+        addi.w  #35,d0
+        bsr.w   ed_draw_progress
+
+        ; Clear ed_sec_used[256] and ed_rm_has_stg[32]
+        lea     ed_sec_used,a0
+        moveq   #63,d0
+.csu:   clr.l   (a0)+
+        dbra    d0,.csu
+        lea     ed_rm_has_stg,a0
+        moveq   #7,d0
+.crs:   clr.l   (a0)+
+        dbra    d0,.crs
+
+        ; Single room-by-room pass (32 x 120 = 3840 cells) marking BOTH active rooms & active timestamps!
+        lea     ed_morph_stg,a0
+        lea     ed_morph_sec,a1
+        lea     ed_sec_used,a2
+        lea     ed_rm_has_stg,a3
+        moveq   #0,d2               ; room 0..31
+        moveq   #0,d1
+.bs_rm: moveq   #119,d0
+.bsu:   cmp.b   (a0)+,d6
+        bne.s   .bsn
+        move.b  (a1),d1
+        st      0(a2,d1.w)
+        st      0(a3,d2.w)
+.bsn:   addq.l  #1,a1
+        dbra    d0,.bsu
+        addq.w  #1,d2
+        cmpi.w  #32,d2
+        blt.s   .bs_rm
+
+        ; Scan sec = 1..250, ONLY calling ed_emit_stage_sec_event when ed_sec_used[sec] != 0!
         moveq   #1,d5               ; sec = 1..250
 .sec_loop:
-        ; First check if ANY active room has (stg==d6, sec==d5)
-        bsr.w   ed_emit_stage_sec_event ; emits event if any matching runs exist!
+        lea     ed_sec_used,a0
+        tst.b   0(a0,d5.w)
+        beq.s   .nx_sec
+        bsr.w   ed_emit_stage_sec_event
+.nx_sec:
         addq.w  #1,d5
         cmpi.w  #250,d5
         bls.s   .sec_loop
@@ -2512,9 +2709,11 @@ ed_compile_tomb:
         move.b  #$7f,(a6)+
         move.b  #$ff,(a6)+
         addq.w  #1,d6
-        bra.s   .stg_loop
+        bra.w   .stg_loop
 
 .sched_end:
+        moveq   #80,d0
+        bsr.w   ed_draw_progress
         move.b  #$ff,(a6)+          ; schedule terminator!
         st      has_compiled_tomb
         move.l  a6,d0
@@ -2532,6 +2731,9 @@ ed_emit_stage_sec_event:
         moveq   #0,d4               ; event_started = 0
         moveq   #0,d7               ; room = 0..31
 .rm_l:
+        lea     ed_rm_has_stg,a0
+        tst.b   0(a0,d7.w)
+        beq.w   .nx_rm
         lea     ed_room_active,a0
         tst.b   0(a0,d7.w)
         beq.w   .nx_rm
@@ -2791,63 +2993,90 @@ ed_alloc_obj:
         rts
 
 ed_create_obj_kind:
-        ; d0=tx, d1=ty, d2=kind (1..12) -> returns d7=idx
+        ; d0=tx, d1=ty, d2=kind (1..14) -> returns d7=idx
         bsr.s   ed_alloc_obj
         tst.w   d7
         bmi.w   .ret
-        cmpi.w  #1,d2               ; 1: Mummy
+        cmpi.w  #1,d2               ; 1: Mummy ('M')
         bne.s   .k2
         move.b  #'M',5(a0)
         move.w  #5,6(a0)
         move.b  #2,8(a0)            ; left 1 tile
         move.b  #2,9(a0)            ; right 1 tile
         rts
-.k2:    cmpi.w  #2,d2               ; 2: Skeleton
+.k2:    cmpi.w  #2,d2               ; 2: Spitting Cobra Snake ('S')
         bne.s   .k3
         move.b  #'S',5(a0)
         move.w  #6,6(a0)
         move.b  #2,8(a0)
         move.b  #2,9(a0)
-        move.b  #$20,12(a0)         ; fire period
+        move.b  #$18,12(a0)         ; venom spit period
         rts
-.k3:    cmpi.w  #3,d2               ; 3: Flying Guardian
+.k3:    cmpi.w  #3,d2               ; 3: Sliding Ice Block ('Q' kind=1, freezes water!)
         bne.s   .k4
         move.b  #'Q',5(a0)
         move.w  #5,6(a0)
-        move.b  #2,8(a0)
-        move.b  #2,9(a0)
-        move.b  #2,10(a0)
-        move.b  #$20,12(a0)
+        move.b  #1,8(a0)            ; kind 1 = Ice Block (16:$01)
+        move.b  #$18,9(a0)          ; bg_tile = $18 (empty air!)
+        move.b  #2,10(a0)           ; vx = +2 (slides & bounces!)
+        move.b  #$ff,11(a0)         ; lifetime = $ffff (infinite!)
+        move.b  #$ff,12(a0)
         rts
-.k4:    cmpi.w  #4,d2               ; 4: Moving Platform
+.k4:    cmpi.w  #4,d2               ; 4: Sliding Fireball ('Q' kind=2, melts ice!)
         bne.s   .k5
+        move.b  #'Q',5(a0)
+        move.w  #5,6(a0)
+        move.b  #2,8(a0)            ; kind 2 = Fire Block (16:$02)
+        move.b  #$18,9(a0)          ; bg_tile = $18
+        move.b  #2,10(a0)           ; vx = +2
+        move.b  #$ff,11(a0)         ; lifetime = $ffff (infinite!)
+        move.b  #$ff,12(a0)
+        rts
+.k5:    cmpi.w  #5,d2               ; 5: Moving Platform ('-')
+        bne.s   .k6
         move.b  #'-',5(a0)
         move.w  #4,6(a0)
         move.b  #4,8(a0)            ; 2 tiles left
         move.b  #4,9(a0)            ; 2 tiles right
-        move.b  #2,10(a0)           ; vx = +2
-        move.b  #2,11(a0)           ; spd = 2
+        move.b  #$fe,10(a0)         ; vx0 = -2 (engine swaps 10<->11 at patrol ends!)
+        move.b  #2,11(a0)           ; vx1 = +2
         rts
-.k5:    cmpi.w  #5,d2               ; 5: 2-tile Locked Door ('U')
-        bne.s   .k6
-        move.b  #'U',5(a0)
-        move.w  #2,6(a0)
-        clr.b   8(a0)
-        move.b  #$fe,9(a0)
-        rts
-.k6:    cmpi.w  #6,d2               ; 6: Shootable Chest/Pot ('C') -> Key default
+.k6:    cmpi.w  #6,d2               ; 6: Teleporter Vortex ('X')
         bne.s   .k7
-        move.b  #'C',5(a0)
-        move.w  #2,6(a0)
-        move.b  #'K',8(a0)
-        move.b  #$fe,9(a0)
+        move.b  #'X',5(a0)
+        move.w  #5,6(a0)
+        move.w  ed_start_x,d3
+        move.w  d3,-(sp)
+        move.b  (sp)+,8(a0)
+        move.b  d3,9(a0)
+        move.w  ed_start_y,d3
+        move.w  d3,-(sp)
+        move.b  (sp)+,10(a0)
+        move.b  d3,11(a0)
+        move.b  #1,12(a0)           ; reusable = 1 by default!
         rts
-.k7:    cmpi.w  #7,d2               ; 7: Wall Trap Left ('{')
+.k7:    cmpi.w  #7,d2               ; 7: Key Chest ('C' -> opens with Key, drops Key/Bow/etc.)
         bne.s   .k8
+        move.b  #'C',5(a0)
+        move.w  #3,6(a0)
+        move.b  #'A',8(a0)          ; default drop: 5 Arrows
+        move.b  #5,9(a0)
+        move.b  #$fe,10(a0)
+        rts
+.k8:    cmpi.w  #8,d2               ; 8: 2-tile Shootable Sarcophagus ('U' -> shatter with Arrows!)
+        bne.s   .k9
+        move.b  #'U',5(a0)
+        move.w  #3,6(a0)
+        clr.b   8(a0)               ; HP = 0 (1 arrow hit shatters!)
+        move.b  #'K',9(a0)          ; default drop: Key!
+        move.b  #$fe,10(a0)
+        rts
+.k9:    cmpi.w  #9,d2               ; 9: Wall Trap Left ('{')
+        bne.s   .k10
         move.b  #'{',5(a0)
         bra.s   .init_lau
-.k8:    cmpi.w  #8,d2               ; 8: Wall Trap Right ('}')
-        bne.s   .k9
+.k10:   cmpi.w  #10,d2              ; 10: Wall Trap Right ('}')
+        bne.s   .k11
         move.b  #'}',5(a0)
 .init_lau:
         move.w  #6,6(a0)
@@ -2857,25 +3086,25 @@ ed_create_obj_kind:
         move.b  #$ff,11(a0)
         move.b  #$ff,13(a0)
         rts
-.k9:    cmpi.w  #9,d2               ; 9: Arrows ('A')
-        bne.s   .k10
+.k11:   cmpi.w  #11,d2              ; 11: Arrows ('A')
+        bne.s   .k12
         move.b  #'A',5(a0)
         move.w  #1,6(a0)
         move.b  #5,8(a0)
         rts
-.k10:   cmpi.w  #10,d2              ; 10: Hourglass ('H')
-        bne.s   .k11
+.k12:   cmpi.w  #12,d2              ; 12: Hourglass ('H')
+        bne.s   .k13
         move.b  #'H',5(a0)
         move.w  #1,6(a0)
         move.b  #5,8(a0)
         rts
-.k11:   cmpi.w  #11,d2              ; 11: Treasure ('P')
-        bne.s   .k12
+.k13:   cmpi.w  #13,d2              ; 13: Treasure ('P')
+        bne.s   .k14
         move.b  #'P',5(a0)
         move.w  #1,6(a0)
         move.b  #1,8(a0)
         rts
-.k12:   ; 12: Checkpoint ('T' $ff ...)
+.k14:   ; 14: Checkpoint ('T' $ff ...)
         move.b  #'T',5(a0)
         move.w  #15,6(a0)
         move.b  #$ff,8(a0)
@@ -3343,11 +3572,11 @@ ed_render_room_objs:
         cmpi.b  #'M',d0
         beq.s   .dr_mummy
         cmpi.b  #'S',d0
-        beq.s   .dr_skel
+        beq.w   .dr_snake
         cmpi.b  #'Q',d0
-        beq.w   .dr_fly
+        beq.w   .dr_slider
         cmpi.b  #'X',d0
-        beq.w   .dr_fly
+        beq.w   .dr_tele
         cmpi.b  #'-',d0
         beq.w   .dr_plat
         cmpi.b  #'U',d0
@@ -3372,8 +3601,11 @@ ed_render_room_objs:
 
 .dr_mummy:
         bsr.w   ed_draw_patrol_span
-        moveq   #$1c,d0
-        move.w  d4,d1
+        moveq   #$1c,d0             ; facing right
+        tst.b   10(a3)
+        beq.s   .md_ok
+        moveq   #$20,d0             ; facing left!
+.md_ok: move.w  d4,d1
         move.w  d5,d2
         subq.w  #8,d2
         bpl.s   .my_p
@@ -3381,10 +3613,13 @@ ed_render_room_objs:
 .my_p:  bsr.w   ed_draw_spr24_a
         bra.w   .chk_sel
 
-.dr_skel:
+.dr_snake:
         bsr.w   ed_draw_patrol_span
-        moveq   #$24,d0
-        move.w  d4,d1
+        moveq   #$24,d0             ; Cobra Snake facing right
+        tst.b   10(a3)
+        beq.s   .sd_ok
+        moveq   #$28,d0             ; Cobra Snake facing left!
+.sd_ok: move.w  d4,d1
         move.w  d5,d2
         subq.w  #8,d2
         bpl.s   .sy_p
@@ -3392,11 +3627,57 @@ ed_render_room_objs:
 .sy_p:  bsr.w   ed_draw_spr24_a
         bra.w   .chk_sel
 
-.dr_fly:
+.dr_slider:
+        ; 'Q' Sliding Block: 8(a3) = 0 (Rock 16:$00), 1 (Ice 16:$01), 2 (Fire 16:$02)
+        moveq   #0,d0
+        move.b  8(a3),d0
+        cmpi.w  #2,d0
+        bls.s   .sl_ok
         moveq   #1,d0
+.sl_ok: move.w  d4,d1
+        move.w  d5,d2
+        bsr.w   ed_draw_spr16
+        bra.w   .chk_sel
+
+.dr_tele:
+        ; 'X' Teleporter Vortex: 16:$03 + cyan wire if destination is in current room!
+        moveq   #3,d0
         move.w  d4,d1
         move.w  d5,d2
         bsr.w   ed_draw_spr16
+        ; Check if dst (8..11(a3)) lies inside ed_cur_room
+        movem.l d4-d6,-(sp)
+        moveq   #0,d0
+        move.b  ed_cur_room,d0
+        move.w  d0,d1
+        andi.w  #7,d0
+        mulu.w  #320,d0             ; room_x0
+        lsr.w   #3,d1
+        mulu.w  #192,d1             ; room_y0
+        move.b  8(a3),d2
+        lsl.w   #8,d2
+        move.b  9(a3),d2            ; dst_x
+        sub.w   d0,d2
+        bmi.s   .tp_done
+        cmpi.w  #319,d2
+        bhi.s   .tp_done
+        move.b  10(a3),d3
+        lsl.w   #8,d3
+        move.b  11(a3),d3           ; dst_y
+        sub.w   d1,d3
+        bmi.s   .tp_done
+        cmpi.w  #191,d3
+        bhi.s   .tp_done
+        addi.w  #12,d2
+        addi.w  #12,d3
+        move.w  d4,d0
+        addi.w  #16,d0
+        move.w  d5,d1
+        addq.w  #8,d1
+        moveq   #8,d4               ; cyan teleport destination beam!
+        bsr.w   ed_draw_line
+.tp_done:
+        movem.l (sp)+,d4-d6
         bra.w   .chk_sel
 
 .dr_plat:
@@ -3957,11 +4238,15 @@ ed_render_obj_inspector:
         cmpi.b  #'S',d0
         beq.s   .ri_pat
         cmpi.b  #'-',d0
-        beq.s   .ri_pat
+        beq.s   .ri_plat
+        cmpi.b  #'Q',d0
+        beq.s   .ri_slider
+        cmpi.b  #'X',d0
+        beq.s   .ri_tele
         cmpi.b  #'C',d0
         beq.s   .ri_cont
         cmpi.b  #'U',d0
-        beq.s   .ri_cont
+        beq.s   .ri_door
         cmpi.b  #'{',d0
         beq.s   .ri_lau
         cmpi.b  #'}',d0
@@ -3989,25 +4274,31 @@ ed_render_obj_inspector:
 
 .ri_pat:
         lea     str_insp_pat(pc),a0
-        moveq   #4,d0
-        move.w  d6,d1
-        addq.w  #3,d1
-        moveq   #15,d2
-        bsr.w   ed_print
-        rts
+        bra.s   .ri_pr
+
+.ri_plat:
+        lea     str_insp_plat(pc),a0
+        bra.s   .ri_pr
+
+.ri_slider:
+        lea     str_insp_q(pc),a0
+        bra.s   .ri_pr
+
+.ri_tele:
+        lea     str_insp_x(pc),a0
+        bra.s   .ri_pr
 
 .ri_cont:
         lea     str_insp_drop(pc),a0
-        moveq   #4,d0
-        move.w  d6,d1
-        addq.w  #3,d1
-        moveq   #15,d2
-        bsr.w   ed_print
-        rts
+        bra.s   .ri_pr
+
+.ri_door:
+        lea     str_insp_door(pc),a0
+        bra.s   .ri_pr
 
 .ri_lau:
         lea     str_insp_lau(pc),a0
-        moveq   #4,d0
+.ri_pr: moveq   #4,d0
         move.w  d6,d1
         addq.w  #3,d1
         moveq   #15,d2
@@ -4259,81 +4550,236 @@ ed_render_modal_tiles:
         bsr.w   ed_print
 .done:  rts
 
-; ---- Render MODAL 2: Visual Object Picker ----
+; ---- Render MODAL 2: Visual 4x4 Object & Enemy Picker (with live sprite/tile icons!) ----
+; Box x=16..303, y=8..186
+; 4 cols (x=32, 96, 160, 224; stride 64, width 60) x 4 rows (y=22, 62, 102, 142; stride 40, height 38)
+; Every icon x = x0 + 16 = 48, 112, 176, 240 (100% 16px-aligned for hardware Blitter tiles!)
 ed_render_modal_objs:
         move.w  #16,d0
-        move.w  #16,d1
+        move.w  #8,d1
         move.w  #303,d2
-        move.w  #176,d3
+        move.w  #186,d3
         moveq   #0,d4
         moveq   #15,d5
         bsr.w   ed_box
 
         lea     str_mo_hdr(pc),a0
         move.w  #24,d0
-        move.w  #22,d1
+        move.w  #13,d1
         moveq   #7,d2
         bsr.w   ed_print
 
-        moveq   #0,d6               ; kind 0..11
+        moveq   #0,d6               ; slot 0..15
 .olp:   move.w  d6,d0
         andi.w  #3,d0
-        mulu.w  #68,d0
-        addi.w  #24,d0              ; x0
+        lsl.w   #6,d0
+        addi.w  #32,d0              ; x0 = 32, 96, 160, 224
         move.w  d6,d1
         lsr.w   #2,d1
-        mulu.w  #36,d1
-        addi.w  #36,d1              ; y0
+        mulu.w  #40,d1
+        addi.w  #22,d1              ; y0 = 22, 62, 102, 142
         move.w  d0,d2
-        addi.w  #62,d2
+        addi.w  #59,d2
         move.w  d1,d3
-        addi.w  #30,d3
-        moveq   #4,d4
+        addi.w  #37,d3
+        moveq   #1,d4               ; dark cell bg so sprites pop!
+        cmpi.w  #15,d6
+        bne.s   .chk_ak
+        moveq   #6,d4               ; slot 15 = orange [CLOSE] button!
+        bra.s   .obx
+.chk_ak:
+        moveq   #5,d5
         cmp.b   ed_cur_obj_kind,d6
-        bne.s   .obx
-        moveq   #6,d4
+        bne.s   .obx_go
+        moveq   #7,d5               ; bright yellow border on active kind!
+        bra.s   .obx_go
 .obx:   moveq   #15,d5
+.obx_go:
         bsr.w   ed_box
 
+        cmpi.w  #15,d6
+        bne.s   .dr_ico
+        lea     str_cl_btn(pc),a0
+        addi.w  #20,d0
+        addi.w  #16,d1
+        moveq   #15,d2
+        bsr.w   ed_print
+        bra.w   .onx
+
+.dr_ico:
+        ; Draw live sprite or tile icon at (x0+16, y0+3..y0+7)!
+        movem.l d0-d1/d6,-(sp)
+        move.w  d6,d7
+        add.w   d7,d7
+        lea     ed_obj_icon_tab(pc),a0
+        move.b  0(a0,d7.w),d4       ; mode: 0=spr24, 1=spr16, 2=tile, 3=CP badge
+        moveq   #0,d5
+        move.b  1(a0,d7.w),d5       ; id
+        addi.w  #16,d0              ; icon x = 48, 112, 176, 240
+        tst.b   d4
+        bne.s   .ic1
+        ; 24px sprite
+        move.w  d1,d2
+        addq.w  #3,d2
+        move.w  d0,d1
+        move.w  d5,d0
+        bsr.w   ed_draw_spr24_a
+        bra.s   .ic_dn
+.ic1:   cmpi.b  #1,d4
+        bne.s   .ic2
+        ; 16px sprite
+        move.w  d1,d2
+        addq.w  #8,d2
+        move.w  d0,d1
+        move.w  d5,d0
+        bsr.w   ed_draw_spr16
+        bra.s   .ic_dn
+.ic2:   cmpi.b  #2,d4
+        bne.s   .ic3
+        ; 32x16 tile
+        move.w  d1,d2
+        addq.w  #8,d2
+        move.w  d0,d1
+        move.w  d5,d0
+        bsr.w   ed_blit_tile
+        bra.s   .ic_dn
+.ic3:   ; Checkpoint teal badge
+        addq.w  #6,d0
+        addi.w  #10,d1
+        move.w  d0,d2
+        addi.w  #19,d2
+        move.w  d1,d3
+        addi.w  #9,d3
+        moveq   #8,d4
+        moveq   #15,d5
+        bsr.w   ed_box
+        lea     str_cp(pc),a0
+        addq.w  #6,d0
+        addq.w  #3,d1
+        moveq   #15,d2
+        bsr.w   ed_print
+.ic_dn: movem.l (sp)+,d0-d1/d6
+
+        ; Label at bottom of cell (y0 + 30)
         move.w  d6,d4
         mulu.w  #10,d4
         lea     ed_obj_kind_names(pc),a0
         adda.w  d4,a0
-        addq.w  #6,d0
-        addi.w  #12,d1
+        addi.w  #12,d0
+        addi.w  #30,d1
         moveq   #15,d2
-        bsr.w   ed_print
+        cmp.b   ed_cur_obj_kind,d6
+        bne.s   .olb
+        moveq   #7,d2
+.olb:   bsr.w   ed_print
 
-        addq.w  #1,d6
-        cmpi.w  #12,d6
-        blt.s   .olp
+.onx:   addq.w  #1,d6
+        cmpi.w  #16,d6
+        blt.w   .olp
+        rts
 
-        ; Bottom row: [CHECKPOINT] + [CLOSE]
-        move.w  #24,d0
-        move.w  #148,d1
-        move.w  #138,d2
-        move.w  #168,d3
-        moveq   #8,d4
+ed_obj_icon_tab:
+        ; [0=spr24 / 1=spr16 / 2=tile / 3=CP, id] for kinds 0..14
+        dc.b    0,$0b               ; 0: YA SALAM (Tomb Start)
+        dc.b    0,$1c               ; 1: MUMMY
+        dc.b    0,$24               ; 2: SNAKE (Spitting Cobra)
+        dc.b    1,$01               ; 3: ICE BLOCK ('Q' kind 1)
+        dc.b    1,$02               ; 4: FIREBALL ('Q' kind 2)
+        dc.b    1,$00               ; 5: PLATFORM ('-')
+        dc.b    1,$03               ; 6: TELEPORT ('X' Vortex)
+        dc.b    2,$2c               ; 7: KEY CHEST ('C')
+        dc.b    2,$2a               ; 8: SARCOPH. ('U' Shootable)
+        dc.b    2,$22               ; 9: TRAP L <
+        dc.b    2,$23               ; 10: TRAP R >
+        dc.b    2,$29               ; 11: ARROWS
+        dc.b    2,$2e               ; 12: HOURGLASS
+        dc.b    2,$36               ; 13: TREASURE
+        dc.b    3,$00               ; 14: CHECKPNT
+        even
+
+; ---- Live Percentage Progress Modal (zero-flicker incremental bar on O_SCR_PHYS!) ----
+; Input: d0.w = percentage (0..100; <=10 draws full dialog frame & trough, >10 updates % & orange bar!)
+ed_draw_progress:
+        movem.l d0-d7/a0-a3,-(sp)
+        move.w  d0,d6               ; pct (0..100)
+        movea.l orig_base,a3
+        move.l  O_SCR_BACK(a3),-(sp)
+        move.l  O_SCR_PHYS(a3),O_SCR_BACK(a3)
+
+        cmpi.w  #10,d6
+        bgt.s   .upd_only
+
+        ; Initial draw: dialog box x=52..267, y=78..116 + title + grey bar trough
+        move.w  #52,d0
+        move.w  #78,d1
+        move.w  #267,d2
+        move.w  #116,d3
+        moveq   #0,d4
         moveq   #15,d5
         bsr.w   ed_box
-        lea     str_mo_cp(pc),a0
-        move.w  #36,d0
-        move.w  #156,d1
-        moveq   #15,d2
+
+        lea     str_prog_hdr(pc),a0
+        move.w  #64,d0
+        move.w  #85,d1
+        moveq   #7,d2
         bsr.w   ed_print
 
-        move.w  #216,d0
-        move.w  #148,d1
-        move.w  #292,d2
-        move.w  #168,d3
+        move.w  #64,d0
+        move.w  #96,d1
+        move.w  #255,d2
+        move.w  #108,d3
         moveq   #4,d4
         moveq   #15,d5
         bsr.w   ed_box
-        lea     str_cl_btn(pc),a0
-        move.w  #240,d0
-        move.w  #156,d1
+
+.upd_only:
+        ; Clear only the 16x7 percentage readout box at x=230..252, y=84..90
+        move.w  #230,d0
+        move.w  #84,d1
+        move.w  #252,d2
+        move.w  #90,d3
+        moveq   #0,d4
+        bsr.w   ed_fill_rect
+
+        ; Format " XX%" or "100%" at x=232, y=85
+        lea     ed_tmp_str,a0
+        cmpi.w  #100,d6
+        bcs.s   .p_2d
+        move.b  #'1',(a0)+
+        move.b  #'0',(a0)+
+        move.b  #'0',(a0)+
+        bra.s   .p_pc
+.p_2d:  move.b  #' ',(a0)+
+        move.w  d6,d2
+        bsr.w   ed_fmt_dec2
+.p_pc:  move.b  #'%',(a0)+
+        clr.b   (a0)
+        lea     ed_tmp_str,a0
+        move.w  #232,d0
+        move.w  #85,d1
         moveq   #15,d2
         bsr.w   ed_print
+
+        ; Extend orange filled bar width = (pct * 188) / 100
+        tst.w   d6
+        ble.s   .p_dn
+        move.w  d6,d2
+        mulu.w  #188,d2
+        divu.w  #100,d2
+        beq.s   .p_dn
+        addi.w  #65,d2
+        cmpi.w  #253,d2
+        ble.s   .p_fok
+        move.w  #253,d2
+.p_fok: move.w  #66,d0
+        move.w  #98,d1
+        move.w  #106,d3
+        moveq   #6,d4               ; bright orange progress fill!
+        bsr.w   ed_fill_rect
+
+.p_dn:  movea.l orig_base,a3
+        move.l  (sp)+,O_SCR_BACK(a3)
+        movem.l (sp)+,d0-d7/a0-a3
         rts
 
 ; ---- Render MODAL 3: 8x4 World Room Map ----
@@ -5105,18 +5551,20 @@ ed_tile_names:
         even
 
 ed_obj_kind_names:
-        ; 13 x 10-byte labels
-        dc.b "START POS",0
+        ; 15 x 10-byte labels
+        dc.b "YA SALAM ",0
         dc.b "MUMMY    ",0
-        dc.b "SKELETON ",0
-        dc.b "GUARDIAN ",0
+        dc.b "SNAKE    ",0
+        dc.b "ICE BLK  ",0
+        dc.b "FIREBALL ",0
         dc.b "PLATFORM ",0
-        dc.b "KEY DOOR ",0
-        dc.b "CHEST/POT",0
+        dc.b "TELEPORT ",0
+        dc.b "KEY CHST ",0
+        dc.b "SARCOPH. ",0
         dc.b "TRAP L < ",0
         dc.b "TRAP R > ",0
         dc.b "ARROWS   ",0
-        dc.b "HOURGLASS",0
+        dc.b "HOURGLAS ",0
         dc.b "TREASURE ",0
         dc.b "CHECKPNT ",0
         even
@@ -5144,9 +5592,14 @@ str_st_tag:     dc.b "ST",0
 str_inact_rm:   dc.b "INACTIVE ROOM - PAINT TO ENABLE",0
 str_click_place:dc.b "- CLICK ROOM TO PLACE",0
 str_insp_val:   dc.b "COUNT:    [-]      [+]",0
-str_insp_pat:   dc.b "[L-]  [L+]    [R-]  [R+]    [SPD]   [DIR]   [FIR]",0
+str_insp_pat:   dc.b "[L-] [L+]  [R-] [R+]   [SPD]  [DIR]  [HP+]  [FIR]",0
+str_insp_plat:  dc.b "[L-] [L+]  [R-] [R+]   [SPD]  [DIR]",0
+str_insp_q:     dc.b "[TYPE: ICE/FIR/RCK]   [DIR: </0/>]   [INF/TIMED]",0
+str_insp_x:     dc.b "TELEPORT: [CLICK DEST]     [1-SHOT / REUSABLE]",0
 str_insp_drop:  dc.b "DROP:  [NONE] [KEY]  [BOW]  [ARW]  [HGL]  [GEM]",0
+str_insp_door:  dc.b "DROP:  [NONE] [KEY]  [BOW]  [ARW]  [HGL]  [GEM]  [HP+]",0
 str_insp_lau:   dc.b "[PER-]   [PER+]   [ARROW SPD]",0
+str_prog_hdr:   dc.b "BUILDING & LOADING TOMB...",0
 
 str_trig_bar:   dc.b "[+SW]   [+TRAP]   [A:TILE]  [B:TILE]  [1X/CY]                   [FREE]",0
 str_t_sw:       dc.b "[+SW]",0
@@ -5187,6 +5640,8 @@ msg_new_tomb:   dc.b "NEW BLANK TOMB CREATED",0
 msg_saved_ok:   dc.b "SAVED CUSTOM.TMB TO DISK!",0
 msg_loaded_ok:  dc.b "LOADED CUSTOM.TMB FROM DISK!",0
 msg_disk_err:   dc.b "DISK FILE ERROR / NOT FOUND",0
+msg_tp_arm:     dc.b "CLICK ANY ROOM TILE TO SET TELEPORT!",0
+msg_tp_set:     dc.b "TELEPORT DESTINATION UPDATED!",0
         even
 
 ; =============================================================================
@@ -5198,6 +5653,7 @@ ed_old_mousevec:    ds.l 1
 ed_mx:              ds.w 1
 ed_my:              ds.w 1
 ed_sel_obj:         ds.w 1
+ed_tp_arm_obj:      ds.w 1
 ed_tile_scroll:     ds.w 1
 ed_msg_timer:       ds.w 1
 ed_start_x:         ds.w 1
@@ -5244,6 +5700,8 @@ ed_fname_buf:       ds.b 20
 ed_tmp_str:         ds.b 16
 ed_msg_buf:         ds.b 44
 ed_anc_tab:         ds.l 26
+ed_sec_used:        ds.b 256
+ed_rm_has_stg:      ds.b 32
 
 ed_room_active:     ds.b 32
 ed_pri_tiles:       ds.b 3840

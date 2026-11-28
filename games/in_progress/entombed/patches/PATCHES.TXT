@@ -1,7 +1,7 @@
-ENTOMBED - ATARI STE ENHANCED v2.0
+ENTOMBED - ATARI STE ENHANCED v2.1
 ==================================
 Original game (c) 1991 Nick Concannon (ST Format Issue 30)
-Atari STe enhancement & Tomb Architect v2.0 by dad_prg
+Atari STe enhancement & Tomb Architect v2.1 by dad_prg
 
 REQUIREMENTS
 ------------
@@ -25,7 +25,7 @@ TOMB SELECT SCREEN
 - E                         Launch Tomb Architect (Level Editor)
 - C                         Play Current / Loaded Custom Tomb
 
-WHAT'S NEW IN v2.0 - TOMB ARCHITECT (IN-GAME LEVEL EDITOR)
+WHAT'S NEW IN v2.1 - TOMB ARCHITECT (IN-GAME LEVEL EDITOR)
 ----------------------------------------------------------
 Press [E] on Tomb Select to enter the mouse-driven 8x4-room Tomb
 Architect editor:
@@ -43,16 +43,22 @@ Architect editor:
    - Click [R x,y] (or press M / Arrow keys) for the 8x4 World Map
      with miniature pixel previews, Room On/Off, Clear, Copy & Paste.
 
-2. Visual Object, Enemy Patrol & Container Editor ([OBJ] / O)
-   - Click [OBJ] twice to open the Object Picker: place Ya Salam's
-     Tomb Start, Mummies, Skeletons, Flying Guardians, Moving
-     Platforms, 2-Tile Locked Doors, Shootable Chests/Pots, Wall
-     Arrow Launchers, Pickups, and Checkpoints.
-   - Click any placed Mummy, Skeleton, or Moving Platform to see its
-     live yellow |------| patrol range bar and tune [L-]/[L+],
-     [R-]/[R+], [SPD], [DIR], and Skeleton [FIR] rate.
-   - Click any Chest or Locked Door to choose its item drop ([NONE],
-     [KEY], [BOW], [ARW], [HGL], [GEM]); Right-click deletes objects.
+2. 4x4 Visual Object, Enemy Patrol & Container Editor ([OBJ] / O)
+   - Click [OBJ] twice to open the 4x4 Visual Object Picker with live
+     sprite/tile previews: place Ya Salam's Tomb Start, Mummies,
+     Spitting Cobra Snakes, Sliding Ice Blocks (freeze boiling water!),
+     Sliding Fireballs, Moving Platforms, Teleporter Vortices, Key
+     Chests, 2-Tile Shootable Sarcophagi, Wall Arrow Traps, Pickups,
+     and Checkpoints.
+   - Click any placed Mummy, Snake, or Moving Platform to see its live
+     yellow |------| patrol range bar and tune [L-]/[L+], [R-]/[R+],
+     [SPD], [DIR] (flips enemy sprite live), [HP+], and Snake [FIR].
+   - Click any Sliding Block ('Q') to cycle [TYPE: ICE/FIR/RCK],
+     [DIR: </0/>], and [INF/TIMED]; click any Teleporter ('X') and
+     click [CLICK DEST] to point it at any tile in any room.
+   - Click any Key Chest or Shootable Sarcophagus to choose its item
+     drop ([NONE], [KEY], [BOW], [ARW], [HGL], [GEM]); Right-click
+     deletes objects.
 
 3. Zero-Scripting Switch Wires ([TRIG] / W) & Timed Morphs ([TIME] / L)
    - [TRIG]: Place Switches (+SW) and Morphing Tiles (+TRAP) with
@@ -63,11 +69,12 @@ Architect editor:
      PRI -> ALT timed room collapses directly onto tiles, plus place
      Stage Tripwire Gates ([+GATE]) that start each timed stage.
 
-4. Instant [TESTR] / [PLAY] & Disk Save/Load ([FILE] / F)
+4. Fast Compile + Live % Bar, Instant [TESTR] / [PLAY] & Disk Save/Load
    - Click [TESTR] (or T) to jump straight into the current room at
-     50/60 FPS (with optional Test Gear: Bow + 9 Arrows + 2 Keys);
-     click [PLAY] (or P) to test the full tomb. Press ESC anytime
-     (or finish / lose all lives) to return straight to the editor.
+     50/60 FPS with a live 0%-100% progress bar (and optional Test
+     Gear: Bow + 9 Arrows + 2 Keys); click [PLAY] (or P) to test the
+     full tomb. Press ESC anytime (or finish / lose all lives) to
+     return straight to the editor.
    - Click [FILE] to load any of Nick's Original Tombs [T1]-[T5] for
      study/remixing, start a [NEW BLANK] tomb, or save/load native
      CUSTOM1.TMB - CUSTOM4.TMB files on disk.
