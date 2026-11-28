@@ -1,7 +1,7 @@
-ENTOMBED - ATARI STE ENHANCED v2.1
+ENTOMBED - ATARI STE ENHANCED v2.2
 ==================================
 Original game (c) 1991 Nick Concannon (ST Format Issue 30)
-Atari STe enhancement & Tomb Architect v2.1 by dad_prg
+Atari STe enhancement & Tomb Architect v2.2 by dad_prg
 
 REQUIREMENTS
 ------------
@@ -24,9 +24,12 @@ TOMB SELECT SCREEN
 - Joystick Up/Down + Fire   Play Original Tombs 1 - 4
 - E                         Launch Tomb Architect (Level Editor)
 - C                         Play Current / Loaded Custom Tomb
+- F                         Toggle Game Speed: Normal (16.67 Hz,
+                            default) <-> Fast (25.00 Hz, +50% speed!)
+- H                         Toggle 50 Hz / 60 Hz display refresh
 
-WHAT'S NEW IN v2.1 - TOMB ARCHITECT (IN-GAME LEVEL EDITOR)
-----------------------------------------------------------
+WHAT'S NEW IN v2.2 - FAST MODE & TOMB ARCHITECT
+-----------------------------------------------
 Press [E] on Tomb Select to enter the mouse-driven 8x4-room Tomb
 Architect editor:
 

@@ -42,15 +42,20 @@ ed_hook_sel_draw:
         movem.l d0-d1/a0-a1,-(sp)
         moveq   #0,d0
         move.w  #$be,d1
-        lea     str_sel_ed(pc),a0
-        movea.l orig_base,a1
+        lea     str_sel_norm(pc),a0
+        tst.b   fast_mode
+        beq.s   .dr_go
+        lea     str_sel_fast(pc),a0
+.dr_go: movea.l orig_base,a1
         adda.l  #O_DRAW_STR,a1
         jsr     (a1)
         movem.l (sp)+,d0-d1/a0-a1
         rts
 
-str_sel_ed:
-        dc.b    " [E] Tomb Architect   [C] Custom Tomb",0,$ff
+str_sel_norm:
+        dc.b    " [E] Editor [C] Custom [F] Mode: Normal",0,$ff
+str_sel_fast:
+        dc.b    " [E] Editor [C] Custom [F] Mode: Fast  ",0,$ff
         even
 
 ed_hook_sel_key:
@@ -62,6 +67,10 @@ ed_hook_sel_key:
         beq.s   .play_cust
         cmp.b   #'C',d0
         beq.s   .play_cust
+        cmp.b   #'f',d0
+        beq.s   .tog_fast
+        cmp.b   #'F',d0
+        beq.s   .tog_fast
         cmp.b   #'h',d0
         beq.s   .tog_hz
         cmp.b   #'H',d0
@@ -70,6 +79,9 @@ ed_hook_sel_key:
         movea.l orig_base,a0
         move.b  O_JOY_STATE(a0),d0
         rts
+.tog_fast:
+        not.b   fast_mode
+        bra.s   .norm
 .tog_hz:
         st      sync_toggle_req
         bra.s   .norm

@@ -178,6 +178,7 @@ hook_init:
 
         clr.l   vbl_count
         clr.b   sync_toggle_req
+        clr.b   fast_mode
         clr.b   ste_scroll_active
         clr.b   disp_pending
         clr.w   back_idx
@@ -1249,15 +1250,23 @@ ste_spr_draw:
         rts
 
 ; =============================================================================
-; +12: hook_game_swap — Unlinked Fixed-Timestep (16.67 Hz) + 50/60 FPS
-;      1-Pixel Interpolated STe Render Loop!
+; +12: hook_game_swap — Unlinked Fixed-Timestep (16.67 Hz Normal / 25.00 Hz Fast)
+;      + 50/60 FPS 1-Pixel Interpolated STe Render Loop!
 ; =============================================================================
-; World logic ticks at 16.667 Hz identically on 50Hz (dt=60/180) and 60Hz (dt=50/180).
+; Normal mode (thresh=180): 16.667 Hz world logic on both 50Hz (dt=60) & 60Hz (dt=50).
+; Fast mode   (thresh=120): 25.000 Hz world logic (+50% exact!) on both 50Hz & 60Hz.
 ; Every single VBL renders at 50 or 60 FPS with linear 1-pixel interpolation of
 ; camera + all recorded sprites between (prev_tick) and (curr_tick)!
 hook_game_swap:
         movem.l d0-d7/a0-a6,-(sp)
         movea.l orig_base,a5
+
+        move.w  #180,d0
+        tst.b   fast_mode
+        beq.s   .th_set
+        move.w  #120,d0
+.th_set:
+        move.w  d0,tick_thresh
 
         ; Latch current tick's camera (note: $012956 already committed next_cam -> $18142/$18144!)
         move.w  O_CAM_X(a5),d0
@@ -1275,10 +1284,10 @@ hook_game_swap:
         clr.w   step_accum
 
 .render_vbl_loop:
-        ; alpha = step_accum (0..179), scaled to [0..180]
-        move.w  step_accum,d7       ; d7 = alpha (0..179)
+        ; alpha = step_accum (0 .. tick_thresh-1)
+        move.w  step_accum,d7       ; d7 = alpha
 
-        ; 1. Interpolate camera: render_cam = prev_cam + ((curr_cam - prev_cam) * alpha) / 180
+        ; 1. Interpolate camera: render_cam = prev_cam + ((curr_cam - prev_cam) * alpha) / tick_thresh
         move.w  curr_cam_x,d0
         move.w  prev_cam_x,d2
         sub.w   d2,d0               ; dx
@@ -1289,7 +1298,7 @@ hook_game_swap:
         cmp.w   #32,d3
         bgt.s   .cx_snap            ; big jump/teleport -> snap
         muls.w  d7,d0
-        divs.w  #180,d0
+        divs.w  tick_thresh(pc),d0
         add.w   d2,d0
         bra.s   .cx_done
 .cx_snap:
@@ -1305,7 +1314,7 @@ hook_game_swap:
         cmp.w   #32,d3
         bgt.s   .cy_snap
         muls.w  d7,d1
-        divs.w  #180,d1
+        divs.w  tick_thresh(pc),d1
         add.w   d2,d1
         bra.s   .cy_done
 .cy_snap:
@@ -1348,7 +1357,7 @@ hook_game_swap:
 .sx_p:  cmp.w   #16,d5
         bgt.s   .sx_snap
         muls.w  d7,d1
-        divs.w  #180,d1
+        divs.w  tick_thresh(pc),d1
         add.w   d3,d1
         bra.s   .sx_ok
 .sx_snap:
@@ -1363,7 +1372,7 @@ hook_game_swap:
 .sy_p:  cmp.w   #16,d5
         bgt.s   .sy_snap
         muls.w  d7,d2
-        divs.w  #180,d2
+        divs.w  tick_thresh(pc),d2
         add.w   d3,d2
         bra.s   .spr_draw_now
 .sy_snap:
@@ -1441,14 +1450,14 @@ hook_game_swap:
 .dt_ok:
         mulu.w  d2,d0
         add.w   step_accum,d0
-        cmp.w   #180,d0
+        cmp.w   tick_thresh(pc),d0
         bcc.s   .tick_ready
         move.w  d0,step_accum
         bra.w   .render_vbl_loop    ; render next interpolated 50/60 FPS VBL!
 
 .tick_ready:
-        sub.w   #180,d0
-        cmp.w   #180,d0
+        sub.w   tick_thresh(pc),d0
+        cmp.w   tick_thresh(pc),d0
         bcs.s   .acc_ok
         moveq   #0,d0
 .acc_ok:
@@ -1483,9 +1492,10 @@ hud_hi:             dc.b 0
 hud_mid:            dc.b 0
 hud_lo:             dc.b 0
         even
+tick_thresh:        dc.w 180
 hud_cache:          ds.b 14
 str_credit:
-        dc.b    "       enhanced by dad_prg v2.1",0,$ff
+        dc.b    "       enhanced by dad_prg v2.2",0,$ff
         even
 
 ; =============================================================================
@@ -1515,6 +1525,7 @@ buf_tx:             ds.w 2
 buf_ty:             ds.w 2
 is_60hz:            ds.b 1
 sync_toggle_req:    ds.b 1
+fast_mode:          ds.b 1
 ste_scroll_active:  ds.b 1
 in_gameplay:        ds.b 1
 disp_pending:       ds.b 1
