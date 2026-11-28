@@ -1,7 +1,7 @@
-ENTOMBED - ATARI STE ENHANCED v1.0
+ENTOMBED - ATARI STE ENHANCED v2.0
 ==================================
 Original game (c) 1991 Nick Concannon (ST Format Issue 30)
-Atari STe enhancement v1.0 by dad_prg
+Atari STe enhancement & Tomb Architect v2.0 by dad_prg
 
 REQUIREMENTS
 ------------
@@ -9,41 +9,74 @@ REQUIREMENTS
   fine scrolling + Blitter chip)
 - RGB / SCART / Multisync monitor or MiSTer / Hatari (supports live
   50 Hz PAL / 60 Hz NTSC switching)
+- Atari ST mouse (Port 0) + Joystick (Port 1)
 
-CONTROLS
---------
-- Joystick Port 1   Move / Jump / Climb / Use levers
-- H                 Toggle 50 Hz (50 FPS) / 60 Hz (60 FPS) live in-game
+GAMEPLAY CONTROLS
+-----------------
+- Joystick Port 1   Move / Jump / Climb / Shoot / Pull levers
+- H                 Toggle 50 Hz (50 FPS) / 60 Hz (60 FPS) live
 - P                 Pause / unpause game
 - 0 - 9             Adjust hourglass tomb-change speed
+- ESC               Return instantly to Tomb Architect (in Test Play)
 
-WHAT'S NEW IN v1.0
+TOMB SELECT SCREEN
 ------------------
-1. Locked 50 FPS & 60 FPS Smoothness (up from 16.67 FPS original)
-   - Replaces the CPU-bound 16-shift software tilemap redraw with
-     Atari STe 8-way hardware fine scrolling ($FF820D/$FF820F/$FF8265)
-     over double-buffered 352x208 playfields, using the Blitter for
-     in-place buffer scrolling and incremental dirty-tile updates.
-   - Skips the original 138 KB startup tile pre-shifter for instant
-     level loads and fit inside 1 MB RAM.
+- Joystick Up/Down + Fire   Play Original Tombs 1 - 4
+- E                         Launch Tomb Architect (Level Editor)
+- C                         Play Current / Loaded Custom Tomb
 
-2. Blitter Masked 1-Pixel Sprites
-   - All game sprites are normalized, masked, and drawn via the STe
-     Blitter hardware barrel shifter ($FF8A3D) at exact 1-pixel
-     positions with automatic dirty-tile background restoration.
+WHAT'S NEW IN v2.0 - TOMB ARCHITECT (IN-GAME LEVEL EDITOR)
+----------------------------------------------------------
+Press [E] on Tomb Select to enter the mouse-driven 8x4-room Tomb
+Architect editor:
 
-3. Unlinked Fixed-Timestep World Clock + 1-Pixel Interpolation
-   - Game physics, traps, enemies, and tomb timers run at Nick's exact
-     original 16.67 Hz world tick rate regardless of 50 Hz, 60 Hz, or
-     CPU clock (8 MHz STe vs 16 MHz Mega STe), compensated by real
-     elapsed VBLs.
-   - Every rendered VBL linearly interpolates both the camera and all
-     active sprites to sub-tick 1-pixel coordinates for silky 50/60 FPS
-     motion without altering jump arcs or trap timing.
+1. Tile Painter, 5-Recent Drawer & Scrollable Visual Tile Grid
+   - Paint any 10x12 room at 1:1 scale with Left-drag; Right-click
+     picks up an existing tile (eyedropper) or erases to air (and
+     marks your preferred Test Room spawn spot).
+   - Click [TILE] (or press G) to open the scrollable 32x16 visual
+     Tile Grid with live tile names and your 5 most recent tiles.
+   - Click [5REC] (or press Space / 1-5) for the floating 5-Recent
+     quick-pick strip.
+   - Click [PRI]/[ALT] (or press Tab) to toggle between Primary and
+     Alternate room morph layers.
+   - Click [R x,y] (or press M / Arrow keys) for the 8x4 World Map
+     with miniature pixel previews, Room On/Off, Clear, Copy & Paste.
 
-4. Rock-Solid Timer B Split-Screen Status Bar
-   - Scanline-192 hardware HUD split locked to the Shifter video
-     counter ($FF8209) with atomic top-border VBASE+VCNT commits,
-     IPL-5 Timer C / IKBD wrappers, and hardware Blitter bus-sharing /
-     pause around scanline 191 for zero status-bar flicker at both
-     50 Hz and 60 Hz.
+2. Visual Object, Enemy Patrol & Container Editor ([OBJ] / O)
+   - Click [OBJ] twice to open the Object Picker: place Ya Salam's
+     Tomb Start, Mummies, Skeletons, Flying Guardians, Moving
+     Platforms, 2-Tile Locked Doors, Shootable Chests/Pots, Wall
+     Arrow Launchers, Pickups, and Checkpoints.
+   - Click any placed Mummy, Skeleton, or Moving Platform to see its
+     live yellow |------| patrol range bar and tune [L-]/[L+],
+     [R-]/[R+], [SPD], [DIR], and Skeleton [FIR] rate.
+   - Click any Chest or Locked Door to choose its item drop ([NONE],
+     [KEY], [BOW], [ARW], [HGL], [GEM]); Right-click deletes objects.
+
+3. Zero-Scripting Switch Wires ([TRIG] / W) & Timed Morphs ([TIME] / L)
+   - [TRIG]: Place Switches (+SW) and Morphing Tiles (+TRAP) with
+     visual wire lines and Snn badges. Click a Switch to arm its ID,
+     then click any Morph Trap or Wall Launcher to wire them together
+     and pick Tile A / Tile B or [1X/CY] / [FREE] auto-cycling.
+   - [TIME]: Set Stage ([S-]/[S+]) and Delay ([T-]/[T+]) and paint
+     PRI -> ALT timed room collapses directly onto tiles, plus place
+     Stage Tripwire Gates ([+GATE]) that start each timed stage.
+
+4. Instant [TESTR] / [PLAY] & Disk Save/Load ([FILE] / F)
+   - Click [TESTR] (or T) to jump straight into the current room at
+     50/60 FPS (with optional Test Gear: Bow + 9 Arrows + 2 Keys);
+     click [PLAY] (or P) to test the full tomb. Press ESC anytime
+     (or finish / lose all lives) to return straight to the editor.
+   - Click [FILE] to load any of Nick's Original Tombs [T1]-[T5] for
+     study/remixing, start a [NEW BLANK] tomb, or save/load native
+     CUSTOM1.TMB - CUSTOM4.TMB files on disk.
+
+CORE STE ENGINE ENHANCEMENTS (FROM v1.0)
+----------------------------------------
+- Locked 50 FPS & 60 FPS Atari STe 8-way hardware fine scrolling
+  ($FF820D/$FF820F/$FF8265) with Blitter dirty-tile updates.
+- Blitter hardware barrel-shifted ($FF8A3D) 1-pixel masked sprites.
+- Unlinked 16.67 Hz VBL-compensated fixed-timestep world clock with
+  1-pixel camera & sprite interpolation every VBL.
+- Zero-glitch scanline-192 Timer B split-screen status bar.

@@ -21,6 +21,10 @@ jtab:
         bra.w   hook_leave_select   ; +40  ($012718)
         bra.w   hook_leave_hi       ; +44  ($0128ac, $012a20)
         bra.w   hook_level_load     ; +48  ($012730)
+        bra.w   hook_sel_draw       ; +52  ($012c28)
+        bra.w   hook_sel_key        ; +56  ($012ce8)
+        bra.w   hook_level_ptr      ; +60  ($0153ca)
+        bra.w   hook_check_win      ; +64  ($0129dc)
 
 ; ---- Offsets into original TEXT (relative to orig_base) ----
 O_DRAW_STR      equ $0179c4-ORIG_LOAD
@@ -41,11 +45,31 @@ O_SPR_ALT2_CONT equ $01633a-ORIG_LOAD
 ; Original variables in TEXT (relative to orig_base)
 O_SCR_PHYS      equ $018130-ORIG_LOAD
 O_SCR_BACK      equ $018134-ORIG_LOAD
+O_JOY_STATE     equ $01813a-ORIG_LOAD
 O_CAM_X         equ $018142-ORIG_LOAD
 O_CAM_Y         equ $018144-ORIG_LOAD
+O_CHAR_TAB_CNT  equ $0182b6-ORIG_LOAD
+O_CHAR_TAB      equ $0182b8-ORIG_LOAD
 O_TILE_CNT      equ $0183c8-ORIG_LOAD
 O_SHADOW_MAP    equ $0184a6-ORIG_LOAD
+O_LVL_PTRS      equ $0191e8-ORIG_LOAD
+O_TOMB_IDX      equ $0191fe-ORIG_LOAD
+O_SKIP_SEL      equ $01920c-ORIG_LOAD
+O_CHKPT_PTR     equ $019216-ORIG_LOAD
+O_KEYS_CNT      equ $019258-ORIG_LOAD
+O_BOWS_CNT      equ $01925a-ORIG_LOAD
+O_ARROWS_CNT    equ $01925c-ORIG_LOAD
+O_TOMB_WON      equ $0192d4-ORIG_LOAD
 O_HUD_STR       equ $019300-ORIG_LOAD
+
+O_PLAY_LOOP     equ $01266c-ORIG_LOAD
+O_PLAY_START    equ $012676-ORIG_LOAD
+O_SEL_EXIT      equ $012d48-ORIG_LOAD
+O_SET_PAL       equ $013460-ORIG_LOAD
+O_IKBD_JOY      equ $0134ce-ORIG_LOAD
+O_SPR24_A       equ $016510-ORIG_LOAD
+O_SPR24_B       equ $01653c-ORIG_LOAD
+O_SPR16         equ $01656c-ORIG_LOAD
 
 ; Original BSS arrays (shifted by +BSS_SHIFT, relative to orig_base)
 O_MAP_PRI       equ ($05a1bc-ORIG_LOAD)+BSS_SHIFT
@@ -305,6 +329,11 @@ disable_ste_scroll:
         move.b  d0,HW_VBASE_MID     ; 2nd: MID (resets LO to 0 on STe)
         move.w  (sp)+,d0
         move.b  d0,HW_VBASE_LO      ; 3rd: LO (must be written LAST on STe!)
+        move.b  d0,HW_VCNT_LO
+        lsr.w   #8,d0
+        move.b  d0,HW_VCNT_MID
+        swap    d0
+        move.b  d0,HW_VCNT_HI
         rts
 
 ; =============================================================================
@@ -328,6 +357,8 @@ hook_title_credit:
 ; +8: hook_game_key — 'H'/'h' 50/60Hz toggle + 'p' pause
 ; =============================================================================
 hook_game_key:
+        cmp.b   #$1b,d0             ; ESC during Test Play -> instant return to Editor!
+        beq.s   .chk_esc
         cmp.b   #'h',d0
         beq.s   .do_hz
         cmp.b   #'H',d0
@@ -335,6 +366,13 @@ hook_game_key:
         cmp.b   #$70,d0
         beq.s   .do_pause
         rts
+.chk_esc:
+        tst.b   in_test_mode
+        beq.s   .ret_k
+        addq.l  #4,sp               ; pop hook_game_key return -> sp has [outer=$012668]
+        bsr.w   disable_ste_scroll
+        jmp     editor_from_test
+.ret_k: rts
 .do_hz:
         st      sync_toggle_req
         moveq   #0,d0
@@ -356,6 +394,12 @@ hook_leave_select:
 
 hook_leave_hi:
         bsr.w   disable_ste_scroll
+        tst.b   in_test_mode
+        beq.s   .real_hi
+        addq.l  #4,sp               ; pop $0128b2/$012a26 -> sp has [outer=$012668]
+        jmp     editor_from_gameover
+.real_hi:
+        clr.b   use_custom_tomb
         movea.l orig_base,a0
         adda.l  #O_HISCORE,a0
         jmp     (a0)
@@ -380,6 +424,22 @@ hook_level_load:
         movea.l orig_base,a0
         adda.l  #O_LEVEL_LOAD,a0
         jmp     (a0)
+
+; +52: Tomb Select footer prompt ($012c28)
+hook_sel_draw:
+        jmp     ed_hook_sel_draw
+
+; +56: Tomb Select key handler ($012ce8)
+hook_sel_key:
+        jmp     ed_hook_sel_key
+
+; +60: Level pointer override ($0153ca)
+hook_level_ptr:
+        jmp     ed_hook_level_ptr
+
+; +64: Tomb exit check ($0129dc)
+hook_check_win:
+        jmp     ed_hook_check_win
 
 ; =============================================================================
 ; +16: hook_tile_cache — copy 110 composited 32x16 planar tiles (28,160 B)
@@ -1419,11 +1479,11 @@ hud_lo:             dc.b 0
         even
 hud_cache:          ds.b 14
 str_credit:
-        dc.b    "       enhanced by dad_prg v1.0",0,$ff
+        dc.b    "       enhanced by dad_prg v2.0",0,$ff
         even
 
 ; =============================================================================
-; BSS
+; BSS (bss_guard MUST stay first at +0 past orig BSS tail!)
 ; =============================================================================
         section bss
 bss_guard:          ds.b 1024       ; guard past orig BSS tail ($63e12+)
@@ -1476,3 +1536,5 @@ hud_buf_raw:        ds.b 1280+256   ; 8-line static HUD buffer
 pf_buf0_raw:        ds.b PF_SIZE+256
 pf_buf1_raw:        ds.b PF_SIZE+256
         even
+
+        include "editor.s"

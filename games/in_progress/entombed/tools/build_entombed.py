@@ -20,8 +20,8 @@ ORIG_LOAD = 0x012576       # Reference RAM load address from Hatari dump
 ORIG_TEXT_LEN = 0x1D446
 ORIG_BSS_LEN = 0x34456
 PATCH_OFF = 0x1D448        # 4-byte aligned start of appended patch code
-PATCH_SLOT = 0x4000        # 16 KB reserved for patch TEXT+DATA
-BSS_SHIFT = (PATCH_OFF - ORIG_TEXT_LEN) + PATCH_SLOT  # 0x4002
+PATCH_SLOT = 0xC000        # 48 KB reserved for patch + in-game Tomb Architect editor
+BSS_SHIFT = (PATCH_OFF - ORIG_TEXT_LEN) + PATCH_SLOT  # 0xc002
 
 
 def read_tos_relocs(rel: bytes) -> list[int]:
@@ -75,6 +75,7 @@ def assemble_patch() -> tuple[bytes, int, list[int]]:
         "-Ftos",
         "-m68000",
         "-quiet",
+        f"-I{GAME_DIR / 'patches'}",
         f"-DPATCH_OFF=${PATCH_OFF:x}",
         f"-DBSS_SHIFT=${BSS_SHIFT:x}",
         f"-DORIG_LOAD=${ORIG_LOAD:x}",
@@ -94,6 +95,10 @@ def assemble_patch() -> tuple[bytes, int, list[int]]:
 
 def write_jsr(buf: bytearray, relocs: set[int], orig_ram_addr: int, target_off: int, nops: int = 0):
     off = orig_ram_addr - ORIG_LOAD
+    total_len = 6 + nops * 2
+    for r in list(relocs):
+        if off <= r < off + total_len:
+            relocs.discard(r)
     buf[off : off + 2] = b"\x4e\xb9"  # jsr abs.l
     struct.pack_into(">I", buf, off + 2, target_off)
     relocs.add(off + 2)
@@ -103,6 +108,10 @@ def write_jsr(buf: bytearray, relocs: set[int], orig_ram_addr: int, target_off: 
 
 def write_jmp(buf: bytearray, relocs: set[int], orig_ram_addr: int, target_off: int, nops: int = 0):
     off = orig_ram_addr - ORIG_LOAD
+    total_len = 6 + nops * 2
+    for r in list(relocs):
+        if off <= r < off + total_len:
+            relocs.discard(r)
     buf[off : off + 2] = b"\x4e\xf9"  # jmp abs.l
     struct.pack_into(">I", buf, off + 2, target_off)
     relocs.add(off + 2)
@@ -175,6 +184,14 @@ def build():
     write_jsr(full_text, orig_relocs, 0x012A20, PATCH_OFF + 44)
     # [52] Level load reset: $012730 (replaces 6 bytes: jsr $1535e.l)
     write_jsr(full_text, orig_relocs, 0x012730, PATCH_OFF + 48)
+    # [52] Tomb Select footer prompt: $012c28 (replaces 6 bytes: jsr $179c4.l)
+    write_jsr(full_text, orig_relocs, 0x012C28, PATCH_OFF + 52)
+    # [56] Tomb Select key poll: $012ce8 (replaces 6 bytes: move.b $1813a.l,d0)
+    write_jsr(full_text, orig_relocs, 0x012CE8, PATCH_OFF + 56)
+    # [60] Level pointer lookup: $0153ca (replaces 18 bytes $0153ca..$0153db)
+    write_jsr(full_text, orig_relocs, 0x0153CA, PATCH_OFF + 60, nops=6)
+    # [64] Tomb exit check: $0129dc (replaces 6 bytes: tst.w $192d4.l)
+    write_jsr(full_text, orig_relocs, 0x0129DC, PATCH_OFF + 64)
 
     total_text = len(full_text)
     total_bss = ORIG_BSS_LEN + patch_bss
