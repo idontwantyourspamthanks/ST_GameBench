@@ -193,6 +193,18 @@ def build():
     # [64] Tomb exit check: $0129dc (replaces 6 bytes: tst.w $192d4.l)
     write_jsr(full_text, orig_relocs, 0x0129DC, PATCH_OFF + 64)
 
+    # Fix original TOS 1.x ABI bug in O_SWAP_SCR ($01348a / $0134be):
+    # Nick only saved d0/a0 around XBIOS Setscreen+Vsync, so TOS 2.06 / EmuTOS / MiSTer
+    # clobbered d1 (logo drop velocity in $0130c0..$013134), causing the intro logo to
+    # snap to y=40 immediately and retrigger the landing clink forever.
+    # Widen movem.l d0/a0 (48e7 8080 / 4cdf 0101) -> d0-d2/a0-a2 (48e7 e0e0 / 4cdf 0707).
+    swap_enter = 0x01348A - ORIG_LOAD
+    swap_exit = 0x0134BE - ORIG_LOAD
+    assert full_text[swap_enter : swap_enter + 4] == b"\x48\xe7\x80\x80"
+    assert full_text[swap_exit : swap_exit + 4] == b"\x4c\xdf\x01\x01"
+    full_text[swap_enter : swap_enter + 4] = b"\x48\xe7\xe0\xe0"
+    full_text[swap_exit : swap_exit + 4] = b"\x4c\xdf\x07\x07"
+
     total_text = len(full_text)
     total_bss = ORIG_BSS_LEN + patch_bss
     reloc_bytes = encode_tos_relocs(list(orig_relocs))

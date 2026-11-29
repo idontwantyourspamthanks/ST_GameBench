@@ -1,7 +1,7 @@
-ENTOMBED - ATARI STE ENHANCED v2.2
+ENTOMBED - ATARI STE ENHANCED v2.3
 ==================================
 Original game (c) 1991 Nick Concannon (ST Format Issue 30)
-Atari STe enhancement & Tomb Architect v2.2 by dad_prg
+Atari STe enhancement & Tomb Architect v2.3 by dad_prg
 
 REQUIREMENTS
 ------------
@@ -27,6 +27,15 @@ TOMB SELECT SCREEN
 - F                         Toggle Game Speed: Normal (16.67 Hz,
                             default) <-> Fast (25.00 Hz, +50% speed!)
 - H                         Toggle 50 Hz / 60 Hz display refresh
+
+WHAT'S NEW IN v2.3 - TOS 2.06 / EMUTOS / MISTER INTRO FIX
+---------------------------------------------------------
+- Fixed an original 1991 XBIOS register-clobber bug in O_SWAP_SCR
+  ($01348A) where only d0/a0 were saved across Setscreen+Vsync. On
+  TOS 2.06, EmuTOS, and MiSTerFPGA, XBIOS clobbered d1 (the intro
+  logo's drop velocity), snapping the logo to the bottom immediately
+  and looping the landing clink sound forever. All XBIOS scratch
+  registers (d0-d2/a0-a2) are now preserved cleanly.
 
 WHAT'S NEW IN v2.2 - FAST MODE & TOMB ARCHITECT
 -----------------------------------------------

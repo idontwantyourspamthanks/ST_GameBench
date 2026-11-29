@@ -1495,7 +1495,7 @@ hud_lo:             dc.b 0
 tick_thresh:        dc.w 180
 hud_cache:          ds.b 14
 str_credit:
-        dc.b    "       enhanced by dad_prg v2.2",0,$ff
+        dc.b    "       enhanced by dad_prg v2.3",0,$ff
         even
 
 ; =============================================================================

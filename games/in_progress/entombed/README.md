@@ -1,7 +1,7 @@
 # Entombed
 
 - Slug: `entombed`
-- Status: **in progress — v2.2 STe Enhanced + Fast Mode + Tomb Architect Level Editor complete** (locked **50.00 FPS** & **60.00 FPS** with 0 HUD glitches, selectable **16.67 Hz Normal / 25.00 Hz Fast (+50%)** world clock + 1-px interpolation, and full in-game mouse-driven Level Editor)
+- Status: **in progress — v2.3 STe Enhanced + Fast Mode + Tomb Architect Level Editor complete** (locked **50.00 FPS** & **60.00 FPS** with 0 HUD glitches, selectable **16.67 Hz Normal / 25.00 Hz Fast (+50%)** world clock + 1-px interpolation, TOS 2.06 / EmuTOS / MiSTer intro fix, and full in-game mouse-driven Level Editor)
 - Source: ST Format Issue 30 coverdisk (`originals/stf30a.msa`, `SIDE_2\ENTOMBED\ENTOMBED.PRG`)
 - Original: *Entombed* by Nick Concannon (free coverdisk game, no copy protection, pure 68000 assembly)
 - Local copies: `originals/`, `work/extracted/`, and `dist/` (git-ignored, never committed)
@@ -9,7 +9,7 @@
 - Release notes: [`patches/PATCHES.TXT`](patches/PATCHES.TXT)
 - Build, package & test tools:
   - `python3 tools/build_entombed.py` — unpacks `originals/stf30a.msa`, assembles `patches/entombed_patch.s` + `patches/editor.s` (`vasmm68k_mot`), and outputs `work/disk_overlay/ENTOMBED.PRG`
-  - `./tools/package.sh` — builds `dist/Entombed_Enhanced_v2.2_HD.zip`, `dist/Entombed_Enhanced_v2.2_Floppy.zip` (`.st`), and `dist/Entombed_Enhanced_v2.2_VHD.zip` (standalone 8 MB auto-booting `.vhd` via `tools/make_game_vhds.py entombed`)
+  - `./tools/package.sh` — builds `dist/Entombed_Enhanced_v2.3_HD.zip`, `dist/Entombed_Enhanced_v2.3_Floppy.zip` (`.st`), and `dist/Entombed_Enhanced_v2.3_VHD.zip` (standalone 8 MB auto-booting `.vhd` via `tools/make_game_vhds.py entombed`)
   - `python3 tools/bench.py --tag test --title --move` — headless Hatari STe 50/60 Hz FPS, world-tick, and screenshot verification
 - Play launchers: `./tools/run_ste.sh`, `./tools/run_megaste.sh`, `./tools/run_orig.sh` (arrows + Right Ctrl = Joystick 1, mouse = Tomb Architect editor, `E` = Tomb Architect, `C` = Custom Tomb, `F` = Normal/Fast +50% mode, `H` = 50/60 Hz toggle, `P` = pause)
 
@@ -28,7 +28,8 @@
 | **50 Hz PAL (Normal / Fast `F`)** | 16.67 FPS (3.0 VBLs/f) | **50.00 FPS (1.0 VBL/f)** | **16.67 Hz / 25.00 Hz (+50%)** |
 | **60 Hz NTSC (`H` key, Normal / Fast `F`)** | — | **60.00 FPS (1.0 VBL/f)** | **16.67 Hz / 25.00 Hz (+50%)** |
 
-### Implemented Enhancements in v2.2 (`patches/entombed_patch.s` + `patches/editor.s`, ~21.8 KB)
+### Implemented Enhancements in v2.3 (`patches/entombed_patch.s` + `patches/editor.s`, ~21.8 KB)
+- **TOS 2.06 / EmuTOS / MiSTerFPGA Intro Fix**: widened `O_SWAP_SCR` (`$01348a` / `$0134be`) register save/restore from `d0/a0` to `d0-d2/a0-a2` so XBIOS `Setscreen` + `Vsync` never clobber the intro logo drop velocity (`d1`).
 - **Selectable Normal / Fast (+50%) Speed Mode (`[F]` on Tomb Select)**: toggles world simulation clock between classic `16.67 Hz` (`Normal`, default) and snappy `25.00 Hz` (`Fast`, exact `+50%` speed on both 50 Hz and 60 Hz) while preserving 100% identical jump arcs and trap timing ratios.
 - **In-Game Mouse-Driven Level Editor ("Tomb Architect", `[E]` on Tomb Select)**:
   - Hardware IKBD relative mouse <-> Joystick 1 switching, Blitter `32×16` room canvas (`10×12` tiles), fast direct-planar `3×5` UI text & word-chunk rectangles for 50/60 FPS editor responsiveness.
@@ -38,4 +39,4 @@
   - **Fast Tomb Compiler (~50× faster) + Live `0%–100%` Progress Modal + Instant `[TESTR]` / `[PLAY]` + GEMDOS Save/Load**: inspect/remix Original Tombs 1–5, start a blank tomb, test the current room (`TESTR`, optional Bow+Arrows+Keys Test Gear) or full tomb (`PLAY`) with `ESC` instant return, play via `[C]` on Tomb Select, and save/load `CUSTOM1.TMB`–`CUSTOM4.TMB`.
 - **Core STe Engine (v1.0)**:
   - **STe Hardware 8-Way Scrolling (`$ff820d`, `$ff820f`, `$ff8265`)** over double-buffered `352×208` Blitter playfields + **Blitter Masked 1-Pixel Sprites (`$ff8a3d`)**.
-  - **Zero-Glitch Timer B Split-Screen HUD at scanline 192** (verified 0 / 1,190 60 Hz frames & 0 / 235 50 Hz frames) + **Unlinked 16.67 Hz / 25.00 Hz Fixed-Timestep World Clock** with 1-pixel interpolation + live `'H'` 50/60 Hz toggle + `enhanced by dad_prg v2.2` title credit.
+  - **Zero-Glitch Timer B Split-Screen HUD at scanline 192** (verified 0 / 1,190 60 Hz frames & 0 / 235 50 Hz frames) + **Unlinked 16.67 Hz / 25.00 Hz Fixed-Timestep World Clock** with 1-pixel interpolation + live `'H'` 50/60 Hz toggle + `enhanced by dad_prg v2.3` title credit.
