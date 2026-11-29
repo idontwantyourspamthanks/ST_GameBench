@@ -213,10 +213,12 @@ hook_init:
         st      dma_sfx_on          ; STe 12.5kHz DMA SFX on by default ([S] toggles YM)
         st      ste_lighting_on     ; STe 4096-color depth lighting on by default ([L] toggles)
         clr.w   dma_cur_prio
+        clr.b   death_sfx_played
         clr.b   DMA_CTRL            ; ensure STe DMA audio starts idle
         clr.l   run_ticks_300
         clr.w   run_deaths
         clr.w   run_prev_st
+        clr.b   death_sfx_played
         clr.w   back_idx
         move.w  #-1,buf_tx
         move.w  #-1,buf_tx+2
@@ -599,6 +601,7 @@ hook_level_load:
         clr.l   run_ticks_300
         clr.w   run_deaths
         clr.w   run_prev_st
+        clr.b   death_sfx_played
         ; Clear hud_buf (1,280 bytes = 320 longs)
         movea.l hud_buf,a0
         move.w  #319,d0
@@ -636,10 +639,17 @@ hook_check_win:
 ; =============================================================================
 hook_sfx:
         tst.b   dma_sfx_on
-        beq.s   .ym_fallback
+        beq.w   .ym_fallback
         cmpi.w  #16,d0
-        bhi.s   .ym_fallback
+        bhi.w   .ym_fallback
         movem.l d0-d3/a0,-(sp)
+        ; Sound #10 (player death) is called every tick while O_PLAYER_ST == 4: play strictly once per death!
+        cmpi.w  #10,d0
+        bne.s   .chk_dma_busy
+        tst.b   death_sfx_played
+        bne.s   .sfx_done
+        st      death_sfx_played
+.chk_dma_busy:
         ; Check if STe DMA is currently playing (bit 0 of $ffff8901)
         btst    #0,DMA_CTRL
         bne.s   .dma_busy
@@ -652,7 +662,7 @@ hook_sfx:
         adda.w  d1,a0
         move.w  8(a0),d2            ; priority
         cmp.w   dma_cur_prio,d2
-        bcs.s   .sfx_done           ; lower priority than active sound -> skip
+        bls.s   .sfx_done           ; equal or lower priority than active sound -> skip (matches orig!)
         move.w  d2,dma_cur_prio
 
         lea     sfx_bank,a0
@@ -1516,10 +1526,13 @@ hook_game_swap:
         bra.s   .chk_death_done
 .chk_death:
         cmpi.w  #4,d0
-        bne.s   .st_upd
+        bne.s   .st_alive
         cmpi.w  #4,run_prev_st
         beq.s   .st_upd
         addq.w  #1,run_deaths
+        bra.s   .st_upd
+.st_alive:
+        clr.b   death_sfx_played
 .st_upd:
         move.w  d0,run_prev_st
 .chk_death_done:
@@ -1858,6 +1871,7 @@ custom_camp_slot:   ds.b 1
 ed_test_god:        ds.b 1
 dma_sfx_on:         ds.b 1
 ste_lighting_on:    ds.b 1
+death_sfx_played:   ds.b 1
         even
 dma_cur_prio:       ds.w 1
 run_ticks_300:      ds.l 1
