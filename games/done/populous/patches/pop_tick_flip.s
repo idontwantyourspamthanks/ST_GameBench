@@ -23,6 +23,8 @@ oFLAGS  equ     20
         tst.w   D+oSKIP.l
         bne.s   .s
         jsr     $16f16.l
+.w:     tst.w   $16d28.l                ; wait for the VBL that latches $ff8201/03 (ST/STE shifter)
+        beq.s   .w                      ; so the next pass's bgcopy never wipes the displayed buffer
         tst.w   D+oRON.l
         bne.s   .r
         jmp     $0b946.l
