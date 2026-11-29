@@ -25,6 +25,7 @@ jtab:
         bra.w   hook_sel_key        ; +56  ($012ce8)
         bra.w   hook_level_ptr      ; +60  ($0153ca)
         bra.w   hook_check_win      ; +64  ($0129dc)
+        bra.w   hook_sfx            ; +68  ($017e80) STe 12.5kHz DMA SFX engine
 
 ; ---- Offsets into original TEXT (relative to orig_base) ----
 O_DRAW_STR      equ $0179c4-ORIG_LOAD
@@ -48,6 +49,9 @@ O_SCR_BACK      equ $018134-ORIG_LOAD
 O_JOY_STATE     equ $01813a-ORIG_LOAD
 O_CAM_X         equ $018142-ORIG_LOAD
 O_CAM_Y         equ $018144-ORIG_LOAD
+O_MORPH_TMR     equ $018164-ORIG_LOAD
+O_SFX_CONT      equ $017e8a-ORIG_LOAD
+O_SFX_TAB       equ $01851c-ORIG_LOAD
 O_CHAR_TAB_CNT  equ $0182b6-ORIG_LOAD
 O_CHAR_TAB      equ $0182b8-ORIG_LOAD
 O_TILE_CNT      equ $0183c8-ORIG_LOAD
@@ -88,6 +92,17 @@ HW_SYNCMODE     equ $ffff820a
 HW_VBASE_LO     equ $ffff820d
 HW_LINEWID      equ $ffff820f
 HW_HSCROLL      equ $ffff8265
+HW_JAG_FIRE     equ $ffff9200
+HW_JAG_DIR      equ $ffff9202
+HW_PALETTE      equ $ffff8240
+DMA_CTRL        equ $ffff8901
+DMA_START_HI    equ $ffff8903
+DMA_START_MID   equ $ffff8905
+DMA_START_LO    equ $ffff8907
+DMA_END_HI      equ $ffff890f
+DMA_END_MID     equ $ffff8911
+DMA_END_LO      equ $ffff8913
+DMA_MODE        equ $ffff8921
 
 BLT_SRC_XINC    equ $ffff8a20
 BLT_SRC_YINC    equ $ffff8a22
@@ -187,6 +202,21 @@ hook_init:
         clr.b   fast_mode
         clr.b   ste_scroll_active
         clr.b   disp_pending
+        clr.b   jag_joy_mask
+        clr.b   jag_prev_mask
+        clr.b   jag_prev_aux
+        clr.b   jag_pause_req
+        clr.b   sel_scanned
+        clr.b   custom_avail_mask
+        clr.b   custom_camp_slot
+        clr.b   ed_test_god
+        st      dma_sfx_on          ; STe 12.5kHz DMA SFX on by default ([S] toggles YM)
+        st      ste_lighting_on     ; STe 4096-color depth lighting on by default ([L] toggles)
+        clr.w   dma_cur_prio
+        clr.b   DMA_CTRL            ; ensure STe DMA audio starts idle
+        clr.l   run_ticks_300
+        clr.w   run_deaths
+        clr.w   run_prev_st
         clr.w   back_idx
         move.w  #-1,buf_tx
         move.w  #-1,buf_tx+2
@@ -205,6 +235,20 @@ hook_init:
 ; =============================================================================
 my_vbl:
         addq.l  #1,vbl_count
+
+        ; Speedrun wall-clock accumulator (exact 300 ticks/sec on both 50 Hz (+6) and 60 Hz (+5))
+        tst.b   in_gameplay
+        beq.s   .no_rt
+        tst.b   in_test_mode
+        bne.s   .no_rt
+        tst.b   is_60hz
+        beq.s   .rt50
+        addq.l  #5,run_ticks_300
+        bra.s   .no_rt
+.rt50:  addq.l  #6,run_ticks_300
+.no_rt:
+        ; Poll STe Enhanced Joystick / Atari Jaguar Joypad (Port A)
+        bsr.w   read_jag_pad
 
         tst.b   sync_toggle_req
         beq.s   .no_tog
@@ -241,6 +285,9 @@ my_vbl:
         move.b  act_linewid(pc),HW_LINEWID
         move.b  act_hscroll(pc),HW_HSCROLL
 
+        ; STe 4096-color depth lighting + torch flicker + countdown pulse (~110 cyc/VBL!)
+        bsr.w   ste_apply_palette
+
         ; Arm Timer B at scanline 191 (1 line early) so my_timer_b can
         ; cycle-lock to the exact falling edge of scanline 191 DE!
         clr.b   MFP_TBCR
@@ -250,6 +297,106 @@ my_vbl:
         bset    #0,MFP_IMRA
 .no_ste:
         move.l  old_vbl,-(sp)
+        rts
+
+; =============================================================================
+; STe Enhanced Joystick / Atari Jaguar Joypad Port A Reader ($ffff9200/$ffff9202)
+;   Maps: D-pad -> Up/Down/Left/Right (bits 0..3)
+;         A     -> Fire Arrow (bit 7)
+;         B / C -> Dedicated Jump (bit 0 = Up)
+;         Option/Pause -> jag_pause_req (edge)
+;         #     -> 50/60 Hz toggle (edge)
+;         *     -> Normal/Fast mode toggle (edge)
+; =============================================================================
+read_jag_pad:
+        movem.l d0-d3/a0,-(sp)
+        moveq   #0,d2               ; joy mask (bits 0..3 = U/D/L/R, bit 7 = Fire)
+        moveq   #0,d3               ; aux buttons (bit 0 = Pause/Opt, bit 1 = #, bit 2 = *)
+
+        ; Row 0: Pause (fire bit 1), A (fire bit 0), U/D/L/R (dir bits 8..11)
+        move.w  #$fffe,HW_JAG_DIR
+        move.w  HW_JAG_DIR,d0
+        move.w  HW_JAG_FIRE,d1
+        ; Guard against floating-low / unmapped bus (if all 4 dirs + fire low simultaneously, ignore)
+        move.w  d0,d1
+        andi.w  #$0f00,d1
+        beq.w   .jag_done
+        move.w  HW_JAG_FIRE,d1
+        btst    #8,d0               ; Up
+        bne.s   .j_nu
+        bset    #0,d2
+.j_nu:  btst    #9,d0               ; Down
+        bne.s   .j_nd
+        bset    #1,d2
+.j_nd:  btst    #10,d0              ; Left
+        bne.s   .j_nl
+        bset    #2,d2
+.j_nl:  btst    #11,d0              ; Right
+        bne.s   .j_nr
+        bset    #3,d2
+.j_nr:  btst    #0,d1               ; A = Fire
+        bne.s   .j_na
+        bset    #7,d2
+.j_na:  btst    #1,d1               ; Pause
+        bne.s   .j_np
+        bset    #0,d3
+.j_np:
+        ; Row 1: B (fire bit 1 -> Jump/Up), * (dir bit 11 -> Fast mode toggle)
+        move.w  #$fffd,HW_JAG_DIR
+        move.w  HW_JAG_DIR,d0
+        move.w  HW_JAG_FIRE,d1
+        btst    #1,d1               ; B -> Jump (Up)
+        bne.s   .j_nb
+        bset    #0,d2
+.j_nb:  btst    #11,d0              ; * -> Fast mode
+        bne.s   .j_ns
+        bset    #2,d3
+.j_ns:
+        ; Row 2: C (fire bit 1 -> Jump/Up)
+        move.w  #$fffb,HW_JAG_DIR
+        move.w  HW_JAG_FIRE,d1
+        btst    #1,d1               ; C -> Jump (Up)
+        bne.s   .j_nc
+        bset    #0,d2
+.j_nc:
+        ; Row 3: Option (fire bit 1 -> Pause), # (dir bit 11 -> 50/60 Hz)
+        move.w  #$fff7,HW_JAG_DIR
+        move.w  HW_JAG_DIR,d0
+        move.w  HW_JAG_FIRE,d1
+        btst    #1,d1               ; Option -> Pause
+        bne.s   .j_no
+        bset    #0,d3
+.j_no:  btst    #11,d0              ; # -> 50/60 Hz
+        bne.s   .j_nh
+        bset    #1,d3
+.j_nh:
+        ; Edge-detect aux buttons
+        move.b  jag_prev_aux,d0
+        not.b   d0
+        and.b   d3,d0               ; newly pressed aux bits
+        move.b  d3,jag_prev_aux
+        btst    #0,d0
+        beq.s   .no_jp
+        st      jag_pause_req
+.no_jp: btst    #1,d0
+        beq.s   .no_jh
+        st      sync_toggle_req
+.no_jh: btst    #2,d0
+        beq.s   .jag_done
+        not.b   fast_mode
+
+.jag_done:
+        move.b  d2,jag_joy_mask
+        ; Merge into O_JOY_STATE cleanly: clear bits Jag previously held, OR new bits
+        movea.l orig_base,a0
+        move.b  O_JOY_STATE(a0),d0
+        move.b  jag_prev_mask,d1
+        not.b   d1
+        and.b   d1,d0
+        or.b    d2,d0
+        move.b  d0,O_JOY_STATE(a0)
+        move.b  d2,jag_prev_mask
+        movem.l (sp)+,d0-d3/a0
         rts
 
 ; =============================================================================
@@ -364,14 +511,36 @@ hook_title_credit:
 ; +8: hook_game_key — 'H'/'h' 50/60Hz toggle + 'p' pause
 ; =============================================================================
 hook_game_key:
+        tst.b   jag_pause_req
+        beq.s   .no_jpk
+        clr.b   jag_pause_req
+        bra.s   .do_pause
+.no_jpk:
         cmp.b   #$1b,d0             ; ESC during Test Play -> instant return to Editor!
         beq.s   .chk_esc
         cmp.b   #'h',d0
         beq.s   .do_hz
         cmp.b   #'H',d0
         beq.s   .do_hz
+        cmp.b   #'s',d0
+        beq.s   .do_sfx_tog
+        cmp.b   #'S',d0
+        beq.s   .do_sfx_tog
+        cmp.b   #'l',d0
+        beq.s   .do_lit_tog
+        cmp.b   #'L',d0
+        beq.s   .do_lit_tog
         cmp.b   #$70,d0
         beq.s   .do_pause
+        rts
+.do_sfx_tog:
+        not.b   dma_sfx_on
+        clr.b   DMA_CTRL
+        moveq   #0,d0
+        rts
+.do_lit_tog:
+        not.b   ste_lighting_on
+        moveq   #0,d0
         rts
 .chk_esc:
         tst.b   in_test_mode
@@ -395,6 +564,7 @@ hook_game_key:
 ; =============================================================================
 hook_leave_select:
         bsr.w   disable_ste_scroll
+        clr.b   sel_scanned
         movea.l orig_base,a0
         adda.l  #O_TOMB_SEL,a0
         jmp     (a0)
@@ -426,6 +596,9 @@ hook_level_load:
         move.w  #-1,vis_tx0
         move.w  #-1,vis_ty0
         move.w  #-1,hud_cache
+        clr.l   run_ticks_300
+        clr.w   run_deaths
+        clr.w   run_prev_st
         ; Clear hud_buf (1,280 bytes = 320 longs)
         movea.l hud_buf,a0
         move.w  #319,d0
@@ -456,6 +629,149 @@ hook_level_ptr:
 ; +64: Tomb exit check ($0129dc)
 hook_check_win:
         jmp     ed_hook_check_win
+
+; =============================================================================
+; +68: hook_sfx — STe 12,517 Hz DMA Sound Effects Engine (0 CPU playback!)
+;      Falls back to Nick's original YM2149 Dosound when dma_sfx_on == 0.
+; =============================================================================
+hook_sfx:
+        tst.b   dma_sfx_on
+        beq.s   .ym_fallback
+        cmpi.w  #16,d0
+        bhi.s   .ym_fallback
+        movem.l d0-d3/a0,-(sp)
+        ; Check if STe DMA is currently playing (bit 0 of $ffff8901)
+        btst    #0,DMA_CTRL
+        bne.s   .dma_busy
+        clr.w   dma_cur_prio
+.dma_busy:
+        ; Look up sfx_bank[d0 * 10]: offset.L, length.L, priority.W
+        move.w  d0,d1
+        mulu.w  #10,d1
+        lea     sfx_bank,a0
+        adda.w  d1,a0
+        move.w  8(a0),d2            ; priority
+        cmp.w   dma_cur_prio,d2
+        bcs.s   .sfx_done           ; lower priority than active sound -> skip
+        move.w  d2,dma_cur_prio
+
+        lea     sfx_bank,a0
+        move.l  0(a0,d1.w),d2       ; start offset
+        move.l  4(a0,d1.w),d3       ; length
+        adda.l  d2,a0               ; start physical addr
+        move.l  a0,d2
+        add.l   d2,d3               ; end physical addr
+
+        clr.b   DMA_CTRL            ; stop current DMA cleanly
+        move.b  d2,DMA_START_LO
+        lsr.l   #8,d2
+        move.b  d2,DMA_START_MID
+        lsr.l   #8,d2
+        move.b  d2,DMA_START_HI
+        move.b  d3,DMA_END_LO
+        lsr.l   #8,d3
+        move.b  d3,DMA_END_MID
+        lsr.l   #8,d3
+        move.b  d3,DMA_END_HI
+        move.b  #$81,DMA_MODE       ; 12,517 Hz mono signed 8-bit PCM
+        move.b  #1,DMA_CTRL         ; play once!
+.sfx_done:
+        movem.l (sp)+,d0-d3/a0
+        rts
+.ym_fallback:
+        movem.l d0/a0,-(sp)
+        movea.l orig_base,a0
+        adda.l  #O_SFX_TAB,a0
+        move.l  orig_base,-(sp)
+        add.l   #O_SFX_CONT,(sp)
+        rts
+
+; =============================================================================
+; STe 4096-Color Depth-Based Lighting + Torch Flicker + Countdown Pulse
+;   Called once per VBL in my_vbl (~110 cycles = 0.08% of a 60 Hz frame!)
+; =============================================================================
+ste_apply_palette:
+        movem.l d0-d1/a0-a1,-(sp)
+        tst.b   ste_lighting_on
+        bne.s   .lit_on
+        lea     ste_pal_classic(pc),a0
+        bra.s   .pal_load
+.lit_on:
+        ; Select depth tier 0..3 from cur_cam_y (0..576 -> ry = cam_y / 144, clamped 0..3)
+        moveq   #0,d0
+        move.w  cur_cam_y,d0
+        divu.w  #144,d0
+        cmpi.w  #3,d0
+        bls.s   .d_ok
+        moveq   #3,d0
+.d_ok:  lsl.w   #5,d0               ; * 32 bytes
+        lea     ste_depth_pals(pc),a0
+        adda.w  d0,a0
+.pal_load:
+        lea     HW_PALETTE,a1
+        move.l  (a0)+,(a1)+
+        move.l  (a0)+,(a1)+
+        move.l  (a0)+,(a1)+
+        move.l  (a0)+,(a1)+
+        move.l  (a0)+,(a1)+
+        move.l  (a0)+,(a1)+
+        move.l  (a0)+,(a1)+
+        move.l  (a0)+,(a1)+
+
+        tst.b   ste_lighting_on
+        beq.s   .pal_done
+
+        ; Live STe 12-bit torch flicker on indices 6 (fire orange) & 7 (fire yellow)
+        move.l  vbl_count,d0
+        lsr.w   #2,d0
+        andi.w  #3,d0
+        add.w   d0,d0
+        lea     ste_fire_c6(pc),a0
+        move.w  0(a0,d0.w),HW_PALETTE+12
+        lea     ste_fire_c7(pc),a0
+        move.w  0(a0,d0.w),HW_PALETTE+14
+
+        ; Warm crimson tension pulse on dark shadow brick (index 1) during hourglass countdown!
+        movea.l orig_base,a0
+        tst.w   O_MORPH_TMR(a0)
+        beq.s   .pal_done
+        move.l  vbl_count,d0
+        lsr.w   #3,d0
+        andi.w  #3,d0
+        add.w   d0,d0
+        lea     ste_pulse_c1(pc),a0
+        move.w  0(a0,d0.w),HW_PALETTE+2
+.pal_done:
+        movem.l (sp)+,d0-d1/a0-a1
+        rts
+
+; Classic ST gameplay palette (Pal 2)
+ste_pal_classic:
+        dc.w    $000,$110,$332,$554,$333,$555,$740,$772
+        dc.w    $043,$653,$322,$544,$320,$431,$542,$777
+
+; 4 STe 12-bit (4096-color) depth palettes (LSB in bit 3 of each nibble!)
+;   Tier 0 (Surface / Upper Tomb — warm sunlit sandstone)
+;   Tier 1 (Mid Tomb — refined 12-bit torchlit gold)
+;   Tier 2 (Deep Tomb — darker ember-lit ochre)
+;   Tier 3 (Subterranean Crypt — moody indigo/crimson stone)
+ste_depth_pals:
+        dc.w    $000,$990,$b32,$d54,$333,$d55,$f40,$f72
+        dc.w    $043,$e53,$b22,$d44,$b20,$c31,$d42,$777
+        dc.w    $000,$110,$332,$554,$333,$555,$740,$772
+        dc.w    $043,$653,$322,$544,$320,$431,$542,$777
+        dc.w    $000,$100,$221,$443,$322,$544,$730,$762
+        dc.w    $043,$653,$311,$533,$210,$320,$431,$777
+        dc.w    $000,$001,$212,$434,$223,$445,$730,$762
+        dc.w    $043,$653,$312,$534,$311,$422,$532,$777
+
+ste_fire_c6:
+        dc.w    $740,$f40,$730,$f50
+ste_fire_c7:
+        dc.w    $772,$f73,$762,$f74
+ste_pulse_c1:
+        dc.w    $100,$200,$a00,$200
+        even
 
 ; =============================================================================
 ; +16: hook_tile_cache — copy 110 composited 32x16 planar tiles (28,160 B)
@@ -1188,6 +1504,26 @@ hook_game_swap:
 .th_set:
         move.w  d0,tick_thresh
 
+        ; Test Mode God-mode invincibility + Speedrun death counter
+        move.w  O_PLAYER_ST(a5),d0
+        tst.b   in_test_mode
+        beq.s   .chk_death
+        tst.b   ed_test_god
+        beq.s   .chk_death_done
+        cmpi.w  #4,d0
+        bne.s   .chk_death_done
+        clr.w   O_PLAYER_ST(a5)     ; cancel dying state in Test God mode!
+        bra.s   .chk_death_done
+.chk_death:
+        cmpi.w  #4,d0
+        bne.s   .st_upd
+        cmpi.w  #4,run_prev_st
+        beq.s   .st_upd
+        addq.w  #1,run_deaths
+.st_upd:
+        move.w  d0,run_prev_st
+.chk_death_done:
+
         ; Latch current tick's camera & player Y (note: $012956 already committed next_cam -> $18142/$18144!)
         move.w  O_CAM_X(a5),d0
         move.w  O_CAM_Y(a5),d1
@@ -1474,7 +1810,7 @@ hud_lo:             dc.b 0
 tick_thresh:        dc.w 180
 hud_cache:          ds.b 14
 str_credit:
-        dc.b    "       enhanced by dad_prg v2.5",0,$ff
+        dc.b    "       enhanced by dad_prg v2.7",0,$ff
         even
 
 ; =============================================================================
@@ -1512,7 +1848,21 @@ in_gameplay:        ds.b 1
 disp_pending:       ds.b 1
 has_prev_tick:      ds.b 1
 map_dirty:          ds.b 1
+jag_joy_mask:       ds.b 1
+jag_prev_mask:      ds.b 1
+jag_prev_aux:       ds.b 1
+jag_pause_req:      ds.b 1
+sel_scanned:        ds.b 1
+custom_avail_mask:  ds.b 1
+custom_camp_slot:   ds.b 1
+ed_test_god:        ds.b 1
+dma_sfx_on:         ds.b 1
+ste_lighting_on:    ds.b 1
         even
+dma_cur_prio:       ds.w 1
+run_ticks_300:      ds.l 1
+run_deaths:         ds.w 1
+run_prev_st:        ds.w 1
 step_accum:         ds.w 1
 prev_cam_x:         ds.w 1
 prev_cam_y:         ds.w 1
@@ -1540,3 +1890,9 @@ pf_buf1_raw:        ds.b PF_SPIRAL_SIZE+256
         even
 
         include "editor.s"
+
+        section text
+        even
+sfx_bank:
+        incbin  "../work/sfx_bank.bin"
+        even

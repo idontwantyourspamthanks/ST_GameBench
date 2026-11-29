@@ -39,7 +39,42 @@ ed_hook_sel_draw:
         movea.l orig_base,a1
         adda.l  #O_DRAW_STR,a1
         jsr     (a1)
-        movem.l d0-d1/a0-a1,-(sp)
+        movem.l d0-d3/a0-a2,-(sp)
+        ; Scan CUSTOM1.TMB..CUSTOM4.TMB once per Tomb Select visit
+        tst.b   sel_scanned
+        bne.s   .sc_ok
+        bsr.w   ed_scan_custom_slots
+        st      sel_scanned
+.sc_ok:
+        ; If any CUSTOM1..4.TMB files exist on disk, draw slot launcher line at y=$b2!
+        move.b  custom_avail_mask,d2
+        beq.s   .no_slots
+        lea     ed_cust_line,a0
+        lea     str_cust_pfx(pc),a1
+.cpfx:  move.b  (a1)+,(a0)+
+        bne.s   .cpfx
+        subq.l  #1,a0
+        moveq   #0,d3
+.cslp:  btst    d3,d2
+        beq.s   .csnx
+        move.b  #'[',(a0)+
+        move.b  #'1',d0
+        add.b   d3,d0
+        move.b  d0,(a0)+
+        move.b  #']',(a0)+
+        move.b  #' ',(a0)+
+.csnx:  addq.w  #1,d3
+        cmpi.w  #4,d3
+        blt.s   .cslp
+        clr.b   (a0)+
+        move.b  #$ff,(a0)
+        moveq   #0,d0
+        move.w  #$1e,d1
+        lea     ed_cust_line,a0
+        movea.l orig_base,a1
+        adda.l  #O_DRAW_STR,a1
+        jsr     (a1)
+.no_slots:
         moveq   #0,d0
         move.w  #$be,d1
         lea     str_sel_norm(pc),a0
@@ -49,32 +84,138 @@ ed_hook_sel_draw:
 .dr_go: movea.l orig_base,a1
         adda.l  #O_DRAW_STR,a1
         jsr     (a1)
-        movem.l (sp)+,d0-d1/a0-a1
+        movem.l (sp)+,d0-d3/a0-a2
         rts
 
+str_cust_pfx:
+        dc.b    " Custom Disk Tombs: ",0
 str_sel_norm:
         dc.b    " [E] Editor [C] Custom [F] Mode: Normal",0,$ff
 str_sel_fast:
         dc.b    " [E] Editor [C] Custom [F] Mode: Fast  ",0,$ff
         even
 
+; Scan CUSTOM1.TMB .. CUSTOM4.TMB via GEMDOS Fsfirst ($4e) -> custom_avail_mask
+ed_scan_custom_slots:
+        movem.l d0-d3/a0-a1,-(sp)
+        moveq   #0,d3               ; mask
+        moveq   #0,d2               ; slot 0..3
+.slp:   lea     ed_fname_buf,a0
+        move.b  #'C',(a0)+
+        move.b  #'U',(a0)+
+        move.b  #'S',(a0)+
+        move.b  #'T',(a0)+
+        move.b  #'O',(a0)+
+        move.b  #'M',(a0)+
+        move.b  #'1',d0
+        add.b   d2,d0
+        move.b  d0,(a0)+
+        move.b  #'.',(a0)+
+        move.b  #'T',(a0)+
+        move.b  #'M',(a0)+
+        move.b  #'B',(a0)+
+        clr.b   (a0)
+        clr.w   -(sp)               ; attr = 0
+        pea     ed_fname_buf
+        move.w  #$4e,-(sp)          ; Fsfirst
+        trap    #1
+        addq.l  #8,sp
+        tst.l   d0
+        bne.s   .snx
+        bset    d2,d3
+.snx:   addq.w  #1,d2
+        cmpi.w  #4,d2
+        blt.s   .slp
+        move.b  d3,custom_avail_mask
+        movem.l (sp)+,d0-d3/a0-a1
+        rts
+
+; Load raw CUSTOM(d0+1).TMB directly into compiled_tomb_buf (d0=0..3) -> d0.l >= 0 ok, < 0 err
+ed_load_raw_slot:
+        movem.l d1-d7/a0-a3,-(sp)
+        addi.b  #'1',d0
+        lea     ed_fname_buf,a0
+        move.b  #'C',(a0)+
+        move.b  #'U',(a0)+
+        move.b  #'S',(a0)+
+        move.b  #'T',(a0)+
+        move.b  #'O',(a0)+
+        move.b  #'M',(a0)+
+        move.b  d0,(a0)+
+        move.b  #'.',(a0)+
+        move.b  #'T',(a0)+
+        move.b  #'M',(a0)+
+        move.b  #'B',(a0)+
+        clr.b   (a0)
+        clr.w   -(sp)
+        pea     ed_fname_buf
+        move.w  #$3d,-(sp)          ; Fopen
+        trap    #1
+        addq.l  #8,sp
+        tst.l   d0
+        bmi.s   .rerr
+        move.w  d0,d7
+        pea     compiled_tomb_buf
+        move.l  #ED_COMP_MAX,-(sp)
+        move.w  d7,-(sp)
+        move.w  #$3f,-(sp)          ; Fread
+        trap    #1
+        lea     12(sp),sp
+        move.l  d0,d5
+        move.w  d7,-(sp)
+        move.w  #$3e,-(sp)          ; Fclose
+        trap    #1
+        addq.l  #4,sp
+        cmpi.l  #44,d5
+        blt.s   .rerr
+        st      has_compiled_tomb
+        move.l  d5,d0
+        movem.l (sp)+,d1-d7/a0-a3
+        rts
+.rerr:  moveq   #-1,d0
+        movem.l (sp)+,d1-d7/a0-a3
+        rts
+
 ed_hook_sel_key:
         cmp.b   #'e',d0
-        beq.s   .enter_ed
+        beq.w   .enter_ed
         cmp.b   #'E',d0
-        beq.s   .enter_ed
+        beq.w   .enter_ed
         cmp.b   #'c',d0
-        beq.s   .play_cust
+        beq.w   .play_cust
         cmp.b   #'C',d0
-        beq.s   .play_cust
+        beq.w   .play_cust
         cmp.b   #'f',d0
-        beq.s   .tog_fast
+        beq.w   .tog_fast
         cmp.b   #'F',d0
-        beq.s   .tog_fast
+        beq.w   .tog_fast
         cmp.b   #'h',d0
-        beq.s   .tog_hz
+        beq.w   .tog_hz
         cmp.b   #'H',d0
-        beq.s   .tog_hz
+        beq.w   .tog_hz
+        ; Direct CUSTOM1..4.TMB launch via keys '1'..'4'!
+        cmp.b   #'1',d0
+        bcs.s   .norm
+        cmp.b   #'4',d0
+        bhi.s   .norm
+        sub.b   #'1',d0
+        andi.w  #3,d0
+        move.b  custom_avail_mask,d1
+        btst    d0,d1
+        beq.s   .norm
+        move.w  d0,-(sp)
+        bsr.w   ed_load_raw_slot
+        move.w  (sp)+,d1
+        tst.l   d0
+        bmi.s   .norm
+        addq.b  #1,d1
+        move.b  d1,custom_camp_slot ; 1..4 -> enables custom campaign auto-advance!
+        st      use_custom_tomb
+        clr.b   in_test_mode
+        addq.l  #4,sp
+        movea.l orig_base,a0
+        adda.l  #O_SEL_EXIT,a0
+        jmp     (a0)
 .norm:
         movea.l orig_base,a0
         move.b  O_JOY_STATE(a0),d0
@@ -88,6 +229,7 @@ ed_hook_sel_key:
 .play_cust:
         tst.b   has_compiled_tomb
         beq.s   .norm
+        clr.b   custom_camp_slot
         st      use_custom_tomb
         clr.b   in_test_mode
         addq.l  #4,sp               ; pop hook_sel_key return -> inside Tomb Select
@@ -123,13 +265,41 @@ ed_hook_level_ptr:
 ed_hook_check_win:
         movea.l orig_base,a0
         tst.w   O_TOMB_WON(a0)
-        beq.s   .not_won
+        beq.w   .not_won
         tst.b   in_test_mode
-        bne.s   .test_won
-        ; Normal custom tomb win -> end cleanly to HiScore instead of Tomb 2
+        bne.w   .test_won
+
+        ; Show Speedrun Tomb-Clear Summary (MM:SS.d, Deaths, Normal/Fast)!
+        bsr.w   ed_show_run_summary
+
+        ; Custom tomb campaign? Advance automatically to next existing CUSTOM(n+1)..CUSTOM4.TMB!
         tst.b   use_custom_tomb
         beq.s   .real_win
+        moveq   #0,d2
+        move.b  custom_camp_slot,d2 ; 1..4 (or 0 if single [C] play)
+        beq.s   .cust_end
+.nxt_c: cmpi.w  #4,d2
+        bge.s   .cust_end
+        move.b  custom_avail_mask,d1
+        btst    d2,d1               ; bit d2 = CUSTOM(d2+1).TMB
+        beq.s   .inc_c
+        move.w  d2,d0
+        bsr.w   ed_load_raw_slot
+        tst.l   d0
+        bmi.s   .inc_c
+        addq.b  #1,d2
+        move.b  d2,custom_camp_slot
+        movea.l orig_base,a0
+        clr.w   O_TOMB_WON(a0)
+        addq.l  #4,sp               ; pop $129e2 -> restart play loop for next custom tomb!
+        adda.l  #O_PLAY_START,a0
+        jmp     (a0)
+.inc_c: addq.w  #1,d2
+        bra.s   .nxt_c
+.cust_end:
         clr.b   use_custom_tomb
+        clr.b   custom_camp_slot
+        movea.l orig_base,a0
         move.w  #4,O_TOMB_IDX(a0)   ; treat as final tomb so it exits to victory/hiscore
 .real_win:
         moveq   #1,d0               ; Z=0 -> tomb won!
@@ -143,6 +313,142 @@ ed_hook_check_win:
         lea     msg_cleared(pc),a0
         bsr.w   ed_set_msg
         bra.w   editor_resume
+
+; =============================================================================
+; Speedrun Tomb-Clear Summary Banner (TIME MM:SS.d, DEATHS NN, NORMAL/FAST)
+; =============================================================================
+ed_show_run_summary:
+        movem.l d0-d7/a0-a5,-(sp)
+        bsr.w   disable_ste_scroll
+        movea.l orig_base,a5
+
+        ; Clear back screen ($18134) and swap to display cleanly
+        movea.l O_SCR_BACK(a5),a0
+        move.w  #7999,d0
+.cls:   clr.l   (a0)+
+        dbra    d0,.cls
+
+        ; Format TIME: MM:SS.d from run_ticks_300 (300 ticks/sec exact!)
+        move.l  run_ticks_300,d0
+        divu.w  #30,d0              ; tenths of a second (up to 6553.5s = 109 min)
+        andi.l  #$ffff,d0
+        divu.w  #10,d0              ; low = total_secs, high = tenths (0..9)
+        move.l  d0,d1
+        swap    d1                  ; d1.w = tenths (0..9)
+        andi.l  #$ffff,d0           ; d0 = total_secs
+        divu.w  #60,d0              ; low = mins, high = secs (0..59)
+        move.w  d0,d2               ; mins
+        swap    d0
+        move.w  d0,d3               ; secs
+
+        lea     ed_sum_line,a0
+        lea     str_sum_t(pc),a1
+.ct1:   move.b  (a1)+,(a0)+
+        bne.s   .ct1
+        subq.l  #1,a0
+        ; MM
+        andi.l  #$ffff,d2
+        divu.w  #10,d2
+        addi.b  #'0',d2
+        move.b  d2,(a0)+
+        swap    d2
+        addi.b  #'0',d2
+        move.b  d2,(a0)+
+        move.b  #':',(a0)+
+        ; SS
+        andi.l  #$ffff,d3
+        divu.w  #10,d3
+        addi.b  #'0',d3
+        move.b  d3,(a0)+
+        swap    d3
+        addi.b  #'0',d3
+        move.b  d3,(a0)+
+        move.b  #'.',(a0)+
+        addi.b  #'0',d1
+        move.b  d1,(a0)+
+        ; "   DEATHS: NN"
+        lea     str_sum_d(pc),a1
+.ct2:   move.b  (a1)+,(a0)+
+        bne.s   .ct2
+        subq.l  #1,a0
+        moveq   #0,d4
+        move.w  run_deaths,d4
+        cmpi.w  #99,d4
+        bls.s   .d_ok
+        moveq   #99,d4
+.d_ok:  divu.w  #10,d4
+        addi.b  #'0',d4
+        move.b  d4,(a0)+
+        swap    d4
+        addi.b  #'0',d4
+        move.b  d4,(a0)+
+        clr.b   (a0)+
+        move.b  #$ff,(a0)
+
+        ; Draw 4 centered lines onto O_SCR_BACK using Nick's font renderer ($0179c4)
+        moveq   #0,d0
+        move.w  #56,d1
+        lea     str_sum_hdr(pc),a0
+        movea.l a5,a1
+        adda.l  #O_DRAW_STR,a1
+        jsr     (a1)
+
+        moveq   #0,d0
+        move.w  #84,d1
+        lea     ed_sum_line,a0
+        movea.l a5,a1
+        adda.l  #O_DRAW_STR,a1
+        jsr     (a1)
+
+        moveq   #0,d0
+        move.w  #104,d1
+        lea     str_sum_mn(pc),a0
+        tst.b   fast_mode
+        beq.s   .sm_go
+        lea     str_sum_mf(pc),a0
+.sm_go: movea.l a5,a1
+        adda.l  #O_DRAW_STR,a1
+        jsr     (a1)
+
+        moveq   #0,d0
+        move.w  #140,d1
+        lea     str_sum_go(pc),a0
+        movea.l a5,a1
+        adda.l  #O_DRAW_STR,a1
+        jsr     (a1)
+
+        ; Swap screen so summary is visible
+        movea.l a5,a1
+        adda.l  #O_SWAP_SCR,a1
+        jsr     (a1)
+
+        ; Brief 30-VBL debounce, then wait for Fire or Space/Return
+        move.l  vbl_count,d7
+        addi.l  #30,d7
+.w_deb: cmp.l   vbl_count,d7
+        bgt.s   .w_deb
+.w_go:  btst    #7,O_JOY_STATE(a5)
+        bne.s   .w_rel
+        move.w  #$ff,-(sp)
+        move.w  #$6,-(sp)           ; Crawio
+        trap    #1
+        addq.l  #4,sp
+        tst.w   d0
+        beq.s   .w_go
+        bra.s   .sum_done
+.w_rel: btst    #7,O_JOY_STATE(a5)
+        bne.s   .w_rel
+.sum_done:
+        movem.l (sp)+,d0-d7/a0-a5
+        rts
+
+str_sum_hdr: dc.b "            TOMB CLEARED!",0,$ff
+str_sum_t:   dc.b "      TIME: ",0
+str_sum_d:   dc.b "   DEATHS: ",0
+str_sum_mn:  dc.b "          MODE: NORMAL (16.7HZ)",0,$ff
+str_sum_mf:  dc.b "          MODE: FAST (25.0HZ)",0,$ff
+str_sum_go:  dc.b "     PRESS FIRE OR KEY TO CONTINUE",0,$ff
+        even
 
 editor_from_test:
         lea     msg_stopped(pc),a0
@@ -186,6 +492,7 @@ editor_enter_fresh:
         st      ed_test_gear
         move.w  #-1,ed_tp_arm_obj
         move.b  #$ff,ed_clip_valid
+        move.b  #$ff,ed_undo_rm_id
         ; Default: load Nick's Tomb 1 right into workspace so user can explore or clear!
         moveq   #0,d0
         bsr.w   ed_load_orig_tomb
@@ -492,6 +799,13 @@ ed_handle_ui:
 .go_mp: move.b  #MODAL_MAP,ed_modal
         rts
 .nk_mp:
+        cmpi.b  #'z',d0
+        beq.s   .go_un
+        cmpi.b  #'Z',d0
+        bne.s   .nk_un
+.go_un: bsr.w   ed_undo_room
+        rts
+.nk_un:
         cmpi.b  #'g',d0
         beq.s   .go_gr
         cmpi.b  #'G',d0
@@ -1904,12 +2218,17 @@ ed_ui_modal_file:
         clr.b   ed_modal
         rts
 
-.r4:    ; Row 4: Test Gear toggle (y=130..148)
+.r4:    ; Row 4: Test Gear toggle (left, x<176) & God Mode toggle (right, x>=176) (y=130..148)
         cmpi.w  #130,d1
         bcs.s   .ret
         cmpi.w  #150,d1
         bcc.s   .r5
+        cmpi.w  #176,d0
+        bcc.s   .tog_god
         not.b   ed_test_gear
+        rts
+.tog_god:
+        not.b   ed_test_god
         rts
 
 .r5:    ; Row 5: Resume / Exit (y=156..174)
@@ -1969,7 +2288,25 @@ ed_save_disk_slot:
 
         cmp.l   d6,d5
         bne.s   .err
+        ; Pre-save sanity check: warn if Start position is in an inactive room!
+        moveq   #0,d0
+        move.w  ed_start_x,d0
+        divu.w  #320,d0
+        andi.w  #7,d0
+        moveq   #0,d1
+        move.w  ed_start_y,d1
+        divu.w  #192,d1
+        andi.w  #3,d1
+        lsl.w   #3,d1
+        add.w   d0,d1
+        lea     ed_room_active,a0
+        tst.b   0(a0,d1.w)
+        beq.s   .warn_st
         lea     msg_saved_ok(pc),a0
+        bsr.w   ed_set_msg
+        bra.s   .done
+.warn_st:
+        lea     msg_saved_warn(pc),a0
         bsr.w   ed_set_msg
         bra.s   .done
 .err:
@@ -2088,8 +2425,89 @@ ed_init_blank_tomb:
         movem.l (sp)+,d0-d2/a0
         rts
 
+; =============================================================================
+; Room Undo / Redo Snapshot (Z key)
+; =============================================================================
+ed_snapshot_undo:
+        movem.l d0-d1/a0-a3,-(sp)
+        moveq   #0,d0
+        move.b  ed_cur_room,d0
+        move.b  d0,ed_undo_rm_id
+        mulu.w  #120,d0
+        lea     ed_pri_tiles,a0
+        adda.w  d0,a0
+        lea     ed_undo_pri,a1
+        lea     ed_alt_tiles,a2
+        adda.w  d0,a2
+        lea     ed_undo_alt,a3
+        moveq   #119,d1
+.sn1:   move.b  (a0)+,(a1)+
+        move.b  (a2)+,(a3)+
+        dbra    d1,.sn1
+        lea     ed_morph_stg,a0
+        adda.w  d0,a0
+        lea     ed_undo_stg,a1
+        lea     ed_morph_sec,a2
+        adda.w  d0,a2
+        lea     ed_undo_sec,a3
+        moveq   #119,d1
+.sn2:   move.b  (a0)+,(a1)+
+        move.b  (a2)+,(a3)+
+        dbra    d1,.sn2
+        movem.l (sp)+,d0-d1/a0-a3
+        rts
+
+ed_undo_room:
+        movem.l d0-d2/a0-a3,-(sp)
+        moveq   #0,d0
+        move.b  ed_undo_rm_id,d0
+        cmpi.b  #$ff,d0
+        beq.s   .u_none
+        cmp.b   ed_cur_room,d0
+        bne.s   .u_none
+        mulu.w  #120,d0
+        ; Swap current room <-> undo snapshot (so pressing Z twice acts as Redo!)
+        lea     ed_pri_tiles,a0
+        adda.w  d0,a0
+        lea     ed_undo_pri,a1
+        lea     ed_alt_tiles,a2
+        adda.w  d0,a2
+        lea     ed_undo_alt,a3
+        moveq   #119,d1
+.sw1:   move.b  (a0),d2
+        move.b  (a1),(a0)+
+        move.b  d2,(a1)+
+        move.b  (a2),d2
+        move.b  (a3),(a2)+
+        move.b  d2,(a3)+
+        dbra    d1,.sw1
+        lea     ed_morph_stg,a0
+        adda.w  d0,a0
+        lea     ed_undo_stg,a1
+        lea     ed_morph_sec,a2
+        adda.w  d0,a2
+        lea     ed_undo_sec,a3
+        moveq   #119,d1
+.sw2:   move.b  (a0),d2
+        move.b  (a1),(a0)+
+        move.b  d2,(a1)+
+        move.b  (a2),d2
+        move.b  (a3),(a2)+
+        move.b  d2,(a3)+
+        dbra    d1,.sw2
+        lea     msg_undo_ok(pc),a0
+        bsr.w   ed_set_msg
+        movem.l (sp)+,d0-d2/a0-a3
+        rts
+.u_none:
+        lea     msg_undo_none(pc),a0
+        bsr.w   ed_set_msg
+        movem.l (sp)+,d0-d2/a0-a3
+        rts
+
 ed_clear_single_room:
         ; d0.w = room (0..31)
+        bsr.w   ed_snapshot_undo
         movem.l d0-d3/a0-a1,-(sp)
         move.w  d0,d2
         mulu.w  #120,d0
@@ -2121,6 +2539,7 @@ ed_clear_single_room:
         rts
 
 ed_paste_room:
+        bsr.w   ed_snapshot_undo
         movem.l d0-d4/a0-a3,-(sp)
         moveq   #0,d0
         move.b  ed_clip_valid,d0
@@ -4927,6 +5346,15 @@ ed_render_modal_file:
         moveq   #8,d2
         bsr.w   ed_print
 
+        lea     str_mf_gdoff(pc),a0
+        tst.b   ed_test_god
+        beq.s   .pgd
+        lea     str_mf_gdon(pc),a0
+.pgd:   move.w  #180,d0
+        move.w  #136,d1
+        moveq   #11,d2
+        bsr.w   ed_print
+
         move.w  #32,d0
         move.w  #156,d1
         move.w  #140,d2
@@ -5631,8 +6059,10 @@ str_mf_hdr:     dc.b "TOMB ARCHITECT - FILE & PRESETS",0
 str_mf_r1:      dc.b "[T1]   [T2]   [T3]   [T4]   [T5]     [NEW BLANK]",0
 str_mf_r2:      dc.b "SAVE DISK:      [S1]    [S2]    [S3]    [S4]",0
 str_mf_r3:      dc.b "LOAD DISK:      [L1]    [L2]    [L3]    [L4]",0
-str_mf_gon:     dc.b "[TEST ROOM GEAR: BOW+9 ARROWS+2 KEYS = ON]",0
-str_mf_goff:    dc.b "[TEST ROOM GEAR: NONE = OFF]",0
+str_mf_gon:     dc.b "[TEST GEAR: ON ]",0
+str_mf_goff:    dc.b "[TEST GEAR: OFF]",0
+str_mf_gdon:    dc.b "[GOD MODE: ON ]",0
+str_mf_gdoff:   dc.b "[GOD MODE: OFF]",0
 str_mf_res:     dc.b "BACK TO EDITOR",0
 str_mf_exit:    dc.b "EXIT TO MENU",0
 
@@ -5650,6 +6080,9 @@ msg_pasted:     dc.b "ROOM PASTED FROM CLIPBOARD",0
 msg_loaded_orig:dc.b "LOADED ORIGINAL TOMB INTO EDITOR",0
 msg_new_tomb:   dc.b "NEW BLANK TOMB CREATED",0
 msg_saved_ok:   dc.b "SAVED CUSTOM.TMB TO DISK!",0
+msg_saved_warn: dc.b "SAVED (WARN: START IN EMPTY ROOM!)",0
+msg_undo_ok:    dc.b "UNDO / REDO APPLIED TO ROOM",0
+msg_undo_none:  dc.b "NOTHING TO UNDO IN THIS ROOM",0
 msg_loaded_ok:  dc.b "LOADED CUSTOM.TMB FROM DISK!",0
 msg_disk_err:   dc.b "DISK FILE ERROR / NOT FOUND",0
 msg_tp_arm:     dc.b "CLICK ANY ROOM TILE TO SET TELEPORT!",0
@@ -5711,6 +6144,14 @@ ed_recent_chars:    ds.b 6
 ed_fname_buf:       ds.b 20
 ed_tmp_str:         ds.b 16
 ed_msg_buf:         ds.b 44
+ed_cust_line:       ds.b 44
+ed_sum_line:        ds.b 44
+ed_undo_rm_id:      ds.b 1
+        even
+ed_undo_pri:        ds.b 120
+ed_undo_alt:        ds.b 120
+ed_undo_stg:        ds.b 120
+ed_undo_sec:        ds.b 120
 ed_anc_tab:         ds.l 26
 ed_sec_used:        ds.b 256
 ed_rm_has_stg:      ds.b 32

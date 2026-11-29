@@ -20,8 +20,8 @@ ORIG_LOAD = 0x012576       # Reference RAM load address from Hatari dump
 ORIG_TEXT_LEN = 0x1D446
 ORIG_BSS_LEN = 0x34456
 PATCH_OFF = 0x1D448        # 4-byte aligned start of appended patch code
-PATCH_SLOT = 0xC000        # 48 KB reserved for patch + in-game Tomb Architect editor
-BSS_SHIFT = (PATCH_OFF - ORIG_TEXT_LEN) + PATCH_SLOT  # 0xc002
+PATCH_SLOT = 0x1A000       # 104 KB reserved for patch + Tomb Architect editor + 51 KB STe DMA SFX bank
+BSS_SHIFT = (PATCH_OFF - ORIG_TEXT_LEN) + PATCH_SLOT  # 0x1a002
 
 
 def read_tos_relocs(rel: bytes) -> list[int]:
@@ -120,6 +120,8 @@ def write_jmp(buf: bytearray, relocs: set[int], orig_ram_addr: int, target_off: 
 
 
 def build():
+    # Ensure synthesized STe 12.5 kHz DMA SFX bank is up to date before assembling
+    subprocess.run([sys.executable, str(TOOLS_DIR / "build_sfx.py")], check=True)
     orig = ensure_unpacked()
     magic, tlen, dlen, blen, slen = struct.unpack_from(">HIIII", orig, 0)
     assert magic == 0x601A and tlen == ORIG_TEXT_LEN and dlen == 0 and blen == ORIG_BSS_LEN
@@ -192,6 +194,8 @@ def build():
     write_jsr(full_text, orig_relocs, 0x0153CA, PATCH_OFF + 60, nops=6)
     # [64] Tomb exit check: $0129dc (replaces 6 bytes: tst.w $192d4.l)
     write_jsr(full_text, orig_relocs, 0x0129DC, PATCH_OFF + 64)
+    # [68] SFX trigger: $017e80 (replaces 10 bytes: movem.l d0/a0,-(sp); movea.l #$5fa6,a0)
+    write_jmp(full_text, orig_relocs, 0x017E80, PATCH_OFF + 68, nops=2)
 
     # Fix original TOS 1.x ABI bug in O_SWAP_SCR ($01348a / $0134be):
     # Nick only saved d0/a0 around XBIOS Setscreen+Vsync, so TOS 2.06 / EmuTOS / MiSTer

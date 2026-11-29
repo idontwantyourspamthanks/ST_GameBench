@@ -1,20 +1,25 @@
-ENTOMBED - ATARI STE ENHANCED v2.5
+ENTOMBED - ATARI STE ENHANCED v2.7
 ==================================
 Original game (c) 1991 Nick Concannon (ST Format Issue 30)
-Atari STe enhancement & Tomb Architect v2.5 by dad_prg
+Atari STe enhancement & Tomb Architect v2.7 by dad_prg
 
 REQUIREMENTS
 ------------
 - Atari STe or Mega STe with 1 MB RAM minimum (uses STe hardware
-  fine scrolling + Blitter chip)
+  fine scrolling, Blitter, 4096-color palette & 12.5 kHz DMA sound)
 - RGB / SCART / Multisync monitor or MiSTer / Hatari (supports live
   50 Hz PAL / 60 Hz NTSC switching)
-- Atari ST mouse (Port 0) + Joystick (Port 1)
+- Atari ST mouse (Port 0) + Joystick (Port 1) or Atari Jaguar Pad
+  (STe Enhanced Joystick Port A)
 
 GAMEPLAY CONTROLS
 -----------------
 - Joystick Port 1   Move / Jump / Climb / Shoot / Pull levers
+- Jaguar Pad Port A D-Pad = Move, B/C = Dedicated Jump, A = Fire,
+                    Option/Pause = Pause, # = 50/60 Hz, * = Fast/Normal
 - H                 Toggle 50 Hz (50 FPS) / 60 Hz (60 FPS) live
+- S                 Toggle STe 12.5 kHz DMA SFX <-> Classic YM2149
+- L                 Toggle STe 4096-color Depth Lighting <-> Classic
 - P                 Pause / unpause game
 - 0 - 9             Adjust hourglass tomb-change speed
 - ESC               Return instantly to Tomb Architect (in Test Play)
@@ -22,11 +27,39 @@ GAMEPLAY CONTROLS
 TOMB SELECT SCREEN
 ------------------
 - Joystick Up/Down + Fire   Play Original Tombs 1 - 4
+- 1 - 4                     Launch CUSTOM1.TMB - CUSTOM4.TMB directly
+                            from disk (plays through as a custom campaign!)
 - E                         Launch Tomb Architect (Level Editor)
 - C                         Play Current / Loaded Custom Tomb
 - F                         Toggle Game Speed: Normal (16.67 Hz,
                             default) <-> Fast (25.00 Hz, +50% speed!)
 - H                         Toggle 50 Hz / 60 Hz display refresh
+
+WHAT'S NEW IN v2.7 - STE DMA SFX, 4096-COLOR LIGHTING & HUB/SPEEDRUN SUITE
+--------------------------------------------------------------------------
+- STe 12,517 Hz DMA Sound Effects (zero CPU overhead): 17 custom-
+  synthesized 8-bit PCM samples (bow twang, arrow thud, door unlock,
+  stone smash, key/gem chimes, lever clunk, trap launch, mummy groan,
+  tomb-morph rumble, teleporter whoosh, footsteps). Press [S] to toggle
+  classic YM2149 sound live.
+- STe 4096-Color Depth-Based Lighting & Torch Flicker (~110 cyc/VBL):
+  4 hand-tuned 12-bit palettes smoothly shift atmosphere from sunlit
+  surface sandstone down to subterranean crimson/indigo crypts, with
+  live fire shimmer and hourglass countdown tension pulse. Press [L]
+  to toggle classic palette live.
+- Direct Custom Tomb Slot Launcher & Custom Campaign Play: Tomb Select
+  auto-detects CUSTOM1.TMB..CUSTOM4.TMB on disk; press [1]-[4] to play
+  directly without entering the editor, automatically advancing through
+  subsequent custom tomb slots on clear!
+- Atari Jaguar Joypad Support (STe Enhanced Port A): dedicated Jump
+  (B/C), Fire (A), Pause (Option/Pause), 50/60 Hz (#), and Normal/Fast
+  mode (*) toggles.
+- Speedrun Tomb-Clear Summary: displays exact wall-clock completion
+  time (MM:SS.d, 50/60 Hz independent), death count, and Normal/Fast
+  mode badge on every tomb clear.
+- Tomb Architect QoL: [Z] Room Undo/Redo, pre-save inactive-start-room
+  warning, and [GOD MODE: ON/OFF] invincibility toggle in [FILE] for
+  testing deep traps in [TESTR].
 
 WHAT'S NEW IN v2.5 - SMOOTH PER-VBL VERTICAL CAMERA
 ---------------------------------------------------

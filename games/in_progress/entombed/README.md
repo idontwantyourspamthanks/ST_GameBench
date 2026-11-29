@@ -1,15 +1,15 @@
 # Entombed
 
 - Slug: `entombed`
-- Status: **in progress — v2.5 STe Enhanced + Fast Mode + Tomb Architect Level Editor complete** (locked **50.00 FPS** & **60.00 FPS** with 0 dropped frames even in 60 Hz Fast Mode and 0 HUD glitches, zero-shift STe spiral rolling buffer, smooth per-VBL vertical camera, selectable **16.67 Hz Normal / 25.00 Hz Fast (+50%)** world clock + 1-px interpolation, TOS 2.06 / EmuTOS / MiSTer intro fix, and full in-game mouse-driven Level Editor)
+- Status: **in progress — v2.7 STe Enhanced + STe DMA SFX + 4096-Color Lighting + Jaguar Pad + Speedrun + Tomb Architect complete** (locked **50.00 FPS** & **60.00 FPS** with 0 dropped frames even in 60 Hz Fast Mode and 0 HUD glitches, zero-shift STe spiral rolling buffer, smooth per-VBL vertical camera, 12.5 kHz STe DMA SFX, 4096-color depth lighting + torch flicker, Atari Jaguar Joypad support, direct `CUSTOM1–4.TMB` campaign launcher, speedrun completion summary, and full in-game mouse-driven Level Editor)
 - Source: ST Format Issue 30 coverdisk (`originals/stf30a.msa`, `SIDE_2\ENTOMBED\ENTOMBED.PRG`)
 - Original: *Entombed* by Nick Concannon (free coverdisk game, no copy protection, pure 68000 assembly)
 - Local copies: `originals/`, `work/extracted/`, and `dist/` (git-ignored, never committed)
 - Research notes: [`work/notes/RESEARCH.md`](work/notes/RESEARCH.md)
 - Release notes: [`patches/PATCHES.TXT`](patches/PATCHES.TXT)
 - Build, package & test tools:
-  - `python3 tools/build_entombed.py` — unpacks `originals/stf30a.msa`, assembles `patches/entombed_patch.s` + `patches/editor.s` (`vasmm68k_mot`), and outputs `work/disk_overlay/ENTOMBED.PRG`
-  - `./tools/package.sh` — builds `dist/Entombed_Enhanced_v2.5_HD.zip`, `dist/Entombed_Enhanced_v2.5_Floppy.zip` (`.st`), and `dist/Entombed_Enhanced_v2.5_VHD.zip` (standalone 8 MB auto-booting `.vhd` via `tools/make_game_vhds.py entombed`)
+  - `python3 tools/build_entombed.py` — synthesizes the 17-sample 12.5 kHz STe DMA SFX bank (`tools/build_sfx.py`), unpacks `originals/stf30a.msa`, assembles `patches/entombed_patch.s` + `patches/editor.s` (`vasmm68k_mot`), and outputs `work/disk_overlay/ENTOMBED.PRG`
+  - `./tools/package.sh` — builds `dist/Entombed_Enhanced_v2.7_HD.zip`, `dist/Entombed_Enhanced_v2.7_Floppy.zip` (`.st`), and `dist/Entombed_Enhanced_v2.7_VHD.zip` (standalone 8 MB auto-booting `.vhd` via `tools/make_game_vhds.py entombed`)
   - `python3 tools/bench.py --tag test --title --move` — headless Hatari STe 50/60 Hz FPS, world-tick, and screenshot verification
 - Play launchers: `./tools/run_ste.sh`, `./tools/run_megaste.sh`, `./tools/run_orig.sh` (arrows + Right Ctrl = Joystick 1, mouse = Tomb Architect editor, `E` = Tomb Architect, `C` = Custom Tomb, `F` = Normal/Fast +50% mode, `H` = 50/60 Hz toggle, `P` = pause)
 
