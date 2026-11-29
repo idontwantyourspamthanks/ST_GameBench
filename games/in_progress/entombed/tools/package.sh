@@ -1,14 +1,14 @@
 #!/usr/bin/env bash
-# Package Entombed STe Enhanced v2.3 for distribution:
-#   - Entombed_Enhanced_v2.3_HD.zip     (C:\ENTOMBED\ folder)
-#   - Entombed_Enhanced_v2.3_Floppy.zip (auto-booting 720 KB .st floppy + docs)
-#   - Entombed_Enhanced_v2.3_VHD.zip    (auto-booting 8 MB HDDRIVER .vhd + README.TXT)
+# Package Entombed STe Enhanced v2.4 for distribution:
+#   - Entombed_Enhanced_v2.4_HD.zip     (C:\ENTOMBED\ folder)
+#   - Entombed_Enhanced_v2.4_Floppy.zip (auto-booting 720 KB .st floppy + docs)
+#   - Entombed_Enhanced_v2.4_VHD.zip    (auto-booting 8 MB HDDRIVER .vhd + README.TXT)
 set -euo pipefail
 
 SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 GAME_DIR="$(cd "$SCRIPT_DIR/.." && pwd)"
 BENCH_DIR="$(cd "$GAME_DIR/../../.." && pwd)"
-VERSION="2.3"
+VERSION="2.4"
 
 python3 "$SCRIPT_DIR/build_entombed.py"
 

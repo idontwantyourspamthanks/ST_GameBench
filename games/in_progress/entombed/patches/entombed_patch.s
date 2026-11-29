@@ -116,6 +116,9 @@ SYS_TB_VEC      equ $00000120
 PF_STRIDE       equ 176             ; 352 px = 11 tiles * 16 bytes
 PF_HEIGHT       equ 208             ; 13 tiles * 16 lines
 PF_SIZE         equ PF_STRIDE*PF_HEIGHT ; 36,608 bytes
+; Zero-shift STe spiral rolling buffer covers ALL (tx0=0..70, ty0=0..36) without ever copying pixels!
+; Max offset = 36*2816 + 70*16 + 13*2816 = 139,104 bytes (~136 KB per buffer; ~195 KB free on 1 MB STe!)
+PF_SPIRAL_SIZE  equ 36*16*PF_STRIDE+70*16+PF_SIZE
 
 ; =============================================================================
 ; +0: hook_init
@@ -416,6 +419,9 @@ hook_level_load:
         clr.w   prev_spr_cnt
         clr.w   step_accum
         clr.b   has_prev_tick
+        st      map_dirty
+        move.w  #-1,vis_tx0
+        move.w  #-1,vis_ty0
         move.w  #-1,hud_cache
         ; Clear hud_buf (1,280 bytes = 320 longs)
         movea.l hud_buf,a0
@@ -503,6 +509,7 @@ blt_go:
 hook_render_map:
         movem.l d0-d2/a5-a6,-(sp)
         st      in_gameplay
+        st      map_dirty
         clr.w   curr_spr_cnt
         movea.l orig_base,a5
         move.w  O_CAM_X(a5),d0
@@ -532,6 +539,20 @@ ste_render_map_at:
         move.w  d0,cur_tx0
         move.w  d1,cur_ty0
 
+        ; 1. Compute 11x13 visible shadowed tile IDs into vis_tiles[143]
+        ;    Skip completely on interpolated VBLs where neither O_MAP_PRI nor (tx0,ty0) changed!
+        tst.b   map_dirty
+        bne.s   .do_shadow
+        cmp.w   vis_tx0,d0
+        bne.s   .do_shadow
+        cmp.w   vis_ty0,d1
+        beq.w   .skip_shadow
+
+.do_shadow:
+        clr.b   map_dirty
+        move.w  d0,vis_tx0
+        move.w  d1,vis_ty0
+
         ; Map top-left pointer = O_MAP_PRI + ty0*80 + tx0
         move.w  d1,d2
         mulu.w  #80,d2
@@ -540,8 +561,6 @@ ste_render_map_at:
         adda.l  #O_MAP_PRI,a6
         adda.w  d2,a6
 
-        ; 1. Compute 11x13 visible shadowed tile IDs into vis_tiles[143]
-        ;    (Never mutates live map, zero restore pass needed!)
         movea.l a5,a0
         adda.l  #O_TILE_PROPS,a0    ; tile property flags (bit 7 = casts shadow)
         lea     O_SHADOW_MAP(a5),a1 ; tile -> shadowed tile LUT
@@ -575,7 +594,6 @@ ste_render_map_at:
         move.b  -81(a6),d2
         or.b    (a0,d2.w),d3
         bpl.s   .noshad             ; bit 7 clear -> no shadow
-        cmp.b   #$40,d0             ; don't double-map $41/$42? Wait: orig maps $41/$42 too!
         move.b  (a1,d0.w),d0
 .noshad:
         move.b  d0,(a2)+
@@ -584,7 +602,9 @@ ste_render_map_at:
         lea     80-11(a6),a6
         dbra    d7,.srow
 
-        ; 2. Select current back buffer (0 or 1)
+.skip_shadow:
+        ; 2. Select current back buffer (0 or 1) and compute zero-shift spiral window pointer!
+        ;    cur_pf_buf = pf_buf_base + cur_ty0 * (16 * PF_STRIDE) + cur_tx0 * 16
         move.w  back_idx,d7
         add.w   d7,d7               ; 0 or 2 (word index)
         movea.l pf_buf0,a4
@@ -594,26 +614,34 @@ ste_render_map_at:
         movea.l pf_buf1,a4
         lea     buf_tiles1,a3
 .got_buf:
+        move.w  cur_ty0,d0
+        mulu.w  #16*PF_STRIDE,d0    ; unsigned 32-bit offset (0..101,376)
+        move.w  cur_tx0,d1
+        lsl.w   #4,d1               ; 0..1,120
+        ext.l   d1
+        add.l   d1,d0
+        adda.l  d0,a4               ; zero-shift spiral window base!
         move.l  a4,cur_pf_buf
         move.l  a3,cur_buf_tiles
 
         ; Check if (tx0, ty0) changed for this buffer
         lea     buf_tx,a0
+        lea     buf_ty,a1
+        tst.w   (a0,d7.w)
+        bmi.s   .first_inval        ; initial -1 -> invalidate all 143 tiles!
         move.w  cur_tx0,d0
         sub.w   (a0,d7.w),d0        ; dx = tx0 - old_tx
-        lea     buf_ty,a1
         move.w  cur_ty0,d1
         sub.w   (a1,d7.w),d1        ; dy = ty0 - old_ty
         move.w  d0,d2
         or.w    d1,d2
-        beq.w   .blit_dirty         ; same (tx0, ty0) -> skip shift!
+        beq.w   .blit_dirty         ; same (tx0, ty0) -> skip!
 
         ; Save new (tx0, ty0)
         move.w  cur_tx0,(a0,d7.w)
         move.w  cur_ty0,(a1,d7.w)
 
-        ; If |dx|<=1 and |dy|<=1 and old_tx >= 0 -> fast Blitter shift!
-        ; Wait: for simplicity & zero edge bugs, check if |dx|<=1 and |dy|<=1
+        ; If |dx|<=1 and |dy|<=1 -> shift ONLY the 143-byte buf_tiles metadata (ZERO pixel copy!)
         cmp.w   #-1,d0
         blt.s   .full_inval
         cmp.w   #1,d0
@@ -623,10 +651,12 @@ ste_render_map_at:
         cmp.w   #1,d1
         bgt.s   .full_inval
 
-        ; ---- In-place Blitter shift of pf_buf + buf_tiles by (-dx, -dy) ----
-        bsr.w   shift_pf_buffer
+        bsr.w   shift_buf_tiles
         bra.s   .blit_dirty
 
+.first_inval:
+        move.w  cur_tx0,(a0,d7.w)
+        move.w  cur_ty0,(a1,d7.w)
 .full_inval:
         movea.l a3,a0
         move.w  #142,d2
@@ -679,15 +709,11 @@ ste_render_map_at:
         rts
 
 ; =============================================================================
-; shift_pf_buffer: shift pf_buf (a4) and buf_tiles (a3) by (-d0, -d1)
+; shift_buf_tiles: shift 143-byte buf_tiles (a3) by (-d0, -d1) — ZERO pixel copy!
 ;   d0 = dx (-1, 0, +1), d1 = dy (-1, 0, +1)
 ; =============================================================================
-shift_pf_buffer:
+shift_buf_tiles:
         movem.l d0-d7/a0-a3,-(sp)
-        ; Compute overlap dimensions:
-        ;   w_tiles = 11 - |dx| (10 or 11), h_tiles = 13 - |dy| (12 or 13)
-        ;   src_x = max(0, dx),  dst_x = max(0, -dx)
-        ;   src_y = max(0, dy),  dst_y = max(0, -dy)
         moveq   #0,d2               ; src_x
         moveq   #0,d3               ; dst_x
         moveq   #11,d4              ; w_tiles
@@ -714,19 +740,15 @@ shift_pf_buffer:
         moveq   #1,d5               ; dy = +1 -> src_y = 1
         moveq   #12,d7
 .sy_ok:
-        ; 1. Shift buf_tiles[143] via temp copy (143 bytes -> super fast!)
-        ; First fill temp with $ff, copy overlapping region, copy back
         lea     tmp_tiles,a0
         move.w  #142,d0
 .ftmp:  st      (a0)+
         dbra    d0,.ftmp
 
-        ; src_ptr = a3 + src_y*11 + src_x
         move.w  d5,d0
         mulu.w  #11,d0
         add.w   d2,d0
         lea     (a3,d0.w),a0
-        ; dst_ptr = tmp_tiles + dst_y*11 + dst_x
         move.w  d6,d0
         mulu.w  #11,d0
         add.w   d3,d0
@@ -739,128 +761,21 @@ shift_pf_buffer:
         move.w  d4,d0
         subq.w  #1,d0               ; w_tiles - 1
         movea.l a0,a2
-        movem.l a1,-(sp)
+        move.l  a1,-(sp)
 .tcol:
         move.b  (a2)+,(a1)+
         dbra    d0,.tcol
-        movem.l (sp)+,a1
+        movea.l (sp)+,a1
         lea     11(a0),a0
         lea     11(a1),a1
         dbra    d1,.trow
 
-        ; Copy tmp_tiles -> a3 (143 bytes)
         lea     tmp_tiles,a0
         movea.l a3,a1
         move.w  #142,d0
 .ctmp:  move.b  (a0)+,(a1)+
         dbra    d0,.ctmp
 
-        ; 2. Blitter shift pf_buf (a4):
-        ; src_byte = src_y*16*176 + src_x*16
-        ; dst_byte = dst_y*16*176 + dst_x*16
-        move.w  d5,d0
-        mulu.w  #16*PF_STRIDE,d0
-        move.w  d2,d1
-        lsl.w   #4,d1
-        add.w   d1,d0
-        lea     (a4,d0.l),a0        ; src_start
-
-        move.w  d6,d0
-        mulu.w  #16*PF_STRIDE,d0
-        move.w  d3,d1
-        lsl.w   #4,d1
-        add.w   d1,d0
-        lea     (a4,d0.l),a1        ; dst_start
-
-        ; xwords = w_tiles * 8, ylines = h_tiles * 16
-        lsl.w   #3,d4               ; xwords (80 or 88)
-        lsl.w   #4,d7               ; ylines (192 or 208)
-
-        move.w  #$ffff,BLT_ENDMASK1
-        move.w  #$ffff,BLT_ENDMASK2
-        move.w  #$ffff,BLT_ENDMASK3
-        move.b  #2,BLT_HOP
-        move.b  #3,BLT_OP
-        clr.b   BLT_SKEW
-
-        cmpa.l  a0,a1
-        bhi.s   .desc               ; dst > src -> descending copy!
-
-        ; Ascending copy in 4-line HOG chunks (4 * 80w = 320 words -> <= ~1280? Wait:
-        ; 1-line HOG chunk = 80w = 320 cycles < 420-cycle Timer B latency budget!)
-        move.w  #2,BLT_SRC_XINC
-        move.w  #2,BLT_DST_XINC
-        move.w  #PF_STRIDE,d0
-        move.w  d4,d1
-        add.w   d1,d1               ; xbytes
-        sub.w   d1,d0
-        addq.w  #2,d0               ; yinc = PF_STRIDE - xbytes + 2
-        move.w  d0,BLT_SRC_YINC
-        move.w  d0,BLT_DST_YINC
-        move.l  a0,BLT_SRC_ADDR
-        move.l  a1,BLT_DST_ADDR
-        subq.w  #1,d7               ; ylines - 1
-.asc_l:
-        move.w  d4,BLT_XCOUNT
-        move.w  #1,BLT_YCOUNT
-        bsr.w   blt_go
-        dbra    d7,.asc_l
-        bra.w   .sdone
-
-.desc:
-        ; NEVER use XINC = -2 on STe Blitter (hardware barrel-shifter 1-word delay)!
-        ; Case A: dy < 0 (dst_y = 1, src_y = 0) -> bottom-to-top, 1-line HOG chunks!
-        tst.w   d6                  ; dst_y == 1 means dy == -1
-        beq.s   .desc_left_only
-
-        move.w  d7,d0
-        subq.w  #1,d0
-        mulu.w  #PF_STRIDE,d0
-        adda.l  d0,a0
-        adda.l  d0,a1
-
-        move.w  #2,BLT_SRC_XINC
-        move.w  #2,BLT_DST_XINC
-        move.w  d4,d0
-        add.w   d0,d0               ; xbytes
-        addi.w  #PF_STRIDE-2,d0
-        neg.w   d0
-        move.w  d0,BLT_SRC_YINC
-        move.w  d0,BLT_DST_YINC
-        move.l  a0,BLT_SRC_ADDR
-        move.l  a1,BLT_DST_ADDR
-        subq.w  #1,d7
-.du_l:
-        move.w  d4,BLT_XCOUNT
-        move.w  #1,BLT_YCOUNT
-        bsr.w   blt_go
-        dbra    d7,.du_l
-        bra.w   .sdone
-
-.desc_left_only:
-        ; Case B: dy == 0, dx == -1 (dst = src + 16, 10 tile columns x 208 lines)
-        ; Copy column 9 down to 0 in 8-line HOG chunks (8*8 = 64 words = ~256 cyc max!)
-        move.w  #2,BLT_SRC_XINC
-        move.w  #2,BLT_DST_XINC
-        move.w  #PF_STRIDE-14,BLT_SRC_YINC
-        move.w  #PF_STRIDE-14,BLT_DST_YINC
-        lea     9*16(a0),a0         ; col 9 src
-        lea     9*16(a1),a1         ; col 9 dst (= col 10)
-        moveq   #9,d2               ; 10 columns
-.dcol:
-        move.l  a0,BLT_SRC_ADDR
-        move.l  a1,BLT_DST_ADDR
-        moveq   #25,d3              ; 26 * 8 = 208 lines
-.dcol_c:
-        move.w  #8,BLT_XCOUNT
-        move.w  #8,BLT_YCOUNT
-        bsr.w   blt_go
-        dbra    d3,.dcol_c
-        lea     -16(a0),a0
-        lea     -16(a1),a1
-        dbra    d2,.dcol
-
-.sdone:
         movem.l (sp)+,d0-d7/a0-a3
         rts
 
@@ -1495,7 +1410,7 @@ hud_lo:             dc.b 0
 tick_thresh:        dc.w 180
 hud_cache:          ds.b 14
 str_credit:
-        dc.b    "       enhanced by dad_prg v2.3",0,$ff
+        dc.b    "       enhanced by dad_prg v2.4",0,$ff
         even
 
 ; =============================================================================
@@ -1521,6 +1436,8 @@ cur_cam_x:          ds.w 1
 cur_cam_y:          ds.w 1
 cur_tx0:            ds.w 1
 cur_ty0:            ds.w 1
+vis_tx0:            ds.w 1
+vis_ty0:            ds.w 1
 buf_tx:             ds.w 2
 buf_ty:             ds.w 2
 is_60hz:            ds.b 1
@@ -1530,6 +1447,7 @@ ste_scroll_active:  ds.b 1
 in_gameplay:        ds.b 1
 disp_pending:       ds.b 1
 has_prev_tick:      ds.b 1
+map_dirty:          ds.b 1
         even
 step_accum:         ds.w 1
 prev_cam_x:         ds.w 1
@@ -1550,8 +1468,8 @@ spr_mask_buf:       ds.b 128        ; up to 32 lines x 4 bytes
 spr_tmp_buf:        ds.b 512        ; up to 32 lines x 16 bytes (normalized sprite)
 tile_cache:         ds.b 110*256    ; 28,160 B unshifted 32x16 planar tiles
 hud_buf_raw:        ds.b 1280+256   ; 8-line static HUD buffer
-pf_buf0_raw:        ds.b PF_SIZE+256
-pf_buf1_raw:        ds.b PF_SIZE+256
+pf_buf0_raw:        ds.b PF_SPIRAL_SIZE+256
+pf_buf1_raw:        ds.b PF_SPIRAL_SIZE+256
         even
 
         include "editor.s"
