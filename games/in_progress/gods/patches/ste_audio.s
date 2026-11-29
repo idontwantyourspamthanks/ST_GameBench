@@ -174,14 +174,18 @@ ste_sfx_trigger:
         bhs.w   .ym_fallback
 
         movem.l d0-d3/a0,-(a7)
-        ; ST port reuses ST 8 with d1=5 for ladder climb ($13764), whereas Amiga
-        ; plays AM 55 (short wooden/stone rung thud) instead of AM 8 ("heugh!").
+        ; ST 8 ($126ea, d1=2) is called ONLY from the ladder-climb routine ($126de)
+        ; immediately before ST 51 (AM 53 = actual ladder rung step, smp 39 @ note $3d).
+        ; Skip ST 8 (d1=2) so single-channel STE DMA plays ST 51 cleanly on every rung!
+        ; ST 8 ($13764, d1=5) is score-tally tick -> redirect to ST 9 (AM 55).
         cmpi.w  #8,d0
-        bne.s   .not_ladder
+        bne.s   .not_st8
+        cmpi.w  #2,d1
+        beq.w   .done                   ; let immediately-following ST 51 play!
         cmpi.w  #5,d1
-        bne.s   .not_ladder
+        bne.s   .not_st8
         moveq   #9,d0                   ; redirect to unused slot ST 9 = AM 55!
-.not_ladder:
+.not_st8:
         movea.l sfx_bank_ptr(pc),a0
         move.w  d0,d2
         lsl.w   #3,d2                   ; d2 = id * 8

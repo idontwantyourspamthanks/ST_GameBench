@@ -36,7 +36,7 @@ BANK_LIMIT = 40448  # $0a2200..$0abfff = 39.5 KB
 
 # Exact 68k call-site verified mapping: ST $02006c ID -> Amiga $01faf6 ID
 ST_TO_AM = {
-    0: 0, 1: 1, 2: 2, 3: 3, 4: 4, 5: 5, 6: 6, 7: 7, 8: 8, 9: 55,
+    0: 0, 1: 1, 2: 2, 3: 3, 4: 4, 5: 5, 6: 6, 7: 7, 9: 55,
     10: 9, 11: 10, 12: 11, 13: 16, 14: 17, 15: 18, 17: 20, 18: 21, 19: 22,
     21: 24, 25: 29, 26: 30, 27: 31, 28: 32, 29: 33, 30: 34, 31: 35,
     33: 36, 34: 37, 35: 38, 36: 65, 37: 54, 38: 39, 39: 60, 40: 57,
@@ -59,7 +59,6 @@ SHARE_WITH = {
     40: 14,   # quiet ambient variant -> share ST 14
     17: 14,   # quiet ambient variant -> share ST 14
     44: 35,   # low rumble variant -> share ST 35
-    51: 1,    # quiet step variant -> share ST 1
     43: 4,    # secondary rumble -> share ST 4
     48: 31,   # hit variant -> share ST 31
     26: 25,   # synth beep variant -> share ST 25
@@ -307,8 +306,8 @@ def finalize_pcm(mix: list[float], dst_hz: int, st_id: int) -> bytes:
     if peak < 1.0:
         return b""
 
-    # Natural Amiga-proportioned loudness: soft footsteps (ST 1), crisp ladder (ST 9), punchy fanfare/trills!
-    if st_id == 1:
+    # Natural Amiga-proportioned loudness: soft footsteps (ST 1) & ladder step (ST 51), punchy fanfare/trills!
+    if st_id in (1, 51):
         target = 24.0
     elif st_id == 9:
         target = 44.0
@@ -348,8 +347,8 @@ def build_bank(bm2: bytes) -> bytes:
     for st_id, am_id in sorted(ST_TO_AM.items()):
         if st_id in SHARE_WITH:
             continue
-        # Keep crisp footsteps (ST 1) and bright collection chime (ST 29) at 12,517 Hz!
-        if st_id in (1, 29):
+        # Keep crisp footsteps (ST 1), ladder rung (ST 51), and bright collection chime (ST 29) at 12,517 Hz!
+        if st_id in (1, 29, 51):
             dst_hz = 12517
             dma_mode = 0x81
         else:
