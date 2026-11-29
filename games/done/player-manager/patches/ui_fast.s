@@ -654,6 +654,7 @@ pw_week_end:
         blt.s   .pww_2
 
         jsr     $012afa.l               ; finances/morale
+        jsr     $16c030.l               ; v14_week_end_update (fitness, bench morale, club form!)
         moveq   #100,d0
         move.w  ui_bar_x(pc),d1
         move.w  ui_bar_y(pc),d2
@@ -666,6 +667,7 @@ pw_week_end:
 ;    Shows live 10% -> 50% -> 85% -> 88..97% -> 100% across season rollover!
 ; ===========================================================================
 pw_season_end:
+        jsr     $16c038.l               ; v14_season_awards (Golden Boot, Titles & summer reset!)
         move.w  #-1,ui_last_pct
         bsr.w   pw_get_dialog_pos
         move.w  d1,ui_bar_x

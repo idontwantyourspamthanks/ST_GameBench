@@ -86,3 +86,32 @@ Because `$018e86` is a **single, clean boundary** between PM's management half a
 2. **2B — Proof-of-concept bridge**: launch a live KO2 match from PM's "Play Match" button and return cleanly to PM's management screen with the final score recorded.
 3. **2C — Full PM↔KO2 stat, tactic, kit, scorer/booking/injury, and Play-in-Position integration**.
 4. **2D — KO2 features polish**: pitch conditions (dry/normal/soggy/wet), referee selection/strictness, action replays, aftertouch, cup extra time & penalties, verified on 1 MB STE / Mega STE / TT / Falcon.
+
+---
+
+## 3. Future Roadmap (v1.5 & v1.6)
+
+### v1.5 — In-Game Custom Nation Editor (Off the Main Menu)
+
+- **Entry Point & Integration:**
+  - Add a **`Custom Nation`** button (and `C` hotkey) right on the Main Menu (`scr3.men`, alongside *New Game / Continue Game / Restart Game / Demo Game*).
+  - Add **Custom Nation** selection to the **New Game Country Picker** (loading saved `FILES/LG_CST1.BIN`..`LG_CST4.BIN` packs alongside England, Scotland, Italy, and Spain), and persist custom slot IDs (`4..7`) in `-$24c4(a4)` so **Continue Game** automatically reloads the matching custom pack.
+- **Zero-Pressure Memory Architecture:**
+  - House the editor in an on-demand overlay (`FILES/PMEDIT.BIN`) loaded into the idle STE match arena (`$0d0000+`, ~600 KB free on the Title Menu) when entering the editor, keeping `FILES/PMLA` at its exact `79,409`-byte ceiling and leaving `PMEXT.BIN` untouched.
+- **Save-As-You-Go Workflow (`FILES/LG_CST1..4.BIN`, ~3.3 KB each):**
+  - **Clone from Template** (England / Scotland / Italy / Spain) so players never have to type 92 clubs and 183 surnames from scratch unless they want to.
+  - **Save Anytime** directly to `FILES/LG_CSTn.BIN` via GEMDOS `Fcreate`/`Fwrite`/`Fclose` (works on HD, `.vhd`, and Disk 1's ~139 KB free space), plus an **unsaved-changes prompt** on exit.
+- **6 Editor Sub-Screens:**
+  1. **Nation Identity & Flag:** Country name, Cup name, Division 1–4 labels, and a **Flag Designer** (6 classic layouts: Horizontal Tricolour, Vertical Tricolour, Cross, Saltire, Bicolour, Nordic Cross + 3 colour pickers with live preview).
+  2. **League Structure & Rules:** 3 or 4 divisions, even club counts per division (`10..24`, max `92` total), promotion/relegation mode (standard linear vs parallel lower tiers like Serie C1/A+B), up/down counts, and Transfer Deadline week.
+  3. **Currency & Exchange Rate:** Custom symbol/prefix (1–3 chars, e.g. `DM`, `FF`, `Fl`, `£`, `L.`, `P`, `$`), exchange multiplier vs internal £1K unit (`×1`..`×2000`), and live `"£100K → ..."` / `"£1M → ..."` preview.
+  4. **Clubs & Home/Away Kits:** Single-screen division view (`Div 1..4` tabs) with inline click-to-rename and a **Kit** button reusing our live visual jersey Kit Picker for both Home (1st) and Away (2nd) kits.
+  5. **Surname Pool:** Paged editor for the 183-surname pool (20 per page, inline edit) with a one-click **"Seed from Country"** option.
+  6. **Slot Manager & Shareable Export/Import:**
+     - Save / Load / Clone / Reset across 4 custom nation slots (`FILES/LG_CST1..4.BIN`).
+     - **Export to Disk (`A:` / `B:` / `CUSTOM\`):** Prompts to insert a blank formatted floppy (or writes to `CUSTOM\<NAME>.PMN` on HD/MiSTer) and writes the self-contained ~3.3 KB nation pack file ready to upload and share on your website!
+     - **Import from Disk (`A:` / `B:` / `CUSTOM\`):** Scans Drive `A:`/`B:` (or `CUSTOM\`) for `.PMN` / `LG_*.BIN` packs and imports any downloaded community nation straight into a Custom Slot in one click.
+
+### v1.6 — Feedback, Balance & Polish Pass
+
+- Dedicated follow-up release addressing playtest feedback from **v1.4** (fatigue drain/recovery curve, benched-player morale/transfer-request thresholds, Last XI, Top Scorers, Club Form, Direct H2H Approaches) and **v1.5** (Custom Nation Editor UX, edge-case league structures, and real ST/STE/MiSTer hardware testing).

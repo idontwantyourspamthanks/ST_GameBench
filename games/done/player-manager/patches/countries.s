@@ -60,8 +60,9 @@ init_countries_12:
         move.w  #$4ef9,$017b9c.l
         move.l  #fmt_widget_num_12,$017b9e.l
 
-        ; Install v1.3 1-4 Player Hotseat hooks!
+        ; Install v1.3 1-4 Player Hotseat hooks & v1.4 Squad & Season hooks!
         bsr.w   hs_init_13
+        bsr.w   v14_init_14
 
         ; If returning from a KO2 match (lg_pack_ptr already loaded in RAM!), re-apply
         ; active country's patches to freshly reloaded PMCODE.BIN (zero disk I/O!).
@@ -183,7 +184,7 @@ apply_country_pack:
         move.w  d0,$0112e4.l
         move.w  d0,$0117ac.l
         move.w  d0,$01181e.l
-        move.w  d0,$0119d2.l
+        ; $0119d0 is hooked by v14_tr_deadline_chk (uses $0123a6 LG_XFER_WEEKS!)
         move.w  d0,$011e14.l
         move.w  LG_DIV1_WEEKS(a5),$012a4c.l
         move.w  LG_HALF_WEEKS(a5),$012db4.l

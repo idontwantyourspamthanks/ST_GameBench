@@ -1,8 +1,38 @@
-Player Manager v1.3 enhanced by dad_prg (patched PP HAGA hard-disk conversion)
+Player Manager v1.4 enhanced by dad_prg (patched PP HAGA hard-disk conversion)
 
 Copy the PLAYERME folder to your Atari ST/STE hard disk (or Hatari GEMDOS drive)
 and run RUNME.TOS. Requires 2 MB RAM or more (verified on Hatari and MiSTerFPGA
 across 2 MB & 4 MB Atari STE/ST with real ACSI HDDRIVER .vhd).
+
+What's New in v1.4 ("Squad & Season Edition"):
+- Match Fatigue, Fitness & Benched-Player Morale:
+  * Every player tracks Match Fitness (0%-100%): playing drains fitness based
+    on Stamina and Age; resting recovers fitness each week; "The Coach -> Take
+    a Break" grants +15% bonus squad recovery.
+  * Colour-coded 12x4 fitness bars appear right on Select Team (and exact %
+    readout on The Squad).
+  * Tired players (<75% fitness) suffer a smooth temporary Pace, Agility &
+    Stamina penalty when packed into Kick Off 2 (zero changes to the KO2 match
+    engine itself!).
+  * Established players left on the bench for 4+ consecutive matches lose Morale
+    and can trigger Player Manager's native Transfer Request after 6+ weeks.
+- One-Click "LAST XI" Button on Select Team:
+  * Saves each human manager's last picked lineup (1..12, 14) and adds a crisp
+    "LAST XI" button (or 'L' key) on Select Team that restores all healthy,
+    eligible players in one click (automatically skipping injured/suspended).
+- League & Season Depth:
+  * Division Top Scorers (Golden Boot) table ('S' key or SCORERS button on
+    Division Tables, keys 1-4 to switch divisions, human players highlighted).
+  * 5-Match Club Form (W/D/L) column right on Division Tables.
+  * Career Honours & Trophy Cabinet ('H' key or HONOURS button) + End-of-Season
+    Awards summary (Golden Boot winner, Division Titles, Seasons & Best Finish).
+- Direct Unsolicited Human-to-Human Approaches & Transfer Deadline Indicator:
+  * Click another human's club row in Division Tables to inspect their squad
+    and make a direct unsolicited bid for any non-Player-Manager via the live
+    Pass-the-Mouse negotiation UI.
+  * Per-country Transfer Deadline countdown ("DL LEFT: NNW") on the Transfer
+    List + friendly "TRANSFER WINDOW CLOSED!" notice once the window shuts.
+- Portable "PM14" Save/Load Persistence (100% backward-compatible with v1.1-v1.3).
 
 What's New in v1.3 (1-4 Player Hotseat Multiplayer & 2-Player Head-to-Head):
 - 1-4 Player Hotseat Careers in the Same League & Division:

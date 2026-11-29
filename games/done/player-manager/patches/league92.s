@@ -585,6 +585,7 @@ results_paged_92:
 l92_run_tabbed_view:
         movem.l d2-d7/a0-a3/a5-a6,-(sp)
         move.w  d0,l92_view_mode
+.reopen_view:
         ; Cache ui_logbase & hold mouse hidden, then load scr22.men WITHOUT drawing
         ; its 100 obsolete 12x8 table-cell widgets (saves ~350ms on every open!)
         move.w  #3,-(sp)
@@ -709,6 +710,38 @@ l92_run_tabbed_view:
         jsr     -$7ff8(a4)              ; wait_event (shows mouse ONCE via fast_wait_event!)
         tst.w   d1
         beq.s   .got_key
+        ; In Division Tables (mode=2), check v1.4 top-right buttons & club-row click!
+        cmpi.w  #2,l92_view_mode
+        bne.s   .we_wid
+        cmpi.w  #15,-$3a28(a4)          ; top banner click? (y <= 15)
+        bgt.s   .we_row
+        cmpi.w  #264,-$3a2a(a4)         ; HONOURS button (x=264..315)
+        bge.s   .do_honours
+        cmpi.w  #212,-$3a2a(a4)         ; SCORERS button (x=212..262)
+        bge.s   .do_scorers
+.we_row:
+        tst.w   d0                      ; if clicked a native widget (Div/Done), handle it
+        bne.s   .we_wid
+        move.w  -$3a28(a4),d0           ; mouse Y
+        subi.w  #41,d0
+        blt.s   .wait_ev
+        ext.l   d0
+        divu.w  #6,d0                   ; clicked table row 0..N-1
+        cmp.w   l92_cur_cnt(pc),d0
+        bge.s   .wait_ev
+        jsr     $16c068.l               ; v14_div_row_click(d7=div, d0=row) -> d0=1 if modal opened
+        tst.w   d0
+        bne.w   .reopen_view
+        bra.s   .wait_ev
+
+.do_scorers:
+        jsr     $16c060.l               ; v14_top_scorers_screen(d7=div)
+        bra.w   .reopen_view
+.do_honours:
+        jsr     $16c064.l               ; v14_honours_screen
+        bra.w   .reopen_view
+
+.we_wid:
         tst.w   d0
         beq.s   .wait_ev
         cmpi.w  #5,d0                   ; Done button
@@ -722,23 +755,34 @@ l92_run_tabbed_view:
 .got_key:
         cmpi.b  #$1b,d0                 ; Esc -> exit
         beq.s   .exit_view
+        cmpi.w  #2,l92_view_mode
+        bne.s   .gk_num
+        cmpi.b  #'s',d0
+        beq.s   .do_scorers
+        cmpi.b  #'S',d0
+        beq.s   .do_scorers
+        cmpi.b  #'h',d0
+        beq.s   .do_honours
+        cmpi.b  #'H',d0
+        beq.s   .do_honours
+.gk_num:
         subi.b  #'0',d0                 ; '1'..'4' -> quick division switch
         cmpi.b  #1,d0
-        blt.s   .wait_ev
+        blt.w   .wait_ev
         andi.w  #7,d0
         cmp.w   cur_num_divs.l,d0
-        bgt.s   .wait_ev
+        bgt.w   .wait_ev
 
 .switch_div:
         cmp.w   d7,d0
-        beq.s   .wait_ev                ; already viewing this division
+        beq.w   .wait_ev                ; already viewing this division
         jsr     -$7f26(a4)
         exg     d7,d0
         jsr     $017bca.l               ; unhighlight old tab
         move.w  d7,d0
         jsr     $017bca.l               ; highlight new tab
         jsr     -$7f20(a4)
-        bra.s   .redraw_content
+        bra.w   .redraw_content
 
 .exit_view:
         movem.l (sp)+,d2-d7/a0-a3/a5-a6
@@ -750,11 +794,33 @@ l92_run_tabbed_view:
 ; ---------------------------------------------------------------------------
 l92_draw_table_panel:
         movem.l d0-d6/a0-a3/a5-a6,-(sp)
-        ; Title banner at y=2..14
+        ; Title banner at y=2..14 + v1.4 SCORERS (S) & HONOURS (H) buttons on right!
         lea     l92_str_divtbl(pc),a3
         moveq   #2,d1
         moveq   #14,d3
         bsr.w   l92_draw_banner
+        move.w  #212,d0
+        moveq   #3,d1
+        move.w  #261,d2
+        moveq   #13,d3
+        moveq   #1,d4
+        bsr.w   l92_fill_rect
+        lea     l92_str_scr_b(pc),a3
+        move.w  #216,d0
+        moveq   #5,d1
+        move.w  l92_hl_col(pc),d2
+        bsr.w   l92_draw_str
+        move.w  #265,d0
+        moveq   #3,d1
+        move.w  #314,d2
+        moveq   #13,d3
+        moveq   #1,d4
+        bsr.w   l92_fill_rect
+        lea     l92_str_hon_b(pc),a3
+        move.w  #269,d0
+        moveq   #5,d1
+        move.w  l92_hl_col(pc),d2
+        bsr.w   l92_draw_str
 
         ; Clear interior table area y=31..185
         moveq   #0,d0
@@ -825,8 +891,8 @@ l92_draw_table_panel:
         lea     (a5),a3
         moveq   #26,d0
         bsr.w   l92_draw_str
-        ; Draw P, W, D, L, GF, GA, PTS via compact loop (saves ~60 bytes!)
-        move.w  #152,d0
+        ; Draw P, W, D, L, GF, GA, PTS (compact 18px pitch) + v1.4 5-match FORM!
+        move.w  #146,d0
         lea     l92_stat_offs(pc),a0
         moveq   #6,d4
 .t_st:  moveq   #0,d3
@@ -838,8 +904,9 @@ l92_draw_table_panel:
         bra.s   .t_pr
 .t_ld:  move.w  0(a5,d3.w),d3
 .t_pr:  bsr.w   l92_draw_num
-        addi.w  #24,d0
+        addi.w  #18,d0
         dbra    d4,.t_st
+        jsr     $16c06c.l               ; v14_draw_club_form(a5=club, d1=y) -> x=282..311
 
         adda.l  #$64,a5
         subq.w  #1,d6
@@ -1090,7 +1157,9 @@ l92_btn_col:    dc.w    7
 l92_cur_cnt:    dc.w    24
 l92_stat_offs:  dc.b    $18,$1a,$1c,$ff,$20,$22,$1e,0
 l92_str_divtbl: dc.b    "Division Tables",0
-l92_str_tblhdr: dc.b    "POS CLUB                 P   W   D   L  GF  GA  PTS",0
+l92_str_tblhdr: dc.b    "POS CLUB               P  W  D  L GF GA PT   FORM",0
+l92_str_scr_b:  dc.b    "SCORERS",0
+l92_str_hon_b:  dc.b    "HONOURS",0
 l92_str_div_sfx: dc.b   " - Div X",0
 l92_str_v:      dc.b    "v",0
 l92_str_dash:   dc.b    "-",0

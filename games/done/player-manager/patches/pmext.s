@@ -23,6 +23,10 @@ ext_j_save:     bra.w   hs_post_save_13         ; $16c01c
 ext_j_load:     bra.w   hs_post_load_13         ; $16c020
 ext_j_scr4:     bra.w   hs_after_scr4_13        ; $16c024
 ext_j_kits:     bra.w   hs_get_player_kits      ; $16c028
+ext_j_ko2_fit:  bra.w   v14_apply_ko2_fatigue   ; $16c02c
+ext_j_wkend:    bra.w   v14_week_end_update     ; $16c030
+ext_j_reset14:  bra.w   v14_reset_all           ; $16c034
+ext_j_awards:   bra.w   v14_season_awards       ; $16c038
                 ds.b    $16c040-*
 
 ; Fixed Shared State Block ($16c040..$16c05f) — read by micro_opt/league92/ko2_bridge/ui_fast
@@ -38,7 +42,15 @@ hs_cur_p:       dc.b    0                       ; $16c04e (0..hs_num_players-1)
 hs_in_matchday: dc.b    0                       ; $16c04f (1 while inside Match Day loop)
                 ds.b    $16c060-*
 
+; Extended v1.4 ABI Jump Table ($16c060..$16c07f)
+ext_j_scorers:  bra.w   v14_top_scorers_screen  ; $16c060
+ext_j_honours:  bra.w   v14_honours_screen      ; $16c064
+ext_j_divclk:   bra.w   v14_div_row_click       ; $16c068
+ext_j_form:     bra.w   v14_draw_club_form      ; $16c06c
+                ds.b    $16c080-*
+
         include "patches/countries.s"
         include "patches/hotseat.s"
+        include "patches/season14.s"
         even
 pmext_end:

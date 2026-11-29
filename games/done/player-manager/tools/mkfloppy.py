@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Build a 2-disk 800 KB DS/DD Atari ST/STE floppy set (.st) for Player Manager v1.3.
+"""Build a 2-disk 800 KB DS/DD Atari ST/STE floppy set (.st) for Player Manager v1.4.
 
     python3 tools/mkfloppy.py
 
@@ -28,7 +28,7 @@ from pathlib import Path
 ROOT = Path(__file__).resolve().parent.parent
 BUILD = ROOT / "build" / "game"
 DIST = ROOT / "dist"
-VER = "1.3"
+VER = "1.4"
 DATE = os.environ.get("DATE", "2026-11-29")
 
 # Minimal Atari TOS DESKTOP.INF (TOS 1.x) and NEWDESK.INF (TOS 2.x/3.x) that auto-run A:\RUNME.TOS

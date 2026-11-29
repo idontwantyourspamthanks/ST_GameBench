@@ -949,6 +949,7 @@ pack_pm_to_ko2_team:
         bge.s   .pl_done
         move.w  (a5)+,d0
         bmi.s   .pl_done
+        move.w  d0,-(sp)                ; save player index for v1.4 fatigue scaling
         mulu.w  #$2a,d0
         add.l   -$2e80(a4),d0
         movea.l d0,a6                   ; src 42-byte PM player
@@ -956,6 +957,8 @@ pack_pm_to_ko2_team:
         moveq   #41,d1
 .cp42:  move.b  (a6)+,(a1)+
         dbra    d1,.cp42
+        move.w  (sp)+,d0                ; d0 = player index, a3 = dst 42B KO2 player
+        jsr     $16c02c.l               ; v14_apply_ko2_fatigue (zero KO2 engine edits!)
         ; Remap shirt 13 -> 14 for KO2's $015d0c (which looks for 1..12, 14!)
         move.b  $15(a3),d0
         move.b  d0,d1

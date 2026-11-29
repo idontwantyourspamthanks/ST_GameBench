@@ -170,6 +170,7 @@ hs_new_game_13:
         bsr.w   apply_country_pack
         movem.l d0-d7/a0-a6,-(sp)       ; displaced $0105c4
         jsr     $6942.w                 ; displaced $0105c8
+        bsr.w   v14_reset_all           ; fresh v1.4 fitness/form/last-XI/trophies!
         jmp     $0105cc.l
 .hng_back:
         addq.l  #2,sp
@@ -489,8 +490,6 @@ hs_match_pre_13:
 ; 6. Save & Load Hotseat State ("HS13" tail, backward-compatible with 1P saves!)
 ; ---------------------------------------------------------------------------
 hs_post_save_13:
-        cmpi.b  #1,hs_num_players
-        ble.w   .sv_close
         movem.l d0-d7/a0-a3,-(sp)
         moveq   #0,d0
         move.b  hs_cur_p(pc),d0
@@ -529,6 +528,7 @@ hs_post_save_13:
         move.w  #$40,-(sp)
         trap    #1
         adda.l  #12,sp
+        bsr.w   v14_save_tail           ; append v1.4 "PM14" fitness/form/last-XI/trophies!
         movem.l (sp)+,d0-d7/a0-a3
 .sv_close:
         move.w  -$3866(a4),-(sp)        ; displaced $0143ec..$0143f3
@@ -575,6 +575,7 @@ hs_post_load_13:
         move.b  hs_cur_p(pc),d0
         bsr.w   hs_load_player
 .ld_done:
+        bsr.w   v14_load_tail           ; read optional v1.4 "PM14" tail (or reset cleanly)
         movem.l (sp)+,d0-d7/a0-a3
         move.w  -$3866(a4),-(sp)        ; displaced $0145ce..$0145d5
         move.w  #$3e,-(sp)
@@ -726,10 +727,14 @@ hs_h2h_transfer_13:
         move.b  #1,hs_tr_first
         bsr.w   hs_save_player          ; keep buyer's slot up to date
 
-        ; Look up listed asking price -> d7, initial buyer offer -> d6
+        ; Look up listed asking price -> d7 (fallback to Board Valuation if unsolicited!)
         movem.l a0-a1/a5,-(sp)
         jsr     $012e58.l               ; sub_012e58(a5) -> a1 = market entry
-        move.w  (a1),d7                 ; d7 = asking price (£K)
+        move.w  (a1),d7                 ; d7 = asking price (£K), or 0 if not listed
+        bne.s   .h2h_gotp
+        jsr     $014de2.l               ; Board Valuation -> d1.w (£K)
+        move.w  d1,d7
+.h2h_gotp:
         movem.l (sp)+,a0-a1/a5
         move.w  d7,d6
         movem.l d6-d7/a0-a1/a5,-(sp)

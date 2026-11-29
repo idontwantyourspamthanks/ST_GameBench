@@ -1,11 +1,28 @@
 # Player Manager
 
 - Slug: `player-manager`
-- Status: **v1.3 done**
+- Status: **v1.4 done**
 - VHD source: `Atari3gb.vhd`, partition at offset 1840700928 (letters G-R), folder ::/P/PLAYERMA, partition at offset 1840700928 (letters G-R), folder ::/P/PLAYERME
 - Local copy: `originals/PLAYERMA`, `originals/PLAYERME` (git-ignored)
 - Loader: PP's HAGA conversion (`RUNME.TOS` + `HAGA`)
 - Machine/RAM notes: HAGA, **2 MB minimum** (verified on Hatari and MiSTerFPGA across 2 MB & 4 MB Atari STE/ST with real ACSI `HDDRIVER` `.vhd` and 2-disk 800 KB DS/DD `80×10×2` floppy set).
+
+## v1.4 Features ("Squad & Season Edition")
+- **Match Fatigue, Fitness & Benched-Player Morale ([patches/season14.s](patches/season14.s)):**
+  - Tracks per-player Match Fitness (`0–100%`) across all 2,600 players: starting drains fitness based on **Stamina** & **Age**; resting recovers `22–30%`/week; *The Coach → Take a Break* adds `+15%` bonus squad recovery.
+  - Displays crisp colour-coded `12×4` fitness bars on *Select Team* and exact `%` fitness on *The Squad*.
+  - Scales tired players' (`<75%`) temporary **Pace, Agility & Stamina** cleanly inside `ko2_bridge.s:pack_pm_to_ko2_team` with **zero changes to Kick Off 2's match engine**.
+  - Established players (`Age >= 21`, primary skill `>= 95`) left on the bench for `4+` consecutive matches lose Morale and can trigger native Transfer Requests after `6+` weeks.
+- **One-Click `LAST XI` Button on *Select Team*:**
+  - Saves each human manager's last picked lineup (`1..12, 14`) on *Select Team → Done* and restores all healthy, eligible players in one click via the **`LAST XI`** button (or **`L`** key), automatically skipping injured/suspended/sold players.
+- **League & Season Depth:**
+  - **Division Top Scorers (Golden Boot):** Accessible via **`SCORERS`** (`S` key) on *Division Tables*, ranking the top 15 goalscorers in any division (keys `1`–`4`) with human players highlighted in yellow.
+  - **5-Match Club Form (`W/D/L`):** Live form column right on *Division Tables* for all clubs.
+  - **Career Honours & End-of-Season Awards:** **`HONOURS`** (`H` key) trophy cabinet + End-of-Season Awards summary tracking Seasons, Division Titles, Golden Boots, and Best Finish per human manager.
+- **Direct Unsolicited Human-to-Human Approaches & Transfer Deadline Badge:**
+  - Click another human's club row in *Division Tables* to view their squad and approach any non-Player-Manager via the live **Pass-the-Mouse** negotiation UI.
+  - Per-country Transfer Deadline countdown (`DL LEFT: NNW`) on the Transfer List + friendly `TRANSFER WINDOW CLOSED!` notice once the window shuts.
+- **Portable `"PM14"` Save/Load Persistence:** Saves fitness, club form, Last XI, and career trophies cleanly alongside `"HS13"` (100% backward-compatible with v1.1–v1.3 saves).
 
 ## v1.3 Features (1–4 Player Hotseat Multiplayer & 2-Player Head-to-Head)
 - **External Resident Extension Overlay (`FILES/PMEXT.BIN`, `$16c000..$173fff`):** Houses the v1.2 Multi-Country engine ([patches/countries.s](patches/countries.s)) and v1.3 Hotseat engine ([patches/hotseat.s](patches/hotseat.s)) cleanly above the STE arena while keeping `FILES/PMLA` at its exact `79,409`-byte `HAGA` ceiling (`2,262` bytes free).
@@ -75,6 +92,19 @@
 - **Package (HD & Standalone VHD):** `tools/package.sh` (writes deterministic `dist/PlayerManager_v1.1_patched_hd_<date>.zip` and standalone auto-booting `dist/PlayerManager_v1.1_patched_vhd_<date>.zip`).
 - **Package (Floppy):** `python3 tools/mkfloppy.py` (writes self-booting 1.44 MB Atari FAT12 `spc=2` floppy `dist/PlayerManager_v1.1_floppy_<date>.st` + `.zip` with ~200 KB free for saves).
 - **Notes & Benchmarks:** [PLAN.md](PLAN.md), [work/notes/newgame_setup.md](work/notes/newgame_setup.md), [work/notes/match_perf.md](work/notes/match_perf.md).
+
+## v1.4 Release MD5s (`2026-11-29`)
+
+| Item | MD5 |
+|---|---|
+| `dist/PlayerManager_v1.4_patched_hd_2026-11-29.zip` | `6e3374ef1c6d59f5371fcdbef44cf080` |
+| `dist/PlayerManager_v1.4_patched_vhd_2026-11-29.zip` | `075b311505869afe6d24355500548f61` |
+| `dist/PlayerManager_v1.4_disks_2026-11-29.zip` | `f489bb88744b12a2a8c0950bb7688c67` |
+| `dist/PlayerManager_v1.4_disk1_2026-11-29.st` | `477f8aeef60ca183ff542ff7ea5ec40f` |
+| `dist/PlayerManager_v1.4_disk2_2026-11-29.st` | `d8851bdd929920b956c26bcd833ff01a` |
+| `build/game/FILES/PMEXT.BIN` | `89080051e5239567bb8c0b184d02e373` |
+| `build/game/FILES/PMLA` | `13a0ab853208b91a50fd8d760bcb64a8` |
+| `build/game/HAGA` | `5d573a9cd79de06588ce53da9aa44e05` |
 
 ## v1.3 Release MD5s (`2026-11-29`)
 

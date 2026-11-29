@@ -1004,7 +1004,7 @@ draw_mini_str:
         movem.l (sp)+,d0-d7/a0-a2
         rts
 
-cr_txt:  dc.b   "V1.3 ENHANCED BY DAD_PRG",0
+cr_txt:  dc.b   "V1.4 ENHANCED BY DAD_PRG",0
 pmext_fname: dc.b "PMEXT.BIN",0
 pmext_loaded: dc.b 0
                 even
