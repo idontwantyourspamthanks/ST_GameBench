@@ -149,12 +149,13 @@ ste_audio_init:
         move.l  #$00100000,sfx_bank_ptr
         bra.s   .no_bank
 .chk_1mb:
-        cmpi.l  #$47534658,$000a6000.l  ; 'GSFX'
+        cmpi.l  #$47534658,$000a2200.l  ; 'GSFX'
         bne.s   .no_bank
-        move.l  #$000a6000,sfx_bank_ptr
+        move.l  #$000a2200,sfx_bank_ptr
 .no_bank:
-        ; Start Nation 12 DMA title music if not already running from intro
-        bsr.w   ste_music_start
+        ; Intro/title has ended; stop Nation 12 DMA music so ST 18 (level-start
+        ; 4-voice trumpet fanfare) plays cleanly as soon as Level 1 opens!
+        bsr.w   ste_music_stop
         rts
 
 ; ---------------------------------------------------------------------------
@@ -173,6 +174,14 @@ ste_sfx_trigger:
         bhs.w   .ym_fallback
 
         movem.l d0-d3/a0,-(a7)
+        ; ST port reuses ST 8 with d1=5 for ladder climb ($13764), whereas Amiga
+        ; plays AM 55 (short wooden/stone rung thud) instead of AM 8 ("heugh!").
+        cmpi.w  #8,d0
+        bne.s   .not_ladder
+        cmpi.w  #5,d1
+        bne.s   .not_ladder
+        moveq   #9,d0                   ; redirect to unused slot ST 9 = AM 55!
+.not_ladder:
         movea.l sfx_bank_ptr(pc),a0
         move.w  d0,d2
         lsl.w   #3,d2                   ; d2 = id * 8

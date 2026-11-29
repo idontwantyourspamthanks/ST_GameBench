@@ -3,12 +3,12 @@
 ;   $084000-$085fff ( 8 KB): GODSPAT.BIN (code + state + dirty stacks + DMA SFX driver)
 ;   $086000-$08f9ff (38.5K): BUF0 (176 B/line * 224 lines = $9a00)
 ;   $08fa00-$0993ff (38.5K): BUF1 (176 B/line * 224 lines = $9a00)
-;   $099400-$09b3ff ( 8 KB): DRAWN_MAP0 (128 * 64 tile IDs for BUF0)
-;   $09b400-$09d3ff ( 8 KB): DRAWN_MAP1 (128 * 64 tile IDs for BUF1)
-;   $09d400-$09f3ff ( 8 KB): SAVE_BUF0 (dirty-rect background save pool for BUF0)
-;   $09f400-$0a13ff ( 8 KB): SAVE_BUF1 (dirty-rect background save pool for BUF1)
-;   $0a1400-$0a5fff (19 KB): Sprite mask LUT (3 KB) + pool (16 KB) (in ste_sprites.s)
-;   $0a6000-$0abfff (24 KB): GODSSFXL.BIN (1 MB STE DMA SFX bank; 2MB+ uses $100000)
+;   $099400-$0994ff (256 B): DRAWN_MAP0 (16 * 16 ring tile cache for BUF0)
+;   $099500-$0995ff (256 B): DRAWN_MAP1 (16 * 16 ring tile cache for BUF1)
+;   $099600-$09b5ff ( 8 KB): SAVE_BUF0 (dirty-rect background save pool for BUF0)
+;   $09b600-$09d5ff ( 8 KB): SAVE_BUF1 (dirty-rect background save pool for BUF1)
+;   $09d600-$0a21ff (19 KB): Sprite mask LUT (3 KB) + pool (16 KB) (in ste_sprites.s)
+;   $0a2200-$0abfff (39.5K): GODSSFXL.BIN (authentic 4-ch rendered Amiga SFX bank!)
 
 HW_STRIDE       equ     176             ; 352 px = 22 words/plane = 11 tiles wide
 HW_LINES        equ     224             ; 16 slack top + 192 visible + 16 slack bottom
@@ -18,9 +18,9 @@ HW_ZERO_OFF     equ     16*HW_STRIDE    ; 2816 ($0b00)
 BUF0_BASE       equ     $086000
 BUF1_BASE       equ     $08fa00
 DMAP0_BASE      equ     $099400
-DMAP1_BASE      equ     $09b400
-SBUF0_BASE      equ     $09d400
-SBUF1_BASE      equ     $09f400
+DMAP1_BASE      equ     $099500
+SBUF0_BASE      equ     $099600
+SBUF1_BASE      equ     $09b600
 SBUF_SIZE       equ     $2000           ; 8 KB per buffer (HUD + ticker + 12+ sprites)
 
 DIRTY_MAX       equ     64              ; max dirty rects per buffer (12 bytes each = 768 B)
@@ -251,10 +251,16 @@ ste_tile_draw:
         bne.s   .recenter
 
         ; Compute disp_off = HW_ZERO_OFF + (wx - org_wx)*8 + (cam_y - org_y)*176
+        ; CRITICAL: Buffer stride is 176 B (11 tiles = 352 px). To prevent any right-edge
+        ; tile column from wrapping onto the next scanline and corrupting left columns,
+        ; keep wx strictly within [org_wx, org_wx + 1] (i.e. same 32 px tile column tx0!).
         lea     buf_org_wx(pc),a0
         move.w  d5,d6
-        sub.w   (a0,d1.w),d6            ; delta_wx
-        asl.w   #3,d6                   ; * 8 bytes
+        sub.w   (a0,d1.w),d6            ; delta_wx = wx - org_wx
+        bmi.s   .recenter               ; scrolled left into previous tile column -> recenter
+        cmpi.w  #1,d6
+        bgt.s   .recenter               ; scrolled right into next tile column -> recenter
+        asl.w   #3,d6                   ; * 8 bytes (0 or 8)
         lea     buf_org_y(pc),a0
         move.w  d4,d7
         sub.w   (a0,d1.w),d7            ; delta_y
@@ -274,7 +280,9 @@ ste_tile_draw:
         lea     buf_valid(pc),a0
         move.w  #1,(a0,d1.w)
         lea     buf_org_wx(pc),a0
-        move.w  d5,(a0,d1.w)            ; org_wx = wx
+        move.w  d5,d6
+        andi.w  #$fffe,d6               ; align org_wx to even 32px tile boundary (tx0*2)!
+        move.w  d6,(a0,d1.w)            ; org_wx = tx0 * 2
         lea     buf_org_y(pc),a0
         move.w  d4,(a0,d1.w)            ; org_y = cam_y
         lea     buf_map_ptr(pc),a0
@@ -282,7 +290,7 @@ ste_tile_draw:
         lea     buf_tiles_ptr(pc),a0
         move.l  $f1a.w,(a0,d2.w)
 
-        ; Clear DRAWN_MAP[b] (8192 bytes = 4096 words) to $ffff with Blitter fill!
+        ; Clear DRAWN_MAP[b] (256 bytes = 128 words, 16x16 ring!) to $ffff with Blitter fill!
         lea     dmap_bases(pc),a0
         move.l  (a0,d2.w),BLT_DADDR.w
         move.w  #2,BLT_DXINC.w
@@ -290,14 +298,19 @@ ste_tile_draw:
         move.w  #$ffff,BLT_EM1.w
         move.w  #$ffff,BLT_EM2.w
         move.w  #$ffff,BLT_EM3.w
-        move.w  #4096,BLT_XCNT.w
+        move.w  #128,BLT_XCNT.w
         move.w  #1,BLT_YCNT.w
         move.b  #0,BLT_HOP.w            ; all 1s
         move.b  #15,BLT_OP.w            ; fill $ffff
         move.b  #0,BLT_SKEW.w
         bsr.w   blt_go_nh
 
-        move.l  #HW_ZERO_OFF,d6         ; disp_off = HW_ZERO_OFF
+        ; disp_off = HW_ZERO_OFF + (wx - org_wx)*8 (0 or 8 bytes!)
+        move.w  d5,d6
+        andi.w  #1,d6
+        asl.w   #3,d6
+        ext.l   d6
+        addi.l  #HW_ZERO_OFF,d6
 
 .off_ok:
         ; Save back_disp_addr = buf_bases[b] + disp_off
@@ -325,15 +338,15 @@ ste_tile_draw:
         move.w  cur_td_y(pc),d1
         asr.w   #4,d1                   ; d1 = ty0
 
-        ; Base map & dmap row pointers for (tx0, ty0): offset = ty0*128 + tx0
+        ; Base map row pointer for (tx0, ty0): offset = ty0*128 + tx0
+        ; DMAP[b] is 16x16 ring-indexed by ((ty & 15) << 4) | (tx & 15)
         move.w  d1,d3
         asl.w   #7,d3
         add.w   d0,d3
         movea.l $e30.w,a0
         adda.w  d3,a0                   ; a0 = &map[ty0][tx0]
         lea     dmap_bases(pc),a1
-        movea.l (a1,d2.w),a1
-        adda.w  d3,a1                   ; a1 = &dmap[ty0][tx0]
+        movea.l (a1,d2.w),a1            ; a1 = dmap_base[b] (256-byte 16x16 ring)
 
         ; Compute initial tile screen offset in buf[b] for (tx0, ty0):
         ; off0 = HW_ZERO_OFF + (tx0*2 - org_wx)*8 + (ty0*16 - org_y)*176
@@ -359,21 +372,27 @@ ste_tile_draw:
 .row_lp:
         cmpi.w  #64,d1                  ; ty >= 64?
         bge.w   .tiles_done
-        movem.l d0/d3/a0-a1,-(a7)
+        movem.l d0/d3/a0,-(a7)
+        move.w  d1,d5
+        andi.w  #15,d5
+        lsl.w   #4,d5                   ; d5 = (ty & 15) * 16
         moveq   #10,d6                  ; 11 cols (0..10)
 .col_lp:
         cmpi.w  #128,d0                 ; tx >= 128?
         bge.s   .row_next
         move.b  (a0)+,d2                ; map tile ID
-        cmp.b   (a1)+,d2                ; already drawn in buf[b]?
+        move.w  d0,d4
+        andi.w  #15,d4
+        or.w    d5,d4                   ; d4 = ((ty & 15) << 4) | (tx & 15)
+        cmp.b   (a1,d4.w),d2            ; already drawn in buf[b]?
         beq.s   .col_skip
-        ; Check if tile lies completely inside [0, HW_BUF_SIZE - 15*176 - 16]
+        ; Check if tile lies completely inside [0, HW_BUF_SIZE - 16*176]
         tst.l   d3
         bmi.s   .col_skip
         cmpi.l  #HW_BUF_SIZE-(16*HW_STRIDE),d3
         bgt.s   .col_skip
 
-        move.b  d2,-1(a1)               ; mark drawn!
+        move.b  d2,(a1,d4.w)            ; mark drawn in 16x16 ring!
         ; src = tiles_base + tile_id * 1408 ((id<<7)+(id<<8)+(id<<10))
         andi.l  #$ff,d2
         asl.l   #7,d2                   ; *128
@@ -397,9 +416,8 @@ ste_tile_draw:
         dbra    d6,.col_lp
 
 .row_next:
-        movem.l (a7)+,d0/d3/a0-a1
+        movem.l (a7)+,d0/d3/a0
         adda.w  #128,a0                 ; next map row
-        adda.w  #128,a1                 ; next dmap row
         addi.l  #16*HW_STRIDE,d3        ; next tile row (+16*176 = +2816 bytes)
         addq.w  #1,d1
         dbra    d7,.row_lp

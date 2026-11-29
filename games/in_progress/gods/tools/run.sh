@@ -57,7 +57,7 @@ case "$MACHINE" in
         ;;
     megaste)
         exec "$HATARI" --machine megaste --memsize 2048 --cpuclock 8 --tos "$TOS_DIR/TOS_2_06.img" \
-            --monitor rgb --fast-boot no "${COMMON[@]}" "$@"
+            --monitor rgb --fast-boot yes "${COMMON[@]}" "$@"
         ;;
     *)
         echo "Usage: $0 <ste|st|megaste|orig> [extra hatari args...]" >&2

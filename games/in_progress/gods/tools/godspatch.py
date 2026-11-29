@@ -24,7 +24,7 @@ VASM = "vasmm68k_mot"
 PB = 0x084000
 STUB_OFF = 0x804C
 LOAD_HOOK_OFF = 0x0246    # clr.w -(a7); lea $b4e(pc),a1 (6 bytes: 4267 43fa 0904)
-INTRO_HOOK_OFF = 0x06FA   # jmp $76000.l (6 bytes: 4ef9 0007 6000)
+INTRO_HOOK_OFF = 0x06B6   # jmp $2f800.l (6 bytes: 4ef9 0002 f800) - start of GODS intro
 STAGE2_HOOK_OFF = 0x0748  # lea $2c58.w,a1; move.w #$4ef9,(a1)+ (6 bytes: 43f8 2c58 32fc)
 
 
@@ -95,9 +95,13 @@ def build_start_tos(orig_start: bytes) -> bytes:
     # Verify original bytes at hook sites and no relocation overlap
     assert bytes(unp[text_base + LOAD_HOOK_OFF : text_base + LOAD_HOOK_OFF + 6]) == bytes.fromhex("426743fa0904"), \
         "Unexpected bytes at START.TOS +$0246"
+    assert bytes(unp[text_base + INTRO_HOOK_OFF : text_base + INTRO_HOOK_OFF + 6]) == bytes.fromhex("4ef90002f800"), \
+        "Unexpected bytes at START.TOS +$06b6"
     assert bytes(unp[text_base + STAGE2_HOOK_OFF : text_base + STAGE2_HOOK_OFF + 6]) == bytes.fromhex("43f82c5832fc"), \
         "Unexpected bytes at START.TOS +$0748"
     for off in range(LOAD_HOOK_OFF, LOAD_HOOK_OFF + 6):
+        assert off not in rels, f"Reloc collision at ${off:x}"
+    for off in range(INTRO_HOOK_OFF, INTRO_HOOK_OFF + 6):
         assert off not in rels, f"Reloc collision at ${off:x}"
     for off in range(STAGE2_HOOK_OFF, STAGE2_HOOK_OFF + 6):
         assert off not in rels, f"Reloc collision at ${off:x}"
@@ -107,6 +111,9 @@ def build_start_tos(orig_start: bytes) -> bytes:
         org     ${STUB_OFF:x}
 stub:
         movem.l d0-d7/a0-a6,-(a7)
+        ; Lock 50 Hz PAL immediately (prevents 60 Hz US TOS 2.06 on Mega STE desyncing intro)
+        move.w  #1,$0448.w
+        move.b  #2,$ffff820a.w
         clr.w   -(a7)                   ; mode 0 = read-only
         pea     fname(pc)
         move.w  #$3d,-(a7)              ; Fopen
@@ -154,18 +161,17 @@ stub:
         move.l  a2,$8.w
 
         ; Always load into proven safe region $084000-$0abfff (untouched by Gamex/TOS on 1MB & 2MB+):
-        ;   GODSSFXL.BIN -> $0a6000 (max 24 KB, $0a6000..$0abfff)
-        ;   GODSMUSL.BIN -> $086000 (max 92 KB, $086000..$09d3ff; freed for BUF0/1 on gameplay)
-        ; (Note: PP Gamex uses $100000+ on 2MB+ machines for disk caching, so never place audio there!)
-        clr.w   ${PB + 16:x}.l          ; has_2mb = 0 (always use safe $086000/$0a6000 map)
+        ;   GODSSFXL.BIN -> $0a2200 (max 39.5 KB = $9e00, $0a2200..$0abfff)
+        ;   GODSMUSL.BIN -> $086000 (max 84 KB = $15000, $086000..$09afff; freed for BUF0/1 on gameplay)
+        clr.w   ${PB + 16:x}.l          ; has_2mb = 0 (always use safe $086000/$0a2200 map)
         lea     fname_sfxl(pc),a4
-        movea.l #$000a6000,a5
-        move.l  #$00006000,d6
+        movea.l #$000a2200,a5
+        move.l  #$00009e00,d6
         bsr.s   .load_file
 
         lea     fname_musl(pc),a4
         movea.l #$00086000,a5
-        move.l  #$00017000,d6
+        move.l  #$00015000,d6
         bsr.s   .load_file
         bra.s   .fail
 

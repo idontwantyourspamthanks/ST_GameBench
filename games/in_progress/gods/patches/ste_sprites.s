@@ -18,9 +18,9 @@ BLT_OP          equ     $ffff8a3b
 BLT_CTRL        equ     $ffff8a3c
 BLT_SKEW        equ     $ffff8a3d
 
-MASK_LUT        equ     $0a1400         ; 768 * 4 = 3072 bytes ($0a1400-$0a1fff)
-MASK_POOL       equ     $0a2000         ; 16 KB for 1-plane masks ($0a2000-$0a5fff)
-MASK_POOL_END   equ     $0a5e00
+MASK_LUT        equ     $09d600         ; 768 * 4 = 3072 bytes ($09d600-$09e1ff)
+MASK_POOL       equ     $09e200         ; 16 KB for 1-plane masks ($09e200-$0a21ff)
+MASK_POOL_END   equ     $0a2000
 
 spr_cached_hdr:  dc.l   0
 spr_pool_ptr:    dc.l   MASK_POOL
@@ -34,7 +34,7 @@ spr_rec_enable:  dc.w   0               ; 1 = record sprite calls for Phase-2 re
 spr_rec_cnt:     dc.w   0
 SPR_REC_MAX      equ    48
 spr_rec_buf:     ds.b   SPR_REC_MAX*16  ; {type.w, sx.w, sy.w, id.w, height.w, data_ptr.l, pad.w} (768 bytes)
-spr_dyn_mask:    ds.b   128             ; uncached 1-plane mask scratch for dynamic sprites (e.g. spikes $dc)
+spr_dyn_mask:    ds.b   192             ; uncached 1-plane mask scratch (up to 32x48; also MASK_POOL fallback!)
 
 ; Record sprite call (d0=sx, d1=sy, d2=id, d4=type: 0=32m, 1=16m, 2=32o)
 ; Captures live height & data_ptr from $10e6.w table so dynamic sprites (spikes $dc, etc.) replay exact!
@@ -92,7 +92,7 @@ spr_get_mask:
         cmpi.w  #$dc,d2                 ; rising/falling spikes ($dc): dynamic height+data_ptr -> never cache!
         beq.s   .dyn_mask
         cmpi.w  #768,d2
-        bcc.w   .fail
+        bcc.s   .dyn_mask               ; out-of-range ID -> build on-the-fly (never drop sprite!)
         move.w  d2,d0
         add.w   d0,d0
         add.w   d0,d0
@@ -110,7 +110,7 @@ spr_get_mask:
         ext.l   d4
         add.l   d4,d5
         cmpi.l  #MASK_POOL_END,d5
-        bcc.s   .fail
+        bcc.s   .dyn_mask               ; MASK_POOL full -> build on-the-fly (fixes flying-enemy flicker!)
         move.l  d5,spr_pool_ptr
         move.l  d1,(a4,d0.w)
         bra.s   .do_build

@@ -22,8 +22,8 @@ has_2mb:                                ; $084010: set to 1 by START.TOS stub if
         dc.w    0
 
 ; ---------------------------------------------------------------------------
-; entry_intro_music: Runs right before START.TOS jumps to $76000 (intro/title).
-; Starts Nation 12 STE DMA loop on STE (plain ST skips directly to $76000).
+; entry_intro_music: Runs right before START.TOS jumps to $2f800 (GODS intro).
+; Starts Nation 12 STE DMA loop on STE (plain ST skips directly to $2f800).
 ; ---------------------------------------------------------------------------
 entry_intro_music:
         movem.l d0-d7/a0-a6,-(a7)
@@ -35,7 +35,7 @@ entry_intro_music:
         bsr.w   ste_music_start
 .im_done:
         movem.l (a7)+,d0-d7/a0-a6
-        jmp     $00076000.l
+        jmp     $0002f800.l
 
 ; Bus-error-safe STE hardware detection (Blitter $ff8a3c + STE Shifter $ff8265)
 detect_ste:

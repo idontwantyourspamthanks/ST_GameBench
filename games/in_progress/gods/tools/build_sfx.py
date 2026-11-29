@@ -1,19 +1,26 @@
 #!/usr/bin/env python3
-"""Build STE DMA SFX banks (GODSSFXL.BIN for 1 MB STE, GODSSFXH.BIN for 2 MB+ STE)
-from Amiga Gods Disk 1 (bm.2).
+"""Build STE DMA SFX banks (GODSSFXL.BIN) using an exact Python emulator of
+Richard Joseph's Amiga 4-channel bytecode sound engine from bm.2 ($1ff74..$20312).
 
-Bank binary layout (loaded to $0a3400 on 1 MB STE, $100000 on 2 MB+ STE):
+Renders authentic multi-note & multi-channel Amiga SFX directly from bm2.bin:
+  - 4-voice trumpet level-opening fanfare (ST 18 / AM 21)
+  - 4-note ascending pickup trill + echo (ST 6 / AM 6)
+  - 2-channel ladder climb (ST 13 / AM 16)
+  - Hero footsteps (ST 1 / AM 1) & jump "heugh!" (ST 8 / AM 8)
+  - Full untrimmed explosions (ST 4, ST 15) & metallic bonus drops (ST 27)
+  - Crisp 12.5 kHz collection chime (ST 29 / AM 33)
+
+Bank binary layout (loaded to $0a2200, max 39.5 KB = 40,448 B):
   +$0000 (4 B):   'GSFX' ($47534658) magic
   +$0004 (440 B): 55 entries * 8 bytes (indexed by ST SFX ID 0..54):
-                    +0.l: sample byte offset from bank base (0 = fallback to YM2149)
+                    +0.l: sample byte offset from bank base (0 = YM2149 fallback)
                     +4.w: sample length in bytes (even)
                     +6.b: STE DMA mode ($80 = 6258 Hz mono, $81 = 12517 Hz mono)
                     +7.b: flags (0 = DMA play, 1 = fallback YM)
-  +$01bc (...):   Even-aligned 8-bit signed PCM samples (Amiga native = STE DMA native!)
+  +$01bc (...):   Even-aligned 8-bit signed PCM samples
 """
 from __future__ import annotations
 
-import math
 import struct
 from pathlib import Path
 
@@ -25,15 +32,59 @@ BUILD = GAME / "build/game"
 
 BM2_BASE = 0x84
 NUM_SFX = 55
+BANK_LIMIT = 40448  # $0a2200..$0abfff = 39.5 KB
 
 # Exact 68k call-site verified mapping: ST $02006c ID -> Amiga $01faf6 ID
 ST_TO_AM = {
-    0: 0, 1: 1, 2: 2, 3: 3, 4: 4, 5: 5, 6: 6, 7: 7, 8: 8,
+    0: 0, 1: 1, 2: 2, 3: 3, 4: 4, 5: 5, 6: 6, 7: 7, 8: 8, 9: 55,
     10: 9, 11: 10, 12: 11, 13: 16, 14: 17, 15: 18, 17: 20, 18: 21, 19: 22,
     21: 24, 25: 29, 26: 30, 27: 31, 28: 32, 29: 33, 30: 34, 31: 35,
-    33: 36, 34: 37, 35: 38, 36: 65, 37: 61, 38: 39, 39: 60, 40: 57,
+    33: 36, 34: 37, 35: 38, 36: 65, 37: 54, 38: 39, 39: 60, 40: 57,
     41: 49, 42: 58, 43: 59, 44: 52, 45: 64, 46: 61, 48: 62, 49: 44,
     50: 56, 51: 53, 54: 48,
+}
+
+# Share nearly-identical variant SFX to maximize untrimmed length for all core SFX
+SHARE_WITH = {
+    33: 14,   # rumble variant -> share ST 14
+    34: 14,   # rumble variant -> share ST 14
+    30: 14,   # deep rumble -> share ST 14
+    36: 14,   # boss rumble -> share ST 14
+    45: 14,   # ambient rumble -> share ST 14
+    39: 6,    # pickup trill variant -> share ST 6
+    41: 27,   # metallic drop variant -> share ST 27
+    54: 27,   # metallic drop variant -> share ST 27
+    46: 37,   # share ST 37
+    38: 31,   # similar hit variant -> share ST 31
+    40: 14,   # quiet ambient variant -> share ST 14
+    17: 14,   # quiet ambient variant -> share ST 14
+    44: 35,   # low rumble variant -> share ST 35
+    51: 1,    # quiet step variant -> share ST 1
+    43: 4,    # secondary rumble -> share ST 4
+    48: 31,   # hit variant -> share ST 31
+    26: 25,   # synth beep variant -> share ST 25
+    50: 25,   # synth beep variant -> share ST 25
+}
+
+# Per-SFX max duration cap (seconds) — FULL untrimmed for all hero/combat/pickup/fanfare SFX!
+MAX_SEC_BY_ST = {
+    10: 1.20,  # 4-note trumpet level-start fanfare + echo (AM 9, ST 0x30a8!)
+    18: 0.55,  # 4-voice teleport/level-end fanfare (AM 21, ST 0x40ee)
+    4:  0.50,  # explosion
+    15: 0.42,  # big boom
+    27: 0.44,  # metallic bonus drop
+    6:  0.34,  # 4-note ascending pickup trill + echo (full 0.32s!)
+    2:  0.20,
+    3:  0.20,
+    7:  0.22,
+    31: 0.20,
+    5:  0.16,
+    14: 0.16,
+    21: 0.18,
+    25: 0.14,
+    35: 0.16,
+    37: 0.16,
+    49: 0.18,
 }
 
 
@@ -82,184 +133,246 @@ def load_bm2() -> bytes:
     return bm2
 
 
-def resample_signed8(raw: bytes, src_hz: int, dst_hz: int, max_len: int | None = None,
-                     target_peak: float = 105.0, smooth: bool = False) -> bytes:
-    """Linear-interpolated resample of 8-bit signed PCM with click-free fades & Amiga volume scaling."""
-    n = len(raw)
-    if n == 0:
-        return b""
-    samples = [b - 256 if b >= 128 else b for b in raw]
-    # Trim trailing near-silence
-    end = n
-    while end > 64 and abs(samples[end - 1]) <= 2:
+def render_rj_sfx(bm2: bytes, am_id: int, dst_hz: int, max_sec: float) -> list[float]:
+    def rd(va: int, ln: int) -> bytes:
+        return bm2[va - BM2_BASE : va - BM2_BASE + ln]
+
+    def rdu16(va: int) -> int:
+        return struct.unpack(">H", rd(va, 2))[0]
+
+    def rdu32(va: int) -> int:
+        return struct.unpack(">I", rd(va, 4))[0]
+
+    samples_meta = [struct.unpack(">HHHII", rd(0x3A38A + i * 14, 14)) for i in range(53)]
+
+    def render_channel(sid: int) -> list[float]:
+        if sid == 0 or sid >= 137:
+            return []
+        pc = rdu32(0x21C3A + sid * 4)
+        if not (0x20000 <= pc < 0x22000):
+            return []
+        vol, speed, note_ticks, detune, smp_idx, ptbl = 64, 2, 4, 0, 0, 0x2080E
+        cstack: list[int] = []
+        lstack: list[list[int]] = []
+        out: list[float] = []
+        max_s = int(dst_hz * max_sec)
+        steps = 0
+
+        while steps < 500 and len(out) < max_s:
+            steps += 1
+            op = rd(pc, 1)[0]
+            pc += 1
+            if op < 0x80:
+                idx = max(0, (op * 4 + detune) * 2)
+                per = rdu16(ptbl + idx)
+                hz = 3546895.0 / per if per > 40 else 10000.0
+                n_out = max(1, int(round(note_ticks * dst_hz / 50.0)))
+                flags, loop_off, len_w, addr, _ = samples_meta[smp_idx]
+                slen = len_w * 2
+                raw = rd(addr, slen) if slen > 0 else b"\x00"
+                s_pcm = [b - 256 if b >= 128 else b for b in raw]
+                is_loop = (flags == 0xFFFF)
+                ratio = hz / dst_hz
+                gain = vol / 64.0
+                pos = 0.0
+                for _ in range(n_out):
+                    if len(out) >= max_s:
+                        break
+                    if pos >= slen:
+                        if is_loop and slen > loop_off:
+                            pos = loop_off + ((pos - loop_off) % (slen - loop_off))
+                        else:
+                            out.append(0.0)
+                            continue
+                    if ratio > 1.0:
+                        # Box anti-aliasing filter across [pos, pos + ratio) to prevent high-freq aliasing!
+                        n_tap = max(2, int(ratio) + 1)
+                        acc = 0.0
+                        step = ratio / n_tap
+                        for t in range(n_tap):
+                            tp = pos + t * step
+                            if tp >= slen:
+                                if is_loop and slen > loop_off:
+                                    tp = loop_off + ((tp - loop_off) % (slen - loop_off))
+                                else:
+                                    continue
+                            j0 = int(tp)
+                            f0 = tp - j0
+                            j1 = j0 + 1 if j0 + 1 < slen else (loop_off if is_loop else j0)
+                            acc += s_pcm[j0] * (1.0 - f0) + s_pcm[j1] * f0
+                        out.append((acc / n_tap) * gain)
+                    else:
+                        i0 = int(pos)
+                        frac = pos - i0
+                        i1 = i0 + 1 if i0 + 1 < slen else (loop_off if is_loop else i0)
+                        out.append((s_pcm[i0] * (1.0 - frac) + s_pcm[i1] * frac) * gain)
+                    pos += ratio
+            elif op == 0x80:
+                vol = rd(pc, 1)[0]
+                pc += 1
+            elif op in (0x84, 0xA0, 0xA4, 0xA8, 0xC8, 0x9C):
+                pc += 1
+            elif op == 0x88:
+                break
+            elif op == 0x8C:
+                note_ticks = rd(pc, 1)[0] * speed
+                pc += 1
+            elif op == 0x90:
+                n_out = max(1, int(round(note_ticks * dst_hz / 50.0)))
+                out.extend([0.0] * min(n_out, max_s - len(out)))
+            elif op == 0x94:
+                t = rd(pc, 1)[0]
+                pc += 1
+                speed = 750 // t if t > 0 else 2
+            elif op == 0x98:
+                cnt = rd(pc, 1)[0]
+                pc += 1
+                note_ticks = sum(rd(pc, cnt)) * speed
+                pc += cnt
+            elif op == 0xAC:
+                break
+            elif op == 0xB0:
+                sub = rd(pc, 1)[0]
+                pc += 1
+                cstack.append(pc)
+                pc = rdu32(0x21C3A + sub * 4)
+            elif op == 0xB4:
+                if not cstack:
+                    break
+                pc = cstack.pop()
+            elif op == 0xB8:
+                d = rd(pc, 1)[0]
+                pc += 1
+                detune = 0 if d == 0 else detune + (d - 256 if d >= 128 else d)
+            elif op == 0xBC:
+                d = rd(pc, 1)[0]
+                pc += 1
+                detune = d - 256 if d >= 128 else d
+            elif op == 0xC0:
+                cnt = rd(pc, 1)[0]
+                pc += 1
+                lstack.append([pc, cnt if cnt > 0 else 1])
+            elif op == 0xC4:
+                if lstack:
+                    lstack[-1][1] -= 1
+                    if lstack[-1][1] > 0:
+                        pc = lstack[-1][0]
+                    else:
+                        lstack.pop()
+            elif op == 0xCC:
+                pass
+            elif op == 0xD0:
+                smp_idx = rd(pc, 1)[0]
+                pc += 1
+                if smp_idx < len(samples_meta):
+                    ptbl = samples_meta[smp_idx][4]
+            elif op == 0xD4:
+                sub = rd(pc, 1)[0]
+                pc += 1
+                pc = rdu32(0x21C3A + sub * 4)
+            else:
+                break
+        return out
+
+    am = rd(0x20BCE + am_id * 6, 6)
+    nch = min(4, (am[0] & 0x7F) + 1)
+    bufs = []
+    for c in range(nch):
+        sid = 0x17 if (am_id == 8 and c == 0) else am[1 + c]
+        b = render_channel(sid)
+        if b:
+            bufs.append(b)
+    if not bufs:
+        return []
+    mlen = max(len(b) for b in bufs)
+    return [sum(b[i] if i < len(b) else 0.0 for b in bufs) for i in range(mlen)]
+
+
+def finalize_pcm(mix: list[float], dst_hz: int, st_id: int) -> bytes:
+    # Trim leading & trailing near-silence (keep small lead-in for trumpet fanfare!)
+    start = 0
+    if st_id != 18:
+        while start < len(mix) - 32 and abs(mix[start]) < 0.8:
+            start += 1
+    end = len(mix)
+    while end > start + 32 and abs(mix[end - 1]) < 0.8:
         end -= 1
-    samples = samples[:end]
-    n = len(samples)
+    mix = mix[start:end]
+    if len(mix) & 1:
+        mix.append(0.0)
+    if len(mix) < 16:
+        return b""
 
-    out_n = max(16, int(round(n * dst_hz / src_hz)))
-    if max_len is not None and out_n > max_len:
-        out_n = max_len
-    out_n &= ~1  # STE DMA requires even byte length
+    peak = max(abs(x) for x in mix)
+    if peak < 1.0:
+        return b""
 
-    ratio = src_hz / dst_hz
-    out = bytearray(out_n)
-    fade_in = min(max(8, int(dst_hz * 0.002)), out_n // 8)
-    fade_out = min(max(16, int(dst_hz * 0.005)), out_n // 4)
-    if max_len is not None and out_n == (max_len & ~1):
-        fade_out = max(fade_out, int(out_n * 0.18))
+    # Natural Amiga-proportioned loudness: soft footsteps (ST 1), crisp ladder (ST 9), punchy fanfare/trills!
+    if st_id == 1:
+        target = 24.0
+    elif st_id == 9:
+        target = 44.0
+    elif st_id == 13:
+        target = 52.0
+    elif st_id == 8:
+        target = 78.0
+    elif st_id in (6, 29):
+        target = 90.0
+    elif st_id in (10, 18):
+        target = 112.0
+    else:
+        target = min(110.0, max(50.0, peak * 1.45))
+
+    gain = target / peak
+    out_n = len(mix)
+    fade_in = min(max(6, int(dst_hz * 0.0015)), out_n // 10)
+    fade_out = min(max(16, int(dst_hz * 0.008)), out_n // 4)
     fade_start = out_n - fade_out
 
-    vals = []
-    peak = 1.0
-    for i in range(out_n):
-        pos = i * ratio
-        idx = int(pos)
-        frac = pos - idx
-        if idx >= n - 1:
-            v = float(samples[n - 1])
-        else:
-            v = samples[idx] * (1.0 - frac) + samples[idx + 1] * frac
+    out = bytearray(out_n)
+    for i, v in enumerate(mix):
+        v *= gain
         if i < fade_in:
             v *= i / fade_in
         elif i >= fade_start:
             v *= (out_n - i) / max(1, fade_out)
-        if abs(v) > peak:
-            peak = abs(v)
-        vals.append(v)
-
-    # Optional gentle 2-tap low-pass smoothing (removes harshness on footsteps at 6.25 kHz)
-    if smooth and len(vals) > 2:
-        vals = [vals[0]] + [0.5 * (vals[i - 1] + vals[i]) for i in range(1, len(vals))]
-        peak = max(1.0, max(abs(v) for v in vals))
-
-    gain = target_peak / peak if peak > 8.0 else 1.0
-    for i, v in enumerate(vals):
-        iv = max(-127, min(127, int(round(v * gain))))
-        out[i] = iv & 0xFF
+        out[i] = max(-127, min(127, int(round(v)))) & 0xFF
     return bytes(out)
 
 
-def build_bank(bm2: bytes, compact_1mb: bool) -> bytes:
-    def rd(va: int, ln: int) -> bytes:
-        return bm2[va - BM2_BASE : va - BM2_BASE + ln]
-
-    samples_meta = [struct.unpack(">HHHII", rd(0x3A38A + i * 14, 14)) for i in range(53)]
-
-    def parse_script(sid: int):
-        if sid == 0 or sid >= 137:
-            return None
-        ptr = struct.unpack(">I", rd(0x21C3A + sid * 4, 4))[0]
-        if not (0x20000 <= ptr < 0x22000):
-            return None
-        b = rd(ptr, 48)
-        smp_idx, note = None, None
-        vols: list[int] = []
-        i = 0
-        while i < len(b):
-            op = b[i]
-            if op == 0xAC:
-                break
-            elif op == 0xD0 and i + 1 < len(b):
-                if smp_idx is None:
-                    smp_idx = b[i + 1]  # take FIRST sample in script (fixes ladder climb ST 13!)
-                i += 2
-            elif op == 0x80 and i + 1 < len(b):
-                vols.append(b[i + 1])
-                i += 2
-            elif op >= 0x80:
-                i += 2
-            else:
-                if note is None:
-                    note = op
-                i += 1
-        max_v = max(vols) if vols else 48
-        return (smp_idx, note, max_v)
-
-    # Map each ST SFX ID -> (smp_idx, src_hz)
-    id_to_smp: dict[int, tuple[int, int]] = {}
-    smp_rates: dict[int, list[int]] = {}
-    smp_vols: dict[int, list[int]] = {}
-    for st_id, am_id in ST_TO_AM.items():
-        am = rd(0x20BCE + am_id * 6, 6)
-        sid = am[1]
-        # AM_ID 8 (hero jump "heugh!") uses rand mode 6 -> scripts 0x17/0x18/0x19 (0x16 is dummy)
-        if am_id == 8:
-            sid = 0x17
-        res = parse_script(sid)
-        if not res or res[0] is None or res[0] >= len(samples_meta):
-            continue
-        smp_idx, note, max_v = res
-        _flags, _loop, len_w, _addr, pt = samples_meta[smp_idx]
-        if len_w * 2 <= 32:
-            continue
-        # On 1 MB compact bank, skip rare 14 KB smp 44 (ST 18) -> falls back to YM
-        if compact_1mb and smp_idx == 44:
-            continue
-        # TRUE Amiga Richard Joseph period lookup ($20030): note * 8 into period table, UNSHIFTED Paula period!
-        per = struct.unpack(">H", rd(pt + (note or 0x30) * 8, 2))[0]
-        hz = int(3546895 / per) if per > 0 else 10000
-        id_to_smp[st_id] = (smp_idx, hz)
-        smp_rates.setdefault(smp_idx, []).append(hz)
-        smp_vols.setdefault(smp_idx, []).append(max_v)
-
+def build_bank(bm2: bytes) -> bytes:
     header_size = 4 + NUM_SFX * 8
     pcm_blob = bytearray()
-    smp_placed: dict[int, tuple[int, int, int]] = {}  # smp_idx -> (offset, length, dma_mode)
+    placed: dict[int, tuple[int, int, int]] = {}  # st_id -> (off, len, dma_mode)
 
-    for smp_idx in sorted(smp_rates.keys()):
-        _flags, _loop, len_w, addr, _pt = samples_meta[smp_idx]
-        raw = rd(addr, len_w * 2)
-        src_hz = int(sum(smp_rates[smp_idx]) / len(smp_rates[smp_idx]))
-        am_vol = max(smp_vols[smp_idx])
-        # Map Amiga vol (1..60) -> clean STE peak (subtle footsteps ~32, jump ~72, chime ~82, loud ~108)
-        target_peak = 28.0 + 80.0 * min(1.0, am_vol / 60.0)
-        if smp_idx == 39:  # Hero footsteps & ladder steps (vol=6..18): subtle & crisp!
-            target_peak = 38.0
-        elif smp_idx == 31:  # Hero jump "heugh!": clear & punchy!
-            target_peak = 76.0
-        smooth = False  # True Amiga pitch (15.1 kHz) is already crisp & short!
-
-        if compact_1mb:
-            # Keep ultra-bright collection chime (smp 10, 29.5 kHz!) & sword clink (smp 12) at 12.5 kHz!
-            if smp_idx in (10, 12):
-                dst_hz = 12517
-                dma_mode = 0x81
-                cap = None  # only 840 B & 1146 B untrimmed!
-            elif smp_idx in (17, 46, 48, 50):
-                # Core explosions & metallic bonus drops: untrimmed metal drops (1644B), 0.34s explosions
-                dst_hz = 6258
-                dma_mode = 0x80
-                cap = 2100
-            elif smp_idx in (18, 29, 51, 52):
-                # Rare 1s+ late-game ambient/boss rumbles: cap so core SFX stay untrimmed
-                dst_hz = 6258
-                dma_mode = 0x80
-                cap = 550
-            else:
-                # All other core SFX (footsteps 770B, ladder 770B, jump 1064B, weapons, hits): UNTRIMMED!
-                dst_hz = 6258
-                dma_mode = 0x80
-                cap = 1100
-            pcm = resample_signed8(raw, src_hz, dst_hz, max_len=cap, target_peak=target_peak, smooth=smooth)
+    for st_id, am_id in sorted(ST_TO_AM.items()):
+        if st_id in SHARE_WITH:
+            continue
+        # Keep crisp footsteps (ST 1) and bright collection chime (ST 29) at 12,517 Hz!
+        if st_id in (1, 29):
+            dst_hz = 12517
+            dma_mode = 0x81
         else:
-            if src_hz <= 7800:
-                dst_hz = 6258
-                dma_mode = 0x80
-            else:
-                dst_hz = 12517
-                dma_mode = 0x81
-            pcm = resample_signed8(raw, src_hz, dst_hz, max_len=None, target_peak=target_peak, smooth=smooth)
-
+            dst_hz = 6258
+            dma_mode = 0x80
+        max_sec = MAX_SEC_BY_ST.get(st_id, 0.30)
+        mix = render_rj_sfx(bm2, am_id, dst_hz, max_sec)
+        pcm = finalize_pcm(mix, dst_hz, st_id)
+        if not pcm:
+            continue
         off = header_size + len(pcm_blob)
         pcm_blob.extend(pcm)
-        smp_placed[smp_idx] = (off, len(pcm), dma_mode)
+        placed[st_id] = (off, len(pcm), dma_mode)
 
-    # Build header + table
+    # Wire shared variants
+    for alias, master in SHARE_WITH.items():
+        if master in placed:
+            placed[alias] = placed[master]
+
     out = bytearray(b"GSFX")
     for st_id in range(NUM_SFX):
-        if st_id in id_to_smp:
-            smp_idx, _ = id_to_smp[st_id]
-            off, ln, dma_mode = smp_placed[smp_idx]
+        if st_id in placed:
+            off, ln, dma_mode = placed[st_id]
             out.extend(struct.pack(">IHBB", off, ln, dma_mode, 0))
         else:
             out.extend(struct.pack(">IHBB", 0, 0, 0x80, 1))
@@ -270,16 +383,10 @@ def build_bank(bm2: bytes, compact_1mb: bool) -> bytes:
 def main() -> None:
     bm2 = load_bm2()
     BUILD.mkdir(parents=True, exist_ok=True)
-
-    bank_1mb = build_bank(bm2, compact_1mb=True)
-    bank_2mb = build_bank(bm2, compact_1mb=False)
-
-    assert len(bank_1mb) <= 24576, f"1 MB bank too large: {len(bank_1mb)} > 24576"
-    (BUILD / "GODSSFXL.BIN").write_bytes(bank_1mb)
-    (BUILD / "GODSSFXH.BIN").write_bytes(bank_2mb)
-
-    print(f"Built GODSSFXL.BIN (1 MB STE):  {len(bank_1mb):6d} bytes ({len(bank_1mb)/1024:.1f} KB, limit 24.0 KB)")
-    print(f"Built GODSSFXH.BIN (2 MB+ STE): {len(bank_2mb):6d} bytes ({len(bank_2mb)/1024:.1f} KB)")
+    bank = build_bank(bm2)
+    assert len(bank) <= BANK_LIMIT, f"GODSSFXL.BIN too large: {len(bank)} > {BANK_LIMIT}"
+    (BUILD / "GODSSFXL.BIN").write_bytes(bank)
+    print(f"Built GODSSFXL.BIN (Richard Joseph 4-ch rendered): {len(bank):6d} B ({len(bank)/1024:.1f} KB, limit {BANK_LIMIT/1024:.1f} KB)")
 
 
 if __name__ == "__main__":
