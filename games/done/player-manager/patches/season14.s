@@ -561,13 +561,13 @@ v14_sel_event:
 
 .se_chk_btn:
         ; Check if mouse click landed inside our "LAST XI" button (x=148..194, y=8..18)!
-        cmpi.w  #148,-$3a2a(a4)
+        cmpi.w  #148,-$3a2e(a4)
         blt.s   .se_orig
-        cmpi.w  #194,-$3a2a(a4)
+        cmpi.w  #194,-$3a2e(a4)
         bgt.s   .se_orig
-        cmpi.w  #8,-$3a28(a4)
+        cmpi.w  #8,-$3a2c(a4)
         blt.s   .se_orig
-        cmpi.w  #18,-$3a28(a4)
+        cmpi.w  #18,-$3a2c(a4)
         bgt.s   .se_orig
         bsr.s   v14_apply_last_xi
         jmp     $011056.l
@@ -1378,7 +1378,7 @@ v14_div_row_click:
         jsr     -$7ff8(a4)
         tst.w   d1
         beq.s   .drc_exit               ; any key -> exit
-        move.w  -$3a28(a4),d1           ; mouse Y
+        move.w  -$3a2c(a4),d1           ; mouse Y!
         cmpi.w  #174,d1
         bge.s   .drc_exit               ; clicked Done -> exit
         subi.w  #24,d1
@@ -1455,9 +1455,16 @@ v14_enter_ui:
         addq.l  #2,sp
         move.l  d0,ui_logbase.l
         tst.b   ui_mouse_held.l
-        bne.s   .eu_p
+        bne.s   .eu_dw
         st      ui_mouse_held.l
         jsr     -$7f26(a4)
+.eu_dw: ; Disable underlying native screen widgets (keep list non-NULL for $017eee!)
+        movea.l -$3166(a4),a2
+.eu_wl: move.l  a2,d0
+        beq.s   .eu_p
+        clr.w   $10(a2)
+        movea.l (a2),a2
+        bra.s   .eu_wl
 .eu_p:  pea     cp_palette(pc)
         move.w  #6,-(sp)
         trap    #14

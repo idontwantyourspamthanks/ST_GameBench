@@ -320,6 +320,9 @@ hs_after_scr4_13:
         ; Tag active club with player number 1..4 ($28(club) = hs_cur_p + 1)
         moveq   #0,d0
         move.b  hs_cur_p(pc),d0
+        bne.s   .hs4_ny
+        move.w  -$2d7a(a4),hs_start_year ; lock Player 1's starting year for all managers!
+.hs4_ny:
         movea.l -$2e78(a4),a0
         move.w  d0,d1
         addq.w  #1,d1
@@ -334,7 +337,7 @@ hs_after_scr4_13:
         ; More players to set up?
         addq.w  #1,d0
         cmp.b   hs_num_players(pc),d0
-        bge.s   .hs4_all_done
+        bge.w   .hs4_all_done
 
         ; Advance to next UNUSED club in Tier 3 (-$2e8c(a4), first with $28(a0)==0)!
         move.b  d0,hs_cur_p
@@ -367,11 +370,27 @@ hs_after_scr4_13:
         ; Show crisp handoff banner before scr4.men for Player 2..4!
         lea     hs_str_setup(pc),a0
         bsr.w   hs_show_handoff
-        ; Load scr4.men & enter setup loop!
+        ; Load scr4.men & enter setup loop with Starting Year locked to Player 1's year!
         lea     -$7e96(a4),a2
         jsr     $017d0c.l
+        moveq   #1,d0
+        jsr     $017f3a.l
+        lea     -$2e58(a4),a3
+        jsr     $017b14.l               ; draw Manager Name (widget 1)
+        moveq   #2,d0
+        jsr     $017f3a.l
+        lea     -$2e6e(a4),a3
+        jsr     $017b14.l               ; draw Club Name (widget 2)
+        move.w  hs_start_year(pc),d1
+        move.w  d1,-$2d7a(a4)           ; keep Player 1's chosen year!
+        moveq   #6,d0
+        lea     -$7dd1(a4),a3
+        jsr     $017b9c.l               ; display locked year in widget 6
+        moveq   #6,d0
+        jsr     $017f3a.l
+        clr.w   $10(a2)                 ; disable widget 6 so P2..P4 cannot time-travel!
         movea.l -$2e74(a4),a5           ; a5 = new Player-Manager struct (needed at $010908!)
-        jmp     $0108ca.l               ; draw scr4.men fields + enter scr4 -> club_kit_picker!
+        jmp     $0108fa.l               ; skip year reset ($0108e6) & enter scr4 -> club_kit_picker!
 
 .hs4_all_done:
         ; Restore Player 1 as active manager and proceed to squad assignment + League Names!
@@ -727,15 +746,30 @@ hs_h2h_transfer_13:
         move.b  #1,hs_tr_first
         bsr.w   hs_save_player          ; keep buyer's slot up to date
 
-        ; Look up listed asking price -> d7 (fallback to Board Valuation if unsolicited!)
-        movem.l a0-a1/a5,-(sp)
-        jsr     $012e58.l               ; sub_012e58(a5) -> a1 = market entry
-        move.w  (a1),d7                 ; d7 = asking price (£K), or 0 if not listed
-        bne.s   .h2h_gotp
+        ; Safely scan Transfer List -$2c9a(a4) for player a5 (NEVER call $012e58 which asserts "PNFITL"!)
+        movem.l d0-d1/a0-a2/a5,-(sp)
+        move.l  a5,d0
+        sub.l   -$2e80(a4),d0
+        divu.w  #$2a,d0                 ; d0.w = player index
+        lea     -$2c9a(a4),a2
+        moveq   #0,d7
+.h2h_tl:
+        move.w  (a2),d1
+        beq.s   .h2h_nlist              ; end of transfer list -> unsolicited approach!
+        cmp.w   2(a2),d0
+        beq.s   .h2h_flist
+        addq.l  #4,a2
+        bra.s   .h2h_tl
+.h2h_flist:
+        move.w  d1,d7                   ; listed asking price (£K)
+        bra.s   .h2h_gotp
+.h2h_nlist:
         jsr     $014de2.l               ; Board Valuation -> d1.w (£K)
         move.w  d1,d7
+        bne.s   .h2h_gotp
+        moveq   #10,d7
 .h2h_gotp:
-        movem.l (sp)+,a0-a1/a5
+        movem.l (sp)+,d0-d1/a0-a2/a5
         move.w  d7,d6
         movem.l d6-d7/a0-a1/a5,-(sp)
         jsr     $0172bc.l               ; d1 = buyer available funds
@@ -843,13 +877,35 @@ hs_h2h_transfer_13:
         jmp     $013f04.l
 
 .h2h_agreed:
+        ; If player a5 was NOT on the Transfer List (unsolicited approach!), temporarily append
+        ; (d7, player_idx) to -$2c9a(a4) so native sub_013f0a finds & removes them cleanly!
+        movem.l d0-d1/a2,-(sp)
+        move.l  a5,d0
+        sub.l   -$2e80(a4),d0
+        divu.w  #$2a,d0                 ; d0.w = player idx
+        lea     -$2c9a(a4),a2
+.h2h_al:
+        tst.w   (a2)
+        beq.s   .h2h_add
+        cmp.w   2(a2),d0
+        beq.s   .h2h_in
+        addq.l  #4,a2
+        bra.s   .h2h_al
+.h2h_add:
+        move.w  d7,(a2)
+        move.w  d0,2(a2)
+        clr.w   4(a2)
+.h2h_in:
+        movem.l (sp)+,d0-d1/a2
+
         ; Execute native transfer (temporarily clear seller's human flag so
         ; sub_013f0a doesn't credit seller's Players Sold to buyer's finances!)
+        move.w  $28(a1),-(sp)           ; preserve exact player number (1..4)!
         clr.w   $28(a1)
         movem.l d7/a0-a1/a5,-(sp)
         jsr     $013f0a.l               ; bank, squads, market removal, buyer Players Bought
         movem.l (sp)+,d7/a0-a1/a5
-        move.w  #1,$28(a1)              ; restore seller's human flag
+        move.w  (sp)+,$28(a1)           ; restore seller's exact player number!
 
         ; Credit seller's Players Sold directly in seller's HS_OFF_FIN slot!
         moveq   #0,d0
@@ -872,6 +928,7 @@ hs_tr_buyer:    dc.b    0
 hs_tr_seller:   dc.b    0
 hs_tr_first:    dc.b    0
                 even
+hs_start_year:  dc.w    1990
 
 ; ---------------------------------------------------------------------------
 ; Hotseat Strings & Persistent Buffers

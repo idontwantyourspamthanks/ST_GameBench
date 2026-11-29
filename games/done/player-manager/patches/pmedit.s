@@ -957,7 +957,7 @@ ed_scr_clubs_kits:
         mulu.w  #11,d2
         addi.w  #36,d2
         ; Put edit X = 14 (left) or 164 (right)
-        move.w  -$3a2a(a4),d1
+        move.w  -$3a2e(a4),d1
         cmpi.w  #160,d1
         blt.s   .cr_lx
         move.w  #164,d1

@@ -2111,16 +2111,16 @@ Source: "patches/league92.s"
                             	   713:         ; In Division Tables (mode=2), check v1.4 top-right buttons & club-row click!
 00:000B43A2 0C790002000B47EE	   714:         cmpi.w  #2,l92_view_mode
 00:000B43AA 6654            	   715:         bne.s   .we_wid
-00:000B43AC 0C6C000FC5D8    	   716:         cmpi.w  #15,-$3a28(a4)          ; top banner click? (y <= 15)
+00:000B43AC 0C6C000FC5D4    	   716:         cmpi.w  #15,-$3a2c(a4)          ; top banner click? (y <= 15)
 00:000B43B2 6E10            	   717:         bgt.s   .we_row
-00:000B43B4 0C6C0108C5D6    	   718:         cmpi.w  #264,-$3a2a(a4)         ; HONOURS button (x=264..315)
+00:000B43B4 0C6C0108C5D2    	   718:         cmpi.w  #264,-$3a2e(a4)         ; HONOURS button (x=264..315)
 00:000B43BA 6C3A            	   719:         bge.s   .do_honours
-00:000B43BC 0C6C00D4C5D6    	   720:         cmpi.w  #212,-$3a2a(a4)         ; SCORERS button (x=212..262)
+00:000B43BC 0C6C00D4C5D2    	   720:         cmpi.w  #212,-$3a2e(a4)         ; SCORERS button (x=212..262)
 00:000B43C2 6C28            	   721:         bge.s   .do_scorers
                             	   722: .we_row:
 00:000B43C4 4A40            	   723:         tst.w   d0                      ; if clicked a native widget (Div/Done), handle it
 00:000B43C6 6638            	   724:         bne.s   .we_wid
-00:000B43C8 302CC5D8        	   725:         move.w  -$3a28(a4),d0           ; mouse Y
+00:000B43C8 302CC5D4        	   725:         move.w  -$3a2c(a4),d0           ; mouse Y!
 00:000B43CC 04400029        	   726:         subi.w  #41,d0
 00:000B43D0 6DC8            	   727:         blt.s   .wait_ev
 00:000B43D2 48C0            	   728:         ext.l   d0

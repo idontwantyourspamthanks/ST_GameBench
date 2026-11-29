@@ -713,16 +713,16 @@ l92_run_tabbed_view:
         ; In Division Tables (mode=2), check v1.4 top-right buttons & club-row click!
         cmpi.w  #2,l92_view_mode
         bne.s   .we_wid
-        cmpi.w  #15,-$3a28(a4)          ; top banner click? (y <= 15)
+        cmpi.w  #15,-$3a2c(a4)          ; top banner click? (y <= 15)
         bgt.s   .we_row
-        cmpi.w  #264,-$3a2a(a4)         ; HONOURS button (x=264..315)
+        cmpi.w  #264,-$3a2e(a4)         ; HONOURS button (x=264..315)
         bge.s   .do_honours
-        cmpi.w  #212,-$3a2a(a4)         ; SCORERS button (x=212..262)
+        cmpi.w  #212,-$3a2e(a4)         ; SCORERS button (x=212..262)
         bge.s   .do_scorers
 .we_row:
         tst.w   d0                      ; if clicked a native widget (Div/Done), handle it
         bne.s   .we_wid
-        move.w  -$3a28(a4),d0           ; mouse Y
+        move.w  -$3a2c(a4),d0           ; mouse Y!
         subi.w  #41,d0
         blt.s   .wait_ev
         ext.l   d0
