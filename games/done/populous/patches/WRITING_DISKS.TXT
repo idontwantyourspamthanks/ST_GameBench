@@ -1,0 +1,41 @@
+Populous v@VERSION@ enhanced by dad_prg - writing the disks to real floppies
+============================================================================
+
+THE FILES
+  Populous_boot.st / .msa   Bootable 800 KB game disk (80 tracks x 2 sides x 10 sectors)
+  Populous_save.st / .msa   Blank 720 KB save disk (80 tracks x 2 sides x 9 sectors)
+
+The .st and .msa of each disk hold the exact same sector data.  The .msa is an
+uncompressed Magic Shadow Archiver wrapper whose header explicitly declares the
+exact geometry (80 x 2 x 10 for Populous_boot, 80 x 2 x 9 for Populous_save) so
+disk writers do not have to guess it.  Use the .msa files whenever your writer
+supports them.
+
+IMPORTANT: WHY Populous_boot.st HAS A SINGLE-SIDED BPB ON A DOUBLE-SIDED 800 KB DISK
+* Just like the original Bullfrog Populous release, Populous_boot is a double-sided
+  10-sector-per-track disk (80 x 2 x 10 = 819,200 bytes):
+    - Side 0 is a standard 400 KB FAT12 volume (800 sectors, AUTO\LOADER.PRG,
+      DEMO.TOS, POPULOUS.TOS and the game data).
+    - Side 1 is raw (non-DOS): tracks 0-38 hold the title music, and tracks 52-77
+      hold the enhancement payload, both read via XBIOS Floprd.
+* The boot sector BPB deliberately declares `1 side, 800 sectors` so Atari ST TOS
+  mounts only Side 0 as a filesystem.  Because of this, any disk writer that relies
+  on the boot sector BPB instead of the file size or .msa header will either report
+  a size mismatch or write ONLY Side 0 (silently omitting both the title music and
+  the patches!).
+* Always use Populous_boot.msa, or force raw 80 tracks x 2 sides x 10 sectors mode
+  when writing Populous_boot.st.
+
+HOW TO WRITE THEM
+* Media: 720 KB double-density (DD) double-sided 3.5" disks (not 1.44 MB HD).
+* PC / DOS:
+    Makedisk (DOS):        makedisk /write Populous_boot.st /auto
+                           makedisk /write Populous_save.st /auto
+    FloImg (Windows):      open Populous_boot.msa and Populous_save.msa
+    Greaseweazle:          gw write --format=atarist.800 Populous_boot.st
+                           gw write --format=atarist.720 Populous_save.st
+    HxC floppy emulator:   load Populous_boot.msa / Populous_save.msa
+* Atari ST (real hardware):
+    JayMSA / MSA Converter / Floppy Image / FastCopy Pro (with .msa):
+      write Populous_boot.msa and Populous_save.msa directly — the MSA header sets
+      80 x 2 x 10 for the game disk and 80 x 2 x 9 for the save disk automatically.

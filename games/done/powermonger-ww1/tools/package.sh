@@ -44,16 +44,19 @@ $WP build --floppy --out "$OUT/floppy" >/dev/null
 $WP build --hd --out "$OUT/hd" >/dev/null
 $WP checkdisk "$OUT/floppy/floppy.st" | tail -1
 FLOPPY=$OUT/floppy/floppy.st
+FLOPPY_MSA=$OUT/floppy/floppy.msa
 HD=$OUT/hd/hd
-[[ -f $FLOPPY && -f $HD/AUTO/WW1.PRG && -f $HD/FX.PAK && -f $HD/SAVEDISK.DAT ]] || { echo "build output incomplete" >&2; exit 1; }
+[[ -f $FLOPPY && -f $FLOPPY_MSA && -f $HD/AUTO/WW1.PRG && -f $HD/FX.PAK && -f $HD/SAVEDISK.DAT ]] || { echo "build output incomplete" >&2; exit 1; }
 
 mkdir -p dist
 rm -rf build/dist_stage && mkdir -p build/dist_stage/floppy build/dist_stage/hd/POWERMONGER_WW1
 txt() { sed "s/@VER@/$VER/g; s/@GIT@/$GIT/g; s/\$/\r/" "$SRC/patches/$1" > "$2"; }
 
 cp "$FLOPPY" build/dist_stage/floppy/PowermongerWW1_patched.st
+cp "$FLOPPY_MSA" build/dist_stage/floppy/PowermongerWW1_patched.msa
 txt README_FLOPPY.TXT build/dist_stage/floppy/README.TXT
 txt PATCHES.TXT build/dist_stage/floppy/PATCHES.TXT
+txt WRITING_DISKS.TXT build/dist_stage/floppy/WRITING_DISKS.TXT
 FLZIP="dist/PowermongerWW1_v${VER}_patched_floppy_${DATE}.zip"
 S=build/dist_stage/hd/POWERMONGER_WW1
 cp -r "$HD"/. "$S/"
@@ -62,7 +65,8 @@ txt PATCHES.TXT "$S/PATCHES.TXT"
 HDZIP="dist/PowermongerWW1_v${VER}_patched_hd_${DATE}.zip"
 rm -f "$FLZIP" "$HDZIP"
 find build/dist_stage -exec touch -d "$STAMP" {} +      # fixed file times, sorted member order: the same input gives the same zip bytes
-(cd build/dist_stage/floppy && TZ=UTC zip -q -X "$ROOT/$FLZIP" PowermongerWW1_patched.st README.TXT PATCHES.TXT)
+(cd build/dist_stage/floppy && TZ=UTC zip -q -X "$ROOT/$FLZIP" PowermongerWW1_patched.st PowermongerWW1_patched.msa README.TXT PATCHES.TXT WRITING_DISKS.TXT)
+python3 "$ROOT/../../../tools/check_floppy.py" "$ROOT/$FLZIP"
 (cd build/dist_stage/hd && find POWERMONGER_WW1 -type f | LC_ALL=C sort | TZ=UTC zip -q -X -@ "$ROOT/$HDZIP")
 
 md5sum "$FLOPPY" "$HD/AUTO/WW1.PRG" "$FLZIP" "$HDZIP"

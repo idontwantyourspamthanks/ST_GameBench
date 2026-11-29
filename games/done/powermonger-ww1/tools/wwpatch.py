@@ -594,12 +594,84 @@ def cmd_list(patches):
         print(f"{p.name:16s} default={'yes' if p.default else 'no ':3s} site={'$%x' % p.site if p.site else '-':8s} blobs={[hex(o) for o, _ in p.segments if o != p.site]}")
 
 
+def st_to_msa(st: bytes, tracks: int = 80, sides: int = 2, spt: int = 9) -> bytes:
+    """Uncompressed Magic Shadow Archiver (.msa) wrapper with explicit geometry header."""
+    track_len = spt * 512
+    if len(st) != tracks * sides * track_len:
+        raise SystemExit(f"st_to_msa: unexpected size {len(st)} B (expected {tracks * sides * track_len} B)")
+    out = bytearray(struct.pack(">HHHHH", 0x0E0F, spt, sides - 1, 0, tracks - 1))
+    for o in range(0, len(st), track_len):
+        out += struct.pack(">H", track_len) + st[o:o + track_len]
+    return bytes(out)
+
+
+def msa_to_st(msa: bytes) -> bytes:
+    """Inverse of st_to_msa (also decodes RLE tracks) to verify round-trip integrity."""
+    magic, spt, sides, t0, t1 = struct.unpack(">HHHHH", msa[:10])
+    assert magic == 0x0E0F
+    tl, p, out = spt * 512, 10, bytearray()
+    for _ in range((t1 - t0 + 1) * (sides + 1)):
+        ln = struct.unpack(">H", msa[p:p + 2])[0]
+        p += 2
+        if ln == tl:
+            out += msa[p:p + ln]
+            p += ln
+        else:
+            end, tr = p + ln, bytearray()
+            while p < end:
+                b = msa[p]; p += 1
+                if b == 0xE5:
+                    val, cnt = msa[p], struct.unpack(">H", msa[p + 1:p + 3])[0]
+                    tr += bytes([val]) * cnt
+                    p += 3
+                else:
+                    tr.append(b)
+            assert len(tr) == tl
+            out += tr
+    assert p == len(msa)
+    return bytes(out)
+
+
 def build_floppy(out: Path, prg: bytes):
-    fs = Fat12(DISK.read_bytes())
-    n = fs.write_file(PRG_PATH, prg)
+    """Build a standard 720 KB (80x2x9) TOS FAT12 floppy containing AUTO\\WW1.PRG and all EA data files."""
+    import shutil
+    if shutil.which("mformat") is None:
+        raise SystemExit("build --floppy needs mtools (mformat, mmd, mcopy)")
+    src = Fat12(DISK.read_bytes())
     out.parent.mkdir(parents=True, exist_ok=True)
-    out.write_bytes(bytes(fs.d))
-    return n
+    out.unlink(missing_ok=True)
+    env = dict(os.environ, TZ="UTC")
+    with tempfile.TemporaryDirectory(prefix="ww1-floppy-") as td:
+        tdir = Path(td)
+        prg_path = tdir / "WW1.PRG"
+        prg_path.write_bytes(prg)
+        os.utime(prg_path, (1767225600, 1767225600))  # 2026-01-01 00:00:00 UTC for determinism
+        subprocess.run(["mformat", "-C", "-f", "720", "-v", "PMWW1", "-N", "504d5731", "-i", str(out), "::"],
+                       check=True, capture_output=True, env=env)
+        subprocess.run(["mmd", "-i", str(out), "::AUTO"], check=True, capture_output=True, env=env)
+        subprocess.run(["mcopy", "-m", "-i", str(out), str(prg_path), "::AUTO/WW1.PRG"],
+                       check=True, capture_output=True, env=env)
+        for _o, name11, attr, start, size in sorted(src.dir_entries(None), key=lambda e: e[1]):
+            if attr & 0x18 or name11[:3] == b"AUT":
+                continue
+            fn = name11[:8].decode().rstrip() + ("." + name11[8:].decode().rstrip() if name11[8:].strip() else "")
+            fp = tdir / fn
+            fp.write_bytes(src.read(start, size))
+            os.utime(fp, (1767225600, 1767225600))
+            subprocess.run(["mcopy", "-m", "-i", str(out), str(fp), f"::{fn}"],
+                           check=True, capture_output=True, env=env)
+    # Set a distinct Atari ST TOS 24-bit disk serial at $08..$0A and ensure boot sector is non-executable (sum != $1234).
+    raw = bytearray(out.read_bytes())
+    raw[8:11] = b"WW1"
+    if (sum(struct.unpack(">256H", raw[:512])) & 0xFFFF) == 0x1234:
+        raw[510] ^= 0x01
+    st_bytes = bytes(raw)
+    out.write_bytes(st_bytes)
+    msa = st_to_msa(st_bytes, tracks=80, sides=2, spt=9)
+    assert msa_to_st(msa) == st_bytes
+    out.with_suffix(".msa").write_bytes(msa)
+    fs = Fat12(st_bytes)
+    return len(fs.chain(fs.find(PRG_PATH)[3]))
 
 
 def cmd_build(patches, out: Path, floppy: bool, corrupt: bool, fill: bool, all_patches, hd: bool = False):
@@ -659,32 +731,23 @@ def cmd_build(patches, out: Path, floppy: bool, corrupt: bool, fill: bool, all_p
 
 
 def cmd_checkdisk(path: Path) -> int:
-    """packcheck: the built floppy differs from the original only in the FAT copies, the size field of WW1.PRG's directory entry and the
-    clusters of WW1.PRG (its old chain + the free clusters it was extended into); every other file reads back identical; the FAT is a
-    valid chain structure (no cross-links, no lost clusters, all chains end)."""
+    """packcheck: the built 720 KB (80x2x9) floppy has a valid TOS FAT12 BPB matching its file size, distinct TOS serial,
+    every EA data file reads back byte-for-byte identical, and the FAT has no cross-links, lost clusters, or length mismatches."""
     a, b = DISK.read_bytes(), path.read_bytes()
     fa, fb = Fat12(a), Fat12(b)
-    ok = len(a) == len(b)
-    print(f"size {len(a)} / {len(b)} bytes")
-    chain_b = set(fb.chain(fb.find(PRG_PATH)[3]))
-    chain_a = set(fa.chain(fa.find(PRG_PATH)[3]))
-    allowed = set()
-    for k in range(fa.nfats):                       # FAT copies
-        allowed |= set(range(fa.fat0 + k * fa.spf * fa.bps, fa.fat0 + (k + 1) * fa.spf * fa.bps))
-    ent = fa.find(PRG_PATH)[0]
-    allowed |= set(range(ent + 28, ent + 32))        # the file size field
-    for c in chain_a | chain_b:
-        allowed |= set(range(fa.coff(c), fa.coff(c) + fa.csize))
-    bad = [i for i in range(len(a)) if a[i] != b[i] and i not in allowed]
-    print(f"bytes differing outside FAT / size field / WW1.PRG clusters: {len(bad)}")
-    ok &= not bad
-    new_clusters = sorted(chain_b - chain_a)
-    print(f"WW1.PRG chain {len(chain_a)} -> {len(chain_b)} clusters; newly used (were free in the original): {new_clusters}; all free before: "
-          f"{all(fa.get(c) == 0 for c in new_clusters)}")
-    ok &= all(fa.get(c) == 0 for c in new_clusters)
+    bps = b[11] | (b[12] << 8)
+    nsects = b[19] | (b[20] << 8)
+    spt = b[24] | (b[25] << 8)
+    nsides = b[26] | (b[27] << 8)
+    cksum = sum(struct.unpack(">256H", b[:512])) & 0xFFFF
+    ok = (len(b) == 737280 and bps == 512 and nsects == 1440 and spt == 9 and nsides == 2
+          and nsects * bps == len(b) and cksum != 0x1234 and b[8:11] != b"\x00\x00\x00")
+    print(f"size {len(b)} B, BPB {nsects} sectors ({spt} spt x {nsides} sides = {nsects * bps} B), serial {b[8:11].hex()}, cksum 0x{cksum:04x}: {'OK' if ok else 'BAD'}")
+    prg_ent = fb.find(PRG_PATH)
+    print(f"WW1.PRG: {prg_ent[4]} B, {len(fb.chain(prg_ent[3]))} clusters")
     n_files, same_all = 0, True
     for _, n, at, st, sz in fa.dir_entries(None):
-        if at & 0x10:
+        if at & 0x18:
             continue
         nm = n.decode()
         n_files += 1
@@ -705,7 +768,7 @@ def cmd_checkdisk(path: Path) -> int:
         nonlocal good
         for _, n, at, st, sz in fb.dir_entries(dirfirst):
             nm = n.decode().strip()
-            if nm.startswith("."):
+            if nm.startswith(".") or (at & 0x08):
                 continue
             if at & 0x10:
                 good &= walk(st, prefix + nm + "\\")

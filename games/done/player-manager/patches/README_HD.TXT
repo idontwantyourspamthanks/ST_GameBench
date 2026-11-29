@@ -1,9 +1,77 @@
-Player Manager v1.1 enhanced by dad_prg (patched PP HAGA hard-disk conversion)
+Player Manager v1.3 enhanced by dad_prg (patched PP HAGA hard-disk conversion)
 
 Copy the PLAYERME folder to your Atari ST/STE hard disk (or Hatari GEMDOS drive)
 and run RUNME.TOS. Requires 2 MB RAM or more (verified on Hatari and MiSTerFPGA
-across 2 MB & 4 MB Atari STE/ST with real ACSI HDDRIVER and self-booting 1.44 MB
-floppy).
+across 2 MB & 4 MB Atari STE/ST with real ACSI HDDRIVER .vhd).
+
+What's New in v1.3 (1-4 Player Hotseat Multiplayer & 2-Player Head-to-Head):
+- 1-4 Player Hotseat Careers in the Same League & Division:
+  * Right after choosing your 1989-90 country (England, Scotland, Italy, or
+    Spain), a crisp 1-4 Managers picker lets 1 to 4 human managers start in
+    the same Tier 3 division (England Div 3, Scotland Div 2, Italy Serie C1/A,
+    or Spain Segunda B) with mouse clicks or keys 1-4 (Back/Esc returns to the
+    Country Picker).
+  * Each manager names their own club & Player-Manager, chooses Play in Position
+    / Play as Team, and picks their own custom Home & Away kits with live jersey
+    preview. All human clubs are highlighted in red on League Names, Division
+    Tables, and Fixtures.
+  * Clean turn-based management flow: Main Office shows "Week N (P1)" .. "Week N
+    (P4)" on the top bar. When a manager clicks "Match day", a crisp full-screen
+    turn-handoff modal hands control to the next manager. Once the final manager
+    clicks "Match day", all fixtures for the week play out!
+  * Full per-player context isolation: every human manager keeps their own club,
+    Player-Manager record, finances, career history, Home & Away kits, and
+    transfer/squad state. (1-player solo careers work identically to v1.2 with
+    zero handoff banners.)
+- 2-Player Head-to-Head Kick Off 2 Matches:
+  * Whenever two human-managed clubs meet in the League or Cup, BOTH managers
+    get their own pre-match handoff ("MATCH DAY - HOME TEAM" then "MATCH DAY -
+    AWAY TEAM") to scout the opponent and pick their own starting XI + subs
+    before the Line-Up and Kit Clash Check screens!
+  * Inside Kick Off 2, Home is controlled by Joystick 1 (Port 1) and Away is
+    controlled by Joystick 2 (Port 0), with each club wearing its own custom
+    Home/Away kit (with automatic perceptual RGB clash avoidance).
+- Full Hotseat Save/Load Persistence ("HS13" Savegame Tail):
+  * Saving a 2-4 player career (on any player's turn) persists all human manager
+    slots, active turn index, custom kits, and country pack cleanly in a
+    portable 1,032-byte "HS13" tail -- 100% backward-compatible with v1.1/v1.2
+    single-player saves.
+- Also fixed / polished in v1.3:
+  * Select Team now jumps to the lowest unoccupied shirt number (1..12, 14,
+    skipping 13 and N/A slots) after each pick, so accidentally clicking the
+    same player twice immediately re-selects the vacated shirt number.
+  * Guaranteed 1..N fixture slot initialization and Tier 3 club pointer reset
+    across all 4 countries (including 3-division Scotland).
+
+What's New in v1.2 (1989-90 Multi-Country Edition: England, Scotland, Italy & Spain):
+- New Game Country Picker with Pixel-Drawn Flags:
+  * Choose from 4 authentic 1989-90 European leagues right at New Game (mouse
+    click or keys 1-4; Esc/Cancel returns to the title menu):
+    - ENGLAND:  92 clubs across 4 divisions (20/24/24/24), 38/46 weeks, 3 up /
+                3 down, FA Cup, GBP (£ K/M), Start in Division 3.
+    - SCOTLAND: 38 clubs across 3 divisions (Premier 10 x 4 = 36 games, Div 1
+                14 x 3 = 39 games, Div 2 14 x 3 = 39 games), 1 up/down Prem<->D1,
+                2 up/down D1<->D2, Scottish Cup (all 38 clubs), GBP (£ K/M),
+                Start in Division 2 (Tier 3). 4th division tab cleanly hidden!
+    - ITALY:    74 clubs across 4 divisions (Serie A 18, Serie B 20, parallel
+                Serie C1/A 18 & Serie C1/B 18), 4 up/down Serie A<->B, BOTH
+                Serie C1/A (top 2) and Serie C1/B (top 2) promote directly into
+                Serie B (bottom 4 split 2 into C1/A & 2 into C1/B), Coppa Italia,
+                Italian Lire (L. x2000 -> M / B), Start in Serie C1/A (Tier 3).
+    - SPAIN:    80 clubs across 4 divisions (Primera 20, Segunda 20, Segunda B 20,
+                Tercera 20), 38 weeks, 3 up / 3 down, Copa del Rey, Spanish
+                Pesetas (P x200 -> K / M), Start in Segunda B (Tier 3).
+- Authentic 1989-90 Club Kits, Era Surnames & Localized Currency/Labels:
+  * External country data packs (FILES/LG_ENG.BIN, LG_SCO.BIN, LG_ITA.BIN,
+    LG_ESP.BIN) carry authentic 1989-90 Home & Away kits for all 284 clubs,
+    localized division & cup labels, and 183 era-accurate surnames per country
+    (~93% domestic + ~7% iconic 1990 foreign stars reflecting the 3-foreigner rule).
+  * Realistic 1990 currency formatting across Finances, Transfer Market, Offers,
+    and Player Profiles: GBP (£K / £M), Italian Lire (L.M / L.B), and Spanish
+    Pesetas (PK / PM).
+  * Chosen country ID is persisted in every save game so Continue Game
+    automatically restores the right league structure, kits, labels, currency,
+    and regen surname pool (100% backward-compatible with v1.1 English saves).
 
 What's New in v1.1 (Atari STE Amiga Visuals & Audio):
 - Kick Off 2 Amiga Visuals on Atari STE (Triple-Buffered 50 FPS on 2 MB+ STE!):
@@ -58,6 +126,11 @@ What's New in v1.1 (Atari STE Amiga Visuals & Audio):
     Finances", "The Opponents", "Select Team", "Player Information", and all
     menu screens render near-instantly.
   * Upgraded 92-Team League Screens (native styling):
+    - "New Game -> The League" (League Names editor): displays ALL 20 (Div 1:
+      2x10) or 24 (Div 2-4: 2x12) clubs on ONE screen inside the native framed
+      panel with zero paging, opening on your club's division (highlighted in
+      red) with Division 1-4 tabs (or keys 1-4), inline click-to-rename on all
+      24 slots, and Load / Save / Done buttons.
     - "Division Tables": displays ALL 20 (Div 1) or 24 (Div 2-4) clubs on ONE
       screen with zero scrolling, right-aligned positions, human club highlight,
       and 3-up/3-down promotion & relegation lines.
@@ -69,14 +142,19 @@ What's New in v1.1 (Atari STE Amiga Visuals & Audio):
     cell(s) in-place (zero full-list redraw/flicker) and automatically advances
     the active shirt number (1 -> 2 -> ... -> 12 -> 14 -> 1, skipping missing
     shirt 13 and any right-clicked N/A slots).
-  * Live 0%-100% progress bar & percentage readout on all "Please Wait" screens
-    (New Game setup, End-of-Week processing, and End-of-Season rollover).
+  * Live 0%-100% progress bar & percentage readout on all "Please Wait" and
+    loading screens (New Game setup, Main Menu -> Match Day fixture simulation,
+    The Line-Up -> Kick Off 2 Pre-Match & Kick Off loading, End-of-Week
+    processing, and End-of-Season rollover).
   * Tactics Editor "Done" button now exits cleanly on a single click (removing
     the original hidden double-click requirement).
 - Real Hard-Disk Driver & 2 MB / 4 MB+ RAM Compatibility:
   * 32-bit-clean HAGA RAM detection and dynamic TRAP #1 / HAGA pointer
     preservation on 2 MB / 4 MB+ machines (including MiSTerFPGA cold boots).
-  * Native-styled centred "LOADING..." indicator on The Line Up screen.
+  * Disarms PM's live IKBD mousevec ($02155e) and _vblqueue cursor handler
+    ($0215ec) across KO2ENG.BIN / PMCODE.BIN disk overlays so releasing the
+    mouse button or hitting a VBL during slow SD/ACSI loads on MiSTerFPGA or
+    real ST/STE hardware never jumps into overwritten code.
   * Title screens display a discreet "v1.1 enhanced by dad_prg" credit.
 
 What's New in v1.0:

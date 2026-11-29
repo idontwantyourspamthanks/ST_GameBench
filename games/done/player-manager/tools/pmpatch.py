@@ -9,11 +9,12 @@ BUILD = ROOT / "build" / "game"
 PATCH_SRC = ROOT / "patches" / "micro_opt.s"
 WORK = ROOT / "work"
 
-def assemble(src: Path, out: Path) -> bytes:
-    subprocess.run(
-        ["vasmm68k_mot", "-Fbin", "-m68000", "-quiet", "-o", str(out), str(src)],
-        check=True,
-    )
+def assemble(src: Path, out: Path, lst: Path | None = None) -> bytes:
+    cmd = ["vasmm68k_mot", "-Fbin", "-m68000", "-quiet"]
+    if lst is not None:
+        cmd += ["-L", str(lst), "-Lnf"]
+    cmd += ["-o", str(out), str(src)]
+    subprocess.run(cmd, check=True)
     return out.read_bytes()
 
 # Authentic 1989-90 English Football League (92 clubs: 20 + 24 + 24 + 24)
@@ -268,37 +269,23 @@ def pack_kit_word(style: int, col1: int, col2: int) -> int:
 
 def build():
     WORK.mkdir(parents=True, exist_ok=True)
-    # Generate 92-team names, squad counts, and authentic 1989-90 home + away kits
-    with (WORK / "league92_data.inc").open("w") as f:
-        f.write("team_names_92:\n")
-        for name in TEAMS_1989_90:
-            raw = name.encode("ascii") + b"\x00" * (20 - len(name))
-            vals = ",".join(str(b) for b in raw)
-            f.write(f"        dc.b {vals} ; {name}\n")
-        f.write("squad_counts_92:\n")
-        for idx in range(92):
-            div = 0 if idx < 20 else (1 if idx < 44 else (2 if idx < 68 else 3))
-            k, d, m, fw = SQUAD_BY_DIV[div]
-            f.write(f"        dc.b {k},{d},{m},{fw}\n")
-        f.write("        even\nteam_kits_92:\n")
-        for idx, (st, c1, c2) in enumerate(TEAM_KITS_1989_90):
-            kw = pack_kit_word(st, c1, c2)
-            f.write(f"        dc.w ${kw:04x} ; {TEAMS_1989_90[idx]}\n")
-        f.write("team_away_kits_92:\n")
-        for idx, (st, c1, c2) in enumerate(TEAM_AWAY_KITS_1989_90):
-            kw = pack_kit_word(st, c1, c2)
-            f.write(f"        dc.w ${kw:04x} ; {TEAMS_1989_90[idx]} away\n")
-    # Generate exact lookup tables included by micro_opt.s
-    with (WORK / "luts.inc").open("w") as f:
-        f.write("tbl_1333:\n")
-        for i in range(0, 256, 16):
-            vals = ",".join(str((x * 1333) // 1000) for x in range(i, i + 16))
-            f.write(f"        dc.w {vals}\n")
-        f.write("tbl_1750:\n")
-        for i in range(0, 256, 16):
-            vals = ",".join(str((x * 1000) // 1750) for x in range(i, i + 16))
-            f.write(f"        dc.b {vals}\n")
-    payload = assemble(PATCH_SRC, WORK / "micro_opt.bin")
+    lst_path = WORK / "micro_opt.lst"
+    payload = assemble(PATCH_SRC, WORK / "micro_opt.bin", lst=lst_path)
+    # Export base $0b3000 helper symbols for PMEXT.BIN ($16c000)
+    import re
+    wanted = {
+        "l92_fill_rect", "l92_draw_str", "load_hd_file", "reset_team_names_92",
+        "ui_logbase", "ui_mouse_held", "club_kit_picker", "draw_wait_pct",
+    }
+    sym_map = {}
+    for line in lst_path.read_text(errors="replace").splitlines():
+        m = re.match(r"^(\S+)\s+A:([0-9a-fA-F]+)", line)
+        if m and m.group(1) in wanted:
+            sym_map[m.group(1)] = int(m.group(2), 16)
+    assert len(sym_map) == len(wanted), f"Missing exported base syms: {wanted - set(sym_map)}"
+    (WORK / "pm_base_syms.inc").write_text(
+        "".join(f"{k:<24} equ ${v:06x}\n" for k, v in sorted(sym_map.items()))
+    )
     # Pad payload to multiple of 4 bytes
     if len(payload) % 4:
         payload += b"\x00" * (4 - len(payload) % 4)
@@ -340,9 +327,14 @@ stager:
     # 01de: jmp $10000.l (4ef9 0001 0000)
     assert pmla[HDR + 0x1de : HDR + 0x1e4] == bytes.fromhex("4ef900010000"), \
         f"unexpected bytes at PMLA+$1de: {pmla[HDR+0x1de:HDR+0x1e4].hex()}"
-    # Verify data space at $eed2..$f000+len(payload) is all zeroes
-    assert all(b == 0 for b in pmla[HDR + 0xeed2 : HDR + 0xf000 + len(payload)]), \
+    # Verify data space at $eed2..tlen+dlen is all zeroes; NEVER grow PMLA past 79,409 bytes
+    # because HAGA's fixed PMLA loader buffer clips the relocation tail if PMLA > $137b8!
+    magic, tlen, dlen, blen, slen = struct.unpack_from(">HIIII", pmla, 0)
+    orig_data_end = tlen + dlen
+    assert all(b == 0 for b in pmla[HDR + 0xeed2 : HDR + orig_data_end]), \
         "non-zero bytes in PMLA data target region!"
+    assert 0xf000 + len(payload) <= orig_data_end, \
+        f"payload too large for PMLA 17,926B slack: {len(payload)} > {orig_data_end - 0xf000}"
 
     # Patch 008c -> jmp (a1) ; nop (4ed1 4e71)
     pmla[HDR + 0x8c : HDR + 0x90] = bytes.fromhex("4ed14e71")
@@ -366,7 +358,7 @@ stager:
         print(f"Copied 92-team {demo_src.name} (+ default 1st & 2nd club kits) into {BUILD / 'FILES'}")
 
     # Task 2: Copy Kick Off 2 engine binary, resident handler, KRD assets, and PM match segment
-    assert 0xb3000 + len(payload) <= 0xb7700, f"payload overlaps BR_STATE: ${0xb3000 + len(payload):x}"
+    assert 0xb3000 + len(payload) + 1024 <= 0xb7b00, f"payload+BSS overlaps BR_STATE: ${0xb3000 + len(payload) + 1024:x}"
     ko2_orig = ROOT.parent.parent / "queue" / "kick-off-2" / "originals" / "KICKOFF2" / "FILES" / "KRD"
     ko2_ram = WORK / "ko2_ram.bin"
     pm_ram = WORK / "setup_ram.bin"
@@ -374,9 +366,22 @@ stager:
         ram = ko2_ram.read_bytes()
         (BUILD / "FILES" / "KO2ENG.BIN").write_bytes(ram[0x10000:0x24000])
         (BUILD / "FILES" / "KO2HND.BIN").write_bytes(ram[0x6800:0x7020])
-        (BUILD / "FILES" / "PMCODE.BIN").write_bytes(pm_ram.read_bytes()[0x10000:0x25900])
+        pm_bytes = pm_ram.read_bytes()
+        (BUILD / "FILES" / "PMCODE.BIN").write_bytes(pm_bytes[0x10000:0x25900])
         shutil.copy2(ko2_orig, BUILD / "FILES" / "KRD")
         print("Installed Kick Off 2 match engine overlay (KO2ENG.BIN + KO2HND.BIN + PMCODE.BIN + KRD)")
+        # v1.2: Build 4 external 1989-90 country data packs (LG_ENG/SCO/ITA/ESP.BIN)
+        import sys
+        sys.path.insert(0, str(Path(__file__).resolve().parent))
+        from leagues_data import build_country_packs
+        build_country_packs(BUILD / "FILES", pm_bytes[0x24090:0x245a5])
+        # v1.3: Assemble external resident overlay PMEXT.BIN ($16c000, max 32 KB)
+        pmext_src = ROOT / "patches" / "pmext.s"
+        if pmext_src.exists():
+            pmext_bin = assemble(pmext_src, WORK / "pmext.bin")
+            assert len(pmext_bin) <= 0x8000, f"PMEXT.BIN too large: {len(pmext_bin)} > 32768"
+            (BUILD / "FILES" / "PMEXT.BIN").write_bytes(pmext_bin)
+            print(f"Assembled PMEXT.BIN: {len(pmext_bin)} bytes (resident at $16c000)")
 
     # v1.1: Assemble Atari STE Amiga Audio & Visuals overlay (KO2STE.BIN) + Amiga DMA Audio (AMIGASND.BIN)
     ko2_ste_src = ROOT / "patches" / "ko2_ste.s"

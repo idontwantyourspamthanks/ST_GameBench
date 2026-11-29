@@ -281,7 +281,7 @@ club_kit_picker:
         ; Execute displaced original instructions at $010a34..$010a3d
         movea.l -$2e74(a4),a5
         move.b  #$64,$7(a5)
-        jmp     $010a3e.l
+        jmp     EXT_SCR4.l              ; v1.3: save player slot & loop for Players 2..4!
 
 ; ---------------------------------------------------------------------------
 ; Draw step-dependent header banner & NEXT/DONE button

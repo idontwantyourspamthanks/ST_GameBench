@@ -1,0 +1,33 @@
+Powermonger: World War One Edition v@VER@ enhanced by dad_prg - writing to a real floppy
+========================================================================================
+
+THE FILES
+  PowermongerWW1_patched.st    Standard 720 KB Atari ST TOS disk image (80 tracks x 2 sides x 9 sectors)
+  PowermongerWW1_patched.msa   The exact same 720 KB image in an uncompressed MSA wrapper
+
+Both files hold the exact same 737,280 bytes of sector data.  Use whichever format
+your disk writer prefers.
+
+WHY THIS IS A STANDARD 720 KB DISK (NOT THE ORIGINAL'S 400 KB FORMAT)
+The original EA release used a single-sided 10-sector-per-track disk whose boot
+sector BPB claimed 82 tracks (820 sectors) — which fails on older 80-track ST drives
+and causes BPB-checking disk writers to reject the image as truncated.  Because the
+copy protection is removed and all game files are standard GEMDOS files (~383 KB
+total), this release is repacked onto a clean, standard 720 KB double-sided 9-sector
+TOS floppy (80 x 2 x 9) that works on every 80-track ST/STE/Mega/TT/Falcon drive.
+
+HOW TO WRITE IT
+* Media: a 720 KB double-density (DD) double-sided 3.5" disk (not 1.44 MB HD).
+* PC / DOS:
+    Makedisk (DOS):        makedisk /write PowermongerWW1_patched.st /auto
+    FloImg (Windows):      open PowermongerWW1_patched.msa (or .st)
+    Greaseweazle:          gw write --format=atarist.720 PowermongerWW1_patched.st
+    HxC floppy emulator:   load PowermongerWW1_patched.msa (or .st)
+* Atari ST (real hardware):
+    JayMSA / MSA Converter / Floppy Image: write PowermongerWW1_patched.msa directly.
+
+BOOTING & SAVING
+1. Put the disk in drive A: and power on / reset (1 MB RAM or more).
+   TOS starts AUTO\WW1.PRG automatically.
+2. Saving uses a separate blank DD disk formatted from inside the game's FILE menu,
+   just like the original release.

@@ -14,21 +14,48 @@ hdr_magic:
         dc.l    $47445350               ; 'GDSP' (checked by START.TOS loader stub)
 hdr_marker:
         dc.l    0                       ; 'GDPO' on success, 'GDPF' on verify mismatch
-entry_stage2:                           ; $084008: called via jsr $084008 from START.TOS +$0748
-        movem.l d0-d7/a0-a6,-(a7)
+vec_stage2:                             ; $084008: called via jsr $084008 from START.TOS +$0748
+        bra.w   entry_stage2
+vec_intro_music:                        ; $08400c: called via jmp $08400c from START.TOS +$06fa
+        bra.w   entry_intro_music
+has_2mb:                                ; $084010: set to 1 by START.TOS stub if >= 2 MB RAM present
+        dc.w    0
 
-        ; --- Detect STE hardware (Blitter at $ff8a3c + STE Shifter at $ff8265) ---
+; ---------------------------------------------------------------------------
+; entry_intro_music: Runs right before START.TOS jumps to $76000 (intro/title).
+; Starts Nation 12 STE DMA loop on STE (plain ST skips directly to $76000).
+; ---------------------------------------------------------------------------
+entry_intro_music:
+        movem.l d0-d7/a0-a6,-(a7)
+        move.w  #1,$0448.w              ; TOS _palmode = 50 Hz PAL (prevents TOS 2.06 reverting to 60 Hz)
+        move.b  #2,$ffff820a.w          ; lock Shifter to 50 Hz PAL
+        bsr.s   detect_ste
+        tst.w   ste_present
+        beq.s   .im_done
+        bsr.w   ste_music_start
+.im_done:
+        movem.l (a7)+,d0-d7/a0-a6
+        jmp     $00076000.l
+
+; Bus-error-safe STE hardware detection (Blitter $ff8a3c + STE Shifter $ff8265)
+detect_ste:
         clr.w   ste_present
         move.l  $8.w,a2
         lea     .no_ste(pc),a0
         move.l  a0,$8.w
         move.l  a7,a3
-        tst.b   $ffff8a3c.w             ; Blitter control reg (STE / Mega ST)
-        tst.b   $ffff8265.w             ; STE HSCROLL reg (STE / Mega STE only)
+        tst.b   $ffff8a3c.w
+        tst.b   $ffff8265.w
         move.w  #1,ste_present
 .no_ste:
         move.l  a3,a7
         move.l  a2,$8.w
+        rts
+
+entry_stage2:
+        movem.l d0-d7/a0-a6,-(a7)
+        move.b  #2,$ffff820a.w          ; ensure 50 Hz PAL lock for gameplay (exact 25 fps / 16.67 Hz)
+        bsr.s   detect_ste
 
         ; --- Pass 1: Verify every site matches ORIG (or already NEW for idempotency) ---
         lea     patch_table(pc),a0
@@ -103,6 +130,25 @@ entry_stage2:                           ; $084008: called via jsr $084008 from S
         bra.s   .a_loop
 
 .a_done:
+        ; Flush Mega STE 8 KB CPU cache ($ffff8e21.b bit 0) if present (bus-error safe!)
+        move.l  $8.w,a2
+        lea     .no_mste(pc),a0
+        move.l  a0,$8.w
+        movea.l a7,a3
+        move.b  $ffff8e21.w,d0
+        move.b  d0,d1
+        bclr    #0,d1                   ; disable cache -> flushes stale patched opcodes
+        move.b  d1,$ffff8e21.w
+        nop
+        move.b  d0,$ffff8e21.w          ; restore original Mega STE speed/cache state
+.no_mste:
+        movea.l a3,a7
+        move.l  a2,$8.w
+
+        tst.w   ste_present
+        beq.s   .skip_audio
+        bsr.w   ste_audio_init
+.skip_audio:
         move.l  #$4744504f,hdr_marker   ; 'GDPO'
 
 .done:
@@ -217,8 +263,52 @@ patch_table:
         dc.w    $4ef9
         dc.l    ste_loop_hook
 
+        ; --- 15. Tighter Camera Deadzone (all machines) ---
+        ; Horizontal margin: 80px ($50, 128px deadzone) -> 128px ($80, tight 32px deadzone)
+        dc.l    $012cd4
+        dc.w    0
+        dc.w    2
+        dc.b    $00,$50
+        dc.b    $00,$80
+
+        ; Vertical down trigger: $70 (112px) -> $58 (88px)
+        dc.l    $012db8
+        dc.w    0
+        dc.w    4
+        dc.b    $0c,$41,$00,$70
+        dc.b    $0c,$41,$00,$58
+
+        dc.l    $012dc0
+        dc.w    0
+        dc.w    4
+        dc.b    $04,$43,$00,$70
+        dc.b    $04,$43,$00,$58
+
+        ; Vertical up trigger: $20 (32px) -> $34 (52px)
+        dc.l    $012de0
+        dc.w    0
+        dc.w    4
+        dc.b    $0c,$41,$00,$20
+        dc.b    $0c,$41,$00,$34
+
+        dc.l    $012de6
+        dc.w    0
+        dc.w    2
+        dc.b    $76,$20
+        dc.b    $76,$34
+
+        ; --- 16. STE DMA In-Game SFX Hook ($02006c: 8 bytes movem.l + lea $1ff90(pc),a0) ---
+        dc.l    $02006c
+        dc.w    1                       ; STE only
+        dc.w    8
+        dc.b    $48,$e7,$ff,$e8,$41,$fa,$ff,$1e
+        dc.w    $4ef9
+        dc.l    ste_sfx_trigger
+        dc.w    $4e71
+
         ; End of table
         dc.l    0
 
         include "ste_sprites.s"
         include "ste_scroll.s"
+        include "ste_audio.s"

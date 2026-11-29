@@ -2,11 +2,23 @@
 
 ## Release Artifacts
 
+### Standalone Hard-Disk Images (`.vhd`)
+
 For every game release, always build and include a standalone, auto-booting single-game hard-disk image (`.vhd`) for MiSTer / Hatari / real Atari ST hardware in the game's `dist/` directory alongside the HD zip (and floppy image where applicable):
 
 - Register the game in `tools/make_game_vhds.py` (`SPECS`) and wire the game's `tools/package.sh` (or release script) to invoke `python3 tools/make_game_vhds.py <slug>` so every release automatically produces the single-game `*_vhd*.zip` in `games/<done|in_progress>/<slug>/dist/`.
 - Each `.vhd` is an 8 MB raw `HDDRIVER` + FAT16 BGM partition image with `DESKTOP.INF` (TOS 1.x) and `NEWDESK.INF` (TOS 2.x/3.x) configured to auto-boot straight into the game (or `C:\AUTO\` for AUTO-booting titles), packaged with a `README.TXT`.
 - Verify the standalone `.vhd` by cold-booting it in Hatari with `--gemdos-drive skip --acsi 0=<game>.vhd`.
+
+### Floppy Releases (`.st` + `.msa`)
+
+Before packaging or releasing any floppy image, read `.omp/skills/st-floppy-packaging/SKILL.md` and run `python3 tools/check_floppy.py <floppy.zip>` (wired into the game's `tools/package.sh`):
+
+- **Prefer standard 720 KB (`80 × 2 × 9`)** for pure GEMDOS / `AUTO\`-folder games whenever the files fit. Never ship >80 tracks (older ST drives physically stop at track 80).
+- **Always pair every `.st` with an uncompressed `.msa`** (verified round-trip) and include **`WRITING_DISKS.TXT`** in every floppy zip, so ST/PC/Gotek/Greaseweazle disk writers receive explicit geometry without guessing from a non-standard BPB.
+- **Valid BPB**: `bps=512`, `(spt * nsides) & 0xFFFF != 0` (avoids DOS Makedisk 16-bit Divide Error), `nsects * bps == file_size`, and `tracks <= 80` (unless an original raw/hybrid disk requires an intentional exception, documented in `WRITING_DISKS.TXT` and explicitly allowlisted in `check_floppy.py`).
+- **Distinct Atari ST TOS 24-bit disk serials (`$08..$0A`)** on every disk in a multi-disk set (`mformat -N` only sets the DOS serial at `$27..$2A` and leaves `$08..$0A` identical as `"049"`, breaking TOS `Mediach()` disk-change detection). Ensure non-bootable/mformat boot sectors do not sum to `$1234`.
+- **Head placement & FDC hardware safety**: for custom-FDC or HAGA-on-floppy titles, park the head on track 0 (or assert exact alignment with HAGA's TOS snapshot track), verify 16 MHz Mega STE / TOS 2.06, and never clobber YM2149 Port A drive-select bits during floppy access.
 
 ## General Rules
 

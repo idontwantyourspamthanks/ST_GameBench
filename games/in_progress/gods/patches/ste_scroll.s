@@ -1,13 +1,14 @@
 ; STE Tier 2 Hardware Scrolling + 143-Tile Blitter Diff + Dirty-Rect Restore + Ticker Split
 ; Memory map in free 1 MB STE RAM ($084000-$0abfff = 160 KB):
-;   $084000-$085fff ( 8 KB): GODSPAT.BIN (code + state + dirty stacks)
-;   $086000-$08f9ff (39 KB): BUF0 (176 B/line * 224 lines = $9a00)
-;   $090000-$0999ff (39 KB): BUF1 (176 B/line * 224 lines = $9a00)
-;   $09a000-$09bfff ( 8 KB): DRAWN_MAP0 (128 * 64 tile IDs for BUF0)
-;   $09c000-$09dfff ( 8 KB): DRAWN_MAP1 (128 * 64 tile IDs for BUF1)
-;   $09e000-$0a0fff (12 KB): SAVE_BUF0 (dirty-rect background save pool for BUF0)
-;   $0a1000-$0a3fff (12 KB): SAVE_BUF1 (dirty-rect background save pool for BUF1)
-;   $0a4000-$0abfff (32 KB): Sprite mask LUT + pool (defined in ste_sprites.s)
+;   $084000-$085fff ( 8 KB): GODSPAT.BIN (code + state + dirty stacks + DMA SFX driver)
+;   $086000-$08f9ff (38.5K): BUF0 (176 B/line * 224 lines = $9a00)
+;   $08fa00-$0993ff (38.5K): BUF1 (176 B/line * 224 lines = $9a00)
+;   $099400-$09b3ff ( 8 KB): DRAWN_MAP0 (128 * 64 tile IDs for BUF0)
+;   $09b400-$09d3ff ( 8 KB): DRAWN_MAP1 (128 * 64 tile IDs for BUF1)
+;   $09d400-$09f3ff ( 8 KB): SAVE_BUF0 (dirty-rect background save pool for BUF0)
+;   $09f400-$0a13ff ( 8 KB): SAVE_BUF1 (dirty-rect background save pool for BUF1)
+;   $0a1400-$0a5fff (19 KB): Sprite mask LUT (3 KB) + pool (16 KB) (in ste_sprites.s)
+;   $0a6000-$0abfff (24 KB): GODSSFXL.BIN (1 MB STE DMA SFX bank; 2MB+ uses $100000)
 
 HW_STRIDE       equ     176             ; 352 px = 22 words/plane = 11 tiles wide
 HW_LINES        equ     224             ; 16 slack top + 192 visible + 16 slack bottom
@@ -15,12 +16,12 @@ HW_BUF_SIZE     equ     HW_STRIDE*HW_LINES ; 39424 ($9a00)
 HW_ZERO_OFF     equ     16*HW_STRIDE    ; 2816 ($0b00)
 
 BUF0_BASE       equ     $086000
-BUF1_BASE       equ     $090000
-DMAP0_BASE      equ     $09a000
-DMAP1_BASE      equ     $09c000
-SBUF0_BASE      equ     $09e000
-SBUF1_BASE      equ     $0a1000
-SBUF_SIZE       equ     $3000           ; 12 KB per buffer
+BUF1_BASE       equ     $08fa00
+DMAP0_BASE      equ     $099400
+DMAP1_BASE      equ     $09b400
+SBUF0_BASE      equ     $09d400
+SBUF1_BASE      equ     $09f400
+SBUF_SIZE       equ     $2000           ; 8 KB per buffer (HUD + ticker + 12+ sprites)
 
 DIRTY_MAX       equ     64              ; max dirty rects per buffer (12 bytes each = 768 B)
 
@@ -177,6 +178,11 @@ ste_restore_dirty:
 ; $18036 replacement: STE Hardware-Scroll Tilemap Diff Renderer
 ; ---------------------------------------------------------------------------
 ste_tile_draw:
+        ; Stop Nation 12 DMA title music before Level 1 touches BUF0 ($086000)
+        tst.w   mus_playing
+        beq.s   .td_nomus
+        bsr.w   ste_music_stop
+.td_nomus:
         ; Fall back to stock renderer on world transitions ($4fa >= 2) or boss rooms ($3b8 != 0)
         cmpi.w  #2,$4fa.w
         bge.s   .td_fallback
@@ -928,10 +934,23 @@ ste_loop_hook:
         subq.w  #1,d7
         lea     spr_rec_buf(pc),a4
 .lh_rep_lp:
-        move.w  (a4)+,d4                ; type
-        move.w  (a4)+,d0                ; sx (captured at C1)
-        move.w  (a4)+,d1                ; sy
-        move.w  (a4)+,d2                ; id
+        move.w  (a4)+,d4                ; +0: type
+        move.w  (a4)+,d0                ; +2: sx (captured at C1)
+        move.w  (a4)+,d1                ; +4: sy
+        move.w  (a4)+,d2                ; +6: id
+        move.w  (a4)+,d5                ; +8: recorded live height
+        move.l  (a4)+,a5                ; +10: recorded live data_ptr
+        addq.l  #2,a4                   ; +14: skip pad
+        ; Temporarily apply recorded height & data_ptr to spr_hdr[id] (fixes dynamic spikes $dc!)
+        movea.l $10e6.w,a3
+        move.w  d2,d6
+        asl.w   #3,d6
+        adda.w  d6,a3
+        move.w  2(a3),-(a7)             ; save orig height
+        move.l  4(a3),-(a7)             ; save orig data_ptr
+        move.l  a3,-(a7)                ; save hdr ptr
+        move.w  d5,2(a3)                ; apply recorded height
+        move.l  a5,4(a3)                ; apply recorded data_ptr
         movem.l d7/a4,-(a7)
         tst.w   d4
         beq.s   .rep_32m
@@ -946,6 +965,9 @@ ste_loop_hook:
         jsr     ste_spr16_mask
 .rep_next:
         movem.l (a7)+,d7/a4
+        movea.l (a7)+,a3
+        move.l  (a7)+,4(a3)             ; restore orig data_ptr
+        move.w  (a7)+,2(a3)             ; restore orig height
         dbra    d7,.lh_rep_lp
 .lh_rep_done:
         movem.l (a7)+,d0-d7/a0-a6

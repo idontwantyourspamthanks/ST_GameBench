@@ -17,51 +17,56 @@
 ;   (Ends at $c8300 — 15 KB below VDI/screen at $cc000!)
 ; ---------------------------------------------------------------------------
 
-BR_STATE        equ     $0b7700
-BR_HOME_SC      equ     $0b7700         ; .w
-BR_AWAY_SC      equ     $0b7702         ; .w
-BR_HOME_HUM     equ     $0b7704         ; .w
-BR_AWAY_HUM     equ     $0b7706         ; .w
-BR_FAST         equ     $0b7708         ; .w (0=Normal 5m, 1=Fast 3m)
-BR_CUP_ET       equ     $0b770a         ; .w (0=League, 1=Cup Extra Time)
-BR_PM_A4        equ     $0b770c         ; .l
-BR_PM_84        equ     $0b7710         ; .l
-BR_TOS_84       equ     $0b7714         ; .l
-BR_KICK_DIR     equ     $0b7718         ; .w (bit0=up/down, bit1=kickoff team)
-BR_WEEK_SEED    equ     $0b771a         ; .w (week number for ref/weather variety)
-BR_SAV_70       equ     $0b771c         ; .l saved $70.w VBL
-BR_SAV_118      equ     $0b7720         ; .l saved $118.w IKBD
-BR_KBDVBASE     equ     $0b7724         ; .l saved Kbdvbase()
-BR_SAV_MVEC     equ     $0b7728         ; .l saved Kbdvbase+$10 (mousevec)
-BR_SAV_JVEC     equ     $0b772c         ; .l saved Kbdvbase+$18 (joyvec)
-BR_OLD_SSP      equ     $0b7730         ; .l saved old SSP across .rs_d!
-BR_OLD_SR       equ     $0b7734         ; .w saved old SR across .rs_d!
-BR_LINEA_BASE   equ     $0b7738         ; .l saved Line-A base ptr from $a000!
-BR_RESULTS      equ     $0b7740         ; 26 x 10 bytes = 260 bytes ($0b7740..$0b7843)
-BR_LINEA_SAVE   equ     $0b7850         ; 8 bytes ($2e..$35 of Line-A vars)
-BR_MFP_SAVE     equ     $0b7860         ; 24 bytes: $110,$114,$120,$134 + IERA/IERB/IMRA/IMRB
-BR_IS_STE       equ     $0b7878         ; .w: 1 = Atari STE/Mega STE detected, 0 = plain ST
-BR_SAV_A0       equ     $0b787c         ; .l: saved $a0.w (TRAP #8) vector for STE Blitter call
-BR_RNG_SEED     equ     $0b7880         ; .l: live VBL counter ($466.w) captured before KO2 PRNG seed!
-BR_HOME_K1      equ     $0b7884         ; .w: Home team 1st kit (packed word)
-BR_HOME_K2      equ     $0b7886         ; .w: Home team 2nd kit (packed word)
-BR_AWAY_K1      equ     $0b7888         ; .w: Away team 1st kit (packed word)
-BR_AWAY_K2      equ     $0b788a         ; .w: Away team 2nd kit (packed word)
-BR_HOME_ALT     equ     $0b788c         ; .w: 0 = Home wearing 1st kit, 1 = wearing 2nd kit
-BR_AWAY_ALT     equ     $0b788e         ; .w: 0 = Away wearing 1st kit, 1 = wearing 2nd kit
-BR_SAV_448      equ     $0b7890         ; .w: saved TOS palmode ($448.w) before auto-50Hz switch
-BR_SAV_820A     equ     $0b7892         ; .b: saved Shifter syncmode ($ffff820a.w) before auto-50Hz switch
-BR_DID_50HZ     equ     $0b7893         ; .b: 1 = switched colour monitor to 50 Hz PAL for match
+BR_STATE        equ     $0b7b00
+BR_HOME_SC      equ     BR_STATE+$000   ; .w
+BR_AWAY_SC      equ     BR_STATE+$002   ; .w
+BR_HOME_HUM     equ     BR_STATE+$004   ; .w
+BR_AWAY_HUM     equ     BR_STATE+$006   ; .w
+BR_FAST         equ     BR_STATE+$008   ; .w (0=Normal 5m, 1=Fast 3m)
+BR_CUP_ET       equ     BR_STATE+$00a   ; .w (0=League, 1=Cup Extra Time)
+BR_PM_A4        equ     BR_STATE+$00c   ; .l
+BR_PM_84        equ     BR_STATE+$010   ; .l
+BR_TOS_84       equ     BR_STATE+$014   ; .l
+BR_KICK_DIR     equ     BR_STATE+$018   ; .w (bit0=up/down, bit1=kickoff team)
+BR_WEEK_SEED    equ     BR_STATE+$01a   ; .w (week number for ref/weather variety)
+BR_SAV_70       equ     BR_STATE+$01c   ; .l saved $70.w VBL
+BR_SAV_118      equ     BR_STATE+$020   ; .l saved $118.w IKBD
+BR_KBDVBASE     equ     BR_STATE+$024   ; .l saved Kbdvbase()
+BR_SAV_MVEC     equ     BR_STATE+$028   ; .l saved Kbdvbase+$10 (mousevec)
+BR_SAV_JVEC     equ     BR_STATE+$02c   ; .l saved Kbdvbase+$18 (joyvec)
+BR_OLD_SSP      equ     BR_STATE+$030   ; .l saved old SSP across .rs_d!
+BR_OLD_SR       equ     BR_STATE+$034   ; .w saved old SR across .rs_d!
+BR_LINEA_BASE   equ     BR_STATE+$038   ; .l saved Line-A base ptr from $a000!
+BR_RESULTS      equ     BR_STATE+$040   ; 26 x 10 bytes = 260 bytes (+$040..+$143)
+BR_LINEA_SAVE   equ     BR_STATE+$150   ; 8 bytes ($2e..$35 of Line-A vars)
+BR_MFP_SAVE     equ     BR_STATE+$160   ; 24 bytes: $110,$114,$120,$134 + IERA/IERB/IMRA/IMRB
+BR_IS_STE       equ     BR_STATE+$178   ; .w: 1 = Atari STE/Mega STE detected, 0 = plain ST
+BR_SAV_A0       equ     BR_STATE+$17c   ; .l: saved $a0.w (TRAP #8) vector for STE Blitter call
+BR_RNG_SEED     equ     BR_STATE+$180   ; .l: live VBL counter ($466.w) captured before KO2 PRNG seed!
+BR_HOME_K1      equ     BR_STATE+$184   ; .w: Home team 1st kit (packed word)
+BR_HOME_K2      equ     BR_STATE+$186   ; .w: Home team 2nd kit (packed word)
+BR_AWAY_K1      equ     BR_STATE+$188   ; .w: Away team 1st kit (packed word)
+BR_AWAY_K2      equ     BR_STATE+$18a   ; .w: Away team 2nd kit (packed word)
+BR_HOME_ALT     equ     BR_STATE+$18c   ; .w: 0 = Home wearing 1st kit, 1 = wearing 2nd kit
+BR_AWAY_ALT     equ     BR_STATE+$18e   ; .w: 0 = Away wearing 1st kit, 1 = wearing 2nd kit
+BR_SAV_448      equ     BR_STATE+$190   ; .w: saved TOS palmode ($448.w) before auto-50Hz switch
+BR_SAV_820A     equ     BR_STATE+$192   ; .b: saved Shifter syncmode ($ffff820a.w) before auto-50Hz switch
+BR_DID_50HZ     equ     BR_STATE+$193   ; .b: 1 = switched colour monitor to 50 Hz PAL for match
+BR_SAV_VBLQ     equ     BR_STATE+$194   ; .l: saved PM *($25c7e.l) _vblqueue entry ($0215ec)
+BR_LOAD_SCR     equ     BR_STATE+$198   ; .l: active screen base for Line-Up / KO2 load % bar
+BR_SWAPPED_B    equ     BR_STATE+$19c   ; .w: 1 = Disk 2 auto-detected in Drive B: (zero-swap!)
+BR_WANT_DRV     equ     BR_STATE+$19e   ; .w: -1 = current drive, 0 = A:, 1 = B: (for HAGA Fopen hook)
+BR_FORCE_MC     equ     BR_STATE+$1a0   ; .w: 1 = force TOS hdv_mediach(0)=2 once after A: disk swap!
 
 KO2_STE_BASE    equ     $0ae940         ; $0ae940..$0b0eff (9.6 KB) for KO2STE.BIN (above FILES.CR $09d000..$0ae940!)
 
-KO2_HOME_TEAM   equ     $0b7900         ; $41e bytes
-KO2_AWAY_TEAM   equ     $0b7d20         ; $41e bytes
-PM_HND_SAVE     equ     $0b8140         ; $850 bytes
-KO2_HND_BUF     equ     $0b8990         ; $820 bytes
-PM_DATA1_SAVE   equ     $0b9200         ; $740 bytes ($0219c0..$022100 -> $0b9940)
-PM_DATA2_SAVE   equ     $0b9940         ; $3e00 bytes ($025900..$029700 -> $0bd740)
-KO2_REPLAY_BUF  equ     $0bd800         ; $6014 bytes ($0bd800..$0c3814 < $0c4000!)
+KO2_HOME_TEAM   equ     $0b7cd0         ; $41e bytes ($0b7cd0..$0b80ee)
+KO2_AWAY_TEAM   equ     $0b80f0         ; $41e bytes ($0b80f0..$0b850e)
+PM_HND_SAVE     equ     $0b8510         ; $850 bytes ($0b8510..$0b8d60)
+KO2_HND_BUF     equ     $0b8d60         ; $820 bytes ($0b8d60..$0b9580)
+PM_DATA1_SAVE   equ     $0b9580         ; $740 bytes ($0219c0..$022100 -> $0b9cc0)
+PM_DATA2_SAVE   equ     $0b9cc0         ; $3e00 bytes ($025900..$029700 -> $0bdac0)
+KO2_REPLAY_BUF  equ     $0bdb00         ; $6014 bytes ($0bdb00..$0c3b14 < $0c4000; 1MB shrinks to $0bdd84 < $0bdde4!)
 KO2_SCRATCH_BUF equ     $099000         ; $2c00 bytes temp depack scratch during $015f4c ($099000..$09bc00 < $09d000!)
 KO2_FILES_CR    equ     $09d000         ; $11940 bytes ($09d000..$0ae940 < KO2_STE_BASE $0ae940!)
 
@@ -116,35 +121,52 @@ ko2_bridge_match:
         ; Save PM state & flags
         move.l  a4,BR_PM_A4.l
 
-        ; Replace "Done" button on "The Line Up" screen with native-styled "LOADING..."!
+        ; CRITICAL MiSTerFPGA / Real-Hardware Fix:
+        ; Unhook PM's live IKBD mousevec ($02155e) AND _vblqueue cursor handler ($0215ec)
+        ; BEFORE load_hd_file("KO2ENG.BIN") overwrites $010000..$024000! Otherwise releasing
+        ; the mouse button or any 50/60 Hz VBL mid-load jumps into overwritten KO2 data and hangs!
         movem.l d0-d7/a0-a3,-(sp)
+        move.w  #$22,-(sp)              ; XBIOS Kbdvbase()
+        trap    #14
+        addq.l  #2,sp
+        movea.l d0,a0
+        move.l  a0,BR_KBDVBASE.l
+        move.l  $10(a0),BR_SAV_MVEC.l
+        move.l  $18(a0),BR_SAV_JVEC.l
+        lea     dummy_ikbd_rts(pc),a1
+        move.l  a1,$10(a0)              ; safe resident no-op mousevec during disk load!
+        move.l  a1,$18(a0)              ; safe resident no-op joyvec during disk load!
+        pea     unhook_pm_vblq(pc)
+        move.w  #$26,-(sp)              ; XBIOS Supexec
+        trap    #14
+        addq.l  #6,sp
+        ; Also deselect floppy drives A & B now so KO2's $0202ac motor-off poll never hangs!
+        move.w  #$0006,-(sp)
+        move.w  #$1e,-(sp)              ; XBIOS #30 Ongibit(0x06)
+        trap    #14
+        addq.l  #4,sp
+
+        ; Replace "Done" button on "The Line Up" screen with native progress bar + "XX%"!
         move.w  #2,-(sp)                ; XBIOS Physbase -> d0 = active display screen
         trap    #14
         addq.l  #2,sp
+        move.l  d0,BR_LOAD_SCR.l
         movea.l d0,a2
-        ; Tile untouched native button background (x=32..47 -> +16) across x=112..207 (+56..+103)
-        ; on y=182..195 (preserves exact blue/striped PM button texture, zero black box!)
+        ; Tile untouched native button background (x=32..47 -> +16) across x=64..255 (+32..+127)
+        ; on y=182..195 (preserves exact blue PM button texture across full bar + % area!)
         lea     182*160(a2),a0
         moveq   #13,d1
-.lu_cl: move.l  16(a0),d2               ; sample native button background word (planes 0-1)
-        move.l  20(a0),d3               ; sample native button background word (planes 2-3)
-        lea     56(a0),a1               ; x=112 (centred around x=160)
-        moveq   #5,d0                   ; 6 word-columns = 96px (x=112..207)
+.lu_cl: move.l  16(a0),d2
+        move.l  20(a0),d3
+        lea     32(a0),a1               ; x=64..255 (12 word-columns = 192px)
+        moveq   #11,d0
 .lu_c2: move.l  d2,(a1)+
         move.l  d3,(a1)+
         dbra    d0,.lu_c2
         lea     160(a0),a0
         dbra    d1,.lu_cl
-        ; Draw "LOADING..." dead-center (x=135, y=186) in PM gold (col 11) + 1px black shadow (col 0)!
-        lea     187*160(a2),a3
-        lea     pm_loading_s(pc),a0
-        move.w  #136,d4
-        moveq   #0,d0
-        bsr.w   draw_mini_str
-        lea     -160(a3),a3
-        subq.w  #1,d4
-        moveq   #11,d0                  ; PM warm gold ($762) matching native menu headers/buttons!
-        bsr.w   draw_mini_str
+        moveq   #5,d0
+        bsr.w   ko2_draw_load_pct
         movem.l (sp)+,d0-d7/a0-a3
 
         movea.l -$1eec(a4),a0           ; PM home team
@@ -228,9 +250,15 @@ ko2_bridge_match:
         lea     KO2_AWAY_TEAM.l,a2
         move.w  d4,d0                   ; packed away kit word
         bsr.w   pack_pm_to_ko2_team
+        moveq   #15,d0
+        bsr.w   ko2_draw_load_pct
 
         ; Load KO2HND.BIN ($820 bytes) into KO2_HND_BUF via PP HD mode
         jsr     $006946.w               ; PP HD mode
+        clr.w   BR_SWAPPED_B.l
+        lea     ko2_hnd_fname(pc),a0
+        moveq   #2,d0
+        bsr.w   ensure_disk
         lea     ko2_hnd_fname(pc),a0
         lea     KO2_HND_BUF.l,a1
         move.l  #$820,d0
@@ -250,6 +278,8 @@ ko2_bridge_match:
         move.w  #($3e00/4-1),d0
 .sv_d2: move.l  (a0)+,(a1)+
         dbra    d0,.sv_d2
+        moveq   #25,d0
+        bsr.w   ko2_draw_load_pct
 
         ; Load KO2ENG.BIN ($14000 bytes) directly into $010000!
         lea     ko2_eng_fname(pc),a0
@@ -257,6 +287,8 @@ ko2_bridge_match:
         move.l  #$14000,d0
         bsr.w   load_hd_file
         move.l  d0,-(sp)
+        moveq   #50,d0
+        bsr.w   ko2_draw_load_pct
         ; Also preload KO2STE.BIN into $0ae940 (AMIGASND.BIN is loaded directly into KO2 heap after $013450!)
         clr.w   KO2_STE_BASE.l          ; clear header magic so missing KO2STE.BIN falls back cleanly!
         lea     ko2_ste_fname(pc),a0
@@ -264,6 +296,8 @@ ko2_bridge_match:
         move.l  #$25c0,d0               ; max 9,664 bytes ($0ae940..$0b0eff)
         bsr.w   load_hd_file
         jsr     $006942.w               ; restore PP PRD mode (before swap)
+        moveq   #65,d0
+        bsr.w   ko2_draw_load_pct
         move.l  (sp)+,d0
         tst.l   d0
         ble.w   .restore_pm_only
@@ -302,15 +336,7 @@ ko2_bridge_match:
         ; Disable KO2's standalone Esc match-abort key ($01b64c: bra.w $1b75e -> bra.w $1b556)!
         move.l  #$6000ff08,$01b64c.l
 
-        ; Save Kbdvbase() mousevec/joyvec BEFORE KO2's $01fd92 installs its own!
-        move.w  #$22,-(sp)              ; XBIOS Kbdvbase()
-        trap    #14
-        addq.l  #2,sp
-        movea.l d0,a0
-        move.l  a0,BR_KBDVBASE.l
-        move.l  $10(a0),BR_SAV_MVEC.l
-        move.l  $18(a0),BR_SAV_JVEC.l
-
+        ; (BR_KBDVBASE / BR_SAV_MVEC / BR_SAV_JVEC already saved & safely unhooked at entry!)
         ; Enter Supervisor briefly to swap $6800 handler + $84.w vector
         clr.l   -(sp)
         move.w  #$20,-(sp)
@@ -416,14 +442,29 @@ ko2_bridge_match:
 
         ; --- Run Kick Off 2 natively at $010000 with a4 = $0284aa ---
         lea     KO2_A4.l,a4
-        jsr     $01fd92.l               ; KO2 system/screen/IKBD init
+        jsr     $01fd92.l               ; KO2 system/screen/IKBD init (sets screen = $078000)
+        move.l  #$00078000,BR_LOAD_SCR.l
+        ; Ensure col 15 is crisp white ($0777) on KO2's fresh $078000 screen so 75..100% bar stays visible!
+        move.w  #$0777,-(sp)
+        move.w  #15,-(sp)
+        move.w  #7,-(sp)
+        trap    #14
+        addq.l  #6,sp
+        moveq   #75,d0
+        bsr.w   ko2_draw_load_pct
         move.w  #-1,-$df0(a4)           ; initialize Joystick 1 centered (-1, NOT 0=Up!)
         move.w  #-1,-$df8(a4)           ; initialize Joystick 0 centered
         jsr     $014c6a.l               ; KO2 load FILES.CR (tactics/fonts/data -> $09d000)
+        moveq   #85,d0
+        bsr.w   ko2_draw_load_pct
         jsr     $0139aa.l               ; KO2 Line-A menu graphics & font init (-$7724/-$7720)!
-        jsr     $015f4c.l               ; KO2 Malloc($1c138) + KRD sprites + replay buf ($0c8b00)
+        jsr     $015f4c.l               ; KO2 Malloc($1c138) + KRD sprites + replay buf
+        moveq   #95,d0
+        bsr.w   ko2_draw_load_pct
         jsr     $014e54.l               ; KO2 string/name table init
         jsr     $010044.l               ; KO2 default match options
+        moveq   #100,d0
+        bsr.w   ko2_draw_load_pct
 
         ; Seed KO2's 48-bit LFSR PRNG (-$4cf6(a4), zeroed by BSS clear!) BEFORE $013450 / $0128a4
         ; so Pitch Condition (NORMAL/WET/SOGGY/PLASTIC), Wind, and Referee genuinely randomize!
@@ -468,6 +509,8 @@ ko2_bridge_match:
         move.w  KO2_HOME_TEAM+$418.l,-$4ec8(a4)
         move.w  KO2_AWAY_TEAM+$418.l,-$4ec6(a4)
         jsr     $01af88.l               ; loads Home/Away sprites into -$1204 heap & sets -$11f4/-$11f2!
+        moveq   #25,d0
+        bsr.w   ko2_draw_load_pct
 
         ; On Atari STE: now that KRD loading is finished ($081000..$09d000 is 100% free!)
         ; and pitch condition -$4eee(a4) (0..3) is chosen, load AMIGAP0..3.BIN via proven PM HD mode!
@@ -490,6 +533,8 @@ ko2_bridge_match:
         move.l  #32288,d0
         bsr.w   load_hd_file
         move.l  d0,-(sp)                ; save pitch bytes read
+        moveq   #55,d0
+        bsr.w   ko2_draw_load_pct
         ; Load AMIGASND.BIN directly into KO2's reserved SAMPLES.DAT buffer (STE_SND_BASE = KO2_STE_BASE+$10)!
         move.l  KO2_STE_BASE+$10.l,d0
         beq.s   .skip_asnd
@@ -502,6 +547,8 @@ ko2_bridge_match:
         bgt.s   .skip_asnd
         clr.l   KO2_STE_BASE+$10.l      ; missing AMIGASND.BIN -> silent fallback
 .skip_asnd:
+        moveq   #75,d0
+        bsr.w   ko2_draw_load_pct
         jsr     $006942.w               ; PP PRD mode restored
         pea     .swap_to_ko2_hnd(pc)
         move.w  #$26,-(sp)
@@ -509,6 +556,8 @@ ko2_bridge_match:
         addq.l  #6,sp
         move.l  (sp)+,d0                ; bytes read (32288 = ok!)
         jsr     KO2_STE_BASE+12.l       ; ste_init_pitch(d0 = bytes_read)
+        moveq   #100,d0
+        bsr.w   ko2_draw_load_pct
         bra.s   .skip_ste_pit
 
 .swap_to_pm_hnd:
@@ -537,16 +586,21 @@ ko2_bridge_match:
         trap    #14
         addq.l  #4,sp
 
-        ; Configure Home/Away controller & kickoff direction AFTER $013450
+        ; Configure Home/Away controllers & kickoff direction AFTER $013450
+        ; Supports 1P vs CPU (Joy 1) AND 2P Head-to-Head (Home = Joy 1 Port 1, Away = Joy 2 Port 0)!
         clr.l   -$4f62(a4)
         clr.l   -$4f5e(a4)
         tst.w   BR_HOME_HUM.l
         beq.s   .away_hum
-        lea     -$df0(a4),a2            ; Joystick 1 for Home
+        lea     -$df0(a4),a2            ; Joystick 1 (Port 1) for Home
         move.l  a2,-$4f62(a4)
+        tst.w   BR_AWAY_HUM.l
+        beq.s   .ctrl_ok
+        lea     -$df8(a4),a2            ; Joystick 2 (Port 0) for Away (2-Player Derby!)
+        move.l  a2,-$4f5e(a4)
         bra.s   .ctrl_ok
 .away_hum:
-        lea     -$df0(a4),a2            ; Joystick 1 for Away
+        lea     -$df0(a4),a2            ; Joystick 1 (Port 1) for Away
         move.l  a2,-$4f5e(a4)
 .ctrl_ok:
         move.w  BR_KICK_DIR.l,d0
@@ -614,9 +668,11 @@ ko2_bridge_match:
         move.b  (a0)+,$00fffa15.l       ; IMRB
         clr.b   $00fffa0f.l             ; clear pending ISRA
         clr.b   $00fffa11.l             ; clear pending ISRB
+        ; Keep mousevec/joyvec on dummy_ikbd_rts while PMCODE.BIN reloads $010000..$025900!
         movea.l BR_KBDVBASE.l,a0
-        move.l  BR_SAV_MVEC.l,$10(a0)
-        move.l  BR_SAV_JVEC.l,$18(a0)
+        lea     dummy_ikbd_rts(pc),a1
+        move.l  a1,$10(a0)
+        move.l  a1,$18(a0)
         lea     PM_HND_SAVE.l,a0
         lea     $6800.w,a1
         move.w  #($850/4-1),d0
@@ -641,6 +697,16 @@ ko2_bridge_match:
         lea     $010000.l,a1
         move.l  #$15900,d0
         bsr.w   load_hd_file
+        ; If Disk 2 was in Drive B:, switch back to Drive A:; otherwise ensure Disk 1 is in A:!
+        tst.w   BR_SWAPPED_B.l
+        beq.s   .chk_d1
+        clr.w   BR_SWAPPED_B.l
+        clr.w   BR_WANT_DRV.l           ; switch HAGA back to Drive A:\FILES!
+.chk_d1:
+        lea     pm_prd_fname(pc),a0
+        moveq   #1,d0
+        bsr.w   ensure_disk
+        move.w  #-1,BR_WANT_DRV.l       ; done switching drives (normal HD/floppy operation)
         jsr     $006942.w               ; restore PP PRD mode
         move.w  #$0006,-(sp)
         move.w  #$1e,-(sp)              ; XBIOS #30 Ongibit(0x06) - stop floppy motor cleanly
@@ -662,6 +728,13 @@ ko2_bridge_match:
         dbra    d0,.rs_d2
 
         movea.l BR_PM_A4.l,a4
+
+        ; NOW that PMCODE.BIN + PM_DATA1/2 are 100% back in RAM, safely re-arm PM's
+        ; _vblqueue cursor handler ($0215ec) and IKBD mousevec/joyvec ($02155e)!
+        pea     restore_pm_vblq_ikbd(pc)
+        move.w  #$26,-(sp)              ; Supexec
+        trap    #14
+        addq.l  #6,sp
 
         ; Write scores & 13+13 player results back into PM's structs & commit via $018f5e!
         move.w  BR_HOME_SC.l,-$3ce2(a4)
@@ -687,9 +760,131 @@ ko2_bridge_match:
 
 .abort_restore_prd:
         jsr     $006942.w
+        pea     restore_pm_vblq_ikbd(pc)
+        move.w  #$26,-(sp)
+        trap    #14
+        addq.l  #6,sp
         moveq   #0,d0
         moveq   #0,d1
         movem.l (sp)+,d2-d7/a0-a6
+        rts
+
+unhook_pm_vblq:
+        clr.l   BR_SAV_VBLQ.l
+        move.l  $025c7e.l,d0            ; PM's _vblqueue slot ptr (set at boot $021556)
+        beq.s   .uv_2
+        movea.l d0,a0
+        move.l  (a0),BR_SAV_VBLQ.l
+        clr.l   (a0)                    ; disarm $0215ec before KO2ENG overwrites $0215ec!
+.uv_2:  move.l  -$4102(a4),d0
+        beq.s   .uv_ok
+        movea.l d0,a0
+        clr.l   (a0)
+.uv_ok:
+dummy_ikbd_rts:
+        rts
+
+restore_pm_vblq_ikbd:
+        move.l  $025c7e.l,d0
+        beq.s   .rv_ik
+        move.l  BR_SAV_VBLQ.l,d1
+        beq.s   .rv_ik
+        movea.l d0,a0
+        move.l  d1,(a0)
+.rv_ik: movea.l BR_KBDVBASE.l,a0
+        move.l  BR_SAV_MVEC.l,$10(a0)
+        move.l  BR_SAV_JVEC.l,$18(a0)
+        rts
+
+; ---------------------------------------------------------------------------
+; Direct-to-VRAM Load Progress Bar + "XX%" (interrupt-free, zero Line-A!)
+; In: d0.w = pct (0..100). Draws at y=185..192 on BR_LOAD_SCR. Preserves all regs!
+; ---------------------------------------------------------------------------
+ko2_draw_load_pct:
+        movem.l d0-d7/a0-a3,-(sp)
+        move.l  BR_LOAD_SCR.l,d1
+        beq.w   .kdp_ret
+        movea.l d1,a2                   ; a2 = screen base
+        move.w  d0,d6                   ; d6 = pct (0..100)
+
+        ; 1. Clear 8-scanline trough (y=185..192, x=96..223 = 8 word-columns at +48..+111) to col 0
+        lea     185*160+48(a2),a0
+        moveq   #7,d1
+.kdp_tr:
+        movea.l a0,a1
+        moveq   #7,d2
+.kdp_tc:
+        clr.l   (a1)+
+        clr.l   (a1)+
+        dbra    d2,.kdp_tc
+        lea     160(a0),a0
+        dbra    d1,.kdp_tr
+
+        ; 2. Fill 6-scanline bar (y=186..191, x=96..191 = up to 96px = 6 word-columns) in col 15
+        move.w  d6,d5
+        mulu.w  #96,d5
+        divu.w  #100,d5                 ; d5.w = filled pixels (0..96)
+        lea     186*160+48(a2),a0
+        moveq   #5,d3                   ; 6 columns (0..5)
+.kdp_cl:
+        moveq   #0,d4
+        tst.w   d5
+        ble.s   .kdp_wr
+        moveq   #-1,d4                  ; $ffff (full 16px column)
+        cmpi.w  #16,d5
+        bge.s   .kdp_sub
+        moveq   #-1,d4
+        lsr.w   d5,d4
+        not.w   d4                      ; top d5 bits set!
+        moveq   #16,d5
+.kdp_sub:
+        subi.w  #16,d5
+        move.w  d4,d0
+        swap    d0
+        move.w  d4,d0                   ; d0.l = [mask : mask]
+        movea.l a0,a1
+        moveq   #5,d1                   ; 6 scanlines (y=186..191)
+.kdp_sl:
+        move.l  d0,(a1)
+        move.l  d0,4(a1)
+        lea     160(a1),a1
+        dbra    d1,.kdp_sl
+.kdp_wr:
+        addq.l  #8,a0
+        dbra    d3,.kdp_cl
+
+        ; 3. Format "XX%" into 8-byte stack buffer & draw at x=196, y=186 in col 15!
+        subq.l  #8,sp
+        movea.l sp,a1
+        moveq   #0,d0
+        move.w  d6,d0
+        cmpi.w  #100,d0
+        blt.s   .kdp_2d
+        move.b  #'1',(a1)+
+        move.b  #'0',(a1)+
+        move.b  #'0',(a1)+
+        bra.s   .kdp_pc
+.kdp_2d:
+        divu.w  #10,d0
+        tst.w   d0
+        beq.s   .kdp_1d
+        addi.b  #'0',d0
+        move.b  d0,(a1)+
+.kdp_1d:
+        swap    d0
+        addi.b  #'0',d0
+        move.b  d0,(a1)+
+.kdp_pc:
+        move.b  #'%',(a1)+
+        clr.b   (a1)
+        movea.l sp,a0
+        lea     186*160(a2),a3
+        move.w  #196,d4
+        moveq   #15,d0
+        bsr.w   draw_mini_str
+        addq.l  #8,sp
+.kdp_ret:
+        movem.l (sp)+,d0-d7/a0-a3
         rts
 
 ; ---------------------------------------------------------------------------
@@ -835,15 +1030,27 @@ pack_pm_to_ko2_team:
 ; ---------------------------------------------------------------------------
 lookup_team_kits:
         movem.l d2-d3/a0-a3,-(sp)
-        ; Human club? Use custom Home (-$24c8) & Away (-$24c6) kits if initialized!
-        tst.w   $28(a0)
+        ; Human club? Use custom Home & Away kits (per-player slot in 2-4P hotseat!)
+        move.w  $28(a0),d0
         beq.s   .ltk_ai
+        cmpi.b  #1,hs_num_players.l
+        ble.s   .ltk_1p
+        jsr     EXT_KITS.l              ; d0=player_tag(1..4) -> d0=kit1, d1=kit2!
+        tst.w   d0
+        bmi.s   .ltk_h2_chk
+        move.w  #$8024,d0
+.ltk_h2_chk:
+        tst.w   d1
+        bmi.w   .ltk_ret
+        bra.s   .ltk_h2_fb
+.ltk_1p:
         move.w  PM_HUM_KIT_OFF(a4),d0
         bmi.s   .ltk_h2
         move.w  #$8024,d0               ; fallback Home: Plain Royal Blue / White
 .ltk_h2:
         move.w  PM_HUM_AWAY_OFF(a4),d1
         bmi.w   .ltk_ret                ; valid custom Away (2nd) kit!
+.ltk_h2_fb:
         ; Older save without 2nd kit: pick clean contrasting 2nd kit automatically
         move.w  d0,d2
         lsr.w   #5,d2
@@ -855,9 +1062,12 @@ lookup_team_kits:
         move.w  #$8024,d1               ; Royal Blue / White
         bra.w   .ltk_ret
 .ltk_ai:
-        ; Match club name against team_names_92 (automatically follows promotion/relegation!)
-        lea     team_names_92(pc),a1
-        moveq   #0,d1                   ; idx 0..91
+        ; Match club name against active country pack (lg_pack_ptr, follows promo/releg!)
+        move.l  lg_pack_ptr.l,d1
+        beq.w   .ltk_def
+        movea.l d1,a1
+        adda.w  LG_OFF_NAMES(a1),a1
+        moveq   #0,d1                   ; idx 0..cur_total_teams-1
 .ltk_lp:
         movea.l a0,a2
         movea.l a1,a3
@@ -870,28 +1080,33 @@ lookup_team_kits:
         bne.s   .ltk_cm
         ; Exact name match at index d1!
         add.w   d1,d1
-        lea     team_kits_92(pc),a2
+        movea.l lg_pack_ptr.l,a2
+        movea.l a2,a3
+        adda.w  LG_OFF_KITS1(a2),a2
+        adda.w  LG_OFF_KITS2(a3),a3
         move.w  0(a2,d1.w),d0           ; 1st (Home) kit
-        lea     team_away_kits_92(pc),a2
-        move.w  0(a2,d1.w),d1           ; 2nd (Away) kit
+        move.w  0(a3,d1.w),d1           ; 2nd (Away) kit
         bra.s   .ltk_ret
 .ltk_nx:
-        lea     20(a1),a1
+        tst.b   (a1)+
+        bne.s   .ltk_nx
         addq.w  #1,d1
-        cmpi.w  #92,d1
+        cmp.w   cur_total_teams.l,d1
         blt.s   .ltk_lp
-        ; Custom-renamed AI team: use its slot index in team_kits_92 / team_away_kits_92
+        ; Custom-renamed AI team: use its slot index in lg_pack_ptr kits1/kits2
         move.l  a0,d0
         sub.l   -$2e94(a4),d0
         divu.w  #100,d0
-        cmpi.w  #92,d0
+        cmp.w   cur_total_teams.l,d0
         bhs.s   .ltk_def
         move.w  d0,d1
         add.w   d1,d1
-        lea     team_kits_92(pc),a2
+        movea.l lg_pack_ptr.l,a2
+        movea.l a2,a3
+        adda.w  LG_OFF_KITS1(a2),a2
+        adda.w  LG_OFF_KITS2(a3),a3
         move.w  0(a2,d1.w),d0
-        lea     team_away_kits_92(pc),a2
-        move.w  0(a2,d1.w),d1
+        move.w  0(a3,d1.w),d1
         bra.s   .ltk_ret
 .ltk_def:
         move.w  #$8024,d0
@@ -1217,16 +1432,13 @@ ko2_prematch_kits:
         bra.w   .pm_loop
 
 .pm_done:
-        ; Replace bottom prompt line (y=179..193) with "LOADING MATCH..." while KRD/pitches load!
+        ; Replace bottom prompt line (y=179..195) with live 5%..100% progress bar while KRD/pitches load!
         lea     $078000+179*160.l,a0
-        move.w  #(15*160/4-1),d0
+        move.w  #(17*160/4-1),d0
 .pm_cl: clr.l   (a0)+
         dbra    d0,.pm_cl
-        lea     $078000+181*160.l,a3
-        lea     pm_load_match_s(pc),a0  ; "LOADING MATCH..."
-        moveq   #120,d4                 ; 16*5=80 -> (320-80)/2 = 120
-        moveq   #15,d0
-        bsr.w   draw_mini_str
+        moveq   #5,d0
+        bsr.w   ko2_draw_load_pct
         ; Wait fire release before kicking off
 .pm_wr2:
         move.w  #$25,-(sp)
@@ -1281,25 +1493,23 @@ ko2_files_alloc:
         jmp     $014c96.l
 
 ko2_replay_alloc:
-        ; Check if full 24 KB KO2_REPLAY_BUF ($0bb900..$0c1914) fits below resident HDDRIVER/TOS ($69a0)!
-        ; On 1MB TOS 1.04/1.62 + HDDRIVER: BR_TOS_84 >= $0cd050 (HDDRIVER >= $0c4000 -> 10 KB margin!).
-        ; On 1MB TOS 2.06 + HDDRIVER: BR_TOS_84 = $0c6d50 (HDDRIVER @ $0bdde4) -> shrink ring to 6 KB ($1800 -> $0bd100)!
+        ; Check if full 24 KB KO2_REPLAY_BUF ($0bd700..$0c3714) fits below resident HDDRIVER/TOS ($69a0)!
         move.l  #KO2_REPLAY_BUF,-$2b8a(a4)
         cmpi.l  #$0cb000,BR_TOS_84.l
         bhs.s   .rep_full
-        ; Shrink KO2 replay ring from $6000 (24 KB) -> $1000 (4 KB, $0bc900..$0bd900 < $0bdde4!)
-        move.w  #$07ff,$01568c.l        ; clear 2,048 words ($1000 bytes) instead of $2fff words
-        move.w  #$1000,$01567e.l
-        move.w  #$1000,$015736.l
-        move.w  #$1000,$01a322.l
-        move.w  #$1000,$01a36c.l
-        move.w  #$1000,$01b270.l
-        move.w  #$1000,$01b294.l
-        move.w  #$1000,$01b2ba.l
-        move.w  #$1000,$01b2e0.l
-        move.w  #$1000,$01b4f4.l
-        move.w  #$1000,$01f9d6.l
-        move.w  #$1000,$01fa6c.l
+        ; Shrink KO2 replay ring from $6000 (24 KB) -> $0270 (624B = 104x6B, $0bdb00..$0bdd84 < $0bdde4!)
+        move.w  #$0137,$01568c.l
+        move.w  #$0270,$01567e.l
+        move.w  #$0270,$015736.l
+        move.w  #$0270,$01a322.l
+        move.w  #$0270,$01a36c.l
+        move.w  #$0270,$01b270.l
+        move.w  #$0270,$01b294.l
+        move.w  #$0270,$01b2ba.l
+        move.w  #$0270,$01b2e0.l
+        move.w  #$0270,$01b4f4.l
+        move.w  #$0270,$01f9d6.l
+        move.w  #$0270,$01fa6c.l
 .rep_full:
         jmp     $015664.l
 
@@ -1336,4 +1546,268 @@ amigapit_fname:
         dc.b    "AMIGAP0.BIN",0
 pm_code_fname:
         dc.b    "PMCODE.BIN",0
+pm_prd_fname:
+        dc.b    "PRD",0
+pm_files_dir:
+        dc.b    "\FILES",0
+pm_mc_dummy:
+        dc.b    "A:\X",0
+pm_swap_d1:
+        dc.b    "INSERT DISK 1 (MANAGER DISK)",0
+pm_swap_d2:
+        dc.b    "INSERT DISK 2 (MATCH DISK)",0
+pm_swap_sub:
+        dc.b    "INTO DRIVE A: AND PRESS ANY KEY",0
         even
+
+; ---------------------------------------------------------------------------
+; 2-Disk 800 KB DS/DD Floppy Support (ZERO overhead on Hard Disk / VHD!)
+; Installs a 6-byte hook at HAGA's live TOS Fopen ($xx901e) so drive switching
+; (Drive B: auto-detect) and E_CHNG (-14) + Dsetpath("\FILES") recovery run
+; directly inside HAGA's own restored TOS low-RAM context!
+; ---------------------------------------------------------------------------
+ensure_disk:
+        movem.l d0-d7/a0-a5,-(sp)
+        movea.l a0,a5                   ; a5 = probe filename ("KO2HND.BIN" or "PRD")
+        move.w  d0,d6                   ; d6 = disk number (1 or 2)
+        clr.w   BR_FORCE_MC.l           ; always start clean (never stale RAM!)
+        ; Fast path BEFORE touching HAGA or any floppy drive:
+        ; On Hard Disk / VHD / GEMDOS, the file is already on the current drive -> return immediately!
+        bsr.w   ed_probe
+        bpl.w   .ed_done
+
+        ; Only install HAGA's Fopen hook if the file was NOT on the current drive (2-disk floppy!)
+        bsr.w   ed_install_haga_hook
+
+        ; If asking for Disk 2, silently check if Disk 2 is in Drive B: (zero-swap dual-drive!)
+        ; (Silence TOS etv_critic $0404.w during B: probe so empty Drive B: never pops a GEM alert!)
+        cmpi.w  #2,d6
+        bne.s   .ed_prompt
+        move.w  #1,BR_WANT_DRV.l        ; tell HAGA Fopen hook to use Drive B:\FILES
+        bsr.w   ed_probe
+        bmi.s   .ed_no_b
+        move.w  #1,BR_SWAPPED_B.l       ; Found Disk 2 in Drive B: — zero swaps!
+        bra.w   .ed_done
+.ed_no_b:
+        clr.w   BR_WANT_DRV.l           ; back to Drive A:\FILES
+
+.ed_prompt:
+        ; Stop floppy motor cleanly before prompting
+        move.w  #$0006,-(sp)
+        move.w  #$1e,-(sp)              ; XBIOS Ongibit(0x06)
+        trap    #14
+        addq.l  #4,sp
+
+        ; Draw crisp centered prompt box on Physbase() (preserve a5 across l92_*!)
+        move.l  a5,-(sp)
+        move.l  ui_logbase(pc),-(sp)
+        move.w  #2,-(sp)                ; XBIOS Physbase()
+        trap    #14
+        addq.l  #2,sp
+        move.l  d0,ui_logbase
+        ; Ensure readable colours: col 1=navy, col 4=white, col 11=yellow
+        move.w  #$0003,-(sp)
+        move.w  #1,-(sp)
+        move.w  #7,-(sp)                ; Setcolor(1, $003)
+        trap    #14
+        addq.l  #6,sp
+        move.w  #$0777,-(sp)
+        move.w  #4,-(sp)
+        move.w  #7,-(sp)                ; Setcolor(4, $777)
+        trap    #14
+        addq.l  #6,sp
+        move.w  #$0770,-(sp)
+        move.w  #11,-(sp)
+        move.w  #7,-(sp)                ; Setcolor(11, $770)
+        trap    #14
+        addq.l  #6,sp
+
+        moveq   #36,d0
+        moveq   #74,d1
+        move.w  #283,d2
+        moveq   #125,d3
+        moveq   #4,d4                   ; white border
+        bsr.w   l92_fill_rect
+        moveq   #37,d0
+        moveq   #75,d1
+        move.w  #282,d2
+        moveq   #124,d3
+        moveq   #1,d4                   ; navy fill
+        bsr.w   l92_fill_rect
+
+        lea     pm_swap_d2(pc),a3
+        moveq   #82,d0
+        cmpi.w  #2,d6
+        beq.s   .ed_t1
+        lea     pm_swap_d1(pc),a3
+        moveq   #76,d0
+.ed_t1: moveq   #88,d1
+        moveq   #11,d2                  ; yellow title
+        bsr.w   l92_draw_str
+
+        lea     pm_swap_sub(pc),a3
+        moveq   #67,d0
+        moveq   #106,d1
+        moveq   #4,d2                   ; white subtitle
+        bsr.w   l92_draw_str
+        move.l  (sp)+,ui_logbase
+        movea.l (sp)+,a5
+
+.ed_wait:
+        move.w  #2,-(sp)                ; Bconin(2) = CON keypress
+        move.w  #2,-(sp)
+        trap    #13
+        addq.l  #4,sp
+        clr.w   BR_WANT_DRV.l           ; force Drive A:\FILES inside HAGA!
+        move.w  #1,BR_FORCE_MC.l        ; force Atari TOS hdv_mediach(0)=2 to flush Disk 1 cache!
+        bsr.w   ed_probe
+        bmi.s   .ed_wait
+.ed_done:
+        movem.l (sp)+,d0-d7/a0-a5
+        rts
+
+; One-time install of haga_fopen_hook at HAGA's Fopen site (3f00 4e41 508f 3e00 6a0a)
+ed_install_haga_hook:
+        tst.b   ed_hooked
+        bne.s   .eih_r
+        move.w  #-1,BR_WANT_DRV.l
+        pea     .eih_sup(pc)
+        move.w  #$26,-(sp)              ; Supexec
+        trap    #14
+        addq.l  #6,sp
+.eih_r: rts
+.eih_sup:
+        ; HAGA is clamped to 2 MB top ($200000) on all 2MB/4MB/14MB machines -> $001f901e!
+        lea     $001f901e.l,a0
+        cmpi.l  #$3f004e41,(a0)
+        bne.s   .eih_no
+        cmpi.l  #$508f3e00,4(a0)
+        bne.s   .eih_no
+        cmpi.w  #$6a0a,8(a0)
+        bne.s   .eih_no
+        move.w  #$4eb9,(a0)+            ; jsr haga_fopen_hook.l (6 bytes replacing 3f00 4e41 508f)
+        move.l  #haga_fopen_hook,(a0)
+        st      ed_hooked
+.eih_no:
+        rts
+ed_hooked:
+        dc.b    0
+        even
+
+; Runs INSIDE HAGA's live TOS context!
+; Stack at entry: 0(sp)=ret ($xx9024), 4(sp)=fname.l, 8(sp)=mode.w; d0.w=$3d or $3c
+haga_fopen_hook:
+        move.w  d0,-(sp)                ; 0(sp)=$3d/$3c, 2(sp)=ret, 6(sp)=fname.l, 10(sp)=mode.w
+        move.l  $0404.w,-(sp)           ; save TOS etv_critic (shifted stack +4!)
+        lea     .hfh_crit(pc),a0
+        move.l  a0,$0404.w              ; silence empty-drive GEM alert during floppy probe!
+        ; If BR_FORCE_MC != 0, execute the official Atari ST one-shot forced media-change flush
+        ; (hook hdv_mediach=$47e -> 2 & hdv_rw=$476 -> -14 ONCE, call Fopen("A:\X",0), restore!)
+        tst.w   BR_FORCE_MC.l
+        beq.s   .hfh_no_mc
+        clr.w   BR_FORCE_MC.l
+        move.l  $047e.w,hfh_old_mc      ; save TOS hdv_mediach
+        move.l  $0476.w,hfh_old_rw      ; save TOS hdv_rw
+        lea     .hfh_mc2(pc),a0
+        move.l  a0,$047e.w
+        lea     .hfh_rw14(pc),a0
+        move.l  a0,$0476.w
+        clr.w   -(sp)
+        pea     pm_mc_dummy(pc)
+        move.w  #$3d,-(sp)              ; Fopen("A:\X", 0) -> triggers one-shot E_CHNG & flushes A:!
+        trap    #1
+        addq.l  #8,sp
+        move.l  hfh_old_rw(pc),$0476.w  ; ensure both vectors restored even if rw14 wasn't called
+        move.l  hfh_old_mc(pc),$047e.w
+        clr.w   -(sp)
+        move.w  #$0e,-(sp)              ; Dsetdrv(0) = A:
+        trap    #1
+        addq.l  #4,sp
+        bsr.s   .hfh_sf                 ; now set \FILES on the newly read disk!
+.hfh_no_mc:
+        move.w  BR_WANT_DRV.l,d1
+        bmi.s   .hfh_op
+        move.w  d1,-(sp)
+        move.w  #$0e,-(sp)              ; Dsetdrv(BR_WANT_DRV)
+        trap    #1
+        addq.l  #4,sp
+        bsr.s   .hfh_sf
+.hfh_op:
+        move.w  4(sp),d0                ; saved $3d/$3c
+        move.w  14(sp),-(sp)            ; mode.w (shifted +4 by etv_critic save!)
+        move.l  12(sp),-(sp)            ; fname.l (shifted +2 by mode push!)
+        move.w  d0,-(sp)                ; Fopen / Fcreate
+        trap    #1
+        addq.l  #8,sp
+        tst.w   d0
+        bpl.s   .hfh_ok
+        cmpi.w  #$3d,4(sp)              ; only retry Fopen (not Fcreate)
+        bne.s   .hfh_ok
+        bsr.s   .hfh_sf                 ; flush E_CHNG & re-select \FILES
+        move.w  14(sp),-(sp)
+        move.l  12(sp),-(sp)
+        move.w  #$3d,-(sp)
+        trap    #1
+        addq.l  #8,sp
+.hfh_ok:
+        move.l  (sp)+,$0404.w           ; restore TOS etv_critic
+        addq.l  #2,sp                   ; pop saved $3d/$3c
+        movea.l (sp)+,a0                ; pop return address ($xx9024)
+        addq.l  #6,sp                   ; pop fname.l + mode.w (matches original addq.l #8,sp!)
+        jmp     (a0)
+
+.hfh_crit:
+        move.w  4(sp),d0                ; return TOS error code silently (no GEM alert!)
+        ext.l   d0
+        rts
+.hfh_mc2:
+        moveq   #2,d0                   ; MEDCHANGE (2) -> forces TOS GEMDOS to flush floppy cache!
+        rts
+.hfh_rw14:
+        move.l  hfh_old_rw(pc),$0476.w  ; ONE-SHOT: restore real hdv_rw immediately so TOS retry succeeds!
+        move.l  hfh_old_mc(pc),$047e.w  ; restore real hdv_mediach!
+        moveq   #-14,d0                 ; E_CHNG (-14) ONCE!
+        rts
+
+.hfh_sf:
+        pea     pm_files_dir(pc)
+        move.w  #$3b,-(sp)              ; Dsetpath("\FILES")
+        trap    #1
+        addq.l  #6,sp
+        cmpi.w  #-14,d0                 ; E_CHNG (media changed)? Retry once!
+        beq.s   .hfh_sf
+        rts
+
+hfh_old_mc:
+        dc.l    0
+hfh_old_rw:
+        dc.l    0
+
+ed_probe:
+        clr.w   -(sp)                   ; read-only
+        move.l  a5,-(sp)
+        move.w  #$3d,-(sp)              ; Fopen
+        trap    #1
+        addq.l  #8,sp
+        tst.w   d0                      ; TOS Fopen returns signed 16-bit handle/error!
+        bmi.s   .ep_no
+        move.w  d0,d3                   ; save handle in callee-saved d3!
+        subq.l  #4,sp                   ; 4-byte stack scratch
+        move.l  sp,-(sp)
+        move.l  #4,-(sp)
+        move.w  d3,-(sp)
+        move.w  #$3f,-(sp)              ; Fread(handle, 4, sp)
+        trap    #1
+        adda.l  #12,sp
+        addq.l  #4,sp
+        move.l  d0,d4                   ; save bytes read in callee-saved d4!
+        move.w  d3,-(sp)
+        move.w  #$3e,-(sp)              ; Fclose
+        trap    #1
+        addq.l  #4,sp
+        cmpi.l  #4,d4
+        bne.s   .ep_no
+        moveq   #0,d0
+        rts
+.ep_no: moveq   #-1,d0
+        rts

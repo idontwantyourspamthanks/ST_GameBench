@@ -100,13 +100,18 @@ fast_draw_str:
         adda.w  d1,a5                   ; a5 = screen_base + y * 160
 
         ; Precompute 32-bit plane masks ui_fg01 / ui_fg23 from TEXT_FG ($6a(a0) & 15)
+        ; Compact 6-instruction bit expander saves 114 bytes vs 128-byte lookup table!
         move.w  $6a(a0),d2
-        andi.w  #15,d2
-        move.w  d2,ui_fg
-        lsl.w   #3,d2                   ; * 8 (2 longs per colour)
-        lea     ui_fg_tbl(pc),a1
-        move.l  0(a1,d2.w),ui_fg01
-        move.l  4(a1,d2.w),ui_fg23
+        move.w  d2,d7
+        andi.w  #15,d7
+        move.w  d7,ui_fg
+        lea     ui_fg01(pc),a1
+        moveq   #3,d7
+.fg_b:  lsr.w   #1,d2
+        scs     d3
+        ext.w   d3
+        move.w  d3,(a1)+
+        dbra    d7,.fg_b
 
         move.w  d4,ui_cellw             ; cell_w (6 or 8)
         move.w  d5,d7
@@ -261,24 +266,6 @@ fast_draw_str:
 
 ui_wmask_tbl:
         dc.w    $0000,$8000,$c000,$e000,$f000,$f800,$fc00,$fe00,$ff00
-; 16-colour 4bpp plane expansion table: [P0_mask.w, P1_mask.w, P2_mask.w, P3_mask.w]
-ui_fg_tbl:
-        dc.l    $00000000,$00000000     ; 0
-        dc.l    $ffff0000,$00000000     ; 1
-        dc.l    $0000ffff,$00000000     ; 2
-        dc.l    $ffffffff,$00000000     ; 3
-        dc.l    $00000000,$ffff0000     ; 4
-        dc.l    $ffff0000,$ffff0000     ; 5
-        dc.l    $0000ffff,$ffff0000     ; 6
-        dc.l    $ffffffff,$ffff0000     ; 7
-        dc.l    $00000000,$0000ffff     ; 8
-        dc.l    $ffff0000,$0000ffff     ; 9
-        dc.l    $0000ffff,$0000ffff     ; 10
-        dc.l    $ffffffff,$0000ffff     ; 11
-        dc.l    $00000000,$ffffffff     ; 12
-        dc.l    $ffff0000,$ffffffff     ; 13
-        dc.l    $0000ffff,$ffffffff     ; 14
-        dc.l    $ffffffff,$ffffffff     ; 15
 ui_fg01:        dc.l    0
 ui_fg23:        dc.l    0
 ui_fbase:       dc.l    0
@@ -349,12 +336,12 @@ select_team_assign:
         tst.w   d5
         bmi.s   .sta_new
         move.w  d5,d1
-        bsr.s   .sta_clr_cell
+        bsr.w   .sta_clr_cell
 
 .sta_new:
         ; Clear clicked player's cell (erasing any old shirt) and draw new shirt number!
         move.w  d3,d1
-        bsr.s   .sta_clr_cell
+        bsr.w   .sta_clr_cell
         move.w  d6,d0                   ; shirt number (1..14)
         lea     -$2f94(a4),a2
         jsr     -$7f86(a4)              ; itoa(d0) -> -$2f94(a4)
@@ -371,11 +358,47 @@ select_team_assign:
         movem.l (sp)+,d3/d5-d6/a5-a6
         subq.w  #1,d6                   ; restore d6 = button index (0..13)
 
-        ; 3. Auto-advance shirt picker button (1 -> 2 -> ... -> 12 -> 14 -> 1, skipping 13 & N/A!)
+        ; 3. Auto-advance shirt picker to the LOWEST UNOCCUPIED shirt (1..12, 14, skipping 13 & N/A)!
+        ;    If you accidentally click the same player twice, the vacated number is immediately re-selected.
+        ;    Once all non-N/A shirts are filled, falls back to +1 wrap.
         move.w  d6,d0
         addi.w  #$c,d0
         jsr     $017bca.l               ; un-highlight current shirt button
+        ; Build 16-bit occupied shirt bitmask in d2 (bit (shirt-1) = 1 if assigned)
+        moveq   #0,d2
+        movea.l -$2e78(a4),a1
+        moveq   #0,d1
+.sta_occ:
+        move.w  $2c(a1,d1.w),d0
+        bmi.s   .sta_occ_done
+        mulu.w  #$2a,d0
+        add.l   -$2e80(a4),d0
+        movea.l d0,a2
+        moveq   #0,d0
+        move.b  $15(a2),d0              ; assigned shirt 1..14 (0 = unassigned)
+        beq.s   .sta_occ_nx
+        subq.w  #1,d0                   ; bit index 0..13
+        bset    d0,d2
+.sta_occ_nx:
+        addq.w  #2,d1
+        bra.s   .sta_occ
+.sta_occ_done:
         lea     -$3878(a4),a0           ; disabled/N/A button table (14 bytes)
+        moveq   #0,d1                   ; scan 0..13 (shirts 1..12, 14) for lowest unoccupied!
+.sta_low:
+        cmpi.w  #12,d1                  ; shirt 13 (index 12) does not exist
+        beq.s   .sta_low_nx
+        tst.b   0(a0,d1.w)              ; skip N/A slot
+        bne.s   .sta_low_nx
+        btst    d1,d2                   ; already occupied?
+        bne.s   .sta_low_nx
+        move.w  d1,d6                   ; found lowest unoccupied shirt!
+        bra.s   .sta_hl
+.sta_low_nx:
+        addq.w  #1,d1
+        cmpi.w  #14,d1
+        blt.s   .sta_low
+        ; All shirts occupied -> fall back to next non-N/A shirt (+1 wrap)
         moveq   #13,d1                  ; guard <= 14 steps
 .sta_adv:
         addq.w  #1,d6
@@ -590,12 +613,12 @@ pw_week_end:
         bne.s   .pww_1c
         move.w  d6,d0
         mulu.w  #48,d0
-        divu.w  #92,d0
+        divu.w  cur_total_teams.l,d0
         move.w  ui_bar_x(pc),d1
         move.w  ui_bar_y(pc),d2
         bsr.w   draw_wait_pct
 .pww_1c:
-        cmpi.w  #92,d6
+        cmp.w   cur_total_teams.l,d6
         blt.s   .pww_1
 
         jsr     $012ea8.l               ; transfer market update
@@ -621,13 +644,13 @@ pw_week_end:
         bne.s   .pww_2c
         move.w  d6,d0
         mulu.w  #45,d0
-        divu.w  #92,d0
+        divu.w  cur_total_teams.l,d0
         addi.w  #50,d0
         move.w  ui_bar_x(pc),d1
         move.w  ui_bar_y(pc),d2
         bsr.w   draw_wait_pct
 .pww_2c:
-        cmpi.w  #92,d6
+        cmp.w   cur_total_teams.l,d6
         blt.s   .pww_2
 
         jsr     $012afa.l               ; finances/morale
@@ -763,11 +786,108 @@ fast_wait_event:
 .fwe_hit:
         jmp     $01816a.l               ; hit_test_widget + return click
 
+; ===========================================================================
+; 5. Main Menu -> Match Day Live Progress Bar ($011fd2)
+;    Shows 0%..100% on the Main Office bottom bar while simulating pre-human
+;    AI matches (and post-match remaining AI matches)!
+; ===========================================================================
+pw_matchday_step:
+        move.w  -$2d7c(a4),d3
+        jsr     $013560.l               ; berger_fixture_92 -> d6, a0=home, a1=away
+        tst.w   d6
+        beq.w   .pms_done
+        movem.l d0-d4/a0-a1,-(sp)
+        ; Start of Match Day loop (d2 == 0 && d4 == 0)? Initialize counters & find human match index!
+        move.w  d2,d0
+        or.w    d4,d0
+        bne.s   .pms_upd
+        move.w  #-1,ui_last_pct
+        move.w  #15,ui_bar_col
+        clr.w   ui_md_idx
+        clr.w   ui_md_post
+        ; Clear Main Office bottom "Next Match: ..." box (wid 11) so bar sits cleanly inside it!
+        movem.l d2-d4/a0-a3,-(sp)
+        moveq   #$b,d0
+        jsr     $017f3a.l
+        jsr     -$7ffe(a4)
+        movem.l (sp)+,d2-d4/a0-a3
+        ; Quick scan (<=46 steps) to find exact pre-human AI match count (ui_md_target)
+        movem.l d2-d6/a0-a1,-(sp)
+        moveq   #0,d1                   ; total idx
+        moveq   #0,d2
+.pms_sc_d:
+        moveq   #0,d4
+.pms_sc_m:
+        move.w  -$2d7c(a4),d3
+        jsr     $013560.l
+        tst.w   d6
+        beq.s   .pms_sc_nx
+        cmpa.l  -$2e78(a4),a0
+        beq.s   .pms_found
+        cmpa.l  -$2e78(a4),a1
+        beq.s   .pms_found
+        addq.w  #1,d1
+        addq.w  #1,d4
+        cmp.w   d6,d4
+        blt.s   .pms_sc_m
+.pms_sc_nx:
+        addq.w  #1,d2
+        cmp.w   cur_num_divs.l,d2
+        blt.s   .pms_sc_d
+        move.w  cur_total_teams.l,d1
+        lsr.w   #1,d1
+.pms_found:
+        move.w  d1,ui_md_target
+        movem.l (sp)+,d2-d6/a0-a1
+
+.pms_upd:
+        ; Is THIS the human club's match? Hit 100% and switch to post-match phase!
+        cmpa.l  -$2e78(a4),a0
+        beq.s   .pms_ishum
+        cmpa.l  -$2e78(a4),a1
+        bne.s   .pms_ai
+.pms_ishum:
+        moveq   #100,d0
+        bsr.s   .pms_draw
+        move.w  #1,ui_md_post
+        move.w  #-1,ui_last_pct
+        clr.w   ui_md_idx
+        bra.s   .pms_ret
+
+.pms_ai:
+        addq.w  #1,ui_md_idx
+        move.w  ui_md_idx(pc),d0
+        mulu.w  #100,d0
+        move.w  ui_md_target(pc),d1
+        tst.w   ui_md_post
+        beq.s   .pms_div
+        move.w  cur_total_teams.l,d1
+        lsr.w   #1,d1
+        subq.w  #1,d1
+        sub.w   ui_md_target(pc),d1
+.pms_div:
+        tst.w   d1
+        ble.s   .pms_ret
+        divu.w  d1,d0
+        bsr.s   .pms_draw
+.pms_ret:
+        movem.l (sp)+,d0-d4/a0-a1
+.pms_done:
+        jmp     $011fda.l
+
+.pms_draw:
+        move.w  #95,d1
+        move.w  #188,d2
+        bra.w   draw_wait_pct
+
 ui_logbase:     dc.l    0
 ui_last_pct:    dc.w    -1
 ui_bar_x:       dc.w    95
 ui_bar_y:       dc.w    116
 ui_bar_col:     dc.w    15
+ui_md_idx:      dc.w    0
+ui_md_target:   dc.w    27
+ui_md_post:     dc.w    0
 ui_mouse_held:  dc.b    0
                 even
 ui_pct_buf:     ds.b    6

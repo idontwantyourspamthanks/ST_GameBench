@@ -35,21 +35,25 @@ rm -f "$HDZIP"
 
 FSTAGE=build/dist/floppy
 rm -rf "$FSTAGE" && mkdir -p "$FSTAGE"
-cp build/floppy/Populous2_boot.st build/floppy/Populous2_save.st "$FSTAGE/"
+cp build/floppy/Populous2_boot.st build/floppy/Populous2_boot.msa build/floppy/Populous2_save.st build/floppy/Populous2_save.msa "$FSTAGE/"
 python3 tools/pop2patch.py doc patches/FLOPPY.TXT | sed "s/{DATE}/$DATE/" > "$FSTAGE/FLOPPY.TXT"
+python3 tools/pop2patch.py doc patches/WRITING_DISKS.TXT | sed "s/{DATE}/$DATE/" > "$FSTAGE/WRITING_DISKS.TXT"
 FZIP="dist/Populous2_v${VER}_patched_floppy_${DATE}.zip"
 rm -f "$FZIP"
 (cd build/dist/floppy && zip -qr -X "$ROOT/$FZIP" .)
+python3 "$ROOT/../../../tools/check_floppy.py" "$ROOT/$FZIP"
 fi
 
 python3 tools/pop2patch.py verify --base ics >/dev/null
 python3 tools/pop2patch.py build --base ics --out build/ics >/dev/null
 LSTAGE=build/dist_lowram
 rm -rf "$LSTAGE" && mkdir -p "$LSTAGE" dist
-cp build/ics/Populous2_lowram.st "$LSTAGE/"
+cp build/ics/Populous2_lowram.st build/ics/Populous2_lowram.msa "$LSTAGE/"
 python3 tools/pop2patch.py doc --base ics patches/FLOPPY_LOWRAM.TXT | sed "s/{DATE}/$DATE/" > "$LSTAGE/README.TXT"
+python3 tools/pop2patch.py doc --base ics patches/WRITING_DISKS.TXT | sed "s/{DATE}/$DATE/" > "$LSTAGE/WRITING_DISKS.TXT"
 LZIP="dist/Populous2_v${VER}_patched_floppy_lowram_${DATE}.zip"
 rm -f "$LZIP"
 (cd "$LSTAGE" && zip -qr -X "$ROOT/$LZIP" .)
+python3 "$ROOT/../../../tools/check_floppy.py" "$ROOT/$LZIP"
 
 md5sum build/ics/Populous2_lowram.st dist/*"_v${VER}_"*"${DATE}"*.zip

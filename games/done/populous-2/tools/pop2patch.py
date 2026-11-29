@@ -961,6 +961,105 @@ def mtools(*args, img=None):
     return r.stdout
 
 
+def st_to_msa(st: bytes, tracks: int = 80, sides: int = 2, spt: int = 9) -> bytes:
+    """Uncompressed Magic Shadow Archiver (.msa) wrapper with explicit geometry header."""
+    track_len = spt * 512
+    if len(st) != tracks * sides * track_len:
+        raise SystemExit(f"st_to_msa: unexpected size {len(st)} B (expected {tracks * sides * track_len} B)")
+    out = bytearray(struct.pack(">HHHHH", 0x0E0F, spt, sides - 1, 0, tracks - 1))
+    for o in range(0, len(st), track_len):
+        out += struct.pack(">H", track_len) + st[o:o + track_len]
+    return bytes(out)
+
+
+def msa_to_st(msa: bytes) -> bytes:
+    """Inverse of st_to_msa (also decodes RLE tracks) to verify round-trip integrity."""
+    magic, spt, sides, t0, t1 = struct.unpack(">HHHHH", msa[:10])
+    assert magic == 0x0E0F
+    tl, p, out = spt * 512, 10, bytearray()
+    for _ in range((t1 - t0 + 1) * (sides + 1)):
+        ln = struct.unpack(">H", msa[p:p + 2])[0]
+        p += 2
+        if ln == tl:
+            out += msa[p:p + ln]
+            p += ln
+        else:
+            end, tr = p + ln, bytearray()
+            while p < end:
+                b = msa[p]; p += 1
+                if b == 0xE5:
+                    val, cnt = msa[p], struct.unpack(">H", msa[p + 1:p + 3])[0]
+                    tr += bytes([val]) * cnt
+                    p += 3
+                else:
+                    tr.append(b)
+            assert len(tr) == tl
+            out += tr
+    assert p == len(msa)
+    return bytes(out)
+
+
+def set_tos_serial(disk: Path, serial3: bytes) -> bytes:
+    """Set the 24-bit Atari ST TOS serial at boot sector $08..$0A (for Mediach disk-change detection) and keep checksum != $1234."""
+    assert len(serial3) == 3
+    raw = bytearray(disk.read_bytes())
+    raw[8:11] = serial3
+    if (sum(struct.unpack(">256H", raw[:512])) & 0xFFFF) == 0x1234:
+        raw[510] ^= 0x01
+    st_bytes = bytes(raw)
+    disk.write_bytes(st_bytes)
+    return st_bytes
+
+
+def fat12_last_track(st: bytes, relpath: str) -> int:
+    """Return the physical track number of the last sector of `relpath` (e.g. 'FILES/P2CR.TOS') in a FAT12 .st image."""
+    bps = st[11] | (st[12] << 8)
+    spc = st[13]
+    res = st[14] | (st[15] << 8)
+    nfats = st[16]
+    ndirs = st[17] | (st[18] << 8)
+    spf = st[22] | (st[23] << 8)
+    spt = st[24] | (st[25] << 8)
+    nsides = st[26] | (st[27] << 8)
+    fat_off = res * bps
+    root_off = (res + nfats * spf) * bps
+    data_sec = res + nfats * spf + (ndirs * 32) // bps
+
+    def fat_get(c: int) -> int:
+        i = fat_off + (c * 3) // 2
+        v = st[i] | (st[i + 1] << 8)
+        return (v >> 4) if (c & 1) else (v & 0xFFF)
+
+    def chain(c: int) -> list[int]:
+        out = []
+        while 2 <= c < 0xFF8:
+            out.append(c)
+            c = fat_get(c)
+        return out
+
+    def find_in(buf: bytes, name: str):
+        base, _, ext = name.upper().partition(".")
+        want = base.ljust(8)[:8].encode() + ext.ljust(3)[:3].encode()
+        for off in range(0, len(buf), 32):
+            e = buf[off:off + 32]
+            if e[0] == 0:
+                break
+            if e[0] == 0xE5 or e[11] == 0x0F:
+                continue
+            if e[0:11] == want:
+                return struct.unpack("<H", e[26:28])[0]
+        raise SystemExit(f"fat12_last_track: {relpath} not found")
+
+    buf = st[root_off:root_off + ndirs * 32]
+    parts = relpath.split("/")
+    for part in parts[:-1]:
+        cl = find_in(buf, part)
+        buf = b"".join(st[(data_sec + (c - 2) * spc) * bps:(data_sec + (c - 2) * spc + spc) * bps] for c in chain(cl))
+    cl = find_in(buf, parts[-1])
+    last_sec = data_sec + (chain(cl)[-1] - 2) * spc + (spc - 1)
+    return last_sec // (spt * nsides)
+
+
 def cmd_build_floppy(patches, out: Path, fpatches=()):
     if shutil.which("mformat") is None:
         raise SystemExit("build --floppy needs mtools (mformat, mmd, mcopy)")
@@ -987,9 +1086,24 @@ def cmd_build_floppy(patches, out: Path, fpatches=()):
     for f in FILES_DIR:
         mtools("mcopy", "-m", str(stage / "FILES" / f), f"::FILES/{f}", img=disk)
     free = mtools("mdir", "::", img=disk).strip().splitlines()[-1]
+    boot_st = set_tos_serial(disk, b"P2B")
+    if any(p.name == "pop2_floppy_head" for p in patches):
+        m_trk = re.search(r"^\s*TRACK\s+equ\s+(\d+)", (PATCHDIR / "pop2_floppy_head.s").read_text(), re.M)
+        want_trk = int(m_trk.group(1)) if m_trk else -1
+        got_trk = fat12_last_track(boot_st, "FILES/P2CR.TOS")
+        if got_trk != want_trk:
+            raise SystemExit(f"pop2_floppy_head TRACK={want_trk} does not match FILES/P2CR.TOS last track ({got_trk}) on {disk.name}")
+    boot_msa = st_to_msa(boot_st)
+    assert msa_to_st(boot_msa) == boot_st
+    disk.with_suffix(".msa").write_bytes(boot_msa)
     if any(p.name == "pop2_save" for p in patches):
         # the save disk pop2_save's floppy mode asks for ("INSERT SAVE DISK"): a blank formatted 720K, 12 saves of 56,690 B
-        mtools("mformat", "-C", "-f", "720", "-v", "POP2SAVES", "-N", "504f5032", "-i", str(out / "Populous2_save.st"), "::")
+        save_path = out / "Populous2_save.st"
+        mtools("mformat", "-C", "-f", "720", "-v", "POP2SAVES", "-N", "504f5032", "-i", str(save_path), "::")
+        save_st = set_tos_serial(save_path, b"P2S")
+        save_msa = st_to_msa(save_st)
+        assert msa_to_st(save_msa) == save_st
+        save_path.with_suffix(".msa").write_bytes(save_msa)
     shutil.rmtree(stage)
     print(f"built {disk} ({disk.stat().st_size} B) with {len(patches)} patch(es) + {len(fpatches)} file patch(es); "
           f"payload {len(img)} B at ${PB:x}; {free.strip()}")
@@ -1184,6 +1298,10 @@ def cmd_build_ics(patches, out: Path):
     mtools("mdel", "::POP2.TOS", img=disk)
     mtools("mcopy", "-m", str(tmp), "::POP2.TOS", img=disk)
     tmp.unlink()
+    low_st = disk.read_bytes()
+    low_msa = st_to_msa(low_st)
+    assert msa_to_st(low_msa) == low_st
+    disk.with_suffix(".msa").write_bytes(low_msa)
     free = mtools("mdir", "::", img=disk).strip().splitlines()[-1]
     nfree = int(re.sub(r"[^0-9]", "", free.split("bytes")[0]))
     save = 57344                                                    # one 56,690-byte save = 56 clusters of 1 KB

@@ -22,13 +22,77 @@
 
         org     $b3000
 
-MARKER  equ     $b2ff8
+MARKER          equ     $b2ff8
+PMEXT_BASE      equ     $16c000         ; 32 KB external resident overlay (FILES/PMEXT.BIN)
+EXT_INIT        equ     PMEXT_BASE+$00
+EXT_APPLY       equ     PMEXT_BASE+$04
+EXT_PICKER      equ     PMEXT_BASE+$08
+EXT_NEWGAME     equ     PMEXT_BASE+$0c
+EXT_MMENU       equ     PMEXT_BASE+$10
+EXT_MATCH       equ     PMEXT_BASE+$14
+EXT_POSTM       equ     PMEXT_BASE+$18
+EXT_SAVE        equ     PMEXT_BASE+$1c
+EXT_LOAD        equ     PMEXT_BASE+$20
+EXT_SCR4        equ     PMEXT_BASE+$24
+EXT_KITS        equ     PMEXT_BASE+$28
+lg_pack_ptr     equ     PMEXT_BASE+$40
+cur_country_id  equ     PMEXT_BASE+$44
+cur_num_divs    equ     PMEXT_BASE+$46
+cur_total_teams equ     PMEXT_BASE+$48
+cur_promo_mode  equ     PMEXT_BASE+$4a
+cur_curr_mode   equ     PMEXT_BASE+$4b
+lg_pack_loaded  equ     PMEXT_BASE+$4c
+hs_num_players  equ     PMEXT_BASE+$4d
+hs_cur_p        equ     PMEXT_BASE+$4e
+hs_in_matchday  equ     PMEXT_BASE+$4f
+
+; Header offsets inside LG_xxx.BIN (shared with league92.s & ko2_bridge.s)
+LG_ID           equ     $00
+LG_NUM_DIVS     equ     $02
+LG_TOTAL_TEAMS  equ     $04
+LG_DIV_SIZES    equ     $06
+LG_DIV_CYCLES   equ     $0e
+LG_CUP_R0_ST    equ     $42
+LG_CUP_R0_POOL  equ     $43
+LG_CUP_R0_PICK  equ     $44
+LG_CUP_R1_POOL  equ     $45
+LG_CUP_R1_PICK  equ     $46
+LG_OFF_NAMES    equ     $48
+LG_OFF_KITS1    equ     $4a
+LG_OFF_KITS2    equ     $4c
+LG_OFF_SURNAMES equ     $4e
 
 ; ---------------------------------------------------------------------------
 ; Boot entry: verify original bytes at all patch sites, apply all or none
 ; ---------------------------------------------------------------------------
 boot_entry:
         movem.l d0-d7/a0-a6,-(sp)
+        ; Generate runtime LUTs (tbl_1333, tbl_1750, popcnt_tbl) in BSS above payload
+        ; so PMLA stays at its exact original 79,409-byte size for HAGA's fixed loader buffer!
+        lea     tbl_1333(pc),a0
+        lea     tbl_1750(pc),a1
+        lea     popcnt_tbl(pc),a2
+        moveq   #0,d1
+.gen_lut:
+        move.l  d1,d0
+        mulu.w  #1333,d0
+        divu.w  #1000,d0
+        move.w  d0,(a0)+
+        move.l  d1,d0
+        mulu.w  #1000,d0
+        divu.w  #1750,d0
+        move.b  d0,(a1)+
+        move.w  d1,d0
+        lsr.w   #1,d0
+        move.b  (a2,d0.w),d2
+        move.w  d1,d0
+        andi.w  #1,d0
+        add.b   d0,d2
+        move.b  d2,(a2,d1.w)
+        addq.w  #1,d1
+        cmpi.w  #256,d1
+        blt.s   .gen_lut
+.do_hooks:
         bsr.s   reapply_pm_hooks
         tst.w   d0
         bne.s   .b_fail
@@ -116,14 +180,18 @@ reapply_pm_hooks:
         bne.w   .fail
         cmpi.l  #$2f084a6c,$018148.l    ; wait_event ($018148)
         bne.w   .fail
+        cmpi.l  #$362cd284,$011fd2.l    ; Match Day prep loop ($011fd2)
+        bne.w   .fail
+        cmpi.l  #$4eba1588,$011fd6.l
+        bne.w   .fail
 
         clr.b   skip_matches
         clr.b   ui_mouse_held
         clr.l   ui_logbase
 
-        ; Apply all 21 6-byte jmp hooks in micro_opt via compact table
+        ; Apply all 23 6-byte jmp hooks in micro_opt via compact table
         lea     pm_jmp_tbl(pc),a0
-        moveq   #20,d0
+        moveq   #22,d0
 .ap_j:  movea.l (a0)+,a1
         move.w  #$4ef9,(a1)+
         move.l  (a0)+,(a1)
@@ -143,6 +211,8 @@ reapply_pm_hooks:
         move.w  #$4e71,$010a3c.l
         move.w  #$6042,$0163a6.l        ; Tactics Done: bra.s $0163ea (exit on single click!)
         move.w  #$4e71,$0129e6.l        ; pad after 6-byte jmp pw_season_end at $0129e0
+        move.w  #$4e71,$011fd8.l        ; pad after 6-byte jmp pw_matchday_step at $011fd2
+        move.w  #$4e71,$0105ca.l        ; pad after 6-byte jmp new_game_pick_country_12 at $0105c4
 
         ; 9. Task 1 (1B+1C+1D+1E): 92-team 1989-90 league expansion
         bsr.w   init_league92
@@ -153,6 +223,12 @@ reapply_pm_hooks:
         bsr.w   init_ko2_bridge
         tst.w   d0
         bne.w   .fail
+
+        ; 11. v1.2/v1.3 External Overlay (PMEXT.BIN at $16c000): re-apply hooks on match return!
+        tst.b   pmext_loaded
+        beq.s   .skip_ext
+        jsr     EXT_INIT.l
+.skip_ext:
 
         moveq   #0,d0
         movem.l (sp)+,d1-d7/a0-a6
@@ -184,6 +260,8 @@ pm_jmp_tbl:
         dc.l    $0129e0,pw_season_end
         dc.l    $017d0c,fast_draw_screen
         dc.l    $018148,fast_wait_event
+        dc.l    $011fd2,pw_matchday_step
+        dc.l    $0105c4,new_game_pick_country_12
 
 ; ---------------------------------------------------------------------------
 ; Patch 1: fast_sum_rng_mod ($01863e) - 100% bit-exact (16/8/4/1-bit LFSR)
@@ -622,8 +700,11 @@ hoist_match_entry:
         jmp     $0153f4.l
 
 ; ---------------------------------------------------------------------------
-; Patch 7: New Game setup hooks + batched VDI redraws
+; Patch 7: New Game country picker ($0105c4) + setup hooks + batched VDI redraws
 ; ---------------------------------------------------------------------------
+new_game_pick_country_12:
+        jmp     EXT_NEWGAME.l
+
 setup_enter:
         bsr.w   reset_team_names_92
         st.b    skip_matches
@@ -635,7 +716,20 @@ setup_enter:
         move.w  #95,d1
         move.w  #186,d2
         bsr.w   draw_wait_pct
-        jmp     $010cc8.l
+        ; Initialize bucket mask d6 & remaining bucket count d7 (12 for 3-div SCO, 16 for 4-div!)
+        lea     -$38bc(a4),a6
+        clr.l   (a6)
+        clr.l   4(a6)
+        clr.l   8(a6)
+        clr.l   12(a6)
+        moveq   #0,d6
+        moveq   #16,d7
+        cmpi.w  #3,cur_num_divs
+        bne.s   .se_go
+        move.w  #$f000,d6               ; Div 4 buckets 12..15 already full (quota 0)
+        moveq   #12,d7                  ; only 12 buckets (Div 1..3 x 4 positions)
+.se_go:
+        jmp     $010cde.l
 
 ; Replaces $010cfe..$010d42 (increment count, batched redraw, quota/full check)
 setup_bucket_inc:
@@ -910,8 +1004,11 @@ draw_mini_str:
         movem.l (sp)+,d0-d7/a0-a2
         rts
 
-cr_txt:  dc.b   "V1.1 ENHANCED BY DAD_PRG",0
-cr_chr:  dc.b   " .:/-_<>0123456789ABCDEFGHIJKLMNOPQRSTUVWXYZ",0
+cr_txt:  dc.b   "V1.3 ENHANCED BY DAD_PRG",0
+pmext_fname: dc.b "PMEXT.BIN",0
+pmext_loaded: dc.b 0
+                even
+cr_chr:  dc.b   " .:/-_<>%0123456789ABCDEFGHIJKLMNOPQRSTUVWXYZ",0
 cr_fnt:
         dc.b    %0000,%0000,%0000,%0000,%0000,%0000    ; ' '
         dc.b    %0000,%0000,%0000,%0000,%1000,%0000    ; '.'
@@ -921,6 +1018,7 @@ cr_fnt:
         dc.b    %0000,%0000,%0000,%0000,%0000,%1111    ; '_'
         dc.b    %0010,%0100,%1000,%0100,%0010,%0000    ; '<'
         dc.b    %1000,%0100,%0010,%0100,%1000,%0000    ; '>'
+        dc.b    %1001,%0001,%0110,%1000,%1001,%0000    ; '%'
         dc.b    %0110,%1001,%1001,%1001,%0110,%0000    ; '0'
         dc.b    %0100,%1100,%0100,%0100,%1110,%0000    ; '1'
         dc.b    %1110,%0001,%0110,%1000,%1111,%0000    ; '2'
@@ -966,28 +1064,12 @@ skip_matches:
         dc.b    0
         even
 
-popcnt_tbl:
-        dc.b 0,1,1,2,1,2,2,3,1,2,2,3,2,3,3,4
-        dc.b 1,2,2,3,2,3,3,4,2,3,3,4,3,4,4,5
-        dc.b 1,2,2,3,2,3,3,4,2,3,3,4,3,4,4,5
-        dc.b 2,3,3,4,3,4,4,5,3,4,4,5,4,5,5,6
-        dc.b 1,2,2,3,2,3,3,4,2,3,3,4,3,4,4,5
-        dc.b 2,3,3,4,3,4,4,5,3,4,4,5,4,5,5,6
-        dc.b 2,3,3,4,3,4,4,5,3,4,4,5,4,5,5,6
-        dc.b 3,4,4,5,4,5,5,6,4,5,5,6,5,6,6,7
-        dc.b 1,2,2,3,2,3,3,4,2,3,3,4,3,4,4,5
-        dc.b 2,3,3,4,3,4,4,5,3,4,4,5,4,5,5,6
-        dc.b 2,3,3,4,3,4,4,5,3,4,4,5,4,5,5,6
-        dc.b 3,4,4,5,4,5,5,6,4,5,5,6,5,6,6,7
-        dc.b 2,3,3,4,3,4,4,5,3,4,4,5,4,5,5,6
-        dc.b 3,4,4,5,4,5,5,6,4,5,5,6,5,6,6,7
-        dc.b 3,4,4,5,4,5,5,6,4,5,5,6,5,6,6,7
-        dc.b 4,5,5,6,5,6,6,7,5,6,6,7,6,7,7,8
-
         include "patches/league92.s"
         include "patches/ko2_bridge.s"
         include "patches/kit_picker.s"
         include "patches/ui_fast.s"
-        include "work/luts.inc"
         even
 payload_end:
+tbl_1333        equ     payload_end             ; 512 bytes (256 words)
+tbl_1750        equ     payload_end+512         ; 256 bytes
+popcnt_tbl      equ     payload_end+768         ; 256 bytes (-> +1024)

@@ -1,0 +1,33 @@
+Populous 2 v@VERSION@ enhanced by dad_prg - writing the disks to real floppies
+==============================================================================
+
+THE FILES
+  Standard floppy release (2 MB RAM minimum):
+    Populous2_boot.st / .msa     Bootable 720 KB game disk (80 tracks x 2 sides x 9 sectors)
+    Populous2_save.st / .msa     Blank 720 KB save disk (distinct TOS serial for disk swaps)
+  Low-RAM floppy release (512 KB RAM minimum, saves on the game disk):
+    Populous2_lowram.st / .msa   Bootable 720 KB game disk (80 tracks x 2 sides x 9 sectors)
+
+Every .st and .msa pair holds the exact same 737,280 bytes of standard 720 KB
+Atari ST TOS FAT12 sector data.  The .msa is an uncompressed Magic Shadow Archiver
+wrapper whose header explicitly declares 80 x 2 x 9 geometry.  Use whichever format
+your disk writer prefers.
+
+HOW TO WRITE THEM
+* Media: 720 KB double-density (DD) double-sided 3.5" disks (not 1.44 MB HD).
+* PC / DOS:
+    Makedisk (DOS):        makedisk /write Populous2_boot.st /auto
+    FloImg (Windows):      open Populous2_boot.msa (or .st)
+    Greaseweazle:          gw write --format=atarist.720 Populous2_boot.st
+    HxC floppy emulator:   load Populous2_boot.msa (or .st)
+* Atari ST (real hardware):
+    JayMSA / MSA Converter / Floppy Image: write the .msa file(s) directly.
+
+REAL-HARDWARE NOTES
+* Populous2_boot.st and Populous2_save.st carry distinct 24-bit Atari ST TOS disk
+  serial numbers at boot sector offset $08-$0A so TOS reliably detects swaps
+  between the game disk and the save disk on real drives.
+* Populous2_boot.st includes a TOS 2.06 head-position fix for Mega STE / TOS 2.06
+  drives (and uses tracks 0-75 only, well within standard 80-track drives).
+* Populous2_lowram.st uses tracks 0-60 only and saves directly to the game disk
+  (up to 3 save slots).

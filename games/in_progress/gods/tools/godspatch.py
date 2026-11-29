@@ -24,6 +24,7 @@ VASM = "vasmm68k_mot"
 PB = 0x084000
 STUB_OFF = 0x804C
 LOAD_HOOK_OFF = 0x0246    # clr.w -(a7); lea $b4e(pc),a1 (6 bytes: 4267 43fa 0904)
+INTRO_HOOK_OFF = 0x06FA   # jmp $76000.l (6 bytes: 4ef9 0007 6000)
 STAGE2_HOOK_OFF = 0x0748  # lea $2c58.w,a1; move.w #$4ef9,(a1)+ (6 bytes: 43f8 2c58 32fc)
 
 
@@ -112,7 +113,7 @@ stub:
         trap    #1
         addq.l  #8,a7
         move.w  d0,d7
-        bmi.s   .fail
+        bmi.w   .fail
         pea     ${PB:x}.l               ; dest = $084000
         pea     $4000.l                 ; max 16 KB
         move.w  d7,-(a7)
@@ -124,12 +125,70 @@ stub:
         trap    #1
         addq.l  #4,a7
         cmpi.l  #$47445350,${PB:x}.l    ; 'GDSP' magic?
-        bne.s   .fail
+        bne.w   .fail
+        ; Patch START.TOS +$06fa (6 bytes: jmp $76000.l -> jmp $08400c.l for Nation 12 DMA intro music)
+        lea     ${INTRO_HOOK_OFF:x}(pc),a0
+        move.w  #$4ef9,(a0)+            ; jmp $08400c.l
+        move.l  #${PB + 12:x},(a0)+
+
         ; Patch START.TOS +$0748 (8 bytes: lea $2c58.w,a1; move.w #$4ef9,(a1)+)
         lea     ${STAGE2_HOOK_OFF:x}(pc),a0
         move.w  #$4eb9,(a0)+            ; jsr $084008.l
         move.l  #${PB + 8:x},(a0)+
         move.w  #$4e71,(a0)             ; nop (clears leftover #$4ef9 immediate!)
+
+        ; Flush Mega STE 8 KB CPU cache ($ffff8e21.b bit 0) if present so 16 MHz Mega STE
+        ; executes our newly patched +$06fa and +$0748 hooks (bus-error safe on non-MSTE!)
+        move.l  $8.w,a2
+        lea     .no_mste(pc),a0
+        move.l  a0,$8.w
+        movea.l a7,a3
+        move.b  $ffff8e21.w,d0
+        move.b  d0,d1
+        bclr    #0,d1
+        move.b  d1,$ffff8e21.w
+        nop
+        move.b  d0,$ffff8e21.w
+.no_mste:
+        movea.l a3,a7
+        move.l  a2,$8.w
+
+        ; Always load into proven safe region $084000-$0abfff (untouched by Gamex/TOS on 1MB & 2MB+):
+        ;   GODSSFXL.BIN -> $0a6000 (max 24 KB, $0a6000..$0abfff)
+        ;   GODSMUSL.BIN -> $086000 (max 92 KB, $086000..$09d3ff; freed for BUF0/1 on gameplay)
+        ; (Note: PP Gamex uses $100000+ on 2MB+ machines for disk caching, so never place audio there!)
+        clr.w   ${PB + 16:x}.l          ; has_2mb = 0 (always use safe $086000/$0a6000 map)
+        lea     fname_sfxl(pc),a4
+        movea.l #$000a6000,a5
+        move.l  #$00006000,d6
+        bsr.s   .load_file
+
+        lea     fname_musl(pc),a4
+        movea.l #$00086000,a5
+        move.l  #$00017000,d6
+        bsr.s   .load_file
+        bra.s   .fail
+
+.load_file:
+        clr.w   -(a7)
+        move.l  a4,-(a7)
+        move.w  #$3d,-(a7)              ; Fopen
+        trap    #1
+        addq.l  #8,a7
+        move.w  d0,d7
+        bmi.s   .lf_ret
+        move.l  a5,-(a7)
+        move.l  d6,-(a7)
+        move.w  d7,-(a7)
+        move.w  #$3f,-(a7)              ; Fread
+        trap    #1
+        lea     12(a7),a7
+        move.w  d7,-(a7)
+        move.w  #$3e,-(a7)              ; Fclose
+        trap    #1
+        addq.l  #4,a7
+.lf_ret:
+        rts
 .fail:
         movem.l (a7)+,d0-d7/a0-a6
         movea.l (a7)+,a0
@@ -138,6 +197,14 @@ stub:
         jmp     (a0)
 fname:
         dc.b    "GODSPAT.BIN",0
+fname_sfxl:
+        dc.b    "GODSSFXL.BIN",0
+fname_sfxh:
+        dc.b    "GODSSFXH.BIN",0
+fname_musl:
+        dc.b    "GODSMUSL.BIN",0
+fname_mush:
+        dc.b    "GODSMUSH.BIN",0
         even
 """
     stub_bin = assemble(stub_src)
@@ -178,6 +245,9 @@ def build(stage2_src: Path | None = None) -> None:
     shutil.copytree(ORIG, BUILD)
     (BUILD / "START.TOS").write_bytes(start_bin)
     (BUILD / "GODSPAT.BIN").write_bytes(pat_bin)
+    import build_sfx, build_music
+    build_sfx.main()
+    build_music.main()
     print(f"Built {BUILD}: START.TOS ({len(start_bin)} B), GODSPAT.BIN ({len(pat_bin)} B)")
 
 

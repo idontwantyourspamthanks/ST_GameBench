@@ -1093,6 +1093,44 @@ def interleave(side0: bytes, side1: bytes) -> bytes:
 FLOPPY_FILES = ("Populous_boot.st", "Populous_save.st")
 
 
+def st_to_msa(st: bytes, tracks: int, sides: int, spt: int) -> bytes:
+    """Uncompressed Magic Shadow Archiver (.msa) wrapper with explicit geometry header."""
+    track_len = spt * 512
+    if len(st) != tracks * sides * track_len:
+        raise SystemExit(f"st_to_msa: unexpected size {len(st)} B (expected {tracks * sides * track_len} B)")
+    out = bytearray(struct.pack(">HHHHH", 0x0E0F, spt, sides - 1, 0, tracks - 1))
+    for o in range(0, len(st), track_len):
+        out += struct.pack(">H", track_len) + st[o:o + track_len]
+    return bytes(out)
+
+
+def msa_to_st(msa: bytes) -> bytes:
+    """Inverse of st_to_msa (also decodes RLE tracks) to verify round-trip integrity."""
+    magic, spt, sides, t0, t1 = struct.unpack(">HHHHH", msa[:10])
+    assert magic == 0x0E0F
+    tl, p, out = spt * 512, 10, bytearray()
+    for _ in range((t1 - t0 + 1) * (sides + 1)):
+        ln = struct.unpack(">H", msa[p:p + 2])[0]
+        p += 2
+        if ln == tl:
+            out += msa[p:p + ln]
+            p += ln
+        else:
+            end, tr = p + ln, bytearray()
+            while p < end:
+                b = msa[p]; p += 1
+                if b == 0xE5:
+                    val, cnt = msa[p], struct.unpack(">H", msa[p + 1:p + 3])[0]
+                    tr += bytes([val]) * cnt
+                    p += 3
+                else:
+                    tr.append(b)
+            assert len(tr) == tl
+            out += tr
+    assert p == len(msa)
+    return bytes(out)
+
+
 def cmd_build_floppy(patches, out: Path, fpatches=()):
     if cmd_verify(patches, ()):
         raise SystemExit("build aborted: a site's orig does not match the game")
@@ -1104,9 +1142,17 @@ def cmd_build_floppy(patches, out: Path, fpatches=()):
     pspan = max(d + ((len(b) + 5119) // 5120) * 5120 for d, b in segs) - IMG_BASE + 1536   # + 1 KB loader stack + 512 B directory buffer (loader.s)
     game = interleave(floppy_pop(pspan), floppy_pom(segs))
     assert len(game) == 819200
+    save = save_disk()
+    assert len(save) == 737280
+    game_msa = st_to_msa(game, tracks=80, sides=2, spt=10)
+    assert msa_to_st(game_msa) == game
+    save_msa = st_to_msa(save, tracks=80, sides=2, spt=9)
+    assert msa_to_st(save_msa) == save
     out.mkdir(parents=True, exist_ok=True)
     (out / FLOPPY_FILES[0]).write_bytes(game)
-    (out / FLOPPY_FILES[1]).write_bytes(save_disk())
+    (out / FLOPPY_FILES[0]).with_suffix(".msa").write_bytes(game_msa)
+    (out / FLOPPY_FILES[1]).write_bytes(save)
+    (out / FLOPPY_FILES[1]).with_suffix(".msa").write_bytes(save_msa)
     print(f"built floppy set in {out}: {', '.join(FLOPPY_FILES)}; {len(patches)} patch(es); payload {len(img)} B span, "
           f"{sum(len(b) for _, b in segs)} B in {len(segs)} segment(s) on side 1 tracks {PAYLOAD_TRACK0}-"
           f"{PAYLOAD_TRACK0 + sum((len(b) + 5119) // 5120 for _, b in segs)}")

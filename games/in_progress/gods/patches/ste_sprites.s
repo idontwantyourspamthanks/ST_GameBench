@@ -18,9 +18,9 @@ BLT_OP          equ     $ffff8a3b
 BLT_CTRL        equ     $ffff8a3c
 BLT_SKEW        equ     $ffff8a3d
 
-MASK_LUT        equ     $0a4000         ; 768 * 4 = 3072 bytes ($0a4000-$0a4bff)
-MASK_POOL       equ     $0a4c00         ; ~29 KB for 1-plane masks ($0a4c00-$0abfff)
-MASK_POOL_END   equ     $0abe00
+MASK_LUT        equ     $0a1400         ; 768 * 4 = 3072 bytes ($0a1400-$0a1fff)
+MASK_POOL       equ     $0a2000         ; 16 KB for 1-plane masks ($0a2000-$0a5fff)
+MASK_POOL_END   equ     $0a5e00
 
 spr_cached_hdr:  dc.l   0
 spr_pool_ptr:    dc.l   MASK_POOL
@@ -33,26 +33,35 @@ spr_off_y:       dc.w   0               ; render camera delta Y (sim_cam_y - ren
 spr_rec_enable:  dc.w   0               ; 1 = record sprite calls for Phase-2 replay
 spr_rec_cnt:     dc.w   0
 SPR_REC_MAX      equ    48
-spr_rec_buf:     ds.b   SPR_REC_MAX*8   ; {type.w, sx.w, sy.w, id.w} (384 bytes)
+spr_rec_buf:     ds.b   SPR_REC_MAX*16  ; {type.w, sx.w, sy.w, id.w, height.w, data_ptr.l, pad.w} (768 bytes)
+spr_dyn_mask:    ds.b   128             ; uncached 1-plane mask scratch for dynamic sprites (e.g. spikes $dc)
 
 ; Record sprite call (d0=sx, d1=sy, d2=id, d4=type: 0=32m, 1=16m, 2=32o)
+; Captures live height & data_ptr from $10e6.w table so dynamic sprites (spikes $dc, etc.) replay exact!
 spr_record:
         tst.w   spr_rec_enable
         beq.s   .sr_ret
-        movem.l d3/a2,-(a7)
+        movem.l d3/a2-a3,-(a7)
         move.w  spr_rec_cnt(pc),d3
         cmpi.w  #SPR_REC_MAX,d3
         bge.s   .sr_pop
         addq.w  #1,spr_rec_cnt
-        lsl.w   #3,d3
+        lsl.w   #4,d3                   ; * 16 bytes/entry
         lea     spr_rec_buf(pc),a2
         adda.w  d3,a2
-        move.w  d4,(a2)+
-        move.w  d0,(a2)+
-        move.w  d1,(a2)+
-        move.w  d2,(a2)+
+        move.w  d4,(a2)+                ; +0: type
+        move.w  d0,(a2)+                ; +2: sx
+        move.w  d1,(a2)+                ; +4: sy
+        move.w  d2,(a2)+                ; +6: id
+        movea.l $10e6.w,a3
+        move.w  d2,d3
+        asl.w   #3,d3
+        adda.w  d3,a3
+        move.w  2(a3),(a2)+             ; +8: live height
+        move.l  4(a3),(a2)+             ; +10: live data_ptr
+        clr.w   (a2)+                   ; +14: pad
 .sr_pop:
-        movem.l (a7)+,d3/a2
+        movem.l (a7)+,d3/a2-a3
 .sr_ret:
         rts
 
@@ -80,6 +89,8 @@ spr_check_cache:
 
 spr_get_mask:
         movem.l d0-d1/d4-d5/a5,-(a7)
+        cmpi.w  #$dc,d2                 ; rising/falling spikes ($dc): dynamic height+data_ptr -> never cache!
+        beq.s   .dyn_mask
         cmpi.w  #768,d2
         bcc.w   .fail
         move.w  d2,d0
@@ -102,6 +113,11 @@ spr_get_mask:
         bcc.s   .fail
         move.l  d5,spr_pool_ptr
         move.l  d1,(a4,d0.w)
+        bra.s   .do_build
+.dyn_mask:
+        lea     spr_dyn_mask(pc),a4
+        move.l  a4,d1
+.do_build:
         movea.l d1,a4
         movea.l a0,a5
         move.w  d3,d4
