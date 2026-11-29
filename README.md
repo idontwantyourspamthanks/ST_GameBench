@@ -14,6 +14,7 @@ Each game folder has its own `README.md` explaining **why** the patch was made, 
 
 | Game | Version | Summary |
 |---|---|---|
+| [**Entombed**](games/done/entombed/README.md) | v2.7 | Locked 50/60 fps STE spiral rolling buffer, 12.5 kHz DMA SFX, 4096-color lighting, Jaguar pad, speedrun mode & Tomb Architect editor |
 | [**Flood**](games/done/flood/README.md) | v1.1 | STE Blitter 1-px smooth scrolling & sprites, 25 Hz pacing, 12.5 kHz stereo Amiga DMA audio, zero-lag IKBD joystick |
 | [**Hunter**](games/done/hunter/README.md) | v1.4 | STE Blitter polygon spans + 3D speed-ups, triple buffering, Amiga sky/dashboard & 12.5 kHz DMA SFX, HD save, Jaguar pad |
 | [**Midwinter**](games/done/midwinter/README.md) | v1.3 | 5 Hz real-time world + 25 Hz interpolated view, direct controls, 3D speed-ups & detail modes, static skip, Jaguar pad |
@@ -31,7 +32,6 @@ Each game folder has its own `README.md` explaining **why** the patch was made, 
 
 | Game | Status | Summary |
 |---|---|---|
-| [**Entombed**](games/in_progress/entombed/README.md) | v2.7 | Locked 50/60 fps STE spiral rolling buffer, 12.5 kHz DMA SFX, 4096-color lighting, Jaguar pad, speedrun mode & Tomb Architect editor |
 | [**Gods**](games/in_progress/gods/README.md) | WIP | All 4 Copylock traps fixed, 25 fps STE hardware scrolling & Blitter sprites, Amiga Nation 12 & SFX DMA audio |
 | [**Italy 1990**](games/in_progress/italy-1990-codemasters/README.md) | WIP | Locked 25 fps full-width 320×168 STE scrolling, pitch radar, and Kick Off 2–inspired AI, slide tackles & gameplay overhaul |
 | [**Overlander**](games/in_progress/overlander/README.md) | v1.0 / v1.1 WIP | Unpacked 5-machine PRG (ST–Falcon), STE Blitter acceleration, 25 fps pacing, 12.5 kHz stereo Amiga DMA audio, STE sky gradients |
