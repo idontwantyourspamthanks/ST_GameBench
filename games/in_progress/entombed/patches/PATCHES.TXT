@@ -1,7 +1,7 @@
-ENTOMBED - ATARI STE ENHANCED v2.4
+ENTOMBED - ATARI STE ENHANCED v2.5
 ==================================
 Original game (c) 1991 Nick Concannon (ST Format Issue 30)
-Atari STe enhancement & Tomb Architect v2.4 by dad_prg
+Atari STe enhancement & Tomb Architect v2.5 by dad_prg
 
 REQUIREMENTS
 ------------
@@ -27,6 +27,17 @@ TOMB SELECT SCREEN
 - F                         Toggle Game Speed: Normal (16.67 Hz,
                             default) <-> Fast (25.00 Hz, +50% speed!)
 - H                         Toggle 50 Hz / 60 Hz display refresh
+
+WHAT'S NEW IN v2.5 - SMOOTH PER-VBL VERTICAL CAMERA
+---------------------------------------------------
+- Replaced the raw vertical deadzone camera interpolation with a
+  1/16-pixel fixed-point smooth per-VBL vertical camera tracking
+  Ya Salam's interpolated Y position (centering at y=$54, easing at
+  12.5% per VBL, snapping instantly on teleports/respawns, and
+  holding steady during the death-bounce animation).
+- Eliminates the original 1991 vertical deadzone stop-start jerk,
+  sign-reversal kick when changing vertical direction (e.g. peak of
+  a jump), and 1/2-pixel alternation on ladders and falls.
 
 WHAT'S NEW IN v2.4 - 60 HZ FAST MODE FRAME-BUDGET OPTIMIZATION
 --------------------------------------------------------------

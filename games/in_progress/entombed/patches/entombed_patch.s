@@ -54,8 +54,11 @@ O_TILE_CNT      equ $0183c8-ORIG_LOAD
 O_SHADOW_MAP    equ $0184a6-ORIG_LOAD
 O_LVL_PTRS      equ $0191e8-ORIG_LOAD
 O_TOMB_IDX      equ $0191fe-ORIG_LOAD
+O_CAM_MAX_Y     equ $01920a-ORIG_LOAD
 O_SKIP_SEL      equ $01920c-ORIG_LOAD
 O_CHKPT_PTR     equ $019216-ORIG_LOAD
+O_PLAYER_Y      equ $01922c-ORIG_LOAD
+O_PLAYER_ST     equ $01922e-ORIG_LOAD
 O_KEYS_CNT      equ $019258-ORIG_LOAD
 O_BOWS_CNT      equ $01925a-ORIG_LOAD
 O_ARROWS_CNT    equ $01925c-ORIG_LOAD
@@ -883,11 +886,13 @@ record_spr:
         cmp.w   #$15f,d3
         bcc.s   .rec_off
 
+        ; Widen Y visibility margin by +-48px so smooth vertical camera never culls edge sprites
         move.w  d2,d4
         sub.w   O_CAM_Y(a1),d4
         add.w   d0,d4
+        addi.w  #48,d4
         bmi.s   .rec_off
-        move.w  #$c0,d5
+        move.w  #$c0+96,d5
         add.w   d0,d5
         cmp.w   d5,d4
         bcc.s   .rec_off
@@ -1183,26 +1188,44 @@ hook_game_swap:
 .th_set:
         move.w  d0,tick_thresh
 
-        ; Latch current tick's camera (note: $012956 already committed next_cam -> $18142/$18144!)
+        ; Latch current tick's camera & player Y (note: $012956 already committed next_cam -> $18142/$18144!)
         move.w  O_CAM_X(a5),d0
         move.w  O_CAM_Y(a5),d1
+        move.w  O_PLAYER_Y(a5),d2
         move.w  d0,curr_cam_x
         move.w  d1,curr_cam_y
+        move.w  d2,curr_py
 
-        ; On very first tick of a level, snap prev = curr (no jump from 0,0!)
+        ; On very first tick of a level, snap prev = curr and smooth_cam_y_fp = curr_cam_y << 4
         tst.b   has_prev_tick
-        bne.s   .render_vbl_loop
+        bne.s   .chk_vsnap
         move.w  d0,prev_cam_x
         move.w  d1,prev_cam_y
+        move.w  d2,prev_py
+        lsl.w   #4,d1
+        move.w  d1,smooth_cam_y_fp
         move.l  vbl_count,last_vbl
         st      has_prev_tick
         clr.w   step_accum
+        bra.s   .render_vbl_loop
+
+.chk_vsnap:
+        ; Teleport / respawn snap: if |curr_cam_y - prev_cam_y| > 32, snap smooth_cam_y_fp immediately!
+        move.w  d1,d3
+        sub.w   prev_cam_y,d3
+        bpl.s   .vs_p
+        neg.w   d3
+.vs_p:  cmp.w   #32,d3
+        ble.s   .render_vbl_loop
+        lsl.w   #4,d1
+        move.w  d1,smooth_cam_y_fp
+        move.w  d2,prev_py
 
 .render_vbl_loop:
         ; alpha = step_accum (0 .. tick_thresh-1)
         move.w  step_accum,d7       ; d7 = alpha
 
-        ; 1. Interpolate camera: render_cam = prev_cam + ((curr_cam - prev_cam) * alpha) / tick_thresh
+        ; 1. Interpolate camera X: render_cam_x = prev_cam_x + ((curr_cam_x - prev_cam_x) * alpha) / tick_thresh
         move.w  curr_cam_x,d0
         move.w  prev_cam_x,d2
         sub.w   d2,d0               ; dx
@@ -1219,21 +1242,61 @@ hook_game_swap:
 .cx_snap:
         move.w  curr_cam_x,d0
 .cx_done:
-        move.w  curr_cam_y,d1
-        move.w  prev_cam_y,d2
-        sub.w   d2,d1               ; dy
+        ; 1b. Smooth per-VBL vertical camera (1/16-px fixed point) tracking interpolated player Y!
+        ;     Eliminates Nick's jerky deadzone stop-start and sign-reversal bug while following
+        ;     Ya Salam smoothly on ladders, jumps, and falls at full 50/60 FPS!
+        cmpi.w  #4,O_PLAYER_ST(a5)  ; dying bounce animation? freeze target at curr_cam_y
+        beq.s   .cy_tgt_cam
+        move.w  curr_py,d1
+        move.w  prev_py,d2
+        sub.w   d2,d1               ; dpy
         move.w  d1,d3
-        bpl.s   .cy_pos
+        bpl.s   .py_pos
         neg.w   d3
-.cy_pos:
+.py_pos:
         cmp.w   #32,d3
-        bgt.s   .cy_snap
+        bgt.s   .py_snap
         muls.w  d7,d1
         divs.w  tick_thresh(pc),d1
         add.w   d2,d1
-        bra.s   .cy_done
-.cy_snap:
+        bra.s   .py_ok
+.py_snap:
+        move.w  curr_py,d1
+.py_ok:
+        subi.w  #$54,d1             ; center Ya Salam vertically at y=$54 (84px)
+        bpl.s   .cy_min_ok
+        moveq   #0,d1
+.cy_min_ok:
+        move.w  O_CAM_MAX_Y(a5),d2
+        cmp.w   d2,d1
+        ble.s   .cy_tgt_ok
+        move.w  d2,d1
+        bra.s   .cy_tgt_ok
+.cy_tgt_cam:
         move.w  curr_cam_y,d1
+.cy_tgt_ok:
+        ; Ease smooth_cam_y_fp toward (target_y << 4) by 12.5% per VBL (>> 3, symmetric rounding)
+        lsl.w   #4,d1
+        move.w  smooth_cam_y_fp,d2
+        sub.w   d2,d1               ; err = target_fp - smooth_fp
+        beq.s   .cy_eased
+        bmi.s   .cy_neg
+        addq.w  #7,d1               ; round positive err away from 0 so it settles to exact target
+.cy_neg:
+        asr.w   #3,d1
+        add.w   d1,d2
+        move.w  d2,smooth_cam_y_fp
+.cy_eased:
+        move.w  d2,d1
+        addq.w  #8,d1               ; round to nearest integer scanline
+        asr.w   #4,d1
+        bpl.s   .cy_cl_lo
+        moveq   #0,d1
+.cy_cl_lo:
+        move.w  O_CAM_MAX_Y(a5),d2
+        cmp.w   d2,d1
+        ble.s   .cy_done
+        move.w  d2,d1
 .cy_done:
         ; 2. Render STe Blitter tilemap into pf_buf[back] at (d0=render_cam_x, d1=render_cam_y)
         bsr.w   ste_render_map_at
@@ -1378,9 +1441,10 @@ hook_game_swap:
 .acc_ok:
         move.w  d0,step_accum
 
-        ; Save current tick's camera & sprite list as prev for next tick's interpolation
+        ; Save current tick's camera, player Y & sprite list as prev for next tick's interpolation
         move.w  curr_cam_x,prev_cam_x
         move.w  curr_cam_y,prev_cam_y
+        move.w  curr_py,prev_py
         move.w  curr_spr_cnt,d0
         move.w  d0,prev_spr_cnt
         beq.s   .swap_done
@@ -1410,7 +1474,7 @@ hud_lo:             dc.b 0
 tick_thresh:        dc.w 180
 hud_cache:          ds.b 14
 str_credit:
-        dc.b    "       enhanced by dad_prg v2.4",0,$ff
+        dc.b    "       enhanced by dad_prg v2.5",0,$ff
         even
 
 ; =============================================================================
@@ -1454,6 +1518,9 @@ prev_cam_x:         ds.w 1
 prev_cam_y:         ds.w 1
 curr_cam_x:         ds.w 1
 curr_cam_y:         ds.w 1
+prev_py:            ds.w 1
+curr_py:            ds.w 1
+smooth_cam_y_fp:    ds.w 1
 curr_spr_cnt:       ds.w 1
 prev_spr_cnt:       ds.w 1
 curr_spr_list:      ds.b MAX_SPR*SPR_ENT_SIZE
