@@ -31,6 +31,15 @@ What's New in v1.3 (1-4 Player Hotseat Multiplayer & 2-Player Head-to-Head):
   * Inside Kick Off 2, Home is controlled by Joystick 1 (Port 1) and Away is
     controlled by Joystick 2 (Port 0), with each club wearing its own custom
     Home/Away kit (with automatic perceptual RGB clash avoidance).
+- Live "Pass-the-Mouse" Human-to-Human Transfers:
+  * Whenever a human manager bids on a transfer-listed player belonging to
+    another human's club, both managers negotiate live using Player Manager's
+    native Buy/Sell negotiation screens with crisp pass-the-mouse handoffs
+    ("INCOMING TRANSFER OFFER" / "TRANSFER COUNTER-OFFER" / "TRANSFER AGREED!"
+    / "OFFER REJECTED!").
+  * Supports full back-and-forth counter-offers, instant accept/reject, and
+    accurate bank, squad, Transfer List, and per-manager Finances accounting
+    (crediting Players Sold directly to the selling manager's slot).
 - Full Hotseat Save/Load Persistence ("HS13" Savegame Tail):
   * Saving a 2-4 player career (on any player's turn) persists all human manager
     slots, active turn index, custom kits, and country pack cleanly in a

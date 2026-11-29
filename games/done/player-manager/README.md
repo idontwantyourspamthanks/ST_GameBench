@@ -16,6 +16,9 @@
 - **2-Player Head-to-Head Kick Off 2 Matches:**
   - When two human clubs meet in the League or Cup, both managers receive sequential pre-match handoffs (`MATCH DAY - HOME TEAM` then `MATCH DAY - AWAY TEAM`) to scout the opponent and pick their own starting XI + subs before Line-Up and Kit Clash Check.
   - Inside Kick Off 2, **Home = Joystick 1 (Port 1)** and **Away = Joystick 2 (Port 0)**, with each human club wearing its own custom Home/Away kit and automatic perceptual RGB clash avoidance.
+- **Live "Pass-the-Mouse" Human-to-Human Transfers:**
+  - When a human manager bids on another human's transfer-listed player, both managers negotiate live using Player Manager's native Buyer (`scr25.men`) and Seller (`scr26.men`) screens with crisp pass-the-mouse handoffs (`INCOMING TRANSFER OFFER` / `TRANSFER COUNTER-OFFER` / `TRANSFER AGREED!` / `OFFER REJECTED!`).
+  - Supports full ping-pong counter-offers, accept/reject, and exact bank, squad, Transfer List, and per-manager Finances updates (crediting `Players Sold` directly to the selling manager's hotseat slot).
 - **Portable `"HS13"` Hotseat Save/Load Persistence:**
   - Saving a 2–4 player career (on any player's turn) appends a portable 1,032-byte `"HS13"` tail storing all 4 player slots (pointer-independent club & player indices), active turn index, and custom kits — 100% backward-compatible with v1.1/v1.2 single-player saves.
 - **2-Disk 800 KB DS/DD Floppy Edition (`80 tracks × 10 sectors × 2 sides`, `819,200` B each, `spc=2`):**
@@ -77,12 +80,12 @@
 
 | Item | MD5 |
 |---|---|
-| `dist/PlayerManager_v1.3_patched_hd_2026-11-29.zip` | `6a29b9f981dad03a004f69cd1e8e39c5` |
-| `dist/PlayerManager_v1.3_patched_vhd_2026-11-29.zip` | `b075670e925c742f51c3f26b04d1903b` |
-| `dist/PlayerManager_v1.3_disks_2026-11-29.zip` | `dcc8bc64885e0a0935c6ecbc01437497` |
-| `dist/PlayerManager_v1.3_disk1_2026-11-29.st` | `9b350c80f3b69cc9ea32146d84dc5243` |
-| `dist/PlayerManager_v1.3_disk2_2026-11-29.st` | `7cabe4772f78ff7b8801e1a53c5a3415` |
-| `build/game/FILES/PMEXT.BIN` | `9ab37982595719f839d3fe9c74e8ff4b` |
+| `dist/PlayerManager_v1.3_patched_hd_2026-11-29.zip` | `be27fd9f73bf3f4ef45456b6f9b48e7a` |
+| `dist/PlayerManager_v1.3_patched_vhd_2026-11-29.zip` | `32211a219e591292f369943311a4525e` |
+| `dist/PlayerManager_v1.3_disks_2026-11-29.zip` | `ceeebda867a14f07a6d3ddc0163e2a09` |
+| `dist/PlayerManager_v1.3_disk1_2026-11-29.st` | `43c6d213b094b6c2171704fe17e4689b` |
+| `dist/PlayerManager_v1.3_disk2_2026-11-29.st` | `38bb16068d077ab8844c2c392d89f368` |
+| `build/game/FILES/PMEXT.BIN` | `4d0f5ecffd986ad2aeee1f293c3d3b71` |
 | `build/game/FILES/PMLA` | `8a04bfa286198d0cf47f081f756c1e87` |
 | `build/game/HAGA` | `5d573a9cd79de06588ce53da9aa44e05` |
 

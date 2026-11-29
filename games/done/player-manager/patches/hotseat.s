@@ -37,6 +37,10 @@ hs_init_13:
         ; 5. Hook Load Game before Fclose ($0145ce) -> hs_post_load_13
         move.w  #$4ef9,$0145ce.l
         move.l  #hs_post_load_13,$0145d0.l
+        ; 6. Hook Transfer Negotiation Human-vs-Human ($013d82..$013d89) -> hs_h2h_chk_13
+        move.w  #$4ef9,$013d82.l
+        move.l  #hs_h2h_chk_13,$013d84.l
+        move.w  #$4e71,$013d88.l
         rts
 
 ; ---------------------------------------------------------------------------
@@ -686,6 +690,185 @@ hs_match_post_13:
         rts
 
 ; ---------------------------------------------------------------------------
+; Live "Pass-the-Mouse" Human-to-Human Transfer Negotiation ($013d82)
+; Entered from sub_013d74 when buyer (a0) is human and seller (a1) != NULL.
+;   a0 = buying club ptr, a1 = selling club ptr, a5 = player ptr
+; ---------------------------------------------------------------------------
+hs_h2h_chk_13:
+        tst.w   $28(a1)                 ; is selling club human?
+        bne.s   hs_h2h_transfer_13
+        jmp     $013d8a.l               ; AI seller -> normal native buy flow
+
+hs_h2h_transfer_13:
+        ; Find seller player slot index (0..hs_num_players-1) matching club a1
+        moveq   #0,d0
+        move.b  hs_num_players(pc),d0
+        subq.w  #1,d0
+        bmi.w   .h2h_bail
+        lea     hs_slots(pc),a2
+        moveq   #0,d1
+.h2h_fs:
+        cmpa.l  HS_OFF_CLUB(a2),a1
+        beq.s   .h2h_found
+        adda.w  #HS_SLOT_SZ,a2
+        addq.w  #1,d1
+        dbra    d0,.h2h_fs
+.h2h_bail:
+        jmp     $013f04.l
+
+.h2h_found:
+        moveq   #0,d0
+        move.b  hs_cur_p(pc),d0
+        cmp.w   d0,d1                   ; safety: cannot negotiate with self
+        beq.s   .h2h_bail
+        move.b  d0,hs_tr_buyer
+        move.b  d1,hs_tr_seller
+        move.b  #1,hs_tr_first
+        bsr.w   hs_save_player          ; keep buyer's slot up to date
+
+        ; Look up listed asking price -> d7, initial buyer offer -> d6
+        movem.l a0-a1/a5,-(sp)
+        jsr     $012e58.l               ; sub_012e58(a5) -> a1 = market entry
+        move.w  (a1),d7                 ; d7 = asking price (£K)
+        movem.l (sp)+,a0-a1/a5
+        move.w  d7,d6
+        movem.l d6-d7/a0-a1/a5,-(sp)
+        jsr     $0172bc.l               ; d1 = buyer available funds
+        movem.l (sp)+,d6-d7/a0-a1/a5
+        cmp.w   d1,d6
+        ble.s   .h2h_iok
+        move.w  d1,d6
+.h2h_iok:
+        tst.w   d6
+        bgt.s   .h2h_buyer_turn
+        moveq   #1,d6
+
+; --- Buyer's Turn (scr25.men + sub_013f8c) ---
+.h2h_buyer_turn:
+        tst.b   hs_tr_first
+        bne.s   .h2h_b_draw             ; first bid: buyer already has the mouse
+        move.l  a0,-(sp)
+        lea     hs_str_tr_cnt(pc),a0
+        bsr.w   hs_show_handoff         ; hand mouse back to buyer (hs_cur_p)
+        movea.l (sp)+,a0
+
+.h2h_b_draw:
+        ; Clamp buyer offer d6 to 1..min(d7, buyer_cash)
+        movem.l d6-d7/a0-a1/a5,-(sp)
+        jsr     $0172bc.l               ; d1 = buyer available funds
+        movem.l (sp)+,d6-d7/a0-a1/a5
+        cmp.w   d7,d6
+        ble.s   .h2h_bc1
+        move.w  d7,d6
+.h2h_bc1:
+        cmp.w   d1,d6
+        ble.s   .h2h_bc2
+        move.w  d1,d6
+.h2h_bc2:
+        tst.w   d6
+        bgt.s   .h2h_bc3
+        moveq   #1,d6
+.h2h_bc3:
+        ; Draw native Buyer screen (scr25.men)
+        movem.l d6-d7/a0-a1/a5,-(sp)
+        lea     -$7ce7(a4),a2           ; "scr25.men"
+        jsr     $017d0c.l               ; draw screen
+        jsr     $0172bc.l               ; d1 = buyer funds
+        moveq   #$3c,d0
+        lea     -$7cba(a4),a3           ; "K"
+        jsr     $017b9c.l               ; draw available funds
+        jsr     $012ed6.l               ; draw player stats
+        jsr     $015052.l               ; draw player details
+        movem.l (sp)+,d6-d7/a0-a1/a5
+
+        ; Run native Buyer offer UI (returns d6 = offer, or -1 if Quit)
+        jsr     $013f8c.l
+        tst.w   d6
+        bmi.w   .h2h_bail               ; buyer quit -> straight back to market
+
+        ; If seller already countered (not first turn) and buyer matched d7 -> deal!
+        tst.b   hs_tr_first
+        bne.s   .h2h_go_seller
+        cmp.w   d7,d6
+        beq.s   .h2h_agreed
+.h2h_go_seller:
+        clr.b   hs_tr_first
+
+; --- Seller's Turn (scr26.men + sub_014112) ---
+.h2h_seller_turn:
+        ; Pass-the-mouse handoff for Seller
+        movem.l d6-d7/a0-a1/a5,-(sp)
+        moveq   #0,d0
+        move.b  hs_tr_seller(pc),d0
+        bsr.w   hs_load_player          ; load seller's name/club for handoff card
+        lea     hs_str_tr_in(pc),a0
+        bsr.w   hs_show_handoff
+        moveq   #0,d0
+        move.b  hs_tr_buyer(pc),d0
+        bsr.w   hs_load_player          ; restore buyer's a4 context immediately
+        movem.l (sp)+,d6-d7/a0-a1/a5
+
+        ; Ensure seller counter d7 >= buyer offer d6
+        cmp.w   d6,d7
+        bge.s   .h2h_s_draw
+        move.w  d6,d7
+.h2h_s_draw:
+        ; Draw native Seller screen (scr26.men)
+        movem.l d6-d7/a0-a1/a5,-(sp)
+        lea     -$7cdd(a4),a2           ; "scr26.men"
+        jsr     $017d0c.l               ; draw screen
+        jsr     $015052.l               ; draw player details
+        lea     (a0),a3                 ; buying club name
+        moveq   #$36,d0
+        jsr     $017f3a.l
+        jsr     $017b14.l               ; draw buying club name in wid $36
+        movem.l (sp)+,d6-d7/a0-a1/a5
+
+        ; Run native Seller offer UI (ACCEPT -> d7=d6, COUNTER -> d7>=d6, QUIT -> d7=-1)
+        jsr     $014112.l
+        tst.w   d7
+        bmi.s   .h2h_rejected
+        cmp.w   d6,d7
+        beq.s   .h2h_agreed
+        bra.w   .h2h_buyer_turn         ; seller countered -> back to buyer!
+
+.h2h_rejected:
+        lea     hs_str_tr_rej(pc),a0
+        bsr.w   hs_show_handoff         ; return mouse to buyer (hs_cur_p)
+        jmp     $013f04.l
+
+.h2h_agreed:
+        ; Execute native transfer (temporarily clear seller's human flag so
+        ; sub_013f0a doesn't credit seller's Players Sold to buyer's finances!)
+        clr.w   $28(a1)
+        movem.l d7/a0-a1/a5,-(sp)
+        jsr     $013f0a.l               ; bank, squads, market removal, buyer Players Bought
+        movem.l (sp)+,d7/a0-a1/a5
+        move.w  #1,$28(a1)              ; restore seller's human flag
+
+        ; Credit seller's Players Sold directly in seller's HS_OFF_FIN slot!
+        moveq   #0,d0
+        move.b  hs_tr_seller(pc),d0
+        lsl.w   #8,d0
+        lea     hs_slots(pc),a2
+        adda.w  d0,a2
+        add.w   d7,HS_OFF_FIN+$22(a2)   ; -$2d86(a4) weekly Players Sold
+        add.w   d7,HS_OFF_FIN+$18(a2)   ; -$2d90(a4) season Players Sold
+
+        ; Save buyer's updated context & return mouse to buyer with confirmation
+        moveq   #0,d0
+        move.b  hs_tr_buyer(pc),d0
+        bsr.w   hs_save_player
+        lea     hs_str_tr_ok(pc),a0
+        bsr.w   hs_show_handoff
+        jmp     $013f04.l
+
+hs_tr_buyer:    dc.b    0
+hs_tr_seller:   dc.b    0
+hs_tr_first:    dc.b    0
+                even
+
+; ---------------------------------------------------------------------------
 ; Hotseat Strings & Persistent Buffers
 ; ---------------------------------------------------------------------------
 hs_str_np_hdr:  dc.b    "HOW MANY MANAGERS? (1-4)",0
@@ -700,6 +883,10 @@ hs_str_turn:    dc.b    "NEXT MANAGER TURN",0
 hs_str_new_wk:  dc.b    "NEW WEEK - READY",0
 hs_str_home:    dc.b    "MATCH DAY - HOME TEAM",0
 hs_str_away:    dc.b    "MATCH DAY - AWAY TEAM",0
+hs_str_tr_in:   dc.b    "INCOMING TRANSFER OFFER",0
+hs_str_tr_cnt:  dc.b    "TRANSFER COUNTER-OFFER",0
+hs_str_tr_ok:   dc.b    "TRANSFER AGREED!",0
+hs_str_tr_rej:  dc.b    "OFFER REJECTED!",0
 hs_str_plx:     dc.b    "PLAYER 1",0
 hs_str_press:   dc.b    "Click or Press Any Key",0
                 even
