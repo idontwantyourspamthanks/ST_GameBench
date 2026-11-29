@@ -31,12 +31,17 @@ LG_CUP_R0_POOL  equ     $43             ; .b
 LG_CUP_R0_PICK  equ     $44             ; .b
 LG_CUP_R1_POOL  equ     $45             ; .b
 LG_CUP_R1_PICK  equ     $46             ; .b
+LG_EXT_FLAGS    equ     $47             ; .b (bit 0 = 1: v1.5 custom header at $90..$af)
 LG_OFF_NAMES    equ     $48             ; .w
 LG_OFF_KITS1    equ     $4a             ; .w
 LG_OFF_KITS2    equ     $4c             ; .w
 LG_OFF_SURNAMES equ     $4e             ; .w
 LG_DIV_LABELS   equ     $50             ; 4 x 12 bytes
 LG_CUP_NAME     equ     $80             ; 16 bytes
+LG_C_NAME       equ     $90             ; 16 bytes custom country name (v1.5)
+LG_C_FLAG       equ     $a0             ; 4 bytes (style 0..5, col1, col2, col3)
+LG_C_CURR_SYM   equ     $a4             ; 4 bytes NUL-terminated custom currency symbol
+LG_C_CURR_MULT  equ     $a8             ; .w custom currency multiplier vs £1K
 
 PM_COUNTRY_OFF  equ     -$24c4          ; .w persisted in savegames (0=ENG backward-compat!)
 
@@ -80,9 +85,9 @@ init_countries_12:
 ; ---------------------------------------------------------------------------
 apply_country_pack:
         movem.l d0-d7/a0-a6,-(sp)
-        move.w  d0,d6                   ; d6 = country_id (0..3)
+        move.w  d0,d6                   ; d6 = country_id (0..7)
         move.w  d1,d7                   ; d7 = reset_teams (0/1)
-        cmpi.w  #3,d6
+        cmpi.w  #7,d6
         bls.s   .cid_ok
         moveq   #0,d6
 .cid_ok:
@@ -117,7 +122,13 @@ apply_country_pack:
         jsr     $006942.w               ; PP set_prd_mode ($6cba = 0)
         move.l  (sp)+,d0
         tst.l   d0
-        ble.w   .acp_done
+        bgt.s   .ld_set
+        ; Missing custom pack (4..7) -> gracefully fall back to England (0)!
+        tst.w   d6
+        beq.w   .acp_done
+        moveq   #0,d6
+        bra.s   .do_ld
+.ld_set:
         st      lg_pack_loaded
 .ld_ok:
 
@@ -426,7 +437,7 @@ fmt_widget_num_12:
 
 ; fmt_money_str_12(d0.w = signed £K, a2 = dst buf) — preserves a2
 fmt_money_str_12:
-        movem.l d0-d4/a0/a2,-(sp)
+        movem.l d0-d4/a0-a2,-(sp)
         movea.l a2,a0                   ; write cursor
         tst.w   d0
         bpl.s   .fm_pos
@@ -440,6 +451,8 @@ fmt_money_str_12:
         beq.s   .fm_ita
         cmpi.b  #2,d3
         beq.w   .fm_esp
+        cmpi.b  #3,d3
+        beq.w   .fm_cst
 
         ; --- Mode 0: GBP (£) x1 ---
         move.b  #$9c,(a0)+              ; Atari ST £ glyph
@@ -448,14 +461,14 @@ fmt_money_str_12:
         cmpi.w  #1000,d2
         bge.s   .fm_gbp_m
         move.w  d2,d0
-        bsr.w   .fm_put_u16
+        bsr.w   fm_put_u16
         move.b  #'K',(a0)+
         bra.w   .fm_nul
 .fm_gbp_m:
         ; d2 >= 1000 (£1.0M+): whole = d2/1000, tenths = (d2%1000)/100
         divu.w  #1000,d2
         move.w  d2,d0
-        bsr.w   .fm_put_u16
+        bsr.w   fm_put_u16
         swap    d2
         ext.l   d2
         divu.w  #100,d2
@@ -473,19 +486,19 @@ fmt_money_str_12:
         move.b  #'L',(a0)+
         move.b  #'.',(a0)+
         tst.w   d2
-        beq.s   .fm_zero
+        beq.w   .fm_zero
         add.l   d2,d2                   ; d2 = millions of Lire (2..65534)
         cmpi.l  #1000,d2
         bge.s   .fm_ita_b
         move.w  d2,d0
-        bsr.s   .fm_put_u16
+        bsr.w   fm_put_u16
         move.b  #'M',(a0)+
-        bra.s   .fm_nul
+        bra.w   .fm_nul
 .fm_ita_b:
         ; >= 1000M -> billions (L.1.5B)
         divu.w  #1000,d2
         move.w  d2,d0
-        bsr.s   .fm_put_u16
+        bsr.w   fm_put_u16
         swap    d2
         ext.l   d2
         divu.w  #100,d2
@@ -496,25 +509,25 @@ fmt_money_str_12:
         move.b  d2,(a0)+
 .fm_ib_s:
         move.b  #'B',(a0)+
-        bra.s   .fm_nul
+        bra.w   .fm_nul
 
 .fm_esp:
         ; --- Mode 2: Spanish Pesetas (P) x200 (1 £K = 200K Pta = 0.2M Pta!) ---
         move.b  #'P',(a0)+
         tst.w   d2
-        beq.s   .fm_zero
+        beq.w   .fm_zero
         cmpi.w  #5,d2
         bge.s   .fm_esp_m
         mulu.w  #200,d2                 ; 200K, 400K, 600K, 800K
         move.w  d2,d0
-        bsr.s   .fm_put_u16
+        bsr.w   fm_put_u16
         move.b  #'K',(a0)+
-        bra.s   .fm_nul
+        bra.w   .fm_nul
 .fm_esp_m:
         ; d2 >= 5 -> millions (d2 / 5, remainder * 2 tenths!)
         divu.w  #5,d2
         move.w  d2,d0
-        bsr.s   .fm_put_u16
+        bsr.w   fm_put_u16
         cmpi.w  #100,d0                 ; if >= 100M, skip decimal to keep compact!
         bge.s   .fm_em_s
         swap    d2
@@ -526,17 +539,79 @@ fmt_money_str_12:
         move.b  d2,(a0)+
 .fm_em_s:
         move.b  #'M',(a0)+
+        bra.w   .fm_nul
+
+.fm_cst:
+        ; --- Mode 3 (v1.5 Custom Nation): LG_C_CURR_SYM ($a4) + LG_C_CURR_MULT ($a8) ---
+        movea.l lg_pack_ptr(pc),a2
+        ; Copy 1..3 symbol chars (fallback '$' if empty)
+        lea     LG_C_CURR_SYM(a2),a1
+        tst.b   (a1)
+        bne.s   .fc_cp
+        move.b  #'$',(a0)+
+        bra.s   .fc_sy0
+.fc_cp: moveq   #2,d3                   ; max 3 chars
+.fc_cl: move.b  (a1)+,d0
+        beq.s   .fc_sy0
+        move.b  d0,(a0)+
+        dbra    d3,.fc_cl
+.fc_sy0:
+        tst.w   d2
+        beq.s   .fm_zero
+        move.w  LG_C_CURR_MULT(a2),d3
+        bne.s   .fc_m1
+        moveq   #1,d3
+.fc_m1: mulu.w  d3,d2                   ; d2.l = value in custom-K (0..65,534,000)
+        cmpi.l  #1000,d2
+        bge.s   .fc_mb
+        move.w  d2,d0
+        bsr.s   fm_put_u16
+        move.b  #'K',(a0)+
+        bra.s   .fm_nul
+.fc_mb:
+        ; Divide by 1000 -> quotient = custom-M (1..65,534, always fits 16-bit!), rem = 0..999
+        divu.w  #1000,d2
+        cmpi.w  #1000,d2
+        bge.s   .fc_b
+        move.w  d2,d0
+        bsr.s   fm_put_u16
+        cmpi.w  #100,d0
+        bge.s   .fc_ms
+        swap    d2
+        ext.l   d2
+        divu.w  #100,d2
+        tst.w   d2
+        beq.s   .fc_ms
+        move.b  #'.',(a0)+
+        addi.b  #'0',d2
+        move.b  d2,(a0)+
+.fc_ms: move.b  #'M',(a0)+
+        bra.s   .fm_nul
+.fc_b:
+        andi.l  #$ffff,d2               ; millions (1000..65534) -> billions
+        divu.w  #1000,d2
+        move.w  d2,d0
+        bsr.s   fm_put_u16
+        swap    d2
+        ext.l   d2
+        divu.w  #100,d2
+        tst.w   d2
+        beq.s   .fc_bs
+        move.b  #'.',(a0)+
+        addi.b  #'0',d2
+        move.b  d2,(a0)+
+.fc_bs: move.b  #'B',(a0)+
         bra.s   .fm_nul
 
 .fm_zero:
         move.b  #'0',(a0)+
 .fm_nul:
         clr.b   (a0)
-        movem.l (sp)+,d0-d4/a0/a2
+        movem.l (sp)+,d0-d4/a0-a2
         rts
 
 ; Append unsigned d0.w (0..65535) decimal digits to (a0)+
-.fm_put_u16:
+fm_put_u16:
         movem.l d0-d1/a2,-(sp)
         movea.l a0,a2
         jsr     -$7f86(a4)              ; PM itoa(d0.w) -> (a2)
@@ -579,6 +654,7 @@ country_picker_12:
         trap    #14
         addq.l  #2,sp
 
+.cp_redraw:
         ; Fill background (col 0) & outer cyan frame (col 15)
         moveq   #0,d0
         moveq   #0,d1
@@ -617,21 +693,39 @@ country_picker_12:
         cmpi.w  #4,d7
         blt.s   .cp_cd
 
-        ; Bottom Cancel button: x=116..203, y=175..191 (col 4 border, col 10 green fill)
-        moveq   #116,d0
+        ; Bottom row: [5. CUSTOM NATIONS] (x=20..186) + [Cancel] (x=204..299), y=175..191
+        moveq   #20,d0
         move.w  #175,d1
-        move.w  #203,d2
+        move.w  #186,d2
         move.w  #191,d3
         moveq   #4,d4
         jsr     l92_fill_rect.l
-        moveq   #117,d0
+        moveq   #21,d0
         move.w  #176,d1
-        move.w  #202,d2
+        move.w  #185,d2
+        move.w  #190,d3
+        moveq   #2,d4                   ; azure fill
+        jsr     l92_fill_rect.l
+        lea     cp_str_custom(pc),a3
+        moveq   #32,d0
+        move.w  #181,d1
+        moveq   #11,d2
+        jsr     l92_draw_str.l
+
+        move.w  #204,d0
+        move.w  #175,d1
+        move.w  #299,d2
+        move.w  #191,d3
+        moveq   #4,d4
+        jsr     l92_fill_rect.l
+        move.w  #205,d0
+        move.w  #176,d1
+        move.w  #298,d2
         move.w  #190,d3
         moveq   #10,d4
         jsr     l92_fill_rect.l
         lea     cp_str_cancel(pc),a3
-        move.w  #142,d0
+        move.w  #230,d0
         move.w  #181,d1
         moveq   #11,d2
         jsr     l92_draw_str.l
@@ -643,16 +737,26 @@ country_picker_12:
         ; Mouse click at (-$3a2e(a4), -$3a2c(a4))
         move.w  -$3a2e(a4),d2           ; mx
         move.w  -$3a2c(a4),d3           ; my
-        ; Check Cancel button (116..203, 175..191)
+        ; Check bottom row buttons (y=175..191)
         cmpi.w  #175,d3
         blt.s   .cp_chk_c
         cmpi.w  #191,d3
         bgt.s   .cp_wait
-        cmpi.w  #116,d2
+        cmpi.w  #20,d2
         blt.s   .cp_wait
-        cmpi.w  #203,d2
+        cmpi.w  #186,d2
+        ble.s   .cp_go_cst
+        cmpi.w  #204,d2
+        blt.s   .cp_wait
+        cmpi.w  #299,d2
         bgt.s   .cp_wait
         bra.s   .cp_canc
+
+.cp_go_cst:
+        bsr.w   custom_picker_15
+        tst.w   d0
+        bpl.s   .cp_pick                ; 4..7 selected!
+        bra.w   .cp_redraw              ; Back -> redraw main country picker!
 
 .cp_chk_c:
         ; Check 4 cards (row 0: y=32..93, row 1: y=102..163; col 0: x=10..155, col 1: x=164..309)
@@ -681,10 +785,12 @@ country_picker_12:
 .cp_key:
         cmpi.b  #$1b,d0                 ; Esc -> cancel
         beq.s   .cp_canc
+        cmpi.b  #'5',d0                 ; '5' -> Custom Nations!
+        beq.w   .cp_go_cst
         subi.b  #'1',d0                 ; '1'..'4' -> country 0..3
-        bmi.s   .cp_wait
+        bmi.w   .cp_wait
         cmpi.b  #3,d0
-        bgt.s   .cp_wait
+        bgt.w   .cp_wait
         andi.w  #3,d0
         bra.s   .cp_pick
 
@@ -868,6 +974,10 @@ lg_filenames:
         dc.b    "LG_SCO.BIN",0,0
         dc.b    "LG_ITA.BIN",0,0
         dc.b    "LG_ESP.BIN",0,0
+        dc.b    "LG_CST1.BIN",0
+        dc.b    "LG_CST2.BIN",0
+        dc.b    "LG_CST3.BIN",0
+        dc.b    "LG_CST4.BIN",0
 
 cp_palette:
         dc.w    $001,$004,$027,$033,$777,$700,$037,$051
@@ -877,9 +987,537 @@ cp_card_tbl:
         dc.l    cp_s_eng,cp_s_sco,cp_s_ita,cp_s_esp
 
 cp_str_title:   dc.b    "SELECT 1989-90 LEAGUE",0
+cp_str_custom:  dc.b    "5. CUSTOM NATIONS",0
 cp_str_cancel:  dc.b    "Cancel",0
 cp_s_eng:       dc.b    "1. ENGLAND",0,"92 Clubs / 4D",0,"FA Cup   GBP",0,"Start: Div 3",0
 cp_s_sco:       dc.b    "2. SCOTLAND",0,"38 Clubs / 3D",0,"Scot Cup GBP",0,"Start: Div 2",0
 cp_s_ita:       dc.b    "3. ITALY",0,"74 Clubs A/B/C",0,"Coppa   Lire",0,"Start: C1/A",0
 cp_s_esp:       dc.b    "4. SPAIN",0,"80 Clubs / 4D",0,"Copa Rey Pta",0,"Start: Seg B",0
+
+; ---------------------------------------------------------------------------
+; v1.5 Custom Nations Picker (slots 1..4 -> country IDs 4..7, or -1 Back)
+; Probes LG_CST1..4.BIN headers into $0d0000 + slot*256 (idle STE arena!)
+; ---------------------------------------------------------------------------
+custom_picker_15:
+        movem.l d1-d7/a0-a3/a5-a6,-(sp)
+        tst.b   ui_mouse_held
+        bne.s   .cp15_mh
+        st      ui_mouse_held
+        jsr     -$7f26(a4)              ; hide mouse cleanly before redraw!
+.cp15_mh:
+        ; Probe all 4 custom slots (headers only, 256 bytes each at $0d0000..$0d03ff)
+        jsr     $006946.w               ; PP HD mode
+        moveq   #0,d7                   ; slot 0..3
+.cp15_pr:
+        move.w  d7,d0
+        lsl.w   #8,d0
+        lea     $0d0000.l,a1
+        adda.w  d0,a1
+        clr.w   (a1)                    ; mark empty (LG_TOTAL_TEAMS = 0)
+        clr.w   LG_TOTAL_TEAMS(a1)
+        move.w  d7,d0
+        addq.w  #4,d0
+        mulu.w  #12,d0
+        lea     lg_filenames(pc),a0
+        adda.w  d0,a0
+        move.l  #256,d0
+        jsr     load_hd_file.l
+        addq.w  #1,d7
+        cmpi.w  #4,d7
+        blt.s   .cp15_pr
+        jsr     $006942.w               ; restore PRD mode
+
+        ; Clear screen & draw title banner
+        moveq   #0,d0
+        moveq   #0,d1
+        move.w  #319,d2
+        move.w  #199,d3
+        moveq   #0,d4
+        jsr     l92_fill_rect.l
+
+        moveq   #36,d0
+        moveq   #6,d1
+        move.w  #283,d2
+        moveq   #21,d3
+        moveq   #4,d4
+        jsr     l92_fill_rect.l
+        moveq   #37,d0
+        moveq   #7,d1
+        move.w  #282,d2
+        moveq   #20,d3
+        moveq   #1,d4
+        jsr     l92_fill_rect.l
+        lea     cp15_str_title(pc),a3
+        moveq   #84,d0
+        moveq   #11,d1
+        moveq   #11,d2
+        jsr     l92_draw_str.l
+
+        ; Draw 4 custom slot cards (2x2 grid matching country_picker_12!)
+        moveq   #0,d7
+.cp15_cd:
+        bsr.w   cp15_draw_card
+        addq.w  #1,d7
+        cmpi.w  #4,d7
+        blt.s   .cp15_cd
+
+        ; Bottom Back button (x=116..203, y=175..191)
+        moveq   #116,d0
+        move.w  #175,d1
+        move.w  #203,d2
+        move.w  #191,d3
+        moveq   #4,d4
+        jsr     l92_fill_rect.l
+        moveq   #117,d0
+        move.w  #176,d1
+        move.w  #202,d2
+        move.w  #190,d3
+        moveq   #10,d4
+        jsr     l92_fill_rect.l
+        lea     cp15_str_back(pc),a3
+        move.w  #146,d0
+        move.w  #181,d1
+        moveq   #11,d2
+        jsr     l92_draw_str.l
+
+.cp15_wt:
+        jsr     -$7ff8(a4)
+        tst.w   d1
+        beq.s   .cp15_ky
+        move.w  -$3a2e(a4),d2
+        move.w  -$3a2c(a4),d3
+        cmpi.w  #175,d3
+        blt.s   .cp15_cc
+        cmpi.w  #191,d3
+        bgt.s   .cp15_wt
+        cmpi.w  #116,d2
+        blt.s   .cp15_wt
+        cmpi.w  #203,d2
+        bgt.s   .cp15_wt
+        bra.s   .cp15_bk
+
+.cp15_cc:
+        moveq   #0,d0
+        cmpi.w  #32,d3
+        blt.s   .cp15_wt
+        cmpi.w  #93,d3
+        ble.s   .cp15_cl
+        cmpi.w  #102,d3
+        blt.s   .cp15_wt
+        cmpi.w  #163,d3
+        bgt.s   .cp15_wt
+        moveq   #2,d0
+.cp15_cl:
+        cmpi.w  #10,d2
+        blt.s   .cp15_wt
+        cmpi.w  #155,d2
+        ble.s   .cp15_ck
+        cmpi.w  #164,d2
+        blt.s   .cp15_wt
+        cmpi.w  #309,d2
+        bgt.s   .cp15_wt
+        addq.w  #1,d0
+        bra.s   .cp15_ck
+
+.cp15_ky:
+        cmpi.b  #$1b,d0
+        beq.s   .cp15_bk
+        subi.b  #'1',d0
+        bmi.w   .cp15_wt
+        cmpi.b  #3,d0
+        bgt.w   .cp15_wt
+        andi.w  #3,d0
+
+.cp15_ck:
+        ; Verify slot d0 is populated (LG_TOTAL_TEAMS != 0)
+        move.w  d0,d1
+        lsl.w   #8,d1
+        lea     $0d0000.l,a0
+        tst.w   LG_TOTAL_TEAMS(a0,d1.w)
+        beq.w   .cp15_wt                ; empty slot -> ignore click!
+        addq.w  #4,d0                   ; return country ID 4..7!
+        bra.s   .cp15_ex
+
+.cp15_bk:
+        moveq   #-1,d0
+.cp15_ex:
+        movem.l (sp)+,d1-d7/a0-a3/a5-a6
+        rts
+
+; Draw Custom Slot card d7 (0..3) using probed header at $0d0000 + d7*256
+cp15_draw_card:
+        movem.l d0-d6/a0-a3,-(sp)
+        moveq   #10,d5
+        btst    #0,d7
+        beq.s   .c15_x
+        move.w  #164,d5
+.c15_x: moveq   #32,d6
+        btst    #1,d7
+        beq.s   .c15_y
+        moveq   #102,d6
+.c15_y:
+        lea     cp_card_rects(pc),a0
+        bsr.w   cp_rel_rects
+
+        move.w  d7,d0
+        lsl.w   #8,d0
+        lea     $0d0000.l,a2
+        adda.w  d0,a2
+        tst.w   LG_TOTAL_TEAMS(a2)
+        bne.s   .c15_pop
+
+        ; Empty slot
+        lea     cp15_str_empty(pc),a3
+        move.w  d5,d0
+        addi.w  #14,d0
+        move.w  d6,d1
+        addq.w  #5,d1
+        moveq   #13,d2
+        jsr     l92_draw_str.l
+        lea     cp15_str_useed(pc),a3
+        move.w  d5,d0
+        addi.w  #56,d0
+        move.w  d6,d1
+        addi.w  #30,d1
+        moveq   #13,d2
+        jsr     l92_draw_str.l
+        bra.w   .c15_dn
+
+.c15_pop:
+        ; Draw custom 44x28 flag at (d5+6, d6+21)
+        move.w  d5,d0
+        addq.w  #6,d0
+        move.w  d6,d1
+        addi.w  #21,d1
+        bsr.w   cp15_draw_cflag
+
+        ; Line 0: Country name (or "CUSTOM N")
+        lea     LG_C_NAME(a2),a3
+        tst.b   (a3)
+        bne.s   .c15_nm
+        lea     cp15_str_dflt(pc),a3
+.c15_nm:
+        move.w  d5,d0
+        addi.w  #10,d0
+        move.w  d6,d1
+        addq.w  #5,d1
+        moveq   #11,d2
+        jsr     l92_draw_str.l
+
+        ; Line 1: "<N> Clubs / <D>D"
+        lea     cp15_tmp(pc),a0
+        move.w  LG_TOTAL_TEAMS(a2),d0
+        bsr.w   fm_put_u16
+        move.b  #' ',(a0)+
+        move.b  #'C',(a0)+
+        move.b  #'l',(a0)+
+        move.b  #'u',(a0)+
+        move.b  #'b',(a0)+
+        move.b  #'s',(a0)+
+        move.b  #'/',(a0)+
+        move.w  LG_NUM_DIVS(a2),d0
+        addi.b  #'0',d0
+        move.b  d0,(a0)+
+        move.b  #'D',(a0)+
+        clr.b   (a0)
+        lea     cp15_tmp(pc),a3
+        move.w  d5,d0
+        addi.w  #56,d0
+        move.w  d6,d1
+        addi.w  #23,d1
+        moveq   #4,d2
+        jsr     l92_draw_str.l
+
+        ; Line 2: Cup name (truncated to 12 chars)
+        lea     LG_CUP_NAME(a2),a3
+        move.w  d5,d0
+        addi.w  #56,d0
+        move.w  d6,d1
+        addi.w  #34,d1
+        moveq   #8,d2
+        jsr     l92_draw_str.l
+
+        ; Line 3: Currency symbol
+        lea     LG_C_CURR_SYM(a2),a3
+        move.w  d5,d0
+        addi.w  #56,d0
+        move.w  d6,d1
+        addi.w  #45,d1
+        moveq   #15,d2
+        jsr     l92_draw_str.l
+
+.c15_dn:
+        movem.l (sp)+,d0-d6/a0-a3
+        rts
+
+; Draw 44x28 custom flag from LG_C_FLAG(a2) at (d0=fx, d1=fy) using cp_palette mapping
+cp15_draw_cflag:
+        movem.l d0-d7/a0-a1,-(sp)
+        move.w  d0,d5                   ; fx
+        move.w  d1,d6                   ; fy
+        lea     cp15_fl_map(pc),a0
+        moveq   #0,d7
+        move.b  LG_C_FLAG(a2),d7        ; style 0..5
+        moveq   #0,d0
+        move.b  LG_C_FLAG+1(a2),d0
+        andi.w  #15,d0
+        move.b  0(a0,d0.w),d4           ; col1 in cp_palette
+        move.w  d4,-(sp)                ; 4(sp) = col1
+        moveq   #0,d0
+        move.b  LG_C_FLAG+2(a2),d0
+        andi.w  #15,d0
+        move.b  0(a0,d0.w),d4
+        move.w  d4,-(sp)                ; 2(sp) = col2
+        moveq   #0,d0
+        move.b  LG_C_FLAG+3(a2),d0
+        andi.w  #15,d0
+        move.b  0(a0,d0.w),d4
+        move.w  d4,-(sp)                ; 0(sp) = col3
+
+        ; Background fill in col1
+        move.w  d5,d0
+        move.w  d6,d1
+        move.w  d5,d2
+        addi.w  #43,d2
+        move.w  d6,d3
+        addi.w  #27,d3
+        move.w  4(sp),d4
+        jsr     l92_fill_rect.l
+
+        tst.w   d7
+        beq.w   .cf_htri
+        cmpi.w  #1,d7
+        beq.w   .cf_vtri
+        cmpi.w  #2,d7
+        beq.w   .cf_cross
+        cmpi.w  #3,d7
+        beq.w   .cf_nord
+        cmpi.w  #4,d7
+        beq.w   .cf_bico
+        ; Style 5: Canton + stripes
+        move.w  d5,d0
+        move.w  d6,d1
+        addq.w  #7,d1
+        move.w  d5,d2
+        addi.w  #43,d2
+        move.w  d1,d3
+        addq.w  #6,d3
+        move.w  2(sp),d4
+        jsr     l92_fill_rect.l
+        move.w  d5,d0
+        move.w  d6,d1
+        addi.w  #21,d1
+        move.w  d5,d2
+        addi.w  #43,d2
+        move.w  d6,d3
+        addi.w  #27,d3
+        move.w  2(sp),d4
+        jsr     l92_fill_rect.l
+        move.w  d5,d0
+        move.w  d6,d1
+        move.w  d5,d2
+        addi.w  #17,d2
+        move.w  d6,d3
+        addi.w  #13,d3
+        move.w  (sp),d4
+        jsr     l92_fill_rect.l
+        bra.w   .cf_end
+
+.cf_htri:
+        move.w  d5,d0
+        move.w  d6,d1
+        addi.w  #9,d1
+        move.w  d5,d2
+        addi.w  #43,d2
+        move.w  d6,d3
+        addi.w  #18,d3
+        move.w  2(sp),d4
+        jsr     l92_fill_rect.l
+        move.w  d5,d0
+        move.w  d6,d1
+        addi.w  #19,d1
+        move.w  d5,d2
+        addi.w  #43,d2
+        move.w  d6,d3
+        addi.w  #27,d3
+        move.w  (sp),d4
+        jsr     l92_fill_rect.l
+        bra.w   .cf_end
+
+.cf_vtri:
+        move.w  d5,d0
+        addi.w  #15,d0
+        move.w  d6,d1
+        move.w  d5,d2
+        addi.w  #28,d2
+        move.w  d6,d3
+        addi.w  #27,d3
+        move.w  2(sp),d4
+        jsr     l92_fill_rect.l
+        move.w  d5,d0
+        addi.w  #29,d0
+        move.w  d6,d1
+        move.w  d5,d2
+        addi.w  #43,d2
+        move.w  d6,d3
+        addi.w  #27,d3
+        move.w  (sp),d4
+        jsr     l92_fill_rect.l
+        bra.w   .cf_end
+
+.cf_cross:
+        move.w  d5,d0
+        move.w  d6,d1
+        addi.w  #11,d1
+        move.w  d5,d2
+        addi.w  #43,d2
+        move.w  d6,d3
+        addi.w  #16,d3
+        move.w  2(sp),d4
+        jsr     l92_fill_rect.l
+        move.w  d5,d0
+        addi.w  #19,d0
+        move.w  d6,d1
+        move.w  d5,d2
+        addi.w  #24,d2
+        move.w  d6,d3
+        addi.w  #27,d3
+        move.w  2(sp),d4
+        jsr     l92_fill_rect.l
+        bra.s   .cf_end
+
+.cf_nord:
+        move.w  d5,d0
+        move.w  d6,d1
+        addi.w  #11,d1
+        move.w  d5,d2
+        addi.w  #43,d2
+        move.w  d6,d3
+        addi.w  #16,d3
+        move.w  2(sp),d4
+        jsr     l92_fill_rect.l
+        move.w  d5,d0
+        addi.w  #12,d0
+        move.w  d6,d1
+        move.w  d5,d2
+        addi.w  #17,d2
+        move.w  d6,d3
+        addi.w  #27,d3
+        move.w  2(sp),d4
+        jsr     l92_fill_rect.l
+        bra.s   .cf_end
+
+.cf_bico:
+        move.w  d5,d0
+        move.w  d6,d1
+        addi.w  #14,d1
+        move.w  d5,d2
+        addi.w  #43,d2
+        move.w  d6,d3
+        addi.w  #27,d3
+        move.w  2(sp),d4
+        jsr     l92_fill_rect.l
+
+.cf_end:
+        addq.l  #6,sp
+        movem.l (sp)+,d0-d7/a0-a1
+        rts
+
+; Map ed_palette index (0..15) -> cp_palette colour
+cp15_fl_map:    dc.b    9,12,1,2,4,13,5,8,7,6,15,11,5,14,14,4
+cp15_str_title: dc.b    "SELECT CUSTOM NATION",0
+cp15_str_back:  dc.b    "Back",0
+cp15_str_empty: dc.b    "EMPTY SLOT",0
+cp15_str_useed: dc.b    "Use Editor",0
+cp15_str_dflt:  dc.b    "CUSTOM NATION",0
+                even
+cp15_tmp:       ds.b    20
+                even
+
+; ---------------------------------------------------------------------------
+; v1.5 Main Menu (scr3.men) Custom Nation Editor Button & On-Demand Launcher
+; Entered from title_scr3_credit right after drawing scr3.men + credit line!
+; ---------------------------------------------------------------------------
+v15_scr3_menu:
+        ; Cache ui_logbase so l92_fill_rect / l92_draw_str draw onto active screen
+        movem.l d0-d4/a0-a3,-(sp)
+        move.w  #3,-(sp)
+        trap    #14
+        addq.l  #2,sp
+        move.l  d0,ui_logbase
+        ; Draw crisp CUSTOM NATION EDITOR (C) pill in the green gap y=29..37 (between title & New Game!)
+        moveq   #80,d0
+        moveq   #29,d1
+        move.w  #239,d2
+        moveq   #37,d3
+        moveq   #15,d4                  ; bright border
+        jsr     l92_fill_rect.l
+        moveq   #81,d0
+        moveq   #30,d1
+        move.w  #238,d2
+        moveq   #36,d3
+        moveq   #2,d4                   ; dark blue fill
+        jsr     l92_fill_rect.l
+        lea     v15_str_edbtn(pc),a3
+        moveq   #88,d0
+        moveq   #31,d1
+        moveq   #15,d2
+        jsr     l92_draw_str.l
+        movem.l (sp)+,d0-d4/a0-a3
+
+.s3_wt:
+        jsr     -$7ff8(a4)              ; wait_event()
+        tst.w   d1
+        bne.s   .s3_clk
+        ; Key press
+        cmpi.b  #'c',d0
+        beq.s   .s3_ed
+        cmpi.b  #'C',d0
+        beq.s   .s3_ed
+        cmpi.w  #$0076,d0               ; 'v' version easter egg
+        beq.s   .s3_ver
+        bra.s   .s3_wt
+.s3_ver:
+        jmp     $010560.l
+
+.s3_clk:
+        ; Check our Custom Nation Editor button (x=90..229, y=29..37)
+        move.w  -$3a2e(a4),d2
+        move.w  -$3a2c(a4),d3
+        cmpi.w  #29,d3
+        blt.s   .s3_orig
+        cmpi.w  #37,d3
+        bgt.s   .s3_orig
+        cmpi.w  #90,d2
+        blt.s   .s3_orig
+        cmpi.w  #229,d2
+        bgt.s   .s3_orig
+        bra.s   .s3_ed
+
+.s3_orig:
+        ; Check native scr3.men widgets 1..4 (New/Continue/Demo/Restart)
+        cmpi.w  #1,d0
+        blt.s   .s3_wt
+        cmpi.w  #4,d0
+        bgt.s   .s3_wt
+        jmp     $010570.l
+
+.s3_ed:
+        ; Load FILES/PMEDIT.BIN on-demand into $0d0000 (idle STE match arena!)
+        jsr     $006946.w               ; PP HD mode
+        lea     v15_ed_fname(pc),a0
+        lea     $0d0000.l,a1
+        move.l  #$c000,d0               ; max 48 KB
+        jsr     load_hd_file.l
+        move.l  d0,-(sp)
+        jsr     $006942.w               ; restore PRD mode
+        move.l  (sp)+,d0
+        tst.l   d0
+        ble.s   .s3_wt                  ; file missing -> stay on menu safely
+        jsr     $0d0000.l               ; run Custom Nation Editor!
+        clr.b   lg_pack_loaded          ; invalidate pack cache in case user edited active slot
+        jmp     $01054c.l               ; cleanly redraw scr3.men + palette!
+
+v15_str_edbtn:  dc.b    "CUSTOM NATION EDITOR (C)",0
+v15_ed_fname:   dc.b    "PMEDIT.BIN",0
                 even

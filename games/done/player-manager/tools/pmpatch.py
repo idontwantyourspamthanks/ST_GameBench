@@ -276,6 +276,7 @@ def build():
     wanted = {
         "l92_fill_rect", "l92_draw_str", "load_hd_file", "reset_team_names_92",
         "ui_logbase", "ui_mouse_held", "club_kit_picker", "draw_wait_pct",
+        "ed_install_haga_hook",
     }
     sym_map = {}
     for line in lst_path.read_text(errors="replace").splitlines():
@@ -375,13 +376,20 @@ stager:
         sys.path.insert(0, str(Path(__file__).resolve().parent))
         from leagues_data import build_country_packs
         build_country_packs(BUILD / "FILES", pm_bytes[0x24090:0x245a5])
-        # v1.3: Assemble external resident overlay PMEXT.BIN ($16c000, max 32 KB)
+        # v1.3/v1.4/v1.5: Assemble external resident overlay PMEXT.BIN ($16c000, max 32 KB)
         pmext_src = ROOT / "patches" / "pmext.s"
         if pmext_src.exists():
             pmext_bin = assemble(pmext_src, WORK / "pmext.bin")
             assert len(pmext_bin) <= 0x8000, f"PMEXT.BIN too large: {len(pmext_bin)} > 32768"
             (BUILD / "FILES" / "PMEXT.BIN").write_bytes(pmext_bin)
             print(f"Assembled PMEXT.BIN: {len(pmext_bin)} bytes (resident at $16c000)")
+        # v1.5: Assemble on-demand Custom Nation Editor overlay PMEDIT.BIN ($0d0000, max 48 KB)
+        pmedit_src = ROOT / "patches" / "pmedit.s"
+        if pmedit_src.exists():
+            pmedit_bin = assemble(pmedit_src, WORK / "pmedit.bin")
+            assert len(pmedit_bin) <= 0xc000, f"PMEDIT.BIN too large: {len(pmedit_bin)} > 49152"
+            (BUILD / "FILES" / "PMEDIT.BIN").write_bytes(pmedit_bin)
+            print(f"Assembled PMEDIT.BIN: {len(pmedit_bin)} bytes (on-demand at $0d0000)")
 
     # v1.1: Assemble Atari STE Amiga Audio & Visuals overlay (KO2STE.BIN) + Amiga DMA Audio (AMIGASND.BIN)
     ko2_ste_src = ROOT / "patches" / "ko2_ste.s"

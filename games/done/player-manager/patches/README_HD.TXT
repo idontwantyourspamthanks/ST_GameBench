@@ -1,8 +1,38 @@
-Player Manager v1.4 enhanced by dad_prg (patched PP HAGA hard-disk conversion)
+Player Manager v1.5 enhanced by dad_prg (patched PP HAGA hard-disk conversion)
 
 Copy the PLAYERME folder to your Atari ST/STE hard disk (or Hatari GEMDOS drive)
 and run RUNME.TOS. Requires 2 MB RAM or more (verified on Hatari and MiSTerFPGA
 across 2 MB & 4 MB Atari STE/ST with real ACSI HDDRIVER .vhd).
+
+What's New in v1.5 ("Custom Nation Editor Edition"):
+- In-Game Custom Nation Editor (right off the Main Menu - click "CUSTOM NATION
+  EDITOR (C)" or press 'C'):
+  * Loaded on-demand into idle match RAM (FILES/PMEDIT.BIN) with zero RAM
+    impact on gameplay or Kick Off 2!
+  * 1. Identity & Flag Designer: custom Country Name, Cup Name, Division 1-4
+    labels, and 6 pixel-flag styles (H-Tricolour, V-Tricolour, Cross, Saltire,
+    Bicolour, Nordic Cross) with 3 customisable colours and live preview.
+  * 2. League Structure & Currency: 3 or 4 divisions, configurable club counts
+    (10-24 per division, up to 92 total), Promotion/Relegation rules (Standard
+    3 up/dn, Scotland 3-div, or Italy parallel C1), Transfer Deadline week,
+    custom 1-3 char Currency Symbol (e.g. DM, Fr, $, £, Kr), and Exchange Rate
+    multiplier (x1 to x2000).
+  * 3. Clubs & Home/Away Kits: full 2-column club list per division with inline
+    club rename and built-in Home (1st) & Away (2nd) Kit Designer with live
+    jersey preview.
+  * 4. Surname Pool: paged 183-surname inline editor + one-click Seed from
+    England, Scotland, Italy, or Spain.
+  * 5. Custom Slots (1-4) & Clone: save-as-you-go ('S' key / SAVE NOW) into 4
+    persistent slots (FILES/LG_CST1.BIN..LG_CST4.BIN), clone any built-in
+    country as a starting template, with unsaved-changes guard on exit.
+  * 6. Shareable .PMN Export & Import: write any custom nation pack (~3.3 KB
+    .PMN file) directly to a blank floppy in Drive A: or B: (ready to upload
+    and share online!) or to HD FILES\, and import any shared .PMN pack into
+    a custom slot.
+- Custom Nations Picker on New Game:
+  * Press '5' or click "5. CUSTOM NATIONS" on the New Game Country Picker to
+    browse all 4 custom slots with their custom flags, club/div counts, cup
+    names, and currencies, and start 1-4 player careers in your custom league!
 
 What's New in v1.4 ("Squad & Season Edition"):
 - Match Fatigue, Fitness & Benched-Player Morale:

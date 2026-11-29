@@ -28,7 +28,7 @@ from pathlib import Path
 ROOT = Path(__file__).resolve().parent.parent
 BUILD = ROOT / "build" / "game"
 DIST = ROOT / "dist"
-VER = "1.4"
+VER = "1.5"
 DATE = os.environ.get("DATE", "2026-11-29")
 
 # Minimal Atari TOS DESKTOP.INF (TOS 1.x) and NEWDESK.INF (TOS 2.x/3.x) that auto-run A:\RUNME.TOS
@@ -135,6 +135,37 @@ def make_800k_disk(img: Path, label: str, serial3: bytes, env: dict) -> None:
     img.write_bytes(bpb)
 
 
+def st_to_msa(st_bytes: bytes, tracks: int = 80, spt: int = 10, sides: int = 2) -> bytes:
+    """Convert raw .st image to uncompressed .msa (explicit geometry header)."""
+    track_bytes = spt * 512
+    assert len(st_bytes) == tracks * sides * track_bytes
+    out = bytearray(struct.pack(">HHHHH", 0x0E0F, spt, sides - 1, 0, tracks - 1))
+    pos = 0
+    for _ in range(tracks * sides):
+        out.extend(struct.pack(">H", track_bytes))
+        out.extend(st_bytes[pos : pos + track_bytes])
+        pos += track_bytes
+    return bytes(out)
+
+
+WRITING_DISKS_TXT = f"""Writing Player Manager v{VER} Floppy Images to Real Disks / Gotek / Greaseweazle
+============================================================================
+
+Both images are Atari ST extended DS/DD 800 KB floppies:
+  Geometry: 80 tracks, 2 sides, 10 sectors/track, 512 bytes/sector (819,200 B)
+  Format:   FAT12, 2 sectors/cluster (Atari TOS 1.04 / 1.62 / 2.06 compatible)
+
+Both .ST and uncompressed .MSA images are included with identical contents.
+Use the .MSA files with Atari ST/PC disk writers (JayMSA, MSA Converter,
+FloImg, Gotek/FlashFloppy, Greaseweazle) so explicit 80x2x10 geometry is
+always preserved without guessing.
+
+Greaseweazle example:
+  gw write --format=atari.st.800 PlayerManager_v{VER}_disk1.st
+  gw write --format=atari.st.800 PlayerManager_v{VER}_disk2.st
+""".replace("\n", "\r\n")
+
+
 def build_floppy() -> tuple[Path, Path, Path]:
     assert (BUILD / "RUNME.TOS").is_file(), "Run tools/package.sh first!"
     DIST.mkdir(parents=True, exist_ok=True)
@@ -183,10 +214,15 @@ def build_floppy() -> tuple[Path, Path, Path]:
 
         shutil.copy2(img1, d1_path)
         shutil.copy2(img2, d2_path)
+        msa1 = st_to_msa(img1.read_bytes(), tracks=80, spt=10, sides=2)
+        msa2 = st_to_msa(img2.read_bytes(), tracks=80, spt=10, sides=2)
         with zipfile.ZipFile(zip_path, "w", zipfile.ZIP_DEFLATED) as zf:
             zf.writestr("README.TXT", FLOPPY_README)
+            zf.writestr("WRITING_DISKS.TXT", WRITING_DISKS_TXT)
             zf.write(d1_path, f"PlayerManager_v{VER}_disk1.st")
+            zf.writestr(f"PlayerManager_v{VER}_disk1.msa", msa1)
             zf.write(d2_path, f"PlayerManager_v{VER}_disk2.st")
+            zf.writestr(f"PlayerManager_v{VER}_disk2.msa", msa2)
     print(f"Built {d1_path} ({d1_path.stat().st_size:,} B)")
     print(f"Built {d2_path} ({d2_path.stat().st_size:,} B)")
     print(f"Built {zip_path} ({zip_path.stat().st_size:,} B)")

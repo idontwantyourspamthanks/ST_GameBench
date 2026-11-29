@@ -42,11 +42,12 @@ hs_cur_p:       dc.b    0                       ; $16c04e (0..hs_num_players-1)
 hs_in_matchday: dc.b    0                       ; $16c04f (1 while inside Match Day loop)
                 ds.b    $16c060-*
 
-; Extended v1.4 ABI Jump Table ($16c060..$16c07f)
+; Extended v1.4/v1.5 ABI Jump Table ($16c060..$16c07f)
 ext_j_scorers:  bra.w   v14_top_scorers_screen  ; $16c060
 ext_j_honours:  bra.w   v14_honours_screen      ; $16c064
 ext_j_divclk:   bra.w   v14_div_row_click       ; $16c068
 ext_j_form:     bra.w   v14_draw_club_form      ; $16c06c
+ext_j_scr3:     bra.w   v15_scr3_menu           ; $16c070
                 ds.b    $16c080-*
 
         include "patches/countries.s"

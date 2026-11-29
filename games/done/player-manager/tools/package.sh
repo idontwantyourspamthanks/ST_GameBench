@@ -9,7 +9,7 @@ set -euo pipefail
 ROOT="$(cd "$(dirname "$(readlink -f "${BASH_SOURCE[0]}")")/.." && pwd -P)"
 cd "$ROOT"
 
-VER="1.4"
+VER="1.5"
 DATE="${DATE:-$(date +%F)}"
 STAMP="2026-01-01 00:00:00 UTC"
 

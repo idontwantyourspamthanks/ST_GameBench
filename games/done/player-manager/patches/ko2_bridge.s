@@ -1726,15 +1726,114 @@ haga_fopen_hook:
         move.w  #$0e,-(sp)              ; Dsetdrv(0) = A:
         trap    #1
         addq.l  #4,sp
-        bsr.s   .hfh_sf                 ; now set \FILES on the newly read disk!
+        bsr.w   .hfh_sf                 ; now set \FILES on the newly read disk!
 .hfh_no_mc:
         move.w  BR_WANT_DRV.l,d1
-        bmi.s   .hfh_op
+        bmi.w   .hfh_op
+        ; v1.5 Custom Nation Editor modes inside live TOS context:
+        ;   bit 6 ($40): scan *.PMN on A:($c0), B:($c1), or current FILES\($c2) -> $0e2a40 / $0e2b00
+        ;   bit 7 ($80): root-dir Fopen/Fcreate on A:($80) or B:($81) with auto-restore of boot drv!\FILES
+        btst    #6,d1
+        bne.s   .hfh_scan
+        btst    #7,d1
+        bne.w   .hfh_root
         move.w  d1,-(sp)
         move.w  #$0e,-(sp)              ; Dsetdrv(BR_WANT_DRV)
         trap    #1
         addq.l  #4,sp
+        bsr.w   .hfh_sf
+        bra.w   .hfh_op
+
+.hfh_scan:
+        ; Live TOS Fsfirst/Fsnext scan for *.PMN -> $0e2a40 (12 x 16 B) & $0e2b00 (.w count)
+        move.w  #$19,-(sp)              ; Dgetdrv()
+        trap    #1
+        addq.l  #2,sp
+        move.w  d0,-(sp)                ; save old drive
+        move.w  BR_WANT_DRV.l,d1
+        andi.w  #3,d1
+        cmpi.w  #2,d1
+        beq.s   .hfs_go                 ; 2 = current HD FILES\ dir
+        move.w  d1,-(sp)
+        move.w  #$0e,-(sp)              ; Dsetdrv(0=A:, 1=B:)
+        trap    #1
+        addq.l  #4,sp
+        pea     pm_root_dir(pc)
+        move.w  #$3b,-(sp)              ; Dsetpath("\")
+        trap    #1
+        addq.l  #6,sp
+.hfs_go:
+        pea     $0e2a00.l               ; ED_DTA
+        move.w  #$1a,-(sp)              ; Fsetdta
+        trap    #1
+        addq.l  #6,sp
+        clr.w   $0e2b00.l               ; ED_IMP_CNT = 0
+        clr.w   -(sp)
+        pea     pm_pmn_wild(pc)         ; "*.PMN"
+        move.w  #$4e,-(sp)              ; Fsfirst
+        trap    #1
+        addq.l  #8,sp
+        tst.w   d0
+        bne.s   .hfs_dn
+        lea     $0e2a40.l,a2            ; ED_IMP_LIST
+.hfs_nx:
+        lea     $0e2a00+30.l,a0         ; DTA filename (14 bytes)
+        movea.l a2,a1
+        moveq   #13,d2
+.hfs_cp: move.b (a0)+,(a1)+
+        dbra    d2,.hfs_cp
+        clr.b   (a1)
+        adda.w  #16,a2
+        addq.w  #1,$0e2b00.l
+        cmpi.w  #12,$0e2b00.l
+        bge.s   .hfs_dn
+        move.w  #$4f,-(sp)              ; Fsnext
+        trap    #1
+        addq.l  #2,sp
+        tst.w   d0
+        beq.s   .hfs_nx
+.hfs_dn:
+        move.w  (sp)+,d0                ; restore old drive + \FILES!
+        move.w  d0,-(sp)
+        move.w  #$0e,-(sp)
+        trap    #1
+        addq.l  #4,sp
+        bsr.w   .hfh_sf
+        moveq   #-1,d0                  ; dummy Fopen fails cleanly
+        bra.w   .hfh_ok
+
+.hfh_root:
+        ; Single Fopen/Fcreate on Drive A:\ ($80) or B:\ ($81), then restore old drive + \FILES!
+        move.w  #$19,-(sp)              ; Dgetdrv()
+        trap    #1
+        addq.l  #2,sp
+        move.w  d0,-(sp)                ; save old drive (+2 on stack!)
+        move.w  BR_WANT_DRV.l,d1
+        andi.w  #7,d1
+        move.w  d1,-(sp)
+        move.w  #$0e,-(sp)              ; Dsetdrv(0=A:, 1=B:)
+        trap    #1
+        addq.l  #4,sp
+        pea     pm_root_dir(pc)
+        move.w  #$3b,-(sp)              ; Dsetpath("\")
+        trap    #1
+        addq.l  #6,sp
+        move.w  6(sp),d0                ; saved $3d/$3c (+2 for old drv)
+        move.w  16(sp),-(sp)            ; mode.w
+        move.l  14(sp),-(sp)            ; fname.l
+        move.w  d0,-(sp)                ; Fopen / Fcreate
+        trap    #1
+        addq.l  #8,sp
+        move.w  d0,d3                   ; preserve handle/err
+        move.w  (sp)+,d0                ; restore old drive
+        move.w  d0,-(sp)
+        move.w  #$0e,-(sp)
+        trap    #1
+        addq.l  #4,sp
         bsr.s   .hfh_sf
+        move.w  d3,d0                   ; return handle/err!
+        bra.s   .hfh_ok
+
 .hfh_op:
         move.w  4(sp),d0                ; saved $3d/$3c
         move.w  14(sp),-(sp)            ; mode.w (shifted +4 by etv_critic save!)
@@ -1785,6 +1884,11 @@ hfh_old_mc:
         dc.l    0
 hfh_old_rw:
         dc.l    0
+pm_root_dir:
+        dc.b    92,0
+pm_pmn_wild:
+        dc.b    "*.PMN",0
+        even
 
 ed_probe:
         clr.w   -(sp)                   ; read-only

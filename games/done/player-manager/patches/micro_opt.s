@@ -35,6 +35,7 @@ EXT_SAVE        equ     PMEXT_BASE+$1c
 EXT_LOAD        equ     PMEXT_BASE+$20
 EXT_SCR4        equ     PMEXT_BASE+$24
 EXT_KITS        equ     PMEXT_BASE+$28
+EXT_SCR3        equ     PMEXT_BASE+$70
 lg_pack_ptr     equ     PMEXT_BASE+$40
 cur_country_id  equ     PMEXT_BASE+$44
 cur_num_divs    equ     PMEXT_BASE+$46
@@ -925,10 +926,14 @@ title_scr3_credit:
         lea     -$7e9f(a4),a2
         jsr     $017d0c.l               ; draw scr3.men
         movem.l d0-d7/a0-a3,-(sp)
-        lea     $078000+194*160.l,a3
+        lea     $078000+193*160.l,a3
         moveq   #13,d0                  ; col 13 ($324 discreet dim slate on dark green)
         bsr.s   draw_credit_line
         movem.l (sp)+,d0-d7/a0-a3
+        tst.b   pmext_loaded
+        beq.s   .scr3_orig
+        jmp     EXT_SCR3.l              ; v1.5: draw Custom Nation Editor button & wait_event
+.scr3_orig:
         jmp     $010554.l               ; untouched jsr -$7ff8(a4)
 
 ; Input: a3 = screen row base ($078000 + y*160), d0.b = 4-bit colour index (0..15)
@@ -1004,7 +1009,7 @@ draw_mini_str:
         movem.l (sp)+,d0-d7/a0-a2
         rts
 
-cr_txt:  dc.b   "V1.4 ENHANCED BY DAD_PRG",0
+cr_txt:  dc.b   "V1.5 ENHANCED BY DAD_PRG",0
 pmext_fname: dc.b "PMEXT.BIN",0
 pmext_loaded: dc.b 0
                 even
