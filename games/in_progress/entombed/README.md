@@ -1,44 +1,56 @@
-# Entombed
+# Entombed (v2.7)
 
-- Slug: `entombed`
-- Status: **in progress — v2.7 STe Enhanced + STe DMA SFX + 4096-Color Lighting + Jaguar Pad + Speedrun + Tomb Architect complete** (locked **50.00 FPS** & **60.00 FPS** with 0 dropped frames even in 60 Hz Fast Mode and 0 HUD glitches, zero-shift STe spiral rolling buffer, smooth per-VBL vertical camera, 12.5 kHz STe DMA SFX, 4096-color depth lighting + torch flicker, Atari Jaguar Joypad support, direct `CUSTOM1–4.TMB` campaign launcher, speedrun completion summary, and full in-game mouse-driven Level Editor)
-- Source: ST Format Issue 30 coverdisk (`originals/stf30a.msa`, `SIDE_2\ENTOMBED\ENTOMBED.PRG`)
-- Original: *Entombed* by Nick Concannon (free coverdisk game, no copy protection, pure 68000 assembly)
-- Local copies: `originals/`, `work/extracted/`, and `dist/` (git-ignored, never committed)
-- Research notes: [`work/notes/RESEARCH.md`](work/notes/RESEARCH.md)
-- Release notes: [`patches/PATCHES.TXT`](patches/PATCHES.TXT)
-- Build, package & test tools:
-  - `python3 tools/build_entombed.py` — synthesizes the 17-sample 12.5 kHz STe DMA SFX bank (`tools/build_sfx.py`), unpacks `originals/stf30a.msa`, assembles `patches/entombed_patch.s` + `patches/editor.s` (`vasmm68k_mot`), and outputs `work/disk_overlay/ENTOMBED.PRG`
-  - `./tools/package.sh` — builds `dist/Entombed_Enhanced_v2.7_HD.zip`, `dist/Entombed_Enhanced_v2.7_Floppy.zip` (`.st`), and `dist/Entombed_Enhanced_v2.7_VHD.zip` (standalone 8 MB auto-booting `.vhd` via `tools/make_game_vhds.py entombed`)
-  - `python3 tools/bench.py --tag test --title --move` — headless Hatari STe 50/60 Hz FPS, world-tick, and screenshot verification
-- Play launchers: `./tools/run_ste.sh`, `./tools/run_megaste.sh`, `./tools/run_orig.sh` (arrows + Right Ctrl = Joystick 1, mouse = Tomb Architect editor, `E` = Tomb Architect, `C` = Custom Tomb, `F` = Normal/Fast +50% mode, `H` = 50/60 Hz toggle, `P` = pause)
+**Original game:** Nick Concannon (1991, *ST Format* Issue 30 coverdisk)  
+**Status:** In progress (v2.7 feature-complete & packaged; awaiting final floppy `.msa` + `check_floppy.py` packaging pass)  
+**Source:** *ST Format* Issue 30 coverdisk (`originals/stf30a.msa`, `SIDE_2/ENTOMBED/ENTOMBED.PRG`)  
+**Requirements:** Atari STE or Mega STE with 1 MB RAM minimum (50 Hz PAL & 60 Hz NTSC)
 
-## Files
+## Why
 
-| path | bytes | md5 |
+- **16.67 FPS software bottleneck:** Stock *Entombed* ran at **16.67 fps (3.0 VBLs/frame)** on both STfm and STE without using any STE hardware. **74.1% of each frame (2.22 VBLs)** was spent in a single software tilemap loop (`$013504`) redrawing all 120 tiles every frame via slow `movep.l` and scanning/reverting shadows twice per frame.
+- **Sluggish movement & jerky camera:** Frame-coupled physics (`±2 px/frame` = ~33.3 px/s) and a deadzone vertical camera caused stop-start jerks and direction-reversal kicks.
+- **TOS 2.06 / EmuTOS / MiSTer intro crash:** Stock `O_SWAP_SCR` (`$01348A`) only saved `d0/a0`, so XBIOS `Setscreen`/`Vsync` clobbered `d1` (intro logo drop velocity) and looped the landing clink forever.
+
+## What Was Done
+
+- **Locked 50.00 FPS (PAL) & 60.00 FPS (NTSC, live `H` toggle) with 0 dropped frames:**
+  - Zero-shift STE spiral rolling buffer (`139,104 B × 2`, covering the full `80×48` world), `vis_tiles` shadow-caster cache, STE hardware 8-way scrolling (`$FF820D`/`$FF820F`/`$FF8265`), Blitter masked 1-pixel sprites (`$FF8A3D`), and zero-glitch Timer B scanline-192 split-screen HUD (~56k cycles/VBL idle headroom even in 60 Hz Fast Mode).
+- **Smooth camera & selectable world speed:** Per-VBL 1/16-pixel fixed-point vertical camera tracking, unlinked fixed-timestep world clock with selectable **Normal (16.67 Hz)** / **Fast (25.00 Hz, +50%)** mode (`[F]`), and TOS 2.06 / EmuTOS / MiSTer intro register-save fix.
+- **STE 12,517 Hz DMA SFX & 4096-Color Lighting:** 17 custom-synthesized 8-bit PCM sound effects (`[S]` toggles classic YM2149) and 4096-color depth lighting with torch flicker (`[L]` toggles classic palette).
+- **Jaguar Pad, Custom Campaigns & Speedrun Summary:** Atari Jaguar Joypad support (STE Enhanced Port A), direct `CUSTOM1–4.TMB` campaign launcher (`[1]`–`[4]` on Tomb Select), speedrun tomb-clear summary (MM:SS.d, deaths, mode badge), and `enhanced by dad_prg v2.7` credit.
+- **In-game mouse-driven Level Editor ("Tomb Architect", `[E]`):** 32×16 visual tile grid, 5-recent drawer, `PRI`/`ALT` morph layers, 8×4 world map with room copy/paste, 4×4 visual object/patrol/container editor, zero-scripting switch wires (`TRIG`), timed morphs (`TIME`), `[Z]` undo/redo, `[GOD MODE]`, fast tomb compiler (~50× faster) with live progress bar, instant `[TESTR]`/`[PLAY]`, and GEMDOS `CUSTOM1–4.TMB` save/load.
+
+## How It Works
+
+- **Static PRG rebuild (`tools/build_entombed.py`):** `tools/unpack_entombed.py` unpacks the self-extracting original `ENTOMBED.PRG` (51,568 B → 119,878 B TEXT + 214,102 B BSS). `build_entombed.py` synthesizes `work/sfx_bank.bin` (`tools/build_sfx.py`), assembles `patches/entombed_patch.s` + `patches/editor.s` (`vasmm68k_mot`), appends them into a 104 KB (`$1A000`) slot at `PATCH_OFF=$1D448`, shifts BSS, patches `jsr`/`jmp` hooks, and re-encodes the GEMDOS relocation table into `work/disk_overlay/ENTOMBED.PRG`.
+- **Deeper documentation:** [`patches/PATCHES.TXT`](patches/PATCHES.TXT) and [`work/notes/RESEARCH.md`](work/notes/RESEARCH.md).
+
+## Files Needed
+
+Place the *ST Format* Issue 30 coverdisk image under `originals/` (git-ignored):
+
+| Path | Bytes | MD5 |
 |---|---:|---|
-| `originals/stf30a.msa` | 791617 | f0111a23bda0776a8d076c1b828e341e |
-| `originals/stf30a.msa` : `SIDE_2/ENTOMBED/ENTOMBED.PRG` | 51568 | c1435c2b2d1d1d4c4231c33a66b005a8 |
-| `originals/stf30a.msa` : `SIDE_2/ENTOMBED/ENTOMBED.DOC` | 4270 | f75dce7fdb6209c0604f44b19f414172 |
+| `originals/stf30a.msa` | 791,617 | `f0111a23bda0776a8d076c1b828e341e` |
+| `stf30a.msa` : `SIDE_2/ENTOMBED/ENTOMBED.PRG` | 51,568 | `c1435c2b2d1d1d4c4231c33a66b005a8` |
+| `stf30a.msa` : `SIDE_2/ENTOMBED/ENTOMBED.DOC` | 4,270 | `f75dce7fdb6209c0604f44b19f414172` |
 
-## Verified STe Performance & Architecture (1 MB STe, 8 MHz, TOS 1.62)
+## Build, Run & Package
 
-| Mode | Original | STe Enhanced | World Tick Rate |
+```sh
+python3 games/in_progress/entombed/tools/build_entombed.py
+python3 games/in_progress/entombed/tools/bench.py --tag test --title --move
+games/in_progress/entombed/tools/run_ste.sh        # or run_megaste.sh, run_orig.sh
+games/in_progress/entombed/tools/package.sh        # HD, Floppy, and standalone 8 MB .vhd
+```
+
+Outputs in `dist/`: `Entombed_Enhanced_v2.7_HD.zip`, `Entombed_Enhanced_v2.7_Floppy.zip`, `Entombed_Enhanced_v2.7_VHD.zip`.
+
+## Compatibility & Notes
+
+| Mode (1 MB 8 MHz STE, TOS 1.62) | Original | STe Enhanced | World Tick Rate |
 |---|---:|---:|---:|
-| **50 Hz PAL (Normal / Fast `F`)** | 16.67 FPS (3.0 VBLs/f) | **50.00 FPS (1.0 VBL/f)** | **16.67 Hz / 25.00 Hz (+50%)** |
-| **60 Hz NTSC (`H` key, Normal / Fast `F`)** | — | **60.00 FPS (1.0 VBL/f)** | **16.67 Hz / 25.00 Hz (+50%)** |
+| **50 Hz PAL (Normal / Fast `F`)** | 16.67 FPS (3.0 VBL/f) | **50.00 FPS (1.0 VBL/f)** | **16.67 Hz / 25.00 Hz (+50%)** |
+| **60 Hz NTSC (`H`, Normal / Fast `F`)** | — | **60.00 FPS (1.0 VBL/f)** | **16.67 Hz / 25.00 Hz (+50%)** |
 
-### Implemented Enhancements in v2.5 (`patches/entombed_patch.s` + `patches/editor.s`, ~21.8 KB)
-- **Smooth Per-VBL Vertical Camera Tracking**: replaced Nick's deadzone vertical camera interpolation with a 1/16-pixel fixed-point per-VBL smooth camera tracking Ya Salam's interpolated Y position (`y=$54` center, 12.5%/VBL ease, instant teleport/respawn snap, death-bounce freeze, and widened `±48 px` sprite Y visibility margin), eliminating vertical stop-start jerks and direction-reversal kicks.
-- **Zero-Shift STe Spiral Rolling Buffer + `vis_tiles` Cache (60 Hz Fast Mode Locked 60.00 FPS)**: replaced the 33 KB Blitter playfield-shift copy on tile-boundary crossings with a zero-shift spiral rolling buffer (`139,104 B` × 2, covering the full `80×48` world, saving ~81,000 cycles per tile boundary) and cached the 143-tile shadow-caster scan across non-tick interpolated VBLs (~16,500 cycles saved on ~60% of 60 Hz frames). Raises 60 Hz Fast Mode idle headroom from ~41k to ~56k cycles/VBL and eliminates all scrolling frame drops (**120/120 flips, 0 dropped frames**).
-- **TOS 2.06 / EmuTOS / MiSTerFPGA Intro Fix**: widened `O_SWAP_SCR` (`$01348a` / `$0134be`) register save/restore from `d0/a0` to `d0-d2/a0-a2` so XBIOS `Setscreen` + `Vsync` never clobber the intro logo drop velocity (`d1`).
-- **Selectable Normal / Fast (+50%) Speed Mode (`[F]` on Tomb Select)**: toggles world simulation clock between classic `16.67 Hz` (`Normal`, default) and snappy `25.00 Hz` (`Fast`, exact `+50%` speed on both 50 Hz and 60 Hz) while preserving 100% identical jump arcs and trap timing ratios.
-- **In-Game Mouse-Driven Level Editor ("Tomb Architect", `[E]` on Tomb Select)**:
-  - Hardware IKBD relative mouse <-> Joystick 1 switching, Blitter `32×16` room canvas (`10×12` tiles), fast direct-planar `3×5` UI text & word-chunk rectangles for 50/60 FPS editor responsiveness.
-  - **Scrollable `32×16` Visual Tile Grid** + **5-Recent Tiles** quick-pick drawer (`5REC` / `Space` / `1`–`5`), `PRI`/`ALT` morph layer toggle (`Tab`), right-click eyedropper/eraser, and `8×4` World Map (`MAP`) with miniature pixel previews and Room Copy/Paste.
-  - **`4×4` Visual Object, Patrol & Container Editor (`OBJ`)**: live sprite/tile picker placing Ya Salam Tomb Start, Mummies, Spitting Cobra Snakes, Sliding Ice Blocks & Fireballs (`[TYPE: ICE/FIR/RCK]`, `[DIR: </0/>]`, `[INF/TIMED]`), Moving Platforms, Teleporter Vortices (`[CLICK DEST]`, `[1-SHOT/REUSABLE]` + cyan beam), Key Chests, 2-tile Shootable Sarcophagi, Wall Traps, Pickups, and Checkpoints, with yellow `|──────|` patrol span bars and `[L-]/[L+]/[R-]/[R+]/[SPD]/[DIR]/[HP+]/[FIR]` inspector.
-  - **Zero-Scripting Switch Wires (`TRIG`) & Multi-Stage Timed Morphs (`TIME`)**: visual Bresenham wire lines + `Snn` badges connecting Switches to Morphing Tiles (`+`) and Wall Launchers (`{`/`}`), plus paintable `Stage:Sec` timed room collapses and Stage Tripwire Gates (`Gnn`).
-  - **Fast Tomb Compiler (~50× faster) + Live `0%–100%` Progress Modal + Instant `[TESTR]` / `[PLAY]` + GEMDOS Save/Load**: inspect/remix Original Tombs 1–5, start a blank tomb, test the current room (`TESTR`, optional Bow+Arrows+Keys Test Gear) or full tomb (`PLAY`) with `ESC` instant return, play via `[C]` on Tomb Select, and save/load `CUSTOM1.TMB`–`CUSTOM4.TMB`.
-- **Core STe Engine (v1.0)**:
-  - **STe Hardware 8-Way Scrolling (`$ff820d`, `$ff820f`, `$ff8265`)** over double-buffered `352×208` Blitter playfields + **Blitter Masked 1-Pixel Sprites (`$ff8a3d`)**.
-  - **Zero-Glitch Timer B Split-Screen HUD at scanline 192** (verified 0 / 1,190 60 Hz frames & 0 / 235 50 Hz frames) + **Unlinked 16.67 Hz / 25.00 Hz Fixed-Timestep World Clock** with 1-pixel interpolation + live `'H'` 50/60 Hz toggle + `enhanced by dad_prg v2.5` title credit.
+Verified on 1 MB STE (TOS 1.62), Mega STE (TOS 2.06), EmuTOS, and MiSTerFPGA.

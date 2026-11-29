@@ -1,48 +1,62 @@
-# Powermonger: World War One Edition (1992, Bullfrog / Electronic Arts): enhanced floppy
+# Powermonger: World War One Edition (v1.0)
 
-Status: **in progress, stage 2 of `PLAN.md` done** (delivery core + floppy writer; credit line, no copy protection (`pm_noprot`, `pm_noprot_box`, `pm_nokeydisk`), fixed 4.00/s world tick (`tick_*`), keyboard shortcuts (`qol_keys`, `qol_keys2`)).
-Base (user decision 2026-11-23): the **EA original** floppy. The cracked versions are for comparison only.
-Plan and decisions: [`PLAN.md`](PLAN.md). Results of the stages: [`work/notes/RESULTS_stage01.md`](work/notes/RESULTS_stage01.md), [`work/notes/RESULTS_stage02.md`](work/notes/RESULTS_stage02.md). Method and reference project: `games/done/powermonger/`.
+**Original game:** Bullfrog Productions / Electronic Arts (1992)  
+**Status:** Done (v1.0)  
+**Source:** Original Electronic Arts STX (Pasti) floppy (`originals/powermonger_-_world_war_i_edition_electronic_arts.zip`, converted to `disks/ea.st`)  
+**Requirements:** 1 MB RAM minimum (ST, STE, Mega STE, TT, Falcon)
 
-- Build: `python3 tools/wwpatch.py verify | list | build [--floppy] [--only NAME ...] [--none] [--corrupt] [--fill] [--out DIR]` (needs `disks/ea.st`, `vasmm68k_mot`).
-  `build --floppy` writes `build/default/floppy.st` = the EA disk with a new `AUTO\WW1.PRG` (the payload rides in the program's data segment); nothing else on the disk changes.
-- Gates: `python3 tools/wwgate.py cell|handover ...` (docs in the file), `tools/wwtick.py snap|rate|ab` (tick rates, per-tick state equality), `tools/wwkeys.py` (key == click, phantom click), `tools/wwgrid.py points|handlers`; the chains: `tools/stage01_gates.sh`, `tools/stage02_gates.sh`. Logs in `work/runs/`.
-- Intake: `python3 tools/stx2st.py <EA .stx> disks/ea.st`; unpacker of the game program: `tools/wwdepack.py`; address port from master's Powermonger: `tools/addrmap.py`.
-- Notes (one topic each): `work/notes/intake.md` (disk, files, the Powermonger-disk requester), `delivery.md` (how the patch gets in), `placement.md` (why `$72000..$77FFF`), `addrmap.md` (master -> WW1 addresses).
+## Why
 
-**The unpatched game asks for the original Powermonger floppy** on the first START NEW CONQUEST of a session (then for the WW1 disk back). That request is a key-disk check (it only loads the file `DATA\\SPRITE8.DAT` from drive A: and throws it away): the enhanced disk removes it (`patches/pm_nokeydisk.s`, evidence in `work/notes/RESULTS_stage02.md`). Tested so far with the WW1 disk only: new conquest, save/load, lose, win, a third land, 5 minutes of play. **Not yet tested: the end of a whole campaign.** The game's resource table names `END_PIC1`, `END`, `BITMAP` and `CAP_SPR`, which are not on the WW1 disk; whether the campaign end needs them is open (gate planned before release).
+- **Floppy-only, copy-protected & key-disk dependent:** The original EA floppy drove the FDC directly, prompted a manual copy-protection question, and demanded the original *Powermonger* disk as a key-disk (`DATA\SPRITE8.DAT`) on first START NEW CONQUEST.
+- **Clock-coupled & slow 3D rendering:** World speed scaled directly with frame rate and 50/60 Hz; software landscape triangles, software sprites, every-VBL pointer redraws, and Timer-A YM sample playback dragged 8 MHz frame rates down to ~3–5 fps.
+- **Platform bugs:** Crashed on 68030 (TT/Falcon) due to stale I-cache over unpacked code, Falcon bus-errored on YM mirror `$FF8804/06`, TT-Medium / Falcon VGA desktops didn't switch to ST-Low, TT/Falcon lost the mouse pointer, an unbounded resource cache could overwrite patch memory on Retire/win/lose, and out-of-range IKBD mouse coordinates could crash the parser.
 
-Game files are git-ignored. Put your own copies here:
+## What Was Done
 
-- `originals/`: the zip of the EA release (`powermonger_-_world_war_i_edition_electronic_arts.zip`; the cracked releases are also there, comparison only);
-- `disks/ea.st`: the converted floppy image (below);
-- `extracted/ea/`: files extracted from it, e.g. `MTOOLS_SKIP_CHECK=1 mcopy -s -m -n -i disks/ea.st :: extracted/ea/`.
+- **Copy protection & key-disk removed (`pm_noprot*`, `pm_nokeydisk`):** Standalone WW1 disk with no manual prompt and no original *Powermonger* key-disk check.
+- **Fixed 4.00 world ticks/s + smooth motion (`tick_*`, `p3b_interp`, `p3b_delta`):** Simulation locked to 4.00 ticks/s at 50 & 60 Hz across all machines, with smooth walker interpolation on fast machines and rain/snow drawn every frame.
+- **Pixel-identical rendering & CPU speed-ups:**
+  - Dirty-check mouse pointer, STE Blitter sprites with empty-row trimming (or pre-shifted cache on plain ST), pre-shifted 8×11 small sprites (`p8_spr8`), IKBD-safe chunked Blitter 3D window copy (`p6_cpy`), boot-computed slope table + rewritten landscape triangle fill (`p6_slope`, `p6_tri`), and **triple buffering** (3rd screen at `$B0000`).
+  - **Measured Hatari FPS (base → full set):** STE 8 MHz map `5.08 → 6.58` (+29.5%), zoomed `get_men` `2.97 → 4.58` (+54.2%), battle `4.44 → 5.71` (+28.5%); STE 16 MHz `10.10 → 14.11` / `6.35 → 9.63` / battle `9.31 → 12.68`; Plain ST 8 MHz `3.47 → 4.48` / `2.48 → 3.53`; Mega STE 16 MHz + cache `8.42 → 11.71` / `5.10 → 7.97`.
+- **STE DMA audio & Falcon fix (`snd_*`, `fal_ym`):** Routes SFX to STE DMA on STE/Mega STE/TT/Falcon (plain ST keeps YM); fixes Falcon YM mirror bus error (`$FF8804/06` → `$FF8800/02`).
+- **Native hard-disk support (`--hd`):** Replaces FDC/sector driver with GEMDOS calls via a TOS low-RAM swap, saving to `SAVEDISK.DAT` (400 KB).
+- **QoL, UI & machine fixes:** Top-bar hover tooltips, town workshop hover status, full keyboard shortcuts, 32-key FIFO buffered typing, clickable golden **VICTORY** button, `F5`/`Alt+D` 3D detail toggle (High/Medium/Low), TT/Falcon ST-Low video switch and pointer fix, Mega STE 16 MHz + cache enable (`pm_mste`), IKBD mouse clamp (`p4_clamp`), resource cache cap (`pm_cachecap`), and discreet `v1.0 enhanced by dad_prg` credit.
 
-## Intake md5s
+## How It Works
 
-| Item | MD5 | Bytes |
-|---|---|---|
-| `originals/powermonger_-_world_war_i_edition_electronic_arts.zip` | `934d176f1781b22bb03b276aa067c130` | 889898 |
-| the `.stx` inside (Pasti) | `8d2f6c6b6ecc060524950aab4ffefb7b` | 889658 |
-| `disks/ea.st` (`tools/stx2st.py`; 1 side, 80 x 10 sectors, FAT12) | `95354c89884a4cb82b62fe63400bf750` | 409600 |
-| `AUTO\WW1.PRG` (text 76304 B, one RNC-variant packed program) | `dc93b917458125398a072c95f452f4b0` | 76336 |
-| resident game image, derived from `WW1.PRG` by `tools/wwdepack.py` (`$576..$1d2ad`), identical to the RAM at the hand-over | `694b94a1e1e06aa05bd6579cbb8c3778` | 118072 |
-| data: `CAPGRAPH.PAK` `FX.PAK` `LOSE.PAK` `MAP.PAK` `QAZ.PAK` `SPRITE8/16/24/32.PAK` `TEXTURES.PAK` `WIN.PAK` `MAPDATA.DAT` | see `work/notes/intake.md` | 291148 together |
+- **Patch injection (`tools/wwpatch.py`):** Prepends a loader to `AUTO\WW1.PRG` carrying the payload in its data segment. Copies patch code to `$72000–$77FFF` and tables above `$B0000` (triple buffer `$B0000`, slope table `$B8000`, sprite cache `$DF000`), runs the original RNC-variant unpacker (`$576–$1D2AD`), then verifies every site's original bytes before applying all-or-nothing (`PMPO`/`PMPF` at `$727F8`).
+- **HD TOS swap:** Saves up to ~112 KB of TOS/driver low RAM at boot and swaps it in/out around every GEMDOS call.
+- **Deeper documentation:** [`PLAN.md`](PLAN.md), [`patches/PATCHES.TXT`](patches/PATCHES.TXT), [`patches/README_HD.TXT`](patches/README_HD.TXT), [`patches/README_FLOPPY.TXT`](patches/README_FLOPPY.TXT), [`patches/WRITING_DISKS.TXT`](patches/WRITING_DISKS.TXT), and `work/notes/`.
 
-Free space on the disk: 36864 B (the patched `WW1.PRG` grows by about 0.6-1 KB for the credit line).
+## Files Needed
 
-## Machines (Hatari-tested; real hardware not run)
+Obtain the original Electronic Arts STX release (git-ignored) and convert it with `tools/stx2st.py`:
 
-- ST, STE, Mega STE (16 MHz + cache set by `pm_mste`): floppy cells pass (`work/notes/RESULTS_stage04d.md` section 2). ST uses the game's own YM sample player, STE-class machines the DMA player (`snd_*`).
-- **TT (TOS 3.06, Hatari `--machine tt`):** works from the default TT-medium desktop (no "set ST low first"): `core.s` `ttlow` writes the TT shifter mode `$ffff8262` = 0 (ST low) before the game's first instruction (`_MCH` cookie high word 2); without it the picture is shown 2 x 2 tiled. Pointer fix (`tt_ptr`) applies.
-- **Falcon (TOS 4.04, 4 MB, Hatari), RGB or VGA desktop:** boots to the map view and plays sound **with and without the DMA player**. The loader's `core.s` switches the 68030 caches off (`cacroff`; without it the game does not reach the name prompt, bus errors at `$5d0` / `$e0fbd2`), sets an ST-compatible 320 x 200 mode with `Vsetmode` (a VGA 640 x 480 desktop otherwise shows noise) and, on a Falcon only (`_MCH` cookie), `fal_ym` rewrites the game's own YM sample player (`$1bcb8`, `movep` to `$ff8804/06`, a bus error on a Falcon) through `$ff8800/02`. Without `snd_*` and without `fal_ym` the game bus-errors there. The Falcon's DMA output in Hatari is the STE waveform with inverted sign (inaudible; real Falcon untested).
-- **Hard disk on a Falcon is untestable in Hatari** (`--acsi` is ignored by TOS 4.04, the machine sits in the desktop); a Falcon HD run is only possible through Hatari's GEMDOS folder, and HDDRIVER with real IDE/SCSI was not run.
+| File | Bytes | MD5 |
+|---|---:|---|
+| `originals/powermonger_-_world_war_i_edition_electronic_arts.zip` | 889,898 | `934d176f1781b22bb03b276aa067c130` |
+| `.stx` inside zip (Pasti) | 889,658 | `8d2f6c6b6ecc060524950aab4ffefb7b` |
+| `disks/ea.st` (derived via `tools/stx2st.py`) | 409,600 | `95354c89884a4cb82b62fe63400bf750` |
+| `AUTO\WW1.PRG` (inside `ea.st`) | 76,336 | `dc93b917458125398a072c95f452f4b0` |
 
-## Running
+## Build, Run & Package
 
-Play it: `tools/play.sh` (enhanced floppy from the last commit, STE, TOS 1.62, 1 MB; `--machine st|megast|ste|megaste|tt|falcon`, `--ram KiB`, `--mhz`, `--original`, `--worktree`, `--fresh`; `tools/play.sh -h`). Boot, type a name, START NEW CONQUEST, pick the small island at the top of the chart. Saves go to the blank save disk next to the game disk (`build/play-patched/savedisk.st`): swap it in with F12 -> Floppy disks when the game asks. `--original` asks for the original Powermonger disk on START NEW CONQUEST (`../../done/powermonger/disks/protected.st`), then the WW1 disk back.
-Gate results per stage: `work/notes/RESULTS_stage*.md`.
+```sh
+python3 tools/stx2st.py <EA .stx> disks/ea.st
+python3 tools/wwpatch.py verify
+python3 tools/wwpatch.py build --floppy --out build/default
+python3 tools/wwpatch.py build --hd --out build/hd
+tools/play.sh [--machine st|megast|ste|megaste|tt|falcon] [--ram KiB] [--mhz] [--original] [--fresh]
+tools/package.sh
+python3 ../../../tools/make_game_vhds.py powermonger-ww1   # standalone 8 MB .vhd
+```
 
-## Release md5s
+Outputs in `dist/`:
+- `PowermongerWW1_v1.0_patched_floppy_<date>.zip` — `PowermongerWW1_patched.st` + `.msa`, `README.TXT`, `PATCHES.TXT`, `WRITING_DISKS.TXT`
+- `PowermongerWW1_v1.0_patched_hd_<date>.zip` — HD folder (`POWERMONGER_WW1/`)
+- `PowermongerWW1_v1.0_patched_vhd_<date>.zip` — standalone 8 MB auto-booting `PowermongerWW1_v1.0.vhd`
 
-(none yet: no release; the stage-1 build md5s are in `work/notes/RESULTS_stage01.md`.)
+## Compatibility & Notes
+
+- Hatari-tested on **ST** (TOS 1.04, 1 MB), **STE** (TOS 1.62, 1 MB), **Mega STE** (TOS 2.06, 4 MB, 16 MHz+cache), **TT** (TOS 3.06, 4 MB), and **Falcon** (TOS 4.04, 4 MB, RGB & VGA).
+- Not yet tested on real hardware. Known minor HD issue on Hatari Falcon: occasional lost first mouse click after save/load.

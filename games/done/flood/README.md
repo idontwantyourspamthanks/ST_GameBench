@@ -1,56 +1,63 @@
-# Flood — Atari STE Enhanced (v1.1)
+# Flood (v1.1)
 
 **Original game:** Bullfrog Productions / Electronic Arts (1990)  
-**Status:** v1.1 built, verified across ST / STE / Mega STE / TT / Falcon + auto-booting 720 KB floppy.
+**Status:** Done (v1.1)  
+**Source:** PP's Gamex conversion (`originals/FLOODGX/FILES/`) + Amiga ADF (`alt/amiga/Flood (Bullfrog + Electronic Arts).adf`)  
+**Requirements:** 1 MB RAM minimum (ST, STE, Mega STE, TT, Falcon)
 
-## What's Implemented
+## Why
 
-1. **STE Blitter Acceleration & Smooth 1-Pixel Horizontal Scrolling (`patches/flood_patch.s`):**
-   - **Smooth 1-pixel horizontal camera & tilemap (`$013606` & `$0136e6`):** Replaces the original ST's jerky 128-pixel chunk jumps with continuous 1-pixel camera tracking centered on Quiffy. Renders a 21-tile-wide (336×192, stride 168 B) cached background buffer (`bg_cache`) only when `coarse_x`/`scroll_y`/tiles change, then copies to the backbuffer via STE Blitter hardware `FXSR` barrel-shifting (`SKEW = $80 | (16 - fine_x)`), or a dedicated 32 MHz CPU `lsl.l` shift path on Atari TT (no Blitter).
-   - **1-pixel smooth water overlay (`$013988`):** Shifts native ST `W_BLOCKS.BLK` water tiles by `fine_x` with left/right clipping so waterfalls and puddles stay pixel-locked to the scrolling cavern.
-   - **32×32 masked sprites (`$01e248`):** STE Blitter hardware `SKEW` + `NFSR` + `ENDMASK` run-length blitting (4.3× faster than CPU `ror.l` shifting: 12.8% → 3.0% CPU).
-   - Automatic runtime Blitter probe (`$ffff8a3c.w`) with clean CPU fallback on plain ST and TT.
-2. **Fixed 25.0 Hz VBL Frame Pacing (`$01328e`):**
-   - Paces the main loop via Flood's VBL counter (`$01e92c`) to exact 2-VBL intervals (25.0 fps).
-   - Eliminates 8 MHz slowdowns (17.5–20.0 → 24.6–25.0 fps) and prevents 16 MHz Mega STE / 32 MHz TT / Falcon from running at 2.5×–2.9× speed.
-3. **Full Amiga 4-Channel Stereo Audio on STE DMA (`$ff8900`, 12,517 Hz):**
-   - Relocated the exact 3,932-byte Amiga 68000 music/SFX sequencer from `alt/amiga/Flood (Bullfrog + Electronic Arts).adf` (`RUN_PROG` `$00d0a8–$00e004`), redirecting Paula `$dff0a0/$dff096` writes to 4 Virtual Paula channels mixed into an atomic cursor-tracked 2,000-byte (8 × 250 B = 80 ms) circular STE DMA ring buffer at 12,517 Hz stereo (works cleanly at 50 Hz, 60 Hz, and 71 Hz with zero dropouts or tempo drift).
-   - **Title / High-Score / Ending:** Full Amiga music (`TRACK.DA` + `INSTR.DA` → `AM_MUS.BIN`, 129,920 B).
-   - **Gameplay:** Full Amiga 4-channel stereo SFX (`FLDFX.DU` + `FLDFX.IN` → `AM_SFX.BIN`, 99,460 B) with SFX ID bounds guard (`1..61`), replacing ST Timer A YM2149 digi-SFX (cutting audio CPU cost from 12.7% → 8.0%).
-   - Automatic runtime STE DMA probe (`$ffff8901.w`) with clean fallback to ST YM audio on plain ST — plus Falcon-safe YM mirror fix (`$01acd4`, **0 `crit`** in `tools/hwscan.py`).
-4. **Controls & Polish Fixes:**
-   - **Zero-lag IKBD Joystick Event Reporting (`$14`):** Replaced ST Flood's 1-frame-lagged `$15/$16` joystick interrogation with live `$14` event reporting and an overrun-safe, ACIA-draining IKBD ISR (`patch_ikbd_isr`), plus shorter Blitter HOG chunks (≤ 0.48 ms) — fixes sluggish water-exit / ledge-wrapping controls to match Amiga responsiveness.
-   - **Staircase Walk-Animation Anti-Aliasing (`$01d3c4`):** Pauses Quiffy's 8-frame walk-cycle counter (`$1e7ae`) during dry mid-air drops so walking down 8-frame-period stairs advances the walk animation on every step instead of freezing in one pose.
-   - Restored Amiga 12-bit STE palettes for tilesets **B** (`pal 1`) and **C** (`pal 2`) — ST originally duplicated tileset A's palette across all 3 slots.
-   - Disables IKBD mouse reporting (`$12`) on startup and restores (`$1a` + `$08`) on exit so mouse movement cannot inject spurious joystick/keyboard packets.
-   - Switches TT / Medium-res video modes cleanly to ST Low (`Setscreen(-1,-1,0)`) and restores on exit.
-   - Added subtle `"enhanced by dad_prg v1.1"` banner at top-left of the title/password screen.
+- **Jerky chunk-scrolling & 8 MHz slowdowns:** Stock ST redrew the entire 20×12 tilemap in software (43.6–51.8% CPU) with jarring 128-pixel horizontal chunk jumps, plus CPU-shifted 32×32 sprites (12.8%) and Timer-A YM digi-SFX (12.7%), dropping Level 1 from 25 fps to **17.5–20.0 fps** whenever SFX played.
+- **Uncapped fast-machine speed:** A 1-VBL wait made 16 MHz Mega STE run at 43 fps (2.5× speed) and 32 MHz TT at 50 fps (2.9× speed).
+- **Audio & Falcon crash:** Minimal YM music and noisy 4-bit Timer-A digi-SFX that wrote Falcon-illegal YM mirror `$FF8804/06` (`$01ACD4`, bus error on Falcon).
+- **Visual & control flaws:** Tilesets B and C duplicated tileset A's palette; 1-frame-lagged `$15/$16` IKBD joystick polling made water-exit/ledge-wrapping sluggish; staircase walk animation aliased/froze on 8-frame-period stairs.
 
-## Verification Results
+## What Was Done
 
-| Machine | Media | FPS (Live Lv1) | Audio | Status |
-|---|---|---:|---|---|
-| **1 MB 8 MHz STE** (TOS 1.62) | HD (`FLO.PRG`) | **25.0 fps** (up from 17.5) | 12.5 kHz Stereo Amiga DMA (Title WAV RMS L=2739/R=1932, SFX WAV RMS L=741/R=767) | Pass |
-| **1 MB 8 MHz STE** (TOS 1.62) | **720 KB Floppy** (`Flood_v1.1.st`) | **Auto-boots** from `\AUTO\FLO.PRG` | 12.5 kHz Stereo Amiga DMA | Pass |
-| **1 MB 8 MHz ST** (TOS 1.04) | HD (`FLO.PRG`) | **25.0 fps** (CPU fallback) | ST YM fallback, 0 errors | Pass |
-| **2 MB 16 MHz Mega STE** (TOS 2.06) | HD (`FLO.PRG`) | **Paced (no 2.5× speedup)** | 12.5 kHz Stereo Amiga DMA, 0 errors | Pass |
-| **4 MB 32 MHz TT** (TOS 3.06) | HD (`FLO.PRG`) | **25.0 fps** (down from 50.0) | 12.5 kHz Stereo Amiga DMA, 0 errors | Pass |
-| **4 MB 16 MHz Falcon** (TOS 4.04) | HD (`FLO.PRG`) | **25.0 fps** | 12.5 kHz Stereo Amiga DMA, 0 errors | Pass |
+- **STE Blitter acceleration & smooth 1-pixel horizontal scrolling (`patches/flood_patch.s`):**
+  - Replaced 128-pixel chunk jumps with continuous 1-pixel camera tracking centered on Quiffy, caching a 21-tile-wide (336×192) background buffer (`bg_cache`) copied via STE Blitter `FXSR` barrel-shifting (`SKEW = $80 | (16 - fine_x)`), with a dedicated CPU `lsl.l` shift path on plain ST and TT.
+  - Pixel-aligned water overlay (`$013988`) shifted by `fine_x` with left/right clipping.
+  - STE Blitter `SKEW` + `NFSR` + `ENDMASK` 32×32 masked sprites (**4.3× faster**: 12.8% → 3.0% CPU), with runtime Blitter probe (`$FFFF8A3C`) and clean CPU fallback.
+- **Fixed 25.0 Hz VBL frame pacing (`$01328E`):** Exact 2-VBL intervals (25.0 fps) eliminating 8 MHz slowdowns (`17.5–20.0` → **`25.0 fps`**) and preventing 2.5×–2.9× speedups on Mega STE/TT/Falcon.
+- **Full Amiga 4-channel stereo audio on STE DMA (12,517 Hz):**
+  - Relocated the exact 3,932-byte Amiga 68000 music/SFX sequencer from the Amiga ADF, redirecting Paula writes to 4 Virtual Paula channels mixed into an atomic cursor-tracked 2,000-byte (80 ms) circular STE DMA ring buffer (glitch-free at 50/60/71 Hz).
+  - Full Amiga music (`AM_MUS.BIN`, 129,920 B) on Title/High-Score/Ending and full Amiga 4-channel stereo SFX (`AM_SFX.BIN`, 99,460 B) in gameplay (cutting audio CPU 12.7% → 8.0%).
+  - Runtime STE DMA probe (`$FFFF8901`) with plain-ST YM fallback + Falcon-safe YM mirror fix (`$01ACD4`, 0 `crit` in `tools/hwscan.py`).
+- **Controls & polish:** Zero-lag IKBD `$14` joystick event reporting with overrun-safe ISR and short Blitter HOG chunks (≤0.48 ms), staircase walk-animation anti-aliasing fix (`$01D3C4`), restored Amiga 12-bit STE palettes for tilesets B and C, IKBD mouse disable/restore, TT/Medium-res → ST-Low video mode switch/restore, and discreet `"enhanced by dad_prg v1.1"` title banner.
 
-## Build & Package
+## How It Works
 
-```bash
+- **Standalone relocatable PRG (`tools/build_flood.py`):** Unpacks C3-compressed `FLO.FIC` into a clean relocatable TOS PRG (`FLO.PRG`, no Gamex loader required), extracts and relocates the Amiga sequencer, music, SFX, and palettes from the Bullfrog LZ77 ADF, assembles `patches/flood_patch.s`, and links everything together. Uses unused RAM `$068000–$0F7FFF` for `bg_cache`, Amiga audio banks, and the DMA ring buffer.
+- **Deeper documentation:** [`patches/flood_patch.s`](patches/flood_patch.s), [`tools/build_flood.py`](tools/build_flood.py), and [`work/notes/baseline.md`](work/notes/baseline.md).
+
+## Files Needed
+
+Place the original files here (git-ignored):
+
+| File | MD5 |
+|---|---|
+| `originals/FLOODGX/FILES/FLO.FIC` (plus the other data files in `FILES/`, excluding `INTRO.TOS` and `LOADER.PRG`) | `81a6554abb7f7da0e661871720f190aa` |
+| `alt/amiga/Flood (Bullfrog + Electronic Arts).adf` | `73ebdd6bde4f8210c882a797367f3245` |
+
+## Build, Run & Package
+
+```sh
 python3 games/done/flood/tools/build_flood.py
-python3 games/done/flood/tools/package_flood.py --version v1.1
+python3 games/done/flood/tools/package_flood.py --version v1.1   # also builds standalone .vhd
+games/done/flood/tools/run_ste.sh                                # or run_megaste.sh, run_tt.sh, run_falcon.sh, run_floppy.sh
 ```
 
-Outputs (gitignored):
-- `dist/Flood_hd_v1.1.zip` (492 KB) — ready-to-run HD `FLOOD/` folder
-- `dist/Flood_floppy_v1.1.zip` (486 KB) — auto-booting 720 KB Atari ST/STE floppy image (`Flood_v1.1.st`)
+Outputs in `dist/`:
+- `Flood_hd_v1.1.zip` — HD `FLOOD/` folder (`FLO.PRG`, `AM_MUS.BIN`, `AM_SFX.BIN`, game data, `README.TXT`)
+- `Flood_floppy_v1.1.zip` — auto-booting 720 KB floppy (`Flood_v1.1.st` with `\AUTO\FLO.PRG`)
+- `Flood_vhd_v1.1.zip` — standalone 8 MB auto-booting `Flood_v1.1.vhd`
 
-## Files
+## Compatibility & Notes
 
-- [patches/flood_patch.s](patches/flood_patch.s) — 68000 patch source (STE Blitter, 25 Hz pacer, 4-frame water, Virtual Paula + 12.5 kHz stereo STE DMA mixer)
-- [tools/build_flood.py](tools/build_flood.py) — Unpacks `FLO.FIC`, extracts Amiga assets from ADF, relocates Amiga sequencer blob, links `FLO.PRG`
-- [tools/package_flood.py](tools/package_flood.py) — Builds HD and 720 KB auto-booting floppy `.zip` releases
-- [work/notes/baseline.md](work/notes/baseline.md) — Baseline profile, RAM map, hardware scan, and Amiga ADF audit
+| Machine | Media | Live Lv1 FPS | Audio | Status |
+|---|---|---:|---|---|
+| **1 MB 8 MHz STE** (TOS 1.62) | HD & 720 KB Floppy | **25.0 fps** (up from 17.5) | 12.5 kHz Stereo Amiga DMA | Pass |
+| **1 MB 8 MHz ST** (TOS 1.04) | HD | **25.0 fps** (CPU fallback) | ST YM fallback | Pass |
+| **2 MB 16 MHz Mega STE** (TOS 2.06) | HD | **25.0 fps** (paced) | 12.5 kHz Stereo Amiga DMA | Pass |
+| **4 MB 32 MHz TT** (TOS 3.06) | HD | **25.0 fps** (CPU scroll path) | 12.5 kHz Stereo Amiga DMA | Pass |
+| **4 MB 16 MHz Falcon** (TOS 4.04) | HD | **25.0 fps** | 12.5 kHz Stereo Amiga DMA | Pass |

@@ -6,29 +6,37 @@
 
 This repository holds the tools, the patches and the full working notes. It does **not** contain any game, any TOS ROM, or anything extracted from them. You need your own copies (see [Getting the game files](#getting-the-game-files)).
 
-Done: **Midwinter**, **Midwinter 2: Flames of Freedom** (v1.6.2), **Hunter**, **Powermonger**, **Moonshine Racers**, **Nebulus**, **Populous**, **Populous 2**, **Flood** and **Player Manager** (v1.1). Upcoming games are listed in [`games/queue/README.md`](games/queue/README.md).
+## Games
 
-## What the patches do
+Each game folder has its own `README.md` explaining **why** the patch was made, **what** was changed, **how** it works, which original files are required, and how to build and run it.
 
-Both games get the same treatment: faster drawing with a byte-identical picture, game speed that no longer depends on the clock speed, and direct steering. The full evidence, disassembly and measurements are in each game's report.
+### Done
 
-### Midwinter 2: Flames of Freedom — [`REPORT.md`](games/done/midwinter2/REPORT.md)
+| Game | Version | Summary |
+|---|---|---|
+| [**Flood**](games/done/flood/README.md) | v1.1 | STE Blitter 1-px smooth scrolling & sprites, 25 Hz pacing, 12.5 kHz stereo Amiga DMA audio, zero-lag IKBD joystick |
+| [**Hunter**](games/done/hunter/README.md) | v1.4 | STE Blitter polygon spans + 3D speed-ups, triple buffering, Amiga sky/dashboard & 12.5 kHz DMA SFX, HD save, Jaguar pad |
+| [**Midwinter**](games/done/midwinter/README.md) | v1.3 | 5 Hz real-time world + 25 Hz interpolated view, direct controls, 3D speed-ups & detail modes, static skip, Jaguar pad |
+| [**Midwinter II: Flames of Freedom**](games/done/midwinter2/README.md) | v1.7 | 5 Hz world + 25 Hz extrapolation across all 22 vehicles, direct controls, 3D speed-ups & detail modes, Amiga STE DMA audio, Jaguar pad |
+| [**Moonshine Racers**](games/done/moonshine-racers/README.md) | v1.4.2 | Fixed 10 steps/s (plus 2× variant), extra interpolated frames, new top-bar HUD, STE Blitter sprites, custom campaigns & track editor |
+| [**Nebulus**](games/done/nebulus/README.md) | v1.2 | Input-lag & IKBD stall fixes, shot hit-box & lift fixes, toggleable trainers, in-game level & campaign editor |
+| [**Player Manager**](games/done/player-manager/README.md) | v1.4 | 4-country 1989–90 leagues, native Kick Off 2 match engine with 50 fps Amiga STE pitches & DMA SFX, 1–4P hotseat, squad fitness & honours |
+| [**Populous**](games/done/populous/README.md) | v1.1 | Fixed 5 turns/s clock, faster rendering & low-detail mode, STE DMA SFX, keyboard shortcuts & hover tooltips, TT/Falcon fixes |
+| [**Populous II**](games/done/populous-2/README.md) | v1.1 | Fixed 6.25 turns/s clock, 60 Hz/NTSC fix, STE Blitter & DMA SFX, triple buffering, restored HD/floppy save, 512 KB low-RAM floppy |
+| [**Powermonger**](games/done/powermonger/README.md) | v1.3 | Fixed 4 ticks/s clock, STE Blitter & DMA SFX, triple buffering, native HD conversion, tooltips/hotkeys/detail mode, Mega STE 16 MHz |
+| [**Powermonger: World War One Edition**](games/done/powermonger-ww1/README.md) | v1.0 | Standalone HD & floppy (no key-disk/protection), fixed 4 ticks/s clock, STE Blitter & DMA SFX, triple buffering, tooltips/hotkeys |
+| [**Seconds Out**](games/done/seconds-out/README.md) | v1.4 | STE Blitter 50 fps engine with arcade juice, 5-act Career mode & newspaper, tactical stamina/daze, rebalanced AI, 2P Versus |
 
-Measured on an emulated 1 MB 8 MHz Atari STE, same scene, against the unpatched game:
+### In progress
 
-- **Faster, same picture:** walking 56 → 69 frames (+23%); standing still about 4 → 25 fps (redraw of an unchanged view skipped).
-- **Correct speed on a 16 MHz machine**, where it used to run 2.3× too fast; on-foot motion is a smooth 25 Hz instead of 5 jerky steps/s.
-- **Direct steering** instead of the original "yoke" (where inputs set a turn rate that persists).
-- **Loading:** no repeated grey flashes, and screen changes load about 2× faster.
-- **4 MB+ machines:** patched builds no longer hang; they work on 1-14 MB.
+| Game | Status | Summary |
+|---|---|---|
+| [**Entombed**](games/in_progress/entombed/README.md) | v2.7 | Locked 50/60 fps STE spiral rolling buffer, 12.5 kHz DMA SFX, 4096-color lighting, Jaguar pad, speedrun mode & Tomb Architect editor |
+| [**Gods**](games/in_progress/gods/README.md) | WIP | All 4 Copylock traps fixed, 25 fps STE hardware scrolling & Blitter sprites, Amiga Nation 12 & SFX DMA audio |
+| [**Italy 1990**](games/in_progress/italy-1990-codemasters/README.md) | WIP | Locked 25 fps full-width 320×168 STE scrolling, pitch radar, and Kick Off 2–inspired AI, slide tackles & gameplay overhaul |
+| [**Overlander**](games/in_progress/overlander/README.md) | v1.0 / v1.1 WIP | Unpacked 5-machine PRG (ST–Falcon), STE Blitter acceleration, 25 fps pacing, 12.5 kHz stereo Amiga DMA audio, STE sky gradients |
 
-### Midwinter — [`REPORT.md`](games/done/midwinter/REPORT.md)
-
-Same method and tooling, applied to the older game: 11-15% fewer cycles per frame with all three screen buffers identical, and 63% fewer when standing still with the redraw skip on.
-
-- **Exact replay:** the world runs 5 steps per second of real time at 8 or 16 MHz, and every step matches the original's state, including the random-number stream.
-- **Faster at 8 MHz:** about 10% when moving, up to about 2× standing still. At 16 MHz you keep the extra frames (standing 7.8 → 19.0 fps) and the world no longer runs at double speed.
-- **Direct controls** replacing the shared "yoke" routine — verified on skis; the buggy and hang-glider patches are in place but were never driven in testing.
+Upcoming games are listed in [`games/queue/README.md`](games/queue/README.md).
 
 ## How it was done (openly)
 
@@ -37,9 +45,9 @@ The work was done by a human directing an AI coding agent, Claude, in the [omp](
 - Every claim in the notes cites either a disassembly line or raw emulator output. Unverified statements are marked `[INFERENCE]`.
 - Every patch has to pass these gates before it is switched on:
   - **Its original bytes are verified:** the patcher applies all patches or none, and leaves a marker in RAM.
-  - **It draws a byte-identical picture:** both or all three screen buffers are compared against the unpatched game at the same frame, from the same saved machine state.
+  - **It draws a byte-identical picture:** both or all three screen buffers are compared against the unpatched game at the same frame, from the same saved machine state (for speed-only patches).
   - **It speeds things up measurably:** CPU cycles per frame and frames per second.
-  - **It cold-boots** from the desktop into the 3D view on several machines (ST, STE, Mega STE, TT with TOS 3.06, Falcon with TOS 4.04) and RAM sizes (1, 2 and 4 MB and more).
+  - **It cold-boots** from the desktop into gameplay on several machines (ST, STE, Mega STE, TT with TOS 3.06, Falcon with TOS 4.04) and RAM sizes (1, 2 and 4 MB and more).
 - Agents' findings were re-checked live before anything was built on them. Some were wrong, and the notes record where.
 
 The agent "skills" in [`.omp/skills/`](.omp/skills/) capture the method, the emulator harness and the hard-won traps. They are written for the AI to read, but they work as a human guide too.
@@ -51,27 +59,22 @@ The agent "skills" in [`.omp/skills/`](.omp/skills/) capture the method, the emu
 | `tools/stharness.py` | Headless [Hatari](https://www.hatari-emu.org/) harness. Each instance gets a private Xvfb display, so input injection never touches your desktop. It handles snapshots, scripted mouse and keyboard input, fps, CPU profiles, world-speed measurement and deterministic A/B frame capture. |
 | `tools/m68dis.py` | 68000 disassembler for RAM dumps, with call-target labels, xrefs, callers and per-address profile cycles (uses [capstone](https://www.capstone-engine.org/)). |
 | `tools/hwscan.py` | Machine checklist up front: scans a 68000 RAM dump (with a code range) or a TOS program for ST-machine-specific hardware access (YM mirrors, blitter, DMA sound, joypad ports, Mega STE cache, TT/Falcon registers, `$ff820a` sync, MFP, ACIA, vector writes), following `lea`/`movea`/`d(An)` bases, with a risk level and a one-line note per access. |
-| `tools/pp_depack.py` | Unpacks the self-extracting `RUNME.TOS` of PP's HAGA hard-disk conversions. |
-| `.omp/skills/` | Method, harness, PP-conversion internals and delegation rules. |
-| `games/done/midwinter2/` | **Midwinter 2 (v1.6.2, Jaguar pad; Amiga sound and music on STE/Mega STE; v1.6: real-floppy fixes (head parked on track 0, longer disk time-out, no drive-B probe on one-drive machines), `.msa` copies and `WRITING_DISKS.TXT`; v1.6.1: the floppy drive is selected again on real STE/Mega STE while the Amiga music plays; v1.6.2: a 1 MB Mega STE hard-disk boot uses the YM sound where PP's loader overwrites the sample bank): done.** `REPORT.md` (overview), `PLAN.md`, `patches/` (patch sources, 68000 assembly), `tools/` (patch builder, harness, launchers, packaging), `work/notes/` (reverse-engineering notes with evidence), `work/*/` (test scripts and raw logs). |
-| `games/done/powermonger/` | **Powermonger (v1.2: fixes the black screen after Retire; 16 MHz + cache on a Mega STE; gated on the zips and on the HD image, and on a MiSTer Mega STE): done.** Same layout; [`REPORT.md`](games/done/powermonger/REPORT.md). |
-| `games/done/moonshine-racers/` | **Moonshine Racers (v1.2: fixed 10 steps/s, extra in-between frames, new top-bar HUD, STE blitter sprites, campaigns via `MSTRACKS.TRK` v1/v2 with per-track race length, and an in-game build-as-you-go tile-grid track editor with test drive on 2 MB+ HD; HD and floppy releases): done.** `PLAN.md`, `patches/`, `tools/`, `work/notes/`. |
-| `games/done/nebulus/` | **Nebulus (v1.2: input-lag fixes, an input-death fix, lift and shot hit-box fixes, trainers, an in-game level editor with campaign disks (v1.2: each custom level picks its colour scheme and enemy set from lists, copy tower, crumble ledge, paired doors, conveyor ledges), HD and floppy releases; user-tested on MiSTer; the community site (cart and disk-image download in the dadprg hub) is a future project): done.** `PLAN.md`, `patches/`, `tools/`, `work/notes/`. |
-| `games/done/populous/`, `games/done/populous-2/` | **Populous (v1.0) and Populous 2 (v1.0, incl. a 512 KB floppy build): done.** Same layout; `PLAN.md` and `work/notes/` (the shared Bullfrog-family study is `populous/work/notes/bullfrog_family.md`). |
-| `games/done/hunter/` | **Hunter (v1.4: STE palette, Amiga sky and dashboard, triple buffering, item/weapon keys, pause controls guide, HD save, even 1:1 mouse pointer, Jaguar pad, reworked 12517 Hz STE DMA sound with 1-pole IIR low-pass filter; v1.4: STE Blitter 4-plane halftone polygon spans + unrolled CPU fallback, bit-exact `swap`-accelerated 3D vertex rotation, stationary 3D mouse redraw skip, +10–20% FPS on 8 MHz STE): done.** Same layout; [`REPORT.md`](games/done/hunter/REPORT.md). |
-| `games/done/player-manager/` | **Player Manager (v1.1, 2 MB minimum: 92-club 1989–90 English Football League + 2,600-player pool, ~4.2× faster New Game setup, genuine Kick Off 2 match engine overlay, authentic 92-club Home/Away kits with perceptual clash avoidance and New Game kit picker; on 2 MB+ Atari STE/Mega STE, triple-buffered 50 fps full-screen 320×200 Amiga tiled pitches, transparent Blitter HUD, and 6,258 Hz DMA audio; HD, standalone `.vhd`, and 1.44 MB floppy releases; verified on Hatari and MiSTerFPGA): done.** `PLAN.md`, `patches/`, `tools/`, `work/notes/`. |
-| `games/done/midwinter/` | **Midwinter (v1.2, Jaguar pad): done.** Same layout; [`REPORT.md`](games/done/midwinter/REPORT.md). |
-| `games/done/` | Games declared finished. A game moves here (`git mv`) when it's declared ready, and back to `in_progress/` if new work is needed. |
-| `games/queue/` | **Upcoming games:** one folder per game with a README (source, file list, loader type) and early notes; the game files in `originals/` are git-ignored. The list is [`games/queue/README.md`](games/queue/README.md). |
-| `tos/` | Empty: put your TOS images here (see `tos/README.md`). |
-| `hd/` | Git-ignored except its README: a hard-disk driver you supply, for games whose loader needs a real ACSI disk (Hunter). |
-| `games/*/alt/` | Git-ignored: other versions of a game you own (e.g. the Amiga release), used as reference or as a source of assets at build time. |
+| `tools/pp_depack.py`, `tools/fire_depack.py` | Unpackers for PP's self-extracting `RUNME.TOS` and Fire-packed binaries. |
+| `tools/check_floppy.py`, `tools/psgcheck.py` | Release validators for floppy geometry/BPB/`.msa` pairing and YM2149 Port A drive-select safety. |
+| `tools/make_game_vhds.py`, `tools/make_hd_image.py` | Builders for standalone auto-booting 8 MB `.vhd` hard-disk images and multi-game HD images. |
+| `.omp/skills/` | Method, harness, PP-conversion internals, floppy packaging and delegation rules. |
+| `games/done/` | Completed games. Each folder contains `README.md`, `patches/`, `tools/`, `work/notes/`, and (where written) `REPORT.md` and `PLAN.md`. |
+| `games/in_progress/` | Games currently in active development. Moves to `games/done/` once declared ready. |
+| `games/queue/` | Upcoming games: one folder per game with a `README.md` (source, file list, loader type) and early notes; see [`games/queue/README.md`](games/queue/README.md). |
+| `tos/` | Empty: put your TOS images here (see [`tos/README.md`](tos/README.md)). |
+| `hd/` | Git-ignored except its README: a hard-disk driver you supply (e.g. HDDRIVER), for games whose loader needs a real ACSI disk or for building `.vhd` images. |
+| `games/*/alt/` | Git-ignored: other versions of a game you own (e.g. the Amiga release or alternate ST floppies), used as reference or as a source of assets at build time. |
 
 ## Getting the game files
 
-The patches are for **PP's HAGA hard-disk versions** (2014) of the Midwinter games, which you need to obtain yourself. Each game's `README.md` lists the expected files and their MD5 sums. Put them in the game folder (`games/done/midwinter2/RUNME.TOS`, `HAGA`, `FILES/`, …). The patch tools verify every original byte they replace and refuse to build against anything else.
+Each game's `README.md` lists the exact source version (such as PP's HAGA/Gamex hard-disk conversions, original ST/STX floppies, coverdisks, or optional Amiga ADFs) along with the expected files and their MD5 sums, which you need to obtain yourself. The patch tools verify every original byte they replace and refuse to build against anything else.
 
-The commands are identical in each game folder; `games/done/midwinter` uses `mw1patch.py` where `games/done/midwinter2` uses `mw2patch.py`. For Midwinter 2:
+For example, in `games/done/midwinter2`:
 
 ```sh
 cd games/done/midwinter2
@@ -91,8 +94,20 @@ Requirements:
 
 ## Credits and legal
 
+All original games, artwork, audio, and trademarks remain the property of their respective copyright holders:
+
 - *Midwinter* and *Midwinter II: Flames of Freedom* are © Maelstrom Games / Rainbird / MicroProse.
-- The hard-disk conversions (`RUNME.TOS`, `HAGA`, the converted disk images) are by **PP**.
-- TOS is © Atari Corp. EmuTOS is GPL and available from its project.
-- None of these are included here. This repository contains only original tools, patch source code, and analysis notes. Notes and patches necessarily quote short byte sequences and disassembly of the games for interoperability and documentation.
-- The code and documentation in this repository are released under the MIT licence (see `LICENSE`).
+- *Populous*, *Populous II: Trials of the Olympian Gods*, *Powermonger*, *Powermonger: World War One Edition*, and *Flood* are © Bullfrog Productions / Electronic Arts.
+- *Hunter* is © Paul Holmes / Activision.
+- *Moonshine Racers* is © Peak Star / Millennium Interactive.
+- *Nebulus* (*Tower Toppler*) is © John M. Phillips / Hewson Consultants.
+- *Player Manager* and *Kick Off 2* are © Dino Dini / Anco Software.
+- *Seconds Out* is © Tynesoft.
+- *Entombed* is © Nick Concannon (*ST Format* Issue 30 coverdisk).
+- *Gods* is © The Bitmap Brothers / Renegade (title music *"Into The Wonderful"* by Nation 12).
+- *Italy 1990* is © Codemasters.
+- *Overlander* is © Elite Systems International Ltd. (Atari ST by Darren Pegg, Gary Tonge, Peter Tattersal & Jas. C. Brooke; Amiga audio by Mark Cooksey).
+- Hard-disk conversions (`RUNME.TOS`, `HAGA`, `START.TOS`, Gamex) are by **PP**. Alternate floppy bases used by specific builders are credited to their respective preservation/crack groups (Atari Legend, Paper Bag, ICS, Hotline).
+- TOS is © Atari Corp. EmuTOS is GPL and available from its project. HDDRIVER is © Uwe Seimet.
+- None of the above files or ROMs are included here. This repository contains only original tools, patch source code, and analysis notes. Notes and patches necessarily quote short byte sequences and disassembly of the games for interoperability and documentation.
+- The code and documentation in this repository are released under the MIT licence (see [`LICENSE`](LICENSE)).

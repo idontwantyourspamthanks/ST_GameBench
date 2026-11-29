@@ -1,59 +1,62 @@
-# Powermonger (1990, Bullfrog / Electronic Arts)
+# Powermonger (v1.3)
 
-Status: **done** (v1.1, 2026-11-19: Retire / win / lose no longer crashes, `pm_cachecap`; combined release build 2026-11-10). A patched floppy and a patched hard-disk folder are built from the user's original disk. Default patch set = fixed-rate world, DMA sound, faster drawing, men interpolation, no protection question, tooltips **and keyboard shortcuts and village hover (`qol_*`)**, **triple buffering (`p7_*`)**, **TT / Falcon pointer fix (`tt_ptr`)**, **real-time intro (`pm_intro_*`)**, **rain on every frame (`tick_rain`)**, **IKBD overrun fix (`p6_cpy` 4-row chunks + `p4_clamp`)**, **resource-cache cap (`pm_cachecap`, v1.1: the Retire / win / lose picture no longer overwrites the patch code; the game re-reads that picture from disk instead of caching it)**, version credit. Proof of the combined set: [`work/notes/combined.md`](work/notes/combined.md). **Fix 2026-11-11:** the letters typed at the name prompt were replayed as icon clicks when the map appeared, so the first level started with a command selected / the troops out of their circle; only keys typed in the map view count now ([`work/notes/phantom_click.md`](work/notes/phantom_click.md)).
+**Original game:** Bullfrog Productions / Electronic Arts (1990)  
+**Status:** Done (v1.3)  
+**Source:** Original 800 KB single-disk Atari ST floppy (`disks/protected.st`, `AUTO/WAR.PRG` + `DATA/*.DAT`)  
+**Requirements:** 1 MB RAM minimum (4 MB default for TT/Falcon)
 
-**v1.2 (2026-11-19): Mega STE at 16 MHz with the cache on** (`pm_mste`, default yes). A Mega STE powers up at 8 MHz (speed / cache register `$FF8E21` = 0) and nothing in TOS 2.06, HDDRIVER or the game writes it, so the patched game ran at 4.5 fps there. The loader's `init` (floppy and HD builds alike, before the game has run an instruction) writes `$03` = 16 MHz + cache when (1) the `_MCH` cookie is an STE-family one (high word 1), (2) a bus-error-guarded read of `$FF8E21` answers and (3) it reads 0; a non-zero value (the user set the speed / cache before starting) is left alone; ST / STE / TT / Falcon and a machine without a cookie jar are not touched. **A 0 cannot be told from an explicit 8 MHz without cache: it is raised too**; there is no way back to 8 MHz while the game runs (no desktop / control panel), the only 8 MHz Powermonger is the v1.1 zips (still in `dist/`). The value is the constant `MSTEVAL` in `patches/pm_mste.s` (`$02` = 16 MHz without cache: only +12 % in Hatari, `work/notes/mste16.md`). **The cache is unproven on real hardware / MiSTer** (DMA-written code, self-modifying code). Notes and gates: [`work/notes/mste16.md`](work/notes/mste16.md).
+## Why
 
-- Plain-English account of the work: [`REPORT.md`](REPORT.md). Regression matrix: [`work/notes/regression.md`](work/notes/regression.md) (release candidate) and [`work/notes/combined.md`](work/notes/combined.md) (final set, per-machine table). Plan and decisions: [`PLAN.md`](PLAN.md).
-- Build and package: `tools/package.sh` (verifies the patches, builds both versions, writes `dist/Powermonger_v<ver>_patched_floppy_<date>.zip` and `dist/Powermonger_v<ver>_patched_hd_<date>.zip`, prints md5s). Needs `disks/protected.st`.
-- Play in Hatari: `tools/play.sh` (patched floppy, STE), `--hd`, `--original`, `--machine st|megast|ste|megaste|tt|falcon`, `--ram`, `--mhz`.
-- Patch tool: `tools/pmpatch.py verify | list | build [--floppy|--hd] | live | boot`.
+- **Floppy-only & copy protection:** Bypassed TOS to drive the FDC directly with its own FAT12 reader (no HD support) and prompted a manual-lookup protection question on every new conquest.
+- **Slow & clock-coupled:** Baseline 1 MB 8 MHz STE ran at **2.38 fps** map view (with sound playing) and **3.88 fps** in battle; the 8 kHz Timer-A YM sample player ate **26.4% of an 8 MHz CPU**, while 16 MHz machines ran **2.1–2.9× too fast**.
+- **Platform & QoL issues:** Crashed on TT/Falcon (stale 68030 I-cache over self-unpacking code; Falcon YM mirror bus errors; missing pointer; 10× too-fast intro & palette overflow); unbounded resource cache could overwrite patch memory on Retire/win/lose; Mega STE booted stuck at 8 MHz; no tooltips or keyboard shortcuts.
 
-### Release md5s (v1.2 = the v1.1 set + `pm_mste`; v1.1 kept for 8 MHz Mega STEs)
+## What Was Done
 
-| File | MD5 |
-|---|---|
-| original `disks/protected.st` | `b0f6972e81067a5822c0b21e6d00b8dc` |
-| v1.2 `Powermonger_patched.st` (floppy, 819200 B; the build is deterministic) | `d21ac4368b0d7a025005cc44e8f2d397` |
-| v1.2 HD `AUTO\WAR.PRG` (316933 B) | `c5448197d5c126567cc92d4bf83fb59c` |
-| v1.2 HD `DATA\SPRITE40.DAT` (101608 B, patched) | `37d28ff241b94d3f493f24e236e5a73b` |
-| v1.2 HD `PMLATE.DAT` (26527 B) | `f45e837662558bca07e2db3d113c4cb3` |
-| `dist/Powermonger_v1.2_patched_floppy_2026-11-19.zip` (built from `b229248`, two builds identical) | `2d910fdfbd1f2a04f90801219b5decf7` |
-| `dist/Powermonger_v1.2_patched_hd_2026-11-19.zip` | `c72f11a295c028e1255ee385becb2755` |
-| v1.1 `Powermonger_patched.st` / HD `WAR.PRG` / `PMLATE.DAT` | `ba7cae54412e84b728e48b78dac954e3` / `ed259a3ff25455d89221885a0563aaea` / `792409e029e1fb0c10c43333f29d1122` |
-| `dist/Powermonger_v1.1_patched_floppy_2026-11-19.zip` / `..._hd_2026-11-19.zip` (the 8 MHz Mega STE versions) | `e19c2c31a4e8a830a06ed46bec8f10de` / `17a6d374ebacfad5c61a2236531bdd26` |
-| `dist/Powermonger_v1.0_patched_floppy_2026-11-11.zip` / `..._hd_2026-11-11.zip` (zip md5s change with every packaging run: file times) | `fabc701e02e1bdc0f149f2fa2adb240f` / `d1df1e73f001073fdc61f02096fc9d98` |
+- **Fixed 4.00 ticks/s real-time world (`tick_*`):** Decouples tick, catch-up, and render-only passes using VBLs converted to 1/300 s units (exact at **50 Hz and 60 Hz**, 8/16/32 MHz, bit-identical per-tick low-RAM state).
+- **STE DMA sound (`snd_*`):** Replaces Timer-A YM IRQ with VBL-fed DMA resampling (6,258 / 12,517 Hz) on STE/Mega STE/TT/Falcon, cutting ambient-loop CPU from **26.4% → 4.9%** (+43% map-view FPS). Plain ST keeps YM.
+- **Pixel-identical 3D & UI speed-ups (`p4_*`, `p6_*`, `p7_triple_*`, `p8_spr8`):**
+  - Dirty-check mouse pointer, STE Blitter sprites (or 62 KB pre-shifted cache on plain ST), pre-shifted 8×11 small-sprite cache (v1.3), empty-row sprite trimming, 64×64 exact `divu` terrain slope table + rewritten triangle span fill, IKBD-safe 4-row-chunked Blitter 32 KB window copy, and **triple buffering** (3rd page at `$70000–$77CFF`).
+  - **Combined cold-boot FPS (map view / get_men):** ST 8 MHz `2.30/3.45` → **`4.65/4.85`** (+102%/+41%); STE 8 MHz `2.80/3.45` → **`4.85/5.30`** (+73%/+54%); Mega STE 16 MHz **`10.20/12.48`**; TT 32 MHz **`22.62/27.12`**; Falcon **`11.40/12.20`**.
+- **Smooth motion & rain (`p3b_interp`, `tick_rain`):** Viewport-culled predict-ahead walker/projectile interpolation on fast machines; rain/snow drawn every frame instead of only 4×/s.
+- **Native hard-disk conversion (`hd_*`):** Replaces custom FDC FAT12 reader with GEMDOS via a TOS low-RAM swap buffer (`$DD000`), saving to `SAVEDISK.DAT` (400 KB).
+- **Copy protection removed (`pm_noprot*`):** Skips the manual lookup dialog while keeping Save/Format enabled.
+- **QoL & UI (`pm_tooltip`, `qol_*`):**
+  - Top-bar hover tooltips (posture-aware) and village hover (workshop production/progress or Invent preview).
+  - Full keyboard shortcuts (`1–3`, `A/D/E/F/G/H/I/L/M/N/O/Q/R/S/T/X/Y`, `F1–F4`, `[`/`]`, `=`/`-`), phantom-click bug fixed.
+  - **v1.3:** `F5`/`Alt+D` 3D detail toggle (High / Medium / Low), 32-key FIFO buffered typing in name/save dialogs, clickable golden **VICTORY** button when in a winning position, and discreet `v1.3 enhanced by dad_prg` credit.
+- **Platform fixes:** 68020+ cache-off at init, Falcon YM mirror fix (`fal_ym`), TT/Falcon pointer fix (`tt_ptr`), intro timing/palette overflow fix (`pm_intro_*`), Retire/win/lose resource-cache cap (v1.1 `pm_cachecap`), and Mega STE 16 MHz + 16 KB cache enable (v1.2 `pm_mste`).
 
-The previous release candidate (no triple buffering / keys / rain; `work/notes/regression.md`) was floppy `3d116a3272af50ddc9d3a5bd39dc0a58`, `WAR.PRG` `eb143fd0d92579f1fa58097de090161a`.
+## How It Works
 
-The HD folder also holds `DATA\*.DAT` (14 other files, identical to the disk's) and `SAVEDISK.DAT` (409600 B, a formatted empty save disk). The zips' READMEs: `patches/README_FLOPPY.TXT`, `patches/README_HD.TXT`.
+- **Patch injection (`tools/pmpatch.py`, `patches/core.s`):** `pmpatch.py verify` unpacks `disks/protected.st` directly to check every original byte. A sparse payload is appended to `AUTO\WAR.PRG`'s data segment and copied to free RAM `$B8000–$DC023`; a 30-byte hook at the end of `DATA\SPRITE40.DAT`'s unpacker verifies all original bytes and applies all-or-nothing (`PMPO`/`PMPF`).
+- **HD TOS swap:** `hd_core` saves low RAM (`$8..prog_start`, ~77–88 KB) into `$DD000` at boot and swaps it in/out around every GEMDOS call while queuing IKBD bytes to prevent mouse desync. `PMLATE.DAT` restores payload memory overwritten when stage 1 loads `SPRITE40.DAT`.
+- **Deeper documentation:** [`REPORT.md`](REPORT.md), [`PLAN.md`](PLAN.md), [`patches/README_HD.TXT`](patches/README_HD.TXT), [`patches/README_FLOPPY.TXT`](patches/README_FLOPPY.TXT), and `work/notes/`.
 
+## Files Needed
 
-Game files are git-ignored. Put your own copies here:
+Place the original unmodified single-disk Atari ST floppy image here (git-ignored):
 
-- `disks/`: the floppy images, named as in the table below;
-- `extracted/<variant>/`: files extracted from each image, e.g. with `MTOOLS_SKIP_CHECK=1 mcopy -s -m -n -i disks/<v>.st :: extracted/<v>/`.
+| File | Bytes | MD5 |
+|---|---:|---|
+| `disks/protected.st` (contains unmodified `AUTO/WAR.PRG`, MD5 `d569e03e487fc47011658187c361097e`) | 819,200 | `b0f6972e81067a5822c0b21e6d00b8dc` |
 
-## Images (all 80 tracks, 10 sectors/track, 2 sides, GEMDOS FAT12, 2 sectors/cluster, BPB media `$F9`)
+## Build, Run & Package
 
-| Variant (`disks/`) | Source name | Size | MD5 | Boot sector | Main program (MD5) | Notes |
-|---|---|---|---|---|---|---|
-| `protected.st` | `[protected]` | 819200 | `b0f6972e81067a5822c0b21e6d00b8dc` | executable, "Boot 60hz III" | `AUTO/WAR.PRG` 286384 (`d569e03e487fc47011658187c361097e`) | original code, no crack wrapper |
-| `007.st` | `[cr 007]` | 819200 | `8aac3a2554550e49218dec840a8ff905` | not executable | `POWERMON.007` 286384 (same MD5 as above) + 25667-byte `POWERMON.PRG` unpacker/intro | German release, ~25 s to unpack, no AUTO folder |
-| `empire.st` | `[cr Empire]` | 829440 | `b8f928bc1d09a420c5478baa8bd15615` | blank, not executable | `AUTO/WARI.PRG` 293673 (`da6e5685337e59af5bf0dccd0334b2f6`) | 81 tracks; extra 10240 bytes after the 80th track |
-| `empire_t.st` | `[cr Empire][t]` | 819200 | `6bed1003543565dcf3621dfd638ab2e9` | blank | same `WARI.PRG` | only `DATA/SPRITE40.DAT` (+3288 bytes) and the boot-sector serial differ from `empire.st` |
-| `empire_t_b.st` | `[cr Empire][t][b]` | 819200 | `184f0714a69e32be2e14f4761fddc651` | blank | same `WARI.PRG` | byte-identical to the first 819200 bytes of `empire.st` |
-| `replicants.st` | `[cr Replicants]` | 819200 | `2c1ec7a9ed74fbfc9fcdc74fd8beefb7` | executable (TDT/Altair anti-virus) | `WAR` 278624, Pack-Ice `Ice!` (`61989e34a60915d9456de54c9e47f7d1`), `MREP` 6524 `Ice!` | `AUTO/POWER.PRG` loads `A:\WAR` and `A:\MREP`; its `WAR` is not the original program |
-| `replicants_t2.st` | `[cr Replicants][t +2]` | 820224 | `35876120f7f604c63f9279f9f6318371` | executable, `601c` | `AUTO/WAR.DAT` 286384 (`9117fcab17bf2a07cf74579d7df5ff69`) + `AUTO/INTRO.PRG` 1754 (Automation Packer v2.3r) | `WAR.DAT` = original with 4 bytes changed; 1024 zero bytes after track 80 |
+```sh
+python3 tools/pmpatch.py verify
+python3 tools/pmpatch.py build [--floppy|--hd] --out build/dist_build
+tools/play.sh [--hd] [--gemdos] [--original] [--machine st|megast|ste|megaste|tt|falcon] [--ram KiB] [--mhz N] [--fresh]
+tools/package.sh
+python3 ../../../tools/make_game_vhds.py powermonger   # standalone 8 MB .vhd
+```
 
-Data files (`DATA/*.DAT`, 15 files) are identical in every variant except `SPRITE40.DAT`:
-`241a3d5b…` (101608 B) in `007`, `protected`, `replicants`, `replicants_t2`; `78f36f9e…` (137816 B) in `empire`, `empire_t_b`; `bfa29c7e…` (137816 B) in `empire_t`.
+Outputs in `dist/`:
+- `Powermonger_v1.3_patched_floppy_<date>.zip` — 800 KB `Powermonger_patched.st` + `README.TXT`
+- `Powermonger_v1.3_patched_hd_<date>.zip` — HD folder (`POWERMONGER/`)
+- `Powermonger_v1.3_patched_vhd_<date>.zip` — standalone 8 MB auto-booting `Powermonger_v1.3.vhd`
 
-## Recommended base
+## Compatibility & Notes
 
-`disks/protected.st`. Its `AUTO/WAR.PRG` is the unmodified original program, byte-identical to the one inside `007` and (wrapped) inside `Empire`.
-
-## Running
-
-Works: floppy boot, 1 MB STE, TOS 1.62 (`hatari --machine ste --memsize 1024 --tos tos/TOS_1_62.img --disk-a games/in_progress/powermonger/disks/protected.st`).
-Does not work yet: GEMDOS-folder run of the original (it reaches the title screens, then dies with an address error). See the notes.
+- Tested in Hatari on **ST** (TOS 1.04, 1 MB), **STE** (TOS 1.62, 1 MB, floppy + ACSI/HDDRIVER + GEMDOS), **Mega STE** (TOS 2.06, 4 MB, 8/16 MHz), **TT** (TOS 3.06, 4 MB), and **Falcon** (TOS 4.04, 4 MB, floppy + GEMDOS).
+- Tested in Hatari only; real hardware untested. Mega STE 16 KB CPU cache (`pm_mste`, `$FF8E21=$03`) can be bypassed by pre-setting `$FF8E21` to a non-zero value (e.g. `$02`) if issues occur on real hardware. HD TOS swap requires a GEMDOS driver with ≤100 KB low-RAM footprint.

@@ -44,3 +44,7 @@ HAGA shape as Midwinter 2: payload appended to `RUNME.TOS`, copied to free RAM b
 - D. Timing: item 6, after B and C land; owns the world-rate gate.
 - E. UI: item 7 (needs the user's choice of tooltip rect and font).
 - F. Machines: item 12, last.
+
+## Open bugs
+
+- Blank / half-drawn terrain flashes about once per turn above 8 MHz (render-only passes draw into the still-displayed buffer). Present in v1.0 and v1.1, not fixed. Details, evidence and fix options: `work/notes/bug_render_flicker.md`.
