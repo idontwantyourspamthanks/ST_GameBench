@@ -82,6 +82,18 @@ HOOKS = [
     (0x1000, "jsr", 22, bytes.fromhex("3207024100f0"), 6),
     # Map builder: move.w #$bf,d6 / clr.w d7 -> jmp hook_build_map (the level file's cells).
     (0x1958, "jmp", 23, bytes.fromhex("3c3c00bf4247"), 6),
+    # Scrolling (step 5): screen address of a draw: clr.l d3 / move.w d1,d3 / lsl.w #1,d1 -> jmp.
+    (0x4E02, "jmp", 24, bytes.fromhex("42833601e349"), 6),
+    # Line skip of a draw: ori.w #4,d1 / subi.w #$9c,d1 -> jsr hook_skip.
+    (0x3B28, "jsr", 25, bytes.fromhex("004100040441009c"), 8),
+    # VBL: addq.w #1,$18c.l -> jsr hook_vbl (scroll registers, HUD split).
+    (0x0182, "jsr", 26, bytes.fromhex("52790000018c"), 6),
+    # Flip: move.b $4e28.l,$ff8203.l / move.b $4e27.l,$ff8201.l -> jsr hook_flip.
+    (0x1BC8, "jsr", 27, bytes.fromhex("13f900004e2800ff820313f900004e2700ff8201"), 20),
+    # Copy the screen to the other: move.l $4e26.l,d0 -> jmp hook_copy.
+    (0x1BA4, "jmp", 28, bytes.fromhex("203900004e26"), 6),
+    # Fuse pixel into both screens: movem.l d0-d2,-(sp) / bchg.b #$f,$4e28.l -> jmp hook_fuse_px.
+    (0x0D64, "jmp", 29, bytes.fromhex("48e7e0000879000f00004e28"), 12),
 ]
 
 # Constants changed for the 64-column map: (text offset, original bytes, new bytes).
@@ -90,6 +102,10 @@ STATIC_PATCHES = [
     (0x101A, bytes.fromhex("0241000f"), bytes.fromhex("0241003f")),   # exit position x
     (0x08F2, bytes.fromhex("04470010"), bytes.fromhex("04470040")),   # side test: one row up
     (0x0F6E, bytes.fromhex("3e3c00b0"), bytes.fromhex("3e3c0bff")),   # exit search: every cell
+    # The clip subtracts its own xmin/ymin ($4dd6/$4dd2, equal to $4dda/$4ddc on a fixed
+    # screen) so a scrolling level's camera only moves the clip window (relocated longs).
+    (0x4DB8, bytes.fromhex("00004dda"), bytes.fromhex("00004dd6")),
+    (0x4DBE, bytes.fromhex("00004ddc"), bytes.fromhex("00004dd2")),
 ]
 
 # Sprite routine table at $4de2 (relocated longs): routine number -> (original target, hook index).

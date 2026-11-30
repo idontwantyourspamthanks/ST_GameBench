@@ -129,6 +129,34 @@ def convert(screens: bytes) -> bytes:
     return encode([from_screen(screens[n * SCREEN:(n + 1) * SCREEN], n) for n in range(N_CAMPAIGN)])
 
 
+def tiled(lv: Level, nx: int, ny: int) -> Level:
+    """Test level: a 16x12 level repeated nx x ny times, scrolling; one exit (the first copy's),
+    enemies copied into the other screens up to MAX_ENEMIES."""
+    w, h = lv.width * nx, lv.height * ny
+    cells = [0] * (w * h)
+    for ty in range(ny):
+        for tx in range(nx):
+            for r in range(lv.height):
+                for c in range(lv.width):
+                    v = lv.cells[r * lv.width + c]
+                    if (tx or ty) and v & 0x1F == 6:
+                        v = 0
+                    cells[(ty * lv.height + r) * w + tx * lv.width + c] = v
+    enemies = []
+    for k in range(nx * ny):
+        dx, dy = (k % nx) * lv.width * 16, (k // nx) * lv.height * 16
+        for e in lv.enemies:
+            if len(enemies) < MAX_ENEMIES:
+                e = list(e)
+                for i in (0, 8, 9):
+                    e[i] += dx
+                for i in (1, 10, 11):
+                    e[i] += dy
+                enemies.append(e)
+    return Level(w, h, FLAG_SCROLL, f"{lv.name[:10]} {nx}X{ny}", lv.start_x, lv.start_y, lv.start_flags,
+                 list(lv.slots), list(lv.palette), cells, enemies)
+
+
 def main() -> None:
     ap = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     sub = ap.add_subparsers(dest="cmd", required=True)
@@ -137,6 +165,12 @@ def main() -> None:
     d = sub.add_parser("dump")
     d.add_argument("file", type=Path)
     d.add_argument("levels", nargs="*", type=int)
+    t = sub.add_parser("scrolltest", help="the original levels with level N (played first: 39) "
+                                          "replaced by itself tiled NX x NY, scrolling")
+    t.add_argument("out", type=Path)
+    t.add_argument("--level", type=int, default=39)
+    t.add_argument("--nx", type=int, default=2)
+    t.add_argument("--ny", type=int, default=2)
     a = ap.parse_args()
     if a.cmd == "convert":
         sys.path.insert(0, str(Path(__file__).resolve().parent))
@@ -145,6 +179,13 @@ def main() -> None:
         a.out.parent.mkdir(parents=True, exist_ok=True)
         a.out.write_bytes(data)
         print(f"wrote {a.out}: {N_CAMPAIGN} levels, {len(data)} B")
+    elif a.cmd == "scrolltest":
+        sys.path.insert(0, str(Path(__file__).resolve().parent))
+        from build_mousetrap import extract
+        levels = decode(convert((extract() / "SCRENS1.BIN").read_bytes()))
+        levels[a.level] = tiled(levels[a.level], a.nx, a.ny)
+        a.out.write_bytes(encode(levels))
+        print(f"wrote {a.out}: level {a.level} = {levels[a.level].width}x{levels[a.level].height}")
     else:
         levels = decode(a.file.read_bytes())
         pick = a.levels or range(len(levels))
