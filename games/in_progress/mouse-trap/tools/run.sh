@@ -1,9 +1,11 @@
 #!/usr/bin/env bash
 # Run Mouse Trap in Hatari from a GEMDOS drive C: (the game runs C:\AUTO\MOUSE.PRG).
-# Usage: run.sh <ste|megaste|st|orig> [extra hatari args...]
+# Usage: run.sh <ste|megaste|st|tt|falcon|orig> [extra hatari args...]
 #   ste      patched build, STE 1 MB, TOS 1.62 (default)
 #   megaste  patched build, Mega STE 2 MB, 16 MHz, TOS 2.06
 #   st       patched build, STfm 1 MB, TOS 1.04 (Hatari's GEMDOS drive needs TOS >= 1.04)
+#   tt       patched build, TT 4 MB, 32 MHz, TOS 3.06, VGA monitor
+#   falcon   patched build, Falcon 4 MB, 16 MHz, TOS 4.04, RGB monitor (add --monitor vga for VGA)
 #   orig     the original floppy image as drive A:, STfm 1 MB, TOS 1.02
 # Controls: cursor keys + Right Ctrl = joystick 1 (left/right, fire = jump); Space starts from the attract mode.
 set -euo pipefail
@@ -42,7 +44,13 @@ case "$MACHINE" in
     st)
         exec "$HATARI" --machine st --memsize 1024 --cpuclock 8 --tos "$TOS_DIR/TOS_1_04.img" \
             --monitor rgb --fast-boot yes "${COMMON[@]}" "$@" ;;
+    tt)
+        exec "$HATARI" --machine tt --memsize 4096 --cpuclock 32 --tos "$TOS_DIR/TOS_3_06_uk.img" \
+            --monitor vga --fast-boot yes "${COMMON[@]}" "$@" ;;
+    falcon)
+        exec "$HATARI" --machine falcon --memsize 4096 --cpuclock 16 --tos "$TOS_DIR/TOS_4_04.img" \
+            --monitor rgb --fast-boot yes "${COMMON[@]}" "$@" ;;
     *)
-        echo "Usage: $0 <ste|megaste|st|orig> [extra hatari args...]" >&2
+        echo "Usage: $0 <ste|megaste|st|tt|falcon|orig> [extra hatari args...]" >&2
         exit 1 ;;
 esac

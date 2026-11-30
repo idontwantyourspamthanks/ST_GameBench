@@ -3,9 +3,9 @@
 Micro Value (Tynesoft), 1987. Source: floppy images supplied by the user (not from the VHD).
 
 - **Loader:** floppy image (FAT). An AUTO-folder game: `AUTO\MOUSE.PRG`, which sets its path to `\AUTO\` and loads its data from there.
-- **Status:** in progress. Step 1 (patch build pipeline) and step 2 (level format, `tools/mt_levels.py`) done; next is step 3 (50 fps core).
+- **Status:** in progress. Steps 1–3 done (patch pipeline, level format, 50 fps core); next is step 4 (new level format and loader).
 - **Base:** the plain image `Mouse Trap (1987)(Micro Value).st`.
-- **Target:** Atari STE (and Mega STE), 1 MB RAM.
+- **Target:** Atari STE (and Mega STE), 1 MB RAM. Also runs on TT and Falcon at 50 fps, and on a plain ST as the original 25 fps game.
 
 ## Goals (Mouse Trap Enhanced v1.0)
 
@@ -34,7 +34,7 @@ Micro Value (Tynesoft), 1987. Source: floppy images supplied by the user (not fr
 
    With no patch it must rebuild the original `MOUSE.PRG` byte for byte.
 2. **Level format write-up** ([`work/notes/LEVEL_FORMAT.md`](work/notes/LEVEL_FORMAT.md)) and `tools/mt_levels.py`, which decodes and renders every screen; renders are checked against Hatari screenshots. Finish the open reverse-engineering items (see the notes).
-3. **50 fps core:** blitter sprites with a clean-background restore, the 1-VBL frame wait, and every per-frame speed halved.
+3. **50 fps core** (done): the game frame runs at 50 Hz with every per-frame step halved; ticks from the VBL at 50 Hz and from the 200 Hz timer on any other display; sprite pre-shift on the blitter. 50 Hz on STE, Mega STE, Falcon (blitter) and TT (68030); a plain ST keeps the original 25 Hz game. Details and gate results: [`work/notes/RESEARCH.md`](work/notes/RESEARCH.md#50-hz-step-3-verified).
 4. **New level format and loader:** width × height, scroll flag, palette, start, slot table, cells, enemies. The 48 original screens are converted at build time, so there is one loader.
 5. **Scrolling:** widen the collision lookup to 64×48, turn the fixed camera into a variable, STE hardware scrolling with tiles drawn in at the edges, side panel redraw, and a raised enemy limit.
 6. **Campaigns:** title menu, campaign file format, campaign disk handling (floppy rules: distinct TOS disk serials) and HD folder.
@@ -42,7 +42,7 @@ Micro Value (Tynesoft), 1987. Source: floppy images supplied by the user (not fr
 8. **DMA sound.**
 9. **Packaging:** HD zip, 720 KB floppy `.st` + `.msa` (checked with `tools/check_floppy.py`), standalone `.vhd` via `tools/make_game_vhds.py`.
 
-Each step is verified in Hatari on STE / TOS 1.62 (and Mega STE / TOS 2.06). The 50 fps acceptance gate: all 40 levels, plus a stress level with the maximum number of enemies and the camera moving diagonally the whole time, at 50.00 fps with zero dropped frames.
+Each step is verified in Hatari on STE / TOS 1.62, and on Mega STE, TT and Falcon. The 50 fps acceptance gate (`tools/bench.py`): all 40 levels, plus (once scrolling exists) a stress level with the maximum number of enemies and the camera moving diagonally the whole time, at 50 fps with no dropped frames.
 
 Research notes: [`work/notes/RESEARCH.md`](work/notes/RESEARCH.md) (engine map, frame budget, hooks, memory map).
 
@@ -51,9 +51,12 @@ Research notes: [`work/notes/RESEARCH.md`](work/notes/RESEARCH.md) (engine map, 
 ```sh
 python3 games/in_progress/mouse-trap/tools/build_mousetrap.py           # patched build -> work/disk_overlay/AUTO/
 python3 games/in_progress/mouse-trap/tools/build_mousetrap.py --stock   # check: rebuilds the original MOUSE.PRG byte for byte
+python3 games/in_progress/mouse-trap/tools/bench.py --levels 39-0      # frame-rate gate (--machine ste|megaste|tt|falcon|st)
 games/in_progress/mouse-trap/tools/run_ste.sh       # patched, STE 1 MB, TOS 1.62
 games/in_progress/mouse-trap/tools/run_megaste.sh   # patched, Mega STE 2 MB, 16 MHz, TOS 2.06
-games/in_progress/mouse-trap/tools/run_st.sh        # patched, STfm 1 MB, TOS 1.04
+games/in_progress/mouse-trap/tools/run_tt.sh        # patched, TT 4 MB, 32 MHz, TOS 3.06, VGA
+games/in_progress/mouse-trap/tools/run_falcon.sh    # patched, Falcon 4 MB, 16 MHz, TOS 4.04, RGB (--monitor vga for VGA)
+games/in_progress/mouse-trap/tools/run_st.sh        # patched, STfm 1 MB, TOS 1.04 (25 fps mode)
 games/in_progress/mouse-trap/tools/run_orig.sh      # original floppy, STfm 1 MB, TOS 1.02
 ```
 
