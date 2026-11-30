@@ -70,7 +70,7 @@ The loader writes one collision byte per cell into `$1e82` (192 bytes, index `ro
 
 ## Enemies and moving objects [code]
 
-Each record (24 bytes) is copied into a 64-byte object slot at `$1fc6 + n*64` (`$1130`). Slot 0 is the mouse, enemies are slots 1..count. The table ends at `$2246`, where code begins: **at most 9 enemies**. The shipped levels use up to 7.
+Each record (24 bytes) is copied into a 64-byte object slot at `$1fc6 + n*64` (`$1130`). Slot 0 is the mouse, enemies are slots 1..count. The table ends at `$2246`, where code begins: **at most 9 enemies** in the original. The shipped levels use up to 7. Mouse Trap Enhanced moves the table into the patch with 16 slots: **at most 15 enemies** (`LEVELS.MTL`; the sprite saves at `$6c000 + slot × 1 KB` reach the screens at `$70000` with slot 15).
 
 | Record word | Slot offset | Meaning |
 |---|---|---|
@@ -126,7 +126,7 @@ The whole file must fit the patch's load buffer: 24,576 B (`LVL_MAX`). The 40 or
 | `+20` | word | mouse start x, signed world pixels (the cell grid starts at 0,0) |
 | `+22` | word | mouse start y |
 | `+24` | byte | start flags: bit 3 = facing (the original `$044`) |
-| `+25` | byte | enemy count (at most 9) |
+| `+25` | byte | enemy count (at most 15) |
 | `+26` | 32 B | slot table: tile for slots 0–31 (as the original `$000`) |
 | `+58` | 16 words | palette |
 | `+90` | w × h B | cells, row-major: bits 0–4 slot, bit 5 = on the 16 px row (clear: 8 px lower), as the original map |

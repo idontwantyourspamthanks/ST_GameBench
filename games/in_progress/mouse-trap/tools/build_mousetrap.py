@@ -108,6 +108,10 @@ STATIC_PATCHES = [
     (0x4DBE, bytes.fromhex("00004ddc"), bytes.fromhex("00004dd2")),
 ]
 
+# Object table ($1fc2/$1fc4 + 10 slots of 64 bytes, then code at $2246): moved to the patch's
+# obj_table (16 slots); hook table entry OBJ_ENTRY holds its address (a dc.l, not a bra).
+OBJ_LO, OBJ_HI, OBJ_ENTRY = 0x1FC2, 0x2246, 30
+
 # Sprite routine table at $4de2 (relocated longs): routine number -> (original target, hook index).
 # Routines 5 (grab), 6 (the mouse, with its pixel death test) and 7 (behind) stay on the CPU;
 # 6 and 7 are copied without their save writes for clean-background levels.
@@ -282,6 +286,12 @@ def build(stock: bool):
     for off, old, new in STATIC_PATCHES:
         assert full[off:off + len(old)] == old, f"static patch {off:#x}"
         full[off:off + len(new)] = new
+    (obj,) = struct.unpack_from(">I", full, PATCH_OFF + 4 * OBJ_ENTRY)
+    full[obj:obj + OBJ_HI - OBJ_LO] = text[OBJ_LO:OBJ_HI]
+    for r in [r for r in relocs if r < PATCH_OFF]:
+        (v,) = struct.unpack_from(">I", full, r)
+        if OBJ_LO <= v < OBJ_HI:
+            struct.pack_into(">I", full, r, obj + v - OBJ_LO)
     for routine, (target, index) in ROUTINE_HOOKS.items():
         at = ROUTINE_TABLE + 4 * routine
         assert at in relocs and struct.unpack_from(">I", full, at)[0] == target, f"routine table entry {routine}"

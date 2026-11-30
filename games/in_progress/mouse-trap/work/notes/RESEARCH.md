@@ -99,7 +99,7 @@ Before the blitter shift, with only the 1-tick wait and the halved speeds, STE l
 
 - **The STE can't scroll the playfield and keep the right panel still:** hardware scrolling moves whole lines. So the panel is redrawn with the blitter when the camera moves (step 5).
 
-## Scrolling (step 5) [5a done; 5b display engine verified in Hatari; enemy limit, budget open]
+## Scrolling (step 5) [5a done; 5b display engine and 15 enemies verified in Hatari; scrolling load budget open]
 
 **5a (done): 64 × 48 collision map.** `coll_map` (patch BSS) replaces the 16 × 12 map at `$1e82`: index `row * 64 + col`, a guard cell (always 0) for positions outside the level. Every position → cell lookup goes through `$570` (hook 21); cell → pixels at `$19f8`/`$1000` (hook 22 + static patches), one row up in the side test `$8f2`, the exit search `$f6e`, and the map's address in the crumbling/pickup code (written by `init`). The map builder (hook 23) reads the level's cells directly. Frames are identical to the previous build at the same game states (8 levels).
 
@@ -117,6 +117,7 @@ Before the blitter shift, with only the 1-tick wait and the halved speeds, STE l
 - **Camera:** follows the mouse with a dead zone (x 96–160, y 64–120 of the view), clamped to the level.
 - **Checked:** ring background against a Python render of the world (EOR'd tiles) after horizontal and vertical camera moves: identical apart from the crushers (restored by redrawing, as the original) and collected cheese; screenshots after teleports in all four quarters; life lost and restart; Mega STE. Flat levels: frames identical to the previous build at the same game states (8 levels).
 - **Load** (`scrolltest`, walking with the camera moving): the original 4 enemies: median 47 %, 216 game frames in 220 VBLs. With 9 enemies (the two big "behind" logos twice) the frame runs over a VBL (33 fps): scrolling costs the clean-background saving plus the panel/HUD blits, so scrolling levels need a lighter enemy load than the heaviest flat levels. Open: a load budget for scrolling levels (editor), and cheaper fills.
+- **Enemy limit 15** (was 9): the object table (`$1fc2` + 10 slots, code after it at `$2246`) moved into the patch with 16 slots; the build points every relocated address in the range there (hook table entry 30 holds the table's address) and copies the original contents. The level record buffer holds 15 records (`$106 + 15 × 24`; 512 bytes overflowed into the map with 12). Checked: 10, 12 and 15 enemies on a fixed level and 15 on the scrolling test level; flat levels unchanged.
 - **Not on scrolling levels:** the swinging rope (its line is drawn in screen coordinates into the original buffer). The TT (no hardware scroll), the Falcon (its video doesn't take the STE line offset: garbage in a test program) and a plain ST play scrolling levels as their top-left screen.
 
 ## Hook sites

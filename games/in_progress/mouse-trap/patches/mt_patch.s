@@ -59,6 +59,7 @@ COOKIES equ     $5a0
         bra.w   hook_flip               ; [27] $1bc8 flip: screen base
         bra.w   hook_copy               ; [28] $1ba4 copy this screen to the other
         bra.w   hook_fuse_px            ; [29] $0d64 fuse pixel in both screens
+        dc.l    obj_table               ; [30] data: the object table (build_mousetrap.py)
 
 ; ---- Variables (in TEXT: they need initial values) ---------------------------
 fast:           dc.b    -1              ; -1 before init, 0 = 25 Hz mode, 1 = 50 Hz mode
@@ -299,7 +300,7 @@ hook_enemies_loaded:
         movem.l d0-d2/a1,-(sp)
         move.w  ORIG+$a64,d2
         beq.s   .out
-.slot:  lea     ORIG+$1fc6,a1
+.slot:  lea     OBJS+$1fc6,a1
         move.w  d2,d0
         lsl.w   #6,d0
         adda.w  d0,a1
@@ -440,6 +441,18 @@ BLT_ENDMASK3    equ     $ffff8a2c
 TEMP_WORDS      equ     256             ; routine 4 mask: groups x lines (largest frame: 152)
 MASK_BYTES      equ     32768           ; start-up masks: 1 word per 8-byte sprite group
 LVL_MAX         equ     24576           ; LEVELS.MTL load buffer (tools/mtl.py FILE_MAX)
+MAX_ENEMIES     equ     15              ; object slots 1..15 (tools/mtl.py MAX_ENEMIES)
+
+; ---- Object table ------------------------------------------------------------------
+; The original keeps $1fc2/$1fc4 and 10 object slots of 64 bytes (the mouse +
+; 9 enemies) at $1fc2-$2245, with code right after. The build points every
+; relocated address in that range here (hook table entry 30 says where) and
+; copies the original contents: 16 slots, the mouse + 15 enemies. Sprite saves
+; ($6c000 + slot * 1 KB) end at the screens at $70000 with slot 15.
+        even
+obj_table:
+        dcb.b   4+16*64,0
+OBJS            equ     obj_table-$1fc2 ; OBJS+$1fc6 = the mouse's slot, as ORIG+$1fc6 was
 
 ; ---- Level file (LEVELS.MTL) ----------------------------------------------------
 ; Every level comes from LEVELS.MTL (work/notes/LEVEL_FORMAT.md, "Level file"),
@@ -562,9 +575,9 @@ hook_level_select:
         lea     LV_CELLS(a1,d0.l),a0
         moveq   #0,d1
         move.b  LV_COUNT(a1),d1
-        cmpi.w  #9,d1                   ; the object table holds 9
+        cmpi.w  #MAX_ENEMIES,d1
         bls.s   .count
-        moveq   #9,d1
+        moveq   #MAX_ENEMIES,d1
 .count: move.b  d1,(a3)+                ; $105 count, $106 records
         bra.s   .next
 .enemy: moveq   #24-1,d2                ; copy; then +$400 on x, y, box (words 0, 1, 8-11)
@@ -994,7 +1007,7 @@ hook_restore_all:
         clr.w   d6
 .obj:   move.w  d6,d0
         lsl.w   #6,d0
-        lea     ORIG+$1fc6+$1f,a0       ; restore mode, low byte: routine
+        lea     OBJS+$1fc6+$1f,a0       ; restore mode, low byte: routine
         moveq   #$f,d1
         and.b   (a0,d0.w),d1
         subq.b  #2,d1
@@ -1032,7 +1045,7 @@ clean_setup:
         beq.s   .out
         move.w  ORIG+$a64,d0            ; any rope?
         beq.s   .copy
-        lea     ORIG+$1fc6+$40+$28,a0   ; slot 1 type
+        lea     OBJS+$1fc6+$40+$28,a0   ; slot 1 type
         subq.w  #1,d0
 .rope:  cmpi.b  #$18,(a0)
         beq.s   .out
@@ -1331,7 +1344,7 @@ set_active:
 ; Camera: keep the mouse inside a dead zone, clamp to the level.
 update_camera:
         movem.l d0-d2,-(sp)
-        move.w  ORIG+$1fc6,d0           ; mouse x, y (+ origin)
+        move.w  OBJS+$1fc6,d0           ; mouse x, y (+ origin)
         subi.w  #$400-16,d0             ; ~ its middle
         move.w  d0,d1
         sub.w   cam_x,d1
@@ -1356,7 +1369,7 @@ update_camera:
         ble.s   .x1
         move.w  d2,d0
 .x1:    move.w  d0,cam_x
-        move.w  ORIG+$1fc8,d0
+        move.w  OBJS+$1fc8,d0
         subi.w  #$3ff-12,d0
         move.w  d0,d1
         sub.w   cam_y,d1
@@ -1505,10 +1518,10 @@ repair_col:
 ; New level: camera on the mouse, both rings drawn for it.
 scroll_level_init:
         movem.l d0-d7/a0-a6,-(sp)
-        move.w  ORIG+$1fc6,d0
+        move.w  OBJS+$1fc6,d0
         subi.w  #$400+128-16,d0
         move.w  d0,cam_x
-        move.w  ORIG+$1fc8,d0
+        move.w  OBJS+$1fc8,d0
         subi.w  #$3ff+VIEW_H/2-12,d0
         move.w  d0,cam_y
         bsr     update_camera           ; (clamps)
@@ -2235,7 +2248,7 @@ blt_t:  ds.w    TEMP_WORDS
 mask_buf: ds.b  MASK_BYTES
 clean_bg: ds.b  32000
 lvl_file: ds.b  LVL_MAX
-lvl_rec: ds.b   512
+lvl_rec: ds.b   $106+MAX_ENEMIES*24     ; the original 512-byte record, longer enemy list
 coll_map: ds.b  MAP_GUARD+4
         section text
 
