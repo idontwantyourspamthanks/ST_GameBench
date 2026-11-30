@@ -3,7 +3,7 @@
 Micro Value (Tynesoft), 1987. Source: floppy images supplied by the user (not from the VHD).
 
 - **Loader:** floppy image (FAT). An AUTO-folder game: `AUTO\MOUSE.PRG`, which sets its path to `\AUTO\` and loads its data from there.
-- **Status:** in progress. Step 1 (patch build pipeline) underway.
+- **Status:** in progress. Step 1 (patch build pipeline) and step 2 (level format, `tools/mt_levels.py`) done; next is step 3 (50 fps core).
 - **Base:** the plain image `Mouse Trap (1987)(Micro Value).st`.
 - **Target:** Atari STE (and Mega STE), 1 MB RAM.
 
