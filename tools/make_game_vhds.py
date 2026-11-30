@@ -105,6 +105,18 @@ SPECS: tuple[GameSpec, ...] = (
         autorun="C:\\FLOOD\\FLO.PRG",
     ),
     GameSpec(
+        slug="gods",
+        title="Gods",
+        version="1.0",
+        hd_zip="Gods_Enhanced_v1.0_HD.zip",
+        zip_root="GODS",
+        vhd_name="Gods_v1.0.vhd",
+        out_zip_tmpl="Gods_Enhanced_v1.0_VHD.zip",
+        volume="GODS",
+        autorun="C:\\GODS\\START.TOS",
+        notes="Requires a real ACSI/IDE/SCSI hard-disk image with an HD driver (PP's Gamex loader cannot run from Hatari's GEMDOS folder emulation). On Atari STE and Mega STE (1 MB+ RAM): runs Tier 2 hardware fine scrolling (locked 25 fps with 16.67 Hz world tick), Blitter sprites, tighter camera deadzone, 50 Hz PAL lock, Nation 12 DMA intro music, and Richard Joseph Amiga DMA SFX. Plain ST falls back cleanly with Copylock fixes and tighter camera.",
+    ),
+    GameSpec(
         slug="hunter",
         title="Hunter",
         version="1.4",

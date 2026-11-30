@@ -23,6 +23,7 @@ VASM = "vasmm68k_mot"
 
 PB = 0x084000
 STUB_OFF = 0x804C
+BANNER_HOOK_OFF = 0x0154  # lea $1624(pc),a0; bsr.w $ffa (8 bytes: 41fa 14ce 6100 0ea0)
 LOAD_HOOK_OFF = 0x0246    # clr.w -(a7); lea $b4e(pc),a1 (6 bytes: 4267 43fa 0904)
 INTRO_HOOK_OFF = 0x06B6   # jmp $2f800.l (6 bytes: 4ef9 0002 f800) - start of GODS intro
 STAGE2_HOOK_OFF = 0x0748  # lea $2c58.w,a1; move.w #$4ef9,(a1)+ (6 bytes: 43f8 2c58 32fc)
@@ -93,12 +94,16 @@ def build_start_tos(orig_start: bytes) -> bytes:
     text_base = 28
 
     # Verify original bytes at hook sites and no relocation overlap
+    assert bytes(unp[text_base + BANNER_HOOK_OFF : text_base + BANNER_HOOK_OFF + 8]) == bytes.fromhex("41fa14ce61000ea0"), \
+        "Unexpected bytes at START.TOS +$0154"
     assert bytes(unp[text_base + LOAD_HOOK_OFF : text_base + LOAD_HOOK_OFF + 6]) == bytes.fromhex("426743fa0904"), \
         "Unexpected bytes at START.TOS +$0246"
     assert bytes(unp[text_base + INTRO_HOOK_OFF : text_base + INTRO_HOOK_OFF + 6]) == bytes.fromhex("4ef90002f800"), \
         "Unexpected bytes at START.TOS +$06b6"
     assert bytes(unp[text_base + STAGE2_HOOK_OFF : text_base + STAGE2_HOOK_OFF + 6]) == bytes.fromhex("43f82c5832fc"), \
         "Unexpected bytes at START.TOS +$0748"
+    for off in range(BANNER_HOOK_OFF, BANNER_HOOK_OFF + 8):
+        assert off not in rels, f"Reloc collision at ${off:x}"
     for off in range(LOAD_HOOK_OFF, LOAD_HOOK_OFF + 6):
         assert off not in rels, f"Reloc collision at ${off:x}"
     for off in range(INTRO_HOOK_OFF, INTRO_HOOK_OFF + 6):
@@ -106,9 +111,13 @@ def build_start_tos(orig_start: bytes) -> bytes:
     for off in range(STAGE2_HOOK_OFF, STAGE2_HOOK_OFF + 6):
         assert off not in rels, f"Reloc collision at ${off:x}"
 
-    # Assemble loader stub at text offset STUB_OFF
+    # Assemble banner + loader stub at text offset STUB_OFF
+    # banner_stub sits at STUB_OFF (+0, 8 bytes), load stub sits at STUB_OFF + 8
     stub_src = f"""
         org     ${STUB_OFF:x}
+banner_stub:
+        lea     banner_str(pc),a0
+        bra.w   $0ffa                   ; Cconws(a0) and return to +$015c
 stub:
         movem.l d0-d7/a0-a6,-(a7)
         ; Lock 50 Hz PAL immediately (prevents 60 Hz US TOS 2.06 on Mega STE desyncing intro)
@@ -211,6 +220,11 @@ fname_musl:
         dc.b    "GODSMUSL.BIN",0
 fname_mush:
         dc.b    "GODSMUSH.BIN",0
+banner_str:
+        dc.b    $1b,"HPress  L for unlimited lives",13,10
+        dc.b    "Press S for unlimited stamina",13,10,13,10
+        dc.b    "STe Tier 2 + Amiga DMA Audio",13,10
+        dc.b    "enhanced by dad_prg v1.0",0
         even
 """
     stub_bin = assemble(stub_src)
@@ -221,20 +235,13 @@ fname_mush:
         assert off not in rels, f"Reloc collision in stub at ${off:x}"
 
     unp[text_base + STUB_OFF : text_base + STUB_OFF + len(stub_bin)] = stub_bin
-    # Replace +$0246 (6 bytes) with: bsr.w stub (4 bytes) + nop (2 bytes)
-    disp = STUB_OFF - (LOAD_HOOK_OFF + 2)
+    # Replace +$0154 (8 bytes) with: bsr.w banner_stub (4 bytes) + nop + nop
+    bdisp = STUB_OFF - (BANNER_HOOK_OFF + 2)
+    unp[text_base + BANNER_HOOK_OFF : text_base + BANNER_HOOK_OFF + 8] = struct.pack(">HhHH", 0x6100, bdisp, 0x4E71, 0x4E71)
+    # Replace +$0246 (6 bytes) with: bsr.w stub (STUB_OFF + 8) + nop (2 bytes)
+    disp = (STUB_OFF + 8) - (LOAD_HOOK_OFF + 2)
     hook_bytes = struct.pack(">HhH", 0x6100, disp, 0x4E71)
     unp[text_base + LOAD_HOOK_OFF : text_base + LOAD_HOOK_OFF + 6] = hook_bytes
-
-    # Add discreet "enhanced by dad_prg v1.0" credit on the Gamex startup screen
-    # Replace "GAMEX: key F9" -> "STE Tier 2 - enhanced by dad_prg v1.0" in the banner?
-    # Better: keep "GAMEX: key F9" intact and append credit via the dead space or replace unused padding.
-    old_banner = b"Press S for unlimited stamina\r\n"
-    idx = unp.find(old_banner)
-    if idx >= 0:
-        # Check if there is trailing padding or print via stub — actually we can safely print it right in the stub?
-        # Even simpler: check the string right after old_banner in START.TOS!
-        pass
     return bytes(unp)
 
 
