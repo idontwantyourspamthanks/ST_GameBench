@@ -1,11 +1,10 @@
 #!/usr/bin/env python3
 """Render Nation 12 'Into The Wonderful' (Amiga Disk 1 bm.1 ProTracker MOD)
-to STE DMA 8-bit signed PCM title-screen music files:
+to STE DMA 8-bit signed PCM title-screen music file:
 
-  - GODSMUSL.BIN (1 MB STE, loaded to $086000 during intro/title):
-      <= 112 KB (18.3 s seamless loop at 6258 Hz mono, STE DMA mode $80)
-  - GODSMUSH.BIN (2 MB+ STE, loaded to $120000 during intro/title):
-      <= 768 KB (62.8 s seamless loop at 12517 Hz mono, STE DMA mode $81)
+  - GODSMUSH.BIN (2 MB+ STE / Mega STE, loaded to $128000 during intro/title):
+      384.5 KB (full 61.44 s pos 0..15 seamless loop at 6258 Hz mono, STE DMA mode $80)
+  (1 MB STE plays the full-length original ST intro music at 50 Hz PAL.)
 
 Binary header (8 bytes):
   +$00: 'GMUS' ($474d5553)
@@ -81,19 +80,20 @@ def main() -> None:
     mod_path = ensure_mod()
     BUILD.mkdir(parents=True, exist_ok=True)
 
-    # 1 MB STE / unified safe map: 13.44 s = exact 7 bars @ 125 BPM (6258 Hz, <= 84 KB, seamless loop!)
-    pcm_lo = render_pcm(mod_path, sample_rate=6258, start_sec=0.0, duration_sec=13.44, max_bytes=84108)
-    hdr_lo = b"GMUS" + struct.pack(">I", len(pcm_lo))
-    (BUILD / "GODSMUSL.BIN").write_bytes(hdr_lo + pcm_lo)
+    # Remove legacy 1 MB short-loop file if present (1 MB STE uses full OG ST intro)
+    musl = BUILD / "GODSMUSL.BIN"
+    if musl.exists():
+        musl.unlink()
 
-    # 2 MB+ STE / Mega STE: 39.0 s crisp 12517 Hz loop (<= 480 KB, $118000..$18ffff,
-    # staying well below TOS 2.06 / HDDRIVER / Gamex memory at $1a0000+!)
-    pcm_hi = render_pcm(mod_path, sample_rate=12517, start_sec=0.0, duration_sec=39.2, max_bytes=491512)
+    # 2 MB+ STE / Mega STE ($120000..$17ffff = 384 KB untouched during intro!):
+    # pos 0..15 (0:00..1:01.44 = exact 16 patterns @ 3.84s/pat @ 6258 Hz = 384,492 B):
+    # FULL song cycle: intro (0:00) -> "ahhh" synth (0:15) -> key change "oh oh oh" (0:30)
+    # -> new section x4 (0:46) -> seamless loop at 1:01.44!
+    pcm_hi = render_pcm(mod_path, sample_rate=6258, start_sec=0.0, duration_sec=61.44, max_bytes=393200)
     hdr_hi = b"GMUS" + struct.pack(">I", len(pcm_hi))
     (BUILD / "GODSMUSH.BIN").write_bytes(hdr_hi + pcm_hi)
 
-    print(f"Built GODSMUSL.BIN (1 MB STE):  {len(hdr_lo)+len(pcm_lo):7d} B ({len(pcm_lo)/6258:.1f}s @ 6258 Hz)")
-    print(f"Built GODSMUSH.BIN (2 MB+ STE): {len(hdr_hi)+len(pcm_hi):7d} B ({len(pcm_hi)/12517:.1f}s @ 12517 Hz)")
+    print(f"Built GODSMUSH.BIN (2 MB+ STE): {len(hdr_hi)+len(pcm_hi):7d} B ({len(pcm_hi)/6258:.2f}s @ 6258 Hz)")
 
 
 if __name__ == "__main__":

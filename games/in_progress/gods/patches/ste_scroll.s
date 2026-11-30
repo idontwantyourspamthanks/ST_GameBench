@@ -286,7 +286,11 @@ ste_tile_draw:
         andi.w  #$fffe,d6               ; align org_wx to even 32px tile boundary (tx0*2)!
         move.w  d6,(a0,d1.w)            ; org_wx = tx0 * 2
         lea     buf_org_y(pc),a0
-        move.w  d4,(a0,d1.w)            ; org_y = cam_y
+        ; Center org_y inside the [16..24]-line vertical slack window (org_y = cam_y - 4)!
+        ; Eliminates per-frame 143-tile recenters when climbing/jumping upwards!
+        move.w  d4,d6
+        subq.w  #4,d6
+        move.w  d6,(a0,d1.w)            ; org_y = cam_y - 4 (disp_off starts at 20*176!)
         lea     buf_map_ptr(pc),a0
         move.l  $e30.w,(a0,d2.w)
         lea     buf_tiles_ptr(pc),a0
@@ -307,12 +311,12 @@ ste_tile_draw:
         move.b  #0,BLT_SKEW.w
         bsr.w   blt_go_nh
 
-        ; disp_off = HW_ZERO_OFF + (wx - org_wx)*8 (0 or 8 bytes!)
+        ; disp_off = HW_ZERO_OFF + 4*HW_STRIDE + (wx - org_wx)*8 (20*176 + 0/8!)
         move.w  d5,d6
         andi.w  #1,d6
         asl.w   #3,d6
         ext.l   d6
-        addi.l  #HW_ZERO_OFF,d6
+        addi.l  #HW_ZERO_OFF+4*HW_STRIDE,d6
 
 .off_ok:
         ; Save back_disp_addr = buf_bases[b] + disp_off
@@ -461,7 +465,7 @@ ste_hud_hook:
         moveq   #16,d0
         move.w  #160,d1
         moveq   #24,d7
-        bsr.s   ste_copy_hud_24px
+        bsr.w   ste_copy_hud_24px
 
         ; 3. Bottom-right Score Box: (224, 168), 5 clusters (80px), height = 15
         move.w  #224,d0
@@ -470,23 +474,25 @@ ste_hud_hook:
         moveq   #15,d7
         bsr.w   ste_copy_hud_rect
 
-        ; 4. Optional 4 sliding inventory slots ($43e.w = 1..12): x = 96, 128, 160, 192 (each 24px wide!)
-        ; Live top Y = 170 - $43e (159 when fully open at 12), live height = 2 * $43e (2..24 lines).
-        ; Copying exact live height & 24px width eliminates ALL opening/closing trails & black gaps!
+        ; 4. Optional 4 sliding inventory slots ($43e.w = 0..12, only during active play $4fa < 2):
+        ; Exact match to $05504 bitmask table: for 0..11, y = 170 - $43e, h = ($43e + 1) * 2 (2..24);
+        ; for 12 (fully open): y = 159, h = 24. Zero trail during play or end-of-level!
+        cmpi.w  #2,$4fa.w
+        bge.w   .hud_ticker
         move.w  $43e.w,d2
-        ble.s   .hud_ticker
+        bmi.w   .hud_ticker
         cmpi.w  #12,d2
-        ble.s   .inv_ok
-        moveq   #12,d2
-.inv_ok:
-        move.w  #170,d1
-        sub.w   d2,d1                   ; live top Y = 170 - $43e (158..169)
-        cmpi.w  #12,d2
-        bne.s   .inv_yok
+        blt.s   .inv_anim
         move.w  #159,d1                 ; fully open ($05652: 170 - 11 = 159)
-.inv_yok:
+        moveq   #24,d7
+        bra.s   .inv_draw
+.inv_anim:
+        move.w  #170,d1
+        sub.w   d2,d1                   ; live top Y = 170 - $43e (159..170)
         move.w  d2,d7
-        add.w   d7,d7                   ; live height = 2 * $43e (2..24 lines)
+        addq.w  #1,d7
+        add.w   d7,d7                   ; live height = ($43e + 1) * 2 (2..24 lines)
+.inv_draw:
         move.w  #96,d0                  ; slot 0
         bsr.s   ste_copy_hud_24px
         move.w  #128,d0                 ; slot 1
@@ -495,6 +501,25 @@ ste_hud_hook:
         bsr.s   ste_copy_hud_24px
         move.w  #192,d0                 ; slot 3
         bsr.s   ste_copy_hud_24px
+
+        ; Only clear $110a.w inventory area when $43e == 0 (just finished closing!),
+        ; NEVER while open — otherwise Phase 2 (which skips Sim) reads cleared zeros & flickers!
+        tst.w   $43e.w
+        bne.s   .hud_ticker
+        movea.l $110a.w,a0
+        adda.w  #159*160+48,a0
+        move.l  a0,BLT_DADDR.w
+        move.w  #2,BLT_DXINC.w
+        move.w  #160-64+2,BLT_DYINC.w   ; 160 - 32 words*2 + 2 = 98
+        move.w  #$ffff,BLT_EM1.w
+        move.w  #$ffff,BLT_EM2.w
+        move.w  #$ffff,BLT_EM3.w
+        move.w  #32,BLT_XCNT.w          ; 8 clusters * 4 planes = 32 words (128px)
+        move.w  #24,BLT_YCNT.w
+        move.b  #0,BLT_HOP.w
+        move.b  #0,BLT_OP.w             ; fill zeros
+        move.b  #0,BLT_SKEW.w
+        bsr.w   blt_go_nh
 
 .hud_ticker:
         ; 5. Bottom 8-line green ticker bar: (0, 192), 20 clusters (320px), height = 8
@@ -758,6 +783,11 @@ ste_flip:
 
 .flip_normal:
         clr.w   hw_scroll_front
+        clr.w   spr_rec_enable          ; never interpolate menus / WORLD COMPLETED text!
+        clr.w   spr_off_x
+        clr.w   spr_off_y
+        clr.w   spr_prev_cnt
+        move.w  #-1,furn_last_tx        ; force furniture activation on next level start!
         lsr.l   #8,d1
         move.b  d1,$ffff8203.w
         lsr.l   #8,d1

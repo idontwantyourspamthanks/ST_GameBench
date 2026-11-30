@@ -169,18 +169,36 @@ stub:
         movea.l a3,a7
         move.l  a2,$8.w
 
-        ; Always load into proven safe region $084000-$0abfff (untouched by Gamex/TOS on 1MB & 2MB+):
-        ;   GODSSFXL.BIN -> $0a2200 (max 39.5 KB = $9e00, $0a2200..$0abfff)
-        ;   GODSMUSL.BIN -> $086000 (max 84 KB = $15000, $086000..$09afff; freed for BUF0/1 on gameplay)
-        clr.w   ${PB + 16:x}.l          ; has_2mb = 0 (always use safe $086000/$0a2200 map)
+        ; Load SFX bank to proven safe $0a2200 (1MB & 2MB+) and 2 MB+ intro music:
+        ;   - 1 MB STE: keeps original full-length ST intro music (50 Hz PAL), plus
+        ;     STE Tier 2 gameplay + full Amiga DMA in-game SFX (GODSSFXL.BIN).
+        ;   - 2 MB+ STE/MegaSTE: probe $128000 bus-error-safely; if RAM exists, load
+        ;     GODSMUSH.BIN -> $128000 ($128000..$185df4 = 384.5 KB, 100% untouched on TOS 1.62 & 2.06!)
+        clr.w   ${PB + 16:x}.l          ; has_2mb = 0
+        move.l  $8.w,a2
+        lea     .no_2mb(pc),a0
+        move.l  a0,$8.w
+        movea.l a7,a3
+        move.w  $00128000.l,d0
+        move.w  #$a55a,$00128000.l
+        cmpi.w  #$a55a,$00128000.l
+        bne.s   .no_2mb
+        move.w  d0,$00128000.l
+        move.w  #1,${PB + 16:x}.l       ; has_2mb = 1!
+.no_2mb:
+        movea.l a3,a7
+        move.l  a2,$8.w
+
         lea     fname_sfxl(pc),a4
         movea.l #$000a2200,a5
         move.l  #$00009e00,d6
         bsr.s   .load_file
 
-        lea     fname_musl(pc),a4
-        movea.l #$00086000,a5
-        move.l  #$00015000,d6
+        tst.w   ${PB + 16:x}.l
+        beq.s   .fail
+        lea     fname_mush(pc),a4
+        movea.l #$00128000,a5
+        move.l  #$0005e000,d6           ; max 376 KB ($128000..$185fff, below intro $186000)
         bsr.s   .load_file
         bra.s   .fail
 
@@ -214,10 +232,6 @@ fname:
         dc.b    "GODSPAT.BIN",0
 fname_sfxl:
         dc.b    "GODSSFXL.BIN",0
-fname_sfxh:
-        dc.b    "GODSSFXH.BIN",0
-fname_musl:
-        dc.b    "GODSMUSL.BIN",0
 fname_mush:
         dc.b    "GODSMUSH.BIN",0
 banner_str:

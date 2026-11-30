@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# Build Gods Enhanced v1.0 release packages (HD zip + standalone auto-booting 8 MB VHD zip)
+# Build Gods Enhanced v1.1 release packages (HD zip + standalone auto-booting 8 MB VHD zip)
 # Output: games/in_progress/gods/dist/
 set -euo pipefail
 
@@ -11,7 +11,8 @@ BUILD_GAME="$GAME_DIR/build/game"
 VERSION="1.1"
 HD_ZIP="$DIST_DIR/Gods_Enhanced_v${VERSION}_HD.zip"
 
-# 1. Rebuild patched START.TOS, GODSPAT.BIN, GODSSFXL.BIN, GODSMUSL.BIN
+# 1. Rebuild patched START.TOS, GODSPAT.BIN, GODSSFXL.BIN, GODSMUSH.BIN
+rm -f "$BUILD_GAME/GODSMUSL.BIN"
 python3 - "$SCRIPT_DIR" <<'PY'
 import sys
 sys.path.insert(0, sys.argv[1])
@@ -19,7 +20,7 @@ import godspatch
 godspatch.build()
 PY
 
-# 2. Package clean HD zip (C:\GODS\...) excluding unused GODSMUSH.BIN
+# 2. Package clean HD zip (C:\GODS\...)
 rm -rf "$DIST_DIR"
 mkdir -p "$DIST_DIR"
 TMP="$(mktemp -d)"
@@ -28,32 +29,35 @@ trap 'rm -rf "$TMP"' EXIT
 mkdir -p "$TMP/GODS"
 for f in "$BUILD_GAME"/*; do
     base="$(basename "$f")"
-    if [[ "$base" == "GODSMUSH.BIN" ]]; then
-        continue
-    fi
     cp -a "$f" "$TMP/GODS/$base"
 done
 
 cat > "$TMP/GODS/PATCHES.TXT" <<'EOF'
-Gods Enhanced v1.0 (enhanced by dad_prg)
+Gods Enhanced v1.1 (enhanced by dad_prg)
 ========================================
 
 Enhancements (Atari STE / Mega STE, 1 MB+ RAM):
 - Tier 2 STE Hardware Scrolling + Blitter Sprite Engine:
-  * Locked 25.0 fps smooth scrolling with unlinked 16.67 Hz world tick
-  * Tighter camera deadzone for improved look-ahead visibility
+  * Locked 25.0 fps smooth scrolling with 25 fps constant-velocity sprite
+    interpolation (unlinked 16.67 Hz world tick)
+  * Directional look-ahead camera (+/-44 px) + hold Up/Down vertical peek
   * 50 Hz PAL lock (fixes 60 Hz US TOS 2.06 timing on Mega STE)
+- Modernized Gameplay & Feel:
+  * Full mid-air steering, 4-tick coyote time, and 3-tick jump input buffer
+  * Arcade enemy hit-flash silhouette + visual micro-recoil
+  * More reactive tactical enemy AI (halved bullet-dodge/flank cooldown)
 - Amiga DMA Audio (STE / Mega STE):
-  * Nation 12 "Into The Wonderful" DMA intro music (YM2149 muted via LMC1992)
-  * Richard Joseph 4-channel Amiga SFX rendered to STE DMA (4-note trumpet
-    level-start fanfare, 4-note ascending pickup trill, 12.5 kHz footsteps &
-    ladder steps, full untrimmed explosions & metallic bonus drops)
+  * 1 MB STE: Original full-length ST intro music (50 Hz PAL) + full Richard
+    Joseph Amiga DMA in-game SFX (4-note trumpet fanfare, 4-note pickup trill,
+    12.5 kHz footsteps & ladder steps, untrimmed explosions & bonus drops)
+  * 2 MB+ STE / Mega STE: Automatically adds the full 61.44 s Nation 12
+    "Into The Wonderful" Amiga DMA intro track (YM2149 muted via LMC1992)
 - All 4 Rob Northen Copylock traps neutralized (plain ST + STE/Mega STE)
 
 Requirements:
 - Must be launched from a real ACSI/IDE/SCSI hard-disk image with HDDRIVER
   (PP's Gamex loader cannot run from Hatari GEMDOS folder emulation).
-- Use the companion Gods_Enhanced_v1.0_VHD.zip for plug-and-play booting on
+- Use the companion Gods_Enhanced_v1.1_VHD.zip for plug-and-play booting on
   Hatari, MiSTer, UltraSatan, or ACSI2STM.
 EOF
 sed -i 's/$/\r/' "$TMP/GODS/PATCHES.TXT"

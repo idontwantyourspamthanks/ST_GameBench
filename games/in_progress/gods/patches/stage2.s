@@ -365,6 +365,15 @@ patch_table:
         dc.b    $00,$0a
         dc.b    $00,$05
 
+        ; --- 21. Reliable Furniture/Switch/Spike Activation ($043ca: 8 bytes) ---
+        dc.l    $0043ca
+        dc.w    0
+        dc.w    8
+        dc.b    $30,$38,$04,$d6,$02,$40,$00,$1f
+        dc.w    $4ef9
+        dc.l    ste_furn_check
+        dc.w    $4e71
+
         ; End of table
         dc.l    0
 

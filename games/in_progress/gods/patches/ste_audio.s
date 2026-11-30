@@ -56,28 +56,24 @@ ste_mw_write:
         rts
 
 ; ---------------------------------------------------------------------------
-; ste_music_start: Play Nation 12 "Into The Wonderful" DMA loop on intro/title
-;   - 2 MB+ STE/MegaSTE: GODSMUSH.BIN at $118000 (12517 Hz mono, mode $81)
-;   - 1 MB STE:          GODSMUSL.BIN at $086000 (6258 Hz mono, mode $80; freed on game start)
-; Mutes YM2149 via LMC1992 ($0402) so ST chiptune does not clash with DMA music.
+; ste_music_start: Play Nation 12 "Into The Wonderful" DMA intro on 2 MB+ STE
+;   - 2 MB+ STE/MegaSTE: GODSMUSH.BIN at $128000 (full 61.44s pos 0..15 @ 6258 Hz, mode $80)
+;     Mutes YM2149 via LMC1992 ($0402) so ST chiptune does not clash with DMA music.
+;   - 1 MB STE: returns without touching DMA/LMC1992 so the full-length original
+;     ST intro music plays cleanly (locked at 50 Hz PAL), while in-game still gets
+;     full STE Tier 2 + Amiga DMA SFX (GODSSFXL.BIN).
 ; ---------------------------------------------------------------------------
 ste_music_start:
         tst.w   mus_playing             ; already playing? don't restart!
         bne.w   .mus_already
         movem.l d0-d3/a0,-(a7)
-        ; Check 2 MB+ music at $118000 first (only if START.TOS detected >= 2 MB RAM)
+        ; Only play Amiga DMA intro music on 2 MB+ STE/MegaSTE where full 61.44s fits
         tst.w   has_2mb
-        beq.s   .mus_1mb
-        cmpi.l  #$474d5553,$00118000.l  ; 'GMUS'
-        bne.s   .mus_1mb
-        movea.l #$00118000,a0
-        moveq   #$ffffff81,d1           ; 12517 Hz mono
-        bra.s   .mus_play
-.mus_1mb:
-        cmpi.l  #$474d5553,$00086000.l  ; 'GMUS'
+        beq.s   .mus_ret
+        cmpi.l  #$474d5553,$00128000.l  ; 'GMUS'
         bne.s   .mus_ret
-        movea.l #$00086000,a0
-        moveq   #$ffffff80,d1           ; 6258 Hz mono
+        movea.l #$00128000,a0
+        moveq   #$ffffff80,d1           ; 6258 Hz mono (full 61.44s pos 0..15 cycle!)
 .mus_play:
         move.l  4(a0),d3                ; PCM byte length (even)
         beq.s   .mus_ret

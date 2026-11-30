@@ -114,7 +114,7 @@ SPECS: tuple[GameSpec, ...] = (
         out_zip_tmpl="Gods_Enhanced_v1.1_VHD.zip",
         volume="GODS",
         autorun="C:\\GODS\\START.TOS",
-        notes="Requires a real ACSI/IDE/SCSI hard-disk image with an HD driver (PP's Gamex loader cannot run from Hatari's GEMDOS folder emulation). On Atari STE and Mega STE (1 MB+ RAM): runs Tier 2 hardware fine scrolling (locked 25 fps with 25 fps sprite interpolation), directional look-ahead & vertical peek camera, coyote time + full mid-air steering, arcade enemy hit-flash & recoil, reactive tactical AI, 50 Hz PAL lock, Nation 12 DMA intro music, and Richard Joseph Amiga DMA SFX.",
+        notes="Requires a real ACSI/IDE/SCSI hard-disk image with an HD driver (PP's Gamex loader cannot run from Hatari's GEMDOS folder emulation). On Atari STE and Mega STE (1 MB+ RAM): runs Tier 2 hardware fine scrolling (locked 25 fps with 25 fps sprite interpolation), directional look-ahead & vertical peek camera, coyote time + full mid-air steering, arcade enemy hit-flash & recoil, reactive tactical AI, 50 Hz PAL lock, and Richard Joseph Amiga DMA in-game SFX. On 1 MB STE, the original full-length ST intro music plays at 50 Hz PAL; on 2 MB+ STE/Mega STE, the full 61.44 s Nation 12 Amiga DMA intro track plays automatically.",
     ),
     GameSpec(
         slug="hunter",

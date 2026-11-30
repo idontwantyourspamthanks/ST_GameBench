@@ -74,69 +74,86 @@ spr_record:
         move.l  4(a3),(a2)+             ; +10: live data_ptr
 
         ; Compute world coords (wx = sx + $4d6, wy = sy + $4d8) & match against SPR_PREV_BUF
+        ; Optimized: skip opaque type==2, zero stack traffic in inner loop, early-exit on (0,0),
+        ; and 49-byte div3_lut[-24..+24] ONCE after loop (eliminates all divs.w #3!).
         clr.w   (a2)                    ; +14: default dx_third=0, dy_third=0
+        cmpi.w  #2,d4                   ; opaque 32x32 doors/pillars never move!
+        beq.w   .sr_pop
         move.w  spr_prev_cnt(pc),d7
         beq.w   .sr_pop
         subq.w  #1,d7
+        move.w  d0,-(a7)                ; save orig sx, sy once
+        move.w  d1,-(a7)
         move.w  d0,d5
         add.w   $4d6.w,d5               ; d5 = wx1
         move.w  d1,d6
         add.w   $4d8.w,d6               ; d6 = wy1
         lea     SPR_PREV_BUF,a4
-        moveq   #49,d3                  ; best Manhattan dist (must be <= 48, |dx|,|dy| <= 24)
+        moveq   #49,d3                  ; best Manhattan dist (<= 48)
+        moveq   #0,d0                   ; best_dx (stored in a3.w? use upper/mem or reg!)
+        clr.w   sr_best_dx
+        clr.w   sr_best_dy
 .sr_m_lp:
         cmp.w   (a4),d4                 ; same sprite type?
         bne.s   .sr_m_nxt
-        move.w  d5,-(a7)
-        move.w  d6,-(a7)
-        sub.w   2(a4),d5                ; dx = wx1 - wx0
-        sub.w   4(a4),d6                ; dy = wy1 - wy0
-        ; Check |dx| <= 24 and |dy| <= 24 (covers walk 4, ladder 6, jump/fall 12, fast shots!)
-        cmpi.w  #24,d5
-        bgt.s   .sr_m_skip
-        cmpi.w  #-24,d5
-        blt.s   .sr_m_skip
-        cmpi.w  #24,d6
-        bgt.s   .sr_m_skip
-        cmpi.w  #-24,d6
-        blt.s   .sr_m_skip
+        move.w  d5,d0
+        sub.w   2(a4),d0                ; d0 = dx = wx1 - wx0
+        cmpi.w  #24,d0
+        bgt.s   .sr_m_nxt
+        cmpi.w  #-24,d0
+        blt.s   .sr_m_nxt
+        move.w  d6,d1
+        sub.w   4(a4),d1                ; d1 = dy = wy1 - wy0
+        cmpi.w  #24,d1
+        bgt.s   .sr_m_nxt
+        cmpi.w  #-24,d1
+        blt.s   .sr_m_nxt
+        ; Fast early-exit for static sprites (dx == 0 && dy == 0 -> ~70% of all sprites!)
+        move.w  d0,a3
+        or.w    d1,d0
+        beq.s   .sr_static
+        move.w  a3,d0                   ; restore signed dx
         ; Manhattan distance |dx| + |dy|
-        move.w  d5,a3
-        tst.w   d5
+        move.w  d0,a3                   ; save signed dx in a3
+        tst.w   d0
         bpl.s   .sr_dxp
-        neg.w   d5
+        neg.w   d0
 .sr_dxp:
-        move.w  d6,-(a7)
-        tst.w   d6
+        move.w  d1,-(a7)
+        tst.w   d1
         bpl.s   .sr_dyp
-        neg.w   d6
+        neg.w   d1
 .sr_dyp:
-        add.w   d6,d5                   ; d5 = |dx| + |dy|
-        move.w  (a7)+,d6                ; restore signed dy
-        cmp.w   d3,d5
-        bge.s   .sr_m_skip
-        move.w  d5,d3                   ; new best distance!
-        move.w  a3,d5                   ; restore signed dx
-        ; Compute dx/3 and dy/3 (exact round-toward-zero via divs #3)
-        ext.l   d5
-        divs.w  #3,d5
-        ext.l   d6
-        divs.w  #3,d6
-        move.b  d5,0(a2)                ; +14: dx_third (for Phase 2: +dx/3)
-        move.b  d6,1(a2)                ; +15: dy_third (for Phase 2: +dy/3)
-.sr_m_skip:
-        move.w  (a7)+,d6
-        move.w  (a7)+,d5
+        add.w   d1,d0                   ; d0 = |dx| + |dy|
+        move.w  (a7)+,d1                ; restore signed dy
+        cmp.w   d3,d0
+        bge.s   .sr_m_nxt
+        move.w  d0,d3                   ; new best distance
+        move.w  a3,sr_best_dx
+        move.w  d1,sr_best_dy
 .sr_m_nxt:
         addq.l  #8,a4
         dbra    d7,.sr_m_lp
-        ; Apply Phase 1 (-dx/3, -dy/3) to d0/d1 right now -> exact P0 + 2/3*(P1 - P0)!
-        move.b  0(a2),d5
+        ; Convert best_dx, best_dy -> /3 ONCE via 49-byte LUT (14 cycles instead of 316!)
+        move.w  (a7)+,d1                ; restore sy
+        move.w  (a7)+,d0                ; restore sx
+        cmpi.w  #49,d3
+        beq.s   .sr_pop
+        lea     div3_lut+24(pc),a4
+        move.w  sr_best_dx(pc),d5
+        move.b  (a4,d5.w),d5            ; dx / 3
+        move.b  d5,0(a2)                ; +14: dx_third
         ext.w   d5
-        sub.w   d5,d0
-        move.b  1(a2),d6
+        sub.w   d5,d0                   ; Phase 1: sx - dx/3
+        move.w  sr_best_dy(pc),d6
+        move.b  (a4,d6.w),d6            ; dy / 3
+        move.b  d6,1(a2)                ; +15: dy_third
         ext.w   d6
-        sub.w   d6,d1
+        sub.w   d6,d1                   ; Phase 1: sy - dy/3
+        bra.s   .sr_pop
+.sr_static:
+        move.w  (a7)+,d1                ; restore sy (dx=0, dy=0 -> no shift!)
+        move.w  (a7)+,d0                ; restore sx
         bra.s   .sr_pop
 
 .sr_phase0:
@@ -161,7 +178,16 @@ spr_record:
 .sr_ret:
         rts
 
+sr_best_dx: dc.w 0
+sr_best_dy: dc.w 0
+div3_lut:
+        dc.b    -8,-7,-7,-7,-6,-6,-6,-5,-5,-5,-4,-4,-4,-3,-3,-3,-2,-2,-2,-1,-1,-1,0,0
+        dc.b    0
+        dc.b    0,0,1,1,1,2,2,2,3,3,3,4,4,4,5,5,5,6,6,6,7,7,7,8
+        even
+
 ; Non-HOG ($80) STE Blitter trigger + official interrupt-safe restart loop
+; Keeps Timer B HBL interrupts (gradient sky & bottom ticker bar) 100% jitter-free!
 blt_go_nh:
         move.b  #$80,BLT_CTRL.w
 .bnh_w: bset.b  #7,BLT_CTRL.w

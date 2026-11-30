@@ -26,6 +26,21 @@ hit_wy:         dc.w    0               ; world Y of last hit monster
 hit_timer:      dc.w    0               ; frames remaining (3..1; >=2 = white flash, >=1 = recoil)
 hit_dir:        dc.w    0               ; recoil offset (+3 or -3 px away from hero)
 spr_is_flash:   dc.w    0               ; per-sprite flag set inside ste_spr32_mask
+furn_last_tx:   dc.w    -1              ; last ($4d6.w & $ffe0) for reliable furniture activation
+
+; Hook at $043ca (replaces 8 bytes: move.w $4d6.w,d0; andi.w #$1f,d0)
+; Stock Gods only re-activated switches & spikes when ($4d6 & 31) == 0, which missed
+; boundaries whenever smooth look-ahead stepped by non-multiples of 4!
+; Now triggers $043da whenever ($4d6 & $ffe0) changes (or vertical |$4d8 - $428| >= 32).
+ste_furn_check:
+        move.w  $4d6.w,d0
+        andi.w  #$ffe0,d0
+        cmp.w   furn_last_tx(pc),d0
+        beq.s   .fc_same_x
+        move.w  d0,furn_last_tx
+        jmp     $0043da                 ; column changed -> activate all switches & spikes!
+.fc_same_x:
+        jmp     $0043b6                 ; check vertical delta |$4d8 - $428| >= 32!
 
 ; Hook at $12470 (replaces move.w #$c,$31a.w): hero just walked off a ledge -> start coyote window!
 ste_coyote_start:
