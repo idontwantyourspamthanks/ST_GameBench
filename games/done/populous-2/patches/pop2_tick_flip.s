@@ -39,13 +39,16 @@ oQ      equ     $60
 QMAX    equ     8
 HARV    equ     PB+$1100
 TURNQ   equ     PB+$1180
+TPLAY   equ     PB+$17f0+12             ; pop2_triple: non-zero while inside the play loop's flip
         org     $1278c
         jmp     PB+$2300.l
 
         org     PB+$2300
         tst.w   D+oSKIP.l
         bne.s   .s
+        move.w  #1,TPLAY.l
         jsr     $1bfe.l
+        clr.w   TPLAY.l
         jsr     $2d4c8.l
         tst.w   D+oRON.l
         bne.s   .r

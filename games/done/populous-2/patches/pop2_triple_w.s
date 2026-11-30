@@ -15,7 +15,9 @@ tLASTV  equ     8
         nop
 
         org     PB+$1780
-wait3:  cmpi.l  #$50325433,T+tMAG.l     ; triple buffering active?
+wait3:  cmpi.l  #$1254e,(a7)            ; play loop's wait ($12548 jsr $1bf4) only
+        bne.s   .orig
+        cmpi.l  #$50325433,T+tMAG.l     ; triple buffering active?
         bne.s   .orig
         move.l  d0,-(a7)
         move.l  T+tLASTV.l,d0

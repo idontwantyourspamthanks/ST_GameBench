@@ -13,6 +13,7 @@ T       equ     PB+$17f0
 tMAG    equ     0
 tFREE   equ     4
 tLASTV  equ     8
+tPLAY   equ     12
 BUFC    equ     $90000
 
         org     $1bfe
@@ -24,6 +25,8 @@ BUFC    equ     $90000
         org     PB+$1700
 flip3:  cmpi.l  #$100000,$42e.w         ; > 1 MB RAM?
         bls.s   .dbl
+        tst.w   T+tPLAY.l               ; only rotate 3rd buffer in the play loop (menus draw 2 buffers)
+        beq.s   .dbl
         move.l  a0,-(a7)
         lea     T.l,a0
         cmpi.l  #$50325433,tMAG(a0)
