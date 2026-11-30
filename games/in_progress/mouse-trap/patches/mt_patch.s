@@ -48,6 +48,8 @@ COOKIES equ     $5a0
         bra.w   cpu_r7                  ; [16] sprite routine 7 (behind)       } at $4de2
         bra.w   hook_load_files         ; [17] $00c4 start-up file loads (+ LEVELS.MTL)
         bra.w   hook_level_select       ; [18] $1506 level d0 -> record pointer $518
+        bra.w   hook_tile_replay        ; [19] $1a70 tile replayed into this screen
+        bra.w   hook_restore_all        ; [20] $1720 restore every object
 
 ; ---- Variables (in TEXT: they need initial values) ---------------------------
 fast:           dc.b    -1              ; -1 before init, 0 = 25 Hz mode, 1 = 50 Hz mode
@@ -787,11 +789,52 @@ blt_save:
 ; back two frames later. Here, on blitter machines, a copy of the level's
 ; background (clean_bg) is kept instead, and restoring a sprite copies its
 ; rectangle from there: no save pass at all. clean_bg is taken when a level has
-; been built (hook 13) and every tile drawn later (crumbling, cheese, the exit)
-; is drawn into it too (hook 14). All sprites are restored before any is drawn
-; again ($1720, then $170e), so the frames are the same as with saves.
+; been built (hook 13). All sprites are restored before any is drawn again
+; ($1720, then $170e). Two things keep this exact:
+; - clean_bg must show what the other restores expect under them. A tile change
+;   is drawn into this screen at once and replayed into the other screen next
+;   frame, after that screen's restores; clean_bg takes it at the replay
+;   (hook 19), so both screens' restores see the background as it was.
+; - Objects restored another way (EOR: the ball, sparks; copy: crushers) are
+;   restored first, in their original order, and the clean_bg copies after
+;   (hook 20). An EOR sprite undoes itself only on the pixels it was drawn on;
+;   a clean_bg copy done before it (the mouse passing close) left it EORing
+;   bare background: a trail of sprite pieces.
 ; Not on levels with a swinging rope (type $18): its line is EOR-drawn between
 ; the restores and the draws and lives in the saves; those levels keep them.
+
+; [20] $1720: restore objects 0..count ($32c each).
+hook_restore_all:
+        move.w  ORIG+$a64,d5
+        tst.b   clean
+        bne.s   .two
+        clr.w   d6
+.all:   move.w  d6,d0
+        jsr     ORIG+$32c
+        addq.w  #1,d6
+        dbra    d5,.all
+        rts
+.two:   moveq   #0,d7                   ; pass 0: not routine 2, pass 1: routine 2
+.pass:  move.w  ORIG+$a64,d5
+        clr.w   d6
+.obj:   move.w  d6,d0
+        lsl.w   #6,d0
+        lea     ORIG+$1fc6+$1f,a0       ; restore mode, low byte: routine
+        moveq   #$f,d1
+        and.b   (a0,d0.w),d1
+        subq.b  #2,d1
+        seq     d1
+        cmp.b   d7,d1
+        bne.s   .skip
+        move.w  d6,d0
+        movem.w d5-d7,-(sp)
+        jsr     ORIG+$32c
+        movem.w (sp)+,d5-d7
+.skip:  addq.w  #1,d6
+        dbra    d5,.obj
+        not.b   d7
+        bne.s   .pass
+        rts
 
 ; [13] $151c: bsr $1092 (build the level) / bsr $170e (draw the sprites)
 hook_level_built:
@@ -835,35 +878,41 @@ clean_setup:
         rts
 
 ; [14] $1a46: a tile was queued for the other screen; draw it now into this
-; screen and, on clean levels, into clean_bg. Then the left border line ($191a:
-; only after a tile in column 0, $1956 = its x). The line sets 1 px per line
-; to colour 12 whatever is under it, so drawing it once after several EOR'd
-; tiles gives the same pixels as after each: in the pickups/crumbling step
-; (2-4 tiles in column 0 under a crumbling wall) it is drawn once at the end,
-; and into clean_bg before it is next read (blt_r2).
+; screen. Then the left border line ($191a: only after a tile in column 0,
+; $1956 = its x). The line sets 1 px per line to colour 12 whatever is under
+; it, so drawing it once after several EOR'd tiles gives the same pixels as
+; after each: in the pickups/crumbling step (2-4 tiles in column 0 under a
+; crumbling wall) it is drawn once at the end.
 hook_tile:
         movem.l d0-d5/a1-a2,-(sp)
         jsr     ORIG+$3ab6
         movem.l (sp)+,d0-d5/a1-a2
         tst.b   in_pickups
         bne.s   .defer
-        movem.l d0-d5/a1-a2,-(sp)
-        jsr     ORIG+$191a
-        movem.l (sp)+,d0-d5/a1-a2
-        bra.s   .clean
+        jmp     ORIG+$191a
 .defer: bsr.s   border_wanted
-        bne.s   .clean
+        bne.s   .out
         st      scr_border
-.clean: tst.b   clean
-        beq.s   .out
+.out:   rts
+
+; [19] $1a70: bsr $3ab6 / subq.w #1,$1a88 -- the queued tile into this
+; screen, and on clean levels into clean_bg (its border before the next read,
+; blt_r2). Returns the subq's flags for the bne after it.
+hook_tile_replay:
+        movem.l d0-d5/a1-a2,-(sp)
+        jsr     ORIG+$3ab6
+        movem.l (sp)+,d0-d5/a1-a2
+        tst.b   clean
+        beq.s   .done
         move.l  ORIG+$4e26,-(sp)
         move.l  #clean_bg,ORIG+$4e26
         jsr     ORIG+$3ab6
         move.l  (sp)+,ORIG+$4e26
         bsr.s   border_wanted
-        bne.s   .out
+        bne.s   .done
         st      p_border
-.out:   rts
+.done:  subq.w  #1,ORIG+$1a88
+        rts
 
 ; Z set when $191a would draw the border line now.
 border_wanted:

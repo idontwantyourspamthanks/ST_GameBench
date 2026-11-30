@@ -70,6 +70,10 @@ HOOKS = [
     # Level select: moveq #9,d1 / ext.l d0 / lsl.w d1,d0 / addi.l #$40000,d0 / move.l d0,$518.l
     # -> jsr hook_level_select (the record is built from LEVELS.MTL).
     (0x1506, "jsr", 18, bytes.fromhex("720948c0e36806800004000023c000000518"), 18),
+    # Tile queue replay: bsr.w $3ab6 / subq.w #1,$1a88.l -> jsr hook_tile_replay (into clean_bg too).
+    (0x1A70, "jsr", 19, bytes.fromhex("61002044537900001a88"), 10),
+    # Restore all objects: move.w $a64.l,d5 -> jmp hook_restore_all (EOR/copy restores first).
+    (0x1720, "jmp", 20, bytes.fromhex("3a3900000a64"), 6),
 ]
 
 # Sprite routine table at $4de2 (relocated longs): routine number -> (original target, hook index).
