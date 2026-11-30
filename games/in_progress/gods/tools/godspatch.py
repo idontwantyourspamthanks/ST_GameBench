@@ -224,7 +224,7 @@ banner_str:
         dc.b    $1b,"HPress  L for unlimited lives",13,10
         dc.b    "Press S for unlimited stamina",13,10,13,10
         dc.b    "STe Tier 2 + Amiga DMA Audio",13,10
-        dc.b    "enhanced by dad_prg v1.0",0
+        dc.b    "enhanced by dad_prg v1.1",0
         even
 """
     stub_bin = assemble(stub_src)

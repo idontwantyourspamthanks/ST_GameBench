@@ -19,8 +19,13 @@ BLT_CTRL        equ     $ffff8a3c
 BLT_SKEW        equ     $ffff8a3d
 
 MASK_LUT        equ     $09d600         ; 768 * 4 = 3072 bytes ($09d600-$09e1ff)
-MASK_POOL       equ     $09e200         ; 16 KB for 1-plane masks ($09e200-$0a21ff)
-MASK_POOL_END   equ     $0a2000
+MASK_POOL       equ     $09e200         ; 12 KB for 1-plane masks ($09e200-$0a11ff; overflow uses spr_dyn_mask)
+MASK_POOL_END   equ     $0a1000
+; Relocated BSS buffers in $0a1200-$0a21ff (4 KB) to give GODSPAT.BIN ~2.4 KB free code headroom!
+SPR_REC_BUF     equ     $0a1200         ; 64 * 16 = 1024 B ($0a1200-$0a15ff) Phase 1 recorded sprites
+DIRTY_STACK0    equ     $0a1600         ; 80 * 12 =  960 B ($0a1600-$0a19bf)
+DIRTY_STACK1    equ     $0a19c0         ; 80 * 12 =  960 B ($0a19c0-$0a1d7f)
+SPR_PREV_BUF    equ     $0a1d80         ; 64 * 8  =  512 B ($0a1d80-$0a1f7f) Phase 0 sprite {type,wx,wy,id}
 
 spr_cached_hdr:  dc.l   0
 spr_pool_ptr:    dc.l   MASK_POOL
@@ -30,28 +35,36 @@ spr_fine_x:      dc.w   0
 spr_save_enable: dc.w   0
 spr_off_x:       dc.w   0               ; render camera delta X (sim_cam_x - render_cam_x)
 spr_off_y:       dc.w   0               ; render camera delta Y (sim_cam_y - render_cam_y)
-spr_rec_enable:  dc.w   0               ; 1 = record sprite calls for Phase-2 replay
+spr_rec_enable:  dc.w   0               ; 0=off, 1=Phase1 record+vel, 2=Phase0 prev record
 spr_rec_cnt:     dc.w   0
-SPR_REC_MAX      equ    48
-spr_rec_buf:     ds.b   SPR_REC_MAX*16  ; {type.w, sx.w, sy.w, id.w, height.w, data_ptr.l, pad.w} (768 bytes)
+spr_prev_cnt:    dc.w   0
+SPR_REC_MAX      equ    64
 spr_dyn_mask:    ds.b   192             ; uncached 1-plane mask scratch (up to 32x48; also MASK_POOL fallback!)
 
 ; Record sprite call (d0=sx, d1=sy, d2=id, d4=type: 0=32m, 1=16m, 2=32o)
-; Captures live height & data_ptr from $10e6.w table so dynamic sprites (spikes $dc, etc.) replay exact!
+; Phase 0 (spr_rec_enable==2): stores {type.w, wx.w, wy.w, id.w} in SPR_PREV_BUF.
+; Phase 1 (spr_rec_enable==1): stores 16B entry in SPR_REC_BUF, computes (dx/3, dy/3)
+;   from nearest same-type match in SPR_PREV_BUF (|dx|,|dy| <= 24), stores (+dx/3, +dy/3)
+;   for Phase-2 replay, AND shifts d0/d1 by (-dx/3, -dy/3) right now on Phase 1 so EVERY
+;   moving sprite (walk, ladder, jump, enemies, projectiles) moves at exact 2/3 & 1/3 25fps!
 spr_record:
         tst.w   spr_rec_enable
-        beq.s   .sr_ret
-        movem.l d3/a2-a3,-(a7)
+        beq.w   .sr_ret
+        movem.l d3/d5-d7/a2-a4,-(a7)
+        cmpi.w  #2,spr_rec_enable
+        beq.w   .sr_phase0
+
+        ; --- Phase 1: record into SPR_REC_BUF + compute 1/3-step velocity ---
         move.w  spr_rec_cnt(pc),d3
         cmpi.w  #SPR_REC_MAX,d3
-        bge.s   .sr_pop
+        bge.w   .sr_pop
         addq.w  #1,spr_rec_cnt
         lsl.w   #4,d3                   ; * 16 bytes/entry
-        lea     spr_rec_buf(pc),a2
+        lea     SPR_REC_BUF,a2
         adda.w  d3,a2
         move.w  d4,(a2)+                ; +0: type
-        move.w  d0,(a2)+                ; +2: sx
-        move.w  d1,(a2)+                ; +4: sy
+        move.w  d0,(a2)+                ; +2: sx (unshifted C1 screen X)
+        move.w  d1,(a2)+                ; +4: sy (unshifted C1 screen Y)
         move.w  d2,(a2)+                ; +6: id
         movea.l $10e6.w,a3
         move.w  d2,d3
@@ -59,9 +72,92 @@ spr_record:
         adda.w  d3,a3
         move.w  2(a3),(a2)+             ; +8: live height
         move.l  4(a3),(a2)+             ; +10: live data_ptr
-        clr.w   (a2)+                   ; +14: pad
+
+        ; Compute world coords (wx = sx + $4d6, wy = sy + $4d8) & match against SPR_PREV_BUF
+        clr.w   (a2)                    ; +14: default dx_third=0, dy_third=0
+        move.w  spr_prev_cnt(pc),d7
+        beq.w   .sr_pop
+        subq.w  #1,d7
+        move.w  d0,d5
+        add.w   $4d6.w,d5               ; d5 = wx1
+        move.w  d1,d6
+        add.w   $4d8.w,d6               ; d6 = wy1
+        lea     SPR_PREV_BUF,a4
+        moveq   #49,d3                  ; best Manhattan dist (must be <= 48, |dx|,|dy| <= 24)
+.sr_m_lp:
+        cmp.w   (a4),d4                 ; same sprite type?
+        bne.s   .sr_m_nxt
+        move.w  d5,-(a7)
+        move.w  d6,-(a7)
+        sub.w   2(a4),d5                ; dx = wx1 - wx0
+        sub.w   4(a4),d6                ; dy = wy1 - wy0
+        ; Check |dx| <= 24 and |dy| <= 24 (covers walk 4, ladder 6, jump/fall 12, fast shots!)
+        cmpi.w  #24,d5
+        bgt.s   .sr_m_skip
+        cmpi.w  #-24,d5
+        blt.s   .sr_m_skip
+        cmpi.w  #24,d6
+        bgt.s   .sr_m_skip
+        cmpi.w  #-24,d6
+        blt.s   .sr_m_skip
+        ; Manhattan distance |dx| + |dy|
+        move.w  d5,a3
+        tst.w   d5
+        bpl.s   .sr_dxp
+        neg.w   d5
+.sr_dxp:
+        move.w  d6,-(a7)
+        tst.w   d6
+        bpl.s   .sr_dyp
+        neg.w   d6
+.sr_dyp:
+        add.w   d6,d5                   ; d5 = |dx| + |dy|
+        move.w  (a7)+,d6                ; restore signed dy
+        cmp.w   d3,d5
+        bge.s   .sr_m_skip
+        move.w  d5,d3                   ; new best distance!
+        move.w  a3,d5                   ; restore signed dx
+        ; Compute dx/3 and dy/3 (exact round-toward-zero via divs #3)
+        ext.l   d5
+        divs.w  #3,d5
+        ext.l   d6
+        divs.w  #3,d6
+        move.b  d5,0(a2)                ; +14: dx_third (for Phase 2: +dx/3)
+        move.b  d6,1(a2)                ; +15: dy_third (for Phase 2: +dy/3)
+.sr_m_skip:
+        move.w  (a7)+,d6
+        move.w  (a7)+,d5
+.sr_m_nxt:
+        addq.l  #8,a4
+        dbra    d7,.sr_m_lp
+        ; Apply Phase 1 (-dx/3, -dy/3) to d0/d1 right now -> exact P0 + 2/3*(P1 - P0)!
+        move.b  0(a2),d5
+        ext.w   d5
+        sub.w   d5,d0
+        move.b  1(a2),d6
+        ext.w   d6
+        sub.w   d6,d1
+        bra.s   .sr_pop
+
+.sr_phase0:
+        ; --- Phase 0: record {type.w, wx.w, wy.w, id.w} into SPR_PREV_BUF ---
+        move.w  spr_prev_cnt(pc),d3
+        cmpi.w  #SPR_REC_MAX,d3
+        bge.s   .sr_pop
+        addq.w  #1,spr_prev_cnt
+        lsl.w   #3,d3                   ; * 8 bytes/entry
+        lea     SPR_PREV_BUF,a2
+        adda.w  d3,a2
+        move.w  d4,(a2)+                ; +0: type
+        move.w  d0,d5
+        add.w   $4d6.w,d5
+        move.w  d5,(a2)+                ; +2: wx0
+        move.w  d1,d5
+        add.w   $4d8.w,d5
+        move.w  d5,(a2)+                ; +4: wy0
+        move.w  d2,(a2)+                ; +6: id
 .sr_pop:
-        movem.l (a7)+,d3/a2-a3
+        movem.l (a7)+,d3/d5-d7/a2-a4
 .sr_ret:
         rts
 
@@ -89,7 +185,11 @@ spr_check_cache:
 
 spr_get_mask:
         movem.l d0-d1/d4-d5/a5,-(a7)
-        cmpi.w  #$dc,d2                 ; rising/falling spikes ($dc): dynamic height+data_ptr -> never cache!
+        cmpi.w  #$dc,d2                 ; rising/falling spikes ($dc/$11f/$12c): dynamic height+data_ptr -> never cache!
+        beq.s   .dyn_mask
+        cmpi.w  #$11f,d2
+        beq.s   .dyn_mask
+        cmpi.w  #$12c,d2
         beq.s   .dyn_mask
         cmpi.w  #768,d2
         bcc.s   .dyn_mask               ; out-of-range ID -> build on-the-fly (never drop sprite!)
@@ -172,6 +272,43 @@ ste_spr32_mask:
         movem.l d0-d7/a0-a6,-(a7)
         moveq   #0,d4
         bsr.w   spr_record
+        ; Enemy hit-flash + micro-recoil check (skip hero at $35e/$360!)
+        clr.w   spr_is_flash
+        tst.w   hit_timer
+        beq.s   .no_hf32
+        move.w  d0,d4
+        add.w   $4d6.w,d4               ; wx
+        move.w  d1,d5
+        add.w   $4d8.w,d5               ; wy
+        move.w  d4,d6
+        sub.w   hit_wx(pc),d6
+        cmpi.w  #24,d6
+        bgt.s   .no_hf32
+        cmpi.w  #-24,d6
+        blt.s   .no_hf32
+        move.w  d5,d6
+        sub.w   hit_wy(pc),d6
+        cmpi.w  #24,d6
+        bgt.s   .no_hf32
+        cmpi.w  #-24,d6
+        blt.s   .no_hf32
+        ; Ensure it's not the hero sprite!
+        sub.w   $35e.w,d4
+        cmpi.w  #8,d4
+        bgt.s   .hf32_go
+        cmpi.w  #-8,d4
+        blt.s   .hf32_go
+        sub.w   $360.w,d5
+        cmpi.w  #8,d5
+        bgt.s   .hf32_go
+        cmpi.w  #-8,d5
+        bge.s   .no_hf32
+.hf32_go:
+        add.w   hit_dir(pc),d0          ; snappy 3px visual micro-recoil!
+        cmpi.w  #2,hit_timer
+        blt.s   .no_hf32
+        move.w  #1,spr_is_flash         ; pure-white arcade hit-flash silhouette!
+.no_hf32:
         ; Apply interpolation camera delta + HW-scroll fine_x offset
         add.w   spr_off_x(pc),d0
         add.w   spr_off_y(pc),d1
@@ -259,8 +396,16 @@ ste_spr32_mask:
         move.w  #8,BLT_SXINC.w
         move.w  #8,BLT_SYINC.w
         move.b  #7,BLT_OP.w
+        tst.w   spr_is_flash
+        bne.s   .flash32_al
         bsr.w   blt_4planes_data
-        bra.s   .done32
+        bra.w   .done32
+.flash32_al:
+        ; Pixel-exact bright cream/white silhouette flash (color 3 = planes 0+1):
+        ; OR all 4 source planes into dst planes 0 & 1 -> 0|DST=DST on transparent (zero box!)
+        moveq   #2,d6                   ; XCNT = 2 words (aligned 32px)
+        bsr.w   blt_flash_planes
+        bra.w   .done32
 
 .skewed32:
         moveq   #3,d6
@@ -288,7 +433,13 @@ ste_spr32_mask:
         move.w  #8,BLT_SXINC.w
         move.w  #8,BLT_SYINC.w
         move.b  #7,BLT_OP.w
+        tst.w   spr_is_flash
+        bne.s   .flash32_sk
         bsr.w   blt_4planes_data3
+        bra.s   .done32
+.flash32_sk:
+        moveq   #3,d6                   ; XCNT = 3 words (skewed 32px)
+        bsr.w   blt_flash_planes
 
 .done32:
         movem.l (a7)+,d0-d7/a0-a6
@@ -325,8 +476,8 @@ ste_spr16_mask:
         add.w   spr_off_x(pc),d0
         add.w   spr_off_y(pc),d1
         add.w   spr_fine_x(pc),d0
-        tst.w   d0
-        bmi.w   .done16
+        cmpi.w  #-15,d0                 ; allow smooth left-edge clipping into -8B slack!
+        blt.w   .done16
         cmpi.w  #336,d0
         bgt.w   .done16
 
@@ -592,4 +743,26 @@ blt_4d_go:
         addq.l  #2,a3
         addq.l  #2,a2
         dbra    d0,.lp_d
+        rts
+
+; blt_flash_planes: OR all 4 source planes (a0) into dst planes 0 & 1 (a1+0, a1+2)
+; Produces bright white/cream color 3 on every opaque pixel, 0|DST=DST on transparent (zero box!)
+; Inputs: a0=src, a1=dst, d6.w=XCNT (2 or 3), d7.w=YCNT
+blt_flash_planes:
+        movea.l a0,a3
+        moveq   #3,d0
+.bfp_lp:
+        move.l  a3,BLT_SADDR.w
+        move.l  a1,BLT_DADDR.w          ; dst plane 0
+        move.w  d6,BLT_XCNT.w
+        move.w  d7,BLT_YCNT.w
+        bsr.w   blt_go_nh
+        move.l  a3,BLT_SADDR.w
+        lea     2(a1),a2
+        move.l  a2,BLT_DADDR.w          ; dst plane 1
+        move.w  d6,BLT_XCNT.w
+        move.w  d7,BLT_YCNT.w
+        bsr.w   blt_go_nh
+        addq.l  #2,a3
+        dbra    d0,.bfp_lp
         rts

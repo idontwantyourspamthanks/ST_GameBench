@@ -23,7 +23,7 @@ SBUF0_BASE      equ     $099600
 SBUF1_BASE      equ     $09b600
 SBUF_SIZE       equ     $2000           ; 8 KB per buffer (HUD + ticker + 12+ sprites)
 
-DIRTY_MAX       equ     64              ; max dirty rects per buffer (12 bytes each = 768 B)
+DIRTY_MAX       equ     80              ; max dirty rects per buffer (12 bytes each = 960 B)
 
 ; --- Hardware-scroll state ---
 hw_scroll_want:   dc.w  0               ; 1 if current back buffer uses STE HW scroll
@@ -38,7 +38,7 @@ front_fine_x:     dc.w  0
 buf_bases:        dc.l  BUF0_BASE,BUF1_BASE
 dmap_bases:       dc.l  DMAP0_BASE,DMAP1_BASE
 sbuf_bases:       dc.l  SBUF0_BASE,SBUF1_BASE
-dstack_bases:     dc.l  dirty_stack0,dirty_stack1
+dstack_bases:     dc.l  DIRTY_STACK0,DIRTY_STACK1
 
 buf_valid:        dc.w  0,0
 buf_org_wx:       dc.w  0,0
@@ -269,10 +269,12 @@ ste_tile_draw:
         add.l   d7,d6
         addi.l  #HW_ZERO_OFF,d6         ; d6 = disp_off
 
-        ; Bounds check: must keep [disp_off, disp_off + 200*176) inside [176, 223*176)
-        cmpi.l  #HW_STRIDE,d6
+        ; Bounds check: must keep [disp_off, disp_off + 200*176) inside [HW_ZERO_OFF, (HW_LINES-200)*176]
+        ; Keeping disp_off >= HW_ZERO_OFF (16*176) guarantees full 16-line top slack for ty0 tiles
+        ; when scrolling upwards (fixes top 8px flicker and prevents buffer underflow!).
+        cmpi.l  #HW_ZERO_OFF,d6
         blt.s   .recenter
-        cmpi.l  #(HW_LINES-200-1)*HW_STRIDE,d6
+        cmpi.l  #(HW_LINES-200)*HW_STRIDE,d6
         bgt.s   .recenter
         bra.w   .off_ok
 
@@ -458,9 +460,8 @@ ste_hud_hook:
         ; 2. Bottom-left Energy Potion Jar: (16, 160), 24px wide (1.5 clusters), height = 24
         moveq   #16,d0
         move.w  #160,d1
-        moveq   #2,d6
         moveq   #24,d7
-        bsr.s   ste_copy_hud_jar
+        bsr.s   ste_copy_hud_24px
 
         ; 3. Bottom-right Score Box: (224, 168), 5 clusters (80px), height = 15
         move.w  #224,d0
@@ -469,14 +470,31 @@ ste_hud_hook:
         moveq   #15,d7
         bsr.w   ste_copy_hud_rect
 
-        ; 4. Optional status bar ($43e.w >= 0): (160, 152), 4 clusters, height = 24
-        tst.w   $43e.w
-        bmi.s   .hud_ticker
-        move.w  #160,d0
-        move.w  #152,d1
-        moveq   #4,d6
-        moveq   #24,d7
-        bsr.w   ste_copy_hud_rect
+        ; 4. Optional 4 sliding inventory slots ($43e.w = 1..12): x = 96, 128, 160, 192 (each 24px wide!)
+        ; Live top Y = 170 - $43e (159 when fully open at 12), live height = 2 * $43e (2..24 lines).
+        ; Copying exact live height & 24px width eliminates ALL opening/closing trails & black gaps!
+        move.w  $43e.w,d2
+        ble.s   .hud_ticker
+        cmpi.w  #12,d2
+        ble.s   .inv_ok
+        moveq   #12,d2
+.inv_ok:
+        move.w  #170,d1
+        sub.w   d2,d1                   ; live top Y = 170 - $43e (158..169)
+        cmpi.w  #12,d2
+        bne.s   .inv_yok
+        move.w  #159,d1                 ; fully open ($05652: 170 - 11 = 159)
+.inv_yok:
+        move.w  d2,d7
+        add.w   d7,d7                   ; live height = 2 * $43e (2..24 lines)
+        move.w  #96,d0                  ; slot 0
+        bsr.s   ste_copy_hud_24px
+        move.w  #128,d0                 ; slot 1
+        bsr.s   ste_copy_hud_24px
+        move.w  #160,d0                 ; slot 2
+        bsr.s   ste_copy_hud_24px
+        move.w  #192,d0                 ; slot 3
+        bsr.s   ste_copy_hud_24px
 
 .hud_ticker:
         ; 5. Bottom 8-line green ticker bar: (0, 192), 20 clusters (320px), height = 8
@@ -494,14 +512,25 @@ ste_hud_hook:
         rts
 
 ; ---------------------------------------------------------------------------
-; ste_copy_hud_jar: Copy 24px-wide Energy Potion Jar (preserving right 8px!)
-; Inputs: d0.w = 16, d1.w = 160, d6.w = 2, d7.w = 24
+; ste_copy_hud_24px: Copy any 24px-wide HUD box (preserving right 8px!)
+; Inputs: d0.w = x (multiple of 16), d1.w = y, d7.w = h (1..24)
+; Preserves: d0, d1, d7!
 ; ---------------------------------------------------------------------------
-ste_copy_hud_jar:
+ste_copy_hud_24px:
+        movem.l d0-d2/d5-d7/a0-a1,-(a7)
         movea.l $110a.w,a0
-        adda.w  #160*160+8,a0
+        move.w  d1,d2
+        mulu.w  #160,d2
+        adda.l  d2,a0
+        move.w  d0,d2
+        asr.w   #1,d2                   ; (x >> 4) * 8 bytes
+        adda.w  d2,a0
         movea.l back_disp_addr(pc),a1
-        adda.w  #160*HW_STRIDE+8,a1
+        move.w  d1,d5
+        mulu.w  #HW_STRIDE,d5
+        adda.l  d5,a1
+        adda.w  d2,a1
+        moveq   #2,d6                   ; default 2 clusters
         move.w  back_fine_x(pc),d5
         bne.s   .jar_skewed
 
@@ -527,6 +556,7 @@ ste_copy_hud_jar:
         addq.l  #2,a0
         addq.l  #2,a1
         dbra    d0,.jar_pl0
+        movem.l (a7)+,d0-d2/d5-d7/a0-a1
         rts
 
 .jar_skewed:
@@ -558,6 +588,7 @@ ste_copy_hud_jar:
         addq.l  #2,a0
         addq.l  #2,a1
         dbra    d0,.jar_pl2
+        movem.l (a7)+,d0-d2/d5-d7/a0-a1
         rts
 
 .jar_3c:
@@ -593,6 +624,7 @@ ste_copy_hud_jar:
         addq.l  #2,a0
         addq.l  #2,a1
         dbra    d0,.jar_pl3
+        movem.l (a7)+,d0-d2/d5-d7/a0-a1
         rts
 
 ; ---------------------------------------------------------------------------
@@ -696,6 +728,10 @@ ste_copy_hud_rect:
 ; Called at SR=$2500 with d0-d1 saved on stack.
 ; ---------------------------------------------------------------------------
 ste_flip:
+        tst.w   hit_timer               ; tick down arcade enemy hit-flash timer once per rendered frame
+        beq.s   .sf_no_ht
+        subq.w  #1,hit_timer
+.sf_no_ht:
         move.l  $110e.w,d0
         move.l  $110a.w,d1
         move.l  d0,$110a.w
@@ -833,13 +869,14 @@ ste_loop_hook:
         bra.w   .lh_phase2
 
 .lh_phase0:
-        ; --- Phase 0 (t=0.00): Run Sim, draw at exact $4d6/$4d8, save prev = $4d6/$4d8 ---
+        ; --- Phase 0 (t=0.00): Run Sim, draw at exact $4d6/$4d8, record prev sprite world pos ---
         move.w  $4d6.w,sim_prev_x
         move.w  $4d8.w,sim_prev_y
         clr.w   use_interp_cam
         clr.w   spr_off_x
         clr.w   spr_off_y
-        clr.w   spr_rec_enable
+        clr.w   spr_prev_cnt
+        move.w  #2,spr_rec_enable       ; Phase 0: record prev world positions for 25fps sprite interp!
         move.w  #1,interp_phase
         jsr     $0174f6
         jmp     $0030f6
@@ -950,7 +987,7 @@ ste_loop_hook:
         move.w  spr_rec_cnt(pc),d7
         beq.s   .lh_rep_done
         subq.w  #1,d7
-        lea     spr_rec_buf(pc),a4
+        lea     SPR_REC_BUF,a4
 .lh_rep_lp:
         move.w  (a4)+,d4                ; +0: type
         move.w  (a4)+,d0                ; +2: sx (captured at C1)
@@ -958,7 +995,13 @@ ste_loop_hook:
         move.w  (a4)+,d2                ; +6: id
         move.w  (a4)+,d5                ; +8: recorded live height
         move.l  (a4)+,a5                ; +10: recorded live data_ptr
-        addq.l  #2,a4                   ; +14: skip pad
+        ; +14.b = dx_half, +15.b = dy_half (25 fps entity interpolation!)
+        move.b  (a4)+,d6
+        ext.w   d6
+        add.w   d6,d0
+        move.b  (a4)+,d6
+        ext.w   d6
+        add.w   d6,d1
         ; Temporarily apply recorded height & data_ptr to spr_hdr[id] (fixes dynamic spikes $dc!)
         movea.l $10e6.w,a3
         move.w  d2,d6
@@ -1008,9 +1051,3 @@ ste_loop_hook:
         move.w  $4d8.w,sim_prev_y
         jsr     $0174f6
         jmp     $0030f6
-
-        even
-dirty_stack0:
-        ds.b    DIRTY_MAX*12            ; 768 bytes
-dirty_stack1:
-        ds.b    DIRTY_MAX*12            ; 768 bytes

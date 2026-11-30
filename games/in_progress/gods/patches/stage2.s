@@ -263,39 +263,13 @@ patch_table:
         dc.w    $4ef9
         dc.l    ste_loop_hook
 
-        ; --- 15. Tighter Camera Deadzone (all machines) ---
-        ; Horizontal margin: 80px ($50, 128px deadzone) -> 128px ($80, tight 32px deadzone)
-        dc.l    $012cd4
+        ; --- 15. Directional Look-Ahead + Vertical Peek Camera ($012d82, all machines) ---
+        dc.l    $012d82
         dc.w    0
-        dc.w    2
-        dc.b    $00,$50
-        dc.b    $00,$80
-
-        ; Vertical down trigger: $70 (112px) -> $58 (88px)
-        dc.l    $012db8
-        dc.w    0
-        dc.w    4
-        dc.b    $0c,$41,$00,$70
-        dc.b    $0c,$41,$00,$58
-
-        dc.l    $012dc0
-        dc.w    0
-        dc.w    4
-        dc.b    $04,$43,$00,$70
-        dc.b    $04,$43,$00,$58
-
-        ; Vertical up trigger: $20 (32px) -> $34 (52px)
-        dc.l    $012de0
-        dc.w    0
-        dc.w    4
-        dc.b    $0c,$41,$00,$20
-        dc.b    $0c,$41,$00,$34
-
-        dc.l    $012de6
-        dc.w    0
-        dc.w    2
-        dc.b    $76,$20
-        dc.b    $76,$34
+        dc.w    6
+        dc.b    $b0,$7a,$ff,$50,$6e,$0c
+        dc.w    $4ef9
+        dc.l    ste_cam_update
 
         ; --- 16. STE DMA In-Game SFX Hook ($02006c: 8 bytes movem.l + lea $1ff90(pc),a0) ---
         dc.l    $02006c
@@ -306,9 +280,95 @@ patch_table:
         dc.l    ste_sfx_trigger
         dc.w    $4e71
 
+        ; --- 17. Coyote Time Ledge Hook ($012470: move.w #$c,$31a.w) ---
+        dc.l    $012470
+        dc.w    0
+        dc.w    6
+        dc.b    $31,$fc,$00,$0c,$03,$1a
+        dc.w    $4eb9
+        dc.l    ste_coyote_start
+
+        ; --- 18. Full Mid-Air Horizontal Steering ($39c.w cap: 3 -> 12 ticks, 10 sites) ---
+        dc.l    $0113fe
+        dc.w    0
+        dc.w    2
+        dc.b    $00,$03
+        dc.b    $00,$0c
+
+        dc.l    $011450
+        dc.w    0
+        dc.w    2
+        dc.b    $00,$03
+        dc.b    $00,$0c
+
+        dc.l    $011572
+        dc.w    0
+        dc.w    2
+        dc.b    $00,$03
+        dc.b    $00,$0c
+
+        dc.l    $0115c4
+        dc.w    0
+        dc.w    2
+        dc.b    $00,$03
+        dc.b    $00,$0c
+
+        dc.l    $0116c6
+        dc.w    0
+        dc.w    2
+        dc.b    $00,$03
+        dc.b    $00,$0c
+
+        dc.l    $011718
+        dc.w    0
+        dc.w    2
+        dc.b    $00,$03
+        dc.b    $00,$0c
+
+        dc.l    $01184a
+        dc.w    0
+        dc.w    2
+        dc.b    $00,$03
+        dc.b    $00,$0c
+
+        dc.l    $01189c
+        dc.w    0
+        dc.w    2
+        dc.b    $00,$03
+        dc.b    $00,$0c
+
+        dc.l    $011984
+        dc.w    0
+        dc.w    2
+        dc.b    $00,$03
+        dc.b    $00,$0c
+
+        dc.l    $0119d6
+        dc.w    0
+        dc.w    2
+        dc.b    $00,$03
+        dc.b    $00,$0c
+
+        ; --- 19. Arcade Enemy Hit-Flash + Micro-Recoil ($00d906: 8 bytes) ---
+        dc.l    $00d906
+        dc.w    1                       ; STE Blitter silhouette flash + recoil
+        dc.w    8
+        dc.b    $4c,$df,$07,$00,$4c,$97,$00,$0c
+        dc.w    $4ef9
+        dc.l    ste_enemy_hit
+        dc.w    $4e71
+
+        ; --- 20. Tactical Monster AI Wake-Up ($0094d8: dodge/flank cooldown 10 -> 5 ticks) ---
+        dc.l    $0094da
+        dc.w    0
+        dc.w    2
+        dc.b    $00,$0a
+        dc.b    $00,$05
+
         ; End of table
         dc.l    0
 
         include "ste_sprites.s"
         include "ste_scroll.s"
         include "ste_audio.s"
+        include "ste_gameplay.s"

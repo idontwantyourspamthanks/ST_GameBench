@@ -8,7 +8,7 @@ GAME_DIR="$(cd "$SCRIPT_DIR/.." && pwd)"
 BENCH_DIR="$(cd "$GAME_DIR/../../.." && pwd)"
 DIST_DIR="$GAME_DIR/dist"
 BUILD_GAME="$GAME_DIR/build/game"
-VERSION="1.0"
+VERSION="1.1"
 HD_ZIP="$DIST_DIR/Gods_Enhanced_v${VERSION}_HD.zip"
 
 # 1. Rebuild patched START.TOS, GODSPAT.BIN, GODSSFXL.BIN, GODSMUSL.BIN
