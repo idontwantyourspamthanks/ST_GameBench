@@ -46,6 +46,8 @@ COOKIES equ     $5a0
         bra.w   hook_tile               ; [14] $1a46 tile drawn: bsr $3ab6 / bsr $191a
         bra.w   cpu_r6                  ; [15] sprite routine 6 (the mouse)    } routine table
         bra.w   cpu_r7                  ; [16] sprite routine 7 (behind)       } at $4de2
+        bra.w   hook_load_files         ; [17] $00c4 start-up file loads (+ LEVELS.MTL)
+        bra.w   hook_level_select       ; [18] $1506 level d0 -> record pointer $518
 
 ; ---- Variables (in TEXT: they need initial values) ---------------------------
 fast:           dc.b    -1              ; -1 before init, 0 = 25 Hz mode, 1 = 50 Hz mode
@@ -386,6 +388,116 @@ BLT_ENDMASK2    equ     $ffff8a2a
 BLT_ENDMASK3    equ     $ffff8a2c
 TEMP_WORDS      equ     256             ; routine 4 mask: groups x lines (largest frame: 152)
 MASK_BYTES      equ     32768           ; start-up masks: 1 word per 8-byte sprite group
+LVL_MAX         equ     24576           ; LEVELS.MTL load buffer (tools/mtl.py FILE_MAX)
+
+; ---- Level file (LEVELS.MTL) ----------------------------------------------------
+; Every level comes from LEVELS.MTL (work/notes/LEVEL_FORMAT.md, "Level file"),
+; written at build time from the original screens 0-39 by tools/mtl.py. Choosing
+; level n builds the game's 512-byte screen record from it (lvl_rec) and points
+; the original loaders ($10bc slots/start/palette, $1958 map, $1130 enemies)
+; at it, so they and everything after them are unchanged. Until scrolling
+; (step 5) the record holds the level's top-left 16 x 12 cells.
+; SCRENS1.BIN is still loaded: the title screen (40) reads its slots and
+; palette from $45000.
+
+; [17] $00c4: move.l #$40000,d1 / move.l #$6000,d0 / bsr $2fec (SCRENS1.BIN)
+hook_load_files:
+        move.l  #$40000,d1
+        move.l  #$6000,d0
+        jsr     ORIG+$2fec              ; (prints a disk error and goes on if missing)
+        lea     lvl_name(pc),a0
+        move.l  #lvl_file,d1
+        move.l  #LVL_MAX,d0
+        jmp     ORIG+$2fec
+
+lvl_name:
+        dc.b    "LEVELS.MTL",0
+        even
+
+; [18] $1506: moveq #9,d1 / ext.l d0 / lsl.w d1,d0 / addi.l #$40000,d0 /
+; move.l d0,$518 -- d0 = level number.
+LV_W            equ     0               ; level record offsets (see tools/mtl.py)
+LV_H            equ     1
+LV_START        equ     20              ; x, y: signed world pixels
+LV_SFLAGS       equ     24
+LV_COUNT        equ     25
+LV_SLOTS        equ     26
+LV_PALETTE      equ     58
+LV_CELLS        equ     90
+
+hook_level_select:
+        movem.l d0-d4/a0-a3,-(sp)
+        lea     lvl_file,a0
+        cmp.w   6(a0),d0                ; no such level: the first
+        bcs.s   .known
+        moveq   #0,d0
+.known: add.w   d0,d0
+        add.w   d0,d0
+        movea.l a0,a1
+        adda.l  8(a0,d0.w),a1           ; a1: the level
+        lea     lvl_rec,a2
+        lea     LV_SLOTS(a1),a0         ; slots + palette: record $000-$03f
+        movea.l a2,a3
+        moveq   #64-1,d1
+.head:  move.b  (a0)+,(a3)+
+        dbra    d1,.head
+        move.w  LV_START(a1),d1
+        addi.w  #$400,d1
+        move.w  d1,(a3)+                ; $040 start x
+        move.w  LV_START+2(a1),d1
+        addi.w  #$400,d1
+        move.w  d1,(a3)+                ; $042 start y
+        move.b  LV_SFLAGS(a1),(a3)+     ; $044 flags
+        moveq   #0,d2                   ; $045 map: 16 x 12 window, 0 outside the level
+        move.b  LV_W(a1),d2
+        moveq   #0,d3
+        move.b  LV_H(a1),d3
+        lea     LV_CELLS(a1),a0
+        moveq   #0,d0                   ; row
+.row:   moveq   #0,d1                   ; column
+.col:   moveq   #0,d4
+        cmp.w   d3,d0
+        bcc.s   .put
+        cmp.w   d2,d1
+        bcc.s   .put
+        move.b  (a0,d1.w),d4
+.put:   move.b  d4,(a3)+
+        addq.w  #1,d1
+        cmpi.w  #16,d1
+        bne.s   .col
+        cmp.w   d3,d0
+        bcc.s   .nextrow
+        adda.w  d2,a0
+.nextrow:
+        addq.w  #1,d0
+        cmpi.w  #12,d0
+        bne.s   .row
+        move.w  d2,d0                   ; enemies follow the cells, word aligned
+        mulu.w  d3,d0
+        addq.l  #1,d0
+        andi.w  #-2,d0
+        lea     LV_CELLS(a1,d0.l),a0
+        moveq   #0,d1
+        move.b  LV_COUNT(a1),d1
+        cmpi.w  #9,d1                   ; the object table holds 9
+        bls.s   .count
+        moveq   #9,d1
+.count: move.b  d1,(a3)+                ; $105 count, $106 records
+        bra.s   .next
+.enemy: moveq   #24-1,d2                ; copy; then +$400 on x, y, box (words 0, 1, 8-11)
+        movea.l a3,a1                   ;  = +4 on their high bytes (odd address: bytes)
+.copy:  move.b  (a0)+,(a3)+
+        dbra    d2,.copy
+        addq.b  #4,(a1)
+        addq.b  #4,2(a1)
+        addq.b  #4,16(a1)
+        addq.b  #4,18(a1)
+        addq.b  #4,20(a1)
+        addq.b  #4,22(a1)
+.next:  dbra    d1,.enemy
+        move.l  #lvl_rec,ORIG+$518
+        movem.l (sp)+,d0-d4/a0-a3
+        rts
 
 ; ---- Sprite masks, built once at start-up (blitter machines) ------------------
 ; For every frame of the table at $2876 (191 frames: +0 width-1, +2 height-1,
@@ -914,6 +1026,8 @@ blt_mya: ds.w   1
 blt_t:  ds.w    TEMP_WORDS
 mask_buf: ds.b  MASK_BYTES
 clean_bg: ds.b  32000
+lvl_file: ds.b  LVL_MAX
+lvl_rec: ds.b   512
         section text
 
 ; ---- 50 Hz constants (generated) ---------------------------------------------

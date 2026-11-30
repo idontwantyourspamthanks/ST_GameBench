@@ -1,7 +1,8 @@
 #!/usr/bin/env python3
 """Build Mouse Trap Enhanced: original AUTO\\MOUSE.PRG + appended patches/mt_patch.s + hooks.
 
-    build_mousetrap.py           patched build -> work/disk_overlay/AUTO/ (MOUSE.PRG + data files)
+    build_mousetrap.py           patched build -> work/disk_overlay/AUTO/ (MOUSE.PRG + data files
+                                 + LEVELS.MTL, the original screens 0-39 converted by tools/mtl.py)
     build_mousetrap.py --stock   rebuild the original MOUSE.PRG through the same pipeline, no patch;
                                  must be byte-identical to the file on the original floppy
 
@@ -19,6 +20,8 @@ import shutil
 import struct
 import subprocess
 from pathlib import Path
+
+import mtl
 
 GAME_DIR = Path(__file__).resolve().parent.parent
 FLOPPY = GAME_DIR / "originals" / "Mouse Trap (1987)(Micro Value).st"
@@ -61,6 +64,12 @@ HOOKS = [
     (0x151C, "jsr", 13, bytes.fromhex("6100fb74610001ec"), 8),
     # Tile draw: bsr.w $3ab6 / bsr.w $191a -> jsr hook_tile (also into the clean background).
     (0x1A46, "jsr", 14, bytes.fromhex("6100206e6100fece"), 8),
+    # Start-up load of SCRENS1.BIN: move.l #$40000,d1 / move.l #$6000,d0 / bsr.w $2fec
+    # -> jsr hook_load_files (also loads LEVELS.MTL).
+    (0x00C4, "jsr", 17, bytes.fromhex("223c00040000203c0000600061002f1a"), 16),
+    # Level select: moveq #9,d1 / ext.l d0 / lsl.w d1,d0 / addi.l #$40000,d0 / move.l d0,$518.l
+    # -> jsr hook_level_select (the record is built from LEVELS.MTL).
+    (0x1506, "jsr", 18, bytes.fromhex("720948c0e36806800004000023c000000518"), 18),
 ]
 
 # Sprite routine table at $4de2 (relocated longs): routine number -> (original target, hook index).
@@ -247,6 +256,7 @@ def build(stock: bool):
     dst.mkdir(parents=True)
     for name in DATA_FILES:
         shutil.copy2(auto / name, dst / name)
+    (dst / "LEVELS.MTL").write_bytes(mtl.convert((auto / "SCRENS1.BIN").read_bytes()))
     (dst / "MOUSE.PRG").write_bytes(write_prg(full, bss, relocs))
     print(f"built {dst / 'MOUSE.PRG'}: TEXT {len(full):#x}, BSS {bss:#x}, patch {len(code)} B, "
           f"{len(HOOKS)} hooks, {len(relocs)} relocations, {MAX_PROGRAM - size} B to spare")

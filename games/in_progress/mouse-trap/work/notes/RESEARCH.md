@@ -107,7 +107,9 @@ Before the blitter shift, with only the 1-tick wait and the halved speeds, STE l
 | `$3cbc`, `$4de2` (routines 0–4, 6, 7), `$4cec`, `$192e` | sprite routine | Blitter shift, draw/save/restore, mask skip, border line; save-less CPU routines 6/7 on clean levels | hooks 4, 6–12, 15, 16 |
 | `$151c` | `bsr $1092` / `bsr $170e` (level loader) | Take the clean background | hook 13 |
 | `$1a46` | `bsr $3ab6` / `bsr $191a` (tile draw) | Tile into `clean_bg` too; deferred border | hook 14 |
-| `$10fc`, `$1958`, `$1130` | level loaders | New level format | planned |
+| `$00c4` | `bsr $2fec` (load `SCRENS1.BIN`) | Also load `LEVELS.MTL` | hook 17 |
+| `$1506` | `$40000 + n<<9` → `$518` | Level record from `LEVELS.MTL` (`LEVEL_FORMAT.md`) | hook 18 |
+| `$1958`, `$1130` | level loaders | 64×48 maps, more enemies | planned (step 5) |
 | `$578`, `$9fc`, `$f24`, `$f72`, `$1998` | collision map `$1e82` | 64×48 collision | planned |
 | `$6222` | VBL sound | DMA sound | planned |
 

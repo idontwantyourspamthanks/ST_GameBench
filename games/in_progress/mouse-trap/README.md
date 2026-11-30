@@ -3,7 +3,7 @@
 Micro Value (Tynesoft), 1987. Source: floppy images supplied by the user (not from the VHD).
 
 - **Loader:** floppy image (FAT). An AUTO-folder game: `AUTO\MOUSE.PRG`, which sets its path to `\AUTO\` and loads its data from there.
-- **Status:** in progress. Steps 1–3 done (patch pipeline, level format, 50 fps core); next is step 4 (new level format and loader).
+- **Status:** in progress. Steps 1–4 done (patch pipeline, level format, 50 fps core, level file and loader); next is step 5 (scrolling).
 - **Base:** the plain image `Mouse Trap (1987)(Micro Value).st`.
 - **Target:** Atari STE (and Mega STE), 1 MB RAM. Also runs on TT and Falcon at 50 fps, and on a plain ST as the original 25 fps game.
 
@@ -35,7 +35,7 @@ Micro Value (Tynesoft), 1987. Source: floppy images supplied by the user (not fr
    With no patch it must rebuild the original `MOUSE.PRG` byte for byte.
 2. **Level format write-up** ([`work/notes/LEVEL_FORMAT.md`](work/notes/LEVEL_FORMAT.md)) and `tools/mt_levels.py`, which decodes and renders every screen; renders are checked against Hatari screenshots. Finish the open reverse-engineering items (see the notes).
 3. **50 fps core** (done): the game frame runs at 50 Hz with every per-frame step halved; ticks from the VBL at 50 Hz and from the 200 Hz timer on any other display; sprite pre-shift on the blitter. 50 Hz on STE, Mega STE, Falcon (blitter) and TT (68030); a plain ST keeps the original 25 Hz game. Details and gate results: [`work/notes/RESEARCH.md`](work/notes/RESEARCH.md#50-hz-step-3-verified).
-4. **New level format and loader:** width × height, scroll flag, palette, start, slot table, cells, enemies. The 48 original screens are converted at build time, so there is one loader.
+4. **New level format and loader** (done): `LEVELS.MTL` (width × height, scroll flag, name, start, slot table, palette, cells, enemies), written at build time from the original screens 0–39 by `tools/mtl.py`; every level is loaded from it. Format: [`work/notes/LEVEL_FORMAT.md`](work/notes/LEVEL_FORMAT.md#level-file-levelsmtl-mouse-trap-enhanced-code-verified).
 5. **Scrolling:** widen the collision lookup to 64×48, turn the fixed camera into a variable, STE hardware scrolling with tiles drawn in at the edges, side panel redraw, and a raised enemy limit.
 6. **Campaigns:** title menu, campaign file format, campaign disk handling (floppy rules: distinct TOS disk serials) and HD folder.
 7. **Editor.**

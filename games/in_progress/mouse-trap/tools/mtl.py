@@ -1,0 +1,156 @@
+#!/usr/bin/env python3
+"""Mouse Trap Enhanced level files (LEVELS.MTL): encode, decode, convert the original screens.
+
+Format: work/notes/LEVEL_FORMAT.md ("Level file"). Loaded by the patch (hooks 17 and 18).
+
+    mtl.py convert [--out FILE]     SCRENS1.BIN screens 0-39 -> LEVELS.MTL (default build/LEVELS.MTL)
+    mtl.py dump FILE [LEVEL...]     levels of an .MTL file as JSON
+"""
+from __future__ import annotations
+
+import argparse
+import json
+import struct
+import sys
+from dataclasses import asdict, dataclass, field
+from pathlib import Path
+
+MAGIC, VERSION = b"MTLV", 1
+HEADER = struct.Struct(">4sHH")             # magic, version, level count; then u32 offsets
+LEVEL_HEAD = struct.Struct(">BBH16shhBB32s16H")   # 90 bytes
+ENEMY = struct.Struct(">12H")               # 24 bytes, the original record layout
+ENEMY_COORDS = (0, 1, 8, 9, 10, 11)         # words in world pixels: x, y, box xmin, xmax, ymin, ymax
+ORIGIN = 0x400                              # the game's coordinates are world pixels + $400
+FLAG_SCROLL = 1
+MAX_W, MAX_H = 64, 48
+MAX_ENEMIES = 9                             # object slots in the original table ($1fc6..$2246)
+FILE_MAX = 24576                            # the patch's load buffer (LVL_MAX in mt_patch.s)
+N_CAMPAIGN = 40                             # original screens 0-39 (39 is played first)
+SCREEN = 512
+
+
+def s16(v: int) -> int:
+    v &= 0xFFFF
+    return v - 0x10000 if v & 0x8000 else v
+
+
+def unbias(v: int) -> int:
+    """Game word -> signed world pixels (enemies may start or patrol off the edges)."""
+    return s16(v - ORIGIN)
+
+
+@dataclass
+class Level:
+    width: int = 16
+    height: int = 12
+    flags: int = 0
+    name: str = ""
+    start_x: int = 0
+    start_y: int = 0
+    start_flags: int = 0
+    slots: list[int] = field(default_factory=lambda: [0] * 32)
+    palette: list[int] = field(default_factory=lambda: [0] * 16)
+    cells: list[int] = field(default_factory=list)
+    enemies: list[list[int]] = field(default_factory=list)   # 12 words each, coordinates unbiased
+
+    def check(self) -> None:
+        assert 1 <= self.width <= MAX_W and 1 <= self.height <= MAX_H, "size"
+        assert len(self.cells) == self.width * self.height, "cells"
+        assert all(0 <= c <= 0x3F for c in self.cells), "cell byte: slot bits 0-4, alignment bit 5"
+        assert len(self.slots) == 32 and len(self.palette) == 16, "slots/palette"
+        assert len(self.enemies) <= MAX_ENEMIES, "enemies"
+        assert len(self.name.encode("ascii")) <= 16, "name"
+        assert -16 <= self.start_x < self.width * 16 and -16 <= self.start_y < self.height * 16, "start"
+
+
+def encode_level(lv: Level) -> bytes:
+    lv.check()
+    out = bytearray(LEVEL_HEAD.pack(lv.width, lv.height, lv.flags, lv.name.encode("ascii"),
+                                    lv.start_x, lv.start_y, lv.start_flags, len(lv.enemies),
+                                    bytes(lv.slots), *lv.palette))
+    out += bytes(lv.cells)
+    if len(out) & 1:
+        out.append(0)
+    for e in lv.enemies:
+        w = list(e)
+        for i in ENEMY_COORDS:
+            w[i] &= 0xFFFF
+        out += ENEMY.pack(*w)
+    return bytes(out)
+
+
+def encode(levels: list[Level]) -> bytes:
+    bodies = [encode_level(lv) for lv in levels]
+    pos = HEADER.size + 4 * len(levels)
+    offsets = []
+    for b in bodies:
+        offsets.append(pos)
+        pos += len(b)
+    data = HEADER.pack(MAGIC, VERSION, len(levels)) + struct.pack(f">{len(levels)}I", *offsets) + b"".join(bodies)
+    assert len(data) <= FILE_MAX, f"level file {len(data)} B > {FILE_MAX} B load buffer"
+    return data
+
+
+def decode(data: bytes) -> list[Level]:
+    magic, version, count = HEADER.unpack_from(data)
+    assert magic == MAGIC and version == VERSION, "not a version 1 MTLV file"
+    levels = []
+    for off in struct.unpack_from(f">{count}I", data, HEADER.size):
+        w, h, flags, name, sx, sy, sflags, n, slots, *pal = LEVEL_HEAD.unpack_from(data, off)
+        p = off + LEVEL_HEAD.size
+        cells = list(data[p:p + w * h])
+        p = (p + w * h + 1) & ~1
+        enemies = []
+        for i in range(n):
+            e = list(ENEMY.unpack_from(data, p + ENEMY.size * i))
+            for k in ENEMY_COORDS:
+                e[k] = s16(e[k])
+            enemies.append(e)
+        levels.append(Level(w, h, flags, name.rstrip(b"\0").decode("ascii"), sx, sy, sflags,
+                            list(slots), list(pal), cells, enemies))
+    return levels
+
+
+def from_screen(rec: bytes, number: int) -> Level:
+    """One 512-byte SCRENS1.BIN record as a 16x12 level."""
+    sx, sy = struct.unpack_from(">HH", rec, 0x40)
+    count = rec[0x105]
+    enemies = []
+    for i in range(count):
+        e = list(ENEMY.unpack_from(rec, 0x106 + ENEMY.size * i))
+        for k in ENEMY_COORDS:
+            e[k] = unbias(e[k])
+        enemies.append(e)
+    return Level(16, 12, 0, f"SCREEN {number}", unbias(sx), unbias(sy), rec[0x44],
+                 list(rec[0:32]), list(struct.unpack_from(">16H", rec, 0x20)), list(rec[0x45:0x105]), enemies)
+
+
+def convert(screens: bytes) -> bytes:
+    return encode([from_screen(screens[n * SCREEN:(n + 1) * SCREEN], n) for n in range(N_CAMPAIGN)])
+
+
+def main() -> None:
+    ap = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
+    sub = ap.add_subparsers(dest="cmd", required=True)
+    c = sub.add_parser("convert")
+    c.add_argument("--out", type=Path, default=Path(__file__).resolve().parent.parent / "build" / "LEVELS.MTL")
+    d = sub.add_parser("dump")
+    d.add_argument("file", type=Path)
+    d.add_argument("levels", nargs="*", type=int)
+    a = ap.parse_args()
+    if a.cmd == "convert":
+        sys.path.insert(0, str(Path(__file__).resolve().parent))
+        from build_mousetrap import extract
+        data = convert((extract() / "SCRENS1.BIN").read_bytes())
+        a.out.parent.mkdir(parents=True, exist_ok=True)
+        a.out.write_bytes(data)
+        print(f"wrote {a.out}: {N_CAMPAIGN} levels, {len(data)} B")
+    else:
+        levels = decode(a.file.read_bytes())
+        pick = a.levels or range(len(levels))
+        json.dump({n: asdict(levels[n]) for n in pick}, sys.stdout, indent=1)
+        print()
+
+
+if __name__ == "__main__":
+    main()

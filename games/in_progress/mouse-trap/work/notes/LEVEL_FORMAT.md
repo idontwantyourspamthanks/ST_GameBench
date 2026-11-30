@@ -100,6 +100,42 @@ Each record (24 bytes) is copied into a 64-byte object slot at `$1fc6 + n*64` (`
 - Each frame its Y follows a swing curve: table `$1e30`, indexed by (x − xmin) / 2 (`$1d08`). A rope line is drawn from the anchor to it (`$1d32`).
 - When the mouse overlaps it (`$454`), the mouse hangs on and is carried until it jumps off (`$1c8a`).
 
+## Level file `LEVELS.MTL` (Mouse Trap Enhanced) [code, verified]
+
+The enhanced game reads every level from `AUTO\LEVELS.MTL`. The build writes it from the original screens 0–39 (`tools/mtl.py convert`, called by `tools/build_mousetrap.py`); `tools/mtl.py dump FILE [LEVEL…]` prints a file as JSON. `tools/mtl.py` holds the encoder/decoder for anything that makes levels (the editor, campaign tools). All values are big-endian.
+
+**File header**
+
+| Offset | Size | Field |
+|---|---|---|
+| `+0` | 4 | `"MTLV"` |
+| `+4` | word | version, 1 |
+| `+6` | word | level count *n*; level 0 is the first in the file (the main campaign plays 39 → 0, like the original) |
+| `+8` | *n* longs | offset of each level from the start of the file |
+
+The whole file must fit the patch's load buffer: 24,576 B (`LVL_MAX`). The 40 original levels take 14,088 B.
+
+**Level**
+
+| Offset | Size | Field |
+|---|---|---|
+| `+0` | byte | width in cells (1–64) |
+| `+1` | byte | height in cells (1–48) |
+| `+2` | word | flags: bit 0 = scrolling (step 5) |
+| `+4` | 16 B | name, ASCII, zero-padded (the originals: `SCREEN nn`) |
+| `+20` | word | mouse start x, signed world pixels (the cell grid starts at 0,0) |
+| `+22` | word | mouse start y |
+| `+24` | byte | start flags: bit 3 = facing (the original `$044`) |
+| `+25` | byte | enemy count (at most 9) |
+| `+26` | 32 B | slot table: tile for slots 0–31 (as the original `$000`) |
+| `+58` | 16 words | palette |
+| `+90` | w × h B | cells, row-major: bits 0–4 slot, bit 5 = on the 16 px row (clear: 8 px lower), as the original map |
+| next even offset | count × 24 B | enemy records, the original layout (see above) except that x, y and the patrol box (words 0, 1, 8–11) are signed world pixels, without the `$400` origin. Enemies may start or patrol off the edges (−16, −256 occur). |
+
+**Loader** (`hook_level_select`, at `$1506` where the original computed `$40000 + n<<9`): it builds the original 512-byte record for level *n* in the patch's `lvl_rec` (slot table, palette, start + `$400`, flags, the map, count, records with `$400` added back), and points the stream `$518` at it. The original loaders then run unchanged. A level number past the end of the file loads level 0. Until scrolling, the map is the level's top-left 16 × 12 cells (cells outside a smaller level are empty).
+
+**Checked:** for all 40 levels, the record built in Hatari (STE) from `LEVELS.MTL` is byte-identical to the original `SCRENS1.BIN` record (slots to the last enemy). `SCRENS1.BIN` is still loaded, for the title screen (screen 40 at `$45000`: slots and palette).
+
 ## Sprite tables [code]
 - **Frame table** `$2876`: 191 × 10 bytes: width − 1, height − 1, a third word (unknown; used when drawing, `$2780`), x and y in the sheet. At start-up the x/y pair is replaced by a pointer to the cut frame.
 - **Type table** `$2792`: 56 × 4 bytes: first frame, last frame. Type 0 is the mouse walking (frames 0–7).
