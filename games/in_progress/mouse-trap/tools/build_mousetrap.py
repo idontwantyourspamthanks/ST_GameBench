@@ -53,7 +53,16 @@ HOOKS = [
     (0x3CBC, "jmp", 4, bytes.fromhex("48a78400e54d"), 6),
     # End of the enemy loader: move.l a0,$518.l -> jsr hook_enemies_loaded (50 Hz enemy speeds).
     (0x11A0, "jsr", 5, bytes.fromhex("23c800000518"), 6),
+    # Left border line: move.w #$c7,d0 / move.l #$7fff7fff,d1 -> jmp hook_border (blitter).
+    (0x192E, "jmp", 12, bytes.fromhex("303c00c7223c7fff7fff"), 10),
+    # Mask build: move.l a1,-(sp) / movea.l #$4e90,a4 -> jmp hook_mask (only when routine 4 uses it).
+    (0x4CEC, "jmp", 11, bytes.fromhex("2f09287c00004e90"), 8),
 ]
+
+# Sprite routine table at $4de2 (relocated longs): routine number -> (original target, hook index).
+# Routines 5 (grab), 6 (the mouse, with its pixel death test) and 7 (behind) stay on the CPU.
+ROUTINE_TABLE = 0x4DE2
+ROUTINE_HOOKS = {0: (0x3B36, 6), 1: (0x3B54, 7), 2: (0x3B76, 8), 3: (0x3B94, 9), 4: (0x3BB6, 10)}
 
 
 def _jump_table(ints: list[int], fracs: list[int]) -> bytes:
@@ -219,6 +228,10 @@ def build(stock: bool):
         relocs.add(PATCH_OFF + r)
     for hook in HOOKS:
         apply_hook(full, relocs, *hook)
+    for routine, (target, index) in ROUTINE_HOOKS.items():
+        at = ROUTINE_TABLE + 4 * routine
+        assert at in relocs and struct.unpack_from(">I", full, at)[0] == target, f"routine table entry {routine}"
+        struct.pack_into(">I", full, at, PATCH_OFF + 4 * index)
     size = len(full) + bss
     assert size <= MAX_PROGRAM, f"program {size:#x} B would overlap the game's fixed buffers"
 

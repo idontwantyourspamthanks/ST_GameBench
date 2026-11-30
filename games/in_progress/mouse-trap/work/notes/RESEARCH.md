@@ -53,7 +53,12 @@ The patch picks a speed once at start-up (`init`, from the first frame wait):
   - fuse step 16 → 32 frames, its spark redraw every 4 → 8; level-exit animation 8/5 → 16/10 frames; attract mode 256 → 512 frames per level; the faller's restart speed `$0280` → `$0180`.
 - **Enemies** are converted as they are loaded (hook 5): animation delay d → 2d+1; an even dx/dy is halved, an odd one keeps its size and its rate is halved (`0` and `$ff` mean every frame → `$80`). `SCRENS1.BIN` itself stays in the original units.
 - **On `parity`** (every second game frame): the mouse walk-cycle step (hook 2) and the crumbling-platform step (hook 3).
-- **Sprite pre-shift on the blitter** (hook 4, `$3cbc`): each plane is shifted in one blitter pass (skew, first-word endmask) instead of a `ror.l` per word. Checked against the CPU algorithm in Hatari: 8 of 8 captured calls byte-identical (shifts 0, 12, 14; 52–128 groups). The rest of the sprite routine (save-under, masked/behind draw, restore, the mouse's collision draw) is still the CPU's.
+- **Sprite pre-shift on the blitter** (hook 4, `$3cbc`): each plane is shifted in one blitter pass (skew, first-word endmask) instead of a `ror.l` per word. Checked against the CPU algorithm in Hatari: 8 of 8 captured calls byte-identical (shifts 0, 12, 14; 52–128 groups).
+- **Sprite routines 0–4 on the blitter** (hooks 6–10, entries of the routine table `$4de2`): copy, copy + save, restore, EOR, and masked + save (T = OR of the sprite planes, then per plane screen AND NOT T, OR sprite). The CPU mask build `$4cec` is skipped unless the CPU routine 4 will read it (hook 11; modes `$0707`/`$0504` built a mask nobody used). The left-border colour-12 line `$191a` is two blitter passes (hook 12). Routine 7 (behind) stays on the CPU: a blitter version needs 17 passes and was slower (route test median 77 % vs 71 % of a VBL). Routine 6 (the mouse, pixel death test) stays on the CPU. Checked: attract-mode screens with the blitter and with the CPU paths (`has_blitter` forced to 0) are byte-identical on levels 39 and 13; on other levels they differ only where an enemy is at a different position (the Y-rate accumulator `+$2f` is never initialised, so positions depend on history) and in the fuse spark.
+
+**Flicker when falling (fixed).** With 1-VBL frames, a frame that ran past a VBL reached the flip with the VBL counter already at 1, so the wait returned at once and the next frame was drawn into the screen still being shown (the new screen address is only taken at the next VBL). Found on level 39 along the route left, onto the flower, off it, over the ledge: 6 such frames in 218, with the mouse at the left wall. The frame wait now always waits for a VBL after the flip (hook 0); an overrun frame now costs one dropped frame, never a torn one. Confirmed by the user on an STE.
+
+**Frame load** (cycles from the VBL to the flip, attract mode, mouse standing): median / max of 100 frames per level, % of a VBL. Heaviest: level 30 80 / 96, 34 79 / 95, 4 75 / 90, 13 72 / 87; the lightest levels sit near 25–45 / 40–60. Along the route on level 39 with the mouse moving: median 71, 90th percentile 84, max 100, no overruns. There is little headroom on the heaviest levels: before scrolling is added, the sprite engine needs more work (a clean background buffer to drop the save pass, skipping sprites that haven't changed).
 
 **Physics check** (Hatari STE, level 39, watching the mouse's position): a jump rises 24 px in 50 Hz mode and in the original; walking moves 1 px per frame (original: 2 px every 2 VBLs), the same speed. On a plain ST (25 Hz mode) both match the original exactly.
 
@@ -83,7 +88,7 @@ Before the blitter shift, with only the 1-tick wait and the halved speeds, STE l
 | `$1566` | `bsr $f10` / `bsr $9ac` | Crumbling step on `parity` | hook 3 |
 | `$3cbc` | sprite pre-shift | Blitter shift | hook 4 |
 | `$11a0` | `move.l a0,$518` (end of the enemy loader) | 50 Hz enemy speeds | hook 5 |
-| `$3ab6` | sprite routine entry | Blitter draw/save/restore | planned (needed for scrolling) |
+| `$3cbc`, `$4de2` (routines 0–4), `$4cec`, `$192e` | sprite routine | Blitter shift, draw/save/restore, mask skip, border line | hooks 4, 6–12 |
 | `$10fc`, `$1958`, `$1130` | level loaders | New level format | planned |
 | `$578`, `$9fc`, `$f24`, `$f72`, `$1998` | collision map `$1e82` | 64×48 collision | planned |
 | `$6222` | VBL sound | DMA sound | planned |
