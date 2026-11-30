@@ -50,6 +50,9 @@ COOKIES equ     $5a0
         bra.w   hook_level_select       ; [18] $1506 level d0 -> record pointer $518
         bra.w   hook_tile_replay        ; [19] $1a70 tile replayed into this screen
         bra.w   hook_restore_all        ; [20] $1720 restore every object
+        bra.w   hook_cell               ; [21] $0570 world position -> map cell
+        bra.w   hook_row                ; [22] $1a00, $1000 cell -> tile row (pixels)
+        bra.w   hook_build_map          ; [23] $1958 build the map from the level file
 
 ; ---- Variables (in TEXT: they need initial values) ---------------------------
 fast:           dc.b    -1              ; -1 before init, 0 = 25 Hz mode, 1 = 50 Hz mode
@@ -69,6 +72,9 @@ scr_border:     dc.b    0               ; left border due on the screen being dr
 p_border:       dc.b    0               ; ... and on clean_bg
                 even
 last_tick:      dc.l    0               ; timer mode: HZ200 time of the last tick
+lvl_cur:        dc.l    0               ; the current level in lvl_file
+lvl_w:          dc.w    16              ; its size in cells
+lvl_h:          dc.w    12
 
 ; ---- [0] Frame wait ($1e6c) --------------------------------------------------
 ; Original: wait until the VBL counter $18c reaches 2, then clear it.
@@ -119,6 +125,10 @@ hook_frame_wait:
 
 ; ---- Start-up: display refresh, blitter, CPU -> speed mode --------------------
 init:   movem.l d0-d3/a0-a1,-(sp)
+        move.l  #coll_map,d0            ; the map's other users: movea.l #$1e82,a0
+        move.l  d0,ORIG+$9fe            ;  (crumbling, pickups, exit search); written
+        move.l  d0,ORIG+$f26            ;  before any level is built (the 68030 cache
+        move.l  d0,ORIG+$f74            ;  is flushed below)
         bsr     detect_rate
         tst.b   has_blitter
         bpl.s   .probed
@@ -437,6 +447,12 @@ hook_level_select:
         add.w   d0,d0
         movea.l a0,a1
         adda.l  8(a0,d0.w),a1           ; a1: the level
+        move.l  a1,lvl_cur
+        moveq   #0,d1
+        move.b  LV_W(a1),d1
+        move.w  d1,lvl_w
+        move.b  LV_H(a1),d1
+        move.w  d1,lvl_h
         lea     lvl_rec,a2
         lea     LV_SLOTS(a1),a0         ; slots + palette: record $000-$03f
         movea.l a2,a3
@@ -499,6 +515,94 @@ hook_level_select:
 .next:  dbra    d1,.enemy
         move.l  #lvl_rec,ORIG+$518
         movem.l (sp)+,d0-d4/a0-a3
+        rts
+
+; ---- 64 x 48 collision map ------------------------------------------------------
+; The original keeps one byte per cell for a 16 x 12 screen at $1e82, indexed
+; row << 4 | col. Here the map is coll_map, 64 x 48, indexed row * 64 + col
+; (a word), whatever the level's size; cells outside the level read as empty
+; (MAP_GUARD, a 0 byte after the map). Every index goes through $570 (hook 21);
+; index -> pixels at $19f8 and $1000 (hook 22 + static patches), one row up
+; in the side test ($8f2), the exit search ($f6e) and the map's base address
+; (init) are the other places that know the layout.
+MAP_W           equ     64
+MAP_H           equ     48
+MAP_GUARD       equ     MAP_W*MAP_H
+
+; [21] $0570: d0 = x - $400, d1 = y - $3fe (>= 0) -> d1 cell, a0 map.
+hook_cell:
+        lea     coll_map,a0
+        lsr.w   #4,d0
+        cmp.w   lvl_w,d0
+        bcc.s   .out
+        lsr.w   #4,d1
+        cmp.w   lvl_h,d1
+        bcc.s   .out
+        lsl.w   #6,d1
+        or.w    d0,d1
+        rts
+.out:   move.w  #MAP_GUARD,d1
+        rts
+
+; [22] $1a00, $1000: d1 = the pixel y of cell d7's row.
+hook_row:
+        move.w  d7,d1
+        lsr.w   #2,d1
+        andi.w  #$fff0,d1
+        rts
+
+; [23] $1958: the map, from the level's cells (the record's 16 x 12 copy is
+; skipped: $1130 reads the enemies after it). Collision bytes as the original
+; (crumbling $8f, cheese $cf counted in $19d0, spring $c6, else the slot; bit 5
+; kept); the cells of the 16 x 12 screen are drawn into both screens.
+hook_build_map:
+        lea     coll_map,a0
+        move.w  #(MAP_GUARD+4)/4-1,d0
+.clr:   clr.l   (a0)+
+        dbra    d0,.clr
+        addi.l  #192,ORIG+$518
+        movea.l lvl_cur,a1
+        lea     LV_CELLS(a1),a1
+        moveq   #0,d5                   ; row
+.row:   moveq   #0,d4                   ; column
+.col:   moveq   #0,d0
+        move.b  (a1)+,d0
+        move.w  d0,d1
+        andi.w  #$1f,d1
+        move.w  d0,d3
+        andi.w  #$20,d3
+        cmpi.b  #9,d1
+        bne.s   .n9
+        move.w  #$8f,d1
+.n9:    cmpi.b  #$f,d1
+        bne.s   .nf
+        move.w  #$cf,d1
+        addq.w  #1,ORIG+$19d0
+.nf:    cmpi.b  #7,d1
+        bne.s   .n7
+        move.w  #$c6,d1
+.n7:    or.w    d3,d1
+        move.w  d5,d7
+        lsl.w   #6,d7
+        add.w   d4,d7
+        lea     coll_map,a0
+        move.b  d1,(a0,d7.w)
+        cmpi.w  #12,d5
+        bcc.s   .next
+        cmpi.w  #16,d4
+        bcc.s   .next
+        movem.l d4-d5/a1,-(sp)
+        move.l  #$70000,ORIG+$4e26
+        jsr     ORIG+$19d2
+        move.l  #$78000,ORIG+$4e26
+        jsr     ORIG+$1a50
+        movem.l (sp)+,d4-d5/a1
+.next:  addq.w  #1,d4
+        cmp.w   lvl_w,d4
+        bcs     .col
+        addq.w  #1,d5
+        cmp.w   lvl_h,d5
+        bcs     .row
         rts
 
 ; ---- Sprite masks, built once at start-up (blitter machines) ------------------
@@ -1077,6 +1181,7 @@ mask_buf: ds.b  MASK_BYTES
 clean_bg: ds.b  32000
 lvl_file: ds.b  LVL_MAX
 lvl_rec: ds.b   512
+coll_map: ds.b  MAP_GUARD+4
         section text
 
 ; ---- 50 Hz constants (generated) ---------------------------------------------

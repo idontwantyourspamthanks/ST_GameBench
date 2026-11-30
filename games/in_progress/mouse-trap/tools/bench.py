@@ -30,17 +30,18 @@ from build_mousetrap import extract  # noqa: E402
 LEVEL, ATTRACT_LEFT = 0x1736, 0x17A2
 KILLS = (0x1E62, 0x0CBA)       # move.b #1,$79a.l: killed by touch, by the fuse
 HZ200 = 0x4BA
+SIG = 0x3C38                    # unpatched original code (sprite routine 6) to find the load base
 
 
 def load_base(h: Hatari) -> int:
     """Where TOS loaded MOUSE.PRG: find a stretch of original code in a RAM dump."""
-    sig = (extract() / "MOUSE.PRG").read_bytes()[28 + 0x1958:28 + 0x1958 + 32]
+    sig = (extract() / "MOUSE.PRG").read_bytes()[28 + SIG:28 + SIG + 32]
     with tempfile.TemporaryDirectory() as d:
         h.dump(f"{d}/ram.bin", 0, 0x40000)
         ram = Path(f"{d}/ram.bin").read_bytes()
     pos = ram.find(sig)
     assert pos > 0, "MOUSE.PRG not found in RAM"
-    return pos - 0x1958
+    return pos - SIG
 
 
 def parse_levels(s: str) -> list[int]:

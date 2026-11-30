@@ -74,6 +74,22 @@ HOOKS = [
     (0x1A70, "jsr", 19, bytes.fromhex("61002044537900001a88"), 10),
     # Restore all objects: move.w $a64.l,d5 -> jmp hook_restore_all (EOR/copy restores first).
     (0x1720, "jmp", 20, bytes.fromhex("3a3900000a64"), 6),
+    # 64x48 collision map (index row*64 + col; the map moves to the patch, see init):
+    # world position -> cell: andi.w #$f0,d1 / lsr.w #4,d0 / or.w d0,d1 / movea.l #$1e82,a0.
+    (0x0570, "jsr", 21, bytes.fromhex("024100f0e8488240207c00001e82"), 14),
+    # Cell -> tile row in pixels: move.w d7,d1 / andi.w #$f0,d1 (tile draw, exit position).
+    (0x1A00, "jsr", 22, bytes.fromhex("3207024100f0"), 6),
+    (0x1000, "jsr", 22, bytes.fromhex("3207024100f0"), 6),
+    # Map builder: move.w #$bf,d6 / clr.w d7 -> jmp hook_build_map (the level file's cells).
+    (0x1958, "jmp", 23, bytes.fromhex("3c3c00bf4247"), 6),
+]
+
+# Constants changed for the 64-column map: (text offset, original bytes, new bytes).
+STATIC_PATCHES = [
+    (0x19FC, bytes.fromhex("024000f0"), bytes.fromhex("024003f0")),   # cell -> x: (i & 63) * 16
+    (0x101A, bytes.fromhex("0241000f"), bytes.fromhex("0241003f")),   # exit position x
+    (0x08F2, bytes.fromhex("04470010"), bytes.fromhex("04470040")),   # side test: one row up
+    (0x0F6E, bytes.fromhex("3e3c00b0"), bytes.fromhex("3e3c0bff")),   # exit search: every cell
 ]
 
 # Sprite routine table at $4de2 (relocated longs): routine number -> (original target, hook index).
@@ -247,6 +263,9 @@ def build(stock: bool):
         relocs.add(PATCH_OFF + r)
     for hook in HOOKS:
         apply_hook(full, relocs, *hook)
+    for off, old, new in STATIC_PATCHES:
+        assert full[off:off + len(old)] == old, f"static patch {off:#x}"
+        full[off:off + len(new)] = new
     for routine, (target, index) in ROUTINE_HOOKS.items():
         at = ROUTINE_TABLE + 4 * routine
         assert at in relocs and struct.unpack_from(">I", full, at)[0] == target, f"routine table entry {routine}"
