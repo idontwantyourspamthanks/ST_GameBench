@@ -42,6 +42,10 @@ COOKIES equ     $5a0
         bra.w   blt_r4                  ; [10] sprite routine 4 (masked + save) }
         bra.w   hook_mask               ; [11] $4cec mask build
         bra.w   hook_border             ; [12] $192e left border line
+        bra.w   hook_level_built        ; [13] $151c level built: bsr $1092 / bsr $170e
+        bra.w   hook_tile               ; [14] $1a46 tile drawn: bsr $3ab6 / bsr $191a
+        bra.w   cpu_r6                  ; [15] sprite routine 6 (the mouse)    } routine table
+        bra.w   cpu_r7                  ; [16] sprite routine 7 (behind)       } at $4de2
 
 ; ---- Variables (in TEXT: they need initial values) ---------------------------
 fast:           dc.b    -1              ; -1 before init, 0 = 25 Hz mode, 1 = 50 Hz mode
@@ -49,6 +53,16 @@ rate_mode:      dc.b    0               ; 0 = 50 Hz VBL ticks, 1 = 200 Hz timer 
 game_frame:     dc.b    0               ; set by the game-frame flip: its wait is 1 tick
 parity:         dc.b    -1              ; 50 Hz: toggles every game frame; 25 Hz: always set
 has_blitter:    dc.b    -1              ; -1 not probed yet, 0 no, 1 yes
+masks_ok:       dc.b    0               ; sprite masks built (blitter machines)
+direct:         dc.b    0               ; the pre-shift was left to routine 3/4 (hook 4)
+                even
+cur_skew:       dc.w    0               ; ... with this shift
+spr_base:       dc.l    0               ; sprite frame data range (masks mirror it at 1/4)
+spr_end:        dc.l    0
+clean:          dc.b    0               ; this level restores sprites from clean_bg
+in_pickups:     dc.b    0               ; tile borders are deferred (hook 3, blitter)
+scr_border:     dc.b    0               ; left border due on the screen being drawn
+p_border:       dc.b    0               ; ... and on clean_bg
                 even
 last_tick:      dc.l    0               ; timer mode: HZ200 time of the last tick
 
@@ -106,6 +120,10 @@ init:   movem.l d0-d3/a0-a1,-(sp)
         bpl.s   .probed
         bsr     probe_blitter
 .probed:
+        tst.b   has_blitter
+        ble.s   .nomask
+        bsr     build_masks
+.nomask:
         moveq   #0,d3                   ; d3: 68020 or better ('_CPU' cookie >= 20)
         move.l  COOKIES.w,d1
         beq.s   .cpu_done
@@ -179,6 +197,11 @@ detect_rate:
 
 ; ---- [1] Game-frame flip ($1534: clr.w $4de0.l / bsr $1bbe) ------------------
 hook_game_flip:
+        sf      in_pickups
+        tst.b   scr_border              ; (only if the pickups never returned)
+        beq.s   .bordered
+        bsr     flush_scr_border
+.bordered:
         clr.w   ORIG+$4de0
         st      game_frame
         tst.b   fast
@@ -195,13 +218,20 @@ hook_walk_anim:
 .skip:  rts
 
 ; ---- [3] Pickups + crumbling ($1566: bsr $f10 / bsr $9ac) ---------------------
-; A crumbling platform loses one step per original frame.
+; A crumbling platform loses one step per original frame. The tiles these
+; change are drawn via hook 14, which leaves the left border line to the end.
 hook_pickups:
+        tst.b   has_blitter
+        sgt     in_pickups
         jsr     ORIG+$f10
         tst.b   parity
         beq.s   .skip
         jsr     ORIG+$9ac
-.skip:  rts
+.skip:  sf      in_pickups
+        tst.b   scr_border
+        beq.s   .out
+        bsr     flush_scr_border
+.out:   rts
 
 ; ---- [5] Enemy records loaded ($11a0: move.l a0,$518.l) -----------------------
 ; 50 Hz: convert each enemy's per-frame values (slots 1..$a64 at $1fc6+n*64):
@@ -275,7 +305,21 @@ hook_shift:
 .probe: bsr     probe_blitter
         tst.b   has_blitter
         beq.s   .cpu
-.blit:  movem.l d0/d2/d5/a0/a5,-(sp)
+.blit:  tst.b   masks_ok                ; routines 3 and 4 shift sprite data
+        beq.s   .shift                  ; themselves as they draw (one pass less)
+        cmpa.l  spr_base,a1
+        bcs.s   .shift
+        cmpa.l  spr_end,a1
+        bcc.s   .shift
+        cmpi.b  #4,ORIG+$4ddf
+        beq.s   .direct
+        cmpi.b  #3,ORIG+$4ddf
+        bne.s   .shift
+.direct:
+        move.w  d1,cur_skew
+        st      direct
+        rts
+.shift: movem.l d0/d2/d5/a0/a5,-(sp)
         lea     ORIG+$3cec,a5
         clr.l   (a5)                    ; group 0 has no spill coming in
         clr.l   4(a5)
@@ -341,6 +385,71 @@ BLT_ENDMASK1    equ     $ffff8a28
 BLT_ENDMASK2    equ     $ffff8a2a
 BLT_ENDMASK3    equ     $ffff8a2c
 TEMP_WORDS      equ     256             ; routine 4 mask: groups x lines (largest frame: 152)
+MASK_BYTES      equ     32768           ; start-up masks: 1 word per 8-byte sprite group
+
+; ---- Sprite masks, built once at start-up (blitter machines) ------------------
+; For every frame of the table at $2876 (191 frames: +0 width-1, +2 height-1,
+; +6 pointer to the cut sprite data), one word per 16 px group: the OR of its
+; 4 planes (the non-transparent pixels). The masks mirror the sprite data at a
+; quarter of its size: mask = mask_buf + (sprite - spr_base) / 4, which also
+; holds for a clipped sprite (its offsets are whole groups).
+build_masks:
+        movem.l d0-d7/a0-a2,-(sp)
+        lea     ORIG+$2876,a0
+        move.w  #191-1,d7
+        moveq   #-1,d3                  ; lowest sprite address
+        moveq   #0,d4                   ; end of the highest
+.ext:   move.w  (a0),d0
+        lsr.w   #4,d0
+        addq.w  #1,d0
+        move.w  2(a0),d1
+        addq.w  #1,d1
+        mulu.w  d1,d0
+        lsl.l   #3,d0                   ; bytes
+        move.l  6(a0),d1
+        cmp.l   d3,d1
+        bcc.s   .nomin
+        move.l  d1,d3
+.nomin: add.l   d1,d0
+        cmp.l   d4,d0
+        bls.s   .nomax
+        move.l  d0,d4
+.nomax: lea     10(a0),a0
+        dbra    d7,.ext
+        move.l  d4,d0
+        sub.l   d3,d0
+        lsr.l   #2,d0
+        cmpi.l  #MASK_BYTES,d0
+        bhi.s   .out                    ; doesn't fit: routine 4 builds T itself
+        move.l  d3,spr_base
+        move.l  d4,spr_end
+        lea     ORIG+$2876,a0
+        move.w  #191-1,d7
+.frame: move.w  (a0),d6
+        lsr.w   #4,d6
+        addq.w  #1,d6
+        move.w  2(a0),d1
+        addq.w  #1,d1
+        mulu.w  d1,d6
+        subq.w  #1,d6
+        movea.l 6(a0),a1
+        move.l  a1,d0
+        sub.l   d3,d0
+        lsr.l   #2,d0
+        lea     mask_buf,a2
+        adda.l  d0,a2
+.group: move.l  (a1)+,d0
+        or.l    (a1)+,d0
+        move.l  d0,d1
+        swap    d1
+        or.w    d1,d0
+        move.w  d0,(a2)+
+        dbra    d6,.group
+        lea     10(a0),a0
+        dbra    d7,.frame
+        st      masks_ok
+.out:   movem.l (sp)+,d0-d7/a0-a2
+        rts
 
 blt_r0: tst.b   has_blitter
         bgt.s   .go
@@ -367,10 +476,24 @@ blt_r2: tst.b   has_blitter
         bgt.s   .go
         jmp     ORIG+$3b76
 .go:    movem.l d0-d7/a0-a6,-(sp)
-        bsr     blt_setup
+        tst.b   p_border
+        beq.s   .setup
+        sf      p_border
+        lea     clean_bg,a5
+        bsr     border_a5
+.setup: bsr     blt_setup
         movea.l a2,a3                   ; save area -> screen
+        tst.b   clean
+        beq.s   .src
+        movea.l a0,a3                   ; or the same place in the clean background
+        suba.l  ORIG+$4e26,a3
+        adda.l  #clean_bg,a3
         moveq   #2,d2
+        move.w  blt_dyf,d3
+        bra.s   .dst
+.src:   moveq   #2,d2
         moveq   #2,d3
+.dst:
         movea.l a0,a5
         moveq   #2,d4
         move.w  blt_dyf,d5
@@ -387,22 +510,64 @@ blt_r3: tst.b   has_blitter
         jmp     ORIG+$3b94
 .go:    movem.l d0-d7/a0-a6,-(sp)
         bsr     blt_setup
+        tst.b   direct
+        bne.s   .skew
         move.w  #$0206,d0               ; source XOR screen
         bsr     blt_draw_rect
-        movem.l (sp)+,d0-d7/a0-a6
+        bra.s   .out
+.skew:  sf      direct                  ; unshifted sprite: shift each plane as it goes
+        bsr     blt_skew_setup
+        moveq   #3,d1
+.plane: movea.l a1,a3
+        move.w  #$0206,d0
+        bsr     blt_plane_to_screen
+        addq.l  #2,a0
+        addq.l  #2,a1
+        dbra    d1,.plane
+.out:   movem.l (sp)+,d0-d7/a0-a6
         rts
 
-; Masked: the sprite is drawn where it isn't colour 0. T = OR of the sprite's
-; planes (its non-transparent pixels); per plane: screen = (screen AND NOT T)
-; OR sprite. The mask the original builds on the CPU ($4cec, 10 % of a busy
-; frame) is not built at all on this path (hook 13).
+; Masked: the sprite is drawn where it isn't colour 0. Per plane: screen =
+; (screen AND NOT T) OR sprite, T = the sprite's non-transparent pixels.
+; Usually (hook 4 left the sprite unshifted, `direct`): T comes from the masks
+; built at start-up and both passes shift on the fly (8 passes in all).
+; Otherwise T is ORed together from the 4 shifted planes first (12 passes).
+; The mask the original builds on the CPU ($4cec) is never built here (hook 11).
 blt_r4: tst.b   has_blitter
         bgt.s   .go
         jmp     ORIG+$3bb6
 .go:    movem.l d0-d7/a0-a6,-(sp)
         bsr     blt_setup
         bsr     blt_save
-        movea.l a1,a3                   ; T = sprite plane 0 | 1 | 2 | 3
+        tst.b   direct
+        beq.s   .tpath
+        sf      direct
+        move.l  a1,d0                   ; T = masks + (sprite - spr_base) / 4
+        sub.l   spr_base,d0
+        lsr.l   #2,d0
+        lea     mask_buf,a4
+        adda.l  d0,a4
+        bsr     blt_skew_setup
+        moveq   #3,d1
+.dplane:
+        movea.l a4,a3                   ; screen plane = NOT T AND screen
+        moveq   #2,d2
+        move.w  blt_mya,d3
+        movea.l a0,a5
+        moveq   #8,d4
+        move.w  blt_dyp,d5
+        move.w  blt_w,d6
+        move.w  blt_l,d7
+        move.w  #$0204,d0
+        bsr     bltop
+        movea.l a1,a3                   ; screen plane OR= sprite plane
+        move.w  #$0207,d0
+        bsr     blt_plane_to_screen
+        addq.l  #2,a0
+        addq.l  #2,a1
+        dbra    d1,.dplane
+        bra.s   .out
+.tpath: movea.l a1,a3                   ; T = sprite plane 0 | 1 | 2 | 3
         moveq   #8,d2
         move.w  blt_syp,d3
         lea     blt_t,a5
@@ -432,7 +597,18 @@ blt_r4: tst.b   has_blitter
         addq.l  #2,a0
         addq.l  #2,a1
         dbra    d1,.plane
-        movem.l (sp)+,d0-d7/a0-a6
+.out:   movem.l (sp)+,d0-d7/a0-a6
+        rts
+
+; Shift right by cur_skew on the fly. The first word of each line only takes the
+; bits shifted in from its own group: the bits from the left come from the
+; previous blit's last word, and are 0 (transparent) in the original.
+blt_skew_setup:
+        move.w  cur_skew,d0
+        move.b  d0,BLT_SKEW.w
+        moveq   #-1,d2
+        lsr.w   d0,d2
+        move.w  d2,BLT_ENDMASK1.w
         rts
 
 ; ---- [13] Mask build ($4cec) --------------------------------------------------
@@ -462,10 +638,14 @@ blt_setup:
         addq.w  #6,d0
         move.w  d0,blt_dyp               ; screen, one plane (x inc 8)
         move.l  ORIG+$4dce,d0
+        move.w  d0,d2
         addq.w  #2,d0
-        move.w  d0,blt_syf               ; sprite/mask, all planes
+        move.w  d0,blt_syf               ; sprite, all planes
         addq.w  #6,d0
-        move.w  d0,blt_syp               ; sprite/mask, one plane
+        move.w  d0,blt_syp               ; sprite, one plane
+        lsr.w   #2,d2
+        addq.w  #2,d2
+        move.w  d2,blt_mya               ; start-up mask (1 word per group)
         moveq   #-1,d0
         move.w  d0,BLT_ENDMASK1.w
         move.w  d0,BLT_ENDMASK2.w
@@ -475,6 +655,8 @@ blt_setup:
 
 ; Save the screen rectangle (all planes) to the save area a2.
 blt_save:
+        tst.b   clean                   ; restores come from clean_bg: nothing to save
+        bne.s   .none
         movea.l a0,a3
         moveq   #2,d2
         move.w  blt_dyf,d3
@@ -486,6 +668,159 @@ blt_save:
         move.w  blt_l,d7
         move.w  #$0203,d0
         bra     bltop
+.none:  rts
+
+; ---- Clean background ----------------------------------------------------------
+; The original saves the screen under every sprite as it draws it and puts it
+; back two frames later. Here, on blitter machines, a copy of the level's
+; background (clean_bg) is kept instead, and restoring a sprite copies its
+; rectangle from there: no save pass at all. clean_bg is taken when a level has
+; been built (hook 13) and every tile drawn later (crumbling, cheese, the exit)
+; is drawn into it too (hook 14). All sprites are restored before any is drawn
+; again ($1720, then $170e), so the frames are the same as with saves.
+; Not on levels with a swinging rope (type $18): its line is EOR-drawn between
+; the restores and the draws and lives in the saves; those levels keep them.
+
+; [13] $151c: bsr $1092 (build the level) / bsr $170e (draw the sprites)
+hook_level_built:
+        sf      in_pickups
+        sf      scr_border
+        jsr     ORIG+$1092
+        bsr.s   clean_setup
+        jmp     ORIG+$170e              ; its rts returns to the level loader
+
+clean_setup:
+        movem.l d0-d7/a0-a6,-(sp)
+        sf      clean
+        sf      p_border
+        tst.b   masks_ok                ; (only set with a blitter)
+        beq.s   .out
+        move.w  ORIG+$a64,d0            ; any rope?
+        beq.s   .copy
+        lea     ORIG+$1fc6+$40+$28,a0   ; slot 1 type
+        subq.w  #1,d0
+.rope:  cmpi.b  #$18,(a0)
+        beq.s   .out
+        lea     64(a0),a0
+        dbra    d0,.rope
+.copy:  moveq   #-1,d0
+        move.w  d0,BLT_ENDMASK1.w
+        move.w  d0,BLT_ENDMASK2.w
+        move.w  d0,BLT_ENDMASK3.w
+        clr.b   BLT_SKEW.w
+        movea.l ORIG+$4e26,a3           ; both screens hold the bare level now
+        lea     clean_bg,a5
+        moveq   #2,d2
+        moveq   #2,d3
+        moveq   #2,d4
+        moveq   #2,d5
+        move.w  #16000,d6
+        moveq   #1,d7
+        move.w  #$0203,d0
+        bsr     bltop
+        st      clean
+.out:   movem.l (sp)+,d0-d7/a0-a6
+        rts
+
+; [14] $1a46: a tile was queued for the other screen; draw it now into this
+; screen and, on clean levels, into clean_bg. Then the left border line ($191a:
+; only after a tile in column 0, $1956 = its x). The line sets 1 px per line
+; to colour 12 whatever is under it, so drawing it once after several EOR'd
+; tiles gives the same pixels as after each: in the pickups/crumbling step
+; (2-4 tiles in column 0 under a crumbling wall) it is drawn once at the end,
+; and into clean_bg before it is next read (blt_r2).
+hook_tile:
+        movem.l d0-d5/a1-a2,-(sp)
+        jsr     ORIG+$3ab6
+        movem.l (sp)+,d0-d5/a1-a2
+        tst.b   in_pickups
+        bne.s   .defer
+        movem.l d0-d5/a1-a2,-(sp)
+        jsr     ORIG+$191a
+        movem.l (sp)+,d0-d5/a1-a2
+        bra.s   .clean
+.defer: bsr.s   border_wanted
+        bne.s   .clean
+        st      scr_border
+.clean: tst.b   clean
+        beq.s   .out
+        move.l  ORIG+$4e26,-(sp)
+        move.l  #clean_bg,ORIG+$4e26
+        jsr     ORIG+$3ab6
+        move.l  (sp)+,ORIG+$4e26
+        bsr.s   border_wanted
+        bne.s   .out
+        st      p_border
+.out:   rts
+
+; Z set when $191a would draw the border line now.
+border_wanted:
+        tst.w   ORIG+$1956
+        bne.s   .no
+        tst.w   ORIG+$3ab4
+.no:    rts
+
+flush_scr_border:
+        sf      scr_border
+        movem.l a5,-(sp)
+        movea.l ORIG+$4e26,a5
+        bsr     border_a5
+        movem.l (sp)+,a5
+        rts
+
+; [15], [16] Routines 6 and 7 on the CPU: the originals ($3c38, $3c86) with
+; their save writes taken out on clean levels.
+cpu_r6: tst.b   clean
+        bne.s   .l
+        jmp     ORIG+$3c38
+.l:     move.w  d2,d0
+.g:     move.l  (a1),d6                 ; mask: planes 0-2 (as the original)
+        or.l    2(a1),d6
+        move.l  d6,d7
+        swap    d7
+        or.l    d7,d6
+        not.l   d6
+        move.l  (a0),d5
+        and.l   d6,d5
+        or.l    (a1)+,d5
+        move.l  d5,(a0)+
+        move.l  d6,d5                   ; mouse pixel on colour 12-15: killed
+        not.w   d5
+        and.w   (a0),d5
+        and.w   2(a0),d5
+        or.w    d5,ORIG+$4de0
+        move.l  (a0),d5
+        and.l   d6,d5
+        or.l    (a1)+,d5
+        move.l  d5,(a0)+
+        dbra    d0,.g
+        adda.w  d1,a0
+        adda.l  ORIG+$4dce,a1
+        adda.l  ORIG+$4dce,a4
+        dbra    d3,.l
+        rts
+
+cpu_r7: tst.b   clean
+        bne.s   .l
+        jmp     ORIG+$3c86
+.l:     move.w  d2,d0
+.g:     move.l  (a0),d5                 ; where the screen is colour 0
+        or.l    4(a0),d5
+        move.l  d5,d6
+        swap    d6
+        or.l    d5,d6
+        not.l   d6
+        move.l  d6,d5
+        and.l   (a1)+,d5
+        or.l    d5,(a0)+
+        and.l   (a1)+,d6
+        or.l    d6,(a0)+
+        dbra    d0,.g
+        adda.w  d1,a0
+        adda.l  ORIG+$4dce,a1
+        adda.l  ORIG+$4dce,a4
+        dbra    d3,.l
+        rts
 
 ; Sprite a1 (all planes) to the screen a0 with HOP/OP d0.
 blt_draw_rect:
@@ -539,13 +874,20 @@ hook_border:
         move.w  #$c7,d0                 ; the replaced instructions
         move.l  #$7fff7fff,d1
         jmp     ORIG+$1938
-.go:    movem.l d0-d7/a3/a5-a6,-(sp)
+.go:    movem.l a5,-(sp)
+        movea.l ORIG+$4e26,a5           ; the screen being drawn
+        bsr.s   border_a5
+        movem.l (sp)+,a5
+        rts
+
+; The border line into the screen at a5 (blitter).
+border_a5:
+        movem.l d0-d7/a3/a5-a6,-(sp)
         move.w  #$8000,d0
         move.w  d0,BLT_ENDMASK1.w
         move.w  d0,BLT_ENDMASK2.w
         move.w  d0,BLT_ENDMASK3.w
         clr.b   BLT_SKEW.w
-        movea.l ORIG+$4e26,a5           ; the screen being drawn
         movea.l a5,a3                   ; (no source read)
         moveq   #2,d2
         moveq   #2,d3
@@ -568,7 +910,10 @@ blt_dyf: ds.w   1
 blt_dyp: ds.w   1
 blt_syf: ds.w   1
 blt_syp: ds.w   1
+blt_mya: ds.w   1
 blt_t:  ds.w    TEMP_WORDS
+mask_buf: ds.b  MASK_BYTES
+clean_bg: ds.b  32000
         section text
 
 ; ---- 50 Hz constants (generated) ---------------------------------------------

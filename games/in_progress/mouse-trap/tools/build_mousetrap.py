@@ -57,12 +57,18 @@ HOOKS = [
     (0x192E, "jmp", 12, bytes.fromhex("303c00c7223c7fff7fff"), 10),
     # Mask build: move.l a1,-(sp) / movea.l #$4e90,a4 -> jmp hook_mask (only when routine 4 uses it).
     (0x4CEC, "jmp", 11, bytes.fromhex("2f09287c00004e90"), 8),
+    # Level loader: bsr.w $1092 (build) / bsr.w $170e (draw sprites) -> jsr hook_level_built.
+    (0x151C, "jsr", 13, bytes.fromhex("6100fb74610001ec"), 8),
+    # Tile draw: bsr.w $3ab6 / bsr.w $191a -> jsr hook_tile (also into the clean background).
+    (0x1A46, "jsr", 14, bytes.fromhex("6100206e6100fece"), 8),
 ]
 
 # Sprite routine table at $4de2 (relocated longs): routine number -> (original target, hook index).
-# Routines 5 (grab), 6 (the mouse, with its pixel death test) and 7 (behind) stay on the CPU.
+# Routines 5 (grab), 6 (the mouse, with its pixel death test) and 7 (behind) stay on the CPU;
+# 6 and 7 are copied without their save writes for clean-background levels.
 ROUTINE_TABLE = 0x4DE2
-ROUTINE_HOOKS = {0: (0x3B36, 6), 1: (0x3B54, 7), 2: (0x3B76, 8), 3: (0x3B94, 9), 4: (0x3BB6, 10)}
+ROUTINE_HOOKS = {0: (0x3B36, 6), 1: (0x3B54, 7), 2: (0x3B76, 8), 3: (0x3B94, 9), 4: (0x3BB6, 10),
+                 6: (0x3C38, 15), 7: (0x3C86, 16)}
 
 
 def _jump_table(ints: list[int], fracs: list[int]) -> bytes:
