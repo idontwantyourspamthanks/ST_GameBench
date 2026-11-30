@@ -1,18 +1,48 @@
 #!/usr/bin/env bash
-# Run Mouse Trap Enhanced in Hatari (STE, TOS 1.62, 1 MB) from work/disk_overlay as drive C:.
-# Usage: run.sh [extra hatari args...]
+# Run Mouse Trap in Hatari from a GEMDOS drive C: (the game runs C:\AUTO\MOUSE.PRG).
+# Usage: run.sh <ste|megaste|st|orig> [extra hatari args...]
+#   ste      patched build, STE 1 MB, TOS 1.62 (default)
+#   megaste  patched build, Mega STE 2 MB, 16 MHz, TOS 2.06
+#   st       patched build, STfm 1 MB, TOS 1.04 (Hatari's GEMDOS drive needs TOS >= 1.04)
+#   orig     the original floppy image as drive A:, STfm 1 MB, TOS 1.02
 # Controls: cursor keys + Right Ctrl = joystick 1 (left/right, fire = jump); Space starts from the attract mode.
 set -euo pipefail
 
 SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 GAME_DIR="$(cd "$SCRIPT_DIR/.." && pwd)"
-BENCH_DIR="$(cd "$GAME_DIR/../../.." && pwd)"
+TOS_DIR="$(cd "$GAME_DIR/../../.." && pwd)/tos"
 
 HATARI="${HATARI:-/home/ryan/Code/AtariST/hattari/build/src/hatari}"
 [[ -x "$HATARI" ]] || HATARI="$(command -v hatari)"
 
-python3 "$SCRIPT_DIR/build_mousetrap.py"
+MACHINE="${1:-ste}"
+shift || true
 
-exec "$HATARI" --machine ste --memsize 1024 --tos "$BENCH_DIR/tos/TOS_1_62.img" --monitor rgb \
-    --fast-boot yes --harddrive "$GAME_DIR/work/disk_overlay" --auto 'C:\AUTO\MOUSE.PRG' \
-    --joy1 keys --sound 50066 --confirm-quit no "$@"
+if [[ "$MACHINE" == "orig" ]]; then
+    TMP="$(mktemp -d /tmp/mousetrap_run.XXXXXX)"
+    trap 'rm -rf "$TMP"' EXIT
+    cp "$GAME_DIR/originals/Mouse Trap (1987)(Micro Value).st" "$TMP/mousetrap.st"   # Hatari may write to it
+    "$HATARI" --machine st --memsize 1024 --cpuclock 8 --tos "$TOS_DIR/TOS_1_02.img" --monitor rgb \
+        --fast-boot yes --disk-a "$TMP/mousetrap.st" --joy1 keys --sound 50066 --confirm-quit no "$@"
+    exit
+fi
+
+python3 "$SCRIPT_DIR/build_mousetrap.py"
+DRIVE="$GAME_DIR/work/disk_overlay"
+
+COMMON=(--harddrive "$DRIVE" --auto 'C:\AUTO\MOUSE.PRG' --joy1 keys --sound 50066 --confirm-quit no)
+
+case "$MACHINE" in
+    ste)
+        exec "$HATARI" --machine ste --memsize 1024 --cpuclock 8 --tos "$TOS_DIR/TOS_1_62.img" \
+            --monitor rgb --fast-boot yes "${COMMON[@]}" "$@" ;;
+    megaste)
+        exec "$HATARI" --machine megaste --memsize 2048 --cpuclock 16 --tos "$TOS_DIR/TOS_2_06.img" \
+            --monitor rgb --fast-boot no "${COMMON[@]}" "$@" ;;
+    st)
+        exec "$HATARI" --machine st --memsize 1024 --cpuclock 8 --tos "$TOS_DIR/TOS_1_04.img" \
+            --monitor rgb --fast-boot yes "${COMMON[@]}" "$@" ;;
+    *)
+        echo "Usage: $0 <ste|megaste|st|orig> [extra hatari args...]" >&2
+        exit 1 ;;
+esac

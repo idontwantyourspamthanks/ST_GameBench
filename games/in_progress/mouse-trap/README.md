@@ -51,7 +51,10 @@ Research notes: [`work/notes/RESEARCH.md`](work/notes/RESEARCH.md) (engine map, 
 ```sh
 python3 games/in_progress/mouse-trap/tools/build_mousetrap.py           # patched build -> work/disk_overlay/AUTO/
 python3 games/in_progress/mouse-trap/tools/build_mousetrap.py --stock   # check: rebuilds the original MOUSE.PRG byte for byte
-games/in_progress/mouse-trap/tools/run.sh                                # STE, TOS 1.62, 1 MB
+games/in_progress/mouse-trap/tools/run_ste.sh       # patched, STE 1 MB, TOS 1.62
+games/in_progress/mouse-trap/tools/run_megaste.sh   # patched, Mega STE 2 MB, 16 MHz, TOS 2.06
+games/in_progress/mouse-trap/tools/run_st.sh        # patched, STfm 1 MB, TOS 1.04
+games/in_progress/mouse-trap/tools/run_orig.sh      # original floppy, STfm 1 MB, TOS 1.02
 ```
 
 Controls (original): joystick left/right, fire to jump. Wait for the attract mode, then Space to start. Keys during play: `Q` ends the current life, `F` pauses, `G` resumes, `M` toggles a flag at `$5fdc` (probably music).
