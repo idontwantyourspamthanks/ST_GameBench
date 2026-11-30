@@ -129,9 +129,9 @@ def convert(screens: bytes) -> bytes:
     return encode([from_screen(screens[n * SCREEN:(n + 1) * SCREEN], n) for n in range(N_CAMPAIGN)])
 
 
-def tiled(lv: Level, nx: int, ny: int) -> Level:
-    """Test level: a 16x12 level repeated nx x ny times, scrolling; one exit (the first copy's),
-    enemies copied into the other screens up to MAX_ENEMIES."""
+def tiled(lv: Level, nx: int, ny: int, max_enemies: int = 0) -> Level:
+    """Test level: a 16x12 level repeated nx x ny times, scrolling; one exit (the first copy's).
+    The enemies are copied into the other screens up to max_enemies (default: the level's own)."""
     w, h = lv.width * nx, lv.height * ny
     cells = [0] * (w * h)
     for ty in range(ny):
@@ -146,7 +146,7 @@ def tiled(lv: Level, nx: int, ny: int) -> Level:
     for k in range(nx * ny):
         dx, dy = (k % nx) * lv.width * 16, (k // nx) * lv.height * 16
         for e in lv.enemies:
-            if len(enemies) < MAX_ENEMIES:
+            if len(enemies) < (max_enemies or len(lv.enemies)):
                 e = list(e)
                 for i in (0, 8, 9):
                     e[i] += dx
@@ -171,6 +171,8 @@ def main() -> None:
     t.add_argument("--level", type=int, default=39)
     t.add_argument("--nx", type=int, default=2)
     t.add_argument("--ny", type=int, default=2)
+    t.add_argument("--enemies", type=int, default=0,
+                   help=f"copy the enemies into the other screens, up to this many (max {MAX_ENEMIES})")
     a = ap.parse_args()
     if a.cmd == "convert":
         sys.path.insert(0, str(Path(__file__).resolve().parent))
@@ -183,7 +185,7 @@ def main() -> None:
         sys.path.insert(0, str(Path(__file__).resolve().parent))
         from build_mousetrap import extract
         levels = decode(convert((extract() / "SCRENS1.BIN").read_bytes()))
-        levels[a.level] = tiled(levels[a.level], a.nx, a.ny)
+        levels[a.level] = tiled(levels[a.level], a.nx, a.ny, min(a.enemies, MAX_ENEMIES))
         a.out.write_bytes(encode(levels))
         print(f"wrote {a.out}: level {a.level} = {levels[a.level].width}x{levels[a.level].height}")
     else:
