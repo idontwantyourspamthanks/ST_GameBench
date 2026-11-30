@@ -86,7 +86,6 @@ Before the blitter shift, with only the 1-tick wait and the halved speeds, STE l
 | `$1534` | `clr.w $4de0` / `bsr $1bbe` | Game-frame flip: 1-tick wait, `parity` | hook 1 |
 | `$092e` | `addq.b #1,$9a9` | Walk-cycle step on `parity` | hook 2 |
 | `$1566` | `bsr $f10` / `bsr $9ac` | Crumbling step on `parity` | hook 3 |
-| `$3cbc` | sprite pre-shift | Blitter shift | hook 4 |
 | `$11a0` | `move.l a0,$518` (end of the enemy loader) | 50 Hz enemy speeds | hook 5 |
 | `$3cbc`, `$4de2` (routines 0–4), `$4cec`, `$192e` | sprite routine | Blitter shift, draw/save/restore, mask skip, border line | hooks 4, 6–12 |
 | `$10fc`, `$1958`, `$1130` | level loaders | New level format | planned |
