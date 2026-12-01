@@ -113,6 +113,8 @@ pend_lo:        dc.b    0               ;  line offset (words)
 disp_on:        dc.b    0               ; the registers are not the defaults
 phit:           dc.b    0,0             ; per screen: a sprite reached the panel's columns
 hdirty:         dc.b    1,1             ; per screen: the bottom HUD strip was drawn on
+jag_ok:         dc.b    0               ; 0=unprobed, 1=STE/Falcon enhanced ports, -1=none
+jag_prev:       dc.b    0               ; last merged STE/JagPad mask in ORIG+$7c5a
 pdirty:         dc.b    1,1             ; per screen: the side panel was drawn on
                 even
 ls:             dc.w    160             ; ring line stride (bytes)
@@ -2547,13 +2549,110 @@ hook_vbl:
         move.b  pend_hs,$ffff8265.w
         move.b  pend_lo,$ffff820f.w
         st      disp_on
-        rts
+        bra.s   jag_vbl_poll
 .off:   tst.b   disp_on
-        beq.s   .out
+        beq.s   jag_vbl_poll
         clr.b   $ffff8265.w
         clr.b   $ffff820f.w
         sf      disp_on
-.out:   rts
+
+; Poll STE Enhanced Joystick Ports (A & B) + Atari Jaguar Joypads (A & B),
+; merging non-destructively into ORIG+$7c5a alongside the normal DB9 joystick.
+jag_vbl_poll:
+        tst.b   jag_ok
+        bmi.w   .jret
+        beq.w   jag_probe
+        movem.l d0-d2/a0,-(sp)
+        moveq   #0,d2                   ; bits 0..3 = U/D/L/R, bit 7 = Fire
+        lea     $ffff9200.w,a0          ; word/long accesses only (byte read faults on STE)
+        move.l  (a0),d0                 ; high word=$ff9200, low word=$ff9202 (Group 4)
+        move.w  d0,d1
+        andi.w  #$0f00,d1               ; Port A directions (bits 8..11, active-low)
+        beq.s   .no_pa
+        lsr.w   #8,d1
+        not.b   d1
+        andi.b  #$0f,d1
+        or.b    d1,d2
+.no_pa: move.w  d0,d1
+        andi.w  #$f000,d1               ; Port B directions (bits 12..15, active-low)
+        beq.s   .no_pb
+        lsr.w   #8,d1
+        lsr.w   #4,d1
+        not.b   d1
+        andi.b  #$0f,d1
+        or.b    d1,d2
+.no_pb: swap    d0                      ; d0.w = $ff9200: bit 0 = Port A Fire/A, bit 2 = Port B Fire/A
+        btst    #0,d0
+        beq.s   .fire_a
+        btst    #2,d0
+        bne.s   .grp3
+.fire_a:
+        bset    #7,d2
+.grp3:  move.w  #$ffdd,2(a0)            ; Group 3: JagPad B (bit 1 Port A, bit 3 Port B)
+        nop
+        nop
+        nop
+        nop
+        move.w  (a0),d1
+        btst    #1,d1
+        beq.s   .fire_b
+        btst    #3,d1
+        bne.s   .grp2
+.fire_b:
+        bset    #7,d2
+.grp2:  move.w  #$ffbb,2(a0)            ; Group 2: JagPad C (bit 1 Port A, bit 3 Port B)
+        nop
+        nop
+        nop
+        nop
+        move.w  (a0),d1
+        btst    #1,d1
+        beq.s   .fire_c
+        btst    #3,d1
+        bne.s   .re_g4
+.fire_c:
+        bset    #7,d2
+.re_g4: move.w  #$ffee,2(a0)            ; leave Group 4 selected for next VBL
+        move.b  ORIG+$7c5a,d0           ; merge cleanly with IKBD DB9 joystick 1
+        move.b  jag_prev,d1
+        not.b   d1
+        and.b   d1,d0
+        or.b    d2,d0
+        move.b  d0,ORIG+$7c5a
+        move.b  d2,jag_prev
+        movem.l (sp)+,d0-d2/a0
+.jret:  rts
+
+; One-time bus-error-guarded probe for STE/Falcon enhanced joystick ports
+jag_probe:
+        movem.l d0-d3/a0-a2,-(sp)
+        moveq   #-1,d2
+        movea.l $8.w,a1
+        movea.l sp,a2
+        lea     .berr(pc),a0
+        move.l  a0,$8.w
+        moveq   #0,d3                   ; stage 0: SCU must fault (absent on ST/STE/Falcon)
+        tst.b   $ffff8e01.w
+        bra.s   .done                   ; Mega STE / TT answered -> disable
+.berr:  movea.l a2,sp
+        tst.w   d3
+        bne.s   .done                   ; stage 1 faulted -> plain ST/Mega ST -> disable
+        moveq   #1,d3
+        move.w  #$ffff,$ffff9202.w      ; deselect all groups
+        move.w  $ffff9202.w,d0
+        move.w  $ffff9200.w,d1
+        andi.w  #$ff00,d0               ; idle sanity: all direction lines high
+        cmpi.w  #$ff00,d0
+        bne.s   .done
+        andi.w  #$000f,d1               ; idle sanity: all button lines high
+        cmpi.w  #$000f,d1
+        bne.s   .done
+        moveq   #1,d2
+        move.w  #$ffee,$ffff9202.w      ; pre-select Group 4 for next VBL
+.done:  move.l  a1,$8.w
+        move.b  d2,jag_ok
+        movem.l (sp)+,d0-d3/a0-a2
+        rts
 
 ; [29] $0d64: the fuse burns a pixel into both screens ($4e58 each): on
 ; scrolling levels the panel needs blitting again.

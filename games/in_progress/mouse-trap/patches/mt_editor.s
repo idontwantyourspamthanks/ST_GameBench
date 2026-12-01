@@ -89,16 +89,19 @@ ed_entry:
         move.w  (sp)+,sr
         bsr     ed_wait_vbl
 
-        ; Fresh entry: copy LVL_BUF -> ED_PACK, pick start level
-        tst.w   d6
-        bne.w   .resume
+        ; Always restore ED_PACK from LVL_BUF (RING0/CLEAN_BG can overwrite $a0000 during TEST)
         movea.l api_ptr(pc),a0
         movea.l API_LVL_BUF(a0),a1
         lea     ED_PACK,a2
         move.w  #ED_MAX_PACK/4-1,d0
 .cp:    move.l  (a1)+,(a2)+
         dbra    d0,.cp
-        move.w  6(a1),d0                ; wait: read from ED_PACK!
+        clr.w   undo_cnt
+        clr.w   undo_head
+
+        ; Fresh entry picks start level; resume keeps d7
+        tst.w   d6
+        bne.w   .resume
         lea     ED_PACK,a1
         move.w  6(a1),d0                ; level count
         subq.w  #1,d0
@@ -106,8 +109,6 @@ ed_entry:
         bls.w   .setl
         moveq   #0,d0
 .setl:  move.w  d0,cur_lvl
-        clr.w   undo_cnt
-        clr.w   undo_head
         bra.w   .init_ui
 .resume:
         move.w  d7,cur_lvl
@@ -488,12 +489,26 @@ ed_unpack_level:
         moveq   #89,d1
 .hd:    move.b  (a0)+,(a3)+
         dbra    d1,.hd
-        ; Copy w*h cells into 64-col stride at EL_CELLS
+        ; Copy w*h cells into 64-col stride at EL_CELLS (clamped to 1..64 x 1..48)
         moveq   #0,d2
         move.b  EL_W(a2),d2
-        moveq   #0,d3
+        bne.s   .w_nz
+        moveq   #16,d2
+        move.b  d2,EL_W(a2)
+.w_nz:  cmpi.w  #64,d2
+        bls.s   .w_ok
+        moveq   #64,d2
+        move.b  d2,EL_W(a2)
+.w_ok:  moveq   #0,d3
         move.b  EL_H(a2),d3
-        lea     EL_CELLS(a2),a3
+        bne.s   .h_nz
+        moveq   #12,d3
+        move.b  d3,EL_H(a2)
+.h_nz:  cmpi.w  #48,d3
+        bls.s   .h_ok
+        moveq   #48,d3
+        move.b  d3,EL_H(a2)
+.h_ok:  lea     EL_CELLS(a2),a3
         move.w  d3,d4
         subq.w  #1,d4
 .crow:  moveq   #0,d1
@@ -868,8 +883,10 @@ ed_click_canvas:
 .hnx:   lea     24(a0),a0
         addq.w  #1,d3
         dbra    d2,.hit_e
-.do_ed: bsr     ed_push_undo
-        move.w  sel_enemy(pc),d2
+.do_ed: cmpi.b  #1,box_drag
+        beq.s   .no_u
+        bsr     ed_push_undo
+.no_u:  move.w  sel_enemy(pc),d2
         mulu    #24,d2
         lea     ED_LVL+EL_ENEMIES,a0
         adda.w  d2,a0
@@ -877,27 +894,52 @@ ed_click_canvas:
         beq.w   .move_pos
         cmpi.b  #1,d3
         beq.w   .box_min
-        ; box_drag == 2 -> set xmax, ymax
-        cmp.w   16(a0),d0
-        bge.w   .xok
-        move.w  16(a0),d0
-.xok:   move.w  d0,18(a0)
-        cmp.w   20(a0),d1
-        bge.w   .yok
-        move.w  20(a0),d1
-.yok:   move.w  d1,22(a0)
-        clr.b   box_drag
+        ; box_drag == 2 -> sort corners & clamp enemy inside new patrol box
+        move.w  box_x1(pc),d2
+        cmp.w   d0,d2
+        ble.s   .xord
+        exg     d0,d2
+.xord:  move.w  d2,16(a0)               ; xmin
+        move.w  d0,18(a0)               ; xmax
+        move.w  box_y1(pc),d3
+        cmp.w   d1,d3
+        ble.s   .yord
+        exg     d1,d3
+.yord:  move.w  d3,20(a0)               ; ymin
+        move.w  d1,22(a0)               ; ymax
+        ; Clamp enemy (x,y) into [xmin..xmax, ymin..ymax]
+        cmp.w   0(a0),d2
+        ble.s   .cx1
+        move.w  d2,0(a0)
+.cx1:   cmp.w   0(a0),d0
+        bge.s   .cy0
+        move.w  d0,0(a0)
+.cy0:   cmp.w   2(a0),d3
+        ble.s   .cy1
+        move.w  d3,2(a0)
+.cy1:   cmp.w   2(a0),d1
+        bge.s   .bdone
+        move.w  d1,2(a0)
+.bdone: clr.b   box_drag
         st      ed_dirty
         rts
 .box_min:
-        move.w  d0,16(a0)
-        move.w  d1,20(a0)
+        move.w  d0,box_x1
+        move.w  d1,box_y1
         move.b  #2,box_drag
         st      ed_dirty
         rts
 .move_pos:
+        move.w  d0,d2
+        sub.w   0(a0),d2                ; dx_shift
+        move.w  d1,d3
+        sub.w   2(a0),d3                ; dy_shift
         move.w  d0,0(a0)
         move.w  d1,2(a0)
+        add.w   d2,16(a0)               ; shift patrol box with enemy
+        add.w   d2,18(a0)
+        add.w   d3,20(a0)
+        add.w   d3,22(a0)
         st      ed_dirty
 .out:   rts
 
@@ -1061,7 +1103,36 @@ ed_draw_patrol_box:
         move.w  col_hi(pc),d4
         move.w  #160,d7
         bsr     ed_draw_frame
-.out:   movem.l (sp)+,d0-d7/a0
+.out:   cmpi.b  #2,box_drag
+        bne.s   .ret
+        ; Draw 7x7 corner-1 marker centered at (box_x1 - cam_col*16, box_y1 - cam_row*16)
+        move.w  box_x1(pc),d0
+        move.w  cam_col(pc),d4
+        lsl.w   #4,d4
+        sub.w   d4,d0
+        subq.w  #3,d0
+        bpl.s   .mx0
+        moveq   #0,d0
+.mx0:   cmpi.w  #248,d0
+        ble.s   .mx1
+        move.w  #248,d0
+.mx1:   move.w  box_y1(pc),d1
+        move.w  cam_row(pc),d4
+        lsl.w   #4,d4
+        sub.w   d4,d1
+        subq.w  #3,d1
+        bpl.s   .my0
+        moveq   #0,d1
+.my0:   cmpi.w  #176,d1
+        ble.s   .my1
+        move.w  #176,d1
+.my1:   moveq   #7,d2
+        moveq   #7,d3
+        movea.l #$78000,a0
+        move.w  col_hi(pc),d4
+        move.w  #160,d7
+        bsr     ed_draw_frame
+.ret:   movem.l (sp)+,d0-d7/a0
         rts
 
 ; EOR 16x16 tile d0 at (d1=sx, d7=sy) onto $78000, clipped to y in [0..183]
@@ -1532,23 +1603,35 @@ ed_draw_side_panel:
         move.w  col_hi(pc),d2
         lea     ed_str_buf(pc),a1
         bsr     ed_draw_str
-        ; [PATROL] patrol box drag (y=81..91)
+        ; [PATROL] / [1:TOP-LT] / [2:BOT-RT] (y=81..91)
         move.w  #260,d0
         moveq   #81,d1
         moveq   #56,d2
         moveq   #10,d3
         move.w  col_fg(pc),d4
-        tst.b box_drag
-        beq.w   .nbx
-        move.w  col_hi(pc),d4
-.nbx:   move.w  col_bg(pc),d5
-        bsr     ed_draw_box
-        move.w  #264,d0
-        moveq   #83,d1
+        move.w  col_bg(pc),d5
         move.w  col_hi(pc),d2
+        tst.b   box_drag
+        beq.s   .nbx
+        move.w  col_hi(pc),d4
+        move.w  col_hi(pc),d5
+        move.w  col_bg(pc),d2
+.nbx:   move.w  d2,-(sp)
+        moveq   #56,d2
+        bsr     ed_draw_box
+        move.w  (sp)+,d2
         lea     str_box(pc),a1
+        move.w  #264,d0
+        tst.b   box_drag
+        beq.s   .pb_dr
+        move.w  #263,d0
+        lea     str_box1(pc),a1
+        cmpi.b  #1,box_drag
+        beq.s   .pb_dr
+        lea     str_box2(pc),a1
+.pb_dr: moveq   #83,d1
         bsr     ed_draw_str
-        ; [DX+] [DY+] (y=93..103)
+        ; [X:+1] [Y: 0] live speed buttons (y=93..103)
         move.w  #260,d0
         moveq   #93,d1
         moveq   #26,d2
@@ -1556,11 +1639,6 @@ ed_draw_side_panel:
         move.w  col_fg(pc),d4
         move.w  col_bg(pc),d5
         bsr     ed_draw_box
-        move.w  #264,d0
-        moveq   #95,d1
-        move.w  col_fg(pc),d2
-        lea     str_dx(pc),a1
-        bsr     ed_draw_str
         move.w  #290,d0
         moveq   #93,d1
         moveq   #26,d2
@@ -1568,10 +1646,36 @@ ed_draw_side_panel:
         move.w  col_fg(pc),d4
         move.w  col_bg(pc),d5
         bsr     ed_draw_box
-        move.w  #294,d0
+        moveq   #0,d4                   ; default dx=0, dy=0 if no enemies
+        moveq   #0,d5
+        tst.b   ED_LVL+EL_COUNT
+        beq.s   .fmt_xy
+        bsr     ed_sel_enemy_ptr
+        move.b  12(a0),d4
+        move.b  14(a0),d5
+        movea.l #$78000,a0
+.fmt_xy:
+        lea     ed_str_buf(pc),a3
+        move.b  #'X',(a3)+
+        move.b  #':',(a3)+
+        move.b  d4,d0
+        bsr     ed_fmt_s1
+        clr.b   (a3)
+        move.w  #261,d0
         moveq   #95,d1
         move.w  col_fg(pc),d2
-        lea     str_dy(pc),a1
+        lea     ed_str_buf(pc),a1
+        bsr     ed_draw_str
+        lea     ed_str_buf(pc),a3
+        move.b  #'Y',(a3)+
+        move.b  #':',(a3)+
+        move.b  d5,d0
+        bsr     ed_fmt_s1
+        clr.b   (a3)
+        move.w  #291,d0
+        moveq   #95,d1
+        move.w  col_fg(pc),d2
+        lea     ed_str_buf(pc),a1
         bsr     ed_draw_str
         ; [ADD] [DEL] (y=105..115)
         move.w  #260,d0
@@ -1800,6 +1904,7 @@ ed_click_bar:
         bra     ed_main_loop
 .set_mode:
         move.b  d4,cur_mode
+        clr.b   box_drag
         st      ed_dirty
         bra     ed_main_loop
 
@@ -1904,6 +2009,7 @@ ed_click_panel:
         bge.w   .pe1
         tst.b   ED_LVL+EL_COUNT
         beq     ed_main_loop
+        clr.b   box_drag
         cmpi.w  #288,d4
         bge.w   .en_nx
         tst.w sel_enemy
@@ -1920,6 +2026,7 @@ ed_click_panel:
         bra     ed_main_loop
 .pe1:   cmpi.w  #80,d5
         bge.w   .pe2
+        clr.b   box_drag
         bsr     ed_modal_enemies
         st      ed_dirty
         bra     ed_main_loop
@@ -1927,7 +2034,12 @@ ed_click_panel:
         bge.w   .pe3
         tst.b   ED_LVL+EL_COUNT
         beq     ed_main_loop
-        move.b  #1,box_drag
+        tst.b   box_drag
+        beq.s   .bx_on
+        clr.b   box_drag
+        st      ed_dirty
+        bra     ed_main_loop
+.bx_on: move.b  #1,box_drag
         st      ed_dirty
         bra     ed_main_loop
 .pe3:   cmpi.w  #104,d5
@@ -1940,15 +2052,51 @@ ed_click_panel:
         bge.w   .dy_p
         addq.b  #1,12(a0)               ; cycle dx (-2..+2)
         cmpi.b  #3,12(a0)
-        blt.w   .dx_ok
+        blt.s   .dx_ok
         move.b  #-2,12(a0)
-.dx_ok: st      ed_dirty
+.dx_ok: tst.b   12(a0)
+        bne.s   .dx_nz
+        clr.b   13(a0)                  ; x_rate = 0 when dx == 0
+        bra.s   .dx_dn
+.dx_nz: move.b  #$ff,13(a0)             ; x_rate = $ff when dx != 0
+        btst    #1,4(a0)                ; pre-shift bit ($0200) set?
+        bne.s   .dx_sh
+        move.w  #$0704,4(a0)            ; upgrade to masked + pre-shift for smooth 1px X motion
+        move.w  #$0102,8(a0)            ; and proper background restore
+.dx_sh: move.w  16(a0),d0
+        cmp.w   18(a0),d0
+        bne.s   .dx_dn
+        move.w  0(a0),d0
+        subi.w  #32,d0
+        bpl.s   .dx_mn
+        moveq   #0,d0
+.dx_mn: move.w  d0,16(a0)
+        move.w  0(a0),d0
+        addi.w  #32,d0
+        move.w  d0,18(a0)
+.dx_dn: st      ed_dirty
         bra     ed_main_loop
 .dy_p:  addq.b  #1,14(a0)               ; cycle dy (-2..+2)
         cmpi.b  #3,14(a0)
-        blt.w   .dy_ok
+        blt.s   .dy_ok
         move.b  #-2,14(a0)
-.dy_ok: st      ed_dirty
+.dy_ok: tst.b   14(a0)
+        bne.s   .dy_nz
+        clr.b   15(a0)                  ; y_rate = 0 when dy == 0
+        bra.s   .dy_dn
+.dy_nz: move.b  #$ff,15(a0)             ; y_rate = $ff when dy != 0
+        move.w  20(a0),d0
+        cmp.w   22(a0),d0
+        bne.s   .dy_dn
+        move.w  2(a0),d0
+        subi.w  #16,d0
+        bpl.s   .dy_mn
+        moveq   #0,d0
+.dy_mn: move.w  d0,20(a0)
+        move.w  2(a0),d0
+        addi.w  #16,d0
+        move.w  d0,22(a0)
+.dy_dn: st      ed_dirty
         bra     ed_main_loop
 .pe4:   cmpi.w  #116,d5
         bge     ed_main_loop
@@ -1959,6 +2107,7 @@ ed_click_panel:
         move.b  ED_LVL+EL_COUNT,d0
         cmpi.w  #15,d0
         bcc     ed_main_loop
+        clr.b   box_drag
         bsr     ed_push_undo
         move.w  d0,sel_enemy
         addq.b  #1,ED_LVL+EL_COUNT
@@ -1975,21 +2124,36 @@ ed_click_panel:
         move.w  #4,6(a0)                ; anim delay
         move.w  #$0102,8(a0)            ; restore
         move.w  cur_enemy_type(pc),d3
+        bsr     ed_enemy_default_flags  ; -> d0.b ($04 for L/R pairs, else $00)
         lsl.w   #8,d3
-        ori.w   #$0004,d3               ; selected type + flip_on_x_bounce
+        or.b    d0,d3
         move.w  d3,10(a0)
         move.w  #$01ff,12(a0)           ; dx=1, rate=$ff
         move.w  #$0000,14(a0)           ; dy=0
         move.w  d1,d3
         subi.w  #32,d3
-        move.w  d3,16(a0)
-        addi.w  #32,d1
-        move.w  d1,18(a0)
+        bpl.s   .ax0
+        moveq   #0,d3
+.ax0:   move.w  d3,16(a0)               ; xmin = max(0, x-32)
+        moveq   #0,d3
+        move.b  ED_LVL+EL_W,d3
+        lsl.w   #4,d3
+        subi.w  #32,d3
+        move.w  d1,d4
+        addi.w  #32,d4
+        cmp.w   d3,d4
+        ble.s   .ax1
+        move.w  d3,d4
+.ax1:   cmp.w   d1,d4
+        bge.s   .ax2
+        move.w  d1,d4
+.ax2:   move.w  d4,18(a0)               ; xmax = min(W*16-32, x+32)
         move.w  d2,20(a0)
         move.w  d2,22(a0)
         st      ed_dirty
         bra     ed_main_loop
 .ed_del:
+        clr.b   box_drag
         moveq   #0,d0
         move.b  ED_LVL+EL_COUNT,d0
         beq     ed_main_loop
@@ -2016,6 +2180,28 @@ ed_click_panel:
 .dl_z:  move.w  d0,sel_enemy
 .dl_ok: st      ed_dirty
         bra     ed_main_loop
+
+; Return d0.b = $04 (flip_on_x_bounce) for L/R pairs (10,14,40,50,52), $08 (rideable) for platforms (28,42), else $00
+ed_enemy_default_flags:
+        moveq   #0,d0
+        cmpi.w  #28,d3
+        beq.s   .ride
+        cmpi.w  #42,d3
+        beq.s   .ride
+        cmpi.w  #10,d3
+        beq.s   .flip
+        cmpi.w  #14,d3
+        beq.s   .flip
+        cmpi.w  #40,d3
+        beq.s   .flip
+        cmpi.w  #50,d3
+        beq.s   .flip
+        cmpi.w  #52,d3
+        bne.s   .done
+.flip:  moveq   #4,d0
+        rts
+.ride:  moveq   #8,d0
+.done:  rts
 
 ed_sel_enemy_ptr:
         move.w  sel_enemy(pc),d2
@@ -2062,6 +2248,21 @@ ed_fmt_u2:
         swap    d4
         addi.b  #'0',d4
         move.b  d4,(a3)+
+        rts
+
+; Format signed byte d0 (-9..+9) as "+n", "-n", or " 0" into (a3)+
+ed_fmt_s1:
+        ext.w   d0
+        beq.s   .z
+        bpl.s   .pos
+        move.b  #'-',(a3)+
+        neg.w   d0
+        bra.s   .dig
+.pos:   move.b  #'+',(a3)+
+        bra.s   .dig
+.z:     move.b  #' ',(a3)+
+.dig:   addi.b  #'0',d0
+        move.b  d0,(a3)+
         rts
 
 ; =============================================================================
@@ -2391,7 +2592,12 @@ ed_modal_enemies:
         beq.w   .out
         bsr     ed_push_undo
         bsr     ed_sel_enemy_ptr
+        move.w  #$0704,4(a0)            ; masked + pre-shift for smooth motion
+        move.w  #$0102,8(a0)            ; proper background restore
         move.b  d0,10(a0)
+        move.w  d0,d3
+        bsr     ed_enemy_default_flags
+        move.b  d0,11(a0)
         bra.w   .out
 .mbtn:  cmpi.w  #82,d4
         bge.w   .mnx
@@ -3573,8 +3779,8 @@ str_d:          dc.b "D",0
 str_tp_m:       dc.b "TP-",0
 str_tp_p:       dc.b "TP+",0
 str_box:        dc.b "PATROL",0
-str_dx:         dc.b "DX+",0
-str_dy:         dc.b "DY+",0
+str_box1:       dc.b "1:TOP-LT",0
+str_box2:       dc.b "2:BOT-RT",0
 str_add:        dc.b "ADD",0
 str_del:        dc.b "DEL",0
 str_und:        dc.b "UNDO",0
@@ -3622,7 +3828,7 @@ ed_clip_h:      dc.w    184
 ed_orig_base:   dc.l    0
 ed_muted:       dc.b    1
                 even
-cur_enemy_type: dc.w    2
+cur_enemy_type: dc.w    12
 en_page:        dc.w    0
 pack_bytes:     dc.l    14088
 cur_lvl:        dc.w    39
@@ -3648,10 +3854,14 @@ cur_role:       dc.b    ROLE_WALL
 show_overlays:  dc.b    1
 tile_align:     dc.b    1
 box_drag:       dc.b    0
+                even
+box_x1:         dc.w    0
+box_y1:         dc.w    0
 ed_dirty:       dc.b    1
 modal_dirty:    dc.b    1
 prev_mbtn:      dc.b    0
 hk_prev:        dcb.b   16,0
+                even
 ed_saved_pal:   ds.w    16
 ed_str_buf:     ds.b    48
 ef_dta:         ds.b    44
