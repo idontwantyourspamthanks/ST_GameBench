@@ -22,10 +22,10 @@ import sys
 from pathlib import Path
 
 GAME_DIR = Path(__file__).resolve().parent.parent
-SRC_PRG = GAME_DIR / "work" / "files" / "MEDWAY.PRG"
+SRC_PRG = GAME_DIR / "work" / "files" / "AUSTER.PRG"
 ASM_SRC = GAME_DIR / "patches" / "austerlitz_fast.s"
 BUILD_DIR = GAME_DIR / "build"
-OUT_PRG = BUILD_DIR / "MEDWAY.PRG"
+OUT_PRG = BUILD_DIR / "AUSTER.PRG"
 PAYLOAD_BIN = BUILD_DIR / "payload.bin"
 PAYLOAD_LST = BUILD_DIR / "payload.lst"
 
@@ -51,6 +51,8 @@ JMP_SITES = [
     ("hook_36788",        0x24212, "4e56ffd0486effd0", 8, "hook_36788",        "cache"),
     ("hook_361cc",        0x23C56, "4e56fff82f2e000c", 8, "hook_361cc",        "cache"),
     ("hook_362ae",        0x23D38, "202e0008223c0000", 10, "hook_362ae",       "cache"),
+    ("hook_362f6",        0x23D80, "2f2e000c2f2e0008", 8, "hook_362f6",        "ui"),
+    ("hook_3ce4e",        0x2A8D8, "4eb90002e8ea",     6, "hook_3ce4e",        "ui"),
 ]
 
 # In-place fast-path sites verified before patching
@@ -186,12 +188,12 @@ def cmd_verify() -> int:
     return 0
 
 
-def cmd_build(no_raster: bool = False, no_13068: bool = False, no_cache: bool = False) -> int:
+def cmd_build(no_raster: bool = False, no_13068: bool = False, no_cache: bool = False, no_ui: bool = False) -> int:
     data, text_orig, relocs = verify_source()
     BUILD_DIR.mkdir(parents=True, exist_ok=True)
 
     subprocess.run(
-        ["vasmm68k_mot", "-m68000", "-spaces", "-Fbin", "-L", str(PAYLOAD_LST), "-o", str(PAYLOAD_BIN), str(ASM_SRC)],
+        ["vasmm68k_mot", "-m68000", "-spaces", "-Fbin", "-I", str(ASM_SRC.parent), "-L", str(PAYLOAD_LST), "-o", str(PAYLOAD_BIN), str(ASM_SRC)],
         check=True,
     )
     syms = parse_vasm_symbols(PAYLOAD_LST)
@@ -217,6 +219,8 @@ def cmd_build(no_raster: bool = False, no_13068: bool = False, no_cache: bool = 
             continue
         if no_cache and group == "cache":
             continue
+        if no_ui and group == "ui":
+            continue
         target = ORIG_TEXT_LEN + syms[sym_name]
         for r in range(off, off + ow_len):
             reloc_set.discard(r)
@@ -229,12 +233,12 @@ def cmd_build(no_raster: bool = False, no_13068: bool = False, no_cache: bool = 
 
     new_text = bytes(text) + payload
     new_reloc = encode_relocs(sorted(reloc_set))
-    bss_len = 0 if no_cache else 32256
+    bss_len = (0 if no_cache else 32256) + (0 if no_ui else 32000)
     new_hdr = struct.pack(">HIIIIIIH", 0x601A, len(new_text), 0, bss_len, 0, 0, 0, 0)
     OUT_PRG.write_bytes(new_hdr + new_text + new_reloc)
 
     for f in (GAME_DIR / "work" / "files").iterdir():
-        if f.is_file() and f.name != "MEDWAY.PRG":
+        if f.is_file() and f.name not in ("MEDWAY.PRG", "AUSTLITZ.PRG", "AUSTLTZ.PRG", "AUSTER.PRG", "ZIPPY.PRG"):
             dst = BUILD_DIR / f.name
             if not dst.exists():
                 shutil.copy2(f, dst)
@@ -251,10 +255,11 @@ def main() -> int:
     b.add_argument("--no-raster", action="store_true")
     b.add_argument("--no-13068", action="store_true")
     b.add_argument("--no-cache", action="store_true")
+    b.add_argument("--no-ui", action="store_true")
     args = ap.parse_args()
     if args.cmd == "verify":
         return cmd_verify()
-    return cmd_build(no_raster=args.no_raster, no_13068=args.no_13068, no_cache=args.no_cache)
+    return cmd_build(no_raster=args.no_raster, no_13068=args.no_13068, no_cache=args.no_cache, no_ui=args.no_ui)
 
 
 if __name__ == "__main__":

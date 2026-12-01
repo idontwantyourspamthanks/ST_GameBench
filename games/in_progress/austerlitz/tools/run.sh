@@ -27,7 +27,7 @@ fi
 
 COMMON=(
     --harddrive "$GAME_SRC"
-    --auto "C:\\MEDWAY.PRG"
+    --auto "C:\\AUSTER.PRG"
     --monitor rgb
     --fast-boot yes
     --sound 50066

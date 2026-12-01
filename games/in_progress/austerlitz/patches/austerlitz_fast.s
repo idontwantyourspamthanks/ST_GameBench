@@ -561,6 +561,8 @@ hook_36a42:
         bsr.w   blit_terrain_to_screen
 
         ; Pass 2: units-only -> real_scr_base
+        lea     hit_count(pc), a0
+        clr.w   (a0)
         lea     render_phase(pc), a0
         move.b  #2, (a0)
         move.l  d4, -(sp)
@@ -1599,5 +1601,7 @@ plane_fills:
 poly_pts:       ds.w    10
 xmin_tbl:       ds.w    200
 xmax_tbl:       ds.w    200
+        even
+        include "austerlitz_ui.s"
         even
 terrain_cache_bss:

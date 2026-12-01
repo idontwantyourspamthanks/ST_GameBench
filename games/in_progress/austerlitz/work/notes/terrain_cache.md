@@ -46,10 +46,20 @@ All builds verified with `python3 games/in_progress/austerlitz/tools/austerlitz_
 | **1 MB ST (TOS 1.04)** | `0x00` (`movem.l`) | `1` | `0x00070600` | `70 / 212 / 282 VBLs` | **1.370%** *(ignoring 3-bit/4-bit DAC rounding)* | `work/shots/v3_st.png` |
 | **4 MB STE (TOS 1.62)** | `0xff` (Blitter) | `1` | `0x00070500` | `71 / 212 / 283 VBLs` | **1.028%** (98.97% identical) | `work/shots/v3_4mb.png` |
 
-## 4. Important Finding: Corrupted Code Hole in Original Medway Boys `.st` Dump
+## 4. Clean Binary Extraction & Turn 1+ Stability Resolution
 
-During testing of the post-draw AI turn (`sub_0128e6` at `0x012922`), both patched and unpatched `MEDWAY.PRG` hit an `Illegal Instruction` (`PC = 0x0001ff18`, TOS `Pterm(-1)` at `$e00cea`) when Turn 1 completes in AI-vs-AI mode:
+Testing Turn 1+ AI simulation (`sub_0128e6` → `jsr $1ff12.l`) on the original Medway Boys `.st` image (`MEDWAY.PRG`) hit an `Illegal Instruction` (`PC = 0x0001ff18`) due to a 9,676-byte corrupted code hole (`PRG+0x0d740..0x0fd0c`, `RAM 0x1fcb6..0x22282`) where 374 TOS relocation entries were overwritten with 1-bpp bitmap data.
 
-- `sub_0128e6` calls `jsr $1ff12.l`, `jsr $20822.l`, `jsr $212b4.l`, `jsr $2177e.l`.
-- In the untouched `work/files/MEDWAY.PRG` (extracted from `originals/Austerlitz (1990)(MirrorSoft)[cr Medway Boys].st`), the 9,676-byte range `PRG+0x0d740..0x0fd0c` (`RAM 0x1fcb6..0x22282`) contains **374 TOS relocation entries** (proving it was originally compiled 68000 code) whose bytes are overwritten by 1-bpp bitmap data (`0108 0000 9c04 0fff 387f c407...`).
-- Before moving on to core gameplay / usability patches, we should source a clean original `.st`/`.stx` dump of Austerlitz so Turn 1+ logic is intact.
+This was resolved using the Automation Menu 245 release (`originals/Automation Menu Disk 245 (1990)(Automation).st`):
+
+1. **Depacked Clean Executable (`work/files/AUSTER.PRG`):**
+   - Extracted `AUSTLTZ.PRG` (87,862 bytes, `LSD!` / Automation Packer v2.3) and dumped the depacked 387,540-byte `$601a` executable right before relocation (`MD5 c29fd6413b667b4d971ef9417e180ca7`, `TEXT = 0x5cd96`, `relocs = 7101`).
+   - Named `AUSTER.PRG` (6.3, matching `MEDWAY.PRG` length) because filenames > 6.3 (`AUSTLITZ.PRG`, `AUSTLTZ.PRG`) overflow TOS 1.62 Desktop's `--auto` buffer (`PC=$e1fc9c`).
+2. **Byte-for-Byte Cross-Check vs `MEDWAY.PRG`:**
+   - All **8,129** differing `TEXT` bytes are 100% confined inside the corrupted `PRG+0x0d740..0x0fd0c` hole (`0` diffs outside).
+   - All 7,101 relocations and all 9 data files (`ALITZ.ART`, `PARSE.TAB`, `Z138.MAP`, `ZALLIES.GEN`, `ZALLIES.ORD`, `ZAREA.DAT`, `ZFRENCH.GEN`, `ZFRENCH.ORD`, `ZLEX.TAB`) are MD5-identical.
+   - `0x1ff12`, `0x20822`, `0x212b4`, and `0x2177e` now contain intact `link.w a6` (`4e56`) prologues.
+3. **Turn 1+ Cold-Boot Verification (`build/AUSTER.PRG`):**
+   - **1 MB STE (TOS 1.62):** `has_blitter=0xff`, `cache_ptr=0x00070500`, `70 / 212 / 282 VBLs`, `1.017%` pixel diff vs `after_redraw.png`, **0 crashes** through `+11s` Turn 1+ (`v3_clean_ste.png`, `v3_clean_turn1.png`).
+   - **1 MB plain ST (TOS 1.04):** `has_blitter=0x00`, `cache_ptr=0x00070600`, `70 / 212 / 282 VBLs`, **0 crashes** through `+8s` Turn 1+ (`v3_clean_st.png`).
+   - **4 MB STE (TOS 1.62):** `has_blitter=0xff`, `cache_ptr=0x00070500`, `70 / 212 / 282 VBLs`, **0 crashes** through `+8s` Turn 1+ (`v3_clean_4mb.png`).
