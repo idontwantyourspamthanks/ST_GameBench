@@ -29,7 +29,7 @@ if [[ "$MACHINE" == "orig" ]]; then
     exit
 fi
 
-python3 "$SCRIPT_DIR/build_mousetrap.py"
+python3 "$SCRIPT_DIR/build_mousetrap.py" --keep-levels
 DRIVE="$GAME_DIR/work/disk_overlay"
 
 COMMON=(--harddrive "$DRIVE" --auto 'C:\AUTO\MOUSE.PRG' --joy1 keys --sound 50066 --confirm-quit no)

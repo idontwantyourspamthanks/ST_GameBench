@@ -94,6 +94,10 @@ HOOKS = [
     (0x1BA4, "jmp", 28, bytes.fromhex("203900004e26"), 6),
     # Fuse pixel into both screens: movem.l d0-d2,-(sp) / bchg.b #$f,$4e28.l -> jmp hook_fuse_px.
     (0x0D64, "jmp", 29, bytes.fromhex("48e7e0000879000f00004e28"), 12),
+    # Clear screens ($78000/$70000): move.w #$1f3f,d0 / movea.l #$78000,a0 -> jmp hook_clear_scr.
+    (0x1B8A, "jmp", 31, bytes.fromhex("303c1f3f207c00078000"), 10),
+    # Left clip of a sprite: add.w d2,d7 / subi.w #$f,d7 / ble.w $4dc8 -> jmp hook_clip_left.
+    (0x4D8C, "jmp", 32, bytes.fromhex("de420447000f6f000034"), 10),
 ]
 
 # Constants changed for the 64-column map: (text offset, original bytes, new bytes).
@@ -260,7 +264,7 @@ def apply_hook(text: bytearray, relocs: set[int], site: int, kind: str, index: i
         text[i:i + 2] = b"\x4e\x71"  # nop
 
 
-def build(stock: bool):
+def build(stock: bool, keep_levels: bool = False):
     auto = extract()
     orig_raw = (auto / "MOUSE.PRG").read_bytes()
     text, relocs = parse_prg(orig_raw)
@@ -286,6 +290,7 @@ def build(stock: bool):
     for off, old, new in STATIC_PATCHES:
         assert full[off:off + len(old)] == old, f"static patch {off:#x}"
         full[off:off + len(new)] = new
+    assert full[0x02C4:0x02C8] == bytes.fromhex("b07c04e6"), "walk x-max at $2c4"
     (obj,) = struct.unpack_from(">I", full, PATCH_OFF + 4 * OBJ_ENTRY)
     full[obj:obj + OBJ_HI - OBJ_LO] = text[OBJ_LO:OBJ_HI]
     for r in [r for r in relocs if r < PATCH_OFF]:
@@ -300,12 +305,13 @@ def build(stock: bool):
     assert size <= MAX_PROGRAM, f"program {size:#x} B would overlap the game's fixed buffers"
 
     dst = OVERLAY / "AUTO"
+    saved_levels = (dst / "LEVELS.MTL").read_bytes() if keep_levels and (dst / "LEVELS.MTL").is_file() else None
     if OVERLAY.exists():
         shutil.rmtree(OVERLAY)
     dst.mkdir(parents=True)
     for name in DATA_FILES:
         shutil.copy2(auto / name, dst / name)
-    (dst / "LEVELS.MTL").write_bytes(mtl.convert((auto / "SCRENS1.BIN").read_bytes()))
+    (dst / "LEVELS.MTL").write_bytes(saved_levels if saved_levels is not None else mtl.convert((auto / "SCRENS1.BIN").read_bytes()))
     (dst / "MOUSE.PRG").write_bytes(write_prg(full, bss, relocs))
     print(f"built {dst / 'MOUSE.PRG'}: TEXT {len(full):#x}, BSS {bss:#x}, patch {len(code)} B, "
           f"{len(HOOKS)} hooks, {len(relocs)} relocations, {MAX_PROGRAM - size} B to spare")
@@ -314,4 +320,6 @@ def build(stock: bool):
 if __name__ == "__main__":
     ap = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     ap.add_argument("--stock", action="store_true", help="rebuild the original MOUSE.PRG and compare")
-    build(ap.parse_args().stock)
+    ap.add_argument("--keep-levels", action="store_true", help="preserve an existing work/disk_overlay/AUTO/LEVELS.MTL")
+    args = ap.parse_args()
+    build(args.stock, args.keep_levels)

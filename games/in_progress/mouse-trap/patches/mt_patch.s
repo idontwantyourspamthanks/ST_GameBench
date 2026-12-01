@@ -60,6 +60,8 @@ COOKIES equ     $5a0
         bra.w   hook_copy               ; [28] $1ba4 copy this screen to the other
         bra.w   hook_fuse_px            ; [29] $0d64 fuse pixel in both screens
         dc.l    obj_table               ; [30] data: the object table (build_mousetrap.py)
+        bra.w   hook_clear_scr          ; [31] $1b8a clear both screens
+        bra.w   hook_clip_left          ; [32] $4d8c left clip (aligned sprites keep last group)
 
 ; ---- Variables (in TEXT: they need initial values) ---------------------------
 fast:           dc.b    -1              ; -1 before init, 0 = 25 Hz mode, 1 = 50 Hz mode
@@ -77,6 +79,9 @@ clean:          dc.b    0               ; this level restores sprites from clean
 in_pickups:     dc.b    0               ; tile borders are deferred (hook 3, blitter)
 scr_border:     dc.b    0               ; left border due on the screen being drawn
 p_border:       dc.b    0               ; ... and on clean_bg
+level_live:     dc.b    0               ; at least one game frame flipped in this level
+catchup:        dc.b    0               ; frame overran 1 tick: run an extra physics tick
+did_catchup:    dc.b    0               ; extra physics tick ran this frame
                 even
 last_tick:      dc.l    0               ; timer mode: HZ200 time of the last tick
 lvl_cur:        dc.l    0               ; the current level in lvl_file
@@ -84,19 +89,25 @@ lvl_w:          dc.w    16              ; its size in cells
 lvl_h:          dc.w    12
 can_scroll:     dc.b    0               ; STE video, 1 MB, blitter
 scroll:         dc.b    0               ; this level scrolls
+has_clean_ring: dc.b    0               ; 3rd ring fits for clean-background restores
+in_level_load:  dc.b    0               ; $1506 level select -> $1b8a clear screens
 is020:          dc.b    0               ; 68020+: flush the cache after code writes
+                even
 pend_on:        dc.b    0               ; VBL: set the scroll registers + HUD split
 pend_hs:        dc.b    0               ;  hscroll
 pend_lo:        dc.b    0               ;  line offset (words)
 disp_on:        dc.b    0               ; the registers are not the defaults
 phit:           dc.b    0,0             ; per screen: a sprite reached the panel's columns
-hdirty:         dc.b    1,1             ; per screen: the original screen's HUD was drawn on
+hdirty:         dc.b    1,1             ; per screen: the bottom HUD strip was drawn on
+pdirty:         dc.b    1,1             ; per screen: the side panel was drawn on
                 even
 ls:             dc.w    160             ; ring line stride (bytes)
 ring_copy:      dc.l    0               ; R * ls: from a ring line to its copy
+ring_slot:      dc.l    0               ; RING_LINES * ls: bytes per ring buffer
 cam_x:          dc.w    0               ; camera, world pixels
 cam_y:          dc.w    0
 act_base:       dc.l    0               ; window of the screen being drawn
+clean_delta:    dc.l    0               ; clean_ring - SB_RING(cur_sb)
 
 ; ---- [0] Frame wait ($1e6c) --------------------------------------------------
 ; Original: wait until the VBL counter $18c reaches 2, then clear it.
@@ -123,7 +134,12 @@ hook_frame_wait:
         bne.s   .timer
         cmp.w   d3,d1                   ; VBL ticks: at least d1 VBLs since the last
         bcc.s   .vbl                    ; wait and at least one since the flip
-        move.w  d3,d1
+        cmpi.w  #1,d1
+        bne.s   .setv
+        tst.b   level_live
+        beq.s   .setv
+        st      catchup
+.setv:  move.w  d3,d1
 .vbl:   cmp.w   ORIG+$18c,d1            ; wait until the VBL counter >= d1
         bhi.s   .vbl
         clr.w   ORIG+$18c
@@ -135,8 +151,21 @@ hook_frame_wait:
         sub.l   d0,d2
         bmi.s   .tw
         cmpi.l  #8,d2                   ; more than 2 ticks late: don't try to catch up
-        bls.s   .ontime
+        bls.s   .chk_cu
         add.l   d2,d0
+        bra.s   .set_cu
+.chk_cu:
+        cmpi.l  #4,d2
+        bcs.s   .ontime
+.set_cu:
+        cmpi.l  #4,d1
+        bne.s   .ontime
+        tst.b   level_live
+        beq.s   .ontime
+        st      catchup
+        cmpi.l  #8,d2
+        bhi.s   .ontime
+        addq.l  #4,d0
 .ontime:
         move.l  d0,last_tick
 .flip:  cmp.w   ORIG+$18c,d3            ; and a VBL since the flip
@@ -257,7 +286,33 @@ hook_game_flip:
         tst.b   fast
         beq.s   .flip
         not.b   parity
-.flip:  jmp     ORIG+$1bbe              ; its rts returns to the game frame
+.flip:  jsr     ORIG+$1bbe
+        tst.b   fast
+        ble.s   .done
+        st      level_live
+        tst.b   catchup
+        beq.s   .done
+        sf      catchup
+        tst.b   ORIG+$79a
+        bne.s   .done
+        st      did_catchup
+        jsr     ORIG+$01c6              ; input
+        jsr     ORIG+$02a6              ; walk
+        jsr     ORIG+$07e8              ; jump
+        jsr     ORIG+$091a              ; walk anim
+        jsr     ORIG+$05ba              ; gravity / fall
+        jsr     ORIG+$0612              ; floor / landing
+        tst.w   ORIG+$0a64
+        beq.s   .no_en
+        jsr     ORIG+$0a46              ; enemy AI / patrol
+.no_en: jsr     ORIG+$0c8a              ; fuse
+        not.b   parity
+        tst.b   ORIG+$79a
+        beq.s   .done
+        sf      did_catchup
+        addq.l  #4,sp                   ; died in catch-up tick: skip 2nd tick
+        jmp     ORIG+$155e
+.done:  rts
 
 ; ---- [2] Mouse walk animation ($092e: addq.b #1,$9a9.l) -----------------------
 ; 8-frame walk cycle stepped every original frame.
@@ -278,10 +333,12 @@ hook_pickups:
         tst.b   has_blitter
         sgt     in_pickups
         jsr     ORIG+$f10
-        tst.b   parity
+        move.b  parity,d0
+        or.b    did_catchup,d0
         beq.s   .skip
         jsr     ORIG+$9ac
-.skip:  sf      in_pickups
+.skip:  sf      did_catchup
+        sf      in_pickups
         tst.b   scr_border
         beq.s   .out
         bsr     flush_scr_border
@@ -491,7 +548,7 @@ LV_CELLS        equ     90
 
 hook_level_select:
         movem.l d0-d4/a0-a3,-(sp)
-        lea     lvl_file,a0
+        movea.l lvl_src,a0              ; LEVELS.MTL, or the editor's set (test play)
         cmp.w   6(a0),d0                ; no such level: the first
         bcs.s   .known
         moveq   #0,d0
@@ -506,7 +563,8 @@ hook_level_select:
         move.b  LV_H(a1),d1
         move.w  d1,lvl_h
         sf      scroll
-        sf      pend_on
+        sf      has_clean_ring
+        st      in_level_load
         btst    #0,3(a1)                ; flags bit 0: scrolling
         beq.s   .flat
         tst.b   can_scroll
@@ -516,8 +574,26 @@ hook_level_select:
         addq.w  #5,d1
         lsl.w   #3,d1
         move.w  d1,ls
+        move.w  d1,d2
         mulu    #RING_R,d1
         move.l  d1,ring_copy
+        mulu    #RING_LINES,d2
+        move.l  d2,ring_slot
+        move.l  PHYSTOP.w,d1
+        subi.l  #RING0,d1
+        move.l  d2,d0
+        add.l   d2,d0
+        add.l   d2,d0
+        cmp.l   d1,d0
+        sls     has_clean_ring
+        lea     ls_tab,a2
+        moveq   #0,d0
+        move.w  ls,d1
+        ext.l   d1
+        move.w  #255,d2
+.lst:   move.l  d0,(a2)+
+        add.l   d1,d0
+        dbra    d2,.lst
 .flat:  move.l  #$03ff04bd,ORIG+$4dd2   ; clip window (scrolling: set per frame)
         move.l  #$04000500,ORIG+$4dd6
         move.w  lvl_h,d1                ; lowest mouse y: $400 + H*16 + 47
@@ -525,6 +601,10 @@ hook_level_select:
         addi.w  #$42f,d1
         move.w  d1,ORIG+$684
         move.w  d1,ORIG+$68c
+        move.w  lvl_w,d1                ; rightmost mouse x: $400 + W*16 - 26
+        lsl.w   #4,d1
+        addi.w  #$3e6,d1
+        move.w  d1,ORIG+$2c6
         tst.b   is020
         beq.s   .nf
         dc.l    $4e7a0002               ; movec cacr,d0
@@ -777,16 +857,20 @@ blt_r2: tst.b   has_blitter
         tst.b   p_border
         beq.s   .setup
         sf      p_border
-        lea     clean_bg,a5
+        lea     CLEAN_BG,a5
         bsr     border_a5
 .setup: bsr     blt_setup
         movea.l a2,a3                   ; save area -> screen
         tst.b   clean
         beq.s   .src
         movea.l a0,a3                   ; or the same place in the clean background
-        suba.l  ORIG+$4e26,a3
-        adda.l  #clean_bg,a3
-        moveq   #2,d2
+        tst.b   scroll
+        beq.s   .cflat
+        adda.l  clean_delta,a3
+        bra.s   .cstr
+.cflat: suba.l  ORIG+$4e26,a3
+        adda.l  #CLEAN_BG,a3
+.cstr:  moveq   #2,d2
         move.w  blt_dyf,d3
         bra.s   .dst
 .src:   moveq   #2,d2
@@ -1028,10 +1112,13 @@ hook_restore_all:
 hook_level_built:
         sf      in_pickups
         sf      scr_border
+        sf      level_live
+        sf      catchup
+        sf      did_catchup
         jsr     ORIG+$1092
         tst.b   scroll
         beq.s   .flat
-        sf      clean
+        move.b  has_clean_ring,clean
         bsr     scroll_level_init
         jmp     ORIG+$170e
 .flat:  bsr.s   clean_setup
@@ -1043,6 +1130,8 @@ clean_setup:
         sf      p_border
         tst.b   masks_ok                ; (only set with a blitter)
         beq.s   .out
+        cmpi.l  #$100000,PHYSTOP.w      ; clean_bg lives at RING0 (unused on flat levels)
+        bcs.s   .out
         move.w  ORIG+$a64,d0            ; any rope?
         beq.s   .copy
         lea     OBJS+$1fc6+$40+$28,a0   ; slot 1 type
@@ -1057,7 +1146,7 @@ clean_setup:
         move.w  d0,BLT_ENDMASK3.w
         clr.b   BLT_SKEW.w
         movea.l ORIG+$4e26,a3           ; both screens hold the bare level now
-        lea     clean_bg,a5
+        lea     CLEAN_BG,a5
         moveq   #2,d2
         moveq   #2,d3
         moveq   #2,d4
@@ -1098,6 +1187,12 @@ hook_tile_replay:
         tst.b   scroll
         beq.s   .flat
         bsr     world_tile
+        tst.b   has_clean_ring
+        beq.s   .done
+        movem.l a5,-(sp)
+        lea     sbuf+2*SB_SIZE,a5
+        bsr     world_tile_sb
+        movem.l (sp)+,a5
         bra.s   .done
 .flat:  movem.l d0-d5/a1-a2,-(sp)
         jsr     ORIG+$3ab6
@@ -1105,7 +1200,7 @@ hook_tile_replay:
         tst.b   clean
         beq.s   .done
         move.l  ORIG+$4e26,-(sp)
-        move.l  #clean_bg,ORIG+$4e26
+        move.l  #CLEAN_BG,ORIG+$4e26
         jsr     ORIG+$3ab6
         move.l  (sp)+,ORIG+$4e26
         bsr.s   border_wanted
@@ -1136,7 +1231,14 @@ cpu_r6: tst.b   clean
         jmp     ORIG+$3c38
 .l:     move.w  d2,d0
 .g:     move.l  (a1),d6                 ; mask: planes 0-2 (as the original)
-        or.l    2(a1),d6
+        bne.s   .draw
+        tst.l   4(a1)
+        bne.s   .draw
+        addq.l  #8,a1
+        addq.l  #8,a0
+        dbra    d0,.g
+        bra.s   .next
+.draw:  or.l    2(a1),d6
         move.l  d6,d7
         swap    d7
         or.l    d7,d6
@@ -1155,9 +1257,8 @@ cpu_r6: tst.b   clean
         or.l    (a1)+,d5
         move.l  d5,(a0)+
         dbra    d0,.g
-        adda.w  d1,a0
+.next:  adda.w  d1,a0
         adda.l  ORIG+$4dce,a1
-        adda.l  ORIG+$4dce,a4
         dbra    d3,.l
         rts
 
@@ -1165,9 +1266,22 @@ cpu_r7: tst.b   clean
         bne.s   .l
         jmp     ORIG+$3c86
 .l:     move.w  d2,d0
-.g:     move.l  (a0),d5                 ; where the screen is colour 0
+.g:     move.l  (a1),d5                 ; transparent sprite group?
+        or.l    4(a1),d5
+        bne.s   .nempty
+        addq.l  #8,a1
+        addq.l  #8,a0
+        dbra    d0,.g
+        bra.s   .next
+.nempty:
+        move.l  (a0),d5                 ; where the screen is colour 0
         or.l    4(a0),d5
-        move.l  d5,d6
+        bne.s   .mask
+        move.l  (a1)+,(a0)+
+        move.l  (a1)+,(a0)+
+        dbra    d0,.g
+        bra.s   .next
+.mask:  move.l  d5,d6
         swap    d6
         or.l    d5,d6
         not.l   d6
@@ -1177,9 +1291,8 @@ cpu_r7: tst.b   clean
         and.l   (a1)+,d6
         or.l    d6,(a0)+
         dbra    d0,.g
-        adda.w  d1,a0
+.next:  adda.w  d1,a0
         adda.l  ORIG+$4dce,a1
-        adda.l  ORIG+$4dce,a4
         dbra    d3,.l
         rts
 
@@ -1272,10 +1385,11 @@ border_a5:
 ; contiguous wherever it starts. The background is drawn into the rings in
 ; 8-line bands from the map; each ring keeps its own camera and its valid
 ; bands / columns (SB_*).
-RING_R          equ     216
+RING_R          equ     256
 RING_BANDS      equ     RING_R/8
+RING_LINES      equ     RING_R+200
+RING_COPY_MAX   equ     200/8
 RING0           equ     $80000
-RING_SLOT       equ     2*RING_R*552    ; 64 columns + 5
 VIEW_H          equ     184             ; playfield lines; the HUD split below
 MAX_COLS        equ     24              ; valid columns kept per ring
 PHYSTOP         equ     $42e
@@ -1307,11 +1421,12 @@ other_sb:
 
 ; a0 = window base of ring a5 for camera d0, d1 (d2 used).
 win_base:
-        moveq   #0,d2
         move.w  d1,d2
-        divu    #RING_R,d2
-        swap    d2
-        mulu    ls,d2
+        andi.w  #RING_R-1,d2
+        add.w   d2,d2
+        add.w   d2,d2
+        lea     ls_tab,a0
+        move.l  (a0,d2.w),d2
         movea.l SB_RING(a5),a0
         adda.l  d2,a0
         move.w  d0,d2
@@ -1325,6 +1440,9 @@ win_base:
 ; keeps x & 15); the fine scroll hides the left pixels.
 set_active:
         movem.l d0-d2/a0,-(sp)
+        move.l  sbuf+2*SB_SIZE+SB_RING,d0
+        sub.l   SB_RING(a5),d0
+        move.l  d0,clean_delta
         move.w  SB_CX(a5),d0
         move.w  SB_CY(a5),d1
         bsr.s   win_base
@@ -1402,18 +1520,85 @@ update_camera:
 scroll_frame:
         movem.l d0-d7/a0-a6,-(sp)
         bsr     update_camera
-        bsr     cur_sb
+        tst.b   has_clean_ring
+        beq.s   .cur
+        lea     sbuf+2*SB_SIZE,a5
+        bsr     update_ring
+.cur:   bsr     cur_sb
         move.w  SB_PCX(a5),d0           ; the panel moves: put back the background
         bmi.s   .ring                   ;  it covered in column c + 16
         move.w  SB_PCY(a5),d1
-        cmp.w   cam_x,d0
-        bne.s   .fix
         cmp.w   cam_y,d1
-        beq.s   .ring
+        bne.s   .fix
+        move.w  cam_x,d2
+        cmp.w   d0,d2
+        bls.s   .no_col                 ; cam_x <= SB_PCX (same y): panel covers >= same pixels
 .fix:   bsr     repair_col
+.no_col:
+        tst.b   has_clean_ring
+        beq.s   .ring
+        bsr.s   repair_hud
 .ring:  bsr     update_ring
         bsr     set_active
         movem.l (sp)+,d0-d7/a0-a6
+        rts
+
+; The HUD strip overwrote lines [SB_PCY + VIEW_H, SB_PCY + 200) of cur_sb.
+; On downward moves of 1..16 px without ring wrap, repair the d7 newly exposed
+; lines directly from clean_ring; otherwise cut SB_BOT so update_ring refills.
+repair_hud:
+        movem.l d0-d7/a0-a6,-(sp)
+        move.w  SB_PCY(a5),d1
+        move.w  cam_y,d7
+        sub.w   d1,d7
+        beq     .out
+        ble.s   .cut
+        cmpi.w  #16,d7
+        bgt.s   .cut
+        move.w  cam_y,d0
+        andi.w  #RING_R-1,d0
+        move.w  d1,d2
+        andi.w  #RING_R-1,d2
+        cmp.w   d2,d0
+        bcs.s   .cut
+        move.w  cam_x,d0
+        bsr     win_base
+        lea     ls_tab,a1
+        adda.l  VIEW_H*4(a1),a0
+        movea.l a0,a3
+        suba.l  SB_RING(a5),a3
+        adda.l  sbuf+2*SB_SIZE+SB_RING,a3
+        movea.l a0,a5
+        movea.l a3,a4
+        bsr     blt_full_masks
+        move.w  ls,d3
+        subi.w  #134,d3
+        moveq   #2,d2
+        moveq   #2,d4
+        move.w  d3,d5
+        moveq   #68,d6
+        move.w  #$0203,d0
+        bsr     bltop
+        move.w  d1,d2
+        andi.w  #RING_R-1,d2
+        addi.w  #VIEW_H,d2
+        cmpi.w  #200,d2
+        bcc.s   .out
+        adda.l  ring_copy,a5
+        movea.l a4,a3
+        move.w  #$0203,d0
+        bsr     bltop
+        bra.s   .out
+.cut:   move.w  d1,d0
+        addi.w  #VIEW_H,d0
+        lsr.w   #3,d0
+        cmp.w   SB_BOT(a5),d0
+        bcc.s   .out
+        cmp.w   SB_TOP(a5),d0
+        bcc.s   .bot
+        move.w  SB_TOP(a5),d0
+.bot:   move.w  d0,SB_BOT(a5)
+.out:   movem.l (sp)+,d0-d7/a0-a6
         rts
 
 ; The panel blitted for camera d0, d1 covered column (d0 >> 4) + 16 from
@@ -1434,7 +1619,24 @@ repair_col:
         move.w  d1,d6                   ; d6 window top (world line)
         bsr     win_base
         lea     128(a0),a2              ; group 16 of the window
-        movea.l a2,a0
+        tst.b   has_clean_ring
+        beq.s   .clr
+        movea.l a2,a3                   ; clean_ring -> cur_sb in one blit
+        suba.l  SB_RING(a5),a3
+        adda.l  sbuf+2*SB_SIZE+SB_RING,a3
+        movea.l a2,a5
+        bsr     blt_full_masks
+        move.w  ls,d5
+        subq.w  #6,d5
+        moveq   #2,d2
+        move.w  d5,d3
+        moveq   #2,d4
+        moveq   #4,d6
+        move.w  #VIEW_H,d7
+        move.w  #$0203,d0
+        bsr     bltop
+        bra     .out
+.clr:   movea.l a2,a0
         bsr     blt_full_masks
         movea.l a0,a5
         movea.l a0,a3
@@ -1515,7 +1717,7 @@ repair_col:
 .out:   movem.l (sp)+,d0-d7/a0-a6
         rts
 
-; New level: camera on the mouse, both rings drawn for it.
+; New level: camera on the mouse, rings drawn for it.
 scroll_level_init:
         movem.l d0-d7/a0-a6,-(sp)
         move.w  OBJS+$1fc6,d0
@@ -1526,20 +1728,61 @@ scroll_level_init:
         move.w  d0,cam_y
         bsr     update_camera           ; (clamps)
         lea     sbuf,a5
-        move.l  #RING0,SB_RING(a5)
-        move.l  #RING0+RING_SLOT,SB_SIZE+SB_RING(a5)
+        move.l  #RING0,d0
+        move.l  d0,SB_RING(a5)
+        add.l   ring_slot,d0
+        move.l  d0,SB_SIZE+SB_RING(a5)
+        add.l   ring_slot,d0
+        move.l  d0,2*SB_SIZE+SB_RING(a5)
+        tst.b   has_clean_ring
+        beq.s   .no_clean
+        lea     sbuf+2*SB_SIZE,a5
+        bsr.s   .init_sb
+        bsr     update_ring
+        movea.l a5,a1
+        lea     sbuf,a5
+        bsr.s   .copy_ring
+        lea     sbuf+SB_SIZE,a5
+        bsr.s   .copy_ring
+        bra.s   .done
+.no_clean:
+        lea     sbuf,a5
         moveq   #1,d7
-.ring:  clr.l   SB_TOP(a5)              ; nothing valid
+.ring:  bsr.s   .init_sb
+        bsr     update_ring
+        lea     SB_SIZE(a5),a5
+        dbra    d7,.ring
+.done:  bsr     cur_sb
+        bsr     set_active
+        movem.l (sp)+,d0-d7/a0-a6
+        rts
+.init_sb:
+        clr.l   SB_TOP(a5)              ; nothing valid
         clr.l   SB_LO(a5)
         move.w  #-1,SB_CX(a5)
         move.w  #-1,SB_PCX(a5)
         move.w  #$7fff,SB_DMGY(a5)
-        bsr     update_ring
-        lea     SB_SIZE(a5),a5
-        dbra    d7,.ring
-        bsr     cur_sb
-        bsr     set_active
-        movem.l (sp)+,d0-d7/a0-a6
+        rts
+.copy_ring:
+        move.l  4(a1),4(a5)
+        move.l  8(a1),8(a5)
+        move.l  12(a1),12(a5)
+        move.w  #-1,SB_PCX(a5)
+        move.w  #$7fff,SB_DMGY(a5)
+        movem.l a1/a5,-(sp)
+        movea.l SB_RING(a1),a3
+        movea.l SB_RING(a5),a5
+        bsr     blt_full_masks
+        moveq   #2,d2
+        moveq   #2,d3
+        moveq   #2,d4
+        moveq   #2,d5
+        move.w  ls,d6
+        lsr.w   #1,d6
+        move.w  #RING_LINES,d7
+        move.w  #$0203,d0
+        bsr     bltop
+        movem.l (sp)+,a1/a5
         rts
 
 ; Bring ring a5 up to (cam_x, cam_y): bands, columns, the column under the
@@ -1570,9 +1813,11 @@ update_ring:
         move.w  d5,d0
         addi.w  #17,d0
         move.w  d0,SB_HI(a5)
-        bra.s   .bands
+        bra     .bands
 .cols:  move.w  d5,d0                   ; columns: [c, c + 17)
         addi.w  #17,d0
+        cmpa.l  #sbuf+2*SB_SIZE,a5
+        beq.s   .lo                     ; clean_ring has no panel: keep right columns
         cmp.w   SB_HI(a5),d0            ; under the panel: not valid any more
         bcc.s   .lo
         move.w  d0,SB_HI(a5)
@@ -1588,11 +1833,27 @@ update_ring:
         bsr     fill_col
         addq.w  #1,SB_HI(a5)
         bra.s   .hi
-.trim:  move.w  SB_HI(a5),d0
+.trim:  tst.b   has_clean_ring
+        beq.s   .tmax
+        cmpa.l  #sbuf+2*SB_SIZE,a5
+        beq.s   .tmax
+        cmp.w   SB_LO(a5),d5            ; cur_sb: keep strictly [d5, d5 + 17)
+        bls.s   .bands
+        move.w  d5,SB_LO(a5)
+        bra.s   .bands
+.tmax:  move.w  SB_HI(a5),d0
+        sub.w   SB_LO(a5),d0
+        cmpi.w  #MAX_COLS,d0
+        bls.s   .bands
+        cmp.w   SB_LO(a5),d5
+        beq.s   .tleft
+        move.w  SB_HI(a5),d0
         subi.w  #MAX_COLS,d0
-        cmp.w   SB_LO(a5),d0
-        ble.s   .bands
         move.w  d0,SB_LO(a5)
+        bra.s   .bands
+.tleft: move.w  SB_LO(a5),d0
+        addi.w  #MAX_COLS,d0
+        move.w  d0,SB_HI(a5)
 .bands: cmp.w   SB_TOP(a5),d6           ; bands
         bcc.s   .down
         subq.w  #1,SB_TOP(a5)
@@ -1640,17 +1901,17 @@ update_ring:
 ; a0 = ring a5, first line of band d3 (first copy), column 0.
 band_addr:
         move.l  d3,-(sp)
-        andi.l  #$ffff,d3
-        lsl.w   #3,d3
-        divu    #RING_R,d3
-        swap    d3
-        mulu    ls,d3
+        andi.w  #RING_BANDS-1,d3
+        lsl.w   #5,d3
+        lea     ls_tab,a0
+        move.l  (a0,d3.w),d3
         movea.l SB_RING(a5),a0
         adda.l  d3,a0
         move.l  (sp)+,d3
         rts
 
 ; Band d4 (8 lines), all valid columns: clear, the tiles, the border line.
+; With clean_ring, non-clean rings just copy the band from clean_ring.
 fill_band:
         movem.l d0-d7/a0-a6,-(sp)
         move.w  d4,d3
@@ -1663,7 +1924,16 @@ fill_band:
         adda.w  d0,a0
         lsl.w   #2,d6                   ; words per line
         moveq   #8,d7
-        bsr     blt_clear_both
+        tst.b   has_clean_ring
+        beq.s   .draw
+        cmpa.l  #sbuf+2*SB_SIZE,a5
+        beq.s   .draw
+        movea.l a0,a3
+        suba.l  SB_RING(a5),a3
+        adda.l  sbuf+2*SB_SIZE+SB_RING,a3
+        bsr     blt_copy_both
+        bra.s   .out
+.draw:  bsr     blt_clear_both
         move.w  SB_LO(a5),d4            ; d3 band, d4 column
 .col:   bsr     band_col_tiles
         addq.w  #1,d4
@@ -1688,7 +1958,7 @@ fill_col:
 .out:   movem.l (sp)+,d3
         rts
 
-; Band d3, column d4: clear the group, tiles, border.
+; Band d3, column d4: clear the group, tiles, border (or copy from clean_ring).
 band_col_fill:
         movem.l d0-d7/a0-a6,-(sp)
         bsr     band_addr
@@ -1697,7 +1967,16 @@ band_col_fill:
         adda.w  d0,a0
         moveq   #4,d6
         moveq   #8,d7
-        bsr     blt_clear_both
+        tst.b   has_clean_ring
+        beq.s   .draw
+        cmpa.l  #sbuf+2*SB_SIZE,a5
+        beq.s   .draw
+        movea.l a0,a3
+        suba.l  SB_RING(a5),a3
+        adda.l  sbuf+2*SB_SIZE+SB_RING,a3
+        bsr     blt_copy_both
+        bra.s   .out
+.draw:  bsr     blt_clear_both
         move.w  d4,d5                   ; band_tiles: d4 band, d5 column
         move.w  d3,d4
         bsr     band_tiles
@@ -1837,8 +2116,13 @@ tile_part:
         movea.l a0,a5
         movea.l a3,a4
         bsr     bltop
+        move.w  d4,d0
+        andi.w  #RING_BANDS-1,d0
+        cmpi.w  #RING_COPY_MAX,d0
+        bcc.s   .out
         adda.l  ring_copy,a5
         movea.l a4,a3
+        move.w  #$0206,d0
         bsr     bltop
 .out:   movem.l (sp)+,d0-d7/a0-a6
         rts
@@ -1851,9 +2135,13 @@ band_border:
         movea.l a0,a5
         moveq   #8,d7
         bsr.s   .two
+        move.w  d4,d0
+        andi.w  #RING_BANDS-1,d0
+        cmpi.w  #RING_COPY_MAX,d0
+        bcc.s   .out
         adda.l  ring_copy,a5
         bsr.s   .two
-        movem.l (sp)+,d0-d7/a0-a6
+.out:   movem.l (sp)+,d0-d7/a0-a6
         rts
 .two:   move.l  a5,-(sp)
         move.w  #$8000,d0
@@ -1876,13 +2164,14 @@ band_border:
         move.l  (sp)+,a5
         rts
 
-; Clear d6 words x d7 lines at a0 (stride ls), both copies.
+; Clear d6 words x d7 lines at a0 (stride ls, band d3), both copies.
 blt_clear_both:
         movem.l d0-d7/a3-a6,-(sp)
-        bsr.s   blt_full_masks
+        bsr     blt_full_masks
         movea.l a0,a5
         movea.l a0,a3
         moveq   #2,d2
+        move.w  d3,d1
         moveq   #2,d3
         moveq   #2,d4
         move.w  ls,d5
@@ -1892,9 +2181,40 @@ blt_clear_both:
         sub.w   d0,d5
         move.w  #$0000,d0
         bsr     bltop
+        andi.w  #RING_BANDS-1,d1
+        cmpi.w  #RING_COPY_MAX,d1
+        bcc.s   .out
         adda.l  ring_copy,a5
+        move.w  #$0000,d0
         bsr     bltop
-        movem.l (sp)+,d0-d7/a3-a6
+.out:   movem.l (sp)+,d0-d7/a3-a6
+        rts
+
+; Copy d6 words x d7 lines from a3 to a0 (stride ls, band d3), both copies.
+blt_copy_both:
+        movem.l d0-d7/a3-a6,-(sp)
+        bsr.s   blt_full_masks
+        move.w  d3,d1
+        moveq   #2,d2
+        move.w  ls,d3
+        move.w  d6,d0
+        subq.w  #1,d0
+        add.w   d0,d0
+        sub.w   d0,d3
+        moveq   #2,d4
+        move.w  d3,d5
+        movea.l a0,a5
+        movea.l a3,a4
+        move.w  #$0203,d0
+        bsr     bltop
+        andi.w  #RING_BANDS-1,d1
+        cmpi.w  #RING_COPY_MAX,d1
+        bcc.s   .out
+        adda.l  ring_copy,a5
+        movea.l a4,a3
+        move.w  #$0203,d0
+        bsr     bltop
+.out:   movem.l (sp)+,d0-d7/a3-a6
         rts
 
 blt_full_masks:
@@ -1912,6 +2232,10 @@ blt_full_masks:
 world_tile:
         movem.l d0-d7/a0-a6,-(sp)
         bsr     cur_sb
+        bra.s   world_tile_go
+world_tile_sb:
+        movem.l d0-d7/a0-a6,-(sp)
+world_tile_go:
         move.w  d0,d5
         lsr.w   #4,d5                   ; column
         cmp.w   SB_LO(a5),d5
@@ -1956,11 +2280,7 @@ panel_blit:
         lsr.w   d1,d0
         move.w  d0,BLT_ENDMASK1.w
         move.w  #-1,BLT_ENDMASK2.w
-        not.w   d0
-        tst.w   d1
-        bne.s   .shift
-        moveq   #-1,d0
-.shift: move.w  d0,BLT_ENDMASK3.w
+        move.w  #-1,BLT_ENDMASK3.w
         move.b  d1,BLT_SKEW.w
         moveq   #4,d6                   ; words per line, line increments
         move.w  #160-24,d3
@@ -1993,11 +2313,14 @@ panel_blit:
 hook_flip:
         tst.b   scroll
         bne.s   .s
+        move.w  sr,-(sp)
+        ori.w   #$0700,sr
         move.b  ORIG+$4e28,$ffff8203.w
         move.b  ORIG+$4e27,$ffff8201.w
         sf      pend_on
+        move.w  (sp)+,sr
         rts
-.s:     movem.l d0-d2/a0/a5,-(sp)
+.s:     movem.l d0-d3/a0/a5,-(sp)
         bsr     cur_sb
         lea     phit,a0                 ; panel and HUD strip again? the camera moved,
         btst    #7,ORIG+$4e28           ;  a sprite reached the panel, or the
@@ -2005,16 +2328,27 @@ hook_flip:
         addq.l  #1,a0
 .b0:    move.w  SB_CX(a5),d0
         cmp.w   SB_PCX(a5),d0
-        bne.s   .blit
+        bne.s   .both
         move.w  SB_CY(a5),d0
         cmp.w   SB_PCY(a5),d0
-        bne.s   .blit
-        tst.b   (a0)
-        bne.s   .blit
-        tst.b   2(a0)
+        bne.s   .both
+        move.b  (a0),d0                 ; phit | pdirty -> panel only
+        or.b    4(a0),d0
+        beq.s   .chk_hud
+        sf      (a0)
+        sf      4(a0)
+        move.l  ORIG+$4e26,d0
+        bsr     panel_blit
+.chk_hud:
+        tst.b   2(a0)                   ; hdirty -> HUD strip only
         beq.s   .shown
-.blit:  sf      (a0)
         sf      2(a0)
+        move.l  ORIG+$4e26,d0
+        bsr     hud_blit
+        bra.s   .shown
+.both:  sf      (a0)
+        sf      2(a0)
+        sf      4(a0)
         move.w  SB_CX(a5),SB_PCX(a5)
         move.w  SB_CY(a5),SB_PCY(a5)
         move.l  ORIG+$4e26,d0
@@ -2027,25 +2361,84 @@ hook_flip:
         move.l  a0,d0
         move.b  d0,d2
         lsr.l   #8,d0
-        move.b  d0,$ffff8203.w
-        lsr.l   #8,d0
-        move.b  d0,$ffff8201.w
-        move.b  d2,$ffff820d.w          ; (after $8201/$8203, which clear it)
-        moveq   #$f,d0
-        and.w   SB_CX(a5),d0
-        move.b  d0,pend_hs
+        move.b  d0,d3
+        lsr.l   #8,d0                   ; d0.b = hi, d3.b = mid, d2.b = lo
+        moveq   #$f,d1
+        and.w   SB_CX(a5),d1            ; d1.w = hscroll
+        swap    d1                      ; high word = hscroll
         move.w  ls,d1
         subi.w  #160,d1
         lsr.w   #1,d1
-        tst.b   d0
+        swap    d1                      ; low word = hscroll, high word = lineoff
+        tst.b   d1
         beq.s   .lo
-        subq.w  #4,d1
-.lo:    move.b  d1,pend_lo
+        subi.l  #$40000,d1
+.lo:    move.w  sr,-(sp)
+        ori.w   #$0700,sr
+        move.b  d3,$ffff8203.w
+        move.b  d0,$ffff8201.w
+        move.b  d2,$ffff820d.w          ; (after $8201/$8203, which clear it)
+        move.b  d1,pend_hs
+        swap    d1
+        move.b  d1,pend_lo
         st      pend_on
+        move.w  (sp)+,sr
         bsr     other_sb
         bsr     set_active
-        movem.l (sp)+,d0-d2/a0/a5
+        movem.l (sp)+,d0-d3/a0/a5
         rts
+
+; [31] $1b8a: clear both screens ($78000/$70000). On Game Over / non-level-load
+; calls, turn off scrolling; if the Shifter was scanning a ring buffer, reset
+; it atomically to the cleared $70000 screen and wait 1 VBL before returning.
+hook_clear_scr:
+        tst.b   in_level_load
+        bne.s   .in_ld
+        sf      scroll
+        sf      has_clean_ring
+        move.l  #$03ff04bd,ORIG+$4dd2
+        move.l  #$04000500,ORIG+$4dd6
+.in_ld: sf      in_level_load
+        move.w  #$1f3f,d0
+        movea.l #$78000,a0
+        movea.l #$70000,a1
+.clr:   clr.l   (a0)+
+        clr.l   (a1)+
+        dbra    d0,.clr
+        move.b  disp_on,d0
+        or.b    pend_on,d0
+        beq.s   .out
+        move.w  sr,-(sp)
+        ori.w   #$0700,sr
+        clr.b   $ffff8203.w
+        move.b  #$07,$ffff8201.w        ; ($8201/$8203 clear $820d on STE)
+        sf      pend_on
+        move.w  (sp)+,sr
+        move.w  d0,-(sp)
+        move.w  ORIG+$18c,d0
+.wvbl:  cmp.w   ORIG+$18c,d0
+        beq.s   .wvbl
+        move.w  (sp)+,d0
+        moveq   #-1,d0                  ; preserve exact $1b8a post-condition (d0=$ffff)
+.out:   rts
+
+; [32] $4d8c: left-clip of a sprite (d7 = x - xmin < 0).
+; The original subtracts 15 to skip a partial shifted group, which drops the
+; last visible 16 px group of word-aligned sprites (x & 15 == 0, e.g. crushers)
+; when xmin = x + 16, freezing them at the left edge. Keep it when x & 15 == 0.
+hook_clip_left:
+        add.w   d2,d7                   ; d7 = (x + width - 1) - xmin
+        move.w  d0,d6
+        andi.w  #$f,d6
+        beq.s   .aligned
+        subi.w  #15,d7
+        ble.s   .out
+        jmp     ORIG+$4d96
+.aligned:
+        tst.w   d7
+        bmi.s   .out
+        jmp     ORIG+$4d96
+.out:   jmp     ORIG+$4dc8
 
 ; The HUD strip (lines 184-199 of the original screen d0: the score, the
 ; panel's bottom) into window lines 184-199 of ring a5, shifted by the fine
@@ -2072,8 +2465,6 @@ hud_blit:
         tst.w   d1
         beq.s   .em
         moveq   #21,d6
-        lsr.w   d1,d0
-        not.w   d0
 .em:    move.w  d0,BLT_ENDMASK3.w
         move.b  d1,BLT_SKEW.w
         move.w  d6,d0
@@ -2097,6 +2488,8 @@ hud_blit:
         addq.l  #2,a6
         dbra    d1,.plane
         movem.l (sp)+,d0-d7/a0-a6
+        tst.b   has_clean_ring
+        bne.s   .hud_ret
         movem.l d0-d1,-(sp)
         move.w  SB_CY(a5),d0
         addi.w  #VIEW_H,d0              ; first covered line
@@ -2114,6 +2507,7 @@ hud_blit:
         move.w  SB_TOP(a5),d0
 .bot:   move.w  d0,SB_BOT(a5)
 .out:   movem.l (sp)+,d0-d1
+.hud_ret:
         rts
 
 ; [26] $0182: addq.w #1,$18c -- the VBL. Scroll registers for the screen
@@ -2136,8 +2530,8 @@ hook_vbl:
 ; [29] $0d64: the fuse burns a pixel into both screens ($4e58 each): on
 ; scrolling levels the panel needs blitting again.
 hook_fuse_px:
-        st      hdirty
-        st      hdirty+1
+        st      pdirty
+        st      pdirty+1
         movem.l d0-d2,-(sp)
         bchg    #7,ORIG+$4e28
         jsr     ORIG+$4e58
@@ -2148,6 +2542,9 @@ hook_fuse_px:
 ; [28] $1ba4: copy the screen being drawn to the other (life lost, level
 ; end); scrolling: the ring and its state too.
 hook_copy:
+        sf      level_live
+        sf      catchup
+        sf      did_catchup
         move.l  ORIG+$4e26,d0
         movea.l d0,a0
         bchg    #15,d0
@@ -2169,6 +2566,8 @@ hook_copy:
         move.w  20(a1),20(a5)
         st      hdirty
         st      hdirty+1
+        st      pdirty
+        st      pdirty+1
         movea.l SB_RING(a5),a5
         bsr     blt_full_masks
         moveq   #2,d2
@@ -2177,7 +2576,7 @@ hook_copy:
         moveq   #2,d5
         move.w  ls,d6
         lsr.w   #1,d6
-        move.w  #2*RING_R,d7
+        move.w  #RING_LINES,d7
         move.w  #$0203,d0
         bsr     bltop
         movem.l (sp)+,d0-d7/a0-a6
@@ -2192,8 +2591,10 @@ hook_addr:
         beq.s   .flat
         btst    #0,ORIG+$4dde
         beq.s   .flat
-        mulu    ls,d3
-        movea.l d3,a0
+        add.w   d3,d3
+        add.w   d3,d3
+        lea     ls_tab,a0
+        movea.l (a0,d3.w),a0
         adda.l  act_base,a0
         move.w  d0,d3                   ; right edge (d2 = width - 1) in the panel's
         add.w   d2,d3                   ;  columns (from pixel 256 of the window)
@@ -2210,7 +2611,15 @@ hook_addr:
         adda.l  ORIG+$4e26,a0
         tst.b   scroll                  ; scrolling: the original screen holds the HUD
         beq.s   .x
+        cmpi.w  #VIEW_H,d1              ; y >= 184: bottom HUD strip; y < 184: side panel
+        bcc.s   .hd
         btst    #7,ORIG+$4e28
+        bne.s   .pd1
+        st      pdirty
+        bra.s   .x
+.pd1:   st      pdirty+1
+        bra.s   .x
+.hd:    btst    #7,ORIG+$4e28
         bne.s   .d1
         st      hdirty
         bra.s   .x
@@ -2236,7 +2645,8 @@ hook_skip:
         rts
 
         section bss
-sbuf:   ds.b    2*SB_SIZE
+sbuf:   ds.b    3*SB_SIZE
+ls_tab: ds.l    256
 blt_w:  ds.w    1
 blt_l:  ds.w    1
 blt_dyf: ds.w   1
@@ -2246,11 +2656,14 @@ blt_syp: ds.w   1
 blt_mya: ds.w   1
 blt_t:  ds.w    TEMP_WORDS
 mask_buf: ds.b  MASK_BYTES
-clean_bg: ds.b  32000
 lvl_file: ds.b  LVL_MAX
 lvl_rec: ds.b   $106+MAX_ENEMIES*24     ; the original 512-byte record, longer enemy list
 coll_map: ds.b  MAP_GUARD+4
         section text
+
+; The flat levels' clean background (32000 B) lives at RING0: the rings are only
+; used by scrolling levels. Needs 1 MB (clean_setup checks).
+CLEAN_BG        equ     RING0
 
 ; ---- 50 Hz constants (generated) ---------------------------------------------
         even
