@@ -270,7 +270,7 @@ init:   movem.l d0-d3/a0-a1,-(sp)
         or.b    d3,d0
         move.b  d0,fast
         beq.s   .slow
-        lea     speed_table(pc),a0      ; 50 Hz: write the halved constants
+        lea     speed_table,a0          ; 50 Hz: write the halved constants
 .entry: move.w  (a0)+,d1                ; text offset (0 = end)
         beq.s   .end
         move.w  (a0)+,d2                ; length
@@ -3592,12 +3592,12 @@ hook_sfx:
         movea.l #$ff8800,a2
         jmp     ORIG+$62fa
 
+        include "mt_menu.s"
+
         even
 sfx_bank:
         incbin  "sfx_bank.bin"
         even
-
-        include "mt_menu.s"
 
         section bss
 sbuf:   ds.b    3*SB_SIZE

@@ -360,7 +360,11 @@ stager:
 
     # Task 2: Copy Kick Off 2 engine binary, resident handler, KRD assets, and PM match segment
     assert 0xb3000 + len(payload) + 1024 <= 0xb7b00, f"payload+BSS overlaps BR_STATE: ${0xb3000 + len(payload) + 1024:x}"
-    ko2_orig = ROOT.parent.parent / "queue" / "kick-off-2" / "originals" / "KICKOFF2" / "FILES" / "KRD"
+    ko2_orig = ROOT.parent.parent / "done" / "kick-off-2" / "originals" / "KICKOFF2" / "FILES" / "KRD"
+    if not ko2_orig.exists():
+        ko2_orig = ROOT.parent.parent / "in_progress" / "kick-off-2" / "originals" / "KICKOFF2" / "FILES" / "KRD"
+    if not ko2_orig.exists():
+        ko2_orig = ROOT.parent.parent / "queue" / "kick-off-2" / "originals" / "KICKOFF2" / "FILES" / "KRD"
     ko2_ram = WORK / "ko2_ram.bin"
     pm_ram = WORK / "setup_ram.bin"
     if ko2_orig.exists() and ko2_ram.exists() and pm_ram.exists():

@@ -130,20 +130,28 @@ def convert(screens: bytes) -> bytes:
 
 
 def convert_lost(screns1: bytes, screns2: bytes) -> list[Level]:
-    """Extract genuine playable differing levels from SCRENS2.BIN (vs SCRENS1.BIN)."""
-    levels: list[Level] = []
+    """Extract truly unique playable differing levels from SCRENS2.BIN (vs all 40 SCRENS1.BIN)."""
+    s1_cells = [screns1[i * SCREEN + 0x45:i * SCREEN + 0x105] for i in range(N_CAMPAIGN)]
+    seen_cells: set[bytes] = set()
+    candidates: list[tuple[int, int, Level]] = []
     for n in range(N_CAMPAIGN - 1, -1, -1):
-        r1 = screns1[n * SCREEN:(n + 1) * SCREEN]
         r2 = screns2[n * SCREEN:(n + 1) * SCREEN]
-        if r1 == r2:
+        r2_cells = r2[0x45:0x105]
+        min_diff = min(sum(a != b for a, b in zip(r2_cells, c1)) for c1 in s1_cells)
+        if min_diff < 5 or r2_cells in seen_cells:
             continue
         lv = from_screen(r2, n)
         exits = sum(1 for c in lv.cells if (c & 0x1F) == 6)
         cheese = sum(1 for c in lv.cells if (c & 0x1F) == 15)
         if exits < 1 or cheese < 2 or lv.slots[6] != 0:
             continue
-        lv.name = f"LOST {len(levels) + 1:02d} (S{n:02d})"
+        seen_cells.add(r2_cells)
         lv.check()
+        candidates.append((min_diff, n, lv))
+    candidates.sort(key=lambda t: (-t[0], -t[1]))
+    levels: list[Level] = []
+    for idx, (_diff, n, lv) in enumerate(candidates, 1):
+        lv.name = f"LOST {idx:02d} (S{n:02d})"
         levels.append(lv)
     return levels
 
@@ -205,8 +213,8 @@ def main() -> None:
     elif a.cmd == "lost":
         import os, subprocess, tempfile
         sys.path.insert(0, str(Path(__file__).resolve().parent))
-        from build_mousetrap import ROOT, extract
-        orig_a = ROOT / "originals" / "Mouse Trap (1987)(Micro Value)[a].st"
+        from build_mousetrap import GAME_DIR, extract
+        orig_a = GAME_DIR / "originals" / "Mouse Trap (1987)(Micro Value)[a].st"
         with tempfile.TemporaryDirectory() as td:
             subprocess.run(["mcopy", "-i", str(orig_a), "::SCRENS2.BIN", td],
                            env={**os.environ, "MTOOLS_SKIP_CHECK": "1"}, check=True)

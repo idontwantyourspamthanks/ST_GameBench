@@ -129,6 +129,18 @@ SPECS: tuple[GameSpec, ...] = (
         notes="Hunter's loader requires a real ACSI/IDE/SCSI hard-disk image with an HD driver (it cannot run from Hatari's GEMDOS folder emulation).",
     ),
     GameSpec(
+        slug="kick-off-2",
+        title="Kick Off 2 + World Cup 90",
+        version="1.0",
+        hd_zip="KickOff2_Enhanced_v1.0_HD.zip",
+        zip_root="KICKOFF2",
+        vhd_name="KickOff2_v1.0.vhd",
+        out_zip_tmpl="KickOff2_Enhanced_v1.0_VHD.zip",
+        volume="KICKOFF2",
+        autorun="C:\\KICKOFF2\\RUNME.TOS",
+        notes="2 MB+ Atari STE / Mega STE runs the 50 FPS triple-buffered Amiga pitch & STE DMA audio engine; 1 MB or plain ST auto-falls back to Classic ST mode.",
+    ),
+    GameSpec(
         slug="mouse-trap",
         title="Mouse Trap",
         version="1.0",
@@ -139,7 +151,7 @@ SPECS: tuple[GameSpec, ...] = (
         volume="MOUSETRAP",
         autorun=None,
         root_install=True,
-        notes="Mouse Trap Enhanced v1.0 boots automatically from C:\\AUTO\\MOUSE.PRG. Locked 50 fps + 12.5 kHz DMA SFX on Atari STE/Mega STE/TT/Falcon (falls back cleanly to 25 fps + YM SFX on plain STfm). Includes 2-Player Co-op (FIFA-style controller side-picker), 16 Lost Levels, custom .MTL level packs, and the in-game Level Editor.",
+        notes="Mouse Trap Enhanced v1.0 boots automatically from C:\\AUTO\\MOUSE.PRG. Locked 50 fps + 12.5 kHz DMA SFX on Atari STE/Mega STE/TT/Falcon (falls back cleanly to 25 fps + YM SFX on plain STfm). Includes 2-Player Co-op (FIFA-style controller side-picker), 7 Lost Levels, custom .MTL level packs, and the in-game Level Editor.",
     ),
     GameSpec(
         slug="midwinter",

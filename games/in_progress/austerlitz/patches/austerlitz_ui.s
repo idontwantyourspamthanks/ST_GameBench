@@ -452,19 +452,19 @@ hook_3ce4e:
         beq.s   .do_oob
         cmpi.b  #$3e, d1                ; F4
         beq.s   .do_order
-        cmpi.b  #$4b, d1                ; Left arrow
+        cmpi.b  #$3f, d1                ; F5 (rotate view left)
         beq.s   .turn_left
-        cmpi.b  #$4d, d1                ; Right arrow
+        cmpi.b  #$40, d1                ; F6 (rotate view right)
         beq.s   .turn_right
-        bra.s   .ret_evnt
+        bra.w   .ret_evnt
 
 .chk_btn:
         cmpi.l  #2, d0
-        bne.s   .ret_evnt
+        bne.w   .ret_evnt
         bsr.w   ui_try_click_unit
         tst.w   d0
         bne.s   .after_overlay
-        bra.s   .ret_evnt
+        bra.w   .ret_evnt
 
 .do_help:
         bsr.w   ui_show_help
@@ -491,45 +491,51 @@ hook_3ce4e:
 .turn_right:
         moveq   #1, d0
 .do_turn:
+        movem.l d0-d7/a0-a5, -(sp)
         lea     payload_start(pc), a0
         adda.l  #(VAR_64A50-PAYLOAD_OFF), a0
-        add.l   8(a0), d0               ; dir = $64a58
+        ; Guard: only rotate when on the 3D battlefield (hit_count != 0)
+        move.w  hit_count(pc), d1
+        beq.w   .dt_done
+        add.l   8(a0), d0               ; dir = (dir +- 1) & 7
         andi.l  #7, d0
         move.l  d0, 8(a0)
-        bsr.s   .queue_look_dir
-        bra.w   hook_3ce4e
+        ; Save bottom 54 scanlines (y=146..199, Order: box + hint bar)
+        movea.l real_scr_base(pc), a3
+        adda.l  #23360, a3
+        lea     terrain_cache_bss(pc), a4
+        adda.l  #(32256+23360), a4
+        move.w  #215, d7                ; 216 * 40 = 8640 bytes
+.dt_sv: movem.l (a3)+, d0-d6/a1-a2/a5
+        movem.l d0-d6/a1-a2/a5, (a4)
+        lea     40(a4), a4
+        dbra    d7, .dt_sv
+        ; Call sub_036a42(vx, vy, dir)
+        move.l  8(a0), -(sp)            ; dir ($64a58)
+        move.l  4(a0), -(sp)            ; vy  ($64a54)
+        move.l  (a0), -(sp)             ; vx  ($64a50)
+        lea     payload_start(pc), a2
+        adda.l  #(ORIG_36A42_OFF-PAYLOAD_OFF), a2
+        jsr     (a2)
+        lea     12(sp), sp
+        ; Restore bottom 54 scanlines (y=146..199)
+        lea     terrain_cache_bss(pc), a3
+        adda.l  #(32256+23360), a3
+        movea.l real_scr_base(pc), a4
+        adda.l  #23360, a4
+        move.w  #215, d7
+.dt_rs: movem.l (a3)+, d0-d6/a1-a2/a5
+        movem.l d0-d6/a1-a2/a5, (a4)
+        lea     40(a4), a4
+        dbra    d7, .dt_rs
+.dt_done:
+        movem.l (sp)+, d0-d7/a0-a5
+        bra.w   .re_poll
 
 .ret_evnt:
         lea     payload_start(pc), a0
         adda.l  #(ORIG_3CE4E_OFF+6-PAYLOAD_OFF), a0
         jmp     (a0)
-
-; Build "LOOK FROM HQ <DIR>\r" into cmd_inject_buf for d0 = dir (0..7)
-.queue_look_dir:
-        movem.l d0-d1/a0-a2, -(sp)
-        lea     cmd_inject_buf(pc), a1
-        lea     str_look_hq(pc), a0
-.ql1:   move.b  (a0)+, (a1)+
-        bne.s   .ql1
-        subq.l  #1, a1
-        lsl.w   #2, d0
-        lea     dir_names(pc), a0
-        adda.w  d0, a0
-.ql2:   move.b  (a0)+, d1
-        beq.s   .ql3
-        move.b  d1, (a1)+
-        bra.s   .ql2
-.ql3:   move.b  #13, (a1)+              ; CR
-        clr.b   (a1)
-        lea     cmd_inject_buf(pc), a0
-        suba.l  a0, a1
-        subq.w  #1, a1
-        lea     cmd_inject_len(pc), a0
-        move.w  a1, (a0)
-        lea     cmd_inject_pos(pc), a0
-        clr.w   (a0)
-        movem.l (sp)+, d0-d1/a0-a2
-        rts
 
 ; ----------------------------------------------------------------------------
 ; Overlay 1: F1 / Help — Command & Syntax Reference Card
@@ -1620,16 +1626,17 @@ ui_show_order_builder:
 
 .ob_send:
         bsr.s   .ob_build_cmd
-        ; Append CR and set cmd_inject_len/pos
+        ; Replace trailing '.' with CR so Austerlitz submits cleanly once
         lea     cmd_inject_buf(pc), a0
         moveq   #0, d0
 .obs1:  tst.b   (a0)+
         beq.s   .obs2
         addq.w  #1, d0
         bra.s   .obs1
-.obs2:  move.b  #13, -1(a0)
-        clr.b   (a0)
-        addq.w  #1, d0
+.obs2:  tst.w   d0
+        beq.s   .ob_cancel
+        move.b  #13, -2(a0)             ; overwrite '.' with CR (keep length d0)
+        clr.b   -1(a0)
         lea     cmd_inject_len(pc), a0
         move.w  d0, (a0)
         lea     cmd_inject_pos(pc), a0
@@ -1695,8 +1702,7 @@ ui_show_order_builder:
 ; ----------------------------------------------------------------------------
 ; UI Strings & Data Tables
 ; ----------------------------------------------------------------------------
-str_hintbar:    dc.b    "F1:Help  F2:Map  F3:OOB  F4:Order  Click:ID  <-/->:Turn",0
-str_look_hq:    dc.b    "LOOK FROM HQ ",0
+str_hintbar:    dc.b    "F1:Help  F2:Map  F3:OOB  F4:Order  F5/F6:Turn  Click:ID",0
 str_look_from:  dc.b    "LOOK FROM ",0
 str_hq:         dc.b    "HQ",0
 str_map_title:  dc.b    "2D MAP  (Arrows:Move  L:Look Here  O:Order  Esc:Close)",0
@@ -1741,12 +1747,9 @@ ob_act_verbs:
         dc.w    str_act_4-payload_start, str_act_5-payload_start
         dc.w    str_act_6-payload_start, str_act_7-payload_start
         dc.w    str_act_8-payload_start, str_act_9-payload_start
-dir_names:      dc.b    "N",0,0,0, "NE",0,0, "E",0,0,0, "SE",0,0
-                dc.b    "S",0,0,0, "SW",0,0, "W",0,0,0, "NW",0,0
-
 str_help_0:     dc.b    "AUSTERLITZ COMMAND & HOTKEY REFERENCE",0
 str_help_1:     dc.b    "HOTKEYS:  F1:Help  F2/Tab:2D Map  F3:OOB  F4:Order",0
-str_help_2:     dc.b    "          Left/Right:Rotate View  Click:Identify Unit",0
+str_help_2:     dc.b    "          F5/F6:Rotate View       Click:Identify Unit",0
 str_help_3:     dc.b    "ORDER VERBS: ATTACK, DEFEND, MOVE, SHELL, SUPPORT,",0
 str_help_4:     dc.b    "             RETREAT, RESERVE, STOP, CHANGE STRATEGY",0
 str_help_5:     dc.b    "EXAMPLES:",0

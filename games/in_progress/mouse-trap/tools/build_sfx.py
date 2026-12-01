@@ -7,7 +7,7 @@ import random
 import struct
 from pathlib import Path
 
-SR = 12517  # Exact Atari STE DMA 12.5 kHz mono sample rate ($ffff8921 = $81)
+SR = 12517  # Exact Atari STE DMA 12.5 kHz mono sample rate ($ffff8920 = $0081)
 OUT_BIN = Path(__file__).resolve().parent.parent / "build" / "sfx_bank.bin"
 
 

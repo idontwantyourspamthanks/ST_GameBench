@@ -10,7 +10,7 @@ What's New in v1.0
 * Full 4-way Hardware Scrolling Levels (up to 64x48 cells) + 15-enemy limit.
 * Main Menu & FIFA-style Controller Picker:
   - MAIN CAMPAIGN (original 40 screens)
-  - LOST LEVELS (16 unreleased screens recovered from SCRENS2.BIN!)
+  - LOST LEVELS (7 unreleased/alternate screens recovered from SCRENS2.BIN!)
   - PLAY LEVEL PACK (load custom .MTL packs from GAME PACKS, A:\, or C:\)
   - LEVEL EDITOR (mouse-driven in-game editor with overlays, patrol boxes,
     tile picker, palette editor, instant TEST mode, and .MTL save/load)

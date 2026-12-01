@@ -107,7 +107,7 @@ Writing on a Real Atari ST:
 
 Notes:
   * Standard GEMDOS FAT12 disk with distinct Atari ST TOS serial "MT1" ($08..$0A).
-  * Includes the 16-level Lost Levels pack in \AUTO\PACKS\LOSTLVLS.MTL.
+  * Includes the 7-level Lost Levels pack in \AUTO\PACKS\LOSTLVLS.MTL.
 EOF
 
 cp -p "$PATCHES_TXT" "$STAGE/floppy/PATCHES.TXT"
