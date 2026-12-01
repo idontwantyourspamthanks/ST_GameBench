@@ -43,6 +43,7 @@ Enhancements (Atari STE / Mega STE, 1 MB+ RAM):
   * Directional look-ahead camera (+/-44 px) + hold Up/Down vertical peek
   * 50 Hz PAL lock (fixes 60 Hz US TOS 2.06 timing on Mega STE)
 - Modernized Gameplay & Feel:
+  * Instant 0-tick left/right turn-around (eliminates 240 ms pivot freeze)
   * Full mid-air steering, 4-tick coyote time, and 3-tick jump input buffer
   * Arcade enemy hit-flash silhouette + visual micro-recoil
   * More reactive tactical enemy AI (halved bullet-dodge/flank cooldown)

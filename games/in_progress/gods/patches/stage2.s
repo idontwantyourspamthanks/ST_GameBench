@@ -374,6 +374,34 @@ patch_table:
         dc.l    ste_furn_check
         dc.w    $4e71
 
+        ; --- 22. Instant 0-Tick Left<->Right Turn-Around (all machines, 4 sites) ---
+        ; Facing left ($00) pressing Right ($12756): snap to state $01 (d7=6) & bra.w $12a12
+        dc.l    $012756
+        dc.w    0
+        dc.w    12
+        dc.b    $31,$fc,$00,$02,$03,$1a,$42,$47,$60,$00,$05,$f8
+        dc.b    $31,$fc,$00,$01,$03,$1a,$7e,$06,$60,$00,$02,$b2
+
+        ; Facing right ($01) pressing Left ($12a06): snap to state $00 (d7=6) & bra.w $12762
+        dc.l    $012a06
+        dc.w    0
+        dc.w    12
+        dc.b    $31,$fc,$00,$03,$03,$1a,$7e,$02,$60,$00,$03,$48
+        dc.b    $31,$fc,$00,$00,$03,$1a,$7e,$06,$60,$00,$fd,$52
+
+        ; Front-facing ($04) pressing Right ($12ca8) / Left ($12cbe): snap straight to $01 / $00
+        dc.l    $012ca8
+        dc.w    0
+        dc.w    8
+        dc.b    $31,$fc,$00,$02,$03,$1a,$7e,$02
+        dc.b    $31,$fc,$00,$01,$03,$1a,$7e,$06
+
+        dc.l    $012cbe
+        dc.w    0
+        dc.w    8
+        dc.b    $31,$fc,$00,$03,$03,$1a,$42,$47
+        dc.b    $31,$fc,$00,$00,$03,$1a,$7e,$06
+
         ; End of table
         dc.l    0
 
