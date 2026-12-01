@@ -62,6 +62,13 @@ COOKIES equ     $5a0
         dc.l    obj_table               ; [30] data: the object table (build_mousetrap.py)
         bra.w   hook_clear_scr          ; [31] $1b8a clear both screens
         bra.w   hook_clip_left          ; [32] $4d8c left clip (aligned sprites keep last group)
+        bra.w   hook_attract_menu       ; [33] $1780 attract mode menu & input
+        bra.w   hook_game_start         ; [34] $1592 start level (39 or 0 for custom packs)
+        bra.w   hook_next_level         ; [35] $1604 next level (down or up for custom packs)
+        bra.w   hook_title_credit       ; [36] $01b4 title screen credit overlay
+        bra.w   hook_ikbd_byte          ; [37] $7cea IKBD byte (mouse packets)
+        bra.w   hook_title_credit1      ; [38] $0140 initial title screen credit overlay
+        bra.w   hook_after_game         ; [39] $0166 return from game -> instant editor resume
 
 ; ---- Variables (in TEXT: they need initial values) ---------------------------
 fast:           dc.b    -1              ; -1 before init, 0 = 25 Hz mode, 1 = 50 Hz mode
@@ -84,7 +91,14 @@ catchup:        dc.b    0               ; frame overran 1 tick: run an extra phy
 did_catchup:    dc.b    0               ; extra physics tick ran this frame
                 even
 last_tick:      dc.l    0               ; timer mode: HZ200 time of the last tick
-lvl_cur:        dc.l    0               ; the current level in lvl_file
+lvl_src:        dc.l    LVL_BUF         ; active .MTL pack in high RAM ($80000)
+lvl_cur:        dc.l    0               ; the current level in lvl_src
+orig_vbl:       dc.l    0               ; original TOS $70.w VBL vector (for GEMDOS disk I/O)
+boot_drv:       dc.w    0               ; boot drive (0=A, 2=C, etc.)
+pack_custom:    dc.b    0               ; 0 = main campaign (39->0), 1 = custom pack (0..N-1)
+lvl_dirty:      dc.b    0               ; 1 if LVL_BUF no longer holds main LEVELS.MTL
+menu_active:    dc.b    0               ; 1 when attract menu overlay is enabled
+                even
 lvl_w:          dc.w    16              ; its size in cells
 lvl_h:          dc.w    12
 can_scroll:     dc.b    0               ; STE video, 1 MB, blitter
@@ -286,7 +300,13 @@ hook_game_flip:
         tst.b   fast
         beq.s   .flip
         not.b   parity
-.flip:  jsr     ORIG+$1bbe
+.flip:  tst.b   ORIG+$2a1
+        bne.s   .do_flip
+        tst.b   menu_active
+        beq.s   .do_flip
+        bsr     menu_draw_overlay
+.do_flip:
+        jsr     ORIG+$1bbe
         tst.b   fast
         ble.s   .done
         st      level_live
@@ -497,7 +517,8 @@ BLT_ENDMASK2    equ     $ffff8a2a
 BLT_ENDMASK3    equ     $ffff8a2c
 TEMP_WORDS      equ     256             ; routine 4 mask: groups x lines (largest frame: 152)
 MASK_BYTES      equ     32768           ; start-up masks: 1 word per 8-byte sprite group
-LVL_MAX         equ     24576           ; LEVELS.MTL load buffer (tools/mtl.py FILE_MAX)
+LVL_BUF         equ     $80000          ; 64 KB level pack buffer in high RAM
+LVL_MAX         equ     65536           ; LEVELS.MTL load buffer (tools/mtl.py FILE_MAX)
 MAX_ENEMIES     equ     15              ; object slots 1..15 (tools/mtl.py MAX_ENEMIES)
 
 ; ---- Object table ------------------------------------------------------------------
@@ -523,11 +544,12 @@ OBJS            equ     obj_table-$1fc2 ; OBJS+$1fc6 = the mouse's slot, as ORIG
 
 ; [17] $00c4: move.l #$40000,d1 / move.l #$6000,d0 / bsr $2fec (SCRENS1.BIN)
 hook_load_files:
+        move.l  $70.w,orig_vbl          ; save TOS VBL for safe GEMDOS disk access
         move.l  #$40000,d1
         move.l  #$6000,d0
         jsr     ORIG+$2fec              ; (prints a disk error and goes on if missing)
         lea     lvl_name(pc),a0
-        move.l  #lvl_file,d1
+        move.l  #LVL_BUF,d1
         move.l  #LVL_MAX,d0
         jmp     ORIG+$2fec
 
@@ -569,7 +591,6 @@ hook_level_select:
         beq.s   .flat
         tst.b   can_scroll
         beq.s   .flat
-        st      scroll
         move.w  lvl_w,d1
         addq.w  #5,d1
         lsl.w   #3,d1
@@ -583,6 +604,9 @@ hook_level_select:
         subi.l  #RING0,d1
         move.l  d2,d0
         add.l   d2,d0
+        cmp.l   d1,d0                   ; at least 2 rings must fit below PHYSTOP
+        bhi.s   .flat
+        st      scroll
         add.l   d2,d0
         cmp.l   d1,d0
         sls     has_clean_ring
@@ -1077,7 +1101,8 @@ hook_restore_all:
         beq.s   .flat
         bsr     cur_sb                  ; restore with the camera the screen was drawn with
         bsr     set_active
-.flat:  move.w  ORIG+$a64,d5
+.flat:  bsr     menu_restore_overlay
+        move.w  ORIG+$a64,d5
         tst.b   clean
         bne.s   .two
         clr.w   d6
@@ -1389,7 +1414,7 @@ RING_R          equ     256
 RING_BANDS      equ     RING_R/8
 RING_LINES      equ     RING_R+200
 RING_COPY_MAX   equ     200/8
-RING0           equ     $80000
+RING0           equ     $90000          ; rings / clean_bg live above the 64 KB LVL_BUF
 VIEW_H          equ     184             ; playfield lines; the HUD split below
 MAX_COLS        equ     24              ; valid columns kept per ring
 PHYSTOP         equ     $42e
@@ -2396,6 +2421,9 @@ hook_clear_scr:
         bne.s   .in_ld
         sf      scroll
         sf      has_clean_ring
+        sf      pack_custom
+        sf      menu_drawn
+        sf      menu_drawn+1
         move.l  #$03ff04bd,ORIG+$4dd2
         move.l  #$04000500,ORIG+$4dd6
 .in_ld: sf      in_level_load
@@ -2644,6 +2672,8 @@ hook_skip:
 .flat:  subi.w  #$9c,d1
         rts
 
+        include "mt_menu.s"
+
         section bss
 sbuf:   ds.b    3*SB_SIZE
 ls_tab: ds.l    256
@@ -2656,7 +2686,6 @@ blt_syp: ds.w   1
 blt_mya: ds.w   1
 blt_t:  ds.w    TEMP_WORDS
 mask_buf: ds.b  MASK_BYTES
-lvl_file: ds.b  LVL_MAX
 lvl_rec: ds.b   $106+MAX_ENEMIES*24     ; the original 512-byte record, longer enemy list
 coll_map: ds.b  MAP_GUARD+4
         section text

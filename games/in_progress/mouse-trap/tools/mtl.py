@@ -24,7 +24,7 @@ ORIGIN = 0x400                              # the game's coordinates are world p
 FLAG_SCROLL = 1
 MAX_W, MAX_H = 64, 48
 MAX_ENEMIES = 15                            # object slots 1..15 (the patch's obj_table, MAX_ENEMIES)
-FILE_MAX = 24576                            # the patch's load buffer (LVL_MAX in mt_patch.s)
+FILE_MAX = 65536                            # the patch's load buffer (LVL_MAX in mt_patch.s)
 N_CAMPAIGN = 40                             # original screens 0-39 (39 is played first)
 SCREEN = 512
 

@@ -27,6 +27,7 @@ GAME_DIR = Path(__file__).resolve().parent.parent
 FLOPPY = GAME_DIR / "originals" / "Mouse Trap (1987)(Micro Value).st"
 EXTRACTED = GAME_DIR / "work" / "extracted"
 PATCH_SRC = GAME_DIR / "patches" / "mt_patch.s"
+EDITOR_SRC = GAME_DIR / "patches" / "mt_editor.s"
 PATCH_OBJ = GAME_DIR / "work" / "mt_patch.tos"
 SPEED_INC = GAME_DIR / "build" / "mt_speed.i"           # generated (git-ignored)
 OVERLAY = GAME_DIR / "work" / "disk_overlay"
@@ -98,6 +99,20 @@ HOOKS = [
     (0x1B8A, "jmp", 31, bytes.fromhex("303c1f3f207c00078000"), 10),
     # Left clip of a sprite: add.w d2,d7 / subi.w #$f,d7 / ble.w $4dc8 -> jmp hook_clip_left.
     (0x4D8C, "jmp", 32, bytes.fromhex("de420447000f6f000034"), 10),
+    # Attract mode frame input: bsr.w $1c00 / cmp.w #$20,d0 -> jsr hook_attract_menu (Z=1 starts).
+    (0x1780, "jsr", 33, bytes.fromhex("6100047eb07c0020"), 8),
+    # Game start level: move.w #$27,$1736.l -> jsr hook_game_start (39 or 0 for custom packs).
+    (0x1592, "jsr", 34, bytes.fromhex("33fc002700001736"), 8),
+    # Next level: subq.w #1,$1736.l / bmi.w $161a -> jmp hook_next_level (forward for custom packs).
+    (0x1604, "jmp", 35, bytes.fromhex("5379000017366b00000e"), 10),
+    # Title screen draw ($78000): move.w #$4010,d7 / bsr.w $24a0 -> jsr hook_title_credit.
+    (0x01B4, "jsr", 36, bytes.fromhex("3e3c4010610022e6"), 8),
+    # IKBD byte handler: tst.b $7c10.l / bne.w $7d7a -> jmp hook_ikbd_byte (relative mouse packets).
+    (0x7CEA, "jmp", 37, bytes.fromhex("4a3900007c1066000088"), 10),
+    # Initial title screen draw ($78000): move.w #$2010,d7 / bsr.w $24a0 -> jsr hook_title_credit1.
+    (0x0140, "jsr", 38, bytes.fromhex("3e3c20106100235a"), 8),
+    # After game loop ($0166): bsr.w $157c / bra.w $126 -> jmp hook_after_game (instant [TEST] return).
+    (0x0166, "jmp", 39, bytes.fromhex("610014146000ffba"), 8),
 ]
 
 # Constants changed for the 64-column map: (text offset, original bytes, new bytes).
@@ -306,15 +321,28 @@ def build(stock: bool, keep_levels: bool = False):
 
     dst = OVERLAY / "AUTO"
     saved_levels = (dst / "LEVELS.MTL").read_bytes() if keep_levels and (dst / "LEVELS.MTL").is_file() else None
+    packs_dir = dst / "PACKS"
+    saved_packs = {p.name: p.read_bytes() for p in packs_dir.iterdir() if p.is_file()} if packs_dir.is_dir() else {}
     if OVERLAY.exists():
         shutil.rmtree(OVERLAY)
     dst.mkdir(parents=True)
     for name in DATA_FILES:
         shutil.copy2(auto / name, dst / name)
     (dst / "LEVELS.MTL").write_bytes(saved_levels if saved_levels is not None else mtl.convert((auto / "SCRENS1.BIN").read_bytes()))
+    if saved_packs:
+        packs_dir.mkdir(parents=True, exist_ok=True)
+        for name, data in saved_packs.items():
+            (packs_dir / name).write_bytes(data)
     (dst / "MOUSE.PRG").write_bytes(write_prg(full, bss, relocs))
     print(f"built {dst / 'MOUSE.PRG'}: TEXT {len(full):#x}, BSS {bss:#x}, patch {len(code)} B, "
           f"{len(HOOKS)} hooks, {len(relocs)} relocations, {MAX_PROGRAM - size} B to spare")
+    if EDITOR_SRC.exists():
+        ed_bin = dst / "MTEDIT.BIN"
+        subprocess.run(["vasmm68k_mot", "-Fbin", "-m68000", "-quiet", "-no-opt",
+                        f"-I{PATCH_SRC.parent}", "-o", str(ed_bin), str(EDITOR_SRC)], check=True)
+        ed_size = ed_bin.stat().st_size
+        assert ed_size <= 65536, f"MTEDIT.BIN {ed_size} B > 65536 B"
+        print(f"built {ed_bin}: {ed_size} B ({65536 - ed_size} B free)")
 
 
 if __name__ == "__main__":
