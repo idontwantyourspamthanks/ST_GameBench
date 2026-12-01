@@ -69,6 +69,9 @@ COOKIES equ     $5a0
         bra.w   hook_ikbd_byte          ; [37] $7cea IKBD byte (mouse packets)
         bra.w   hook_title_credit1      ; [38] $0140 initial title screen credit overlay
         bra.w   hook_after_game         ; [39] $0166 return from game -> instant editor resume
+        bra.w   hook_2p_physics         ; [40] $153e 1P/2P mouse physics
+        bra.w   hook_2p_draw            ; [41] $1572 1P/2P draw objects + death check
+        bra.w   hook_sfx                ; [42] $62f2 STE 12.5 kHz DMA SFX (with YM fallback)
 
 ; ---- Variables (in TEXT: they need initial values) ---------------------------
 fast:           dc.b    -1              ; -1 before init, 0 = 25 Hz mode, 1 = 50 Hz mode
@@ -115,6 +118,36 @@ phit:           dc.b    0,0             ; per screen: a sprite reached the panel
 hdirty:         dc.b    1,1             ; per screen: the bottom HUD strip was drawn on
 jag_ok:         dc.b    0               ; 0=unprobed, 1=STE/Falcon enhanced ports, -1=none
 jag_prev:       dc.b    0               ; last merged STE/JagPad mask in ORIG+$7c5a
+joy_ste_a:      dc.b    0               ; STE Enhanced Port A / JagPad A (bits 0..3,7)
+joy_ste_b:      dc.b    0               ; STE Enhanced Port B / JagPad B (bits 0..3,7)
+two_player:     dc.b    0               ; 0=1P, 1=2P co-op
+p1_port:        dc.b    0               ; 0=MainJoy, 1=MouseJoy, 2=STE_A, 3=STE_B, 4=Keys
+p2_port:        dc.b    1
+db9_p1_raw:     dc.b    0               ; saved DB9 Port 1 byte during 2P physics
+p1_in_b:        dc.b    0               ; sampled P1 controller byte for current frame
+p2_in_b:        dc.b    0               ; sampled P2 controller byte for current frame
+p2_spr_ok:      dc.b    0               ; 1 once P2 recoloured frames & P1 safe eyes built
+                even
+p1_invuln:      dc.w    0               ; respawn invulnerability frames
+p2_invuln:      dc.w    0
+p1_dying:       dc.w    0               ; >0: P1 death animation countdown (48..1)
+p2_dying:       dc.w    0               ; >0: P2 death animation countdown (48..1)
+p1_start_x:     dc.w    0               ; saved level start X/Y for P1
+p1_start_y:     dc.w    0
+p2_start_x:     dc.w    0               ; saved level start X/Y for P2
+p2_start_y:     dc.w    0
+p1_fb2:         dc.w    0               ; saved $0fb2 touched-tile index for P1
+p2_fb2:         dc.w    0               ; saved $0fb2 touched-tile index for P2
+p1_dead:        dc.b    0               ; 1 = P1 permanently dead (0 spare lives)
+p2_dead:        dc.b    0               ; 1 = P2 permanently dead (0 spare lives)
+p1_final:       dc.b    0               ; 1 = P1 dying on 0 spare lives (will stay dead)
+p2_final:       dc.b    0               ; 1 = P2 dying on 0 spare lives (will stay dead)
+p1_rest:        dc.b    0               ; remaining restore frames (2..0) after becoming dead
+p2_rest:        dc.b    0
+dma_ok:         dc.b    0               ; 0=unprobed, 1=STE/Falcon/TT DMA, -1=none
+dma_sfx_on:     dc.b    1               ; 1=STE 12.5 kHz DMA SFX enabled
+                even
+dma_cur_prio:   dc.w    0
 pdirty:         dc.b    1,1             ; per screen: the side panel was drawn on
                 even
 ls:             dc.w    160             ; ring line stride (bytes)
@@ -354,11 +387,7 @@ hook_pickups:
 .flat:
         tst.b   has_blitter
         sgt     in_pickups
-        jsr     ORIG+$f10
-        move.b  parity,d0
-        or.b    did_catchup,d0
-        beq.s   .skip
-        jsr     ORIG+$9ac
+        bsr     hook_2p_world
 .skip:  sf      did_catchup
         sf      in_pickups
         tst.b   scr_border
@@ -1106,13 +1135,38 @@ hook_restore_all:
 .flat:  bsr     menu_restore_overlay
         move.w  ORIG+$a64,d5
         tst.b   clean
-        bne.s   .two
+        beq.s   .all_go
+        bsr.s   .two
+        bra.s   .rest_p2
+.all_go:
         clr.w   d6
-.all:   move.w  d6,d0
+.all:   tst.w   d6
+        bne.s   .all_r
+        tst.b   two_player
+        beq.s   .all_r
+        tst.b   p1_dead
+        beq.s   .all_r
+        tst.b   p1_rest
+        beq.s   .all_n
+        subq.b  #1,p1_rest
+.all_r: move.w  d6,d0
         jsr     ORIG+$32c
-        addq.w  #1,d6
+.all_n: addq.w  #1,d6
         dbra    d5,.all
-        rts
+.rest_p2:
+        tst.b   two_player
+        beq.s   .r_out
+        tst.b   p2_dead
+        beq.s   .rp2_go
+        tst.b   p2_rest
+        beq.s   .r_out
+        subq.b  #1,p2_rest
+.rp2_go:
+        bsr     swap_p2_slot
+        moveq   #0,d0
+        jsr     ORIG+$32c
+        bsr     swap_p2_slot
+.r_out: rts
 .two:   moveq   #0,d7                   ; pass 0: not routine 2, pass 1: routine 2
 .pass:  move.w  ORIG+$a64,d5
         clr.w   d6
@@ -1125,7 +1179,16 @@ hook_restore_all:
         seq     d1
         cmp.b   d7,d1
         bne.s   .skip
-        move.w  d6,d0
+        tst.w   d6
+        bne.s   .obj_r
+        tst.b   two_player
+        beq.s   .obj_r
+        tst.b   p1_dead
+        beq.s   .obj_r
+        tst.b   p1_rest
+        beq.s   .skip
+        subq.b  #1,p1_rest
+.obj_r: move.w  d6,d0
         movem.w d5-d7,-(sp)
         jsr     ORIG+$32c
         movem.w (sp)+,d5-d7
@@ -1143,12 +1206,54 @@ hook_level_built:
         sf      catchup
         sf      did_catchup
         jsr     ORIG+$1092
+        tst.b   p2_spr_ok
+        bne.s   .p2_ok
+        bsr     p2_build_sprites
+.p2_ok: tst.b   two_player
+        beq.w   .no_2p_init
+        clr.w   p1_invuln
+        clr.w   p2_invuln
+        clr.w   p1_dying
+        clr.w   p2_dying
+        clr.w   p1_fb2
+        clr.w   p2_fb2
+        sf      p1_dead
+        sf      p2_dead
+        sf      p1_final
+        sf      p2_final
+        sf      p1_rest
+        sf      p2_rest
+        move.w  OBJS+$1fc6+0,d0
+        move.w  OBJS+$1fc6+2,d1
+        move.w  d0,p1_start_x
+        move.w  d1,p1_start_y
+        lea     p1_state,a1
+        bsr     save_mouse_ctx
+        lea     p2_state,a1
+        bsr     save_mouse_ctx
+        ; Offset P2's starting X by -16 (or +16 if near left edge) so both mice are visible
+        lea     p2_state,a1
+        move.w  p1_start_x,d0
+        cmpi.w  #$410,d0
+        blt.s   .p2_rt
+        subi.w  #16,d0
+        bra.s   .p2_x
+.p2_rt: addi.w  #16,d0
+.p2_x:  move.w  d0,p2_start_x
+        move.w  p1_start_y,p2_start_y
+        move.w  d0,0(a1)
+        move.w  d0,$0c(a1)
+        move.w  d0,$18(a1)
+.no_2p_init:
         tst.b   scroll
         beq.s   .flat
         move.b  has_clean_ring,clean
         bsr     scroll_level_init
-        jmp     ORIG+$170e
+        bra.s   .draw_init
 .flat:  bsr.s   clean_setup
+.draw_init:
+        tst.b   two_player
+        bne.w   hook_2p_draw
         jmp     ORIG+$170e              ; its rts returns to the level loader
 
 clean_setup:
@@ -1489,7 +1594,21 @@ set_active:
 ; Camera: keep the mouse inside a dead zone, clamp to the level.
 update_camera:
         movem.l d0-d2,-(sp)
-        move.w  OBJS+$1fc6,d0           ; mouse x, y (+ origin)
+        move.w  OBJS+$1fc6,d0           ; mouse x (+ origin)
+        tst.b   two_player
+        beq.s   .cam_x1
+        tst.b   p1_dead
+        beq.s   .cx_p1ok
+        tst.b   p2_dead
+        bne.s   .cam_x1
+        move.w  p2_state,d0
+        bra.s   .cam_x1
+.cx_p1ok:
+        tst.b   p2_dead
+        bne.s   .cam_x1
+        add.w   p2_state,d0
+        lsr.w   #1,d0
+.cam_x1:
         subi.w  #$400-16,d0             ; ~ its middle
         move.w  d0,d1
         sub.w   cam_x,d1
@@ -1515,6 +1634,20 @@ update_camera:
         move.w  d2,d0
 .x1:    move.w  d0,cam_x
         move.w  OBJS+$1fc8,d0
+        tst.b   two_player
+        beq.s   .cam_y1
+        tst.b   p1_dead
+        beq.s   .cy_p1ok
+        tst.b   p2_dead
+        bne.s   .cam_y1
+        move.w  p2_state+2,d0
+        bra.s   .cam_y1
+.cy_p1ok:
+        tst.b   p2_dead
+        bne.s   .cam_y1
+        add.w   p2_state+2,d0
+        lsr.w   #1,d0
+.cam_y1:
         subi.w  #$3ff-12,d0
         move.w  d0,d1
         sub.w   cam_y,d1
@@ -2557,13 +2690,14 @@ hook_vbl:
         sf      disp_on
 
 ; Poll STE Enhanced Joystick Ports (A & B) + Atari Jaguar Joypads (A & B),
-; merging non-destructively into ORIG+$7c5a alongside the normal DB9 joystick.
+; storing joy_ste_a / joy_ste_b and merging into ORIG+$7c5a in 1P mode.
 jag_vbl_poll:
         tst.b   jag_ok
         bmi.w   .jret
         beq.w   jag_probe
-        movem.l d0-d2/a0,-(sp)
-        moveq   #0,d2                   ; bits 0..3 = U/D/L/R, bit 7 = Fire
+        movem.l d0-d3/a0,-(sp)
+        moveq   #0,d2                   ; d2 = Port A byte
+        moveq   #0,d3                   ; d3 = Port B byte
         lea     $ffff9200.w,a0          ; word/long accesses only (byte read faults on STE)
         move.l  (a0),d0                 ; high word=$ff9200, low word=$ff9202 (Group 4)
         move.w  d0,d1
@@ -2580,14 +2714,14 @@ jag_vbl_poll:
         lsr.w   #4,d1
         not.b   d1
         andi.b  #$0f,d1
-        or.b    d1,d2
+        or.b    d1,d3
 .no_pb: swap    d0                      ; d0.w = $ff9200: bit 0 = Port A Fire/A, bit 2 = Port B Fire/A
         btst    #0,d0
-        beq.s   .fire_a
-        btst    #2,d0
-        bne.s   .grp3
-.fire_a:
+        bne.s   .fa_b
         bset    #7,d2
+.fa_b:  btst    #2,d0
+        bne.s   .grp3
+        bset    #7,d3
 .grp3:  move.w  #$ffdd,2(a0)            ; Group 3: JagPad B (bit 1 Port A, bit 3 Port B)
         nop
         nop
@@ -2595,11 +2729,11 @@ jag_vbl_poll:
         nop
         move.w  (a0),d1
         btst    #1,d1
-        beq.s   .fire_b
-        btst    #3,d1
-        bne.s   .grp2
-.fire_b:
+        bne.s   .fb_b
         bset    #7,d2
+.fb_b:  btst    #3,d1
+        bne.s   .grp2
+        bset    #7,d3
 .grp2:  move.w  #$ffbb,2(a0)            ; Group 2: JagPad C (bit 1 Port A, bit 3 Port B)
         nop
         nop
@@ -2607,20 +2741,25 @@ jag_vbl_poll:
         nop
         move.w  (a0),d1
         btst    #1,d1
-        beq.s   .fire_c
-        btst    #3,d1
-        bne.s   .re_g4
-.fire_c:
+        bne.s   .fc_b
         bset    #7,d2
+.fc_b:  btst    #3,d1
+        bne.s   .re_g4
+        bset    #7,d3
 .re_g4: move.w  #$ffee,2(a0)            ; leave Group 4 selected for next VBL
-        move.b  ORIG+$7c5a,d0           ; merge cleanly with IKBD DB9 joystick 1
+        move.b  d2,joy_ste_a
+        move.b  d3,joy_ste_b
+        tst.b   two_player
+        bne.s   .jpop
+        or.b    d3,d2                   ; 1P: merge Port A | Port B into ORIG+$7c5a
+        move.b  ORIG+$7c5a,d0
         move.b  jag_prev,d1
         not.b   d1
         and.b   d1,d0
         or.b    d2,d0
         move.b  d0,ORIG+$7c5a
         move.b  d2,jag_prev
-        movem.l (sp)+,d0-d2/a0
+.jpop:  movem.l (sp)+,d0-d3/a0
 .jret:  rts
 
 ; One-time bus-error-guarded probe for STE/Falcon enhanced joystick ports
@@ -2771,6 +2910,693 @@ hook_skip:
 .flat:  subi.w  #$9c,d1
         rts
 
+; =============================================================================
+; Simultaneous 2-Player Co-op Engine (Hooks 40 & 41)
+; =============================================================================
+
+; Build P2 recoloured sprites (frames 0..15: yellow jumper->blue, blue shorts->red)
+; and remap deadly col 12/15 eye pixels -> safe col 10/2 on both P1 and P2.
+p2_build_sprites:
+        movem.l d0-d7/a0-a3,-(sp)
+        moveq   #0,d7                   ; frame 0..15
+.flp:   move.w  d7,d0
+        mulu    #10,d0
+        lea     ORIG+$2876,a2
+        movea.l 6(a2,d0.w),a0           ; P1 cut frame
+        move.w  d7,d0
+        mulu    #576,d0
+        lea     p2_frames,a1
+        adda.l  d0,a1                   ; P2 frame dest
+        moveq   #71,d6                  ; 72 groups (3 groups x 24 lines)
+.glp:   move.w  0(a0),d0                ; p0
+        move.w  2(a0),d1                ; p1
+        move.w  4(a0),d2                ; p2
+        move.w  6(a0),d3                ; p3
+        move.l  d6,-(sp)
+        moveq   #0,d4                   ; P1 out p0/p1
+        moveq   #0,d5                   ; P1 out p2/p3
+        swap    d4                      ; high word = P2 out p0/p1? Use stack!
+        clr.l   -(sp)                   ; [sp] = P2 p0.w, 2(sp) = P2 p1.w
+        clr.l   -(sp)                   ; [sp] = P2 p2.w, 2(sp) = P2 p3.w
+        ; Simpler: accumulate P1 in d4/d5 (each holds 2 words) and P2 in 4 words on stack
+        moveq   #15,d6                  ; bit 15..0
+.px:    moveq   #0,d4
+        btst    d6,d0
+        beq.s   .b1
+        bset    #0,d4
+.b1:    btst    d6,d1
+        beq.s   .b2
+        bset    #1,d4
+.b2:    btst    d6,d2
+        beq.s   .b3
+        bset    #2,d4
+.b3:    btst    d6,d3
+        beq.s   .c_ok
+        bset    #3,d4
+.c_ok:  ; d4 = original colour 0..15; remap P1 deadly eye pixels (12->10, 15->2)
+        move.w  d4,d5
+        cmpi.w  #12,d5
+        bne.s   .p1_15
+        moveq   #10,d5
+        bra.s   .p1_wr
+.p1_15: cmpi.w  #15,d5
+        bne.s   .p1_wr
+        moveq   #2,d5
+.p1_wr: ; Update P1 planes in d0..d3? Wait: d0..d3 still hold source! Write back to a0?
+        ; Let's clear/set bit d6 in 0..6(a0) and 0..6(a1) directly? Faster in registers!
+        ; Actually, a0/a1 are already in RAM: test bits of d5 and d4 -> set bits in (sp)!
+        ; Let's use 8(sp)..14(sp) for P1, 0(sp)..6(sp) for P2.
+        ; Even cleaner: let's just do bit-set/clr on (a0) for P1 if d5 != d4!
+        cmp.w   d4,d5
+        beq.s   .do_p2
+        bclr    d6,d0
+        btst    #0,d5
+        beq.s   .p1a
+        bset    d6,d0
+.p1a:   bclr    d6,d1
+        btst    #1,d5
+        beq.s   .p1b
+        bset    d6,d1
+.p1b:   bclr    d6,d2
+        btst    #2,d5
+        beq.s   .p1c
+        bset    d6,d2
+.p1c:   bclr    d6,d3
+        btst    #3,d5
+        beq.s   .do_p2
+        bset    d6,d3
+.do_p2: ; Remap P2 colour: 12->10, 15->2, 4/9->1 (blue jumper), 1->6 (red shorts)
+        cmpi.w  #12,d4
+        bne.s   .p2_15
+        moveq   #10,d4
+        bra.s   .p2_wr
+.p2_15: cmpi.w  #15,d4
+        bne.s   .p2_4
+        moveq   #2,d4
+        bra.s   .p2_wr
+.p2_4:  cmpi.w  #4,d4
+        beq.s   .p2_bl
+        cmpi.w  #9,d4
+        bne.s   .p2_1
+.p2_bl: moveq   #1,d4
+        bra.s   .p2_wr
+.p2_1:  cmpi.w  #1,d4
+        bne.s   .p2_wr
+        moveq   #6,d4
+.p2_wr: ; Memory bset is byte-only on 68000: bits 8..15 go to high byte (0/2/4/6(sp)), bits 0..7 to low byte (1/3/5/7(sp))
+        move.w  d6,d5
+        cmpi.w  #8,d5
+        blt.s   .p2_lo
+        subq.w  #8,d5
+        btst    #0,d4
+        beq.s   .qh1
+        bset    d5,6(sp)                ; p0 high byte
+.qh1:   btst    #1,d4
+        beq.s   .qh2
+        bset    d5,4(sp)                ; p1 high byte
+.qh2:   btst    #2,d4
+        beq.s   .qh3
+        bset    d5,2(sp)                ; p2 high byte
+.qh3:   btst    #3,d4
+        beq.s   .qnx
+        bset    d5,0(sp)                ; p3 high byte
+        bra.s   .qnx
+.p2_lo: btst    #0,d4
+        beq.s   .q1
+        bset    d5,7(sp)                ; p0 low byte
+.q1:    btst    #1,d4
+        beq.s   .q2
+        bset    d5,5(sp)                ; p1 low byte
+.q2:    btst    #2,d4
+        beq.s   .q3
+        bset    d5,3(sp)                ; p2 low byte
+.q3:    btst    #3,d4
+        beq.s   .qnx
+        bset    d5,1(sp)                ; p3 low byte
+.qnx:   dbra    d6,.px
+        move.w  d0,(a0)+
+        move.w  d1,(a0)+
+        move.w  d2,(a0)+
+        move.w  d3,(a0)+
+        move.w  6(sp),(a1)+
+        move.w  4(sp),(a1)+
+        move.w  2(sp),(a1)+
+        move.w  0(sp),(a1)+
+        addq.l  #8,sp
+        move.l  (sp)+,d6
+        dbra    d6,.glp
+        addq.w  #1,d7
+        cmpi.w  #16,d7
+        blt.w   .flp
+        st      p2_spr_ok
+        movem.l (sp)+,d0-d7/a0-a3
+        rts
+
+; Save active mouse context -> (a1) (106 bytes)
+save_mouse_ctx:
+        movem.l d0/a0-a1,-(sp)
+        lea     OBJS+$1fc6,a0
+        moveq   #15,d0                  ; 64 B slot 0
+.s0:    move.l  (a0)+,(a1)+
+        dbra    d0,.s0
+        move.l  ORIG+$029e,(a1)+        ; 8 B ($029e..$02a5)
+        move.l  ORIG+$02a2,(a1)+
+        move.w  ORIG+$04e4,(a1)+        ; 2 B ($04e4..$04e5)
+        move.l  ORIG+$0670,(a1)+        ; 12 B ($0670..$067b)
+        move.l  ORIG+$0674,(a1)+
+        move.l  ORIG+$0678,(a1)+
+        move.w  ORIG+$079c,(a1)+        ; 6 B ($079c..$07a1; preserve global $079a)
+        move.l  ORIG+$079e,(a1)+
+        move.l  ORIG+$09a8,(a1)+        ; 4 B ($09a8..$09ab)
+        move.l  ORIG+$1da8,(a1)+        ; 8 B ($1da8..$1daf)
+        move.l  ORIG+$1dac,(a1)+
+        movem.l (sp)+,d0/a0-a1
+        rts
+
+; Load (a1) -> active mouse context (106 bytes)
+load_mouse_ctx:
+        movem.l d0/a0-a1,-(sp)
+        lea     OBJS+$1fc6,a0
+        moveq   #15,d0
+.l0:    move.l  (a1)+,(a0)+
+        dbra    d0,.l0
+        move.l  (a1)+,ORIG+$029e
+        move.l  (a1)+,ORIG+$02a2
+        move.w  (a1)+,ORIG+$04e4
+        move.l  (a1)+,ORIG+$0670
+        move.l  (a1)+,ORIG+$0674
+        move.l  (a1)+,ORIG+$0678
+        move.w  (a1)+,ORIG+$079c
+        move.l  (a1)+,ORIG+$079e
+        move.l  (a1)+,ORIG+$09a8
+        move.l  (a1)+,ORIG+$1da8
+        move.l  (a1)+,ORIG+$1dac
+        movem.l (sp)+,d0/a0-a1
+        rts
+
+; Swap 64-byte slot 0 (OBJS+$1fc6) <-> p2_state, and $6c000 <-> p2_save if clean==0
+swap_p2_slot:
+        movem.l d0-d1/a0-a1,-(sp)
+        lea     OBJS+$1fc6,a0
+        lea     p2_state,a1
+        moveq   #15,d0
+.sw0:   move.l  (a0),d1
+        move.l  (a1),(a0)+
+        move.l  d1,(a1)+
+        dbra    d0,.sw0
+        tst.b   clean
+        bne.s   .sw_out
+        movea.l #$6c000,a0
+        lea     p2_save,a1
+        move.w  #255,d0
+.sw1:   move.l  (a0),d1
+        move.l  (a1),(a0)+
+        move.l  d1,(a1)+
+        dbra    d0,.sw1
+.sw_out:
+        movem.l (sp)+,d0-d1/a0-a1
+        rts
+
+; Handle death in 2P co-op.
+; In: d7 = 0 (P1) or 1 (P2), dying mouse active in slot 0 (OBJS+$1fc6).
+handle_2p_death:
+        clr.b   ORIG+$079a
+        clr.w   ORIG+$4de0
+        cmpi.w  #1,ORIG+$03c4
+        ble.s   .no_spare
+        movem.l d0-d7/a0-a6,-(sp)
+        jsr     ORIG+$0380              ; EOR-erase old mouse heads on both screens
+        subq.w  #1,ORIG+$03c4
+        jsr     ORIG+$0380              ; EOR-draw updated mouse heads on both screens
+        moveq   #4,d0
+        jsr     ORIG+$62f2              ; death SFX
+        movem.l (sp)+,d0-d7/a0-a6
+        st      pdirty
+        st      pdirty+1
+        move.w  #$2f,OBJS+$1fc6+4
+        tst.w   d7
+        beq.s   .d1_sp
+        move.w  #48,p2_dying
+        sf      p2_final
+        rts
+.d1_sp: move.w  #48,p1_dying
+        sf      p1_final
+        rts
+.no_spare:
+        tst.w   d7
+        beq.s   .chk_p2
+        move.b  p1_dead,d0
+        or.b    p1_final,d0
+        bne.s   .game_over
+        bra.s   .final_one
+.chk_p2:
+        move.b  p2_dead,d0
+        or.b    p2_final,d0
+        bne.s   .game_over
+.final_one:
+        movem.l d0-d7/a0-a6,-(sp)
+        moveq   #4,d0
+        jsr     ORIG+$62f2              ; death SFX
+        movem.l (sp)+,d0-d7/a0-a6
+        move.w  #$2f,OBJS+$1fc6+4
+        tst.w   d7
+        beq.s   .f1
+        move.w  #48,p2_dying
+        st      p2_final
+        rts
+.f1:    move.w  #48,p1_dying
+        st      p1_final
+        rts
+.game_over:
+        tst.w   d7
+        beq.s   .go_set
+        ; P2 is the final dying mouse: copy slot 0 -> p1_state so $1678 animates at P2's coords
+        movem.l d0/a0-a1,-(sp)
+        lea     OBJS+$1fc6,a0
+        lea     p1_state,a1
+        moveq   #15,d0
+.cp_go: move.l  (a0)+,(a1)+
+        dbra    d0,.cp_go
+        movem.l (sp)+,d0/a0-a1
+.go_set:
+        move.w  #1,ORIG+$03c4           ; $15e2 drops 1 -> 0 (Game Over)
+        move.b  #1,ORIG+$079a           ; trigger original $1678 death anim + exit
+        rts
+
+; Advance one frame of 2P death animation (48..1 -> respawn or final dead).
+; In: d7 = 0 (P1) or 1 (P2), dying mouse loaded in slot 0 (OBJS+$1fc6).
+tick_2p_dying:
+        tst.w   d7
+        beq.s   .td1
+        subq.w  #1,p2_dying
+        move.w  p2_dying,d0
+        bra.s   .td_c
+.td1:   subq.w  #1,p1_dying
+        move.w  p1_dying,d0
+.td_c:  beq.s   .td_done
+        cmpi.w  #33,d0
+        bcs.s   .td_poof
+        move.w  #$2f,d1
+        btst    #1,d0
+        beq.s   .td_sf
+        moveq   #$30,d1
+.td_sf: move.w  d1,OBJS+$1fc6+4
+        rts
+.td_poof:
+        cmpi.w  #32,d0
+        bne.s   .td_pf
+        addq.w  #5,OBJS+$1fc6
+.td_pf: moveq   #32,d1
+        sub.w   d0,d1
+        divu    #6,d1
+        andi.w  #$ffff,d1
+        cmpi.w  #4,d1
+        ble.s   .td_ok
+        moveq   #4,d1
+.td_ok: addi.w  #$ba,d1
+        move.w  d1,OBJS+$1fc6+4
+        rts
+.td_done:
+        tst.w   d7
+        beq.s   .dn1
+        tst.b   p2_final
+        beq.s   .resp2
+        st      p2_dead
+        move.b  #2,p2_rest
+        sf      p2_final
+        bra.s   .chk_all_dead
+.dn1:   tst.b   p1_final
+        beq.s   .resp1
+        st      p1_dead
+        move.b  #2,p1_rest
+        sf      p1_final
+.chk_all_dead:
+        tst.b   p1_dead
+        beq.s   .td_r
+        tst.b   p2_dead
+        beq.s   .td_r
+        move.w  #1,ORIG+$03c4
+        move.b  #1,ORIG+$079a
+.td_r:  rts
+.resp2: move.w  p2_start_x,OBJS+$1fc6+0
+        move.w  p2_start_y,OBJS+$1fc6+2
+        move.w  #75,p2_invuln
+        bra.s   .resp_clr
+.resp1: move.w  p1_start_x,OBJS+$1fc6+0
+        move.w  p1_start_y,OBJS+$1fc6+2
+        move.w  #75,p1_invuln
+.resp_clr:
+        clr.w   OBJS+$1fc6+4
+        move.w  #$306,OBJS+$1fc6+6
+        clr.w   ORIG+$029e
+        clr.b   ORIG+$02a0
+        move.b  #1,ORIG+$02a1           ; keep player controls enabled!
+        clr.l   ORIG+$02a2
+        clr.w   ORIG+$04e4
+        move.w  #3,ORIG+$0670
+        clr.w   ORIG+$0672
+        clr.l   ORIG+$0674
+        clr.w   ORIG+$0678
+        move.w  #$ffff,ORIG+$067a
+        clr.w   ORIG+$079c
+        clr.l   ORIG+$079e
+        clr.l   ORIG+$1da8
+        clr.l   ORIG+$1dac
+        rts
+
+; [40] $153e: 1P/2P mouse physics
+hook_2p_physics:
+        tst.b   two_player
+        bne.w   .go2p
+        cmpi.b  #1,p1_port
+        bne.s   .p1_stock
+        move.b  ORIG+$7c5a,db9_p1_raw
+        move.b  ORIG+$7c52,d0
+        or.b    d0,ORIG+$7c5a
+        jsr     ORIG+$01c6
+        jsr     ORIG+$02a6
+        jsr     ORIG+$07e8
+        jsr     ORIG+$091a
+        jsr     ORIG+$05ba
+        jsr     ORIG+$0612
+        move.b  db9_p1_raw,d0
+        or.b    ORIG+$7c52,d0
+        cmp.b   ORIG+$7c5a,d0
+        bne.s   .p1_r
+        move.b  db9_p1_raw,ORIG+$7c5a
+.p1_r:  rts
+.p1_stock:
+        jsr     ORIG+$01c6
+        jsr     ORIG+$02a6
+        jsr     ORIG+$07e8
+        jsr     ORIG+$091a
+        jsr     ORIG+$05ba
+        jmp     ORIG+$0612
+.go2p:  move.b  ORIG+$7c5a,db9_p1_raw
+        move.b  p1_port,d0
+        bsr     read_ctrl_port
+        move.b  d0,p1_in_b
+        move.b  p2_port,d0
+        bsr     read_ctrl_port
+        move.b  d0,p2_in_b
+        ; --- Player 1 ---
+        tst.b   p1_dead
+        bne.w   .p2_go
+        tst.w   p1_dying
+        beq.s   .p1_live
+        moveq   #0,d7
+        bsr     tick_2p_dying
+        bra.s   .p1_sv
+.p1_live:
+        tst.w   p1_invuln
+        beq.s   .p1_in
+        subq.w  #1,p1_invuln
+.p1_in: clr.w   ORIG+$0fb2
+        move.b  p1_in_b,ORIG+$7c5a
+        jsr     ORIG+$01c6
+        jsr     ORIG+$02a6
+        jsr     ORIG+$07e8
+        jsr     ORIG+$091a
+        jsr     ORIG+$05ba
+        jsr     ORIG+$0612
+        move.w  ORIG+$0fb2,p1_fb2
+        tst.b   ORIG+$079a
+        beq.s   .p1_sv
+        bmi.s   .p1_sv
+        tst.w   p1_invuln
+        beq.s   .p1_die
+        clr.b   ORIG+$079a
+        bra.s   .p1_sv
+.p1_die:
+        moveq   #0,d7
+        bsr     handle_2p_death
+.p1_sv: lea     p1_state,a1
+        bsr     save_mouse_ctx
+        ; --- Player 2 ---
+.p2_go: tst.b   ORIG+$079a
+        bne.w   .p2_done
+        tst.b   p2_dead
+        bne.w   .p2_done
+        lea     p2_state,a1
+        bsr     load_mouse_ctx
+        tst.w   p2_dying
+        beq.s   .p2_live
+        moveq   #1,d7
+        bsr     tick_2p_dying
+        bra.s   .p2_sv
+.p2_live:
+        tst.w   p2_invuln
+        beq.s   .p2_in
+        subq.w  #1,p2_invuln
+.p2_in: clr.w   ORIG+$0fb2
+        move.b  p2_in_b,ORIG+$7c5a
+        jsr     ORIG+$01c6
+        jsr     ORIG+$02a6
+        jsr     ORIG+$07e8
+        jsr     ORIG+$091a
+        jsr     ORIG+$05ba
+        jsr     ORIG+$0612
+        move.w  ORIG+$0fb2,p2_fb2
+        tst.b   ORIG+$079a
+        beq.s   .p2_sv
+        bmi.s   .p2_sv
+        tst.w   p2_invuln
+        beq.s   .p2_die
+        clr.b   ORIG+$079a
+        bra.s   .p2_sv
+.p2_die:
+        moveq   #1,d7
+        bsr     handle_2p_death
+.p2_sv: lea     p2_state,a1
+        bsr     save_mouse_ctx
+        ; --- Restore P1 active & raw DB9 Port 1 (unless IKBD updated mid-frame) ---
+.p2_done:
+        lea     p1_state,a1
+        bsr     load_mouse_ctx
+        move.b  p2_in_b,d0
+        cmp.b   ORIG+$7c5a,d0
+        bne.s   .keep_ikbd
+        move.b  db9_p1_raw,ORIG+$7c5a
+.keep_ikbd:
+        rts
+
+; Called from hook_pickups ($1566): 1P/2P cheese/exit ($0f10) & disappearing tiles ($09ac)
+hook_2p_world:
+        tst.b   two_player
+        bne.s   .w2p
+        jsr     ORIG+$0f10
+        move.b  parity,d0
+        or.b    did_catchup,d0
+        beq.w   .w_out
+        jmp     ORIG+$09ac
+.w2p:   tst.b   ORIG+$079a
+        bne.w   .w_out
+        tst.b   p1_dead
+        bne.s   .w_p2
+        tst.w   p1_dying
+        bne.s   .w_p2
+        move.w  p1_fb2,ORIG+$0fb2
+        jsr     ORIG+$0f10
+        move.b  parity,d0
+        or.b    did_catchup,d0
+        beq.s   .w_p1sv
+        jsr     ORIG+$09ac
+.w_p1sv:
+        lea     p1_state,a1
+        bsr     save_mouse_ctx
+.w_p2:  tst.b   ORIG+$079a
+        bne.s   .w_out
+        tst.b   p2_dead
+        bne.s   .w_out
+        tst.w   p2_dying
+        bne.s   .w_out
+        lea     p2_state,a1
+        bsr     load_mouse_ctx
+        move.w  p2_fb2,ORIG+$0fb2
+        jsr     ORIG+$0f10
+        move.b  parity,d0
+        or.b    did_catchup,d0
+        beq.s   .w_p2sv
+        jsr     ORIG+$09ac
+.w_p2sv:
+        lea     p2_state,a1
+        bsr     save_mouse_ctx
+        lea     p1_state,a1
+        bsr     load_mouse_ctx
+.w_out: rts
+
+; [41] $1572: 1P/2P draw all objects + collision death check
+hook_2p_draw:
+        tst.b   two_player
+        bne.s   .go2p
+        jsr     ORIG+$170e
+        jmp     ORIG+$1e52
+.go2p:  ; Draw enemies (count..1, skipping slot 0)
+        move.w  ORIG+$0a64,d6
+        beq.s   .dr_p1
+.el:    move.w  d6,d0
+        jsr     ORIG+$02f6
+        subq.w  #1,d6
+        bne.s   .el
+.dr_p1: clr.w   ORIG+$4de0
+        tst.b   p1_dead
+        bne.s   .p2_dr
+        tst.w   p1_dying
+        beq.s   .p1_chk
+        moveq   #0,d0
+        jsr     ORIG+$02f6
+        bra.s   .p2_dr
+.p1_chk:
+        tst.w   p1_invuln
+        beq.s   .p1_go
+        btst    #2,p1_invuln+1
+        bne.s   .p2_dr                  ; blink off during invuln
+.p1_go: moveq   #0,d0
+        jsr     ORIG+$02f6
+        tst.w   p1_invuln
+        bne.s   .p2_dr
+        tst.w   ORIG+$4de0
+        beq.s   .p2_dr
+        moveq   #0,d7
+        bsr     handle_2p_death
+        lea     p1_state,a1
+        bsr     save_mouse_ctx
+.p2_dr: tst.b   ORIG+$079a
+        beq.s   .p2_dr0
+        clr.w   ORIG+$4de0
+        rts
+.p2_dr0:
+        clr.w   ORIG+$4de0
+        bsr     swap_p2_slot
+        tst.b   p2_dead
+        bne.w   .p2_un
+        tst.w   p2_dying
+        beq.s   .p2_chk
+        moveq   #0,d0
+        jsr     ORIG+$02f6
+        bra.w   .p2_un
+.p2_chk:
+        tst.w   p2_invuln
+        beq.s   .p2_go
+        btst    #2,p2_invuln+1
+        bne.w   .p2_un
+.p2_go: move.w  OBJS+$1fc6+4,d1         ; P2 current frame (0..15)
+        cmpi.w  #16,d1
+        bcc.s   .p2_nf
+        move.w  d1,d2
+        mulu    #10,d2
+        lea     ORIG+$2876,a2
+        adda.w  d2,a2
+        move.l  6(a2),-(sp)             ; save original frame ptr
+        move.l  a2,-(sp)
+        mulu    #576,d1
+        lea     p2_frames,a3
+        adda.l  d1,a3
+        move.l  a3,6(a2)                ; point frame -> P2 recoloured sprite
+        moveq   #0,d0
+        jsr     ORIG+$02f6
+        movea.l (sp)+,a2
+        move.l  (sp)+,6(a2)             ; restore original frame ptr
+        bra.s   .p2_col
+.p2_nf: moveq   #0,d0
+        jsr     ORIG+$02f6
+.p2_col:
+        tst.w   p2_invuln
+        bne.s   .p2_un
+        tst.w   ORIG+$4de0
+        beq.s   .p2_un
+        moveq   #1,d7
+        bsr     handle_2p_death
+.p2_un: bsr     swap_p2_slot
+        clr.w   ORIG+$4de0
+        cmpi.b  #1,ORIG+$079a
+        bne.s   .d_out
+        lea     p1_state,a1
+        bsr     load_mouse_ctx
+.d_out: rts
+
+; ---- [42] $62f2: STE 12.5 kHz DMA Sample SFX (with YM fallback) -------------
+; Probe STE DMA Sound Control ($ffff8901) via bus-error vector ($8.w).
+dma_probe:
+        movem.l d0/a0,-(sp)
+        move.w  sr,-(sp)
+        ori.w   #$0700,sr
+        move.l  $8.w,a0
+        move.l  sp,d0
+        move.l  #.berr,$8.w
+        tst.b   $ffff8901.w
+        clr.b   $ffff8901.w
+        move.b  #1,dma_ok
+        bra.s   .done
+.berr:  movea.l d0,sp
+        move.b  #-1,dma_ok
+.done:  move.l  a0,$8.w
+        move.w  (sp)+,sr
+        movem.l (sp)+,d0/a0
+        rts
+
+; In: d0.w = sound index (0=Cakewalk YM music, 1=jump, 2=cheese, 3=fuse, 4=death)
+hook_sfx:
+        tst.w   d0
+        beq.w   .ym_orig
+        cmpi.w  #4,d0
+        bhi.w   .ym_orig
+        tst.b   dma_sfx_on
+        beq.w   .ym_orig
+        tst.b   dma_ok
+        bne.s   .chk_dma
+        bsr.s   dma_probe
+.chk_dma:
+        tst.b   dma_ok
+        ble.w   .ym_orig
+
+        movem.l d0-d3/a0,-(sp)
+        btst    #0,$ffff8901.w
+        bne.s   .busy
+        clr.w   dma_cur_prio
+.busy:  move.w  d0,d1
+        subq.w  #1,d1
+        mulu    #10,d1
+        lea     sfx_bank,a0
+        adda.w  d1,a0
+        move.w  8(a0),d2                ; priority
+        cmp.w   dma_cur_prio,d2
+        blt.s   .sfx_skip               ; don't interrupt higher-priority sound (e.g. death)
+        move.w  d2,dma_cur_prio
+
+        clr.b   $ffff8901.w             ; stop current DMA playback
+        move.l  0(a0),d2                ; byte offset from sfx_bank
+        move.l  4(a0),d3                ; byte length
+        lea     sfx_bank,a0
+        adda.l  d2,a0
+        move.l  a0,d2                   ; physical start address
+        add.l   d2,d3                   ; physical end address
+        move.b  d2,$ffff8907.w          ; DMA start low
+        lsr.l   #8,d2
+        move.b  d2,$ffff8905.w          ; DMA start mid
+        lsr.w   #8,d2
+        move.b  d2,$ffff8903.w          ; DMA start high
+        move.b  d3,$ffff8913.w          ; DMA end low
+        lsr.l   #8,d3
+        move.b  d3,$ffff8911.w          ; DMA end mid
+        lsr.w   #8,d3
+        move.b  d3,$ffff890f.w          ; DMA end high
+        move.w  #$0081,$ffff8920.w      ; 12,517 Hz mono signed 8-bit PCM
+        move.b  #$01,$ffff8901.w        ; play once
+.sfx_skip:
+        movem.l (sp)+,d0-d3/a0
+        rts
+
+.ym_orig:
+        lsl.w   #3,d0
+        movea.l #$ff8800,a2
+        jmp     ORIG+$62fa
+
+        even
+sfx_bank:
+        incbin  "sfx_bank.bin"
+        even
+
         include "mt_menu.s"
 
         section bss
@@ -2787,6 +3613,10 @@ blt_t:  ds.w    TEMP_WORDS
 mask_buf: ds.b  MASK_BYTES
 lvl_rec: ds.b   $106+MAX_ENEMIES*24     ; the original 512-byte record, longer enemy list
 coll_map: ds.b  MAP_GUARD+4
+p2_frames: ds.b 16*576                  ; 9216 B recoloured P2 mouse frames (0..15)
+p2_save: ds.b   1024                    ; 1 KB sprite save area for P2
+p1_state: ds.b  112                     ; saved P1 context (64B slot 0 + mouse vars)
+p2_state: ds.b  112                     ; saved P2 context (64B slot 0 + mouse vars)
         section text
 
 ; The flat levels' clean background (32000 B) lives at RING0: the rings are only

@@ -129,6 +129,25 @@ def convert(screens: bytes) -> bytes:
     return encode([from_screen(screens[n * SCREEN:(n + 1) * SCREEN], n) for n in range(N_CAMPAIGN)])
 
 
+def convert_lost(screns1: bytes, screns2: bytes) -> list[Level]:
+    """Extract genuine playable differing levels from SCRENS2.BIN (vs SCRENS1.BIN)."""
+    levels: list[Level] = []
+    for n in range(N_CAMPAIGN - 1, -1, -1):
+        r1 = screns1[n * SCREEN:(n + 1) * SCREEN]
+        r2 = screns2[n * SCREEN:(n + 1) * SCREEN]
+        if r1 == r2:
+            continue
+        lv = from_screen(r2, n)
+        exits = sum(1 for c in lv.cells if (c & 0x1F) == 6)
+        cheese = sum(1 for c in lv.cells if (c & 0x1F) == 15)
+        if exits < 1 or cheese < 2 or lv.slots[6] != 0:
+            continue
+        lv.name = f"LOST {len(levels) + 1:02d} (S{n:02d})"
+        lv.check()
+        levels.append(lv)
+    return levels
+
+
 def tiled(lv: Level, nx: int, ny: int, max_enemies: int = 0) -> Level:
     """Test level: a 16x12 level repeated nx x ny times, scrolling; one exit (the first copy's).
     The enemies are copied into the other screens up to max_enemies (default: the level's own)."""
@@ -173,6 +192,8 @@ def main() -> None:
     t.add_argument("--ny", type=int, default=2)
     t.add_argument("--enemies", type=int, default=0,
                    help=f"copy the enemies into the other screens, up to this many (max {MAX_ENEMIES})")
+    l = sub.add_parser("lost", help="extract Lost Levels pack from [a] disk SCRENS2.BIN")
+    l.add_argument("--out", type=Path, default=Path(__file__).resolve().parent.parent / "build" / "LOSTLVLS.MTL")
     a = ap.parse_args()
     if a.cmd == "convert":
         sys.path.insert(0, str(Path(__file__).resolve().parent))
@@ -181,6 +202,21 @@ def main() -> None:
         a.out.parent.mkdir(parents=True, exist_ok=True)
         a.out.write_bytes(data)
         print(f"wrote {a.out}: {N_CAMPAIGN} levels, {len(data)} B")
+    elif a.cmd == "lost":
+        import os, subprocess, tempfile
+        sys.path.insert(0, str(Path(__file__).resolve().parent))
+        from build_mousetrap import ROOT, extract
+        orig_a = ROOT / "originals" / "Mouse Trap (1987)(Micro Value)[a].st"
+        with tempfile.TemporaryDirectory() as td:
+            subprocess.run(["mcopy", "-i", str(orig_a), "::SCRENS2.BIN", td],
+                           env={**os.environ, "MTOOLS_SKIP_CHECK": "1"}, check=True)
+            s2 = (Path(td) / "SCRENS2.BIN").read_bytes()
+        s1 = (extract() / "SCRENS1.BIN").read_bytes()
+        levels = convert_lost(s1, s2)
+        data = encode(levels)
+        a.out.parent.mkdir(parents=True, exist_ok=True)
+        a.out.write_bytes(data)
+        print(f"wrote {a.out}: {len(levels)} lost levels, {len(data)} B")
     elif a.cmd == "scrolltest":
         sys.path.insert(0, str(Path(__file__).resolve().parent))
         from build_mousetrap import extract

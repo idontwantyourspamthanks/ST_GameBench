@@ -8,9 +8,11 @@ MENU_W          equ     112             ; 7 groups = 56 bytes/line
 MENU_H          equ     11              ; 11 lines per menu box
 MENU_STRIDE     equ     56
 MENU_BOX_BYTES  equ     MENU_H*MENU_STRIDE      ; 616 bytes per box
-MENU_Y0         equ     68
-MENU_Y1         equ     83
-MENU_Y2         equ     98
+MENU_COUNT      equ     4
+MENU_Y0         equ     60
+MENU_Y1         equ     75
+MENU_Y2         equ     90
+MENU_Y3         equ     105
 
 PACK_MAX        equ     24              ; max .MTL files listed in browser
 PACK_NAME_LEN   equ     16
@@ -228,8 +230,13 @@ hook_attract_menu:
         st      menu_rebuild
         bra.w   .act
 .k3:    btst    #10,d0
-        beq.s   .kup
+        beq.s   .k4
         move.b  #2,menu_sel
+        st      menu_rebuild
+        bra.w   .act
+.k4:    btst    #11,d0
+        beq.s   .kup
+        move.b  #3,menu_sel
         st      menu_rebuild
         bra.w   .act
 .kup:   btst    #0,d0
@@ -237,14 +244,14 @@ hook_attract_menu:
         move.b  menu_sel,d1
         subq.b  #1,d1
         bpl.s   .su
-        moveq   #2,d1
+        moveq   #3,d1
 .su:    move.b  d1,menu_sel
         st      menu_rebuild
 .kdn:   btst    #1,d0
         beq.s   .kfire
         move.b  menu_sel,d1
         addq.b  #1,d1
-        cmpi.b  #3,d1
+        cmpi.b  #4,d1
         bcs.s   .sd
         moveq   #0,d1
 .sd:    move.b  d1,menu_sel
@@ -268,8 +275,11 @@ hook_attract_menu:
 .act:   move.b  menu_sel,d0
         beq.s   .start_main
         cmpi.b  #1,d0
-        beq.s   .do_pack
-        ; Selection 2: Level Editor (MTEDIT.BIN)
+        beq.s   .start_lost
+        cmpi.b  #2,d0
+        beq.w   .do_pack
+        ; Selection 3: Level Editor (MTEDIT.BIN)
+        sf      two_player
         moveq   #0,d0
         moveq   #0,d1
 .ed_enter:
@@ -287,20 +297,40 @@ hook_attract_menu:
         rts
 .ed_exit:
         tst.b   lvl_dirty
-        beq.s   .stay_redraw
+        beq.w   .stay_redraw
         bsr     gemdos_load_main
         sf      lvl_dirty
         sf      pack_custom
-        bra.s   .stay_redraw
+        bra.w   .stay_redraw
 .start_main:
         tst.b   lvl_dirty
-        beq.s   .main_ok
+        beq.s   .m_ok
         bsr     gemdos_load_main
         sf      lvl_dirty
-.main_ok:
+.m_ok:  sf      pack_custom
+        bra.s   .pick_players
+.start_lost:
+        bsr     gemdos_load_lost        ; -> d0 = 1 if loaded, 0 if missing
+        tst.w   d0
+        beq.w   .stay_redraw
+        st      pack_custom
+        st      lvl_dirty
+.pick_players:
+        bsr     .restore_cur_scr
+        bsr     menu_player_select      ; -> d0 = 1 if started, 0 if cancelled
+        tst.w   d0
+        bne.s   .go_start
+        tst.b   lvl_dirty
+        beq.w   .stay_redraw
+        bsr     gemdos_load_main
+        sf      lvl_dirty
         sf      pack_custom
+        bra.w   .stay_redraw
+.go_start:
         sf      menu_active
         bsr     mouse_disable
+        moveq   #$14,d0                 ; IKBD: joystick event mode (both DB9 ports)
+        jsr     ORIG+$7da4
         movem.l (sp)+,d1-d7/a0-a6
         moveq   #0,d0                   ; Z=1 -> exit attract mode & start game
         rts
@@ -310,10 +340,12 @@ hook_attract_menu:
         beq.s   .stay_redraw
         st      pack_custom
         st      lvl_dirty
-        sf      menu_active
-        bsr     mouse_disable
-        movem.l (sp)+,d1-d7/a0-a6
-        moveq   #0,d0                   ; Z=1 -> start level 0 of custom pack
+        bra.s   .pick_players
+.restore_cur_scr:
+        sf      menu_drawn
+        sf      menu_drawn+1
+        sf      cur_drawn
+        sf      cur_drawn+1
         rts
 .stay_redraw:
         sf      menu_drawn
@@ -327,7 +359,7 @@ hook_attract_menu:
         moveq   #1,d0                   ; Z=0 -> keep running attract mode
         rts
 
-; Hit test (d0=x, d1=y) against the 3 menu boxes -> d2 = 0..2 or -1.
+; Hit test (d0=x, d1=y) against the 4 menu boxes -> d2 = 0..3 or -1.
 menu_hit_test:
         cmpi.w  #MENU_X,d0
         blt.s   .no
@@ -345,6 +377,10 @@ menu_hit_test:
         blt.s   .no
         cmpi.w  #MENU_Y2+MENU_H,d1
         blt.s   .b2
+        cmpi.w  #MENU_Y3,d1
+        blt.s   .no
+        cmpi.w  #MENU_Y3+MENU_H,d1
+        blt.s   .b3
 .no:    moveq   #-1,d2
         rts
 .b0:    moveq   #0,d2
@@ -352,6 +388,8 @@ menu_hit_test:
 .b1:    moveq   #1,d2
         rts
 .b2:    moveq   #2,d2
+        rts
+.b3:    moveq   #3,d2
         rts
 
 ; Poll keyboard & joystick 1 -> d0 bitmask (0=up,1=dn,2=lt,3=rt,4=act,5=esc,6=tab,8=1,9=2,10=3)
@@ -393,7 +431,10 @@ menu_poll_keys:
 .n_2:   tst.b   $04(a0)                 ; '3'
         beq.s   .n_3
         bset    #10,d0
-.n_3:   move.b  ORIG+$7c5a,d1           ; Joystick 1
+.n_3:   tst.b   $05(a0)                 ; '4'
+        beq.s   .n_4
+        bset    #11,d0
+.n_4:   move.b  ORIG+$7c5a,d1           ; Joystick 1
         btst    #0,d1
         beq.s   .j_dn
         bset    #0,d0
@@ -481,7 +522,7 @@ menu_ensure_img:
         bsr     ui_draw_str
         adda.w  #MENU_BOX_BYTES,a2
         addq.w  #1,d6
-        cmpi.w  #3,d6
+        cmpi.w  #MENU_COUNT,d6
         blt.w   .box
         movem.l (sp)+,d0-d7/a0-a2
 .ok:    rts
@@ -490,9 +531,11 @@ menu_strs:
         dc.w    str_m0-menu_strs
         dc.w    str_m1-menu_strs
         dc.w    str_m2-menu_strs
-str_m0: dc.b    "START MAIN GAME",0
-str_m1: dc.b    "PLAY LEVEL PACK",0
-str_m2: dc.b    "LEVEL EDITOR   ",0
+        dc.w    str_m3-menu_strs
+str_m0: dc.b    "MAIN CAMPAIGN  ",0
+str_m1: dc.b    "LOST LEVELS    ",0
+str_m2: dc.b    "PLAY LEVEL PACK",0
+str_m3: dc.b    "LEVEL EDITOR   ",0
 str_arrow:
         dc.b    ">",0
 str_credit:
@@ -536,8 +579,8 @@ menu_draw_overlay:
         move.w  d7,d4
         subi.w  #MENU_STRIDE-2,d4       ; screen y_inc
         move.w  d7,d5
-        mulu    #15,d5                  ; 15 lines between box tops (68, 83, 98)
-        moveq   #2,d0                   ; 3 boxes
+        mulu    #15,d5                  ; 15 lines between box tops (60, 75, 90, 105)
+        moveq   #MENU_COUNT-1,d0        ; 4 boxes
 .bx:    move.w  d0,-(sp)
         tst.b   has_blitter
         ble.s   .cpu
@@ -645,7 +688,7 @@ menu_restore_overlay:
         lea     menu_sav1,a4
 .rv:    moveq   #2,d3                   ; src_yinc for menu_sav
         move.w  #MENU_BOX_BYTES,d1      ; a4 step per box
-.rgo:   moveq   #2,d0
+.rgo:   moveq   #MENU_COUNT-1,d0
 .rbx:   move.w  d0,-(sp)
         tst.b   has_blitter
         ble.s   .rcpu
@@ -732,6 +775,421 @@ find_palette_cols:
 .done:  movem.l (sp)+,d0-d2/d6-d7/a0
         rts
 
+
+; ---- Multi-Controller Reader (d0.b = 0..4 -> d0.b = U/D/L/R/Fire) -----------
+; 0 = Main DB9 Joy ($7c5a), 1 = Mouse Port DB9 ($7c52),
+; 2 = STE Port A / JagPad A, 3 = STE Port B / JagPad B, 4 = Keyboard
+read_ctrl_port:
+        andi.w  #7,d0
+        beq.s   .p0
+        cmpi.w  #1,d0
+        beq.s   .p1
+        cmpi.w  #2,d0
+        beq.s   .p2
+        cmpi.w  #3,d0
+        beq.s   .p3
+        ; Port 4: Keyboard (Arrows + Space/Return)
+        move.l  a0,-(sp)
+        lea     ORIG+$7e28,a0
+        moveq   #0,d0
+        tst.b   $48(a0)
+        beq.s   .k_dn
+        bset    #0,d0
+.k_dn:  tst.b   $50(a0)
+        beq.s   .k_lt
+        bset    #1,d0
+.k_lt:  tst.b   $4b(a0)
+        beq.s   .k_rt
+        bset    #2,d0
+.k_rt:  tst.b   $4d(a0)
+        beq.s   .k_fi
+        bset    #3,d0
+.k_fi:  tst.b   $39(a0)
+        bne.s   .k_yf
+        tst.b   $1c(a0)
+        beq.s   .k_out
+.k_yf:  bset    #7,d0
+.k_out: movea.l (sp)+,a0
+        rts
+.p0:    move.b  ORIG+$7c5a,d0
+        rts
+.p1:    move.b  ORIG+$7c52,d0
+        rts
+.p2:    move.b  joy_ste_a,d0
+        rts
+.p3:    move.b  joy_ste_b,d0
+        rts
+
+; ---- FIFA-Style Controller Side-Picker (1P or 2P Co-op) ------------------------
+; Move stick Left for P1 (-1), Right for P2 (+1); Fire on any port starts.
+; Returns d0 = 1 if started (two_player/p1_port/p2_port set), 0 if cancelled (Esc).
+menu_player_select:
+        movem.l d1-d7/a0-a6,-(sp)
+        lea     saved_pal,a0
+        lea     $ffff8240.w,a1
+        moveq   #15,d0
+.spal:  move.w  (a1)+,(a0)+
+        dbra    d0,.spal
+        move.w  sr,-(sp)
+        ori.w   #$0700,sr
+        move.b  #$80,$ffff8203.w
+        move.b  #$07,$ffff8201.w
+        clr.b   $ffff8265.w
+        clr.b   $ffff820f.w
+        sf      pend_on
+        sf      disp_on
+        move.w  (sp)+,sr
+        move.w  ORIG+$18c,d0
+.wv:    cmp.w   ORIG+$18c,d0
+        beq.s   .wv
+        lea     ui_pal(pc),a0
+        lea     $ffff8240.w,a1
+        moveq   #15,d0
+.lpal:  move.w  (a0)+,(a1)+
+        dbra    d0,.lpal
+
+        bsr     mouse_disable
+        moveq   #$14,d0                 ; IKBD: joystick event mode (both DB9 ports)
+        jsr     ORIG+$7da4
+        ; Probe STE enhanced ports once so we know if rows 2..3 are available
+        tst.b   jag_ok
+        bne.s   .jp_ok
+        bsr     jag_probe
+.jp_ok:
+        lea     ctrl_side,a0
+        lea     ctrl_prev,a1
+        moveq   #0,d5
+.init_lp:
+        clr.b   (a0,d5.w)               ; all start centered (0)
+        move.w  d5,d0
+        bsr     read_ctrl_port
+        move.b  d0,(a1,d5.w)            ; sync initial state (no held-button misfire)
+        addq.w  #1,d5
+        cmpi.w  #5,d5
+        blt.s   .init_lp
+
+        st      pb_dirty
+.loop:  tst.b   pb_dirty
+        beq.s   .poll
+        sf      pb_dirty
+        bsr     ps_render
+
+.poll:  move.w  ORIG+$18c,d0
+.wv2:   cmp.w   ORIG+$18c,d0
+        beq.s   .wv2
+        tst.b   ORIG+$7e28+$01          ; Esc?
+        bne.w   .cancel
+
+        moveq   #0,d5                   ; port 0..4
+.plp:   cmpi.w  #2,d5
+        blt.s   .p_rd
+        cmpi.w  #3,d5
+        bgt.s   .p_rd
+        tst.b   jag_ok
+        ble.w   .pnx                    ; skip STE/Jag rows on non-STE
+.p_rd:  move.w  d5,d0
+        bsr     read_ctrl_port
+        lea     ctrl_prev,a1
+        move.b  (a1,d5.w),d1
+        move.b  d0,(a1,d5.w)
+        not.b   d1
+        and.b   d0,d1                   ; d1 = rising edges (bits 2=L, 3=R, 7=Fire)
+
+        ; Fire edge on any port -> try to start!
+        btst    #7,d1
+        bne.w   .try_start
+
+        lea     ctrl_side,a0
+        move.b  (a0,d5.w),d2            ; current side: -1, 0, +1
+        ; Left edge
+        btst    #2,d1
+        beq.s   .chk_rt
+        tst.b   d2
+        bmi.s   .pnx                    ; already on P1
+        bgt.s   .to_c                   ; P2 -> Center
+        ; Center -> P1 only if no other port has -1
+        moveq   #0,d3
+.f_p1:  cmpi.b  #-1,(a0,d3.w)
+        beq.s   .pnx                    ; P1 already taken!
+        addq.w  #1,d3
+        cmpi.w  #5,d3
+        blt.s   .f_p1
+        move.b  #-1,(a0,d5.w)
+        st      pb_dirty
+        bra.s   .pnx
+.to_c:  clr.b   (a0,d5.w)
+        st      pb_dirty
+        bra.s   .pnx
+
+.chk_rt:
+        btst    #3,d1
+        beq.s   .pnx
+        tst.b   d2
+        bgt.s   .pnx                    ; already on P2
+        bmi.s   .to_c                   ; P1 -> Center
+        ; Center -> P2 only if no other port has +1
+        moveq   #0,d3
+.f_p2:  cmpi.b  #1,(a0,d3.w)
+        beq.s   .pnx                    ; P2 already taken!
+        addq.w  #1,d3
+        cmpi.w  #5,d3
+        blt.s   .f_p2
+        move.b  #1,(a0,d5.w)
+        st      pb_dirty
+
+.pnx:   addq.w  #1,d5
+        cmpi.w  #5,d5
+        blt.w   .plp
+        bra.w   .loop
+
+.try_start:
+        lea     ctrl_side,a0
+        moveq   #-1,d2                  ; d2 = P1 port
+        moveq   #-1,d3                  ; d3 = P2 port
+        moveq   #0,d4
+.sc_lp: move.b  (a0,d4.w),d0
+        cmpi.b  #-1,d0
+        bne.s   .sc_r
+        move.w  d4,d2
+.sc_r:  cmpi.b  #1,d0
+        bne.s   .sc_nx
+        move.w  d4,d3
+.sc_nx: addq.w  #1,d4
+        cmpi.w  #5,d4
+        blt.s   .sc_lp
+        tst.w   d2
+        bpl.s   .has_one
+        tst.w   d3
+        bmi.s   .pnx                    ; 0 players selected -> ignore Fire
+        ; Only P2 side selected -> 1P using d3
+        sf      two_player
+        move.b  d3,p1_port
+        bra.s   .ok
+.has_one:
+        tst.w   d3
+        bpl.s   .both
+        sf      two_player
+        move.b  d2,p1_port
+        bra.s   .ok
+.both:  st      two_player
+        move.b  d2,p1_port
+        move.b  d3,p2_port
+.ok:    moveq   #1,d0
+        bra.s   .exit
+
+.cancel:
+        sf      two_player
+        bsr     mouse_enable
+        moveq   #0,d0
+.exit:  move.l  d0,-(sp)
+        lea     saved_pal,a0
+        lea     $ffff8240.w,a1
+        moveq   #15,d1
+.rpal:  move.w  (a0)+,(a1)+
+        dbra    d1,.rpal
+        move.l  (sp)+,d0
+        movem.l (sp)+,d1-d7/a0-a6
+        rts
+
+; Render FIFA-style controller picker to $78000
+ps_render:
+        movem.l d0-d7/a0-a3,-(sp)
+        movea.l #$78000,a0
+        move.w  #160,d7
+        movea.l a0,a1
+        move.w  #$1f3f,d0
+.clr:   clr.l   (a1)+
+        dbra    d0,.clr
+
+        ; Top title bar
+        moveq   #8,d0
+        moveq   #4,d1
+        move.w  #304,d2
+        moveq   #16,d3
+        moveq   #2,d4
+        moveq   #1,d5
+        bsr     ui_draw_box
+        moveq   #104,d0
+        moveq   #9,d1
+        moveq   #3,d2
+        lea     str_ps_hdr(pc),a1
+        bsr     ui_draw_str
+
+        ; 3 Column Headers (y=24, h=14)
+        moveq   #8,d0
+        moveq   #24,d1
+        moveq   #96,d2
+        moveq   #14,d3
+        moveq   #4,d4
+        moveq   #1,d5
+        bsr     ui_draw_box
+        moveq   #28,d0
+        moveq   #28,d1
+        moveq   #4,d2
+        lea     str_ps_p1(pc),a1
+        bsr     ui_draw_str
+
+        moveq   #112,d0
+        moveq   #24,d1
+        moveq   #96,d2
+        moveq   #14,d3
+        moveq   #2,d4
+        moveq   #1,d5
+        bsr     ui_draw_box
+        moveq   #120,d0
+        moveq   #28,d1
+        moveq   #7,d2
+        lea     str_ps_mid(pc),a1
+        bsr     ui_draw_str
+
+        move.w  #216,d0
+        moveq   #24,d1
+        moveq   #96,d2
+        moveq   #14,d3
+        moveq   #5,d4
+        moveq   #1,d5
+        bsr     ui_draw_box
+        move.w  #236,d0
+        moveq   #28,d1
+        moveq   #5,d2
+        lea     str_ps_p2(pc),a1
+        bsr     ui_draw_str
+
+        ; 5 Controller Rows (y = 44 + i*24)
+        moveq   #0,d6                   ; count of selected players (0..2)
+        moveq   #0,d5                   ; port 0..4
+.row:   cmpi.w  #2,d5
+        blt.s   .r_ok
+        cmpi.w  #3,d5
+        bgt.s   .r_ok
+        tst.b   jag_ok
+        ble.w   .r_nx
+.r_ok:  move.w  d5,d1
+        mulu    #24,d1
+        addi.w  #44,d1                  ; y
+        lea     ctrl_side,a1
+        move.b  (a1,d5.w),d2
+        bmi.s   .side_l
+        bgt.s   .side_r
+        moveq   #114,d0                 ; center X
+        moveq   #2,d4                   ; border
+        moveq   #3,d3                   ; text col
+        bra.s   .draw_c
+.side_l:
+        addq.w  #1,d6
+        moveq   #10,d0                  ; left X
+        moveq   #4,d4                   ; gold
+        moveq   #4,d3
+        bra.s   .draw_c
+.side_r:
+        addq.w  #1,d6
+        move.w  #218,d0                 ; right X
+        moveq   #5,d4                   ; cyan
+        moveq   #5,d3
+.draw_c:
+        movem.w d0-d1/d3-d5,-(sp)
+        moveq   #92,d2
+        moveq   #18,d3
+        moveq   #1,d5
+        bsr     ui_draw_box
+        movem.w (sp)+,d0-d1/d3-d5
+        bsr     ps_draw_joy_icon
+        movem.w d0-d1/d3,-(sp)
+        addi.w  #18,d0
+        addq.w  #6,d1
+        move.w  d3,d2
+        move.w  d5,d4
+        add.w   d4,d4
+        lea     ps_names(pc),a1
+        adda.w  (a1,d4.w),a1
+        bsr     ui_draw_str
+        movem.w (sp)+,d0-d1/d3
+.r_nx:  addq.w  #1,d5
+        cmpi.w  #5,d5
+        blt.w   .row
+
+        ; Footer bar (y=170, h=24)
+        moveq   #8,d0
+        move.w  #170,d1
+        move.w  #304,d2
+        moveq   #24,d3
+        moveq   #2,d4
+        moveq   #1,d5
+        bsr     ui_draw_box
+        moveq   #16,d0
+        move.w  #174,d1
+        moveq   #3,d2
+        lea     str_ps_hlp(pc),a1
+        bsr     ui_draw_str
+
+        moveq   #16,d0
+        move.w  #184,d1
+        tst.w   d6
+        beq.s   .st0
+        cmpi.w  #1,d6
+        beq.s   .st1
+        moveq   #5,d2
+        lea     str_ps_go2(pc),a1
+        bra.s   .st_d
+.st0:   moveq   #6,d2
+        lea     str_ps_go0(pc),a1
+        bra.s   .st_d
+.st1:   moveq   #4,d2
+        lea     str_ps_go1(pc),a1
+.st_d:  bsr     ui_draw_str
+        movem.l (sp)+,d0-d7/a0-a3
+        rts
+
+; Draw mini arcade joystick icon inside card at (d0=x, d1=y)
+ps_draw_joy_icon:
+        movem.l d0-d4,-(sp)
+        addq.w  #4,d0
+        addi.w  #10,d1
+        moveq   #8,d2
+        moveq   #5,d3
+        moveq   #7,d4                   ; grey base
+        bsr     ui_fill_rect
+        addq.w  #1,d0
+        subq.w  #2,d1
+        moveq   #2,d2
+        moveq   #2,d3
+        moveq   #6,d4                   ; red fire button
+        bsr     ui_fill_rect
+        addq.w  #2,d0
+        subq.w  #3,d1
+        moveq   #2,d2
+        moveq   #5,d3
+        moveq   #3,d4                   ; white stick
+        bsr     ui_fill_rect
+        subq.w  #1,d0
+        subq.w  #2,d1
+        moveq   #4,d2
+        moveq   #3,d3
+        moveq   #6,d4                   ; red ball top
+        bsr     ui_fill_rect
+        movem.l (sp)+,d0-d4
+        rts
+
+ps_names:
+        dc.w    pn_0-ps_names
+        dc.w    pn_1-ps_names
+        dc.w    pn_2-ps_names
+        dc.w    pn_3-ps_names
+        dc.w    pn_4-ps_names
+pn_0:   dc.b    "1:JOY 1",0
+pn_1:   dc.b    "2:MOUSE",0
+pn_2:   dc.b    "3:STE A",0
+pn_3:   dc.b    "4:STE B",0
+pn_4:   dc.b    "5:KEYS",0
+str_ps_hdr: dc.b "SELECT PLAYERS",0
+str_ps_p1:  dc.b "PLAYER 1",0
+str_ps_mid: dc.b "CONTROLLERS",0
+str_ps_p2:  dc.b "PLAYER 2",0
+str_ps_hlp: dc.b "LEFT=P1  RIGHT=P2  ESC=BACK",0
+str_ps_go0: dc.b "MOVE STICK TO PICK PLAYER",0
+str_ps_go1: dc.b "PRESS FIRE TO START 1P!",0
+str_ps_go2: dc.b "PRESS FIRE TO START 2P!",0
+        even
 
 ; ---- Level Pack Browser Modal ------------------------------------------------
 ; Returns d0 = 1 if a pack was loaded into LVL_BUF, 0 if cancelled.
@@ -1080,7 +1538,7 @@ pb_render:
         cmpi.w  #11,d6
         blt.w   .row
 
-.btns:  ; Bottom buttons: [PLAY] [RESCAN] [BACK / ESC]
+.btns:  ; Bottom buttons: [PLAY] [RESCAN] [BACK (ESC)]
         moveq   #8,d0
         move.w  #174,d1
         moveq   #68,d2
@@ -1467,6 +1925,48 @@ gemdos_load_main:
         jsr     ORIG+$2fec
         movem.l (sp)+,d0-d1/a0
         rts
+
+; Load bundled PACKS\LOSTLVLS.MTL into LVL_BUF -> d0 = 1 if ok, 0 if missing
+gemdos_load_lost:
+        movem.l d1-d2/a0-a1,-(sp)
+        lea     lost_paths(pc),a1
+.lp:    move.w  (a1)+,d0
+        beq.s   .fail
+        lea     lost_paths(pc),a0
+        adda.w  d0,a0
+        clr.w   -(sp)
+        move.l  a0,-(sp)
+        move.w  #$3d,-(sp)              ; Fopen
+        trap    #1
+        addq.l  #8,sp
+        tst.l   d0
+        bmi.s   .lp
+        move.w  d0,d2                   ; handle
+        pea     LVL_BUF
+        move.l  #LVL_MAX,-(sp)
+        move.w  d2,-(sp)
+        move.w  #$3f,-(sp)              ; Fread
+        trap    #1
+        lea     12(sp),sp
+        move.w  d2,-(sp)
+        move.w  #$3e,-(sp)              ; Fclose
+        trap    #1
+        addq.l  #4,sp
+        cmpi.l  #'MTLV',LVL_BUF
+        bne.s   .fail
+        moveq   #1,d0
+        bra.s   .out
+.fail:  moveq   #0,d0
+.out:   movem.l (sp)+,d1-d2/a0-a1
+        rts
+lost_paths:
+        dc.w    lp_0-lost_paths
+        dc.w    lp_1-lost_paths
+        dc.w    lp_2-lost_paths
+        dc.w    0
+lp_0:   dc.b    "PACKS\LOSTLVLS.MTL",0
+lp_1:   dc.b    "C:\AUTO\PACKS\LOSTLVLS.MTL",0
+lp_2:   dc.b    "A:\PACKS\LOSTLVLS.MTL",0
 
 pat_game: dc.b  "PACKS\*.MTL",0
 pat_fa1:  dc.b  "A:\*.MTL",0
@@ -1863,9 +2363,9 @@ ed_test_mode:   dc.b    0
                 even
 
         section bss
-menu_img:       ds.b    MENU_BOX_BYTES*3
-menu_sav0:      ds.b    MENU_BOX_BYTES*3
-menu_sav1:      ds.b    MENU_BOX_BYTES*3
+menu_img:       ds.b    MENU_BOX_BYTES*MENU_COUNT
+menu_sav0:      ds.b    MENU_BOX_BYTES*MENU_COUNT
+menu_sav1:      ds.b    MENU_BOX_BYTES*MENU_COUNT
 cur_off:        ds.l    2
 cur_sav0:       ds.b    160
 cur_sav1:       ds.b    160
@@ -1875,4 +2375,7 @@ hdr_buf:        ds.l    2
 tmp_str:        ds.b    64
 tmp_path:       ds.b    64
 pack_list:      ds.b    PACK_MAX*PACK_ENT_SIZE
+ctrl_side:      ds.b    5
+ctrl_prev:      ds.b    5
+                even
         section text

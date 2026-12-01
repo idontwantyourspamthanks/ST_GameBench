@@ -1,0 +1,33 @@
+Mouse Trap Enhanced v1.0 (enhanced by dad_prg)
+=============================================
+Original game: Micro Value (Tynesoft), 1987 - Atari ST
+
+What's New in v1.0
+------------------
+* Locked 50 fps on Atari STE / Mega STE / TT / Falcon (original ran at 25 fps),
+  with exact original gameplay speed and Blitter-accelerated sprite pre-shifting.
+  Falls back cleanly to the original 25 fps mode on plain STfm.
+* Full 4-way Hardware Scrolling Levels (up to 64x48 cells) + 15-enemy limit.
+* Main Menu & FIFA-style Controller Picker:
+  - MAIN CAMPAIGN (original 40 screens)
+  - LOST LEVELS (16 unreleased screens recovered from SCRENS2.BIN!)
+  - PLAY LEVEL PACK (load custom .MTL packs from GAME PACKS, A:\, or C:\)
+  - LEVEL EDITOR (mouse-driven in-game editor with overlays, patrol boxes,
+    tile picker, palette editor, instant TEST mode, and .MTL save/load)
+  - On the SELECT PLAYERS screen, push Left for Player 1 or Right for Player 2
+    on any connected controller (Main Joy 1, Mouse Port Joy, STE Enhanced A/B
+    or Atari JagPad A/B, or Keyboard), then press Fire to start 1P or 2P Co-op.
+* 2-Player Co-op Mode:
+  - Blue-jumper Player 2, shared lives & cheese/exit progression, per-mouse
+    death animations & respawn invulnerability, and midpoint camera.
+* STE 12.5 kHz DMA Sample SFX:
+  - Crisp 12,517 Hz DMA sound effects (jump, cheese pickup, fuse tick, death)
+    on STE / Mega STE / Falcon / TT, preserving original YM Cakewalk music
+    and falling back automatically to YM SFX on plain STfm.
+
+In-Game Keys
+------------
+  Arrow keys / Space : Keyboard player controls
+  Q                  : End current life
+  F / G              : Pause / Resume
+  M                  : Toggle Cakewalk music

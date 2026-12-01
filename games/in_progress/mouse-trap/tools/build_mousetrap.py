@@ -19,11 +19,14 @@ import os
 import shutil
 import struct
 import subprocess
+import tempfile
 from pathlib import Path
 
+import build_sfx
 import mtl
 
 GAME_DIR = Path(__file__).resolve().parent.parent
+BUILD = GAME_DIR / "build"
 FLOPPY = GAME_DIR / "originals" / "Mouse Trap (1987)(Micro Value).st"
 EXTRACTED = GAME_DIR / "work" / "extracted"
 PATCH_SRC = GAME_DIR / "patches" / "mt_patch.s"
@@ -113,6 +116,12 @@ HOOKS = [
     (0x0140, "jsr", 38, bytes.fromhex("3e3c20106100235a"), 8),
     # After game loop ($0166): bsr.w $157c / bra.w $126 -> jmp hook_after_game (instant [TEST] return).
     (0x0166, "jmp", 39, bytes.fromhex("610014146000ffba"), 8),
+    # 2P mouse physics ($153E): 6 bsr.w calls ($01c6,$02a6,$07e8,$091a,$05ba,$0612) -> jsr hook_2p_physics.
+    (0x153E, "jsr", 40, bytes.fromhex("6100ec866100ed626100f2a06100f3ce6100f06a6100f0be"), 24),
+    # 2P draw + death check ($1572): bsr.w $170e / bsr.w $1e52 -> jsr hook_2p_draw.
+    (0x1572, "jsr", 41, bytes.fromhex("6100019a610008da"), 8),
+    # STE DMA SFX ($62F2): lsl.w #3,d0 / movea.l #$ff8800,a2 -> jmp hook_sfx.
+    (0x62F2, "jmp", 42, bytes.fromhex("e748247c00ff8800"), 8),
 ]
 
 # Constants changed for the 64-column map: (text offset, original bytes, new bytes).
@@ -291,6 +300,7 @@ def build(stock: bool, keep_levels: bool = False):
               f"{'IDENTICAL to' if same else 'DIFFERENT from'} the original MOUSE.PRG")
         raise SystemExit(0 if same else 1)
 
+    build_sfx.build_sfx_bank()
     code, bss, prelocs = assemble(text, relocs)
     assert code[:2] == b"\x60\x00", "patch must start with its bra.w hook table"
     full = bytearray(PATCH_OFF + len(code))
@@ -333,6 +343,19 @@ def build(stock: bool, keep_levels: bool = False):
         packs_dir.mkdir(parents=True, exist_ok=True)
         for name, data in saved_packs.items():
             (packs_dir / name).write_bytes(data)
+    lost_mtl = BUILD / "LOSTLVLS.MTL"
+    orig_a = GAME_DIR / "originals" / "Mouse Trap (1987)(Micro Value)[a].st"
+    if orig_a.is_file():
+        with tempfile.TemporaryDirectory() as td:
+            subprocess.run(["mcopy", "-i", str(orig_a), "::SCRENS2.BIN", td],
+                           env={**os.environ, "MTOOLS_SKIP_CHECK": "1"}, check=True)
+            s2 = (Path(td) / "SCRENS2.BIN").read_bytes()
+        lost_levels = mtl.convert_lost((auto / "SCRENS1.BIN").read_bytes(), s2)
+        BUILD.mkdir(parents=True, exist_ok=True)
+        lost_mtl.write_bytes(mtl.encode(lost_levels))
+    if lost_mtl.is_file():
+        packs_dir.mkdir(parents=True, exist_ok=True)
+        (packs_dir / "LOSTLVLS.MTL").write_bytes(lost_mtl.read_bytes())
     (dst / "MOUSE.PRG").write_bytes(write_prg(full, bss, relocs))
     print(f"built {dst / 'MOUSE.PRG'}: TEXT {len(full):#x}, BSS {bss:#x}, patch {len(code)} B, "
           f"{len(HOOKS)} hooks, {len(relocs)} relocations, {MAX_PROGRAM - size} B to spare")
