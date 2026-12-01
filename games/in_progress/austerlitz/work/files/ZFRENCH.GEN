@@ -1,0 +1,112 @@
+*    French Army    *
+
+2
+4 0 0 0
+7 17
+40 7 39
+0 1 8
+3
+3    10   9    13   7    4    0
+4    4    11   10   9    5    3
+5    0    12   3    12   0    4
+
+0 Napoleon          0    1    2    10   1
+
+0 Bessieres         1    1    1    10   3
+0 Bernadotte        1    1    3    11   3
+0 Davout            1    1    13   4    2
+0 Soult             1    1    6    10   2
+0 Lannes            1    1    1    13   2
+0 Oudinot           1    1    2    9    3
+0 Murat             1    2    2    11   3
+
+
+1 Guard-Artillery   2    3    1    10   3
+3 8 8 8
+1 Guard-Infantry    2    1    1    10   3
+4 3 3 3 3
+1 Morland           2    2    1    10   3
+1 7
+1 Savary            2    2    1    10   3
+1 7
+
+
+2 I-Corps-Artillery 2    3    3    11   2
+3 8 8 8
+2 Rivaud            2    1    3    11   2
+4 2 2 2 2
+2 Drouet            2    1    3    11   2
+4 1 2 2 2
+
+
+3 III-Corps-Artillery 2  3    13   3    2
+2 8 8
+3 Friant            2    1    13   4    2
+4 1 2 2 2
+3 Bourcier          2    1    13   3    2
+5 5 5 5 5 5
+
+
+4 IV-Corps-Artillery 2   3    7    11   2
+4 8 8 8 8
+4 St-Hilaire        2    1    5    11   2
+4 1 2 2 2
+4 Vandamme          2    1    4    11   2
+5 2 2 2 2 2 
+4 Schinner          2    1    4    11   2
+4 1 2 2 2
+4 Merle             2    1    11   9    2
+1 1
+4 Fery              2    1    12   8    2
+1 2 
+4 Levasseur         2    1    7    11   2
+4 1 1 2 2
+4 Margaron          2    2    13   7    2
+3 5 5 5
+4 Boye              2    2    4    10   2
+3 5 5 5
+4 Scalfort          2    2    6    10   2
+2 5 5
+
+
+5 V-Corps-Artillery 2    3    1    13   2
+3 8 8 8
+5 Caffarelli        2    1    2    12   2    
+5 1 1 2 2 2
+5 Suchet            2    1    1    13   2   
+5 2 2 2 2 2
+5 Treilhard         2    2    0    12   2
+3 5 5 5
+
+
+6 Mortieres         2    1    2    9    3
+3 3 3 3
+6 Dupas             2    1    2    9    3
+3 3 3 3
+
+7 Doguereau         2    3    2    11   3
+3 9 9 9
+7 Nansouty          2    2    2    11   3
+6 5 5 6 6 6 6
+7 D-Hautpoul        2    2    2    11   3
+3 6 6 6
+7 Walther           2    2    2    10   3
+3 5 5 5
+7 Kellermann        2    2    2    10   3
+1 5
+7 Milhaud           2    2    1    12   3
+1 5
+
+6
+5 2
+4 6
+3 6
+5 7
+2 7
+4 7
+
+
+1000
+
+* End of French Army     *
+

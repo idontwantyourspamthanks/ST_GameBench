@@ -3,7 +3,7 @@
 MirrorSoft, 1990. Source: floppy images supplied by the user (not from the VHD).
 
 - Loader: floppy image (FAT): Medway Boys crack, MEDWAY.PRG loader plus data files
-- Status: queued, not started
+- Status: in progress
 
 ## Notes
 - One image (82 tracks x 9 sectors per side, 755,712 bytes).
