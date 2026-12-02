@@ -303,7 +303,7 @@ def main():
                 0x23F9, 0x33F9, 0x13F9, 0x4279, 0x42B9, 0x4239,
                 0x5279, 0x5379, 0x48F9, 0x4CF9, 0x21FC, 0x31FC,
                 0x11FC, 0x23FC, 0x33FC, 0x13FC, 0x4FF9, 0x4879,
-                0x33C0, 0x33C1, 0x23C0, 0x23C8, 0x33E8, 0x33EA,
+                0x33C0, 0x33C1, 0x33D8, 0x23C0, 0x23C8, 0x33E8, 0x33EA,
                 0x08F9, 0x08B9, 0x0839,
             )
             or (op & 0xFFC0) in (0x48C0, 0x4CC0)  # movem.l <mask>, $xxxx.l (mask is at i-2!)
@@ -495,6 +495,12 @@ def main():
     movep_row = bytes.fromhex("201801c90000d2c1")  # move.l (a0)+,d0; movep.l d0,0(a1); adda.w d1,a1
     movep_text = bytes.fromhex("322e0014") + (movep_row * 8) + bytes.fromhex("4e75")
     text[0x8A14 : 0x8A14 + len(movep_text)] = movep_text
+
+    # 22. Fix 16-bit abs-short road curvature read at +0xb7c2 ($01625c: move.w $5ee6.w, d1)
+    #     Without this, centrifugal corner drift always reads 0 from TOS low RAM.
+    assert text[0xB7BC:0xB7C6] == bytes.fromhex("024300f0e84332385ee6")
+    struct.pack_into(">HIHH", text, 0xB7BC, 0x4EB9, patch_off + 0x00AC, 0x4E71, 0x4E71)
+    relocs.add(0xB7BE)
 
     # Extract Amiga AM_MUS.BIN (45,600 B) and AM_SFX.BIN (15,720 B) from alt/amiga/*.adf
     amiga_adfs = sorted((GAME_DIR / "alt" / "amiga").glob("*.adf"))
