@@ -55,3 +55,22 @@ python3 tools/triage_probe.py games/queue/damocles \
 2. **Triple-Buffering / Non-Blocking Flip (`$059998..$05999e`)**: The engine busy-waits 41.13% of total CPU time polling `$51d98` for the next VBL. With 1 MB RAM, if a third 32 KB screen buffer fits, the renderer can start the next frame immediately instead of stalling on VBL, smoothing frame pacing when planetary/city geometry crosses 1-VBL boundaries.
 3. **Starfield / Pixel Plot Optimization (`$051872`)**: Replace `bset.b`/`bclr.b` per-bitplane star plotting with pre-shifted word masks or `or.w`/`and.w` table lookups.
 4. **STE DMA Audio**: Optionally offload YM2149 sound effects/engine hum to 8-bit STE DMA (`$ff8901`) for richer audio with zero CPU overhead.
+
+---
+
+## Deep-Dive Evaluation (2026-12-01) — Returned to Queue
+
+Following a full disassembly and planetary/city surface benchmark on 1 MB 8 MHz STE (TOS 1.62), Damocles was returned to `games/queue/` due to limited 8 MHz speedup headroom and minimal scope for usability/value-add features:
+
+- **Planetary & City Surface FPS (1 MB 8 MHz STE)**:
+  - Eris flyover (~60s): **12.5 FPS** (`4.0 VBLs/frame`)
+  - Landed at Eris Spaceport (idle facing buildings): **5.0 FPS** (`10.0 VBLs/frame`)
+  - Landed at Eris Spaceport (turning `Right`): **9.0 FPS** at 8 MHz; **16.0 FPS** at 16 MHz
+- **Why the Initial Triage Suggestions Don't Pay Off**:
+  - **STE Blitter**: `$051256` is an 80-star pixel erase (`clr.b`), not a viewport clear. The actual 136-line viewport clear (`$059ce2`, 3.0%–5.3% in city/flyover) already uses unrolled 14-register `movem.l` (~2.14 cycles/byte), and polygon spans (`$046a00`, 5.2%–7.6%) already use unrolled `move.l` jump tables.
+  - **Triple-Buffering**: VBL-wait spin (`$059998`) is only **2.3%–5.4%** in planetary/city scenes (41.1% was only the 50 Hz cap in empty space).
+  - **Starfield Plot (`$051872`)**: Already a 16-way jump table; **0.0%** on the planet surface.
+- **Math & Pipeline Findings**:
+  - Paul Woakes's `$60000`/`$64000` log/exp table multiply/divide takes **72 cycles** on 68000 — **2× faster than `divs.w` (140 cycles)** and matching `muls.w` (70 cycles). Replacing `sub_04bd34`/`sub_04bdd8` via trampoline (`p_float`) or replacing ground-mode vertex transforms with integer `muls.w`/`divs.w` (`p_int_xform`) both benchmarked **slower** than the original inline log-table engine.
+  - **Remaining 8 MHz ceiling (~12–18%)**: Replacing `divu.w` edge slopes in `$04f914` (12.6%) with a 136-word reciprocal table (~4–6%) and replacing float backface slopes in `sub_04f2d8` (10.6%) with an integer cross-product (~8–12%) — taking Spaceport worst-case from ~5.0 to ~5.8 FPS.
+  - **Timing note**: Main loop (`$059548..$05955a`) clamps delta-VBLs (`$51d22`) to `[4, 8]`, so frames faster than 12.5 FPS accelerate physics; widening to `[1, 16]` was verified to cold-boot cleanly on 1 MB & 4 MB STE (`START.TOS` `+$7b90` / `+$03ce` Gamex hook).

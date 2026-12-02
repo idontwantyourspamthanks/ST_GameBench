@@ -1,7 +1,7 @@
 # Damocles
 
 - Slug: `damocles`
-- Status: **queued, not started**
+- Status: **queued (evaluated — low 8 MHz STE upside)**
 - VHD source: `Atari3gb.vhd`, partition at offset 1380526080 (letters 0-F), folder ::/D/DAMOCLES
 - Local copy: `originals/DAMOCLES` (git-ignored)
 - Loader: Gamex (START.TOS + .PCH/.FIC)
