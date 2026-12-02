@@ -84,12 +84,47 @@ def is_coplanar_convex(verts, cyc):
     return True, n
 
 
+def subdivide_collinear_edges(verts: list, edges: list[tuple[int, int]]) -> list[tuple[int, int]]:
+    """Split edges (u, v) at any collinear intermediate vertices w on segment u->v."""
+    out: set[tuple[int, int]] = set()
+    n_verts = len(verts)
+    for u, v in edges:
+        if not (0 <= u < n_verts and 0 <= v < n_verts and u != v):
+            continue
+        pu, pv = verts[u], verts[v]
+        dx, dy, dz = pv[0] - pu[0], pv[1] - pu[1], pv[2] - pu[2]
+        len2 = dx * dx + dy * dy + dz * dz
+        if len2 < 1e-6:
+            continue
+        mids: list[tuple[float, int]] = []
+        for w, pw in enumerate(verts):
+            if w == u or w == v:
+                continue
+            wx, wy, wz = pw[0] - pu[0], pw[1] - pu[1], pw[2] - pu[2]
+            t = (wx * dx + wy * dy + wz * dz) / len2
+            if 0.01 < t < 0.99:
+                px, py, pz = pu[0] + t * dx, pu[1] + t * dy, pu[2] + t * dz
+                dist2 = (pw[0] - px) ** 2 + (pw[1] - py) ** 2 + (pw[2] - pz) ** 2
+                if dist2 < 0.09:
+                    mids.append((t, w))
+        if not mids:
+            out.add((min(u, v), max(u, v)))
+        else:
+            mids.sort()
+            chain = [u] + [w for _, w in mids] + [v]
+            for a, b in zip(chain, chain[1:]):
+                if a != b:
+                    out.add((min(a, b), max(a, b)))
+    return list(out)
+
+
 def find_faces(mesh: dict) -> list[tuple[list[int], tuple[float, float, float]]]:
     verts = mesh["verts"]
     n_verts = len(verts)
+    sub_edges = subdivide_collinear_edges(verts, mesh["edges"])
     adj: dict[int, set[int]] = defaultdict(set)
     edge_set = set()
-    for u, v in mesh["edges"]:
+    for u, v in sub_edges:
         if 0 <= u < n_verts and 0 <= v < n_verts and u != v:
             adj[u].add(v)
             adj[v].add(u)
@@ -143,12 +178,15 @@ def find_faces(mesh: dict) -> list[tuple[list[int], tuple[float, float, float]]]
         if any(len(cset & s) >= 3 for s in accepted_sets):
             return False
 
-        # Enforce edge-manifold cap: each edge belongs to at most 2 faces
+        # Enforce edge-manifold cap: ground edges (y==0) allow up to 4 faces; elevated edges allow 2
         cyc_edges = [
             (min(cyc[i], cyc[(i + 1) % len(cyc)]), max(cyc[i], cyc[(i + 1) % len(cyc)]))
             for i in range(len(cyc))
         ]
-        if any(edge_use[e] >= 2 for e in cyc_edges):
+        if any(
+            edge_use[e] >= (4 if verts[e[0]][1] == 0 and verts[e[1]][1] == 0 else 2)
+            for e in cyc_edges
+        ):
             return False
 
         ok, normal = is_coplanar_convex(verts, cyc)
@@ -190,6 +228,12 @@ def find_faces(mesh: dict) -> list[tuple[list[int], tuple[float, float, float]]]
                 if vec_dot(normal, vec_sub(fc, centroid)) < 0:
                     cyc = list(reversed(cyc))
                     normal = (-normal[0], -normal[1], -normal[2])
+
+        # Enforce upward-outward normal on sloped faces touching ground (y==0)
+        ys_cyc = [verts[i][1] for i in cyc]
+        if min(ys_cyc) == 0 and max(ys_cyc) > 0 and abs(normal[1]) > 0.02 and normal[1] < 0:
+            cyc = list(reversed(cyc))
+            normal = (-normal[0], -normal[1], -normal[2])
 
         accepted.append((cyc, normal))
         accepted_sets.append(cset)
@@ -475,8 +519,41 @@ def generate_structs(e3: bytes, s3: bytes) -> None:
             tag_ptrs.append(unique_meshes[key])
             if tag == "e3" and sid == 124:
                 print(f"  E3 sid=124 (07-08 pyramid): {len(faces)} faces")
+            if tag == "e3" and sid == 150:
+                print(f"  E3 sid=150 (09-06 spires): {len(faces)} faces")
         ptrs[tag] = tag_ptrs
         print(f"Structures ({tag.upper()}): {face_cnt} faces across {solid_cnt}/256 slots")
+
+    # Global building edge coverage audit on E3 unique structures
+    seen_offs = set()
+    tot_be = 0
+    cov_be = 0
+    e3_offs = [struct.unpack_from(">H", e3, 0x400 + i * 2)[0] for i in range(256)]
+    for sid, off in enumerate(e3_offs):
+        if off == 0 or off in seen_offs:
+            continue
+        seen_offs.add(off)
+        st = parse_structure(e3, off)
+        if st["color"] == 255:
+            continue
+        faces = polygonize_structure(st, sid)
+        b_cnt = (st["color"] // 4) + 1
+        lim = min(st["n_verts"], 60)
+        sub_be = subdivide_collinear_edges(
+            st["verts"][:lim],
+            [(u // 4, v // 4) for u, v in st["edges"][:b_cnt] if u // 4 < lim and v // 4 < lim and u // 4 != v // 4],
+        )
+        b_set = {(min(u, v), max(u, v)) for u, v in sub_be}
+        c_set = set()
+        for cyc, col in faces:
+            if (col & 0x3F) == 1:
+                continue
+            for i in range(len(cyc)):
+                u, v = cyc[i], cyc[(i + 1) % len(cyc)]
+                c_set.add((min(u, v), max(u, v)))
+        tot_be += len(b_set)
+        cov_be += len(b_set & c_set)
+    print(f"Global E3 building edge coverage: {cov_be}/{tot_be} ({100.0 * cov_be / tot_be:.1f}%)")
 
     lines = [
         "; Auto-generated by tools/gen_polys.py — do not edit by hand",

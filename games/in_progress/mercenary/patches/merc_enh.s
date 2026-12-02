@@ -1078,12 +1078,12 @@ draw_road_dashes:
     asr.w   #4,d6
     move.w  d6,(a2)
 
-    ; Draw 2 coplanar stripe quads: t = 1/8..3/8 and t = 5/8..7/8
-    moveq   #1,d6
-    moveq   #3,d7
+    ; Draw 2 coplanar stripe quads (50% length): t = 3/16..5/16 and 11/16..13/16
+    moveq   #3,d6
+    moveq   #5,d7
     bsr.s   .draw_dash_quad
-    moveq   #5,d6
-    moveq   #7,d7
+    moveq   #11,d6
+    moveq   #13,d7
 .draw_dash_quad:
     movem.l d0-d5/a1,-(sp)
     lea     dash_hw,a2
@@ -1091,33 +1091,33 @@ draw_road_dashes:
     lea     road_pts,a3
     move.w  14(sp),d4           ; dX
     muls.w  d6,d4
-    asr.l   #3,d4
+    asr.l   #4,d4
     add.w   d0,d4
     move.w  d4,(a3)+            ; Px
     move.w  18(sp),d4           ; dY
     muls.w  d6,d4
-    asr.l   #3,d4
+    asr.l   #4,d4
     add.w   d1,d4
     move.w  d4,(a3)+            ; Py
     move.w  22(sp),d4           ; dZ
     muls.w  d6,d4
-    asr.l   #3,d4
+    asr.l   #4,d4
     add.w   d2,d4
     move.w  d4,(a3)+            ; Pz
 
     move.w  14(sp),d4           ; dX
     muls.w  d7,d4
-    asr.l   #3,d4
+    asr.l   #4,d4
     add.w   d0,d4
     move.w  d4,(a3)+            ; Qx
     move.w  18(sp),d4           ; dY
     muls.w  d7,d4
-    asr.l   #3,d4
+    asr.l   #4,d4
     add.w   d1,d4
     move.w  d4,(a3)+            ; Qy
     move.w  22(sp),d4           ; dZ
     muls.w  d7,d4
-    asr.l   #3,d4
+    asr.l   #4,d4
     add.w   d2,d4
     move.w  d4,(a3)             ; Qz
 
