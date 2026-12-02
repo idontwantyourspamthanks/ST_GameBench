@@ -8,6 +8,14 @@ What it is
   new top-bar HUD, and no manual copy-protection question.  disk_b.st is the original disk 2, unchanged.  PATCHES.TXT lists
   every change.
 
+v1.4.3
+  Fixed:
+  - Random gear-toggle and right-steer input corruption on real Atari STE hardware and STEem SSE (`tb_horiz`): when Timer B was
+    stopped, the unguarded Blitter HOG horizon/sky passes could lock the 68000 off the bus for up to 3.8 ms (3x the 1.28 ms
+    IKBD ACIA byte period), causing ACIA receiver overruns that turned dropped joystick packets into `$FF` (Fire + Right).  HOG
+    passes are now chunked at 4 rows (horizon) / 8 rows (sky) (<= 0.32 ms per pass).
+  - Defensive 48-row bounds guard in `tb_car`.
+
 v1.4.2
   Fixed: `disk_a.st` now has a valid Atari ST 800 KB BPB (512 B/sector, 10 sectors/track, 2 sides, 1600 sectors) at offsets
   $08-$1D, with the stage-0 branch moved to $1E.  In v1.0-v1.4.1, the stage-0 branch at $18-$1D put $0060/$B000 into the

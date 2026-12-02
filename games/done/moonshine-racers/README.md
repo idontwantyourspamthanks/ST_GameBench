@@ -1,7 +1,7 @@
-# Moonshine Racers (v1.4.2)
+# Moonshine Racers (v1.4.3)
 
 **Original game:** Peak Star / Millennium Interactive (1991)  
-**Status:** Done (v1.4.2; standard 10 steps/s and optional `--fast` 2× speed build)  
+**Status:** Done (v1.4.3; standard 10 steps/s and optional `--fast` 2× speed build)  
 **Source:** PP's HAGA HD conversion (`originals/MOONSHR/`) and original 2-disk STX floppy release (`originals/floppy/`)  
 **Requirements:** 1 MB RAM minimum (2 MB+ required for Campaigns & HD Track Editor)
 
@@ -63,7 +63,7 @@ python3 ../../../tools/make_game_vhds.py moonshine-racers      # standalone 8 MB
 python3 ../../../tools/make_game_vhds.py moonshine-racers-2x   # 2x speed .vhd
 ```
 
-Outputs in `dist/`: `MoonshineRacers_{,2x_}{hd,floppy,vhd}_v1.4.2.zip`.
+Outputs in `dist/`: `MoonshineRacers_{,2x_}{hd,floppy,vhd}_v1.4.3.zip`.
 
 ## Compatibility & Notes
 

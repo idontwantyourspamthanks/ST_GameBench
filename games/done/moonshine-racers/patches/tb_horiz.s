@@ -5,7 +5,7 @@
 ; requires: tb_blit
 ; conflicts: sb_bar
 ; doc: STE blitter for the horizon strip copy and solid sky fill $18318 (pixel-identical): replaces CPU movem.l loops with 1-2 blits for the horizon (8 cyc/word) and 1 HOP=0/LOP=15 solid fill for the sky (4 cyc/word).
-; note: Uses BST ($B5800 from tb_blit).  When BST != 1, replays stock $18318 untouched.  When TBCR == 8 (Timer B running), chunks by 1 row (horizon) / 2 rows (sky) with TB guard; when TBCR != 8, unguarded single HOG blit.
+; note: Uses BST ($B5800 from tb_blit).  When BST != 1, replays stock $18318 untouched.  When TBCR == 8 (Timer B running), chunks by 1 row (horizon) / 2 rows (sky) with TB guard; when TBCR != 8, chunks HOG blits at 4 rows (horizon) / 8 rows (sky) (<= 2,560 cycles = 0.32 ms per pass) so the 68000 can service IKBD ACIA interrupts without receiver overrun.
 BL      equ     $ffff8a00
 BST     equ     $B5800
 GTH     equ     3
@@ -75,9 +75,17 @@ tb_horiz:
         move.w  #$000f,BL+$3a.w         ; HOP=0, LOP=15 (all 1s, no source read!)
         cmpi.b  #8,$fffffa1b.w
         beq.s   .skytb
-        move.l  a0,BL+$32.w
-        move.w  d7,BL+$38.w
+.skyf:  move.w  d7,d2
+        cmpi.w  #8,d2
+        ble.s   .sf1
+        moveq   #8,d2
+.sf1:   move.l  a0,BL+$32.w
+        move.w  d2,BL+$38.w
         move.b  #$c0,BL+$3c.w
+        sub.w   d2,d7
+        ble.s   .ret
+        adda.w  #8*160,a0
+        bra.s   .skyf
 .ret:   rts
 .fb:    move.w  $12f6.l,d5
         jmp     $1831e.l
@@ -111,11 +119,8 @@ hblit:  move.w  d4,d0
         move.w  d4,BL+$36.w             ; xcount = W
         cmpi.b  #8,$fffffa1b.w
         beq.s   .htb
-        move.l  a2,BL+$24.w
-        move.l  a3,BL+$32.w
-        move.w  d7,BL+$38.w
-        move.b  #$c0,BL+$3c.w
-        rts
+        move.w  d7,d5
+        bra.s   .hrem
 .htb:   move.w  d7,d5
         moveq   #1,d6                   ; rows per TB-guarded chunk (budget ~900 cyc at 8 cyc/word)
         cmpi.w  #56,d4
@@ -144,10 +149,19 @@ hblit:  move.w  d4,d0
         adda.l  d0,a2
         suba.l  d0,a3
         bra.s   .hl
-.hrem:  move.l  a2,BL+$24.w
+.hrem:  move.w  d5,d2
+        cmpi.w  #4,d2
+        ble.s   .hr1
+        moveq   #4,d2
+.hr1:   move.l  a2,BL+$24.w
         move.l  a3,BL+$32.w
-        move.w  d5,BL+$38.w
+        move.w  d2,BL+$38.w
         move.b  #$c0,BL+$3c.w
+        sub.w   d2,d5
+        ble.s   .hdone
+        adda.w  #4*160,a2
+        suba.w  #4*160,a3
+        bra.s   .hrem
 .hdone: rts
 
 tpass:  cmpi.b  #8,$fffffa1b.w

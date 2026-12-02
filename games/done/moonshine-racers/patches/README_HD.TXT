@@ -7,8 +7,30 @@ What it is
   start-up: fixed game speed, faster drawing, extra in-between pictures on machines with time to spare, a new top-bar HUD.
   The game files are PP's, unchanged.  PATCHES.TXT lists every change.
 
+v1.4.3
+  Fixed:
+  - Random gear-toggle and right-steer input corruption on real Atari STE hardware and STEem SSE (`tb_horiz`): when Timer B was
+    stopped, the unguarded Blitter HOG horizon/sky passes could lock the 68000 off the bus for up to 3.8 ms (3x the 1.28 ms
+    IKBD ACIA byte period), causing ACIA receiver overruns that turned dropped joystick packets into `$FF` (Fire + Right).  HOG
+    passes are now chunked at 4 rows (horizon) / 8 rows (sky) (<= 0.32 ms per pass).
+  - 15-20 s loading pause and chunk-cache thrashing on 4 MB real hardware (`pp_bigram_cache`): HAGA's 4 MB whole-image disk
+    cache is now placed at `$300100` (`$300100-$3BC900`, clear of our payload at `$B2700` and himem `$100000-$1C7FFF`), instead
+    of forcing 200 KB chunked mode on 4 MB machines.
+  - Defensive 48-row bounds guard in `tb_car`.
+
 v1.4.2
-  Version bump matching the floppy v1.4.2 release (fixes `disk_a.st` BPB Divide Error in Makedisk and other ST/PC disk
+  Version bump matching the floppy v1.4.3
+  Fixed:
+  - Random gear-toggle and right-steer input corruption on real Atari STE hardware and STEem SSE (`tb_horiz`): when Timer B was
+    stopped, the unguarded Blitter HOG horizon/sky passes could lock the 68000 off the bus for up to 3.8 ms (3x the 1.28 ms
+    IKBD ACIA byte period), causing ACIA receiver overruns that turned dropped joystick packets into `$FF` (Fire + Right).  HOG
+    passes are now chunked at 4 rows (horizon) / 8 rows (sky) (<= 0.32 ms per pass).
+  - 15-20 s loading pause and chunk-cache thrashing on 4 MB real hardware (`pp_bigram_cache`): HAGA's 4 MB whole-image disk
+    cache is now placed at `$300100` (`$300100-$3BC900`, clear of our payload at `$B2700` and himem `$100000-$1C7FFF`), instead
+    of forcing 200 KB chunked mode on 4 MB machines.
+  - Defensive 48-row bounds guard in `tb_car`.
+
+v1.4.2 release (fixes `disk_a.st` BPB Divide Error in Makedisk and other ST/PC disk
   writers; adds uncompressed `.msa` images and `WRITING_DISKS.TXT` to the floppy zip).  HD gameplay is unchanged from v1.4.1.
 
 v1.4.1

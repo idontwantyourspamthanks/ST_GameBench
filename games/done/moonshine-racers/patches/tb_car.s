@@ -57,6 +57,8 @@ stub:   cmpa.w  #$2c68,a2
         bne.w   .noinit
 .go:    tst.w   d7
         ble.w   .stock
+        cmpi.w  #48,d7
+        bgt.w   .stock
         tst.w   d1
         bmi.w   .stock
         move.w  d1,d2

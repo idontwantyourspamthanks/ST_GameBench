@@ -2,12 +2,11 @@
 ; default: yes
 ; image: HAGA
 ; edit: $3228 2412
-; doc: PP's loader keeps its chunked disk cache at 4 MB or more on ST/STE/Mega ST/STE (no whole-image reads over the patch area).
-; note: Keeps PP's HAGA disk cache in chunk mode on 68000 machines (ST, STE, Mega ST/STE) with >= 4 MB RAM, as it is below 4 MB.  Same edit as Midwinter 2
-; note: (HAGA is byte-identical: md5 b34607ed...).  Without it HAGA's init (HAGA+$3122) switches to "whole image" mode at RAM code >= 8 (4 MB):
-; note: RUNME then Freads the whole MS1 (286,507 B) / MS2 (772,096 B) to $81000.. on every cache miss, which overwrites everything up to
-; note: $C6F2B / $13D7FF, including the patch payload at $B2700.  The pristine game works at 4 MB; only added code breaks (work/notes/delivery.md).
-; note: Change: the 68000 branch of the whole-image block (`move.l (a2),d2` at HAGA+$3228) becomes `bra.b $3254`: the default record, chunked reads
-; note: of 200,000 B at $81000-$B1D40.  68020+ (TT/Falcon) keep PP's whole-image mode (cache at $300100, clear of the payload).
+; doc: Keeps PP's HAGA 4 MB whole-image disk cache at $300100 on 68000 ST/STE/Mega STE (clear of the payload at $B2700 and himem $100000-$1C7FFF).
+; note: Keeps PP's HAGA 4 MB whole-image disk cache clear of the payload on 68000 machines (ST, STE, Mega ST/STE) with >= 4 MB RAM.
+; note: Without it HAGA's init (HAGA+$3122) puts the 4 MB whole-image buffer at $81000..: RUNME then Freads the whole MS1 (286,507 B) / MS2 (772,096 B)
+; note: over $81000-$13D7FF, overwriting the patch payload at $B2700.  Routing HAGA+$3228 (`move.l (a2),d2`, 24 12) to `bra.b $3232` (60 08) uses
+; note: PP's own 68020+ whole-image address $300100 ($300100-$3BC900), avoiding both the payload ($B2700-$E2BFF), 2 MB+ himem ($100000-$1C7FFF),
+; note: and HAGA's TOS snapshot ($3D89B4 / $3CD8BC), while preserving fast single-read loading on 4 MB real hardware (no 200 KB chunk thrashing).
         org     HB+$3228
-        bra.b   HB+$3254
+        bra.b   HB+$3232
