@@ -1,0 +1,69 @@
+#!/usr/bin/env bash
+# Launch Mercenary (Escape From Targ / The Second City) in Hatari.
+# Usage: ./run.sh <ste|st|megaste|orig> [1|2|targ|second] [extra hatari args...]
+set -euo pipefail
+
+SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
+GAME_DIR="$(cd "$SCRIPT_DIR/.." && pwd)"
+BENCH_DIR="$(cd "$GAME_DIR/../../.." && pwd)"
+TOS_DIR="$BENCH_DIR/tos"
+
+HATARI="${HATARI:-/home/ryan/Code/AtariST/hattari/build/src/hatari}"
+if [[ ! -x "$HATARI" ]] && [[ "$HATARI" != "echo" ]]; then
+    HATARI="$(command -v hatari)"
+fi
+
+TARGET="${1:-ste}"
+shift || true
+
+AUTO_PRG="C:\\MERC1.PRG"
+case "${1:-}" in
+    1|targ)
+        AUTO_PRG="C:\\MERC1.PRG"
+        shift
+        ;;
+    2|second)
+        AUTO_PRG="C:\\SECOND.PRG"
+        shift
+        ;;
+esac
+
+MACHINE="$TARGET"
+if [[ "$TARGET" == "orig" ]]; then
+    MACHINE="ste"
+    if [[ ! -f "$GAME_DIR/work/extracted/MERC1.PRG" ]]; then
+        python3 "$SCRIPT_DIR/merc_patch.py" extract >/dev/null
+    fi
+    GAME_SRC="$GAME_DIR/work/extracted"
+else
+    python3 "$SCRIPT_DIR/merc_patch.py" build >/dev/null
+    GAME_SRC="$GAME_DIR/build"
+fi
+
+COMMON=(
+    --harddrive "$GAME_SRC"
+    --auto "$AUTO_PRG"
+    --monitor rgb
+    --fast-boot yes
+    --sound 50066
+    --confirm-quit no
+)
+
+case "$MACHINE" in
+    ste)
+        exec "$HATARI" --machine ste --memsize 1024 --cpuclock 8 --tos "$TOS_DIR/TOS_1_62.img" \
+            "${COMMON[@]}" "$@"
+        ;;
+    st)
+        exec "$HATARI" --machine st --memsize 1024 --cpuclock 8 --tos "$TOS_DIR/TOS_1_04.img" \
+            "${COMMON[@]}" "$@"
+        ;;
+    megaste)
+        exec "$HATARI" --machine megaste --memsize 2048 --cpuclock 16 --tos "$TOS_DIR/TOS_2_06.img" \
+            "${COMMON[@]}" "$@"
+        ;;
+    *)
+        echo "Usage: $0 <ste|st|megaste|orig> [1|2|targ|second] [extra hatari args...]" >&2
+        exit 1
+        ;;
+esac
