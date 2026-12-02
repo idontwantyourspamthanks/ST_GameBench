@@ -43,6 +43,8 @@
 ```sh
 python3 games/in_progress/overlander/tools/build_overlander.py
 python3 games/in_progress/overlander/tools/package_overlander.py --version v1.0
+games/in_progress/overlander/tools/play.sh          # patched release, STE
+games/in_progress/overlander/tools/play.sh --original  # unpatched original STX, plain ST
 games/in_progress/overlander/tools/run_ste.sh      # or run_megaste.sh, run_tt.sh, run_falcon.sh, run_st.sh, run_floppy.sh
 ```
 

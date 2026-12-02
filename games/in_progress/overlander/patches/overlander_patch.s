@@ -58,6 +58,7 @@ patch_entry_special:    bra.w   do_special_chk          ; +0x009c
 patch_entry_ikbd_key:   bra.w   do_ikbd_key             ; +0x00a0
 patch_entry_edge_l:     bra.w   do_road_edge_left       ; +0x00a4
 patch_entry_edge_r:     bra.w   do_road_edge_right      ; +0x00a8
+patch_entry_curve_drift: bra.w  do_curve_drift          ; +0x00ac
 
 ; ============================================================================
 ; Runtime State Variables (in TEXT, writable on ST/STE/TT/Falcon)
@@ -2954,4 +2955,18 @@ do_road_edge_left:
     dbra    d4,.rel_lp
 .rel_done:
     movea.l (sp)+,a3
+    rts
+
+; ============================================================================
+; Hook at +0xb7bc..+0xb7c6 ($016256..$016260): Relocated road curvature read
+; Replaces `andi.w #$f0,d3; asr.w #4,d3; move.w $5ee6.w,d1` (10 bytes)
+; Preserves a0 and returns with CCR (N/Z) set from d1 for caller's `bmi.b $b7d4`
+; ============================================================================
+do_curve_drift:
+    andi.w  #$f0,d3
+    asr.w   #4,d3
+    move.l  a0,-(sp)
+    movea.l ptr_lowram_bss(pc),a0
+    move.w  ($5ee6-$0800)(a0),d1        ; sets N/Z flags for caller's bmi.b $b7d4
+    movea.l (sp)+,a0                    ; movea does NOT modify CCR
     rts
