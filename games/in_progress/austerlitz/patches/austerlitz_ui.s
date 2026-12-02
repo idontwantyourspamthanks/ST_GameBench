@@ -7,10 +7,17 @@
 ORIG_3CE4E_OFF  equ     $2a8d8          ; jsr $40e60 (evnt_multi in sub_03ce00)
 ORIG_40E60_OFF  equ     $2e8ea          ; sub_040e60 (AES evnt_multi)
 ORIG_362F6_OFF  equ     $23d80          ; unit draw block inside sub_0361cc
+ORIG_2C12C_OFF  equ     $19bb6          ; clear_to_eol in Order line editor
+ORIG_MOUSE_SHOW_OFF equ $2b21a          ; v_show_c(vdi_handle, 0)
+ORIG_MOUSE_HIDE_OFF equ $2b230          ; v_hide_c(vdi_handle)
 DATA_59BF4      equ     $4767e          ; $59bf4 - $12576 (generals table)
 DATA_649D0      equ     $5245a          ; $649d0 - $12576 (side gen counts)
 DATA_6C28E      equ     $59d18          ; $6c28e - $12576 (ZLEX.TAB in RAM)
 VAR_64A50       equ     $524da          ; $64a50 - $12576 (vx, vy, dir)
+VAR_5240E       equ     $5240e          ; current side (0=French, 1=Allies)
+VAR_5241A       equ     $5241a          ; see_other_eyes[2] (longs: Fr, Al)
+VAR_5C23E       equ     $5c23e          ; Order cursor pos (long)
+VAR_5C242       equ     $5c242          ; Order buffer len (long)
 
 ; ----------------------------------------------------------------------------
 ; Helper: get RAM pointer from PAYLOAD_OFF-relative offset
@@ -22,9 +29,29 @@ ui_get_ptr:
         rts
 
 ; ----------------------------------------------------------------------------
+; VDI Mouse Hide / Show (via Austerlitz's own v_hide_c / v_show_c wrappers)
+; ----------------------------------------------------------------------------
+ui_mouse_hide:
+        movem.l d0-d2/a0-a2, -(sp)
+        lea     payload_start(pc), a0
+        adda.l  #(ORIG_MOUSE_HIDE_OFF-PAYLOAD_OFF), a0
+        jsr     (a0)
+        movem.l (sp)+, d0-d2/a0-a2
+        rts
+
+ui_mouse_show:
+        movem.l d0-d2/a0-a2, -(sp)
+        lea     payload_start(pc), a0
+        adda.l  #(ORIG_MOUSE_SHOW_OFF-PAYLOAD_OFF), a0
+        jsr     (a0)
+        movem.l (sp)+, d0-d2/a0-a2
+        rts
+
+; ----------------------------------------------------------------------------
 ; Screen Save / Restore (32,000 bytes between real_scr_base and ui_save_bss)
 ; ----------------------------------------------------------------------------
 ui_save_screen:
+        bsr.w   ui_mouse_hide
         movem.l d0-d7/a0-a4, -(sp)
         movea.l real_scr_base(pc), a0
         lea     terrain_cache_bss(pc), a1
@@ -48,6 +75,7 @@ ui_restore_screen:
         lea     40(a1), a1
         dbra    d7, .rl
         movem.l (sp)+, d0-d7/a0-a4
+        bsr.w   ui_mouse_show
         rts
 
 ; ----------------------------------------------------------------------------
@@ -390,6 +418,91 @@ ui_queue_cmd:
         rts
 
 ; ----------------------------------------------------------------------------
+; Clear Austerlitz's Order: line buffer ($5c144) and screen text cleanly
+; ----------------------------------------------------------------------------
+ui_clear_order_line:
+        movem.l d0-d2/a0-a2, -(sp)
+        lea     payload_start(pc), a0
+        adda.l  #(VAR_5C242-PAYLOAD_OFF), a0
+        tst.l   (a0)
+        beq.s   .col_done
+        lea     payload_start(pc), a0
+        adda.l  #(VAR_5C23E-PAYLOAD_OFF), a0
+        clr.l   (a0)                    ; cursor = 0
+        lea     payload_start(pc), a2
+        adda.l  #(ORIG_2C12C_OFF-PAYLOAD_OFF), a2
+        bsr.w   ui_mouse_hide
+        jsr     (a2)                    ; erases 0..len on screen + RAM, sets len=0
+        bsr.w   ui_mouse_show
+.col_done:
+        movem.l (sp)+, d0-d2/a0-a2
+        rts
+
+; ----------------------------------------------------------------------------
+; Check if current side enabled "see other than from your own eyes" ($5241a)
+; Returns d0.w = 1 if enabled, 0 if disabled
+; ----------------------------------------------------------------------------
+ui_can_look_other:
+        move.l  a0, -(sp)
+        lea     payload_start(pc), a0
+        adda.l  #(VAR_5240E-PAYLOAD_OFF), a0
+        move.l  (a0), d0
+        asl.l   #2, d0
+        lea     payload_start(pc), a0
+        adda.l  #(VAR_5241A-PAYLOAD_OFF), a0
+        tst.l   0(a0, d0.l)
+        sne     d0
+        andi.w  #1, d0
+        movea.l (sp)+, a0
+        rts
+
+; ----------------------------------------------------------------------------
+; Modal notice explaining why LOOK FROM is disabled when setup option was N
+; ----------------------------------------------------------------------------
+ui_show_look_disabled:
+        movem.l d0-d5/a0, -(sp)
+        moveq   #36, d0
+        moveq   #56, d1
+        move.w  #248, d2
+        moveq   #76, d3
+        moveq   #15, d4                 ; black bg (hw 15)
+        moveq   #1, d5                  ; red border (hw 1)
+        bsr.w   ui_draw_box
+        moveq   #46, d0
+        moveq   #64, d1
+        moveq   #13, d2                 ; yellow title (hw 13)
+        moveq   #-1, d3
+        lea     str_lookdis_0(pc), a0
+        bsr.w   ui_draw_str
+        moveq   #46, d0
+        moveq   #78, d1
+        moveq   #0, d2                  ; white text (hw 0)
+        moveq   #-1, d3
+        lea     str_lookdis_1(pc), a0
+        bsr.w   ui_draw_str
+        moveq   #46, d0
+        moveq   #88, d1
+        lea     str_lookdis_2(pc), a0
+        bsr.w   ui_draw_str
+        moveq   #46, d0
+        moveq   #102, d1
+        moveq   #9, d2                  ; cyan tip (hw 9)
+        lea     str_lookdis_3(pc), a0
+        bsr.w   ui_draw_str
+        moveq   #46, d0
+        moveq   #112, d1
+        lea     str_lookdis_4(pc), a0
+        bsr.w   ui_draw_str
+        moveq   #46, d0
+        moveq   #122, d1
+        moveq   #0, d2
+        lea     str_lookdis_5(pc), a0
+        bsr.w   ui_draw_str
+        bsr.w   ui_wait_key
+        movem.l (sp)+, d0-d5/a0
+        rts
+
+; ----------------------------------------------------------------------------
 ; Hook: 0x03ce4e (AES evnt_multi inside sub_03ce00 command loop)
 ; ----------------------------------------------------------------------------
 hook_3ce4e:
@@ -413,6 +526,7 @@ hook_3ce4e:
 .no_inject:
         ; Draw unobtrusive bottom Hotkey Hint Bar (y=192..199)
         movem.l d0-d4/a0, -(sp)
+        bsr.w   ui_mouse_hide
         moveq   #0, d0
         move.w  #192, d1
         move.w  #320, d2
@@ -425,6 +539,7 @@ hook_3ce4e:
         moveq   #-1, d3                 ; transparent
         lea     str_hintbar(pc), a0
         bsr.w   ui_draw_str
+        bsr.w   ui_mouse_show
         movem.l (sp)+, d0-d4/a0
 
 .re_poll:
@@ -479,17 +594,22 @@ hook_3ce4e:
         moveq   #-1, d0
         bsr.w   ui_show_order_builder
 .after_overlay:
-        ; If overlay queued a command, inject first char immediately!
+        ; If overlay queued a command, optionally clear Order: line first, then inject
         move.w  cmd_inject_pos(pc), d0
         cmp.w   cmd_inject_len(pc), d0
-        blt.w   hook_3ce4e
-        bra.w   .re_poll
+        bge.w   .re_poll
+        move.w  cmd_clear_first(pc), d0
+        beq.w   hook_3ce4e
+        lea     cmd_clear_first(pc), a0
+        clr.w   (a0)
+        bsr.w   ui_clear_order_line
+        bra.w   hook_3ce4e
 
 .turn_left:
-        moveq   #-1, d0
+        moveq   #-2, d0
         bra.s   .do_turn
 .turn_right:
-        moveq   #1, d0
+        moveq   #2, d0
 .do_turn:
         movem.l d0-d7/a0-a5, -(sp)
         lea     payload_start(pc), a0
@@ -497,8 +617,9 @@ hook_3ce4e:
         ; Guard: only rotate when on the 3D battlefield (hit_count != 0)
         move.w  hit_count(pc), d1
         beq.w   .dt_done
-        add.l   8(a0), d0               ; dir = (dir +- 1) & 7
-        andi.l  #7, d0
+        bsr.w   ui_mouse_hide
+        add.l   8(a0), d0               ; dir = (dir +- 2) & 6 (cardinal 0,2,4,6)
+        andi.l  #6, d0
         move.l  d0, 8(a0)
         ; Save bottom 54 scanlines (y=146..199, Order: box + hint bar)
         movea.l real_scr_base(pc), a3
@@ -528,6 +649,7 @@ hook_3ce4e:
         movem.l d0-d6/a1-a2/a5, (a4)
         lea     40(a4), a4
         dbra    d7, .dt_rs
+        bsr.w   ui_mouse_show
 .dt_done:
         movem.l (sp)+, d0-d7/a0-a5
         bra.w   .re_poll
@@ -711,12 +833,85 @@ ui_show_map:
         moveq   #5, d3
         bsr.w   ui_fill_rect
 
-        ; Interactive cursor loop: (d5=cur_x, d6=cur_y)
-.map_loop:
+        ; Initialize cursor at (vx, vy) and draw XOR crosshair, then show mouse
+        lea     map_last_mx(pc), a0
+        move.w  #-1, (a0)
+        lea     map_last_my(pc), a0
+        move.w  #-1, (a0)
+        bsr.w   .xor_crosshair
         bsr.w   .draw_map_footer
-        bsr.w   ui_wait_key
-        move.l  d0, d1
-        swap    d1                      ; d1.b = scan code
+        bsr.w   ui_mouse_show
+
+        ; Interactive cursor + mouse loop: (d5=cur_x, d6=cur_y)
+.map_loop:
+        bsr.w   .map_evnt_multi         ; d0.l = event flags
+        move.l  d0, d7                  ; save flags in d7
+
+        ; 1. Check if mouse moved inside map grid (sx=32..291, sy=20..179)
+        move.w  map_ev_mx(pc), d0
+        move.w  map_ev_my(pc), d1
+        cmp.w   map_last_mx(pc), d0
+        bne.s   .chk_mpos
+        cmp.w   map_last_my(pc), d1
+        beq.s   .chk_mbtn
+.chk_mpos:
+        cmpi.w  #32, d0
+        blt.s   .chk_mbtn
+        cmpi.w  #292, d0
+        bge.s   .chk_mbtn
+        cmpi.w  #20, d1
+        blt.s   .chk_mbtn
+        cmpi.w  #180, d1
+        bge.s   .chk_mbtn
+        lea     map_last_mx(pc), a0
+        move.w  d0, (a0)
+        lea     map_last_my(pc), a0
+        move.w  d1, (a0)
+        subi.w  #20, d1
+        lsr.w   #1, d1                  ; new_x = 0..79
+        subi.w  #32, d0
+        lsr.w   #1, d0                  ; new_y = 0..129
+        cmp.w   d5, d1
+        bne.s   .upd_cur
+        cmp.w   d6, d0
+        beq.s   .chk_mbtn
+.upd_cur:
+        bsr.w   ui_mouse_hide
+        bsr.w   .xor_crosshair          ; erase old
+        move.w  d1, d5
+        move.w  d0, d6
+        bsr.w   .xor_crosshair          ; draw new
+        bsr.w   .draw_map_footer
+        bsr.w   ui_mouse_show
+
+.chk_mbtn:
+        ; 2. Left click inside map grid -> LOOK E FROM nearest place
+        btst    #1, d7                  ; MU_BUTTON?
+        beq.s   .chk_mkey
+        move.w  map_ev_mx(pc), d0
+        move.w  map_ev_my(pc), d1
+        cmpi.w  #32, d0
+        blt.s   .chk_mkey
+        cmpi.w  #292, d0
+        bge.s   .chk_mkey
+        cmpi.w  #20, d1
+        blt.s   .chk_mkey
+        cmpi.w  #180, d1
+        bge.s   .chk_mkey
+        subi.w  #20, d1
+        lsr.w   #1, d1
+        subi.w  #32, d0
+        lsr.w   #1, d0
+        move.w  d1, d5
+        move.w  d0, d6
+        bra.w   .m_look
+
+.chk_mkey:
+        btst    #0, d7                  ; MU_KEYBD?
+        beq.w   .map_loop
+        move.w  map_ev_key(pc), d0
+        move.w  d0, d1
+        lsr.w   #8, d1                  ; d1.b = scan code
         cmpi.b  #$1b, d0                ; ASCII Esc
         beq.w   .map_close
         cmpi.b  #$09, d0                ; ASCII Tab
@@ -739,29 +934,55 @@ ui_show_map:
         cmpi.b  #'L', d0
         beq.s   .m_look
         cmpi.b  #'O', d0
-        beq.s   .m_order
-        bra.s   .map_loop
+        beq.w   .m_order
+        bra.w   .map_loop
 
-.m_up:  subq.w  #4, d5
-        bge.s   .map_loop
-        moveq   #0, d5
-        bra.s   .map_loop
-.m_dn:  addq.w  #4, d5
-        cmpi.w  #79, d5
-        ble.s   .map_loop
-        move.w  #79, d5
-        bra.s   .map_loop
-.m_lt:  subq.w  #5, d6
-        bge.s   .map_loop
-        moveq   #0, d6
-        bra.s   .map_loop
-.m_rt:  addq.w  #5, d6
-        cmpi.w  #129, d6
-        ble.w   .map_loop
-        move.w  #129, d6
+.m_up:  move.w  d5, d1
+        move.w  d6, d0
+        subq.w  #4, d1
+        bge.s   .m_mv
+        moveq   #0, d1
+        bra.s   .m_mv
+.m_dn:  move.w  d5, d1
+        move.w  d6, d0
+        addq.w  #4, d1
+        cmpi.w  #79, d1
+        ble.s   .m_mv
+        move.w  #79, d1
+        bra.s   .m_mv
+.m_lt:  move.w  d5, d1
+        move.w  d6, d0
+        subq.w  #5, d0
+        bge.s   .m_mv
+        moveq   #0, d0
+        bra.s   .m_mv
+.m_rt:  move.w  d5, d1
+        move.w  d6, d0
+        addq.w  #5, d0
+        cmpi.w  #129, d0
+        ble.s   .m_mv
+        move.w  #129, d0
+.m_mv:  cmp.w   d5, d1
+        bne.s   .m_mv2
+        cmp.w   d6, d0
+        beq.w   .map_loop
+.m_mv2: bsr.w   ui_mouse_hide
+        bsr.w   .xor_crosshair
+        move.w  d1, d5
+        move.w  d0, d6
+        bsr.w   .xor_crosshair
+        bsr.w   .draw_map_footer
+        bsr.w   ui_mouse_show
         bra.w   .map_loop
 
 .m_look:
+        bsr.w   ui_can_look_other
+        tst.w   d0
+        bne.s   .m_look_ok
+        bsr.w   ui_mouse_hide
+        bsr.w   ui_show_look_disabled
+        bra.s   .map_close_hidden
+.m_look_ok:
         bsr.w   .find_nearest_place     ; a0 -> place name
         lea     cmd_inject_buf(pc), a1
         lea     str_look_from(pc), a2
@@ -775,9 +996,12 @@ ui_show_map:
         clr.b   (a1)
         lea     cmd_inject_buf(pc), a0
         bsr.w   ui_queue_cmd
+        lea     cmd_clear_first(pc), a0
+        move.w  #1, (a0)
         bra.s   .map_close
 
 .m_order:
+        bsr.w   ui_mouse_hide
         bsr.w   ui_restore_screen
         moveq   #-1, d0
         bsr.w   ui_show_order_builder
@@ -785,9 +1009,96 @@ ui_show_map:
         rts
 
 .map_close:
+        bsr.w   ui_mouse_hide
+.map_close_hidden:
         bsr.w   ui_restore_screen
         movem.l (sp)+, d0-d7/a0-a4
         rts
+
+; Helper: poll AES evnt_multi(MU_KEYBD|MU_BUTTON|MU_TIMER, 50ms) -> d0.l
+.map_evnt_multi:
+        movem.l d1-d7/a0-a5, -(sp)
+        pea     map_ev_clicks(pc)
+        pea     map_ev_key(pc)
+        pea     map_ev_kstate(pc)
+        pea     map_ev_btn(pc)
+        pea     map_ev_my(pc)
+        pea     map_ev_mx(pc)
+        clr.l   -(sp)                   ; hicount = 0
+        move.l  #50, -(sp)              ; locount = 50ms
+        pea     map_ev_msg(pc)
+        moveq   #9, d0
+.mem_z: clr.l   -(sp)
+        dbra    d0, .mem_z
+        moveq   #1, d0
+        move.l  d0, -(sp)               ; bstate = 1
+        move.l  d0, -(sp)               ; bmask = 1
+        move.l  d0, -(sp)               ; bclicks = 1
+        moveq   #$23, d0
+        move.l  d0, -(sp)               ; MU_KEYBD|MU_BUTTON|MU_TIMER
+        lea     payload_start(pc), a0
+        adda.l  #(ORIG_40E60_OFF-PAYLOAD_OFF), a0
+        jsr     (a0)
+        lea     $5c(sp), sp
+        movem.l (sp)+, d1-d7/a0-a5
+        rts
+
+; Helper: XOR 7x7 crosshair at map cell (d5=x 0..79, d6=y 0..129)
+.xor_crosshair:
+        movem.l d0-d4/a0, -(sp)
+        move.w  d6, d2
+        add.w   d2, d2
+        addi.w  #32, d2                 ; cx
+        move.w  d5, d3
+        add.w   d3, d3
+        addi.w  #20, d3                 ; cy
+        ; Horizontal bar: dx = cx-3..cx+3, dy = cy
+        moveq   #-3, d4
+.xc_h:  move.w  d2, d0
+        add.w   d4, d0
+        move.w  d3, d1
+        bsr.s   .xor_px
+        addq.w  #1, d4
+        cmpi.w  #3, d4
+        ble.s   .xc_h
+        ; Vertical bar: dx = cx, dy = cy-3..cy+3 (skip dy==cy)
+        moveq   #-3, d4
+.xc_v:  tst.w   d4
+        beq.s   .xc_vn
+        move.w  d2, d0
+        move.w  d3, d1
+        add.w   d4, d1
+        bsr.s   .xor_px
+.xc_vn: addq.w  #1, d4
+        cmpi.w  #3, d4
+        ble.s   .xc_v
+        movem.l (sp)+, d0-d4/a0
+        rts
+
+.xor_px:
+        cmpi.w  #32, d0
+        blt.s   .xp_r
+        cmpi.w  #291, d0
+        bgt.s   .xp_r
+        cmpi.w  #20, d1
+        blt.s   .xp_r
+        cmpi.w  #179, d1
+        bgt.s   .xp_r
+        movea.l real_scr_base(pc), a0
+        mulu.w  #160, d1
+        adda.l  d1, a0
+        move.w  d0, d1
+        lsr.w   #4, d1
+        lsl.w   #3, d1
+        adda.w  d1, a0
+        andi.w  #15, d0
+        move.w  #$8000, d1
+        lsr.w   d0, d1
+        eor.w   d1, (a0)+
+        eor.w   d1, (a0)+
+        eor.w   d1, (a0)+
+        eor.w   d1, (a0)+
+.xp_r:  rts
 
 ; Helper: plot all generals of side d5 (0=French cyan=6, 1=Allies red=1)
 .plot_side_gens:
@@ -1061,6 +1372,14 @@ ui_show_unit_banner:
         movem.l (sp)+, d0-d5/a0-a2
         rts
 .ub_look:
+        bsr.w   ui_can_look_other
+        tst.w   d0
+        bne.s   .ub_look_ok
+        bsr.w   ui_show_look_disabled
+        bsr.w   ui_restore_screen
+        movem.l (sp)+, d0-d5/a0-a2
+        rts
+.ub_look_ok:
         lea     cmd_inject_buf(pc), a1
         lea     str_look_from(pc), a0
 .ubl1:  move.b  (a0)+, (a1)+
@@ -1072,6 +1391,8 @@ ui_show_unit_banner:
         clr.b   (a1)
         lea     cmd_inject_buf(pc), a0
         bsr.w   ui_queue_cmd
+        lea     cmd_clear_first(pc), a0
+        move.w  #1, (a0)
         bsr.w   ui_restore_screen
         movem.l (sp)+, d0-d5/a0-a2
         rts
@@ -1141,7 +1462,7 @@ ui_show_oob:
         lea     str_gt(pc), a0
         bsr.w   ui_draw_str
         move.w  d6, d1
-        add.w   4(sp), d1               ; restore gen_idx
+        add.w   2(sp), d1               ; restore gen_idx
 .oob_nsel:
         move.w  d5, d0                  ; side
         bsr.w   ui_find_gen_name        ; a0 -> name
@@ -1158,7 +1479,7 @@ ui_show_oob:
         mulu.w  #$4458, d0
         adda.l  d0, a2
         move.w  d6, d0
-        add.w   4(sp), d0               ; gen_idx
+        add.w   2(sp), d0               ; gen_idx
         mulu.w  #$144, d0
         adda.l  d0, a2
         ; Arm string
@@ -1220,6 +1541,10 @@ ui_show_oob:
         beq.s   .oob_up
         cmpi.b  #$50, d1                ; Down
         beq.s   .oob_dn
+        cmpi.b  #$0d, d0                ; Return ASCII
+        beq.w   .oob_ord
+        cmpi.b  #$1c, d1                ; Return scan
+        beq.w   .oob_ord
         andi.b  #$df, d0
         cmpi.b  #'S', d0
         beq.s   .oob_side
@@ -1269,6 +1594,12 @@ ui_show_oob:
         bsr.w   ui_queue_cmd
         bra.s   .oob_close
 .oob_look:
+        bsr.w   ui_can_look_other
+        tst.w   d0
+        bne.s   .oob_look_ok
+        bsr.w   ui_show_look_disabled
+        bra.s   .oob_close
+.oob_look_ok:
         move.w  d5, d0
         move.w  d7, d1
         bsr.w   ui_find_gen_name
@@ -1283,6 +1614,8 @@ ui_show_oob:
         clr.b   (a1)
         lea     cmd_inject_buf(pc), a0
         bsr.w   ui_queue_cmd
+        lea     cmd_clear_first(pc), a0
+        move.w  #1, (a0)
         bra.s   .oob_close
 .oob_ord:
         bsr.w   ui_restore_screen
@@ -1597,7 +1930,7 @@ ui_show_order_builder:
 
 .ob_back:
         tst.w   d7
-        beq.s   .ob_cancel
+        beq.w   .ob_cancel
         cmpi.w  #3, d7
         bne.s   .ob_b1
         ; Skip step 2 back if action doesn't take target (6,7,8)
@@ -1625,6 +1958,14 @@ ui_show_order_builder:
         bra.w   .ob_redraw
 
 .ob_send:
+        cmpi.w  #9, d5                  ; LOOK FROM?
+        bne.s   .obs_go
+        bsr.w   ui_can_look_other
+        tst.w   d0
+        bne.s   .obs_go
+        bsr.w   ui_show_look_disabled
+        bra.s   .ob_cancel
+.obs_go:
         bsr.s   .ob_build_cmd
         ; Replace trailing '.' with CR so Austerlitz submits cleanly once
         lea     cmd_inject_buf(pc), a0
@@ -1641,6 +1982,8 @@ ui_show_order_builder:
         move.w  d0, (a0)
         lea     cmd_inject_pos(pc), a0
         clr.w   (a0)
+        lea     cmd_clear_first(pc), a0
+        move.w  #1, (a0)
 
 .ob_cancel:
         bsr.w   ui_restore_screen
@@ -1703,14 +2046,14 @@ ui_show_order_builder:
 ; UI Strings & Data Tables
 ; ----------------------------------------------------------------------------
 str_hintbar:    dc.b    "F1:Help  F2:Map  F3:OOB  F4:Order  F5/F6:Turn  Click:ID",0
-str_look_from:  dc.b    "LOOK FROM ",0
+str_look_from:  dc.b    "LOOK E FROM ",0
 str_hq:         dc.b    "HQ",0
-str_map_title:  dc.b    "2D MAP  (Arrows:Move  L:Look Here  O:Order  Esc:Close)",0
+str_map_title:  dc.b    "2D MAP  (Point/Click or L:Look  O:Order  Esc:Close)",0
 str_map_near:   dc.b    "NEAREST:",0
 str_banner_act: dc.b    "[I] Insert   [L] Look From   [O] Order   [Esc] Close",0
 str_oob_fr:     dc.b    "ORDER OF BATTLE - FRENCH ARMY",0
 str_oob_al:     dc.b    "ORDER OF BATTLE - ALLIED ARMY",0
-str_oob_ftr:    dc.b    "Up/Dn:Sel  S:Side  I:Insert  L:Look  O:Order  Esc:Close",0
+str_oob_ftr:    dc.b    "Up/Dn:Sel  S:Side  I:Ins  L:Look  O/Ret:Order  Esc:Cls",0
 str_gt:         dc.b    ">",0
 str_inf:        dc.b    "INF",0
 str_cav:        dc.b    "CAV",0
@@ -1756,10 +2099,16 @@ str_help_5:     dc.b    "EXAMPLES:",0
 str_help_6:     dc.b    "  Soult attack Pratzeberg.",0
 str_help_7:     dc.b    "  Lannes order your artillery to defend the Santon.",0
 str_help_8:     dc.b    "  Davout at 9 am move to Sokolnitz for 2 hours.",0
-str_help_9:     dc.b    "QUERIES:  LOOK FROM <place/gen> [N/NE/E/SE/S/SW/W/NW]",0
+str_help_9:     dc.b    "QUERIES:  LOOK <N/E/S/W> [FROM <place/gen>]",0
 str_help_10:    dc.b    "          WHERE <gen> | WHO | REPORTS | POINTS",0
 str_help_11:    dc.b    "SYSTEM:   PAUSE (C to resume) | SAVE | QUIT",0
 str_help_12:    dc.b    "             [Press any key to close]",0
+str_lookdis_0:  dc.b    "LOOK FROM DISABLED",0
+str_lookdis_1:  dc.b    "You chose 'N' to seeing the battlefield",0
+str_lookdis_2:  dc.b    "other than through your own eyes at setup.",0
+str_lookdis_3:  dc.b    "Use F5/F6 to rotate your HQ view, or pick",0
+str_lookdis_4:  dc.b    "'Y' at setup to enable remote LOOK FROM.",0
+str_lookdis_5:  dc.b    "         [Press any key to continue]",0
                 even
 
 help_lines:
@@ -1777,6 +2126,7 @@ help_lines:
         dc.w    str_help_12-payload_start
         dc.w    0
 
+cmd_clear_first: dc.w   0
 cmd_inject_len: dc.w    0
 cmd_inject_pos: dc.w    0
 cmd_inject_buf: ds.b    80
@@ -1784,6 +2134,15 @@ hit_count:      dc.w    0
 hit_tbl:        ds.b    1536            ; 128 * 12 bytes
 place_count:    dc.w    0
 place_idx_tbl:  ds.w    64
+map_ev_msg:     ds.b    16
+map_ev_mx:      dc.w    0
+map_ev_my:      dc.w    0
+map_ev_btn:     dc.w    0
+map_ev_kstate:  dc.w    0
+map_ev_key:     dc.w    0
+map_ev_clicks:  dc.w    0
+map_last_mx:    dc.w    -1
+map_last_my:    dc.w    -1
                 even
 
 ; 4x6 bitmap font for ASCII $20..$7E (6 bytes/char, upper nibble = 4 pixels)

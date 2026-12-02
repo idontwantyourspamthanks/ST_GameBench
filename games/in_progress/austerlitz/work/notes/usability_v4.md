@@ -1,12 +1,12 @@
 # Austerlitz — Usability Suite (v4)
 
-Implemented all four usability features in `patches/austerlitz_ui.s` (included in `patches/austerlitz_fast.s`, wired into `tools/austerlitz_patch.py`, 24 sites patched, payload = 12,316 bytes, `--no-ui` opt-out supported).
+Implemented all four usability features in `patches/austerlitz_ui.s` (included in `patches/austerlitz_fast.s`, wired into `tools/austerlitz_patch.py`, 24 sites patched, payload = 13,458 bytes, `--no-ui` opt-out supported).
 
 ## 1. Architecture & Integration
 
 - **AES `evnt_multi` Hook (`hook_3ce4e` at `0x03ce4e` / `PRG+0x2a8d8`):**
   - Intercepts the human command loop (`sub_03ce00`) without altering the simulation or parser.
-  - Draws a 1-line **Hotkey Hint Bar** at `y = 192..199`: `F1:Help  F2:Map  F3:OOB  F4:Order  Click:ID  <-/->:Turn`.
+  - Draws a 1-line **Hotkey Hint Bar** at `y = 192..199`: `F1:Help  F2:Map  F3:OOB  F4:Order  F5/F6:Turn  Click:ID`.
   - Injects synthesized English commands one character per `evnt_multi` call (`cmd_inject_buf`, `MU_KEYBD` into `-$2(a6)`) directly into the native `Order:` editor and parser.
 - **Zero-Redraw Screen Save/Restore (`ui_save_bss`):**
   - Reserves 32,000 bytes in `$601a` `BSS` (`bss_len = 64256` total for terrain cache + UI save buffer, 0 extra bytes on disk).
@@ -28,20 +28,27 @@ Implemented all four usability features in `patches/austerlitz_ui.s` (included i
 4. **Guided Order Builder (`F4` → `ui_show_order_builder`) + Reference Card (`F1`/`Help`) + Arrow Camera Turn:**
    - **4-Step Wizard:** Select Commander → Select Action (`attack`, `defend`, `move to`, `shell`, `support`, `retreat to`, `go into reserve`, `change strategy to attack/defend`, `LOOK FROM`) → Select Target Landmark (all 55 places from `ZLEX.TAB`) → Confirm & Send (auto-types e.g. `Napoleon attack Augezd.` into `Order:`).
    - **`F1` / `Help`:** Modal Command & Syntax Reference Card listing all hotkeys, order verbs, example sentences, queries (`LOOK FROM`, `WHERE`, `WHO`, `REPORTS`, `POINTS`), and system commands (`PAUSE`, `SAVE`, `QUIT`).
-   - **`Left` / `Right` Arrows:** Rotates camera facing (`$64a58` ± 1 mod 8) and queues `LOOK FROM HQ <N/NE/E/SE/S/SW/W/NW>`.
+   - **`F5` / `F6` Keys:** Directly rotates the 3D battlefield camera 90° left/right across the 4 cardinal directions (`0=N, 2=E, 4=S, 6=W` in `$64a58`) by calling `sub_036a42(vx, vy, dir)` while saving/restoring the `Order:` box (`y=146..199`), leaving `Left`/`Right` arrows free for native `Order:` cursor editing and never injecting text.
 
 ## 3. Verification Screenshots (1 MB STE, TOS 1.62)
 
 - Hint bar: `work/shots/ui_hintbar.png`
+- `F6` 90° camera rotation (preserving `Order:SOULT` + cursor): `work/shots/ui_f6_rotate.png`
 - `F1` Help Card: `work/shots/ui_help.png`
 - `F2` 2D Tactical Map: `work/shots/ui_map.png`
 - `F3` Live OOB Roster: `work/shots/ui_oob.png`
 - 3D Click-to-Identify Banner: `work/shots/ui_click.png`
 - `F4` Guided Order Builder: `work/shots/ui_order.png`
 - Injected Order (`Order:Napoleon attack Augezd.`): `work/shots/ui_order_sent.png`
+- `LOOK FROM DISABLED` modal (when setup "other than from your own eyes" is `N`): `work/shots/ui_look_disabled.png`
+- `LOOK E FROM Girschkowitz.` executed after clearing `GARBAGE`: `work/shots/ui_look_enabled.png`
 
-## 4. Machine Gates
+## 4. Machine Gates & v4.1 / v4.2 / v4.3 Fixes
 
-- **1 MB STE (TOS 1.62):** Passed (`task-1296`), zero Bus Errors / Illegal Instructions.
+- **1 MB STE (TOS 1.62):** Passed (`task-1296` + v4.1 `task-1845` + v4.2 `task-1907`/`task-1948` + v4.3 `task-2016`), zero Bus Errors / Illegal Instructions:
+  - v4.1: `Left`/`Right` cursor editing, `F5`/`F6` cardinal 3D rotation, `Return` order submission, `F4` Order Builder single-submit, `Esc` turn-end.
+  - v4.2: `LOOK FROM DISABLED` modal when `$5241a[side] == 0`, `LOOK E FROM <place/gen>` syntax fix when enabled, `ui_clear_order_line` before pasting full commands.
+  - v4.3: VDI mouse cursor hide/show wrappers (`ui_mouse_hide` / `ui_mouse_show` via `ORIG_MOUSE_HIDE_OFF = $2b230` and `ORIG_MOUSE_SHOW_OFF = $2b21a`) around `ui_save_screen`, `ui_restore_screen`, `ui_clear_order_line`, the hint bar draw, and `F5`/`F6` rotation so VBL mouse save-under never stamps stale 32×16 rectangles onto popups or the 3D view.
+  - v4.4 (`task-2062`): Fixed `ui_show_oob` stack offset (`2(sp)` instead of `4(sp)` after `movem.l d3-d4, -(sp)`) so selected rows show their real commander/arm/rank instead of Napoleon/`INF HQ`, and wired `Return` to open Order Builder; kept the VDI mouse cursor live on the `F2` 2D Map (`evnt_multi` `MU_KEYBD|MU_BUTTON|MU_TIMER`), added a reversible 7×7 XOR crosshair that tracks both mouse movement and arrow keys, and wired left-click on the map to `LOOK E FROM <nearest place>`.
 - **1 MB plain ST (TOS 1.04):** `work/shots/ui_st_help.png`.
 - **4 MB STE (TOS 1.62):** `work/shots/ui_4mb_help.png`.
