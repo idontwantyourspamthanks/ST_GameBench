@@ -701,7 +701,7 @@ clip_near_and_draw:
     dbra    d4,.exp_loop
 
     cmpi.w  #-15,d3
-    blt.w   .clip_done
+    blt.w   clip_done_global
 
     ; 2. Decode and scale vertices into clip_buf_a (x.w, y.w, z.w)
     movea.l a0,a2
@@ -727,6 +727,7 @@ clip_near_and_draw:
     dbra    d4,.dec_loop
 
     ; 3. 5-plane 3D frustum clip: clip_buf_a <-> clip_buf_b
+clip_buf_a_and_draw:
     move.w  d6,-(sp)            ; preserve face color
     lea     clip_buf_a,a2
     lea     clip_buf_b,a3
@@ -764,7 +765,7 @@ clip_near_and_draw:
     bge.s   .clip_ok
 .clip_abort:
     move.w  (sp)+,d6
-    bra.w   .clip_done
+    bra.w   clip_done_global
 .clip_ok:
     move.w  (sp)+,d6            ; restore face color
 
@@ -849,13 +850,13 @@ clip_near_and_draw:
     muls.w  d5,d2
     muls.w  d4,d3
     sub.l   d3,d2
-    ble.s   .clip_done
+    ble.s   clip_done_global
 .clip_cull_ok:
 
     lea     poly_scratch,a0
     move.w  d6,d0
     bsr.w   draw_poly_4bp
-.clip_done:
+clip_done_global:
     rts
 
 ; Helper: decode float at (a3, d0.w) scaled by max_exp (d3.w) -> d1.w
@@ -978,10 +979,15 @@ plane_dist_a4:
     rts
 
 ; ---------------------------------------------------------------------------
-; draw_road_dashes: draw 2 white dashed centreline segments along road quad
+; draw_road_dashes: draw 2 coplanar 3D white stripe quads along road quad
 ;   In: a0 = pointer to 4 vertex index bytes [a1, b1, b2, a2], a1 = screen
 ; ---------------------------------------------------------------------------
 draw_road_dashes:
+    move.w  poly_ymax,d0
+    sub.w   poly_ymin,d0
+    cmpi.w  #3,d0
+    blt.w   .dr_done            ; skip dashes on thin distant 1-2px roads
+
     ; 1. Find max_exp across the 4 vertices
     move.w  #-32,d3
     movea.l a0,a2
@@ -1057,262 +1063,115 @@ draw_road_dashes:
     asr.w   #1,d5
     sub.w   d2,d5
 
-    ; Draw 2 dash segments: t = 1/8..3/8 and t = 5/8..7/8
+    ; Half-width vector hw = (v[3] - v[0]) >> 4 -> dash_hw[0..2]
+    lea     dash_hw,a2
+    move.w  18(a4),d6
+    sub.w   (a4),d6
+    asr.w   #4,d6
+    move.w  d6,(a2)+
+    move.w  20(a4),d6
+    sub.w   2(a4),d6
+    asr.w   #4,d6
+    move.w  d6,(a2)+
+    move.w  22(a4),d6
+    sub.w   4(a4),d6
+    asr.w   #4,d6
+    move.w  d6,(a2)
+
+    ; Draw 2 coplanar stripe quads: t = 1/8..3/8 and t = 5/8..7/8
     moveq   #1,d6
     moveq   #3,d7
-    bsr.s   .draw_dash_seg
+    bsr.s   .draw_dash_quad
     moveq   #5,d6
     moveq   #7,d7
-.draw_dash_seg:
-    ; Save M0 (d0..d2) and delta (d3..d5)
-    movem.l d0-d5,-(sp)
-    ; P = M0 + delta * d6 / 8 -> clip_buf_a[0..2]
+.draw_dash_quad:
+    movem.l d0-d5/a1,-(sp)
+    lea     dash_hw,a2
     lea     clip_buf_a,a4
-    move.w  d3,d4
+    lea     road_pts,a3
+    move.w  14(sp),d4           ; dX
     muls.w  d6,d4
     asr.l   #3,d4
     add.w   d0,d4
-    move.w  d4,(a4)+
+    move.w  d4,(a3)+            ; Px
     move.w  18(sp),d4           ; dY
     muls.w  d6,d4
     asr.l   #3,d4
     add.w   d1,d4
-    move.w  d4,(a4)+
-    move.w  d5,d4
+    move.w  d4,(a3)+            ; Py
+    move.w  22(sp),d4           ; dZ
     muls.w  d6,d4
     asr.l   #3,d4
     add.w   d2,d4
-    move.w  d4,(a4)+
+    move.w  d4,(a3)+            ; Pz
 
-    ; Q = M0 + delta * d7 / 8 -> clip_buf_a[3..5]
-    move.w  d3,d4
+    move.w  14(sp),d4           ; dX
     muls.w  d7,d4
     asr.l   #3,d4
     add.w   d0,d4
-    move.w  d4,(a4)+
+    move.w  d4,(a3)+            ; Qx
     move.w  18(sp),d4           ; dY
     muls.w  d7,d4
     asr.l   #3,d4
     add.w   d1,d4
-    move.w  d4,(a4)+
-    move.w  d5,d4
+    move.w  d4,(a3)+            ; Qy
+    move.w  22(sp),d4           ; dZ
     muls.w  d7,d4
     asr.l   #3,d4
     add.w   d2,d4
-    move.w  d4,(a4)+
+    move.w  d4,(a3)             ; Qz
 
-    ; Clip segment (P, Q) against z >= Z_NEAR (4)
-    lea     clip_buf_a,a2
-    lea     6(a2),a3
-    move.w  4(a2),d0            ; Pz
-    move.w  4(a3),d1            ; Qz
-    cmpi.w  #Z_NEAR,d0
-    bge.s   .p_in
-    cmpi.w  #Z_NEAR,d1
-    blt.s   .seg_done           ; both behind
-    ; P behind, Q in front: P' = Q + (P - Q) * (Qz - 4) / (Qz - Pz)
-    move.w  d1,d2
-    sub.w   #Z_NEAR,d2          ; num
-    move.w  d1,d3
-    sub.w   d0,d3               ; dz > 0
-    move.w  (a2),d4
-    sub.w   (a3),d4
-    muls.w  d2,d4
-    divs.w  d3,d4
-    add.w   (a3),d4
-    move.w  d4,(a2)
-    move.w  2(a2),d4
-    sub.w   2(a3),d4
-    muls.w  d2,d4
-    divs.w  d3,d4
-    add.w   2(a3),d4
-    move.w  d4,2(a2)
-    move.w  #Z_NEAR,4(a2)
-    bra.s   .seg_proj
-.p_in:
-    cmpi.w  #Z_NEAR,d1
-    bge.s   .seg_proj           ; both in front
-    ; P in front, Q behind: Q' = P + (Q - P) * (Pz - 4) / (Pz - Qz)
-    move.w  d0,d2
-    sub.w   #Z_NEAR,d2
-    move.w  d0,d3
-    sub.w   d1,d3
-    move.w  (a3),d4
-    sub.w   (a2),d4
-    muls.w  d2,d4
-    divs.w  d3,d4
-    add.w   (a2),d4
-    move.w  d4,(a3)
-    move.w  2(a3),d4
-    sub.w   2(a2),d4
-    muls.w  d2,d4
-    divs.w  d3,d4
-    add.w   2(a2),d4
-    move.w  d4,2(a3)
-    move.w  #Z_NEAR,4(a3)
+    ; Build 4 coplanar corners in clip_buf_a: C0=P-hw, C1=Q-hw, C2=Q+hw, C3=P+hw
+    lea     road_pts,a3
+    ; C0 = P - hw
+    move.w  (a3),d0
+    sub.w   (a2),d0
+    move.w  d0,(a4)+
+    move.w  2(a3),d0
+    sub.w   2(a2),d0
+    move.w  d0,(a4)+
+    move.w  4(a3),d0
+    sub.w   4(a2),d0
+    move.w  d0,(a4)+
+    ; C1 = Q - hw
+    move.w  6(a3),d0
+    sub.w   (a2),d0
+    move.w  d0,(a4)+
+    move.w  8(a3),d0
+    sub.w   2(a2),d0
+    move.w  d0,(a4)+
+    move.w  10(a3),d0
+    sub.w   4(a2),d0
+    move.w  d0,(a4)+
+    ; C2 = Q + hw
+    move.w  6(a3),d0
+    add.w   (a2),d0
+    move.w  d0,(a4)+
+    move.w  8(a3),d0
+    add.w   2(a2),d0
+    move.w  d0,(a4)+
+    move.w  10(a3),d0
+    add.w   4(a2),d0
+    move.w  d0,(a4)+
+    ; C3 = P + hw
+    move.w  (a3),d0
+    add.w   (a2),d0
+    move.w  d0,(a4)+
+    move.w  2(a3),d0
+    add.w   2(a2),d0
+    move.w  d0,(a4)+
+    move.w  4(a3),d0
+    add.w   4(a2),d0
+    move.w  d0,(a4)+
 
-.seg_proj:
-    ; Project P (a2) -> (d0, d1), Q (a3) -> (d2, d3)
-    movea.l a2,a4
-    bsr.s   .proj_pt
-    move.w  d4,d0
-    move.w  d5,d1
-    movea.l a3,a4
-    bsr.s   .proj_pt
-    move.w  d4,d2
-    move.w  d5,d3
-    bsr.s   draw_line_white
-.seg_done:
-    movem.l (sp)+,d0-d5
+    move.b  cur_face_flags,-(sp)
+    move.b  #$40,cur_face_flags ; double-sided white quad
+    moveq   #4,d5
+    moveq   #8,d6
+    bsr.w   clip_buf_a_and_draw
+    move.b  (sp)+,cur_face_flags
+    movem.l (sp)+,d0-d5/a1
 .dr_done:
-    rts
-
-; Project 3D point (a4) -> (d4.w=sx, d5.w=sy)
-.proj_pt:
-    move.w  (a4),d4
-    move.w  4(a4),d6            ; z >= Z_NEAR
-    move.w  d6,d7
-    lsl.w   #4,d7               ; z * 16
-    move.w  d4,d5
-    bpl.s   .pp_xp
-    neg.w   d5
-.pp_xp:
-    cmp.w   d7,d5
-    bcs.s   .pp_xd
-    tst.w   d4
-    bmi.s   .pp_xneg
-    move.w  #-1889,d4
-    bra.s   .pp_y
-.pp_xneg:
-    move.w  #2207,d4
-    bra.s   .pp_y
-.pp_xd:
-    ext.l   d4
-    asl.l   #7,d4
-    divs.w  d6,d4
-    neg.w   d4
-    addi.w  #159,d4
-.pp_y:
-    move.w  2(a4),d5
-    move.w  d5,d7
-    bpl.s   .pp_yp
-    neg.w   d7
-.pp_yp:
-    move.w  d6,a5
-    move.w  a5,d7
-    lsl.w   #4,d7
-    cmp.w   d7,d5
-    bcs.s   .pp_yd
-    tst.w   2(a4)
-    bmi.s   .pp_yneg
-    move.w  #2116,d5
-    rts
-.pp_yneg:
-    move.w  #-1980,d5
-    rts
-.pp_yd:
-    ext.l   d5
-    asl.l   #7,d5
-    divs.w  d6,d5
-    addi.w  #68,d5
-    rts
-
-; ---------------------------------------------------------------------------
-; draw_line_white: Bresenham line in color 8 (white) clipped to [0..319]x[0..135]
-;   In: d0.w=x0, d1.w=y0, d2.w=x1, d3.w=y1, a1=screen
-; ---------------------------------------------------------------------------
-draw_line_white:
-    movem.l d0-d7/a0/a2-a5,-(sp)
-    cmp.w   d0,d2
-    bge.s   .dl_xok
-    exg     d0,d2
-    exg     d1,d3
-.dl_xok:
-    tst.w   d2
-    bmi.w   .dl_exit
-    cmpi.w  #319,d0
-    bgt.w   .dl_exit
-    cmpi.w  #135,d1
-    ble.s   .dl_y1ok
-    cmpi.w  #135,d3
-    bgt.w   .dl_exit
-.dl_y1ok:
-    tst.w   d1
-    bpl.s   .dl_y0ok
-    tst.w   d3
-    bmi.w   .dl_exit
-.dl_y0ok:
-    move.w  d2,d4
-    sub.w   d0,d4               ; dx (>= 0)
-    move.w  d3,d5
-    sub.w   d1,d5               ; dy
-    moveq   #1,d6               ; sy_step
-    tst.w   d5
-    bpl.s   .dl_dyp
-    neg.w   d5
-    moveq   #-1,d6
-.dl_dyp:
-    move.w  d4,d7
-    cmp.w   d5,d7
-    bge.s   .dl_maxok
-    move.w  d5,d7
-.dl_maxok:
-    cmpi.w  #512,d7
-    bgt.w   .dl_exit
-
-    movea.w d2,a4               ; a4 = x1
-    movea.w d3,a5               ; a5 = y1
-    move.w  d4,d7
-    sub.w   d5,d7               ; err = dx - dy
-    lea     y_off_tbl(pc),a2
-.dl_loop:
-    cmpi.w  #319,d0
-    bhi.s   .dl_skip_px
-    cmpi.w  #135,d1
-    bhi.s   .dl_skip_px
-    move.w  d1,d2
-    add.w   d2,d2
-    move.w  (a2,d2.w),d2
-    movea.l a1,a0
-    adda.w  d2,a0
-    move.w  d0,d2
-    lsr.w   #4,d2
-    lsl.w   #3,d2
-    adda.w  d2,a0
-    move.w  d0,d2
-    andi.w  #15,d2
-    moveq   #15,d3
-    sub.w   d2,d3
-    moveq   #1,d2
-    lsl.w   d3,d2               ; pixel bit mask
-    move.w  d2,d3
-    not.w   d3                  ; ~mask
-    and.w   d3,(a0)+            ; plane 0 = 0
-    and.w   d3,(a0)+            ; plane 1 = 0
-    and.w   d3,(a0)+            ; plane 2 = 0
-    or.w    d2,(a0)             ; plane 3 = 1 -> color 8 (white)
-.dl_skip_px:
-    cmp.w   a4,d0
-    bne.s   .dl_step
-    cmp.w   a5,d1
-    beq.s   .dl_exit
-.dl_step:
-    move.w  d7,d2
-    add.w   d2,d2               ; e2 = 2 * err
-    move.w  d5,d3
-    neg.w   d3                  ; -dy
-    cmp.w   d3,d2
-    ble.s   .dl_no_x
-    sub.w   d5,d7
-    addq.w  #1,d0
-.dl_no_x:
-    cmp.w   d4,d2
-    bge.s   .dl_loop
-    add.w   d4,d7
-    add.w   d6,d1
-    bra.s   .dl_loop
-.dl_exit:
-    movem.l (sp)+,d0-d7/a0/a2-a5
     rts
 
 ; ---------------------------------------------------------------------------
@@ -1322,6 +1181,8 @@ draw_line_white:
 ; ---------------------------------------------------------------------------
 draw_poly_4bp:
     movem.l d0-d7/a0-a6,-(sp)
+    move.w  #136,poly_ymin
+    clr.w   poly_ymax
     move.w  d0,poly_color
     move.l  a1,poly_screen
     move.w  (a0)+,d7            ; n_verts
@@ -1743,6 +1604,7 @@ ug_door_cnt:    dc.w    0
 ug_doors:       ds.b    64
 ug_door_face:   ds.b    8
 road_pts:       ds.w    12
+dash_hw:        ds.w    3
 xmin_tbl:       ds.w    136
 xmax_tbl:       ds.w    136
 

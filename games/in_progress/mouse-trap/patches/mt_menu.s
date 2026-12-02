@@ -81,6 +81,309 @@ hook_next_level:
         bcc.s   .wrap
         jmp     ORIG+$160e
 
+; ---- [43] In-game keys ($17a4: bsr $1c00 / cmp.w #$1b,d0) ------------------
+; L / Tab opens the in-game level selector for the active pack / campaign.
+hook_ingame_keys:
+        jsr     ORIG+$1c00
+        cmpi.w  #$4c,d0                 ; 'L'
+        beq.s   .lvl_sel
+        cmpi.w  #$6c,d0                 ; 'l'
+        beq.s   .lvl_sel
+        cmpi.w  #$09,d0                 ; Tab
+        beq.s   .lvl_sel
+        cmpi.w  #$1b,d0
+        jmp     ORIG+$17ac
+.lvl_sel:
+        bsr.w   menu_level_select       ; -> d0 >= 0 (new $1736 level), or -1 (cancelled)
+        tst.w   d0
+        bmi.s   .resume
+        move.w  d0,ORIG+$1736
+        clr.b   ORIG+$079a
+        addq.l  #4,sp                   ; pop return to $15c4
+        jmp     ORIG+$159e              ; build & start selected level immediately
+.resume:
+        moveq   #1,d0                   ; Z=0 -> continue current level
+        rts
+
+; ---- In-Game Level Selector Modal -------------------------------------------
+; Lets the player jump to any level in the active pack (Lost / Custom / Main).
+; Returns d0.w = target ORIG+$1736 index, or -1 if cancelled with Esc.
+menu_level_select:
+        movem.l d1-d7/a0-a6,-(sp)
+        lea     saved_pal,a0
+        lea     $ffff8240.w,a1
+        moveq   #15,d0
+.spal:  move.w  (a1)+,(a0)+
+        dbra    d0,.spal
+        move.b  pend_on,ls_pend
+        move.b  disp_on,ls_disp
+
+        move.w  sr,-(sp)
+        ori.w   #$0700,sr
+        move.b  #$80,$ffff8203.w
+        move.b  #$07,$ffff8201.w
+        clr.b   $ffff8265.w
+        clr.b   $ffff820f.w
+        sf      pend_on
+        sf      disp_on
+        move.w  (sp)+,sr
+        move.w  ORIG+$18c,d0
+.wv:    cmp.w   ORIG+$18c,d0
+        beq.s   .wv
+        lea     ui_pal(pc),a0
+        lea     $ffff8240.w,a1
+        moveq   #15,d0
+.lpal:  move.w  (a0)+,(a1)+
+        dbra    d0,.lpal
+
+        movea.l lvl_src,a0
+        move.w  6(a0),d0                ; total levels in active .MTL
+        move.w  d0,ls_count
+        move.w  ORIG+$1736,d1
+        tst.b   pack_custom
+        bne.s   .sel_ok
+        sub.w   d1,d0
+        subq.w  #1,d0
+        move.w  d0,d1
+.sel_ok:
+        tst.w   d1
+        bpl.s   .s0
+        moveq   #0,d1
+.s0:    cmp.w   ls_count,d1
+        blt.s   .s1
+        move.w  ls_count,d1
+        subq.w  #1,d1
+.s1:    move.w  d1,ls_sel
+        subq.w  #5,d1
+        bpl.s   .sc0
+        moveq   #0,d1
+.sc0:   move.w  ls_count,d2
+        subi.w  #11,d2
+        bmi.s   .sc1
+        cmp.w   d2,d1
+        ble.s   .sc2
+        move.w  d2,d1
+        bra.s   .sc2
+.sc1:   moveq   #0,d1
+.sc2:   move.w  d1,ls_scroll
+
+        bsr     menu_poll_keys
+        move.w  d0,menu_prev_btn
+        st      pb_dirty
+
+.loop:  tst.b   pb_dirty
+        beq.s   .poll
+        sf      pb_dirty
+        bsr     ls_render
+.poll:  move.w  ORIG+$18c,d0
+.wv2:   cmp.w   ORIG+$18c,d0
+        beq.s   .wv2
+        bsr     menu_read_nav
+        btst    #5,d0                   ; Esc -> resume
+        bne.w   .cancel
+        btst    #4,d0                   ; Space / Return / Fire -> jump!
+        bne.w   .pick
+        btst    #0,d0                   ; Up
+        beq.s   .k_dn
+        tst.w   ls_sel
+        beq.s   .k_dn
+        subq.w  #1,ls_sel
+        move.w  ls_sel,d1
+        cmp.w   ls_scroll,d1
+        bge.s   .k_d1
+        move.w  d1,ls_scroll
+.k_d1:  st      pb_dirty
+.k_dn:  btst    #1,d0                   ; Down
+        beq.s   .k_lt
+        move.w  ls_sel,d1
+        addq.w  #1,d1
+        cmp.w   ls_count,d1
+        bcc.s   .k_lt
+        move.w  d1,ls_sel
+        move.w  ls_scroll,d2
+        addi.w  #10,d2
+        cmp.w   d2,d1
+        ble.s   .k_d2
+        subi.w  #10,d1
+        move.w  d1,ls_scroll
+.k_d2:  st      pb_dirty
+.k_lt:  btst    #2,d0                   ; Left -> page up 10
+        beq.s   .k_rt
+        move.w  ls_sel,d1
+        subi.w  #10,d1
+        bpl.s   .p_ok
+        moveq   #0,d1
+        bra.s   .p_ok
+.k_rt:  btst    #3,d0                   ; Right -> page down 10
+        beq.w   .loop
+        move.w  ls_sel,d1
+        addi.w  #10,d1
+        cmp.w   ls_count,d1
+        blt.s   .p_ok
+        move.w  ls_count,d1
+        subq.w  #1,d1
+.p_ok:  move.w  d1,ls_sel
+        subq.w  #5,d1
+        bpl.s   .ps0
+        moveq   #0,d1
+.ps0:   move.w  ls_count,d2
+        subi.w  #11,d2
+        bmi.s   .ps1
+        cmp.w   d2,d1
+        ble.s   .ps2
+        move.w  d2,d1
+        bra.s   .ps2
+.ps1:   moveq   #0,d1
+.ps2:   move.w  d1,ls_scroll
+        st      pb_dirty
+        bra.w   .loop
+
+.pick:  move.w  ls_sel,d0
+        tst.b   pack_custom
+        bne.s   .pk_out
+        move.w  ls_count,d1
+        sub.w   d0,d1
+        subq.w  #1,d1
+        move.w  d1,d0
+.pk_out:
+        bra.s   .rest_pal
+
+.cancel:
+        tst.b   scroll
+        bne.s   .c_scr
+        movea.l #$70000,a0
+        movea.l #$78000,a1
+        move.w  #7999,d0
+.cp_fb: move.l  (a0)+,(a1)+
+        dbra    d0,.cp_fb
+.c_scr: move.w  sr,-(sp)
+        ori.w   #$0700,sr
+        move.b  ORIG+$4e28,$ffff8203.w
+        move.b  ORIG+$4e27,$ffff8201.w
+        move.b  ls_pend,pend_on
+        move.b  ls_disp,disp_on
+        move.w  (sp)+,sr
+        moveq   #-1,d0
+.rest_pal:
+        move.l  d0,-(sp)
+        lea     saved_pal,a0
+        lea     $ffff8240.w,a1
+        moveq   #15,d1
+.rpal:  move.w  (a0)+,(a1)+
+        dbra    d1,.rpal
+        move.l  (sp)+,d0
+        movem.l (sp)+,d1-d7/a0-a6
+        rts
+
+ls_render:
+        movem.l d0-d7/a0-a3,-(sp)
+        movea.l #$78000,a0
+        move.w  #160,d7
+        movea.l a0,a1
+        move.w  #$1f3f,d0
+.clr:   clr.l   (a1)+
+        dbra    d0,.clr
+
+        ; Header bar
+        moveq   #8,d0
+        moveq   #4,d1
+        move.w  #304,d2
+        moveq   #16,d3
+        moveq   #2,d4
+        moveq   #1,d5
+        bsr     ui_draw_box
+        moveq   #16,d0
+        moveq   #9,d1
+        moveq   #3,d2
+        lea     str_ls_hdr(pc),a1
+        bsr     ui_draw_str
+
+        ; List frame (y=26, h=132)
+        moveq   #8,d0
+        moveq   #26,d1
+        move.w  #304,d2
+        move.w  #132,d3
+        moveq   #2,d4
+        moveq   #1,d5
+        bsr     ui_draw_box
+
+        moveq   #0,d6                   ; row 0..10
+.row:   move.w  ls_scroll,d0
+        add.w   d6,d0
+        cmp.w   ls_count,d0
+        bcc.w   .foot
+        move.w  d6,d1
+        mulu    #11,d1
+        addi.w  #30,d1
+        cmp.w   ls_sel,d0
+        bne.s   .nsel
+        movem.w d0-d1,-(sp)
+        moveq   #10,d0
+        move.w  #300,d2
+        moveq   #10,d3
+        moveq   #4,d4
+        bsr     ui_fill_rect
+        movem.w (sp)+,d0-d1
+.nsel:  move.w  d0,d3                   ; row index
+        ; Format "NN  <16-char name>" into tmp_str
+        lea     tmp_str,a3
+        move.w  d3,d4
+        addq.w  #1,d4
+        bsr     fmt_u2
+        move.b  #' ',(a3)+
+        move.b  #' ',(a3)+
+        move.w  d3,d4
+        tst.b   pack_custom
+        bne.s   .idx_ok
+        move.w  ls_count,d4
+        sub.w   d3,d4
+        subq.w  #1,d4
+.idx_ok:
+        movea.l lvl_src,a2
+        lsl.w   #2,d4
+        move.l  8(a2,d4.w),d4           ; level body offset
+        adda.l  d4,a2
+        addq.l  #4,a2                   ; +4 = 16-byte ASCII name
+        moveq   #15,d4
+.cp_nm: move.b  (a2)+,d5
+        beq.s   .nm_end
+        move.b  d5,(a3)+
+        dbra    d4,.cp_nm
+.nm_end:
+        clr.b   (a3)
+        moveq   #16,d0
+        addq.w  #2,d1
+        moveq   #3,d2
+        cmp.w   ls_scroll,d3
+        blt.s   .dc
+        cmp.w   ls_sel,d3
+        bne.s   .dc
+        moveq   #0,d2                   ; dark text on gold highlight
+.dc:    lea     tmp_str,a1
+        bsr     ui_draw_str
+        addq.w  #1,d6
+        cmpi.w  #11,d6
+        blt.w   .row
+
+.foot:  moveq   #8,d0
+        move.w  #166,d1
+        move.w  #304,d2
+        moveq   #20,d3
+        moveq   #2,d4
+        moveq   #1,d5
+        bsr     ui_draw_box
+        moveq   #16,d0
+        move.w  #172,d1
+        moveq   #5,d2
+        lea     str_ls_ftr(pc),a1
+        bsr     ui_draw_str
+        movem.l (sp)+,d0-d7/a0-a3
+        rts
+
+str_ls_hdr: dc.b "SELECT LEVEL (UP/DN, FIRE=GO)",0
+str_ls_ftr: dc.b "UP/DN=MOVE  LT/RT=PAGE  ESC=BACK",0
+        even
+
 ; ---- [37] IKBD byte ($7cea: tst.b $7c10 / bne $7d7a) -------------------------
 hook_ikbd_byte:
         tst.b   mouse_on
@@ -2360,7 +2663,12 @@ pack_sel:       dc.w    0
 pack_scroll:    dc.w    0
 ed_test_lvl:    dc.w    0
 ed_test_mode:   dc.b    0
+ls_pend:        dc.b    0
+ls_disp:        dc.b    0
                 even
+ls_count:       dc.w    0
+ls_sel:         dc.w    0
+ls_scroll:      dc.w    0
 
         section bss
 menu_img:       ds.b    MENU_BOX_BYTES*MENU_COUNT

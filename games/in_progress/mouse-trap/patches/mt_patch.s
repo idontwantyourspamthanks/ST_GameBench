@@ -72,6 +72,7 @@ COOKIES equ     $5a0
         bra.w   hook_2p_physics         ; [40] $153e 1P/2P mouse physics
         bra.w   hook_2p_draw            ; [41] $1572 1P/2P draw objects + death check
         bra.w   hook_sfx                ; [42] $62f2 STE 12.5 kHz DMA SFX (with YM fallback)
+        bra.w   hook_ingame_keys        ; [43] $17a4 in-game keys (L/Tab -> level select)
 
 ; ---- Variables (in TEXT: they need initial values) ---------------------------
 fast:           dc.b    -1              ; -1 before init, 0 = 25 Hz mode, 1 = 50 Hz mode

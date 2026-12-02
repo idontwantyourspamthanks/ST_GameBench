@@ -122,6 +122,8 @@ HOOKS = [
     (0x1572, "jsr", 41, bytes.fromhex("6100019a610008da"), 8),
     # STE DMA SFX ($62F2): lsl.w #3,d0 / movea.l #$ff8800,a2 -> jmp hook_sfx.
     (0x62F2, "jmp", 42, bytes.fromhex("e748247c00ff8800"), 8),
+    # In-game key check ($17A4): bsr.w $1c00 / cmp.w #$1b,d0 -> jmp hook_ingame_keys.
+    (0x17A4, "jmp", 43, bytes.fromhex("6100045ab07c001b"), 8),
 ]
 
 # Constants changed for the 64-column map: (text offset, original bytes, new bytes).

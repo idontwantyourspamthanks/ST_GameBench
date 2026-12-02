@@ -28,6 +28,7 @@ What's New in v1.0
 In-Game Keys
 ------------
   Arrow keys / Space : Keyboard player controls
+  L / Tab            : In-game Level Select (jump to any level in pack)
   Q                  : End current life
   F / G              : Pause / Resume
   M                  : Toggle Cakewalk music
