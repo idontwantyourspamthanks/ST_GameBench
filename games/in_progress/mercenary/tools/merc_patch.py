@@ -58,6 +58,10 @@ HOOK_SITES = [
     ("hook_struct_id",   0x04742, "024300ff207c000631f4",                     10, 0x8003E, "jsr"),
     ("hook_struct_draw", 0x0741E, "2079000623a24279000624c8",                 12, 0x80044, "jmp"),
     ("hook_key_poll",    0x05344, "33c00006242233c000062424",                 12, 0x8004A, "jsr"),
+    ("hook_ug_reset",    0x04D34, "33fc002c000623a433fc001c000623a0",         16, 0x80050, "jsr"),
+    ("hook_ug_shape",    0x04DEC, "36020203000f267c00044f28",                 12, 0x80056, "jsr"),
+    ("hook_ug_door",     0x04E46, "33cc000623a033cd000623a4",                 12, 0x8005C, "jsr"),
+    ("hook_macro_roads", 0x045C4, "20790006241cb1fc000627f8",                 12, 0x80062, "jmp"),
 ]
 INPLACE_PATCHES: list[tuple[str, int, str, str]] = []
 TEST_POLY_HOOK = ("hook_pre_flip", 0x08B40, "103900062341", 6, 0x80032, "jsr")

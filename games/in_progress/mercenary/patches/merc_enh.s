@@ -73,6 +73,8 @@ wf_pal_restore:
     nop
     bra.w   hook_ug_door        ; $8005c
     nop
+    bra.w   hook_macro_roads    ; $80062
+    nop
 
 ; ---------------------------------------------------------------------------
 ; Startup: verify 1MB+ RAM, safely probe STE Blitter, select E3/S3 table, jump to $40000
@@ -118,7 +120,7 @@ hook_vbl_pal:
     tst.b   flat_mode
     bne.s   .flat_vbl
     tst.b   wf_pal_restore
-    beq.s   .orig_only
+    beq.w   .orig_only
     clr.b   wf_pal_restore
     movem.l d0-d7,-(sp)
     movem.l dash_pal(pc),d0-d7
@@ -129,10 +131,10 @@ hook_vbl_pal:
     clr.b   $fffffa1b.w         ; stop Timer B if game wasn't using it
     bra.s   .orig_only
 .flat_vbl:
-    tst.w   $623fc.l            ; space/intro/underground mode?
-    bne.s   .orig_only
     tst.w   $6244c.l            ; crash-landing siren (no Timer B)?
     bne.s   .orig_only
+    tst.w   $623fc.l            ; underground mode?
+    bne.s   .ug_vbl
 
     movem.l d0-d7,-(sp)
     movem.l vp_pal(pc),d0-d7    ; load 16-colour viewport palette
@@ -140,10 +142,19 @@ hook_vbl_pal:
     movem.l (sp)+,d0-d7
 .arm_tb:
     tst.w   $624e4.l            ; Timer B line count already set?
-    bne.s   .orig_only
+    bne.s   .flat_pal_done
     clr.b   $fffffa1b.w         ; stop Timer B
     move.b  #$88,$fffffa21.w    ; 136 scanlines
     move.b  #$08,$fffffa1b.w    ; Event Count mode
+.flat_pal_done:
+    move.l  $623f2.l,$ffff8250.w
+    move.l  $623f6.l,$ffff8254.w
+    tst.w   $623fc.l
+    bne.s   .skip_grey
+    move.w  #$0222,$ffff8256.w  ; index 11 = asphalt grey (matches color 1)
+.skip_grey:
+    rts
+
 .orig_only:
     move.l  $623f2.l,$ffff8250.w
     move.l  $623f6.l,$ffff8254.w
@@ -176,7 +187,7 @@ hook_vbl_pal:
     movem.l (a0),d0-d7
     movem.l d0-d7,$ffff8240.w
     movem.l (sp)+,d0-d7/a0
-    bra.s   .arm_tb
+    bra.w   .arm_tb
 
 ; Shade 3-bit-per-channel Atari ST $0RGB in d0.w by signed delta d1.w (-2..+1) -> d0.w
 shade_st_rgb:
@@ -235,8 +246,11 @@ hook_pre_horizon:
     beq.w   .done
     subq.b  #1,wf_clean_cnt
 .do_clear:
-    tst.w   $623fc.l
+    tst.b   flat_mode
+    beq.s   .do_blt_or_cpu      ; wireframe cleanup still needs clear
+    tst.w   $623fc.l            ; underground mode? 6 room quads cover 100% of viewport
     bne.w   .done
+.do_blt_or_cpu:
     movea.l $62340.l,a1
     tst.b   has_blitter
     beq.s   .cpu_clear
@@ -320,8 +334,6 @@ hook_pre_flip:
 hook_obj_draw:
     tst.b   flat_mode
     beq.w   .fallback_wire
-    tst.w   $623fc.l
-    bne.w   .fallback_wire
 
     move.w  $6240e.l,d0
     andi.w  #63,d0
@@ -359,7 +371,7 @@ hook_struct_draw:
     tst.b   flat_mode
     beq.w   .s_fallback_wire
     tst.w   $623fc.l
-    bne.w   .s_fallback_wire
+    bne.s   .ug_room_draw
 
     move.w  cur_struct_id,d0
     andi.w  #255,d0
@@ -368,28 +380,6 @@ hook_struct_draw:
     movea.l (a0,d0.w),a0
     move.w  (a0)+,d7            ; n_faces
     beq.w   .s_fallback_wire
-
-    ; Draw black road/ground edges FIRST (a0 = $623a2 down to > $623dc)
-    ; so solid 3D walls/roofs always draw cleanly ON TOP of ground outlines.
-    movem.l d7/a0,-(sp)
-    movea.l $623a2.l,a0
-    clr.w   $624c8.l            ; 0 = black lines
-.s_road_loop:
-    move.w  a0,d0
-    cmp.w   $623dc.l,d0
-    ble.s   .s_road_done        ; stop at $623dc (white building edges below)
-    movea.w $180e(a0),a1
-    adda.l  #$60000,a1
-    movea.w $190e(a0),a2
-    adda.l  #$60000,a2
-    move.l  a0,-(sp)
-    jsr     $4745e.l
-    movea.l (sp)+,a0
-    suba.w  #4,a0
-    move.w  a0,d0
-    bpl.s   .s_road_loop
-.s_road_done:
-    movem.l (sp)+,d7/a0
 
     bsr.w   draw_mesh_faces
     rts
@@ -517,6 +507,285 @@ hook_ug_door:
     addq.w  #1,d0
     move.w  d0,ug_door_cnt
 .ud_done:
+    rts
+
+; ---------------------------------------------------------------------------
+; Hook: Macro-road renderer ($445c4)
+;   Original: movea.l $6241c.l,a0 ; cmpa.l #$627f8,a0 (12 bytes, jmp $80062.l)
+;   Draws all visible city highways (surrounding + current sector) as 3D grey
+;   asphalt quads so roads never vanish or turn into black lines at sector edges.
+; ---------------------------------------------------------------------------
+hook_macro_roads:
+    tst.b   flat_mode
+    beq.s   .mr_native
+    tst.w   $623aa.l            ; high altitude (>= 256)? native lines in grey ($0222)!
+    beq.s   .mr_flat
+.mr_native:
+    movea.l $6241c.l,a0
+    cmpa.l  #$627f8,a0
+    jmp     $445d0.l
+
+.mr_flat:
+    movem.l d0-d7/a0-a6,-(sp)
+
+    ; Precompute 1/256-sector half-width vectors from $62372 rotation matrix:
+    ;   macro_ex = (+1/256, 0, 0) rotated -> ($6237e, $6238a, $62372)
+    ;   macro_ez = (0, 0, +1/256) rotated -> ($62386, $62392, $6237a)
+    lea     macro_ex,a1
+    move.l  $6237e.l,d0
+    bsr.w   .mr_scale_hw
+    move.l  d0,(a1)+
+    move.l  $6238a.l,d0
+    bsr.w   .mr_scale_hw
+    move.l  d0,(a1)+
+    move.l  $62372.l,d0
+    bsr.w   .mr_scale_hw
+    move.l  d0,(a1)+
+
+    lea     macro_ez,a1
+    move.l  $62386.l,d0
+    bsr.w   .mr_scale_hw
+    move.l  d0,(a1)+
+    move.l  $62392.l,d0
+    bsr.w   .mr_scale_hw
+    move.l  d0,(a1)+
+    move.l  $6237a.l,d0
+    bsr.w   .mr_scale_hw
+    move.l  d0,(a1)+
+
+    movea.l $62340.l,a1         ; back buffer
+
+    ; 1. Surrounding sector macro-road segments ($6241c down to $627f8)
+    movea.l $6241c.l,a4
+.mr_loop:
+    cmpa.l  #$627f8,a4
+    beq.s   .mr_cur_sector
+    moveq   #0,d0
+    move.b  -(a4),d0
+    moveq   #0,d1
+    move.b  -(a4),d1
+    ; Far-segment fast path: if both endpoints in front AND z_exp >= 17 (>= 2 sectors),
+    ; road width is < 0.5px, so draw 1px native line in asphalt grey ($0222).
+    lea     $61e0e,a5
+    move.w  (a5,d0.w),d2
+    or.w    (a5,d1.w),d2
+    bmi.s   .mr_draw_quad       ; at least one behind camera -> 3D clip
+    lea     $6130e,a5
+    cmpi.w  #17,(a5,d0.w)
+    blt.s   .mr_draw_quad
+    cmpi.w  #17,(a5,d1.w)
+    blt.s   .mr_draw_quad
+    move.l  a4,-(sp)
+    addi.l  #$60000,d0
+    addi.l  #$60000,d1
+    movea.l d0,a1
+    movea.l d1,a2
+    jsr     $4745e.l
+    movea.l (sp)+,a4
+    movea.l $62340.l,a1
+    bra.s   .mr_loop
+.mr_draw_quad:
+    bsr.s   draw_macro_road_seg
+    bra.s   .mr_loop
+
+.mr_cur_sector:
+    ; 2. Current sector's 2 highways (unconditional regardless of $623aa altitude)
+    tst.w   $6244c.l
+    bne.s   .mr_done
+    tst.b   $627e4.l
+    beq.s   .mr_cur2
+    move.w  #$f0,d0
+    move.w  #$f4,d1
+    bsr.s   draw_macro_road_seg
+.mr_cur2:
+    tst.b   $627ec.l
+    beq.s   .mr_done
+    move.w  #$f8,d0
+    move.w  #$fc,d1
+    bsr.s   draw_macro_road_seg
+
+.mr_done:
+    movem.l (sp)+,d0-d7/a0-a6
+    rts
+
+; Scale woakes float d0.l by 256 (exp += 8, or $fff01000 if exp <= -16)
+.mr_scale_hw:
+    swap    d0
+    cmpi.w  #-16,d0
+    ble.s   .mr_hw_zero
+    addq.w  #8,d0
+    swap    d0
+    rts
+.mr_hw_zero:
+    move.l  #$fff01000,d0
+    rts
+
+; ---------------------------------------------------------------------------
+; draw_macro_road_seg: draw one macro-road segment as a 3D grey quad
+;   In: d0.w = v0 offset, d1.w = v1 offset, a1 = screen (preserved)
+; ---------------------------------------------------------------------------
+draw_macro_road_seg:
+    ; Skip only if BOTH endpoints are behind camera (bit 15 of $61e0e)
+    lea     $61e0e,a5
+    move.w  (a5,d0.w),d2
+    and.w   (a5,d1.w),d2
+    bmi.w   .dmr_done
+
+    ; Choose perpendicular half-width vector from original grid bytes at $626f4
+    lea     $626f4,a5
+    move.b  (a5,d0.w),d2
+    move.b  (a5,d1.w),d3
+    andi.b  #$0f,d2
+    andi.b  #$0f,d3
+    cmp.b   d2,d3
+    beq.s   .dmr_ns
+    lea     macro_ez,a2         ; East-West road -> width along Z
+    bra.s   .dmr_got_hw
+.dmr_ns:
+    lea     macro_ex,a2         ; North-South road -> width along X
+.dmr_got_hw:
+
+    ; Find max_exp across P0 ($6110e/$6120e/$6130e[d0]), P1 ([d1]), and W (a2[0..2])
+    move.w  #-32,d3
+    lea     $6110e,a3
+    move.w  (a3,d0.w),d2
+    cmp.w   d3,d2
+    ble.s   .dmr_e1
+    move.w  d2,d3
+.dmr_e1:
+    move.w  (a3,d1.w),d2
+    cmp.w   d3,d2
+    ble.s   .dmr_e2
+    move.w  d2,d3
+.dmr_e2:
+    lea     $6120e,a3
+    move.w  (a3,d0.w),d2
+    cmp.w   d3,d2
+    ble.s   .dmr_e3
+    move.w  d2,d3
+.dmr_e3:
+    move.w  (a3,d1.w),d2
+    cmp.w   d3,d2
+    ble.s   .dmr_e4
+    move.w  d2,d3
+.dmr_e4:
+    lea     $6130e,a3
+    move.w  (a3,d0.w),d2
+    cmp.w   d3,d2
+    ble.s   .dmr_e5
+    move.w  d2,d3
+.dmr_e5:
+    move.w  (a3,d1.w),d2
+    cmp.w   d3,d2
+    ble.s   .dmr_e6
+    move.w  d2,d3
+.dmr_e6:
+    move.w  (a2),d2
+    cmp.w   d3,d2
+    ble.s   .dmr_e7
+    move.w  d2,d3
+.dmr_e7:
+    move.w  4(a2),d2
+    cmp.w   d3,d2
+    ble.s   .dmr_e8
+    move.w  d2,d3
+.dmr_e8:
+    move.w  8(a2),d2
+    cmp.w   d3,d2
+    ble.s   .dmr_e9
+    move.w  d2,d3
+.dmr_e9:
+    cmpi.w  #-15,d3
+    blt.w   .dmr_done
+
+    ; Decode P0 -> road_pts[0..2], P1 -> road_pts[3..5], W -> dash_hw[0..2]
+    move.w  d1,d4               ; save v1 offset
+    lea     road_pts,a5
+    lea     $6110e,a3
+    bsr.w   dec_comp_global
+    move.w  d1,(a5)+
+    lea     $6120e,a3
+    bsr.w   dec_comp_global
+    move.w  d1,(a5)+
+    lea     $6130e,a3
+    bsr.w   dec_comp_global
+    move.w  d1,(a5)+
+
+    move.w  d4,d0               ; v1 offset
+    lea     $6110e,a3
+    bsr.w   dec_comp_global
+    move.w  d1,(a5)+
+    lea     $6120e,a3
+    bsr.w   dec_comp_global
+    move.w  d1,(a5)+
+    lea     $6130e,a3
+    bsr.w   dec_comp_global
+    move.w  d1,(a5)+
+
+    movea.l a2,a3               ; macro_ex / macro_ez (3 longs)
+    lea     dash_hw,a5
+    moveq   #0,d0
+    bsr.w   dec_comp_global
+    move.w  d1,(a5)+
+    moveq   #4,d0
+    bsr.w   dec_comp_global
+    move.w  d1,(a5)+
+    moveq   #8,d0
+    bsr.w   dec_comp_global
+    move.w  d1,(a5)
+
+    ; Build quad in clip_buf_a: P0-W, P1-W, P1+W, P0+W
+    lea     road_pts,a3
+    lea     dash_hw,a2
+    lea     clip_buf_a,a5
+    ; P0 - W
+    move.w  (a3),d0
+    sub.w   (a2),d0
+    move.w  d0,(a5)+
+    move.w  2(a3),d0
+    sub.w   2(a2),d0
+    move.w  d0,(a5)+
+    move.w  4(a3),d0
+    sub.w   4(a2),d0
+    move.w  d0,(a5)+
+    ; P1 - W
+    move.w  6(a3),d0
+    sub.w   (a2),d0
+    move.w  d0,(a5)+
+    move.w  8(a3),d0
+    sub.w   2(a2),d0
+    move.w  d0,(a5)+
+    move.w  10(a3),d0
+    sub.w   4(a2),d0
+    move.w  d0,(a5)+
+    ; P1 + W
+    move.w  6(a3),d0
+    add.w   (a2),d0
+    move.w  d0,(a5)+
+    move.w  8(a3),d0
+    add.w   2(a2),d0
+    move.w  d0,(a5)+
+    move.w  10(a3),d0
+    add.w   4(a2),d0
+    move.w  d0,(a5)+
+    ; P0 + W
+    move.w  (a3),d0
+    add.w   (a2),d0
+    move.w  d0,(a5)+
+    move.w  2(a3),d0
+    add.w   2(a2),d0
+    move.w  d0,(a5)+
+    move.w  4(a3),d0
+    add.w   4(a2),d0
+    move.w  d0,(a5)+
+
+    move.b  #$40,cur_face_flags ; double-sided grey asphalt (color 1)
+    moveq   #4,d5
+    moveq   #1,d6
+    movem.l a1/a4,-(sp)
+    bsr.w   clip_buf_a_and_draw
+    movem.l (sp)+,a1/a4
+.dmr_done:
     rts
 
 ; ---------------------------------------------------------------------------
@@ -797,7 +1066,9 @@ clip_buf_a_and_draw:
     asl.l   #7,d0
     divs.w  d2,d0
     neg.w   d0
-    addi.w  #159,d0
+    move.w  #319,d5
+    sub.w   $623c8.l,d5
+    add.w   d5,d0
     bra.s   .proj_y
 .x_clamped_skip:
     ; Use 159 -/+ 2048
@@ -809,7 +1080,7 @@ clip_buf_a_and_draw:
     move.w  #2207,d0
 
 .proj_y:
-    ; sy = 68 + (y * 128) / z, guard |y| >= z * 16
+    ; sy = cy + (y * 128) / z, guard |y| >= z * 16
     move.w  d1,d5
     bpl.s   .yp
     neg.w   d5
@@ -827,7 +1098,7 @@ clip_buf_a_and_draw:
     ext.l   d1
     asl.l   #7,d1
     divs.w  d2,d1
-    addi.w  #68,d1
+    add.w   $623ca.l,d1
 .store_proj:
     move.w  d0,(a6)+
     move.w  d1,(a6)+
@@ -985,8 +1256,8 @@ plane_dist_a4:
 draw_road_dashes:
     move.w  poly_ymax,d0
     sub.w   poly_ymin,d0
-    cmpi.w  #3,d0
-    blt.w   .dr_done            ; skip dashes on thin distant 1-2px roads
+    cmpi.w  #6,d0
+    blt.w   .dr_done            ; skip dashes unless road is > 5px tall on screen
 
     ; 1. Find max_exp across the 4 vertices
     move.w  #-32,d3
@@ -1062,6 +1333,42 @@ draw_road_dashes:
     add.w   16(a4),d5
     asr.w   #1,d5
     sub.w   d2,d5
+
+    ; 3D width check: skip dashes if road width on screen < ~6px (w_sum * 21 < z_min)
+    move.w  d2,d7               ; M0z
+    move.w  d2,d6
+    add.w   d5,d6               ; M1z = M0z + dZ
+    cmp.w   d7,d6
+    bge.s   .dr_zmin_ok
+    move.w  d6,d7
+.dr_zmin_ok:
+    cmpi.w  #1,d7
+    bge.s   .dr_zpos
+    moveq   #1,d7
+.dr_zpos:
+    move.w  d2,-(sp)
+    move.w  18(a4),d6
+    sub.w   (a4),d6
+    bpl.s   .dr_wx
+    neg.w   d6
+.dr_wx:
+    move.w  20(a4),d2
+    sub.w   2(a4),d2
+    bpl.s   .dr_wy
+    neg.w   d2
+.dr_wy:
+    add.w   d2,d6
+    move.w  22(a4),d2
+    sub.w   4(a4),d2
+    bpl.s   .dr_wz
+    neg.w   d2
+.dr_wz:
+    add.w   d2,d6
+    move.w  (sp)+,d2
+    mulu.w  #21,d6
+    ext.l   d7
+    cmp.l   d7,d6
+    bcs.w   .dr_done
 
     ; Half-width vector hw = (v[3] - v[0]) >> 4 -> dash_hw[0..2]
     lea     dash_hw,a2
@@ -1479,15 +1786,20 @@ fill_span_4bp:
     move.w  d1,(a0)+
     dbra    d0,.lw_plane
 
-    ; Middle full 16-pixel word groups (d7 = n_mid)
-    subq.w  #1,d7
-    bmi.s   .right_word
+    ; Middle full 16-pixel word groups (d7 = n_mid, 0..19) — Damocles-style unrolled jump table
+    tst.w   d7
+    ble.s   .right_word
     move.l  (a5),d0             ; planes 0 & 1
     move.l  4(a5),d1            ; planes 2 & 3
-.mw_loop:
+    neg.w   d7
+    add.w   d7,d7
+    add.w   d7,d7               ; -4 * n_mid
+    jmp     .mw_end(pc,d7.w)
+    rept    20
     move.l  d0,(a0)+
     move.l  d1,(a0)+
-    dbra    d7,.mw_loop
+    endr
+.mw_end:
 
 .right_word:
     ; Right partial word (d5 = rmask)
@@ -1589,12 +1901,12 @@ ug_pal:
     dc.w    $0000,$0111,$0222,$0333,$0444,$0777,$0555,$0333
     dc.w    $0777,$0357,$0040,$0000,$0700,$0500,$0653,$0432
 ug_room_faces:
-    dc.b    4,4, 3,2,1,0          ; ceiling (color 4, lightest)
-    dc.b    4,1, 4,5,6,7          ; floor (color 1, darkest)
-    dc.b    4,3, 5,4,0,1          ; X=W wall (color 3, base)
-    dc.b    4,3, 7,6,2,3          ; X=0 wall (color 3, base)
-    dc.b    4,2, 6,5,1,2          ; Z=0 wall (color 2, medium-dark)
-    dc.b    4,2, 4,7,3,0          ; Z=D wall (color 2, medium-dark)
+    dc.b    4,$44, 3,2,1,0      ; ceiling (color 4, lightest, double-sided)
+    dc.b    4,$41, 4,5,6,7      ; floor (color 1, darkest, double-sided)
+    dc.b    4,$43, 5,4,0,1      ; X=W wall (color 3, base, double-sided)
+    dc.b    4,$43, 7,6,2,3      ; X=0 wall (color 3, base, double-sided)
+    dc.b    4,$42, 6,5,1,2      ; Z=0 wall (color 2, medium-dark, double-sided)
+    dc.b    4,$42, 4,7,3,0      ; Z=D wall (color 2, medium-dark, double-sided)
     even
 cur_face_flags: dc.b    0
 ug_cur_shape:   dc.b    0
@@ -1605,6 +1917,8 @@ ug_doors:       ds.b    64
 ug_door_face:   ds.b    8
 road_pts:       ds.w    12
 dash_hw:        ds.w    3
+macro_ex:       ds.l    3
+macro_ez:       ds.l    3
 xmin_tbl:       ds.w    136
 xmax_tbl:       ds.w    136
 

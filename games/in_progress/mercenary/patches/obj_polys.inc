@@ -17,54 +17,54 @@ obj_poly_ptrs:
     dc.l    obj_mesh_0080_r
     dc.l    obj_mesh_01f6_r
     dc.l    obj_mesh_0127_r
-    dc.l    obj_mesh_030f
-    dc.l    obj_mesh_033e
-    dc.l    obj_mesh_035b
-    dc.l    obj_mesh_0381
-    dc.l    obj_mesh_03b0
-    dc.l    obj_mesh_03df
-    dc.l    obj_mesh_0405
-    dc.l    obj_mesh_043d
-    dc.l    obj_mesh_0475
-    dc.l    obj_mesh_04a4
-    dc.l    obj_mesh_04f2
-    dc.l    obj_mesh_0516
-    dc.l    obj_mesh_054e
-    dc.l    obj_mesh_0590
-    dc.l    obj_mesh_05ca
-    dc.l    obj_mesh_0604
-    dc.l    obj_mesh_0645
-    dc.l    obj_mesh_067d
-    dc.l    obj_mesh_06a7
-    dc.l    obj_mesh_06cd
-    dc.l    obj_mesh_0717
-    dc.l    obj_mesh_075f
-    dc.l    obj_mesh_0790
-    dc.l    obj_mesh_07b6
-    dc.l    obj_mesh_084e
-    dc.l    obj_mesh_0886
-    dc.l    obj_mesh_08f4
-    dc.l    obj_mesh_0992
-    dc.l    obj_mesh_09e0
-    dc.l    obj_mesh_0a23
-    dc.l    obj_mesh_0a40
-    dc.l    obj_mesh_0a6c
-    dc.l    obj_mesh_0aeb
-    dc.l    obj_mesh_0b4e
-    dc.l    obj_mesh_0b8b
-    dc.l    obj_mesh_0bd3
-    dc.l    obj_mesh_0c31
-    dc.l    obj_mesh_0ce9
-    dc.l    obj_mesh_0d17
-    dc.l    obj_mesh_0d47
-    dc.l    obj_mesh_0d80
-    dc.l    obj_mesh_0d99
-    dc.l    obj_mesh_0deb
-    dc.l    obj_mesh_0deb
-    dc.l    obj_mesh_0d99
-    dc.l    obj_mesh_0e3d
-    dc.l    obj_mesh_0e3d
-    dc.l    obj_mesh_0e80
+    dc.l    obj_mesh_030f_r
+    dc.l    obj_mesh_033e_r
+    dc.l    obj_mesh_035b_r
+    dc.l    obj_mesh_0381_r
+    dc.l    obj_mesh_03b0_r
+    dc.l    obj_mesh_03df_r
+    dc.l    obj_mesh_0405_r
+    dc.l    obj_mesh_043d_r
+    dc.l    obj_mesh_0475_r
+    dc.l    obj_mesh_04a4_r
+    dc.l    obj_mesh_04f2_r
+    dc.l    obj_mesh_0516_r
+    dc.l    obj_mesh_054e_r
+    dc.l    obj_mesh_0590_r
+    dc.l    obj_mesh_05ca_r
+    dc.l    obj_mesh_0604_r
+    dc.l    obj_mesh_0645_r
+    dc.l    obj_mesh_067d_r
+    dc.l    obj_mesh_06a7_r
+    dc.l    obj_mesh_06cd_r
+    dc.l    obj_mesh_0717_r
+    dc.l    obj_mesh_075f_r
+    dc.l    obj_mesh_0790_r
+    dc.l    obj_mesh_07b6_r
+    dc.l    obj_mesh_084e_r
+    dc.l    obj_mesh_0886_r
+    dc.l    obj_mesh_08f4_r
+    dc.l    obj_mesh_0992_r
+    dc.l    obj_mesh_09e0_r
+    dc.l    obj_mesh_0a23_r
+    dc.l    obj_mesh_0a40_r
+    dc.l    obj_mesh_0a6c_r
+    dc.l    obj_mesh_0aeb_r
+    dc.l    obj_mesh_0b4e_r
+    dc.l    obj_mesh_0b8b_r
+    dc.l    obj_mesh_0bd3_r
+    dc.l    obj_mesh_0c31_r
+    dc.l    obj_mesh_0ce9_r
+    dc.l    obj_mesh_0d17_r
+    dc.l    obj_mesh_0d47_r
+    dc.l    obj_mesh_0d80_r
+    dc.l    obj_mesh_0d99_r
+    dc.l    obj_mesh_0deb_r
+    dc.l    obj_mesh_0deb_r
+    dc.l    obj_mesh_0d99_r
+    dc.l    obj_mesh_0e3d_r
+    dc.l    obj_mesh_0e3d_r
+    dc.l    obj_mesh_0e80_r
 
 obj_mesh_0080_r:
     dc.w    7
@@ -180,183 +180,219 @@ obj_mesh_028d_r:
     dc.b    5,5,16,11,10,9,8
     dc.b    6,5,0,3,7,15,13,4
     even
-obj_mesh_030f:
+obj_mesh_030f_r:
     dc.w    9
-    dc.b    3,7,0,1,3
-    dc.b    3,5,3,2,0
-    dc.b    3,6,1,2,3
-    dc.b    3,7,9,8,7
-    dc.b    4,5,4,6,9,7
-    dc.b    4,6,8,9,6,5
-    dc.b    3,7,2,1,0
-    dc.b    3,5,4,5,6
-    dc.b    4,7,7,8,5,4
+    dc.b    3,7,3,1,0
+    dc.b    3,5,0,2,3
+    dc.b    3,6,3,2,1
+    dc.b    3,7,7,8,9
+    dc.b    4,5,7,9,6,4
+    dc.b    4,6,5,6,9,8
+    dc.b    3,7,0,1,2
+    dc.b    3,5,6,5,4
+    dc.b    4,7,4,5,8,7
     even
-obj_mesh_033e:
+obj_mesh_033e_r:
     dc.w    5
-    dc.b    3,5,2,1,0
-    dc.b    3,7,3,4,5
-    dc.b    4,7,0,1,4,3
-    dc.b    4,5,3,5,2,0
-    dc.b    4,7,1,2,5,4
+    dc.b    3,5,0,1,2
+    dc.b    3,7,5,4,3
+    dc.b    4,7,3,4,1,0
+    dc.b    4,5,0,2,5,3
+    dc.b    4,7,4,5,2,1
     even
-obj_mesh_035b:
-    dc.w    6
-    dc.b    4,5,0,1,2,3
-    dc.b    4,7,4,5,1,0
-    dc.b    4,5,0,3,7,4
-    dc.b    4,7,5,6,2,1
-    dc.b    4,5,6,7,3,2
-    dc.b    4,7,7,6,5,4
-    even
-obj_mesh_0381:
-    dc.w    7
-    dc.b    4,7,5,6,1,0
-    dc.b    4,5,5,9,4,0
-    dc.b    4,7,1,2,7,6
-    dc.b    4,5,7,8,3,2
-    dc.b    4,6,8,9,4,3
-    dc.b    5,5,0,1,2,3,4
-    dc.b    5,7,9,8,7,6,5
-    even
-obj_mesh_03b0:
-    dc.w    7
-    dc.b    4,7,0,1,6,5
-    dc.b    4,5,5,9,4,0
-    dc.b    4,7,1,2,7,6
-    dc.b    4,6,2,3,8,7
-    dc.b    4,5,3,4,9,8
-    dc.b    5,5,4,3,2,1,0
-    dc.b    5,7,5,6,7,8,9
-    even
-obj_mesh_03df:
+obj_mesh_035b_r:
     dc.w    6
     dc.b    4,5,3,2,1,0
     dc.b    4,7,0,1,5,4
-    dc.b    4,7,0,3,7,4
-    dc.b    4,5,5,6,2,1
+    dc.b    4,5,4,7,3,0
+    dc.b    4,7,1,2,6,5
     dc.b    4,5,2,3,7,6
     dc.b    4,7,4,5,6,7
     even
-obj_mesh_0405:
-    dc.w    8
-    dc.b    4,5,6,7,1,0
-    dc.b    4,7,6,11,5,0
-    dc.b    4,7,1,2,8,7
-    dc.b    4,5,2,3,9,8
-    dc.b    4,5,3,4,10,9
-    dc.b    4,7,10,11,5,4
-    dc.b    6,5,5,4,3,2,1,0
-    dc.b    6,7,6,7,8,9,10,11
-    even
-obj_mesh_043d:
-    dc.w    8
-    dc.b    4,7,0,1,7,6
-    dc.b    4,7,6,11,5,0
-    dc.b    4,7,1,2,8,7
-    dc.b    4,5,2,3,9,8
-    dc.b    4,5,3,4,10,9
-    dc.b    4,5,4,5,11,10
-    dc.b    6,5,5,4,3,2,1,0
-    dc.b    6,7,6,7,8,9,10,11
-    even
-obj_mesh_0475:
-    dc.w    9
-    dc.b    3,6,0,1,3
-    dc.b    3,5,3,2,0
-    dc.b    3,6,1,2,3
-    dc.b    3,7,9,8,7
-    dc.b    4,5,4,6,9,7
-    dc.b    4,7,8,9,6,5
-    dc.b    3,7,2,1,0
-    dc.b    3,5,4,5,6
-    dc.b    4,7,7,8,5,4
-    even
-obj_mesh_04a4:
-    dc.w    12
-    dc.b    4,6,0,1,9,8
-    dc.b    4,5,8,15,7,0
-    dc.b    4,5,9,10,2,1
-    dc.b    4,5,10,11,3,2
-    dc.b    4,5,11,12,4,3
-    dc.b    4,6,12,13,5,4
-    dc.b    4,7,13,14,6,5
-    dc.b    4,7,14,15,7,6
-    dc.b    5,5,0,1,2,3,7
-    dc.b    5,5,3,4,5,6,7
-    dc.b    5,7,15,11,10,9,8
-    dc.b    5,7,15,14,13,12,11
-    even
-obj_mesh_04f2:
+obj_mesh_0381_r:
     dc.w    7
-    dc.b    3,5,0,1,6
-    dc.b    3,5,6,5,0
-    dc.b    3,5,1,2,6
-    dc.b    3,5,2,3,6
-    dc.b    3,5,3,4,6
-    dc.b    3,5,4,5,6
-    dc.b    6,5,0,1,2,3,4,5
+    dc.b    4,7,0,1,6,5
+    dc.b    4,5,0,4,9,5
+    dc.b    4,7,6,7,2,1
+    dc.b    4,5,2,3,8,7
+    dc.b    4,6,3,4,9,8
+    dc.b    5,5,4,3,2,1,0
+    dc.b    5,7,5,6,7,8,9
     even
-obj_mesh_0516:
-    dc.w    12
-    dc.b    3,7,2,1,0
-    dc.b    3,5,9,10,11
-    dc.b    3,6,0,1,3
-    dc.b    3,5,3,2,0
-    dc.b    3,7,1,2,3
-    dc.b    3,7,6,5,4
-    dc.b    3,5,4,5,7
-    dc.b    3,7,7,6,4
-    dc.b    3,5,5,6,7
-    dc.b    3,7,10,9,8
-    dc.b    3,5,8,9,11
-    dc.b    3,7,11,10,8
+obj_mesh_03b0_r:
+    dc.w    7
+    dc.b    4,7,5,6,1,0
+    dc.b    4,5,0,4,9,5
+    dc.b    4,7,6,7,2,1
+    dc.b    4,6,7,8,3,2
+    dc.b    4,5,8,9,4,3
+    dc.b    5,5,0,1,2,3,4
+    dc.b    5,7,9,8,7,6,5
     even
-obj_mesh_054e:
-    dc.w    0
+obj_mesh_03df_r:
+    dc.w    6
+    dc.b    4,5,0,1,2,3
+    dc.b    4,7,4,5,1,0
+    dc.b    4,7,4,7,3,0
+    dc.b    4,5,1,2,6,5
+    dc.b    4,5,6,7,3,2
+    dc.b    4,7,7,6,5,4
     even
-obj_mesh_0590:
-    dc.w    0
-    even
-obj_mesh_05ca:
-    dc.w    0
-    even
-obj_mesh_0604:
-    dc.w    13
-    dc.b    3,2,6,7,12
-    dc.b    3,2,12,11,6
-    dc.b    3,3,7,8,12
-    dc.b    3,4,8,9,12
-    dc.b    3,4,9,10,12
-    dc.b    3,2,10,11,12
-    dc.b    4,2,0,1,7,6
-    dc.b    4,2,6,11,5,0
-    dc.b    4,4,1,2,8,7
-    dc.b    4,4,2,3,9,8
-    dc.b    4,4,3,4,10,9
-    dc.b    4,3,4,5,11,10
-    dc.b    6,4,5,4,3,2,1,0
-    even
-obj_mesh_0645:
+obj_mesh_0405_r:
     dc.w    8
-    dc.b    4,2,0,1,7,6
-    dc.b    4,2,6,11,5,0
-    dc.b    4,4,1,2,8,7
-    dc.b    4,4,2,3,9,8
-    dc.b    4,4,3,4,10,9
-    dc.b    4,2,4,5,11,10
-    dc.b    6,4,5,4,3,2,1,0
-    dc.b    6,2,6,7,8,9,10,11
+    dc.b    4,5,0,1,7,6
+    dc.b    4,7,0,5,11,6
+    dc.b    4,7,7,8,2,1
+    dc.b    4,5,8,9,3,2
+    dc.b    4,5,9,10,4,3
+    dc.b    4,7,4,5,11,10
+    dc.b    6,5,0,1,2,3,4,5
+    dc.b    6,7,11,10,9,8,7,6
     even
-obj_mesh_067d:
+obj_mesh_043d_r:
+    dc.w    8
+    dc.b    4,7,6,7,1,0
+    dc.b    4,7,0,5,11,6
+    dc.b    4,7,7,8,2,1
+    dc.b    4,5,8,9,3,2
+    dc.b    4,5,9,10,4,3
+    dc.b    4,5,10,11,5,4
+    dc.b    6,5,0,1,2,3,4,5
+    dc.b    6,7,11,10,9,8,7,6
+    even
+obj_mesh_0475_r:
+    dc.w    9
+    dc.b    3,6,3,1,0
+    dc.b    3,5,0,2,3
+    dc.b    3,6,3,2,1
+    dc.b    3,7,7,8,9
+    dc.b    4,5,7,9,6,4
+    dc.b    4,7,5,6,9,8
+    dc.b    3,7,0,1,2
+    dc.b    3,5,6,5,4
+    dc.b    4,7,4,5,8,7
+    even
+obj_mesh_04a4_r:
+    dc.w    12
+    dc.b    4,6,8,9,1,0
+    dc.b    4,5,0,7,15,8
+    dc.b    4,5,1,2,10,9
+    dc.b    4,5,2,3,11,10
+    dc.b    4,5,3,4,12,11
+    dc.b    4,6,4,5,13,12
+    dc.b    4,7,5,6,14,13
+    dc.b    4,7,6,7,15,14
+    dc.b    5,5,7,3,2,1,0
+    dc.b    5,5,7,6,5,4,3
+    dc.b    5,7,8,9,10,11,15
+    dc.b    5,7,11,12,13,14,15
+    even
+obj_mesh_04f2_r:
+    dc.w    7
+    dc.b    3,5,6,1,0
+    dc.b    3,5,0,5,6
+    dc.b    3,5,6,2,1
+    dc.b    3,5,6,3,2
+    dc.b    3,5,6,4,3
+    dc.b    3,5,6,5,4
+    dc.b    6,5,5,4,3,2,1,0
+    even
+obj_mesh_0516_r:
+    dc.w    12
+    dc.b    3,7,0,1,2
+    dc.b    3,5,11,10,9
+    dc.b    3,6,3,1,0
+    dc.b    3,5,0,2,3
+    dc.b    3,7,3,2,1
+    dc.b    3,7,4,5,6
+    dc.b    3,5,7,5,4
+    dc.b    3,7,4,6,7
+    dc.b    3,5,7,6,5
+    dc.b    3,7,8,9,10
+    dc.b    3,5,11,9,8
+    dc.b    3,7,8,10,11
+    even
+obj_mesh_054e_r:
+    dc.w    0
+    even
+obj_mesh_0590_r:
+    dc.w    0
+    even
+obj_mesh_05ca_r:
+    dc.w    0
+    even
+obj_mesh_0604_r:
+    dc.w    13
+    dc.b    3,2,12,7,6
+    dc.b    3,2,6,11,12
+    dc.b    3,3,12,8,7
+    dc.b    3,4,12,9,8
+    dc.b    3,4,12,10,9
+    dc.b    3,2,12,11,10
+    dc.b    4,2,6,7,1,0
+    dc.b    4,2,0,5,11,6
+    dc.b    4,4,7,8,2,1
+    dc.b    4,4,8,9,3,2
+    dc.b    4,4,9,10,4,3
+    dc.b    4,3,10,11,5,4
+    dc.b    6,4,0,1,2,3,4,5
+    even
+obj_mesh_0645_r:
+    dc.w    8
+    dc.b    4,2,6,7,1,0
+    dc.b    4,2,0,5,11,6
+    dc.b    4,4,7,8,2,1
+    dc.b    4,4,8,9,3,2
+    dc.b    4,4,9,10,4,3
+    dc.b    4,2,10,11,5,4
+    dc.b    6,4,0,1,2,3,4,5
+    dc.b    6,2,11,10,9,8,7,6
+    even
+obj_mesh_067d_r:
     dc.w    5
-    dc.b    3,2,5,6,7
-    dc.b    3,2,9,6,5
-    dc.b    3,2,5,7,8
-    dc.b    3,2,5,8,9
-    dc.b    4,2,6,7,8,9
+    dc.b    3,2,7,6,5
+    dc.b    3,2,5,6,9
+    dc.b    3,2,8,7,5
+    dc.b    3,2,9,8,5
+    dc.b    4,2,9,8,7,6
     even
-obj_mesh_06a7:
+obj_mesh_06a7_r:
+    dc.w    6
+    dc.b    4,4,3,2,1,0
+    dc.b    4,2,0,1,5,4
+    dc.b    4,2,4,7,3,0
+    dc.b    4,4,1,2,6,5
+    dc.b    4,4,2,3,7,6
+    dc.b    4,2,4,5,6,7
+    even
+obj_mesh_06cd_r:
+    dc.w    7
+    dc.b    4,2,0,1,9,8
+    dc.b    4,2,1,2,10,9
+    dc.b    4,4,2,3,11,10
+    dc.b    4,4,3,4,12,11
+    dc.b    4,4,8,15,7,0
+    dc.b    4,4,12,13,5,4
+    dc.b    4,2,13,14,6,5
+    even
+obj_mesh_0717_r:
+    dc.w    11
+    dc.b    4,4,0,1,2,3
+    dc.b    4,2,4,5,1,0
+    dc.b    4,2,0,3,7,4
+    dc.b    4,4,5,6,2,1
+    dc.b    4,4,6,7,3,2
+    dc.b    4,4,9,10,6,5
+    dc.b    4,2,12,13,9,8
+    dc.b    4,2,8,11,15,12
+    dc.b    4,4,13,14,10,9
+    dc.b    4,4,14,15,11,10
+    dc.b    4,2,15,14,13,12
+    even
+obj_mesh_075f_r:
+    dc.w    0
+    even
+obj_mesh_0790_r:
     dc.w    6
     dc.b    4,4,0,1,2,3
     dc.b    4,2,4,5,1,0
@@ -365,242 +401,193 @@ obj_mesh_06a7:
     dc.b    4,4,6,7,3,2
     dc.b    4,2,7,6,5,4
     even
-obj_mesh_06cd:
-    dc.w    7
-    dc.b    4,2,8,9,1,0
-    dc.b    4,2,9,10,2,1
-    dc.b    4,4,10,11,3,2
-    dc.b    4,4,11,12,4,3
-    dc.b    4,4,0,7,15,8
-    dc.b    4,4,4,5,13,12
-    dc.b    4,2,5,6,14,13
+obj_mesh_07b6_r:
+    dc.w    10
+    dc.b    4,4,6,9,5,0
+    dc.b    4,4,11,12,2,1
+    dc.b    4,2,2,3,13,12
+    dc.b    4,4,10,15,19,16
+    dc.b    4,4,21,22,25,24
+    dc.b    4,2,4,5,9,8
+    dc.b    4,2,22,21,20,7
+    dc.b    4,2,18,19,15,14
+    dc.b    4,4,17,23,24,25
+    dc.b    4,2,20,21,24,23
     even
-obj_mesh_0717:
-    dc.w    11
+obj_mesh_084e_r:
+    dc.w    0
+    even
+obj_mesh_0886_r:
+    dc.w    8
+    dc.b    4,5,7,6,5,4
+    dc.b    4,5,0,3,7,4
+    dc.b    4,6,1,0,4,5
+    dc.b    4,7,3,2,6,7
+    dc.b    4,6,2,1,5,6
+    dc.b    4,7,3,0,1,2
+    dc.b    4,12,10,17,16,11
+    dc.b    4,12,8,19,14,13
+    even
+obj_mesh_08f4_r:
+    dc.w    8
     dc.b    4,4,3,2,1,0
     dc.b    4,2,0,1,5,4
-    dc.b    4,2,4,7,3,0
-    dc.b    4,4,1,2,6,5
+    dc.b    4,4,4,7,3,0
+    dc.b    4,2,1,2,6,5
     dc.b    4,4,2,3,7,6
-    dc.b    4,4,5,6,10,9
+    dc.b    4,2,4,5,6,7
+    dc.b    4,2,12,11,10,9
+    dc.b    4,2,23,22,21,20
+    even
+obj_mesh_0992_r:
+    dc.w    11
+    dc.b    4,4,0,1,2,3
+    dc.b    4,2,4,5,1,0
+    dc.b    4,2,0,3,7,4
+    dc.b    4,4,5,6,2,1
+    dc.b    4,4,6,7,3,2
+    dc.b    4,2,8,9,5,4
+    dc.b    4,2,4,7,11,8
+    dc.b    4,4,9,10,6,5
+    dc.b    4,4,10,11,7,6
+    dc.b    4,2,11,10,9,8
+    dc.b    4,2,15,14,13,12
+    even
+obj_mesh_09e0_r:
+    dc.w    6
+    dc.b    4,2,0,3,7,4
+    dc.b    4,4,5,6,2,1
+    dc.b    4,2,7,6,5,4
+    dc.b    5,4,2,6,7,3,13
+    dc.b    5,4,8,9,10,12,11
+    dc.b    6,2,0,4,5,1,9,8
+    even
+obj_mesh_0a23_r:
+    dc.w    5
+    dc.b    3,2,4,3,0
+    dc.b    3,4,1,2,5
+    dc.b    4,4,3,2,1,0
+    dc.b    4,2,0,1,5,4
+    dc.b    4,4,2,3,4,5
+    even
+obj_mesh_0a40_r:
+    dc.w    0
+    even
+obj_mesh_0a6c_r:
+    dc.w    12
+    dc.b    4,4,0,1,2,3
+    dc.b    4,2,4,5,1,0
+    dc.b    4,2,0,3,7,4
+    dc.b    4,4,5,6,2,1
+    dc.b    4,4,6,7,3,2
     dc.b    4,2,8,9,13,12
     dc.b    4,2,12,15,11,8
+    dc.b    4,2,7,6,5,4
+    dc.b    4,2,11,10,9,8
     dc.b    4,4,9,10,14,13
     dc.b    4,4,10,11,15,14
-    dc.b    4,2,12,13,14,15
+    dc.b    4,4,12,13,14,15
     even
-obj_mesh_075f:
+obj_mesh_0aeb_r:
     dc.w    0
     even
-obj_mesh_0790:
-    dc.w    6
-    dc.b    4,4,3,2,1,0
-    dc.b    4,2,0,1,5,4
-    dc.b    4,2,4,7,3,0
-    dc.b    4,4,1,2,6,5
-    dc.b    4,4,2,3,7,6
-    dc.b    4,2,4,5,6,7
-    even
-obj_mesh_07b6:
-    dc.w    10
-    dc.b    4,4,0,5,9,6
-    dc.b    4,4,1,2,12,11
-    dc.b    4,2,12,13,3,2
-    dc.b    4,4,16,19,15,10
-    dc.b    4,4,24,25,22,21
+obj_mesh_0b4e_r:
+    dc.w    7
+    dc.b    4,4,0,1,2,3
     dc.b    4,2,8,9,5,4
-    dc.b    4,2,7,20,21,22
-    dc.b    4,2,14,15,19,18
-    dc.b    4,4,25,24,23,17
-    dc.b    4,2,23,24,21,20
+    dc.b    4,2,4,7,11,8
+    dc.b    4,4,9,10,6,5
+    dc.b    4,4,10,11,7,6
+    dc.b    4,2,11,10,9,8
+    dc.b    4,4,4,5,6,7
     even
-obj_mesh_084e:
+obj_mesh_0b8b_r:
+    dc.w    10
+    dc.b    3,4,2,1,0
+    dc.b    3,4,0,1,4
+    dc.b    3,2,3,2,0
+    dc.b    3,2,4,3,0
+    dc.b    3,2,9,6,5
+    dc.b    3,2,5,8,9
+    dc.b    3,4,9,7,6
+    dc.b    3,4,9,8,7
+    dc.b    4,4,1,2,3,4
+    dc.b    4,4,5,6,7,8
+    even
+obj_mesh_0bd3_r:
+    dc.w    7
+    dc.b    4,2,2,3,1,0
+    dc.b    4,2,6,7,3,2
+    dc.b    4,4,4,5,7,6
+    dc.b    4,4,8,9,10,11
+    dc.b    4,4,16,17,15,12
+    dc.b    4,4,13,14,17,16
+    dc.b    6,4,1,3,7,5,11,8
+    even
+obj_mesh_0c31_r:
+    dc.w    10
+    dc.b    4,4,1,2,6,5
+    dc.b    5,2,0,1,5,4,8
+    dc.b    5,3,2,3,11,7,6
+    dc.b    4,3,12,9,8,4
+    dc.b    4,2,7,11,10,13
+    dc.b    4,2,12,13,10,9
+    dc.b    4,3,17,16,15,14
+    dc.b    4,4,21,20,19,18
+    dc.b    4,4,25,24,23,22
+    dc.b    4,4,29,28,27,26
+    even
+obj_mesh_0ce9_r:
     dc.w    0
     even
-obj_mesh_0886:
-    dc.w    8
-    dc.b    4,5,4,5,6,7
-    dc.b    4,5,4,7,3,0
-    dc.b    4,6,5,4,0,1
-    dc.b    4,7,7,6,2,3
-    dc.b    4,6,6,5,1,2
-    dc.b    4,7,2,1,0,3
-    dc.b    4,12,11,16,17,10
-    dc.b    4,12,13,14,19,8
+obj_mesh_0d17_r:
+    dc.w    3
+    dc.b    4,4,8,9,7,6
+    dc.b    4,4,10,11,9,8
+    dc.b    4,4,4,5,6,7
     even
-obj_mesh_08f4:
-    dc.w    8
-    dc.b    4,4,0,1,2,3
-    dc.b    4,2,4,5,1,0
-    dc.b    4,4,0,3,7,4
-    dc.b    4,2,5,6,2,1
-    dc.b    4,4,6,7,3,2
-    dc.b    4,2,7,6,5,4
-    dc.b    4,2,9,10,11,12
-    dc.b    4,2,20,21,22,23
-    even
-obj_mesh_0992:
-    dc.w    11
-    dc.b    4,4,3,2,1,0
-    dc.b    4,2,0,1,5,4
-    dc.b    4,2,4,7,3,0
-    dc.b    4,4,1,2,6,5
-    dc.b    4,4,2,3,7,6
-    dc.b    4,2,4,5,9,8
-    dc.b    4,2,8,11,7,4
-    dc.b    4,4,5,6,10,9
-    dc.b    4,4,6,7,11,10
-    dc.b    4,2,8,9,10,11
-    dc.b    4,2,12,13,14,15
-    even
-obj_mesh_09e0:
+obj_mesh_0d47_r:
     dc.w    6
-    dc.b    4,2,4,7,3,0
-    dc.b    4,4,1,2,6,5
-    dc.b    4,2,4,5,6,7
-    dc.b    5,4,13,3,7,6,2
-    dc.b    5,4,11,12,10,9,8
-    dc.b    6,2,8,9,1,5,4,0
+    dc.b    4,2,8,9,5,4
+    dc.b    4,2,4,7,11,8
+    dc.b    4,4,9,10,6,5
+    dc.b    4,4,10,11,7,6
+    dc.b    4,4,12,13,11,10
+    dc.b    4,4,4,5,6,7
     even
-obj_mesh_0a23:
+obj_mesh_0d80_r:
     dc.w    5
+    dc.b    3,2,4,1,0
     dc.b    3,2,0,3,4
-    dc.b    3,4,5,2,1
+    dc.b    3,4,4,2,1
+    dc.b    3,4,4,3,2
     dc.b    4,4,0,1,2,3
-    dc.b    4,2,4,5,1,0
-    dc.b    4,4,5,4,3,2
     even
-obj_mesh_0a40:
+obj_mesh_0d99_r:
     dc.w    0
     even
-obj_mesh_0a6c:
-    dc.w    12
-    dc.b    4,4,3,2,1,0
-    dc.b    4,2,0,1,5,4
-    dc.b    4,2,4,7,3,0
-    dc.b    4,4,1,2,6,5
-    dc.b    4,4,2,3,7,6
+obj_mesh_0deb_r:
+    dc.w    0
+    even
+obj_mesh_0e3d_r:
+    dc.w    10
+    dc.b    4,4,0,1,2,3
+    dc.b    4,2,4,5,1,0
+    dc.b    4,2,0,3,7,4
+    dc.b    4,4,6,7,3,2
+    dc.b    4,2,8,9,5,4
+    dc.b    4,2,4,7,11,8
+    dc.b    4,4,10,11,7,6
     dc.b    4,2,12,13,9,8
     dc.b    4,2,8,11,15,12
-    dc.b    4,2,4,5,6,7
-    dc.b    4,2,8,9,10,11
-    dc.b    4,4,13,14,10,9
     dc.b    4,4,14,15,11,10
-    dc.b    4,4,15,14,13,12
     even
-obj_mesh_0aeb:
-    dc.w    13
-    dc.b    3,4,2,3,6
-    dc.b    3,2,2,3,18
-    dc.b    3,2,3,6,9
-    dc.b    3,2,3,9,12
-    dc.b    3,2,3,12,15
-    dc.b    3,2,3,15,18
+obj_mesh_0e80_r:
+    dc.w    6
     dc.b    4,4,1,2,6,5
-    dc.b    4,2,1,2,18,17
-    dc.b    4,4,5,6,9,8
-    dc.b    4,4,8,9,12,11
-    dc.b    4,4,11,12,15,14
-    dc.b    4,4,14,15,18,17
-    dc.b    6,2,1,5,8,11,14,17
-    even
-obj_mesh_0b4e:
-    dc.w    7
-    dc.b    4,4,3,2,1,0
-    dc.b    4,2,4,5,9,8
-    dc.b    4,2,8,11,7,4
-    dc.b    4,4,5,6,10,9
-    dc.b    4,4,6,7,11,10
-    dc.b    4,2,8,9,10,11
-    dc.b    4,4,7,6,5,4
-    even
-obj_mesh_0b8b:
-    dc.w    10
-    dc.b    3,4,0,1,2
-    dc.b    3,4,4,1,0
-    dc.b    3,2,0,2,3
-    dc.b    3,2,0,3,4
-    dc.b    3,2,5,6,9
-    dc.b    3,2,9,8,5
-    dc.b    3,4,6,7,9
-    dc.b    3,4,7,8,9
-    dc.b    4,4,4,3,2,1
-    dc.b    4,4,8,7,6,5
-    even
-obj_mesh_0bd3:
-    dc.w    7
-    dc.b    4,2,0,1,3,2
-    dc.b    4,2,2,3,7,6
-    dc.b    4,4,6,7,5,4
-    dc.b    4,4,11,10,9,8
-    dc.b    4,4,12,15,17,16
-    dc.b    4,4,16,17,14,13
-    dc.b    6,4,8,11,5,7,3,1
-    even
-obj_mesh_0c31:
-    dc.w    10
-    dc.b    4,4,5,6,2,1
-    dc.b    5,2,8,4,5,1,0
-    dc.b    5,3,6,7,11,3,2
-    dc.b    4,3,4,8,9,12
-    dc.b    4,2,13,10,11,7
-    dc.b    4,2,9,10,13,12
-    dc.b    4,3,14,15,16,17
-    dc.b    4,4,18,19,20,21
-    dc.b    4,4,22,23,24,25
-    dc.b    4,4,26,27,28,29
-    even
-obj_mesh_0ce9:
-    dc.w    0
-    even
-obj_mesh_0d17:
-    dc.w    3
-    dc.b    4,4,6,7,9,8
-    dc.b    4,4,8,9,11,10
-    dc.b    4,4,7,6,5,4
-    even
-obj_mesh_0d47:
-    dc.w    6
-    dc.b    4,2,4,5,9,8
-    dc.b    4,2,8,11,7,4
-    dc.b    4,4,5,6,10,9
-    dc.b    4,4,6,7,11,10
-    dc.b    4,4,10,11,13,12
-    dc.b    4,4,7,6,5,4
-    even
-obj_mesh_0d80:
-    dc.w    5
-    dc.b    3,2,0,1,4
-    dc.b    3,2,4,3,0
-    dc.b    3,4,1,2,4
-    dc.b    3,4,2,3,4
-    dc.b    4,4,3,2,1,0
-    even
-obj_mesh_0d99:
-    dc.w    0
-    even
-obj_mesh_0deb:
-    dc.w    0
-    even
-obj_mesh_0e3d:
-    dc.w    10
-    dc.b    4,4,3,2,1,0
-    dc.b    4,2,0,1,5,4
-    dc.b    4,2,4,7,3,0
     dc.b    4,4,2,3,7,6
-    dc.b    4,2,4,5,9,8
-    dc.b    4,2,8,11,7,4
-    dc.b    4,4,6,7,11,10
-    dc.b    4,2,8,9,13,12
-    dc.b    4,2,12,15,11,8
-    dc.b    4,4,10,11,15,14
-    even
-obj_mesh_0e80:
-    dc.w    6
-    dc.b    4,4,5,6,2,1
-    dc.b    4,4,6,7,3,2
-    dc.b    4,2,8,9,10,11
-    dc.b    4,2,15,16,20,21
-    dc.b    6,4,0,1,2,3,9,8
-    dc.b    6,2,4,12,19,5,1,0
+    dc.b    4,2,11,10,9,8
+    dc.b    4,2,21,20,16,15
+    dc.b    6,4,8,9,3,2,1,0
+    dc.b    6,2,0,1,5,19,12,4
     even

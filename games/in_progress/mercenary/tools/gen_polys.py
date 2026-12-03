@@ -644,6 +644,15 @@ def main() -> None:
             total_faces += 8
             continue
         else:
+            # Keep pure 2D flat objects (e.g. slot 48 spiderweb, zs==1) in original wireframe
+            verts = mesh["verts"]
+            if (
+                len({v[0] for v in verts}) <= 1
+                or len({v[1] for v in verts}) <= 1
+                or len({v[2] for v in verts}) <= 1
+            ):
+                mesh_faces[off] = []
+                continue
             faces = find_faces(mesh)
         if len(faces) >= 3:
             mesh_faces[off] = [(cyc, choose_color(rep_slot, n)) for cyc, n in faces]
@@ -654,13 +663,13 @@ def main() -> None:
 
     print(f"Generated {total_faces} faces across {solid_meshes}/{len(uniq_offs)} unique meshes.")
 
-    # Slots < 16 are rotated in E1 $43e06..$43e38 with determinant -1 (reflection),
-    # so reverse vertex winding for slots < 16 to match right-handed culling.
+    # All slots (0..63) share the same handedness in E1 ($43df0..$43e90); reverse winding
+    # for all slots to match the 68k screen-space backface cull (ble.s).
     needed_variants: dict[tuple[int, bool], str] = {}
     slot_labels: list[str] = []
     for slot in range(64):
         off = slot_offs[slot]
-        refl = slot < 16
+        refl = True
         key = (off, refl)
         if key not in needed_variants:
             suffix = "_r" if refl else ""
