@@ -26,531 +26,531 @@ struct_ptrs_e3:
     dc.l    smesh_004
     dc.l    smesh_021
     dc.l    smesh_020
+    dc.l    smesh_003
     dc.l    smesh_022
     dc.l    smesh_023
     dc.l    smesh_024
     dc.l    smesh_025
     dc.l    smesh_026
     dc.l    smesh_027
+    dc.l    smesh_025
     dc.l    smesh_028
-    dc.l    smesh_026
     dc.l    smesh_029
     dc.l    smesh_030
     dc.l    smesh_031
     dc.l    smesh_032
+    dc.l    smesh_003
+    dc.l    smesh_003
+    dc.l    smesh_024
     dc.l    smesh_033
     dc.l    smesh_034
     dc.l    smesh_035
-    dc.l    smesh_025
     dc.l    smesh_036
     dc.l    smesh_037
     dc.l    smesh_038
     dc.l    smesh_039
     dc.l    smesh_040
     dc.l    smesh_041
+    dc.l    smesh_003
     dc.l    smesh_042
+    dc.l    smesh_016
     dc.l    smesh_043
     dc.l    smesh_044
-    dc.l    smesh_045
-    dc.l    smesh_046
-    dc.l    smesh_016
-    dc.l    smesh_047
-    dc.l    smesh_048
     dc.l    smesh_004
     dc.l    smesh_002
-    dc.l    smesh_049
-    dc.l    smesh_050
+    dc.l    smesh_045
+    dc.l    smesh_046
     dc.l    smesh_019
+    dc.l    smesh_047
+    dc.l    smesh_003
+    dc.l    smesh_048
+    dc.l    smesh_049
+    dc.l    smesh_038
+    dc.l    smesh_050
     dc.l    smesh_051
+    dc.l    smesh_003
     dc.l    smesh_052
     dc.l    smesh_053
     dc.l    smesh_054
-    dc.l    smesh_041
     dc.l    smesh_055
     dc.l    smesh_056
     dc.l    smesh_057
     dc.l    smesh_058
+    dc.l    smesh_017
     dc.l    smesh_059
     dc.l    smesh_060
-    dc.l    smesh_061
-    dc.l    smesh_062
-    dc.l    smesh_063
-    dc.l    smesh_064
-    dc.l    smesh_017
-    dc.l    smesh_065
-    dc.l    smesh_066
-    dc.l    smesh_067
-    dc.l    smesh_022
+    dc.l    smesh_003
+    dc.l    smesh_003
     dc.l    smesh_015
     dc.l    smesh_016
     dc.l    smesh_016
     dc.l    smesh_016
     dc.l    smesh_016
-    dc.l    smesh_068
+    dc.l    smesh_061
     dc.l    smesh_016
     dc.l    smesh_016
     dc.l    smesh_016
-    dc.l    smesh_069
+    dc.l    smesh_003
     dc.l    smesh_016
     dc.l    smesh_016
     dc.l    smesh_016
     dc.l    smesh_020
+    dc.l    smesh_003
+    dc.l    smesh_003
+    dc.l    smesh_026
+    dc.l    smesh_062
+    dc.l    smesh_063
+    dc.l    smesh_031
+    dc.l    smesh_003
+    dc.l    smesh_064
+    dc.l    smesh_065
+    dc.l    smesh_066
+    dc.l    smesh_052
+    dc.l    smesh_003
+    dc.l    smesh_059
+    dc.l    smesh_067
+    dc.l    smesh_056
+    dc.l    smesh_014
+    dc.l    smesh_068
+    dc.l    smesh_069
+    dc.l    smesh_003
     dc.l    smesh_070
-    dc.l    smesh_034
-    dc.l    smesh_027
     dc.l    smesh_071
+    dc.l    smesh_033
+    dc.l    smesh_003
     dc.l    smesh_072
-    dc.l    smesh_032
+    dc.l    smesh_010
     dc.l    smesh_073
     dc.l    smesh_074
+    dc.l    smesh_054
     dc.l    smesh_075
+    dc.l    smesh_046
     dc.l    smesh_076
-    dc.l    smesh_058
-    dc.l    smesh_003
-    dc.l    smesh_065
     dc.l    smesh_077
-    dc.l    smesh_062
-    dc.l    smesh_014
+    dc.l    smesh_040
     dc.l    smesh_078
+    dc.l    smesh_068
     dc.l    smesh_079
-    dc.l    smesh_052
     dc.l    smesh_080
     dc.l    smesh_081
-    dc.l    smesh_036
     dc.l    smesh_082
     dc.l    smesh_083
-    dc.l    smesh_010
     dc.l    smesh_084
+    dc.l    smesh_003
     dc.l    smesh_085
-    dc.l    smesh_060
     dc.l    smesh_086
-    dc.l    smesh_050
     dc.l    smesh_087
+    dc.l    smesh_033
     dc.l    smesh_088
-    dc.l    smesh_043
+    dc.l    smesh_056
+    dc.l    smesh_003
+    dc.l    smesh_066
     dc.l    smesh_089
-    dc.l    smesh_078
+    dc.l    smesh_062
     dc.l    smesh_090
     dc.l    smesh_091
     dc.l    smesh_092
+    dc.l    smesh_090
     dc.l    smesh_093
     dc.l    smesh_094
     dc.l    smesh_095
+    dc.l    smesh_066
+    dc.l    smesh_083
+    dc.l    smesh_048
+    dc.l    smesh_000
+    dc.l    smesh_062
     dc.l    smesh_096
     dc.l    smesh_097
     dc.l    smesh_098
-    dc.l    smesh_099
-    dc.l    smesh_036
-    dc.l    smesh_100
-    dc.l    smesh_062
     dc.l    smesh_070
-    dc.l    smesh_076
+    dc.l    smesh_069
+    dc.l    smesh_024
+    dc.l    smesh_099
+    dc.l    smesh_100
     dc.l    smesh_101
-    dc.l    smesh_071
+    dc.l    smesh_099
+    dc.l    smesh_003
     dc.l    smesh_102
+    dc.l    smesh_014
+    dc.l    smesh_040
+    dc.l    smesh_003
+    dc.l    smesh_090
     dc.l    smesh_103
+    dc.l    smesh_102
+    dc.l    smesh_099
     dc.l    smesh_104
-    dc.l    smesh_102
+    dc.l    smesh_014
+    dc.l    smesh_003
+    dc.l    smesh_091
     dc.l    smesh_105
+    dc.l    smesh_014
+    dc.l    smesh_003
     dc.l    smesh_106
+    dc.l    smesh_033
+    dc.l    smesh_046
     dc.l    smesh_107
-    dc.l    smesh_076
-    dc.l    smesh_094
-    dc.l    smesh_053
-    dc.l    smesh_000
-    dc.l    smesh_071
+    dc.l    smesh_003
     dc.l    smesh_108
-    dc.l    smesh_072
     dc.l    smesh_109
-    dc.l    smesh_080
+    dc.l    smesh_090
+    dc.l    smesh_003
+    dc.l    smesh_062
+    dc.l    smesh_014
+    dc.l    smesh_040
+    dc.l    smesh_038
+    dc.l    smesh_110
     dc.l    smesh_079
-    dc.l    smesh_025
-    dc.l    smesh_110
+    dc.l    smesh_098
     dc.l    smesh_111
+    dc.l    smesh_003
+    dc.l    smesh_014
     dc.l    smesh_112
-    dc.l    smesh_110
-    dc.l    smesh_035
-    dc.l    smesh_113
-    dc.l    smesh_014
-    dc.l    smesh_043
-    dc.l    smesh_052
-    dc.l    smesh_102
-    dc.l    smesh_114
-    dc.l    smesh_113
-    dc.l    smesh_110
-    dc.l    smesh_115
-    dc.l    smesh_014
-    dc.l    smesh_116
-    dc.l    smesh_103
-    dc.l    smesh_117
-    dc.l    smesh_014
-    dc.l    smesh_035
-    dc.l    smesh_118
-    dc.l    smesh_036
-    dc.l    smesh_050
-    dc.l    smesh_119
-    dc.l    smesh_120
-    dc.l    smesh_121
-    dc.l    smesh_122
-    dc.l    smesh_102
-    dc.l    smesh_035
-    dc.l    smesh_071
-    dc.l    smesh_014
-    dc.l    smesh_043
-    dc.l    smesh_041
-    dc.l    smesh_123
-    dc.l    smesh_090
+    dc.l    smesh_003
     dc.l    smesh_109
-    dc.l    smesh_124
-    dc.l    smesh_035
-    dc.l    smesh_014
-    dc.l    smesh_125
-    dc.l    smesh_126
-    dc.l    smesh_122
-    dc.l    smesh_026
-    dc.l    smesh_090
+    dc.l    smesh_025
+    dc.l    smesh_079
     dc.l    smesh_015
     dc.l    smesh_016
-    dc.l    smesh_050
-    dc.l    smesh_127
-    dc.l    smesh_128
-    dc.l    smesh_050
-    dc.l    smesh_129
-    dc.l    smesh_130
-    dc.l    smesh_131
-    dc.l    smesh_127
-    dc.l    smesh_077
+    dc.l    smesh_046
+    dc.l    smesh_113
+    dc.l    smesh_114
+    dc.l    smesh_046
+    dc.l    smesh_115
+    dc.l    smesh_116
+    dc.l    smesh_117
+    dc.l    smesh_113
+    dc.l    smesh_067
     dc.l    smesh_003
-    dc.l    smesh_132
-    dc.l    smesh_026
-    dc.l    smesh_114
-    dc.l    smesh_071
-    dc.l    smesh_078
-    dc.l    smesh_090
-    dc.l    smesh_071
-    dc.l    smesh_125
-    dc.l    smesh_125
-    dc.l    smesh_133
-    dc.l    smesh_026
-    dc.l    smesh_114
-    dc.l    smesh_122
-    dc.l    smesh_026
-    dc.l    smesh_134
-    dc.l    smesh_122
-    dc.l    smesh_026
-    dc.l    smesh_114
-    dc.l    smesh_122
-    dc.l    smesh_080
-    dc.l    smesh_135
-    dc.l    smesh_129
-    dc.l    smesh_136
-    dc.l    smesh_003
-    dc.l    smesh_127
-    dc.l    smesh_137
-    dc.l    smesh_138
-    dc.l    smesh_139
-    dc.l    smesh_128
-    dc.l    smesh_140
-    dc.l    smesh_141
+    dc.l    smesh_118
+    dc.l    smesh_025
+    dc.l    smesh_103
+    dc.l    smesh_062
+    dc.l    smesh_068
+    dc.l    smesh_079
+    dc.l    smesh_062
+    dc.l    smesh_112
+    dc.l    smesh_112
+    dc.l    smesh_119
+    dc.l    smesh_025
+    dc.l    smesh_103
+    dc.l    smesh_109
+    dc.l    smesh_025
     dc.l    smesh_120
-    dc.l    smesh_142
-    dc.l    smesh_106
-    dc.l    smesh_005
+    dc.l    smesh_109
+    dc.l    smesh_025
+    dc.l    smesh_103
+    dc.l    smesh_109
+    dc.l    smesh_070
     dc.l    smesh_121
+    dc.l    smesh_115
+    dc.l    smesh_122
+    dc.l    smesh_003
+    dc.l    smesh_113
+    dc.l    smesh_123
+    dc.l    smesh_003
+    dc.l    smesh_124
+    dc.l    smesh_114
+    dc.l    smesh_125
+    dc.l    smesh_126
+    dc.l    smesh_003
+    dc.l    smesh_127
+    dc.l    smesh_094
+    dc.l    smesh_005
+    dc.l    smesh_108
 struct_ptrs_s3:
     dc.l    smesh_000
     dc.l    smesh_001
-    dc.l    smesh_143
-    dc.l    smesh_059
-    dc.l    smesh_063
+    dc.l    smesh_003
+    dc.l    smesh_053
+    dc.l    smesh_057
     dc.l    smesh_002
-    dc.l    smesh_083
-    dc.l    smesh_144
+    dc.l    smesh_072
+    dc.l    smesh_128
     dc.l    smesh_013
-    dc.l    smesh_145
+    dc.l    smesh_129
     dc.l    smesh_014
-    dc.l    smesh_026
+    dc.l    smesh_025
+    dc.l    smesh_130
+    dc.l    smesh_131
+    dc.l    smesh_132
+    dc.l    smesh_089
+    dc.l    smesh_098
+    dc.l    smesh_133
+    dc.l    smesh_042
+    dc.l    smesh_134
+    dc.l    smesh_135
+    dc.l    smesh_017
+    dc.l    smesh_059
+    dc.l    smesh_008
+    dc.l    smesh_003
+    dc.l    smesh_032
+    dc.l    smesh_055
+    dc.l    smesh_003
+    dc.l    smesh_014
+    dc.l    smesh_003
+    dc.l    smesh_104
+    dc.l    smesh_098
+    dc.l    smesh_025
+    dc.l    smesh_031
+    dc.l    smesh_016
+    dc.l    smesh_136
+    dc.l    smesh_016
+    dc.l    smesh_016
+    dc.l    smesh_016
+    dc.l    smesh_125
+    dc.l    smesh_137
+    dc.l    smesh_003
+    dc.l    smesh_016
+    dc.l    smesh_138
+    dc.l    smesh_003
+    dc.l    smesh_040
+    dc.l    smesh_101
+    dc.l    smesh_139
+    dc.l    smesh_103
+    dc.l    smesh_033
+    dc.l    smesh_055
+    dc.l    smesh_140
+    dc.l    smesh_035
+    dc.l    smesh_058
+    dc.l    smesh_017
+    dc.l    smesh_107
+    dc.l    smesh_114
+    dc.l    smesh_140
+    dc.l    smesh_035
+    dc.l    smesh_141
+    dc.l    smesh_142
+    dc.l    smesh_032
+    dc.l    smesh_003
+    dc.l    smesh_003
+    dc.l    smesh_001
+    dc.l    smesh_013
+    dc.l    smesh_143
+    dc.l    smesh_003
+    dc.l    smesh_019
+    dc.l    smesh_143
+    dc.l    smesh_144
+    dc.l    smesh_005
+    dc.l    smesh_129
+    dc.l    smesh_134
+    dc.l    smesh_055
+    dc.l    smesh_117
+    dc.l    smesh_145
+    dc.l    smesh_005
+    dc.l    smesh_016
     dc.l    smesh_146
     dc.l    smesh_147
     dc.l    smesh_148
-    dc.l    smesh_101
-    dc.l    smesh_109
+    dc.l    smesh_083
+    dc.l    smesh_112
     dc.l    smesh_149
-    dc.l    smesh_046
     dc.l    smesh_150
-    dc.l    smesh_151
-    dc.l    smesh_017
-    dc.l    smesh_065
-    dc.l    smesh_008
-    dc.l    smesh_003
-    dc.l    smesh_033
-    dc.l    smesh_061
-    dc.l    smesh_152
-    dc.l    smesh_014
-    dc.l    smesh_153
-    dc.l    smesh_115
-    dc.l    smesh_109
+    dc.l    smesh_086
     dc.l    smesh_026
+    dc.l    smesh_001
+    dc.l    smesh_116
+    dc.l    smesh_017
+    dc.l    smesh_151
+    dc.l    smesh_003
+    dc.l    smesh_003
+    dc.l    smesh_062
+    dc.l    smesh_025
+    dc.l    smesh_152
+    dc.l    smesh_131
+    dc.l    smesh_153
+    dc.l    smesh_042
+    dc.l    smesh_154
+    dc.l    smesh_075
+    dc.l    smesh_034
+    dc.l    smesh_003
+    dc.l    smesh_075
+    dc.l    smesh_155
+    dc.l    smesh_154
+    dc.l    smesh_135
+    dc.l    smesh_034
+    dc.l    smesh_156
+    dc.l    smesh_075
+    dc.l    smesh_014
+    dc.l    smesh_078
+    dc.l    smesh_111
+    dc.l    smesh_157
+    dc.l    smesh_083
+    dc.l    smesh_033
+    dc.l    smesh_003
+    dc.l    smesh_003
+    dc.l    smesh_158
+    dc.l    smesh_159
+    dc.l    smesh_014
+    dc.l    smesh_160
+    dc.l    smesh_028
+    dc.l    smesh_102
+    dc.l    smesh_112
+    dc.l    smesh_003
+    dc.l    smesh_119
+    dc.l    smesh_033
+    dc.l    smesh_020
+    dc.l    smesh_126
+    dc.l    smesh_016
+    dc.l    smesh_161
     dc.l    smesh_032
     dc.l    smesh_016
-    dc.l    smesh_154
-    dc.l    smesh_016
-    dc.l    smesh_016
-    dc.l    smesh_016
-    dc.l    smesh_140
-    dc.l    smesh_155
-    dc.l    smesh_120
-    dc.l    smesh_016
-    dc.l    smesh_156
-    dc.l    smesh_034
-    dc.l    smesh_043
-    dc.l    smesh_112
-    dc.l    smesh_157
-    dc.l    smesh_114
-    dc.l    smesh_036
-    dc.l    smesh_061
-    dc.l    smesh_158
-    dc.l    smesh_038
-    dc.l    smesh_064
-    dc.l    smesh_017
-    dc.l    smesh_119
-    dc.l    smesh_128
-    dc.l    smesh_158
-    dc.l    smesh_038
-    dc.l    smesh_159
-    dc.l    smesh_160
-    dc.l    smesh_033
-    dc.l    smesh_034
-    dc.l    smesh_126
-    dc.l    smesh_001
-    dc.l    smesh_013
-    dc.l    smesh_161
-    dc.l    smesh_162
-    dc.l    smesh_019
-    dc.l    smesh_161
-    dc.l    smesh_163
-    dc.l    smesh_005
-    dc.l    smesh_145
-    dc.l    smesh_150
-    dc.l    smesh_061
-    dc.l    smesh_131
-    dc.l    smesh_164
-    dc.l    smesh_005
-    dc.l    smesh_016
-    dc.l    smesh_165
-    dc.l    smesh_166
-    dc.l    smesh_167
-    dc.l    smesh_094
-    dc.l    smesh_125
-    dc.l    smesh_168
-    dc.l    smesh_169
-    dc.l    smesh_098
-    dc.l    smesh_027
-    dc.l    smesh_001
-    dc.l    smesh_130
-    dc.l    smesh_017
-    dc.l    smesh_170
-    dc.l    smesh_034
-    dc.l    smesh_035
-    dc.l    smesh_071
-    dc.l    smesh_026
-    dc.l    smesh_171
-    dc.l    smesh_147
-    dc.l    smesh_172
-    dc.l    smesh_046
-    dc.l    smesh_173
-    dc.l    smesh_086
-    dc.l    smesh_037
-    dc.l    smesh_174
-    dc.l    smesh_086
-    dc.l    smesh_175
-    dc.l    smesh_173
-    dc.l    smesh_151
-    dc.l    smesh_037
-    dc.l    smesh_176
-    dc.l    smesh_086
-    dc.l    smesh_014
-    dc.l    smesh_089
-    dc.l    smesh_124
-    dc.l    smesh_177
-    dc.l    smesh_094
-    dc.l    smesh_036
-    dc.l    smesh_178
-    dc.l    smesh_022
-    dc.l    smesh_179
-    dc.l    smesh_180
-    dc.l    smesh_014
-    dc.l    smesh_181
-    dc.l    smesh_029
-    dc.l    smesh_113
-    dc.l    smesh_125
-    dc.l    smesh_182
-    dc.l    smesh_133
-    dc.l    smesh_036
-    dc.l    smesh_020
-    dc.l    smesh_141
-    dc.l    smesh_016
-    dc.l    smesh_183
-    dc.l    smesh_033
-    dc.l    smesh_016
-    dc.l    smesh_184
-    dc.l    smesh_097
-    dc.l    smesh_058
-    dc.l    smesh_062
-    dc.l    smesh_163
-    dc.l    smesh_064
     dc.l    smesh_003
-    dc.l    smesh_065
-    dc.l    smesh_034
-    dc.l    smesh_093
-    dc.l    smesh_109
-    dc.l    smesh_116
-    dc.l    smesh_036
-    dc.l    smesh_185
-    dc.l    smesh_153
-    dc.l    smesh_081
-    dc.l    smesh_036
-    dc.l    smesh_002
-    dc.l    smesh_178
-    dc.l    smesh_065
-    dc.l    smesh_064
-    dc.l    smesh_062
-    dc.l    smesh_014
-    dc.l    smesh_186
-    dc.l    smesh_187
-    dc.l    smesh_118
-    dc.l    smesh_153
-    dc.l    smesh_014
-    dc.l    smesh_132
-    dc.l    smesh_095
-    dc.l    smesh_103
-    dc.l    smesh_188
-    dc.l    smesh_053
-    dc.l    smesh_036
-    dc.l    smesh_189
-    dc.l    smesh_086
-    dc.l    smesh_037
-    dc.l    smesh_173
-    dc.l    smesh_086
-    dc.l    smesh_076
-    dc.l    smesh_188
-    dc.l    smesh_078
-    dc.l    smesh_014
-    dc.l    smesh_164
-    dc.l    smesh_013
-    dc.l    smesh_017
-    dc.l    smesh_070
-    dc.l    smesh_019
-    dc.l    smesh_140
-    dc.l    smesh_190
-    dc.l    smesh_100
-    dc.l    smesh_160
-    dc.l    smesh_038
-    dc.l    smesh_077
-    dc.l    smesh_160
-    dc.l    smesh_191
-    dc.l    smesh_192
-    dc.l    smesh_101
-    dc.l    smesh_193
-    dc.l    smesh_166
-    dc.l    smesh_101
-    dc.l    smesh_194
-    dc.l    smesh_031
-    dc.l    smesh_182
-    dc.l    smesh_041
-    dc.l    smesh_031
-    dc.l    smesh_093
-    dc.l    smesh_071
-    dc.l    smesh_072
-    dc.l    smesh_079
-    dc.l    smesh_195
-    dc.l    smesh_031
-    dc.l    smesh_114
-    dc.l    smesh_196
-    dc.l    smesh_016
-    dc.l    smesh_016
-    dc.l    smesh_197
-    dc.l    smesh_016
-    dc.l    smesh_003
-    dc.l    smesh_016
-    dc.l    smesh_198
-    dc.l    smesh_199
-    dc.l    smesh_012
-    dc.l    smesh_084
-    dc.l    smesh_200
-    dc.l    smesh_016
-    dc.l    smesh_192
-    dc.l    smesh_096
-    dc.l    smesh_122
-    dc.l    smesh_078
-    dc.l    smesh_036
-    dc.l    smesh_201
-    dc.l    smesh_202
-    dc.l    smesh_121
-    dc.l    smesh_125
-    dc.l    smesh_181
-    dc.l    smesh_027
-    dc.l    smesh_122
-    dc.l    smesh_031
-    dc.l    smesh_000
+    dc.l    smesh_085
     dc.l    smesh_052
-    dc.l    smesh_203
-    dc.l    smesh_000
+    dc.l    smesh_056
+    dc.l    smesh_144
+    dc.l    smesh_058
+    dc.l    smesh_003
+    dc.l    smesh_059
+    dc.l    smesh_003
+    dc.l    smesh_082
+    dc.l    smesh_098
+    dc.l    smesh_003
+    dc.l    smesh_033
+    dc.l    smesh_162
+    dc.l    smesh_003
+    dc.l    smesh_071
+    dc.l    smesh_033
+    dc.l    smesh_002
+    dc.l    smesh_003
+    dc.l    smesh_059
+    dc.l    smesh_058
+    dc.l    smesh_056
+    dc.l    smesh_014
+    dc.l    smesh_163
+    dc.l    smesh_164
+    dc.l    smesh_106
+    dc.l    smesh_003
+    dc.l    smesh_014
+    dc.l    smesh_118
+    dc.l    smesh_084
+    dc.l    smesh_091
+    dc.l    smesh_165
+    dc.l    smesh_048
+    dc.l    smesh_033
+    dc.l    smesh_003
+    dc.l    smesh_075
+    dc.l    smesh_034
+    dc.l    smesh_154
+    dc.l    smesh_075
+    dc.l    smesh_066
+    dc.l    smesh_165
+    dc.l    smesh_068
+    dc.l    smesh_014
+    dc.l    smesh_145
+    dc.l    smesh_013
+    dc.l    smesh_017
+    dc.l    smesh_003
+    dc.l    smesh_019
     dc.l    smesh_125
-    dc.l    smesh_126
-    dc.l    smesh_101
-    dc.l    smesh_025
-    dc.l    smesh_204
-    dc.l    smesh_101
-    dc.l    smesh_205
-    dc.l    smesh_110
-    dc.l    smesh_015
-    dc.l    smesh_122
-    dc.l    smesh_026
-    dc.l    smesh_114
-    dc.l    smesh_205
-    dc.l    smesh_078
-    dc.l    smesh_036
-    dc.l    smesh_206
+    dc.l    smesh_166
+    dc.l    smesh_088
+    dc.l    smesh_142
+    dc.l    smesh_035
+    dc.l    smesh_067
+    dc.l    smesh_142
+    dc.l    smesh_167
+    dc.l    smesh_168
+    dc.l    smesh_089
+    dc.l    smesh_003
+    dc.l    smesh_147
+    dc.l    smesh_089
+    dc.l    smesh_169
+    dc.l    smesh_030
+    dc.l    smesh_003
+    dc.l    smesh_038
+    dc.l    smesh_030
+    dc.l    smesh_082
+    dc.l    smesh_062
+    dc.l    smesh_063
     dc.l    smesh_069
-    dc.l    smesh_040
+    dc.l    smesh_170
+    dc.l    smesh_030
+    dc.l    smesh_103
+    dc.l    smesh_171
+    dc.l    smesh_016
+    dc.l    smesh_016
+    dc.l    smesh_172
+    dc.l    smesh_016
+    dc.l    smesh_003
+    dc.l    smesh_016
+    dc.l    smesh_173
+    dc.l    smesh_174
+    dc.l    smesh_012
+    dc.l    smesh_073
+    dc.l    smesh_175
+    dc.l    smesh_016
+    dc.l    smesh_168
+    dc.l    smesh_003
+    dc.l    smesh_109
+    dc.l    smesh_068
+    dc.l    smesh_033
+    dc.l    smesh_176
+    dc.l    smesh_177
+    dc.l    smesh_108
+    dc.l    smesh_112
+    dc.l    smesh_160
+    dc.l    smesh_026
+    dc.l    smesh_109
+    dc.l    smesh_030
+    dc.l    smesh_000
+    dc.l    smesh_003
+    dc.l    smesh_178
+    dc.l    smesh_000
+    dc.l    smesh_112
+    dc.l    smesh_003
+    dc.l    smesh_089
+    dc.l    smesh_024
+    dc.l    smesh_179
+    dc.l    smesh_089
+    dc.l    smesh_003
+    dc.l    smesh_099
+    dc.l    smesh_015
+    dc.l    smesh_109
+    dc.l    smesh_025
+    dc.l    smesh_103
+    dc.l    smesh_003
+    dc.l    smesh_068
+    dc.l    smesh_033
+    dc.l    smesh_180
+    dc.l    smesh_003
+    dc.l    smesh_037
 
 smesh_000:
     dc.w    21
-    dc.b    3,3,10,1,0
-    dc.b    3,2,0,1,15
-    dc.b    3,3,10,2,1
-    dc.b    3,3,11,2,1
-    dc.b    3,2,1,14,15
-    dc.b    3,3,11,3,2
-    dc.b    3,3,12,3,2
-    dc.b    3,2,2,13,14
-    dc.b    3,2,2,14,15
-    dc.b    3,3,12,4,3
-    dc.b    3,2,3,4,13
-    dc.b    3,2,3,13,14
-    dc.b    3,4,12,5,4
-    dc.b    3,3,4,5,13
-    dc.b    3,4,11,6,5
-    dc.b    3,4,12,6,5
-    dc.b    3,4,10,7,6
-    dc.b    3,4,11,7,6
-    dc.b    3,4,10,8,7
-    dc.b    3,3,7,8,15
-    dc.b    3,3,16,15,7
+    dc.b    3,3,0,1,10
+    dc.b    3,2,15,1,0
+    dc.b    3,3,1,2,10
+    dc.b    3,3,1,2,11
+    dc.b    3,2,15,14,1
+    dc.b    3,3,2,3,11
+    dc.b    3,3,2,3,12
+    dc.b    3,2,14,13,2
+    dc.b    3,2,15,14,2
+    dc.b    3,3,3,4,12
+    dc.b    3,2,13,4,3
+    dc.b    3,2,14,13,3
+    dc.b    3,4,4,5,12
+    dc.b    3,3,13,5,4
+    dc.b    3,4,5,6,11
+    dc.b    3,4,5,6,12
+    dc.b    3,4,6,7,10
+    dc.b    3,4,6,7,11
+    dc.b    3,4,7,8,10
+    dc.b    3,3,15,8,7
+    dc.b    3,3,7,15,16
     even
 smesh_001:
     dc.w    10
     dc.b    4,193,17,18,15,14
     dc.b    4,193,18,19,16,15
-    dc.b    4,7,0,4,2,5
-    dc.b    4,7,1,4,3,5
-    dc.b    4,7,9,8,7,6
-    dc.b    4,5,6,7,11,10
-    dc.b    4,5,10,13,9,6
-    dc.b    4,7,7,8,12,11
-    dc.b    4,7,8,9,13,12
-    dc.b    4,5,10,11,12,13
+    dc.b    4,7,5,2,4,0
+    dc.b    4,7,5,3,4,1
+    dc.b    4,7,6,7,8,9
+    dc.b    4,5,10,11,7,6
+    dc.b    4,5,6,9,13,10
+    dc.b    4,7,11,12,8,7
+    dc.b    4,7,12,13,9,8
+    dc.b    4,5,13,12,11,10
     even
 smesh_002:
     dc.w    10
@@ -558,21 +558,15 @@ smesh_002:
     dc.b    4,193,13,14,10,9
     dc.b    4,193,12,15,16,13
     dc.b    3,65,12,13,9
-    dc.b    4,13,0,1,2,3
-    dc.b    4,12,4,5,1,0
-    dc.b    4,12,0,3,7,4
-    dc.b    4,13,5,6,2,1
-    dc.b    4,13,6,7,3,2
-    dc.b    4,2,7,6,5,4
+    dc.b    4,13,3,2,1,0
+    dc.b    4,2,4,5,6,7
+    dc.b    4,12,0,1,5,4
+    dc.b    4,12,4,7,3,0
+    dc.b    4,13,1,2,6,5
+    dc.b    4,13,2,3,7,6
     even
 smesh_003:
-    dc.w    6
-    dc.b    4,193,27,26,21,20
-    dc.b    4,193,16,18,28,19
-    dc.b    4,4,0,1,2,3
-    dc.b    4,2,12,13,1,0
-    dc.b    4,2,13,14,2,1
-    dc.b    4,4,14,15,3,2
+    dc.w    0
     even
 smesh_004:
     dc.w    13
@@ -580,34 +574,34 @@ smesh_004:
     dc.b    4,193,13,14,10,9
     dc.b    4,193,12,17,16,13
     dc.b    3,65,12,13,9
-    dc.b    3,5,15,5,4
-    dc.b    3,5,4,7,15
-    dc.b    3,7,15,6,5
-    dc.b    3,7,15,7,6
-    dc.b    4,7,0,1,2,3
-    dc.b    4,5,4,5,1,0
-    dc.b    4,5,0,3,7,4
-    dc.b    4,7,5,6,2,1
-    dc.b    4,7,6,7,3,2
+    dc.b    3,5,4,5,15
+    dc.b    4,7,3,2,1,0
+    dc.b    3,5,15,7,4
+    dc.b    3,7,5,6,15
+    dc.b    3,7,6,7,15
+    dc.b    4,5,0,1,5,4
+    dc.b    4,5,4,7,3,0
+    dc.b    4,7,1,2,6,5
+    dc.b    4,7,2,3,7,6
     even
 smesh_005:
     dc.w    16
     dc.b    4,193,20,21,24,23
     dc.b    4,193,21,22,25,24
-    dc.b    4,13,0,1,6,5
-    dc.b    4,12,5,9,4,0
-    dc.b    4,13,1,2,7,6
-    dc.b    4,13,2,3,8,7
-    dc.b    4,12,3,4,9,8
-    dc.b    5,12,4,3,2,1,0
-    dc.b    5,13,5,6,7,8,9
-    dc.b    4,13,10,11,16,15
-    dc.b    4,12,15,19,14,10
-    dc.b    4,13,11,12,17,16
-    dc.b    4,13,12,13,18,17
-    dc.b    4,12,13,14,19,18
-    dc.b    5,12,14,13,12,11,10
-    dc.b    5,13,15,16,17,18,19
+    dc.b    4,12,0,4,9,5
+    dc.b    4,13,7,8,3,2
+    dc.b    4,12,8,9,4,3
+    dc.b    4,13,5,6,1,0
+    dc.b    4,13,6,7,2,1
+    dc.b    5,12,0,1,2,3,4
+    dc.b    5,13,9,8,7,6,5
+    dc.b    4,13,15,16,11,10
+    dc.b    4,13,16,17,12,11
+    dc.b    4,13,17,18,13,12
+    dc.b    4,12,10,14,19,15
+    dc.b    4,12,18,19,14,13
+    dc.b    5,12,10,11,12,13,14
+    dc.b    5,13,19,18,17,16,15
     even
 smesh_006:
     dc.w    15
@@ -616,53 +610,53 @@ smesh_006:
     dc.b    4,193,31,30,29,28
     dc.b    4,193,35,34,33,32
     dc.b    4,193,20,25,40,38
-    dc.b    4,2,0,1,11,10
-    dc.b    4,2,0,9,19,10
-    dc.b    4,4,3,4,14,13
-    dc.b    4,4,14,15,5,4
-    dc.b    4,2,5,6,16,15
-    dc.b    4,4,8,9,19,18
-    dc.b    4,4,1,2,12,11
-    dc.b    4,2,2,3,13,12
-    dc.b    4,4,6,7,17,16
-    dc.b    4,2,7,8,18,17
+    dc.b    4,2,10,11,1,0
+    dc.b    4,4,0,9,19,10
+    dc.b    4,4,11,12,2,1
+    dc.b    4,2,12,13,3,2
+    dc.b    4,4,13,14,4,3
+    dc.b    4,2,14,15,5,4
+    dc.b    4,2,15,16,6,5
+    dc.b    4,4,16,17,7,6
+    dc.b    4,2,17,18,8,7
+    dc.b    4,4,18,19,9,8
     even
 smesh_007:
     dc.w    12
     dc.b    4,193,11,17,20,18
-    dc.b    3,7,1,2,8
-    dc.b    3,7,4,5,6
-    dc.b    6,7,2,3,4,6,7,8
-    dc.b    3,5,9,2,1
-    dc.b    3,7,1,8,9
-    dc.b    3,5,10,5,4
-    dc.b    3,7,10,6,5
-    dc.b    4,5,0,3,2,9
-    dc.b    4,5,10,4,3,0
-    dc.b    4,7,0,7,6,10
-    dc.b    4,7,9,8,7,0
+    dc.b    3,7,8,2,1
+    dc.b    3,7,6,5,4
+    dc.b    6,7,8,7,6,4,3,2
+    dc.b    3,5,1,2,9
+    dc.b    3,7,9,8,1
+    dc.b    3,5,4,5,10
+    dc.b    3,7,5,6,10
+    dc.b    4,5,9,2,3,0
+    dc.b    4,5,0,3,4,10
+    dc.b    4,7,10,6,7,0
+    dc.b    4,7,0,7,8,9
     even
 smesh_008:
     dc.w    19
     dc.b    4,193,24,25,43,42
     dc.b    4,193,40,41,44,43
     dc.b    3,65,25,40,43
-    dc.b    4,13,6,7,1,0
-    dc.b    4,12,0,5,11,6
-    dc.b    4,13,7,8,2,1
-    dc.b    4,13,8,9,3,2
-    dc.b    4,12,9,10,4,3
-    dc.b    4,12,10,11,5,4
-    dc.b    6,2,0,1,2,3,4,5
-    dc.b    6,13,11,10,9,8,7,6
-    dc.b    4,13,18,19,13,12
-    dc.b    4,12,12,17,23,18
-    dc.b    4,13,19,20,14,13
-    dc.b    4,13,20,21,15,14
-    dc.b    4,12,21,22,16,15
-    dc.b    4,12,22,23,17,16
-    dc.b    6,2,12,13,14,15,16,17
-    dc.b    6,13,23,22,21,20,19,18
+    dc.b    4,13,0,1,7,6
+    dc.b    6,2,5,4,3,2,1,0
+    dc.b    6,13,6,7,8,9,10,11
+    dc.b    4,12,6,11,5,0
+    dc.b    4,13,1,2,8,7
+    dc.b    4,13,2,3,9,8
+    dc.b    4,12,3,4,10,9
+    dc.b    4,12,4,5,11,10
+    dc.b    4,13,12,13,19,18
+    dc.b    6,2,17,16,15,14,13,12
+    dc.b    6,13,18,19,20,21,22,23
+    dc.b    4,12,18,23,17,12
+    dc.b    4,13,13,14,20,19
+    dc.b    4,13,14,15,21,20
+    dc.b    4,12,15,16,22,21
+    dc.b    4,12,16,17,23,22
     even
 smesh_009:
     dc.w    4
@@ -676,92 +670,89 @@ smesh_010:
     dc.b    4,193,30,31,20,19
     dc.b    4,193,23,22,21,20
     dc.b    4,193,31,32,29,28
-    dc.b    3,5,16,17,18
-    dc.b    4,7,3,2,1,0
-    dc.b    4,7,0,1,5,4
-    dc.b    4,5,4,7,3,0
-    dc.b    4,7,17,16,11,2
-    dc.b    4,7,11,10,9,8
-    dc.b    4,7,8,9,13,12
-    dc.b    4,7,9,10,14,13
-    dc.b    3,7,2,11,18
-    dc.b    3,5,18,17,2
-    dc.b    3,7,11,16,18
-    dc.b    4,7,1,2,6,5
-    dc.b    4,5,2,3,7,6
-    dc.b    4,5,4,5,6,7
-    dc.b    4,5,12,15,11,8
-    dc.b    4,5,10,11,15,14
-    dc.b    4,5,12,13,14,15
+    dc.b    3,5,18,17,16
+    dc.b    4,7,0,1,2,3
+    dc.b    4,7,2,11,16,17
+    dc.b    4,7,8,9,10,11
+    dc.b    3,7,18,11,2
+    dc.b    3,5,2,17,18
+    dc.b    3,7,18,16,11
+    dc.b    4,7,4,5,1,0
+    dc.b    4,5,0,3,7,4
+    dc.b    4,7,5,6,2,1
+    dc.b    4,5,6,7,3,2
+    dc.b    4,5,7,6,5,4
+    dc.b    4,7,12,13,9,8
+    dc.b    4,5,8,11,15,12
+    dc.b    4,7,13,14,10,9
+    dc.b    4,5,14,15,11,10
+    dc.b    4,5,15,14,13,12
     even
 smesh_011:
-    dc.w    19
+    dc.w    16
     dc.b    4,193,17,18,28,27
     dc.b    4,193,18,19,24,25
     dc.b    4,193,25,26,29,28
     dc.b    3,65,18,25,28
-    dc.b    4,4,8,7,6,5
-    dc.b    4,2,9,10,6,5
-    dc.b    4,4,5,8,12,9
-    dc.b    4,2,10,11,7,6
-    dc.b    4,4,11,12,8,7
-    dc.b    4,4,9,10,14,13
-    dc.b    4,2,13,16,12,9
-    dc.b    4,4,10,11,15,14
-    dc.b    4,2,11,12,16,15
-    dc.b    3,4,0,1,2
-    dc.b    3,2,4,1,0
-    dc.b    3,4,0,2,3
-    dc.b    3,2,0,3,4
-    dc.b    4,4,4,3,2,1
-    dc.b    4,2,13,14,15,16
+    dc.b    4,4,5,6,7,8
+    dc.b    3,4,2,1,0
+    dc.b    3,2,0,1,4
+    dc.b    3,4,3,2,0
+    dc.b    3,2,4,3,0
+    dc.b    4,4,1,2,3,4
+    dc.b    4,2,5,6,10,9
+    dc.b    4,4,7,8,12,11
+    dc.b    4,4,9,10,11,12
+    dc.b    4,2,9,12,16,13
+    dc.b    4,4,14,15,11,10
+    dc.b    4,2,16,15,14,13
     even
 smesh_012:
     dc.w    30
     dc.b    4,193,28,29,32,31
     dc.b    4,193,29,30,33,32
-    dc.b    3,7,0,1,2
-    dc.b    3,6,3,1,0
-    dc.b    3,5,0,2,3
-    dc.b    3,7,3,2,1
-    dc.b    3,7,4,5,6
-    dc.b    3,6,7,5,4
-    dc.b    3,5,4,6,7
-    dc.b    3,7,7,6,5
-    dc.b    3,7,8,9,10
-    dc.b    3,6,11,9,8
-    dc.b    3,5,8,10,11
-    dc.b    3,7,11,10,9
-    dc.b    3,7,12,13,14
-    dc.b    3,6,15,13,12
-    dc.b    3,5,12,14,15
-    dc.b    3,7,15,14,13
-    dc.b    3,7,16,17,18
-    dc.b    3,6,19,17,16
-    dc.b    3,5,16,18,19
-    dc.b    3,7,19,18,17
-    dc.b    3,7,20,21,22
-    dc.b    3,6,23,21,20
-    dc.b    3,5,20,22,23
-    dc.b    3,7,23,22,21
-    dc.b    3,7,24,25,26
-    dc.b    3,6,27,25,24
-    dc.b    3,5,24,26,27
-    dc.b    3,7,27,26,25
+    dc.b    3,7,1,2,3
+    dc.b    3,7,2,1,0
+    dc.b    3,6,0,1,3
+    dc.b    3,5,3,2,0
+    dc.b    3,7,5,6,7
+    dc.b    3,7,6,5,4
+    dc.b    3,6,4,5,7
+    dc.b    3,5,7,6,4
+    dc.b    3,5,11,10,8
+    dc.b    3,7,9,10,11
+    dc.b    3,7,10,9,8
+    dc.b    3,6,8,9,11
+    dc.b    3,7,13,14,15
+    dc.b    3,7,14,13,12
+    dc.b    3,6,12,13,15
+    dc.b    3,5,15,14,12
+    dc.b    3,7,17,18,19
+    dc.b    3,7,18,17,16
+    dc.b    3,6,16,17,19
+    dc.b    3,5,19,18,16
+    dc.b    3,7,21,22,23
+    dc.b    3,7,22,21,20
+    dc.b    3,6,20,21,23
+    dc.b    3,5,23,22,20
+    dc.b    3,7,25,26,27
+    dc.b    3,7,26,25,24
+    dc.b    3,6,24,25,27
+    dc.b    3,5,27,26,24
     even
 smesh_013:
     dc.w    11
     dc.b    4,193,16,17,23,22
     dc.b    4,193,20,21,24,23
     dc.b    3,65,17,20,23
-    dc.b    4,2,0,1,2,3
-    dc.b    4,13,15,14,13,12
-    dc.b    4,12,4,5,1,0
-    dc.b    4,12,0,3,7,4
-    dc.b    4,13,5,6,2,1
-    dc.b    4,13,6,7,3,2
-    dc.b    4,13,7,6,5,4
-    dc.b    4,13,11,10,9,8
+    dc.b    4,2,3,2,1,0
+    dc.b    4,13,12,13,14,15
+    dc.b    4,12,0,1,5,4
+    dc.b    4,12,4,7,3,0
+    dc.b    4,13,1,2,6,5
+    dc.b    4,13,2,3,7,6
+    dc.b    4,13,4,5,6,7
+    dc.b    4,13,8,9,10,11
     even
 smesh_014:
     dc.w    2
@@ -791,43 +782,48 @@ smesh_016:
     dc.b    3,70,5,13,19
     even
 smesh_017:
-    dc.w    17
+    dc.w    22
     dc.b    4,193,21,22,26,25
     dc.b    4,193,23,24,28,27
     dc.b    4,193,30,23,22,29
     dc.b    4,193,27,32,31,26
     dc.b    4,65,22,23,27,26
-    dc.b    3,4,0,1,8
-    dc.b    3,2,8,7,0
-    dc.b    3,4,1,2,9
-    dc.b    3,4,2,3,9
-    dc.b    3,4,3,4,10
-    dc.b    3,2,4,5,10
-    dc.b    3,2,5,6,11
-    dc.b    3,2,6,7,11
-    dc.b    4,4,7,12,1,0
-    dc.b    4,4,12,3,2,1
-    dc.b    4,4,12,5,4,3
-    dc.b    4,4,12,7,6,5
+    dc.b    3,4,8,1,0
+    dc.b    3,2,0,7,8
+    dc.b    3,4,9,2,1
+    dc.b    3,4,1,8,12
+    dc.b    3,2,12,9,1
+    dc.b    3,4,9,3,2
+    dc.b    3,4,10,4,3
+    dc.b    3,2,3,9,12
+    dc.b    3,4,12,10,3
+    dc.b    3,2,10,5,4
+    dc.b    3,2,11,6,5
+    dc.b    3,2,5,10,12
+    dc.b    3,4,12,11,5
+    dc.b    3,2,11,7,6
+    dc.b    3,2,12,8,7
+    dc.b    3,4,7,11,12
+    dc.b    8,4,0,1,2,3,4,5,6,7
     even
 smesh_018:
     dc.w    16
     dc.b    4,193,28,29,32,31
     dc.b    4,193,29,30,33,32
-    dc.b    4,5,14,15,1,0
-    dc.b    4,7,0,13,27,14
-    dc.b    4,5,18,19,5,4
-    dc.b    4,5,19,20,6,5
-    dc.b    4,5,20,21,7,6
-    dc.b    4,7,21,22,8,7
-    dc.b    4,7,25,26,12,11
-    dc.b    4,7,26,27,13,12
-    dc.b    4,5,15,16,2,1
-    dc.b    4,5,16,17,3,2
-    dc.b    4,7,17,18,4,3
-    dc.b    4,7,22,23,9,8
-    dc.b    4,7,23,24,10,9
-    dc.b    4,5,24,25,11,10
+    dc.b    4,5,0,1,15,14
+    dc.b    4,7,14,27,13,0
+    dc.b    4,5,4,5,19,18
+    dc.b    4,5,5,6,20,19
+    dc.b    4,5,6,7,21,20
+    dc.b    4,7,7,8,22,21
+    dc.b    4,7,11,12,26,25
+    dc.b    4,7,12,13,27,26
+    dc.b    4,5,1,2,16,15
+    dc.b    4,5,2,3,17,16
+    dc.b    4,7,3,4,18,17
+    dc.b    4,7,8,9,23,22
+    dc.b    4,7,9,10,24,23
+    dc.b    4,5,10,11,25,24
     even
 smesh_019:
     dc.w    17
@@ -836,341 +832,317 @@ smesh_019:
     dc.b    4,193,21,22,28,27
     dc.b    4,193,27,26,25,24
     dc.b    4,65,18,21,27,24
-    dc.b    3,13,0,1,4
-    dc.b    3,12,16,1,0
-    dc.b    3,13,0,4,5
-    dc.b    3,13,0,5,8
-    dc.b    3,13,0,8,9
-    dc.b    3,12,0,9,12
-    dc.b    3,12,0,12,13
-    dc.b    3,12,0,13,16
-    dc.b    4,12,1,2,3,4
-    dc.b    4,13,5,6,7,8
-    dc.b    4,12,9,10,11,12
-    dc.b    4,12,13,14,15,16
+    dc.b    3,13,4,1,0
+    dc.b    3,12,0,1,16
+    dc.b    3,13,5,4,0
+    dc.b    3,13,8,5,0
+    dc.b    3,13,9,8,0
+    dc.b    3,12,12,9,0
+    dc.b    3,12,13,12,0
+    dc.b    3,12,16,13,0
+    dc.b    4,12,4,3,2,1
+    dc.b    4,13,8,7,6,5
+    dc.b    4,12,12,11,10,9
+    dc.b    4,12,16,15,14,13
     even
 smesh_020:
     dc.w    12
     dc.b    4,193,19,20,23,22
     dc.b    4,193,20,21,24,23
-    dc.b    4,4,2,3,9,8
-    dc.b    4,4,3,4,10,9
-    dc.b    4,4,8,9,13,12
-    dc.b    4,4,9,10,14,13
-    dc.b    5,2,1,2,8,12,7
-    dc.b    5,2,4,5,11,14,10
-    dc.b    4,2,0,1,7,6
-    dc.b    4,2,6,11,5,0
-    dc.b    4,2,6,7,12,13
-    dc.b    4,2,13,14,11,6
+    dc.b    4,4,8,9,3,2
+    dc.b    4,4,12,13,9,8
+    dc.b    4,2,6,7,1,0
+    dc.b    4,2,0,5,11,6
+    dc.b    4,4,9,10,4,3
+    dc.b    4,2,13,12,7,6
+    dc.b    4,2,6,11,14,13
+    dc.b    4,4,13,14,10,9
+    dc.b    5,2,7,12,8,2,1
+    dc.b    5,2,10,14,11,5,4
     even
 smesh_021:
     dc.w    13
     dc.b    4,193,24,25,34,33
     dc.b    4,193,31,32,35,34
     dc.b    3,65,25,31,34
-    dc.b    4,13,3,9,15,21
-    dc.b    3,13,0,1,23
-    dc.b    3,12,5,6,7
-    dc.b    3,12,11,12,13
-    dc.b    3,13,17,18,19
-    dc.b    4,13,1,2,22,23
-    dc.b    4,12,22,21,3,2
-    dc.b    4,13,9,8,4,3
-    dc.b    4,13,15,14,10,9
-    dc.b    4,12,21,20,16,15
+    dc.b    4,13,21,15,9,3
+    dc.b    3,13,23,1,0
+    dc.b    3,12,7,6,5
+    dc.b    3,12,13,12,11
+    dc.b    3,13,19,18,17
+    dc.b    4,13,23,22,2,1
+    dc.b    4,12,2,3,21,22
+    dc.b    4,13,3,4,8,9
+    dc.b    4,13,9,10,14,15
+    dc.b    4,12,15,16,20,21
     even
 smesh_022:
-    dc.w    6
-    dc.b    4,193,36,37,11,10
-    dc.b    4,193,24,23,22,21
-    dc.b    4,193,37,38,35,34
-    dc.b    3,65,11,37,34
-    dc.b    3,7,0,1,9
-    dc.b    3,6,9,2,0
-    even
-smesh_023:
     dc.w    19
     dc.b    4,193,25,26,23,22
     dc.b    4,193,26,27,24,23
-    dc.b    3,13,0,1,2
-    dc.b    3,2,8,7,6
-    dc.b    4,13,6,7,1,0
-    dc.b    4,12,0,2,8,6
-    dc.b    4,13,7,8,2,1
-    dc.b    3,13,3,4,5
-    dc.b    3,2,11,10,9
-    dc.b    4,12,9,10,4,3
-    dc.b    4,12,3,5,11,9
-    dc.b    4,13,10,11,5,4
-    dc.b    4,13,12,13,14,15
-    dc.b    4,13,16,17,13,12
-    dc.b    4,12,19,20,15,14
-    dc.b    4,13,21,18,17,16
-    dc.b    4,12,21,20,19,18
-    dc.b    5,12,12,15,20,21,16
-    dc.b    5,13,17,18,19,14,13
+    dc.b    3,13,2,1,0
+    dc.b    4,13,0,1,7,6
+    dc.b    3,2,6,7,8
+    dc.b    4,12,6,8,2,0
+    dc.b    4,13,1,2,8,7
+    dc.b    3,13,5,4,3
+    dc.b    4,12,9,11,5,3
+    dc.b    3,2,9,10,11
+    dc.b    4,12,3,4,10,9
+    dc.b    4,13,4,5,11,10
+    dc.b    4,13,12,13,17,16
+    dc.b    4,12,14,15,20,19
+    dc.b    4,13,16,17,18,21
+    dc.b    4,12,18,19,20,21
+    dc.b    4,13,15,14,13,12
+    dc.b    5,12,16,21,20,15,12
+    dc.b    5,13,13,14,19,18,17
+    even
+smesh_023:
+    dc.w    14
+    dc.b    4,193,27,28,25,24
+    dc.b    4,193,28,29,26,25
+    dc.b    4,4,21,22,10,9
+    dc.b    4,2,12,13,1,0
+    dc.b    4,4,0,11,23,12
+    dc.b    4,2,13,14,2,1
+    dc.b    4,2,14,15,3,2
+    dc.b    4,2,15,16,4,3
+    dc.b    4,4,16,17,5,4
+    dc.b    4,2,17,18,6,5
+    dc.b    4,4,18,19,7,6
+    dc.b    4,4,19,20,8,7
+    dc.b    4,4,20,21,9,8
+    dc.b    4,2,22,23,11,10
     even
 smesh_024:
+    dc.w    21
+    dc.b    3,6,0,1,10
+    dc.b    3,5,15,1,0
+    dc.b    3,6,1,2,10
+    dc.b    3,6,1,2,11
+    dc.b    3,5,15,14,1
+    dc.b    3,6,2,3,11
+    dc.b    3,6,2,3,12
+    dc.b    3,5,14,13,2
+    dc.b    3,5,15,14,2
+    dc.b    3,6,3,4,12
+    dc.b    3,5,13,4,3
+    dc.b    3,5,14,13,3
+    dc.b    3,7,4,5,12
+    dc.b    3,6,13,5,4
+    dc.b    3,7,5,6,11
+    dc.b    3,7,5,6,12
+    dc.b    3,7,6,7,10
+    dc.b    3,7,6,7,11
+    dc.b    3,7,7,8,10
+    dc.b    3,6,15,8,7
+    dc.b    3,6,7,15,16
+    even
+smesh_025:
+    dc.w    16
+    dc.b    3,12,4,1,0
+    dc.b    3,12,0,3,4
+    dc.b    3,13,5,8,9
+    dc.b    3,12,9,6,5
+    dc.b    3,12,10,13,14
+    dc.b    3,12,14,11,10
+    dc.b    3,12,19,16,15
+    dc.b    3,12,15,17,19
+    dc.b    3,13,20,21,24
+    dc.b    3,13,24,22,20
+    dc.b    3,13,25,26,29
+    dc.b    3,13,29,27,25
+    dc.b    3,13,34,31,30
+    dc.b    3,12,30,32,34
+    dc.b    3,12,35,37,39
+    dc.b    3,13,39,38,35
+    even
+smesh_026:
+    dc.w    6
+    dc.b    4,4,3,2,1,0
+    dc.b    4,2,0,1,5,4
+    dc.b    4,2,4,7,3,0
+    dc.b    4,4,1,2,6,5
+    dc.b    4,4,2,3,7,6
+    dc.b    4,2,4,5,6,7
+    even
+smesh_027:
+    dc.w    16
+    dc.b    4,193,20,21,18,17
+    dc.b    4,193,21,22,19,26
+    dc.b    3,65,18,21,26
+    dc.b    3,5,0,1,8
+    dc.b    3,7,5,4,0
+    dc.b    8,7,9,10,11,12,13,14,15,16
+    dc.b    3,6,2,1,0
+    dc.b    3,7,3,2,0
+    dc.b    3,7,4,3,0
+    dc.b    3,6,6,5,0
+    dc.b    3,5,7,6,0
+    dc.b    3,5,8,7,0
+    dc.b    4,6,9,10,2,1
+    dc.b    4,5,11,12,4,3
+    dc.b    4,6,13,14,6,5
+    dc.b    4,7,15,16,8,7
+    even
+smesh_028:
     dc.w    14
     dc.b    4,193,27,28,25,24
     dc.b    4,193,28,29,26,25
     dc.b    4,2,0,1,13,12
-    dc.b    4,2,3,4,16,15
-    dc.b    4,4,6,7,19,18
-    dc.b    4,4,9,10,22,21
-    dc.b    4,4,12,23,11,0
-    dc.b    4,2,1,2,14,13
+    dc.b    4,2,12,23,11,0
+    dc.b    4,4,1,2,14,13
     dc.b    4,2,2,3,15,14
-    dc.b    4,4,4,5,17,16
-    dc.b    4,2,5,6,18,17
-    dc.b    4,4,7,8,20,19
+    dc.b    4,2,3,4,16,15
+    dc.b    4,2,4,5,17,16
+    dc.b    4,4,5,6,18,17
+    dc.b    4,4,6,7,19,18
+    dc.b    4,2,7,8,20,19
     dc.b    4,4,8,9,21,20
-    dc.b    4,2,10,11,23,22
-    even
-smesh_025:
-    dc.w    21
-    dc.b    3,6,10,1,0
-    dc.b    3,5,0,1,15
-    dc.b    3,6,10,2,1
-    dc.b    3,6,11,2,1
-    dc.b    3,5,1,14,15
-    dc.b    3,6,11,3,2
-    dc.b    3,6,12,3,2
-    dc.b    3,5,2,13,14
-    dc.b    3,5,2,14,15
-    dc.b    3,6,12,4,3
-    dc.b    3,5,3,4,13
-    dc.b    3,5,3,13,14
-    dc.b    3,7,12,5,4
-    dc.b    3,6,4,5,13
-    dc.b    3,7,11,6,5
-    dc.b    3,7,12,6,5
-    dc.b    3,7,10,7,6
-    dc.b    3,7,11,7,6
-    dc.b    3,7,10,8,7
-    dc.b    3,6,7,8,15
-    dc.b    3,6,16,15,7
-    even
-smesh_026:
-    dc.w    16
-    dc.b    3,12,0,1,4
-    dc.b    3,13,0,2,4
-    dc.b    3,12,5,6,9
-    dc.b    3,13,5,7,9
-    dc.b    3,12,10,11,14
-    dc.b    3,12,10,12,14
-    dc.b    3,12,15,16,19
-    dc.b    3,13,15,17,19
-    dc.b    3,12,20,21,24
-    dc.b    3,13,20,22,24
-    dc.b    3,12,25,26,29
-    dc.b    3,13,25,27,29
-    dc.b    3,13,30,31,34
-    dc.b    3,13,30,32,34
-    dc.b    3,12,35,36,39
-    dc.b    3,13,35,37,39
-    even
-smesh_027:
-    dc.w    6
-    dc.b    4,4,0,1,2,3
-    dc.b    4,2,4,5,1,0
-    dc.b    4,2,0,3,7,4
-    dc.b    4,4,5,6,2,1
-    dc.b    4,4,6,7,3,2
-    dc.b    4,2,7,6,5,4
-    even
-smesh_028:
-    dc.w    19
-    dc.b    4,193,20,21,18,17
-    dc.b    4,193,21,22,19,26
-    dc.b    3,65,18,21,26
-    dc.b    3,6,0,1,2
-    dc.b    3,5,8,1,0
-    dc.b    3,7,0,2,3
-    dc.b    3,7,0,3,4
-    dc.b    3,7,0,4,5
-    dc.b    3,6,0,5,6
-    dc.b    3,5,0,6,7
-    dc.b    3,5,0,7,8
-    dc.b    4,6,1,2,10,9
-    dc.b    4,7,9,16,8,1
-    dc.b    4,5,2,3,11,10
-    dc.b    4,5,3,4,12,11
-    dc.b    4,5,4,5,13,12
-    dc.b    4,6,5,6,14,13
-    dc.b    4,7,6,7,15,14
-    dc.b    4,7,7,8,16,15
+    dc.b    4,4,9,10,22,21
+    dc.b    4,4,10,11,23,22
     even
 smesh_029:
-    dc.w    14
-    dc.b    4,193,27,28,25,24
-    dc.b    4,193,28,29,26,25
-    dc.b    4,2,12,13,1,0
-    dc.b    4,2,0,11,23,12
-    dc.b    4,4,17,18,6,5
-    dc.b    4,4,18,19,7,6
-    dc.b    4,4,13,14,2,1
-    dc.b    4,2,14,15,3,2
-    dc.b    4,2,15,16,4,3
-    dc.b    4,2,16,17,5,4
-    dc.b    4,2,19,20,8,7
-    dc.b    4,4,20,21,9,8
-    dc.b    4,4,21,22,10,9
-    dc.b    4,4,22,23,11,10
-    even
-smesh_030:
     dc.w    9
     dc.b    4,193,12,13,10,9
     dc.b    4,193,13,14,11,21
     dc.b    3,65,10,13,21
-    dc.b    3,7,0,1,2
-    dc.b    3,5,5,4,3
-    dc.b    3,7,6,7,8
-    dc.b    4,5,3,4,7,6
-    dc.b    4,7,6,8,5,3
-    dc.b    4,5,4,5,8,7
+    dc.b    3,7,2,1,0
+    dc.b    3,5,3,4,5
+    dc.b    3,7,8,7,6
+    dc.b    4,5,6,7,4,3
+    dc.b    4,7,3,5,2,0
+    dc.b    4,5,1,2,5,4
+    even
+smesh_030:
+    dc.w    8
+    dc.b    4,2,3,2,1,0
+    dc.b    4,13,12,13,14,15
+    dc.b    4,12,0,1,5,4
+    dc.b    4,12,4,7,3,0
+    dc.b    4,13,1,2,6,5
+    dc.b    4,13,2,3,7,6
+    dc.b    4,13,4,5,6,7
+    dc.b    4,13,8,9,10,11
     even
 smesh_031:
-    dc.w    8
-    dc.b    4,2,0,1,2,3
-    dc.b    4,13,15,14,13,12
-    dc.b    4,12,4,5,1,0
-    dc.b    4,12,0,3,7,4
-    dc.b    4,13,5,6,2,1
-    dc.b    4,13,6,7,3,2
-    dc.b    4,13,7,6,5,4
-    dc.b    4,13,11,10,9,8
-    even
-smesh_032:
     dc.w    25
     dc.b    4,193,20,21,14,13
     dc.b    4,193,24,25,19,18
     dc.b    4,193,21,22,23,24
     dc.b    4,65,14,21,24,18
-    dc.b    3,4,5,6,9
-    dc.b    3,4,12,8,5
-    dc.b    3,4,6,7,10
-    dc.b    3,4,7,8,11
-    dc.b    4,4,8,7,6,5
-    dc.b    3,2,0,1,2
-    dc.b    3,2,4,1,0
-    dc.b    3,4,0,2,3
-    dc.b    3,4,0,3,4
-    dc.b    3,2,9,2,1
-    dc.b    3,2,1,4,12
-    dc.b    3,2,1,5,9
-    dc.b    3,2,12,5,1
-    dc.b    3,4,10,3,2
-    dc.b    3,4,9,6,2
-    dc.b    3,2,2,6,10
-    dc.b    3,4,11,4,3
-    dc.b    3,4,10,7,3
-    dc.b    3,4,3,7,11
-    dc.b    3,2,11,8,4
-    dc.b    3,4,4,8,12
+    dc.b    3,4,9,6,5
+    dc.b    3,4,5,8,12
+    dc.b    3,4,10,7,6
+    dc.b    3,4,11,8,7
+    dc.b    4,4,5,6,7,8
+    dc.b    3,2,2,1,0
+    dc.b    3,2,0,1,4
+    dc.b    3,4,3,2,0
+    dc.b    3,4,4,3,0
+    dc.b    3,2,1,2,9
+    dc.b    3,2,12,4,1
+    dc.b    3,2,9,5,1
+    dc.b    3,2,1,5,12
+    dc.b    3,4,2,3,10
+    dc.b    3,4,2,6,9
+    dc.b    3,2,10,6,2
+    dc.b    3,4,3,4,11
+    dc.b    3,4,3,7,10
+    dc.b    3,4,11,7,3
+    dc.b    3,2,4,8,11
+    dc.b    3,4,12,8,4
     even
-smesh_033:
+smesh_032:
     dc.w    16
     dc.b    4,193,20,21,24,23
     dc.b    4,193,21,22,25,24
-    dc.b    4,7,0,1,6,5
-    dc.b    4,5,5,9,4,0
-    dc.b    4,7,1,2,7,6
-    dc.b    4,7,2,3,8,7
-    dc.b    4,5,3,4,9,8
-    dc.b    5,5,4,3,2,1,0
-    dc.b    5,7,5,6,7,8,9
-    dc.b    4,7,10,11,16,15
-    dc.b    4,5,15,19,14,10
-    dc.b    4,7,11,12,17,16
-    dc.b    4,7,12,13,18,17
-    dc.b    4,5,13,14,19,18
-    dc.b    5,5,14,13,12,11,10
-    dc.b    5,7,15,16,17,18,19
+    dc.b    4,5,0,4,9,5
+    dc.b    4,7,7,8,3,2
+    dc.b    4,5,8,9,4,3
+    dc.b    4,7,5,6,1,0
+    dc.b    4,7,6,7,2,1
+    dc.b    5,5,0,1,2,3,4
+    dc.b    5,7,9,8,7,6,5
+    dc.b    4,7,15,16,11,10
+    dc.b    4,7,16,17,12,11
+    dc.b    4,7,17,18,13,12
+    dc.b    4,5,10,14,19,15
+    dc.b    4,5,18,19,14,13
+    dc.b    5,5,10,11,12,13,14
+    dc.b    5,7,19,18,17,16,15
     even
-smesh_034:
-    dc.w    6
-    dc.b    4,193,36,37,11,10
-    dc.b    4,193,24,23,22,21
-    dc.b    4,193,37,38,35,34
-    dc.b    3,65,11,37,34
-    dc.b    3,13,0,1,9
-    dc.b    3,13,9,2,0
-    even
-smesh_035:
-    dc.w    8
-    dc.b    4,4,0,3,6,9
-    dc.b    4,2,20,23,3,0
-    dc.b    4,2,0,9,29,20
-    dc.b    4,4,23,26,6,3
-    dc.b    4,4,26,29,9,6
-    dc.b    4,2,29,26,23,20
-    dc.b    4,4,12,13,14,15
-    dc.b    4,4,16,17,18,19
-    even
-smesh_036:
+smesh_033:
     dc.w    2
     dc.b    4,193,0,1,4,3
     dc.b    4,193,1,2,5,4
     even
-smesh_037:
-    dc.w    14
+smesh_034:
+    dc.w    24
     dc.b    4,193,29,30,26,25
     dc.b    4,193,31,32,28,27
     dc.b    4,193,35,31,30,33
     dc.b    4,193,27,36,34,26
     dc.b    4,65,30,31,27,26
-    dc.b    4,4,1,2,17,16
-    dc.b    4,4,4,5,6,18
-    dc.b    4,4,8,9,10,19
-    dc.b    4,4,12,13,14,20
-    dc.b    4,2,21,22,23,24
-    dc.b    4,2,0,1,2,3
-    dc.b    4,2,0,5,6,7
-    dc.b    4,4,0,9,10,11
-    dc.b    4,4,0,13,14,15
+    dc.b    4,4,16,17,2,1
+    dc.b    4,4,18,6,5,4
+    dc.b    4,4,19,10,9,8
+    dc.b    4,4,20,14,13,12
+    dc.b    4,2,24,23,22,21
+    dc.b    4,2,3,2,1,0
+    dc.b    4,2,7,6,5,0
+    dc.b    4,4,11,10,9,0
+    dc.b    4,4,15,14,13,0
+    dc.b    3,2,2,17,3
+    dc.b    3,2,17,21,3
+    dc.b    3,2,21,22,3
+    dc.b    3,2,22,18,3
+    dc.b    3,2,4,3,18
+    dc.b    3,4,11,10,19
+    dc.b    3,4,20,12,11
+    dc.b    3,4,24,20,11
+    dc.b    3,4,23,24,11
+    dc.b    3,4,19,23,11
     even
-smesh_038:
-    dc.w    21
+smesh_035:
+    dc.w    19
     dc.b    4,193,17,18,24,23
     dc.b    4,193,18,19,20,21
     dc.b    4,193,21,22,28,27
     dc.b    4,193,27,26,25,24
     dc.b    4,65,18,21,27,24
-    dc.b    3,7,0,1,2
-    dc.b    3,7,0,2,3
-    dc.b    3,7,0,6,7
-    dc.b    3,5,0,7,8
-    dc.b    3,5,12,9,0
-    dc.b    3,5,0,11,12
-    dc.b    3,7,0,13,14
-    dc.b    3,5,16,13,0
-    dc.b    4,7,4,3,2,1
-    dc.b    4,7,8,7,6,5
-    dc.b    4,7,12,11,10,9
-    dc.b    4,7,16,15,14,13
-    dc.b    3,7,0,1,4
-    dc.b    3,5,6,5,0
-    dc.b    3,5,10,9,0
-    dc.b    3,5,15,14,0
+    dc.b    4,7,1,2,3,4
+    dc.b    4,7,5,6,7,8
+    dc.b    4,7,9,10,11,12
+    dc.b    4,7,13,14,15,16
+    dc.b    3,7,2,1,0
+    dc.b    3,7,4,1,0
+    dc.b    3,7,3,2,0
+    dc.b    3,5,0,5,6
+    dc.b    3,5,8,7,0
+    dc.b    3,5,0,9,10
+    dc.b    3,5,12,11,0
+    dc.b    3,7,14,13,0
+    dc.b    3,5,0,13,16
+    dc.b    3,5,0,14,15
     even
-smesh_039:
+smesh_036:
     dc.w    12
     dc.b    4,193,19,20,23,22
     dc.b    4,193,20,21,24,23
-    dc.b    4,13,2,3,9,8
-    dc.b    4,13,3,4,10,9
-    dc.b    4,13,8,9,13,12
-    dc.b    4,13,9,10,14,13
-    dc.b    5,12,1,2,8,12,7
-    dc.b    5,12,4,5,11,14,10
-    dc.b    4,12,0,1,7,6
-    dc.b    4,12,6,11,5,0
-    dc.b    4,12,6,7,12,13
-    dc.b    4,12,13,14,11,6
+    dc.b    4,13,8,9,3,2
+    dc.b    4,13,12,13,9,8
+    dc.b    4,12,6,7,1,0
+    dc.b    4,12,0,5,11,6
+    dc.b    4,13,9,10,4,3
+    dc.b    4,12,13,12,7,6
+    dc.b    4,12,6,11,14,13
+    dc.b    4,13,13,14,10,9
+    dc.b    5,12,7,12,8,2,1
+    dc.b    5,12,10,14,11,5,4
     even
-smesh_040:
+smesh_037:
     dc.w    12
     dc.b    4,193,7,6,3,2
     dc.b    4,193,26,27,8,7
@@ -1178,139 +1150,130 @@ smesh_040:
     dc.b    4,193,27,28,13,12
     dc.b    4,193,28,29,24,23
     dc.b    4,65,12,11,27,8
-    dc.b    4,4,30,31,32,33
-    dc.b    4,2,34,35,31,30
-    dc.b    4,4,30,33,37,34
-    dc.b    4,2,35,36,32,31
-    dc.b    4,4,36,37,33,32
-    dc.b    4,2,37,36,35,34
+    dc.b    4,4,33,32,31,30
+    dc.b    4,2,34,35,36,37
+    dc.b    4,2,30,31,35,34
+    dc.b    4,4,34,37,33,30
+    dc.b    4,2,31,32,36,35
+    dc.b    4,4,32,33,37,36
     even
-smesh_041:
+smesh_038:
     dc.w    6
-    dc.b    4,7,0,1,2,3
-    dc.b    4,5,4,5,1,0
-    dc.b    4,5,0,3,7,4
-    dc.b    4,7,5,6,2,1
-    dc.b    4,7,6,7,3,2
-    dc.b    4,5,7,6,5,4
+    dc.b    4,7,3,2,1,0
+    dc.b    4,5,0,1,5,4
+    dc.b    4,5,4,7,3,0
+    dc.b    4,7,1,2,6,5
+    dc.b    4,7,2,3,7,6
+    dc.b    4,5,4,5,6,7
     even
-smesh_042:
-    dc.w    21
+smesh_039:
+    dc.w    18
     dc.b    4,193,30,33,32,28
     dc.b    4,193,33,31,29,32
-    dc.b    4,12,0,1,17,16
-    dc.b    4,13,1,2,3,17
-    dc.b    4,13,4,5,6,18
-    dc.b    4,13,6,7,19,18
-    dc.b    4,12,16,17,25,24
-    dc.b    4,13,18,19,27,26
-    dc.b    5,12,16,24,23,15,0
-    dc.b    5,12,7,8,20,27,19
-    dc.b    6,13,3,4,18,26,25,17
-    dc.b    4,13,13,12,3,2
-    dc.b    4,13,12,11,4,3
-    dc.b    4,12,11,10,5,4
-    dc.b    4,12,8,9,21,20
-    dc.b    4,12,9,10,11,21
-    dc.b    4,12,12,13,14,22
-    dc.b    4,13,14,15,23,22
-    dc.b    4,12,20,21,26,27
-    dc.b    4,13,22,23,24,25
-    dc.b    6,12,11,12,22,25,26,21
+    dc.b    4,12,16,17,1,0
+    dc.b    4,13,18,19,7,6
+    dc.b    4,12,24,25,17,16
+    dc.b    4,13,26,27,19,18
+    dc.b    4,13,17,3,2,1
+    dc.b    4,13,2,3,12,13
+    dc.b    4,13,3,4,11,12
+    dc.b    4,13,18,6,5,4
+    dc.b    4,12,4,5,10,11
+    dc.b    4,13,8,9,21,20
+    dc.b    4,12,22,14,13,12
+    dc.b    4,13,22,23,15,14
+    dc.b    4,13,25,24,23,22
+    dc.b    5,12,0,15,23,24,16
+    dc.b    6,13,17,25,26,18,4,3
+    dc.b    6,12,21,26,25,22,12,11
     even
-smesh_043:
+smesh_040:
     dc.w    12
-    dc.b    3,3,10,1,0
-    dc.b    3,4,0,9,10
-    dc.b    3,4,13,5,4
-    dc.b    3,4,13,6,5
-    dc.b    3,4,7,8,17
-    dc.b    4,4,10,11,2,1
-    dc.b    4,4,11,12,3,2
-    dc.b    4,4,12,13,4,3
-    dc.b    4,4,13,12,7,6
-    dc.b    4,4,12,11,8,7
-    dc.b    4,4,11,10,9,8
-    dc.b    3,2,14,15,16
+    dc.b    3,3,0,1,10
+    dc.b    3,4,10,9,0
+    dc.b    3,4,4,5,13
+    dc.b    3,4,5,6,13
+    dc.b    4,4,1,2,11,10
+    dc.b    4,4,2,3,12,11
+    dc.b    4,4,3,4,13,12
+    dc.b    4,4,6,7,12,13
+    dc.b    4,4,7,8,11,12
+    dc.b    4,4,8,9,10,11
+    dc.b    3,4,17,8,7
+    dc.b    3,2,16,15,14
     even
-smesh_044:
+smesh_041:
     dc.w    9
     dc.b    4,193,23,24,21,20
     dc.b    4,193,24,25,22,21
-    dc.b    4,7,11,12,2,1
-    dc.b    4,7,12,13,3,2
-    dc.b    4,5,16,17,7,6
-    dc.b    4,5,17,18,8,7
-    dc.b    4,5,10,11,18,19
-    dc.b    4,5,17,16,13,12
-    dc.b    4,5,16,15,14,13
+    dc.b    4,7,1,2,12,11
+    dc.b    4,7,2,3,13,12
+    dc.b    4,5,6,7,17,16
+    dc.b    4,5,7,8,18,17
+    dc.b    4,5,19,18,11,10
+    dc.b    4,5,12,13,16,17
+    dc.b    4,5,13,14,15,16
     even
-smesh_045:
-    dc.w    5
-    dc.b    4,193,54,55,58,57
-    dc.b    4,193,55,56,59,58
-    dc.b    4,12,4,5,6,7
-    dc.b    4,12,22,23,24,25
-    dc.b    4,12,45,46,47,48
-    even
-smesh_046:
+smesh_042:
     dc.w    10
     dc.b    4,193,17,18,15,14
     dc.b    4,193,18,19,16,15
-    dc.b    4,4,0,4,2,5
-    dc.b    4,4,1,4,3,5
-    dc.b    4,4,9,8,7,6
-    dc.b    4,2,6,7,11,10
-    dc.b    4,2,10,13,9,6
-    dc.b    4,4,7,8,12,11
-    dc.b    4,4,8,9,13,12
-    dc.b    4,2,10,11,12,13
+    dc.b    4,4,5,2,4,0
+    dc.b    4,4,5,3,4,1
+    dc.b    4,4,6,7,8,9
+    dc.b    4,2,10,11,7,6
+    dc.b    4,2,6,9,13,10
+    dc.b    4,4,11,12,8,7
+    dc.b    4,4,12,13,9,8
+    dc.b    4,2,13,12,11,10
     even
-smesh_047:
-    dc.w    11
+smesh_043:
+    dc.w    13
     dc.b    4,193,16,17,20,19
     dc.b    4,193,17,18,30,29
     dc.b    3,65,17,29,20
-    dc.b    4,12,8,9,1,0
-    dc.b    4,12,0,7,15,8
-    dc.b    4,12,9,10,2,1
-    dc.b    4,13,10,11,3,2
-    dc.b    4,13,11,12,4,3
-    dc.b    4,13,12,13,5,4
-    dc.b    4,13,13,14,6,5
-    dc.b    4,12,14,15,7,6
+    dc.b    4,12,8,15,7,0
+    dc.b    8,2,7,6,5,4,3,2,1,0
+    dc.b    8,13,8,9,10,11,12,13,14,15
+    dc.b    4,12,0,1,9,8
+    dc.b    4,12,1,2,10,9
+    dc.b    4,13,2,3,11,10
+    dc.b    4,13,3,4,12,11
+    dc.b    4,13,4,5,13,12
+    dc.b    4,13,5,6,14,13
+    dc.b    4,12,6,7,15,14
     even
-smesh_048:
+smesh_044:
     dc.w    16
     dc.b    4,193,19,20,23,22
     dc.b    4,193,20,21,25,24
     dc.b    4,193,24,27,26,23
     dc.b    3,65,20,24,23
-    dc.b    3,2,14,9,8
-    dc.b    4,4,0,1,7,6
-    dc.b    4,4,6,11,5,0
-    dc.b    4,2,4,5,11,10
-    dc.b    6,4,5,4,3,2,1,0
-    dc.b    6,2,6,7,8,9,10,11
-    dc.b    3,4,8,12,14
-    dc.b    3,2,14,13,9
-    dc.b    3,4,12,13,14
-    dc.b    4,2,2,3,13,12
-    dc.b    5,4,1,2,12,8,7
-    dc.b    5,2,3,4,10,9,13
+    dc.b    4,4,6,7,1,0
+    dc.b    4,4,0,5,11,6
+    dc.b    3,2,8,9,14
+    dc.b    3,4,14,12,8
+    dc.b    3,2,9,13,14
+    dc.b    3,4,14,13,12
+    dc.b    4,2,12,13,3,2
+    dc.b    4,2,10,11,5,4
+    dc.b    5,4,7,8,12,2,1
+    dc.b    5,2,13,9,10,4,3
+    dc.b    6,4,0,1,2,3,4,5
+    dc.b    6,2,11,10,9,8,7,6
     even
-smesh_049:
+smesh_045:
     dc.w    8
     dc.b    4,193,9,10,16,15
     dc.b    4,193,13,14,20,19
-    dc.b    3,2,2,1,0
-    dc.b    3,4,6,7,8
-    dc.b    4,4,0,1,4,3
-    dc.b    4,2,3,5,2,0
-    dc.b    4,4,1,2,5,4
-    dc.b    3,4,3,4,5
+    dc.b    3,2,0,1,2
+    dc.b    3,4,8,7,6
+    dc.b    3,4,5,4,3
+    dc.b    4,4,3,4,1,0
+    dc.b    4,2,0,2,5,3
+    dc.b    4,4,4,5,2,1
     even
-smesh_050:
+smesh_046:
     dc.w    5
     dc.b    4,193,4,5,1,0
     dc.b    4,193,6,7,3,2
@@ -1318,819 +1281,731 @@ smesh_050:
     dc.b    4,193,5,10,11,6
     dc.b    4,65,5,6,2,1
     even
-smesh_051:
-    dc.w    8
+smesh_047:
+    dc.w    4
     dc.b    4,193,11,12,9,8
     dc.b    4,193,12,13,10,9
-    dc.b    4,4,0,3,1,6
-    dc.b    4,2,0,3,7,5
-    dc.b    4,4,6,2,5,0
-    dc.b    4,4,4,7,3,1
-    dc.b    4,2,1,4,2,6
-    dc.b    4,4,5,7,4,2
+    dc.b    4,68,5,7,4,2
+    dc.b    4,68,0,3,1,6
     even
-smesh_052:
-    dc.w    8
-    dc.b    4,7,0,3,6,9
-    dc.b    4,5,20,23,3,0
-    dc.b    4,5,0,9,29,20
-    dc.b    4,7,23,26,6,3
-    dc.b    4,7,26,29,9,6
-    dc.b    4,5,29,26,23,20
-    dc.b    4,7,12,13,14,15
-    dc.b    4,7,16,17,18,19
-    even
-smesh_053:
+smesh_048:
     dc.w    6
-    dc.b    4,13,0,1,2,3
-    dc.b    4,12,4,5,1,0
-    dc.b    4,12,0,3,7,4
-    dc.b    4,13,5,6,2,1
-    dc.b    4,13,6,7,3,2
-    dc.b    4,2,7,6,5,4
+    dc.b    4,13,3,2,1,0
+    dc.b    4,12,0,1,5,4
+    dc.b    4,12,4,7,3,0
+    dc.b    4,13,1,2,6,5
+    dc.b    4,13,2,3,7,6
+    dc.b    4,2,4,5,6,7
     even
-smesh_054:
+smesh_049:
     dc.w    14
     dc.b    4,193,32,33,25,24
     dc.b    4,193,33,34,31,30
-    dc.b    4,4,12,13,1,0
-    dc.b    4,2,15,16,4,3
-    dc.b    4,2,18,19,7,6
-    dc.b    4,4,19,20,8,7
-    dc.b    4,4,0,11,23,12
-    dc.b    4,2,13,14,2,1
-    dc.b    4,4,14,15,3,2
-    dc.b    4,2,16,17,5,4
-    dc.b    4,2,17,18,6,5
-    dc.b    4,4,20,21,9,8
-    dc.b    4,4,21,22,10,9
-    dc.b    4,2,22,23,11,10
+    dc.b    4,2,3,4,16,15
+    dc.b    4,4,0,1,13,12
+    dc.b    4,4,12,23,11,0
+    dc.b    4,2,1,2,14,13
+    dc.b    4,4,2,3,15,14
+    dc.b    4,2,4,5,17,16
+    dc.b    4,2,5,6,18,17
+    dc.b    4,2,6,7,19,18
+    dc.b    4,4,7,8,20,19
+    dc.b    4,4,8,9,21,20
+    dc.b    4,4,9,10,22,21
+    dc.b    4,2,10,11,23,22
     even
-smesh_055:
+smesh_050:
     dc.w    10
     dc.b    4,193,19,13,20,22
-    dc.b    4,13,12,11,10,9
-    dc.b    3,13,0,1,2
-    dc.b    3,12,8,1,0
-    dc.b    3,12,0,2,3
-    dc.b    3,12,0,3,4
-    dc.b    3,13,0,4,5
-    dc.b    3,12,0,5,6
-    dc.b    3,13,0,6,7
-    dc.b    3,13,0,7,8
+    dc.b    4,13,9,10,11,12
+    dc.b    3,13,2,1,0
+    dc.b    3,12,0,1,8
+    dc.b    3,12,3,2,0
+    dc.b    3,12,4,3,0
+    dc.b    3,13,5,4,0
+    dc.b    3,12,6,5,0
+    dc.b    3,13,7,6,0
+    dc.b    3,13,8,7,0
     even
-smesh_056:
-    dc.w    10
+smesh_051:
+    dc.w    11
     dc.b    4,193,26,27,17,16
     dc.b    4,193,27,28,25,24
-    dc.b    3,2,15,1,0
-    dc.b    3,3,3,2,1
-    dc.b    3,4,5,4,3
-    dc.b    3,4,7,6,5
-    dc.b    3,4,9,8,7
-    dc.b    3,3,11,10,9
-    dc.b    3,2,13,12,11
-    dc.b    3,2,15,14,13
+    dc.b    3,2,0,1,15
+    dc.b    8,4,1,3,5,7,9,11,13,15
+    dc.b    3,3,1,2,3
+    dc.b    3,4,3,4,5
+    dc.b    3,4,5,6,7
+    dc.b    3,4,7,8,9
+    dc.b    3,3,9,10,11
+    dc.b    3,2,11,12,13
+    dc.b    3,2,13,14,15
     even
-smesh_057:
-    dc.w    17
-    dc.b    4,193,40,41,31,30
-    dc.b    4,193,41,42,39,38
-    dc.b    3,65,31,41,38
-    dc.b    4,5,3,2,1,0
-    dc.b    4,5,0,1,5,4
-    dc.b    4,7,4,7,3,0
-    dc.b    4,5,4,5,9,8
-    dc.b    4,7,8,11,7,4
-    dc.b    4,5,16,17,9,5
-    dc.b    4,7,7,11,28,29
-    dc.b    4,7,8,9,10,11
-    dc.b    4,7,17,18,10,9
-    dc.b    4,7,27,28,11,10
-    dc.b    4,5,19,18,17,16
-    dc.b    4,7,29,28,27,26
-    dc.b    4,5,20,21,13,12
-    dc.b    4,7,24,25,21,20
-    even
-smesh_058:
+smesh_052:
     dc.w    34
     dc.b    4,193,33,34,31,30
     dc.b    4,193,37,38,32,31
     dc.b    4,193,34,35,36,37
     dc.b    3,65,31,34,37
-    dc.b    3,13,0,1,8
-    dc.b    3,12,8,7,0
-    dc.b    3,13,1,2,9
-    dc.b    3,13,2,3,9
-    dc.b    3,12,5,6,10
-    dc.b    3,12,6,7,10
-    dc.b    4,13,7,4,1,0
-    dc.b    4,13,4,3,2,1
-    dc.b    4,13,7,6,5,4
-    dc.b    3,12,3,4,9
-    dc.b    3,13,4,5,10
-    dc.b    3,13,11,12,19
-    dc.b    3,12,19,18,11
-    dc.b    3,13,12,13,20
-    dc.b    3,13,13,14,21
-    dc.b    3,13,14,15,21
-    dc.b    3,12,15,16,21
-    dc.b    3,12,16,17,20
-    dc.b    3,12,17,18,19
-    dc.b    4,13,18,17,12,11
-    dc.b    4,13,17,16,13,12
-    dc.b    4,13,16,15,14,13
-    dc.b    3,13,22,23,28
-    dc.b    3,12,28,27,22
-    dc.b    3,13,23,24,28
-    dc.b    3,13,24,25,29
-    dc.b    3,12,25,26,29
-    dc.b    3,12,26,27,29
-    dc.b    4,13,27,24,23,22
-    dc.b    4,13,27,26,25,24
+    dc.b    4,13,0,1,4,7
+    dc.b    4,13,1,2,3,4
+    dc.b    4,13,4,5,6,7
+    dc.b    3,13,8,1,0
+    dc.b    3,12,0,7,8
+    dc.b    3,13,9,2,1
+    dc.b    3,13,9,3,2
+    dc.b    3,12,9,4,3
+    dc.b    3,13,10,5,4
+    dc.b    3,12,10,6,5
+    dc.b    3,12,10,7,6
+    dc.b    4,13,11,12,17,18
+    dc.b    4,13,12,13,16,17
+    dc.b    4,13,13,14,15,16
+    dc.b    3,13,19,12,11
+    dc.b    3,12,11,18,19
+    dc.b    3,13,20,13,12
+    dc.b    3,13,21,14,13
+    dc.b    3,13,21,15,14
+    dc.b    3,12,21,16,15
+    dc.b    3,12,20,17,16
+    dc.b    3,12,19,18,17
+    dc.b    4,13,22,23,24,27
+    dc.b    4,13,24,25,26,27
+    dc.b    3,13,28,23,22
+    dc.b    3,12,22,27,28
+    dc.b    3,13,28,24,23
+    dc.b    3,13,29,25,24
+    dc.b    3,12,29,26,25
+    dc.b    3,12,29,27,26
     even
-smesh_059:
+smesh_053:
     dc.w    13
     dc.b    4,193,12,13,16,15
     dc.b    4,193,13,14,32,31
     dc.b    4,193,23,24,22,21
     dc.b    3,65,13,31,16
-    dc.b    4,2,0,1,2,3
-    dc.b    4,4,5,6,2,1
-    dc.b    4,4,9,10,6,5
-    dc.b    4,4,11,10,9,8
-    dc.b    4,2,4,5,1,0
-    dc.b    4,4,0,3,7,4
-    dc.b    4,4,6,7,3,2
-    dc.b    4,2,8,9,5,4
-    dc.b    4,2,4,7,11,8
+    dc.b    4,4,1,2,6,5
+    dc.b    4,4,5,6,10,9
+    dc.b    4,2,3,2,1,0
+    dc.b    4,2,0,1,5,4
+    dc.b    4,4,4,7,3,0
+    dc.b    4,4,2,3,7,6
+    dc.b    4,2,4,5,9,8
+    dc.b    4,2,8,11,7,4
+    dc.b    4,4,8,9,10,11
     even
-smesh_060:
+smesh_054:
     dc.w    10
     dc.b    4,193,11,12,9,8
     dc.b    4,193,13,14,10,9
     dc.b    4,193,12,15,16,13
     dc.b    3,65,12,13,9
-    dc.b    4,7,0,1,2,3
-    dc.b    4,5,4,5,1,0
-    dc.b    4,5,0,3,7,4
-    dc.b    4,7,5,6,2,1
-    dc.b    4,7,6,7,3,2
-    dc.b    4,5,7,6,5,4
+    dc.b    4,7,3,2,1,0
+    dc.b    4,5,4,5,6,7
+    dc.b    4,5,0,1,5,4
+    dc.b    4,5,4,7,3,0
+    dc.b    4,7,1,2,6,5
+    dc.b    4,7,2,3,7,6
     even
-smesh_061:
-    dc.w    17
+smesh_055:
+    dc.w    22
     dc.b    4,193,21,22,26,25
     dc.b    4,193,23,24,28,27
     dc.b    4,193,30,23,22,29
     dc.b    4,193,27,32,31,26
     dc.b    4,65,22,23,27,26
-    dc.b    3,13,0,1,8
-    dc.b    3,12,8,7,0
-    dc.b    3,13,1,2,9
-    dc.b    3,13,2,3,9
-    dc.b    3,13,3,4,10
-    dc.b    3,12,4,5,10
-    dc.b    3,12,5,6,11
-    dc.b    3,12,6,7,11
-    dc.b    4,13,7,12,1,0
-    dc.b    4,13,12,3,2,1
-    dc.b    4,13,12,5,4,3
-    dc.b    4,13,12,7,6,5
+    dc.b    3,13,8,1,0
+    dc.b    3,12,0,7,8
+    dc.b    3,13,9,2,1
+    dc.b    3,13,1,8,12
+    dc.b    3,12,12,9,1
+    dc.b    3,13,9,3,2
+    dc.b    3,13,10,4,3
+    dc.b    3,12,3,9,12
+    dc.b    3,13,12,10,3
+    dc.b    3,12,10,5,4
+    dc.b    3,12,11,6,5
+    dc.b    3,12,5,10,12
+    dc.b    3,13,12,11,5
+    dc.b    3,12,11,7,6
+    dc.b    3,12,12,8,7
+    dc.b    3,13,7,11,12
+    dc.b    8,13,0,1,2,3,4,5,6,7
     even
-smesh_062:
+smesh_056:
     dc.w    29
     dc.b    4,193,32,33,37,36
     dc.b    4,193,34,35,39,38
     dc.b    4,193,33,40,41,34
     dc.b    4,193,38,43,42,37
     dc.b    4,65,33,34,38,37
-    dc.b    4,2,0,1,2,3
-    dc.b    4,2,4,5,1,0
-    dc.b    4,2,0,3,7,4
-    dc.b    4,4,5,6,2,1
-    dc.b    4,4,6,7,3,2
-    dc.b    4,4,7,6,5,4
-    dc.b    4,2,8,9,10,11
-    dc.b    4,2,12,13,9,8
-    dc.b    4,2,8,11,15,12
-    dc.b    4,4,13,14,10,9
-    dc.b    4,4,14,15,11,10
-    dc.b    4,4,15,14,13,12
-    dc.b    4,2,16,17,18,19
-    dc.b    4,2,20,21,17,16
-    dc.b    4,2,16,19,23,20
-    dc.b    4,4,21,22,18,17
-    dc.b    4,4,22,23,19,18
-    dc.b    4,4,23,22,21,20
-    dc.b    4,2,24,25,26,27
-    dc.b    4,2,28,29,25,24
-    dc.b    4,2,24,27,31,28
-    dc.b    4,4,29,30,26,25
-    dc.b    4,4,30,31,27,26
-    dc.b    4,4,31,30,29,28
+    dc.b    4,2,3,2,1,0
+    dc.b    4,4,4,5,6,7
+    dc.b    4,2,0,1,5,4
+    dc.b    4,2,4,7,3,0
+    dc.b    4,4,1,2,6,5
+    dc.b    4,4,2,3,7,6
+    dc.b    4,4,12,13,14,15
+    dc.b    4,2,11,10,9,8
+    dc.b    4,2,8,9,13,12
+    dc.b    4,2,12,15,11,8
+    dc.b    4,4,9,10,14,13
+    dc.b    4,4,10,11,15,14
+    dc.b    4,4,20,21,22,23
+    dc.b    4,2,19,18,17,16
+    dc.b    4,2,16,17,21,20
+    dc.b    4,2,20,23,19,16
+    dc.b    4,4,17,18,22,21
+    dc.b    4,4,18,19,23,22
+    dc.b    4,4,28,29,30,31
+    dc.b    4,2,27,26,25,24
+    dc.b    4,2,24,25,29,28
+    dc.b    4,2,28,31,27,24
+    dc.b    4,4,25,26,30,29
+    dc.b    4,4,26,27,31,30
     even
-smesh_063:
+smesh_057:
     dc.w    11
     dc.b    4,193,20,21,24,23
     dc.b    4,193,21,22,25,24
-    dc.b    4,5,10,11,1,0
-    dc.b    4,5,11,12,2,1
-    dc.b    4,5,12,13,3,2
-    dc.b    4,5,13,14,4,3
-    dc.b    4,5,14,15,5,4
-    dc.b    4,7,15,16,6,5
-    dc.b    4,7,16,17,7,6
-    dc.b    4,7,17,18,8,7
-    dc.b    4,7,18,19,9,8
+    dc.b    4,5,0,1,11,10
+    dc.b    4,5,1,2,12,11
+    dc.b    4,5,2,3,13,12
+    dc.b    4,5,3,4,14,13
+    dc.b    4,5,4,5,15,14
+    dc.b    4,7,5,6,16,15
+    dc.b    4,7,6,7,17,16
+    dc.b    4,7,7,8,18,17
+    dc.b    4,7,8,9,19,18
     even
-smesh_064:
+smesh_058:
     dc.w    29
     dc.b    4,193,32,33,37,36
     dc.b    4,193,34,35,39,38
     dc.b    4,193,33,40,41,34
     dc.b    4,193,38,43,42,37
     dc.b    4,65,33,34,38,37
-    dc.b    4,2,0,1,2,3
-    dc.b    4,12,4,5,1,0
-    dc.b    4,12,0,3,7,4
-    dc.b    4,13,5,6,2,1
-    dc.b    4,13,6,7,3,2
-    dc.b    4,13,7,6,5,4
-    dc.b    4,2,8,9,10,11
-    dc.b    4,12,12,13,9,8
-    dc.b    4,12,8,11,15,12
-    dc.b    4,13,13,14,10,9
-    dc.b    4,13,14,15,11,10
-    dc.b    4,13,15,14,13,12
-    dc.b    4,2,16,17,18,19
-    dc.b    4,12,20,21,17,16
-    dc.b    4,12,16,19,23,20
-    dc.b    4,13,21,22,18,17
-    dc.b    4,13,22,23,19,18
-    dc.b    4,13,23,22,21,20
-    dc.b    4,2,24,25,26,27
-    dc.b    4,12,28,29,25,24
-    dc.b    4,12,24,27,31,28
-    dc.b    4,13,29,30,26,25
-    dc.b    4,13,30,31,27,26
-    dc.b    4,13,31,30,29,28
+    dc.b    4,2,3,2,1,0
+    dc.b    4,13,4,5,6,7
+    dc.b    4,12,0,1,5,4
+    dc.b    4,12,4,7,3,0
+    dc.b    4,13,1,2,6,5
+    dc.b    4,13,2,3,7,6
+    dc.b    4,13,12,13,14,15
+    dc.b    4,2,11,10,9,8
+    dc.b    4,12,8,9,13,12
+    dc.b    4,12,12,15,11,8
+    dc.b    4,13,9,10,14,13
+    dc.b    4,13,10,11,15,14
+    dc.b    4,13,20,21,22,23
+    dc.b    4,2,19,18,17,16
+    dc.b    4,12,16,17,21,20
+    dc.b    4,12,20,23,19,16
+    dc.b    4,13,17,18,22,21
+    dc.b    4,13,18,19,23,22
+    dc.b    4,13,28,29,30,31
+    dc.b    4,2,27,26,25,24
+    dc.b    4,12,24,25,29,28
+    dc.b    4,12,28,31,27,24
+    dc.b    4,13,25,26,30,29
+    dc.b    4,13,26,27,31,30
     even
-smesh_065:
+smesh_059:
     dc.w    29
     dc.b    4,193,32,33,37,36
     dc.b    4,193,34,35,39,38
     dc.b    4,193,33,40,41,34
     dc.b    4,193,38,43,42,37
     dc.b    4,65,33,34,38,37
-    dc.b    4,5,0,1,2,3
-    dc.b    4,5,4,5,1,0
-    dc.b    4,5,0,3,7,4
-    dc.b    4,7,5,6,2,1
-    dc.b    4,7,6,7,3,2
-    dc.b    4,7,7,6,5,4
-    dc.b    4,5,8,9,10,11
-    dc.b    4,5,12,13,9,8
-    dc.b    4,5,8,11,15,12
-    dc.b    4,7,13,14,10,9
-    dc.b    4,7,14,15,11,10
-    dc.b    4,7,15,14,13,12
-    dc.b    4,5,16,17,18,19
-    dc.b    4,5,20,21,17,16
-    dc.b    4,5,16,19,23,20
-    dc.b    4,7,21,22,18,17
-    dc.b    4,7,22,23,19,18
-    dc.b    4,7,23,22,21,20
-    dc.b    4,5,24,25,26,27
-    dc.b    4,5,28,29,25,24
-    dc.b    4,5,24,27,31,28
-    dc.b    4,7,29,30,26,25
-    dc.b    4,7,30,31,27,26
-    dc.b    4,7,31,30,29,28
-    even
-smesh_066:
-    dc.w    3
-    dc.b    4,193,23,24,27,26
-    dc.b    4,193,24,25,28,27
-    dc.b    4,12,15,16,17,20
-    even
-smesh_067:
-    dc.w    12
-    dc.b    4,193,28,29,32,31
-    dc.b    4,193,29,30,39,38
-    dc.b    3,65,29,38,32
-    dc.b    3,3,16,7,0
-    dc.b    3,4,1,2,17
-    dc.b    3,3,3,4,18
-    dc.b    3,2,5,6,19
-    dc.b    4,4,0,1,17,16
-    dc.b    4,4,2,3,18,17
-    dc.b    4,2,4,5,19,18
-    dc.b    4,2,6,7,16,19
-    dc.b    4,2,16,17,18,19
-    even
-smesh_068:
-    dc.w    20
-    dc.b    4,193,25,28,29,24
-    dc.b    4,193,28,26,27,29
-    dc.b    4,7,3,2,1,0
+    dc.b    4,5,3,2,1,0
+    dc.b    4,7,4,5,6,7
     dc.b    4,5,0,1,5,4
     dc.b    4,5,4,7,3,0
     dc.b    4,7,1,2,6,5
     dc.b    4,7,2,3,7,6
-    dc.b    4,5,4,5,6,7
-    dc.b    4,7,11,10,9,8
+    dc.b    4,7,12,13,14,15
+    dc.b    4,5,11,10,9,8
     dc.b    4,5,8,9,13,12
     dc.b    4,5,12,15,11,8
     dc.b    4,7,9,10,14,13
     dc.b    4,7,10,11,15,14
-    dc.b    4,5,12,13,14,15
-    dc.b    4,5,16,17,18,19
-    dc.b    4,7,16,17,21,20
-    dc.b    4,7,16,19,23,20
-    dc.b    4,5,21,22,18,17
-    dc.b    4,5,18,19,23,22
-    dc.b    4,7,23,22,21,20
+    dc.b    4,7,20,21,22,23
+    dc.b    4,5,19,18,17,16
+    dc.b    4,5,16,17,21,20
+    dc.b    4,5,20,23,19,16
+    dc.b    4,7,17,18,22,21
+    dc.b    4,7,18,19,23,22
+    dc.b    4,7,28,29,30,31
+    dc.b    4,5,27,26,25,24
+    dc.b    4,5,24,25,29,28
+    dc.b    4,5,28,31,27,24
+    dc.b    4,7,25,26,30,29
+    dc.b    4,7,26,27,31,30
     even
-smesh_069:
-    dc.w    6
-    dc.b    4,193,27,26,21,20
-    dc.b    4,193,16,18,28,19
-    dc.b    4,13,0,1,2,3
-    dc.b    4,12,12,13,1,0
-    dc.b    4,12,13,14,2,1
-    dc.b    4,13,14,15,3,2
+smesh_060:
+    dc.w    8
+    dc.b    4,193,23,24,27,26
+    dc.b    4,193,24,25,28,27
+    dc.b    8,77,0,1,2,3,4,5,6,7
+    dc.b    3,77,8,14,12
+    dc.b    3,77,8,12,11
+    dc.b    3,77,8,11,10
+    dc.b    3,77,10,9,8
+    dc.b    4,76,15,16,17,20
     even
-smesh_070:
-    dc.w    3
-    dc.b    4,193,28,29,32,31
-    dc.b    4,193,29,30,33,32
-    dc.b    4,5,20,21,22,25
+smesh_061:
+    dc.w    20
+    dc.b    4,193,25,28,29,24
+    dc.b    4,193,28,26,27,29
+    dc.b    4,7,0,1,2,3
+    dc.b    4,5,0,3,7,4
+    dc.b    4,5,7,6,5,4
+    dc.b    4,5,4,5,1,0
+    dc.b    4,7,5,6,2,1
+    dc.b    4,7,6,7,3,2
+    dc.b    4,7,8,9,10,11
+    dc.b    4,7,13,14,10,9
+    dc.b    4,5,15,14,13,12
+    dc.b    4,5,12,13,9,8
+    dc.b    4,5,8,11,15,12
+    dc.b    4,7,14,15,11,10
+    dc.b    4,5,19,18,17,16
+    dc.b    4,5,16,17,21,20
+    dc.b    4,7,20,23,19,16
+    dc.b    4,5,17,18,22,21
+    dc.b    4,7,18,19,23,22
+    dc.b    4,7,20,21,22,23
     even
-smesh_071:
-    dc.w    23
+smesh_062:
+    dc.w    20
     dc.b    4,193,26,27,21,20
     dc.b    4,193,27,28,25,24
     dc.b    3,65,21,27,24
-    dc.b    3,5,3,2,1
-    dc.b    3,5,1,2,4
-    dc.b    3,7,4,3,1
-    dc.b    3,5,2,3,14
-    dc.b    3,7,3,4,15
-    dc.b    3,5,17,6,5
-    dc.b    3,5,19,6,5
-    dc.b    3,7,18,7,6
-    dc.b    3,7,19,7,6
-    dc.b    3,7,11,12,13
-    dc.b    4,5,16,17,14,2
-    dc.b    4,5,16,19,14,3
-    dc.b    4,7,3,15,18,16
-    dc.b    4,7,4,15,19,16
-    dc.b    4,5,5,17,14,19
-    dc.b    4,7,19,15,18,7
-    dc.b    4,5,8,9,12,11
-    dc.b    4,5,11,13,10,8
-    dc.b    4,7,9,10,13,12
-    dc.b    3,5,10,9,8
+    dc.b    3,5,4,2,1
+    dc.b    3,7,13,12,11
+    dc.b    3,5,1,2,3
+    dc.b    3,7,1,3,4
+    dc.b    3,7,4,3,2
+    dc.b    3,7,7,6,5
+    dc.b    3,5,5,6,17
+    dc.b    3,5,17,7,5
+    dc.b    3,7,6,7,17
+    dc.b    3,7,10,9,8
+    dc.b    4,5,15,17,14,2
+    dc.b    4,5,2,14,19,16
+    dc.b    4,5,3,14,17,16
+    dc.b    4,7,16,18,15,3
+    dc.b    4,5,15,18,14,4
+    dc.b    4,7,16,19,15,4
+    dc.b    4,5,19,14,18,6
     even
-smesh_072:
-    dc.w    3
+smesh_063:
+    dc.w    5
     dc.b    4,193,24,25,17,16
     dc.b    4,193,30,31,23,22
     dc.b    4,65,17,25,30,22
+    dc.b    8,76,7,6,5,4,3,2,1,0
+    dc.b    8,77,8,9,10,11,12,13,14,15
     even
-smesh_073:
-    dc.w    6
-    dc.b    4,193,12,13,35,34
-    dc.b    4,193,32,33,39,38
-    dc.b    4,193,38,37,36,35
-    dc.b    4,5,0,1,2,3
-    dc.b    4,5,4,5,6,7
-    dc.b    4,5,8,9,10,11
-    even
-smesh_074:
+smesh_064:
     dc.w    11
     dc.b    4,193,12,13,16,15
     dc.b    4,193,13,14,17,16
-    dc.b    4,13,0,1,2,3
-    dc.b    4,12,10,11,1,0
-    dc.b    4,12,0,3,8,10
-    dc.b    4,13,11,9,2,1
-    dc.b    4,13,4,5,6,7
-    dc.b    4,12,4,7,10,8
-    dc.b    4,13,9,11,6,5
-    dc.b    4,13,11,10,7,6
-    dc.b    4,12,2,3,8,9
+    dc.b    4,13,3,2,1,0
+    dc.b    4,12,0,1,11,10
+    dc.b    4,13,7,6,5,4
+    dc.b    4,13,6,7,10,11
+    dc.b    4,12,10,8,3,0
+    dc.b    4,13,1,2,9,11
+    dc.b    4,12,9,8,3,2
+    dc.b    4,12,8,10,7,4
+    dc.b    4,13,5,6,11,9
     even
-smesh_075:
+smesh_065:
     dc.w    12
     dc.b    4,193,16,17,22,23
     dc.b    4,193,24,21,27,26
     dc.b    4,193,20,25,29,28
     dc.b    4,193,28,31,30,27
-    dc.b    4,4,0,1,9,8
-    dc.b    4,2,1,2,10,9
-    dc.b    4,2,2,3,11,10
-    dc.b    4,4,3,4,12,11
-    dc.b    4,4,8,15,7,0
-    dc.b    4,4,4,5,13,12
-    dc.b    4,4,5,6,14,13
-    dc.b    4,2,6,7,15,14
+    dc.b    4,4,8,9,1,0
+    dc.b    4,4,0,7,15,8
+    dc.b    4,2,9,10,2,1
+    dc.b    4,2,10,11,3,2
+    dc.b    4,4,11,12,4,3
+    dc.b    4,4,12,13,5,4
+    dc.b    4,4,13,14,6,5
+    dc.b    4,2,14,15,7,6
     even
-smesh_076:
+smesh_066:
     dc.w    4
     dc.b    4,193,3,4,1,0
     dc.b    4,193,5,6,2,1
     dc.b    4,193,4,7,8,5
     dc.b    3,65,5,1,4
     even
-smesh_077:
-    dc.w    21
+smesh_067:
+    dc.w    19
     dc.b    4,193,17,18,24,23
     dc.b    4,193,18,19,20,21
     dc.b    4,193,21,22,28,27
     dc.b    4,193,27,26,25,24
     dc.b    4,65,18,21,27,24
-    dc.b    3,13,0,1,2
-    dc.b    3,13,0,2,3
-    dc.b    3,13,0,6,7
-    dc.b    3,12,0,7,8
-    dc.b    3,12,12,9,0
-    dc.b    3,12,0,11,12
-    dc.b    3,13,0,13,14
-    dc.b    3,12,16,13,0
-    dc.b    4,13,4,3,2,1
-    dc.b    4,13,8,7,6,5
-    dc.b    4,13,12,11,10,9
-    dc.b    4,13,16,15,14,13
-    dc.b    3,13,0,1,4
-    dc.b    3,12,6,5,0
-    dc.b    3,12,10,9,0
-    dc.b    3,12,15,14,0
+    dc.b    4,13,1,2,3,4
+    dc.b    4,13,5,6,7,8
+    dc.b    4,13,9,10,11,12
+    dc.b    4,13,13,14,15,16
+    dc.b    3,13,2,1,0
+    dc.b    3,13,4,1,0
+    dc.b    3,13,3,2,0
+    dc.b    3,12,0,5,6
+    dc.b    3,12,8,7,0
+    dc.b    3,12,0,9,10
+    dc.b    3,12,12,11,0
+    dc.b    3,13,14,13,0
+    dc.b    3,12,0,13,16
+    dc.b    3,12,0,14,15
     even
-smesh_078:
+smesh_068:
     dc.w    12
-    dc.b    3,13,10,1,0
-    dc.b    3,13,0,9,10
-    dc.b    3,13,13,5,4
-    dc.b    3,13,13,6,5
-    dc.b    3,13,7,8,17
-    dc.b    4,13,10,11,2,1
-    dc.b    4,13,11,12,3,2
-    dc.b    4,13,12,13,4,3
-    dc.b    4,13,13,12,7,6
-    dc.b    4,13,12,11,8,7
-    dc.b    4,13,11,10,9,8
-    dc.b    3,12,14,15,16
+    dc.b    3,13,0,1,10
+    dc.b    3,13,10,9,0
+    dc.b    3,13,4,5,13
+    dc.b    3,13,5,6,13
+    dc.b    4,13,1,2,11,10
+    dc.b    4,13,2,3,12,11
+    dc.b    4,13,3,4,13,12
+    dc.b    4,13,6,7,12,13
+    dc.b    4,13,7,8,11,12
+    dc.b    4,13,8,9,10,11
+    dc.b    3,13,17,8,7
+    dc.b    3,12,16,15,14
     even
-smesh_079:
-    dc.w    16
+smesh_069:
+    dc.w    18
     dc.b    4,193,20,21,27,26
     dc.b    4,193,24,25,31,30
-    dc.b    4,2,0,1,2,3
-    dc.b    4,2,0,3,7,4
-    dc.b    4,4,5,6,2,1
-    dc.b    4,2,4,7,11,8
-    dc.b    4,4,4,8,9,17
-    dc.b    4,4,13,14,6,5
-    dc.b    4,4,19,12,13,5
-    dc.b    4,2,6,14,15,18
-    dc.b    4,2,16,10,11,7
-    dc.b    4,4,11,10,9,8
-    dc.b    4,2,17,16,10,9
-    dc.b    4,4,15,14,13,12
-    dc.b    4,4,12,15,18,19
-    dc.b    4,2,16,17,19,18
+    dc.b    4,2,3,2,1,0
+    dc.b    4,2,4,7,3,0
+    dc.b    4,4,1,2,6,5
+    dc.b    4,2,8,11,7,4
+    dc.b    4,4,5,6,14,13
+    dc.b    4,4,8,9,10,11
+    dc.b    4,4,12,13,14,15
+    dc.b    4,4,17,9,8,4
+    dc.b    4,4,5,13,12,19
+    dc.b    4,2,18,15,14,6
+    dc.b    4,2,7,11,10,16
+    dc.b    4,4,17,16,10,9
+    dc.b    4,2,12,15,18,19
+    dc.b    4,4,16,17,19,18
+    dc.b    6,4,0,1,5,19,17,4
+    dc.b    6,2,2,3,7,16,18,6
     even
-smesh_080:
+smesh_070:
     dc.w    16
     dc.b    4,193,30,31,21,20
     dc.b    4,193,31,32,29,28
     dc.b    3,65,21,31,28
-    dc.b    4,2,0,1,2,3
-    dc.b    4,13,19,18,17,16
-    dc.b    4,13,4,5,1,0
-    dc.b    4,12,0,3,7,4
-    dc.b    4,13,5,6,2,1
-    dc.b    4,12,6,7,3,2
-    dc.b    4,13,7,6,5,4
-    dc.b    4,2,8,9,10,11
-    dc.b    4,13,12,13,9,8
-    dc.b    4,12,8,11,15,12
-    dc.b    4,13,13,14,10,9
-    dc.b    4,12,14,15,11,10
-    dc.b    4,13,15,14,13,12
+    dc.b    4,2,3,2,1,0
+    dc.b    4,13,16,17,18,19
+    dc.b    4,13,0,1,5,4
+    dc.b    4,12,4,7,3,0
+    dc.b    4,13,1,2,6,5
+    dc.b    4,12,2,3,7,6
+    dc.b    4,13,4,5,6,7
+    dc.b    4,2,11,10,9,8
+    dc.b    4,13,8,9,13,12
+    dc.b    4,12,12,15,11,8
+    dc.b    4,13,9,10,14,13
+    dc.b    4,12,10,11,15,14
+    dc.b    4,13,12,13,14,15
     even
-smesh_081:
+smesh_071:
     dc.w    16
     dc.b    4,193,30,31,25,24
     dc.b    4,193,34,35,29,28
-    dc.b    4,2,0,1,2,3
-    dc.b    4,2,0,1,5,4
-    dc.b    4,4,4,9,3,0
-    dc.b    4,2,1,2,8,5
-    dc.b    4,4,2,3,9,8
-    dc.b    4,2,4,5,8,9
-    dc.b    4,4,6,11,23,18
-    dc.b    4,4,7,10,22,19
-    dc.b    4,2,12,13,14,15
-    dc.b    4,2,16,17,13,12
-    dc.b    4,4,12,15,21,16
-    dc.b    4,2,17,20,14,13
-    dc.b    4,4,20,21,15,14
-    dc.b    4,2,16,17,20,21
+    dc.b    4,4,0,1,2,3
+    dc.b    4,2,4,5,1,0
+    dc.b    4,4,8,9,3,2
+    dc.b    4,4,0,3,9,4
+    dc.b    4,2,5,8,2,1
+    dc.b    4,2,9,8,5,4
+    dc.b    4,4,18,23,11,6
+    dc.b    4,4,19,22,10,7
+    dc.b    4,2,15,14,13,12
+    dc.b    4,2,12,13,17,16
+    dc.b    4,4,14,15,21,20
+    dc.b    4,4,16,21,15,12
+    dc.b    4,2,13,14,20,17
+    dc.b    4,4,16,17,20,21
     even
-smesh_082:
-    dc.w    9
-    dc.b    4,193,30,31,34,33
-    dc.b    4,193,31,32,35,34
-    dc.b    4,12,0,25,18,27
-    dc.b    4,13,28,20,25,0
-    dc.b    4,13,1,2,19,17
-    dc.b    4,12,3,4,21,19
-    dc.b    4,12,5,6,23,21
-    dc.b    4,13,7,8,17,23
-    dc.b    4,13,23,21,19,17
-    even
-smesh_083:
+smesh_072:
     dc.w    13
     dc.b    4,193,11,12,9,8
     dc.b    4,193,13,14,10,9
     dc.b    4,193,12,17,16,13
     dc.b    3,65,12,13,9
-    dc.b    3,2,15,5,4
-    dc.b    3,2,4,7,15
-    dc.b    3,4,15,6,5
-    dc.b    3,4,15,7,6
-    dc.b    4,4,0,1,2,3
-    dc.b    4,2,4,5,1,0
-    dc.b    4,2,0,3,7,4
-    dc.b    4,4,5,6,2,1
-    dc.b    4,4,6,7,3,2
+    dc.b    3,2,4,5,15
+    dc.b    4,4,3,2,1,0
+    dc.b    3,2,15,7,4
+    dc.b    3,4,5,6,15
+    dc.b    3,4,6,7,15
+    dc.b    4,2,0,1,5,4
+    dc.b    4,2,4,7,3,0
+    dc.b    4,4,1,2,6,5
+    dc.b    4,4,2,3,7,6
     even
-smesh_084:
+smesh_073:
     dc.w    12
     dc.b    4,193,16,17,22,23
     dc.b    4,193,24,21,27,26
     dc.b    4,193,20,25,29,28
     dc.b    4,193,28,31,30,27
-    dc.b    4,13,0,1,9,8
-    dc.b    4,12,1,2,10,9
-    dc.b    4,12,2,3,11,10
-    dc.b    4,13,3,4,12,11
-    dc.b    4,13,8,15,7,0
-    dc.b    4,13,4,5,13,12
-    dc.b    4,13,5,6,14,13
-    dc.b    4,12,6,7,15,14
+    dc.b    4,13,8,9,1,0
+    dc.b    4,13,0,7,15,8
+    dc.b    4,12,9,10,2,1
+    dc.b    4,12,10,11,3,2
+    dc.b    4,13,11,12,4,3
+    dc.b    4,13,12,13,5,4
+    dc.b    4,13,13,14,6,5
+    dc.b    4,12,14,15,7,6
     even
-smesh_085:
+smesh_074:
     dc.w    27
     dc.b    4,193,24,25,28,27
     dc.b    4,193,25,26,32,31
     dc.b    4,193,31,30,29,28
     dc.b    3,65,25,31,28
-    dc.b    3,2,0,8,16
-    dc.b    3,2,23,15,7
-    dc.b    4,4,16,17,1,0
-    dc.b    4,4,17,18,2,1
-    dc.b    4,4,18,19,3,2
-    dc.b    4,4,19,20,4,3
-    dc.b    4,4,20,21,5,4
-    dc.b    4,4,21,22,6,5
-    dc.b    4,4,22,23,7,6
-    dc.b    4,4,8,9,17,16
-    dc.b    4,4,9,10,18,17
-    dc.b    4,4,10,11,19,18
-    dc.b    4,4,11,12,20,19
-    dc.b    4,4,12,13,21,20
-    dc.b    4,3,13,14,22,21
-    dc.b    4,2,14,15,23,22
-    dc.b    4,2,0,1,9,8
-    dc.b    4,2,1,2,10,9
-    dc.b    4,2,2,3,11,10
-    dc.b    4,2,3,4,12,11
-    dc.b    4,2,4,5,13,12
-    dc.b    4,3,5,6,14,13
-    dc.b    4,4,6,7,15,14
+    dc.b    4,4,0,1,17,16
+    dc.b    4,4,1,2,18,17
+    dc.b    4,4,2,3,19,18
+    dc.b    4,4,3,4,20,19
+    dc.b    4,4,4,5,21,20
+    dc.b    4,4,5,6,22,21
+    dc.b    4,4,6,7,23,22
+    dc.b    4,4,19,20,12,11
+    dc.b    3,2,16,8,0
+    dc.b    3,2,7,15,23
+    dc.b    4,2,8,9,1,0
+    dc.b    4,2,9,10,2,1
+    dc.b    4,2,10,11,3,2
+    dc.b    4,2,11,12,4,3
+    dc.b    4,2,12,13,5,4
+    dc.b    4,3,13,14,6,5
+    dc.b    4,4,14,15,7,6
+    dc.b    4,4,16,17,9,8
+    dc.b    4,4,17,18,10,9
+    dc.b    4,4,18,19,11,10
+    dc.b    4,4,20,21,13,12
+    dc.b    4,3,21,22,14,13
+    dc.b    4,2,22,23,15,14
     even
-smesh_086:
-    dc.w    14
+smesh_075:
+    dc.w    24
     dc.b    4,193,29,30,26,25
     dc.b    4,193,31,32,28,27
     dc.b    4,193,35,31,30,33
     dc.b    4,193,27,36,34,26
     dc.b    4,65,30,31,27,26
-    dc.b    4,13,1,2,17,16
-    dc.b    4,13,4,5,6,18
-    dc.b    4,13,8,9,10,19
-    dc.b    4,13,12,13,14,20
-    dc.b    4,2,21,22,23,24
-    dc.b    4,12,0,1,2,3
-    dc.b    4,12,0,5,6,7
-    dc.b    4,13,0,9,10,11
-    dc.b    4,13,0,13,14,15
+    dc.b    4,13,16,17,2,1
+    dc.b    4,13,18,6,5,4
+    dc.b    4,13,19,10,9,8
+    dc.b    4,13,20,14,13,12
+    dc.b    4,2,24,23,22,21
+    dc.b    4,12,3,2,1,0
+    dc.b    4,12,7,6,5,0
+    dc.b    4,13,11,10,9,0
+    dc.b    4,13,15,14,13,0
+    dc.b    3,12,2,17,3
+    dc.b    3,12,17,21,3
+    dc.b    3,12,21,22,3
+    dc.b    3,12,22,18,3
+    dc.b    3,12,4,3,18
+    dc.b    3,13,11,10,19
+    dc.b    3,13,20,12,11
+    dc.b    3,13,24,20,11
+    dc.b    3,13,23,24,11
+    dc.b    3,13,19,23,11
     even
-smesh_087:
+smesh_076:
     dc.w    7
     dc.b    4,193,3,4,1,0
     dc.b    4,193,4,5,2,1
-    dc.b    3,6,10,7,6
-    dc.b    3,5,6,9,10
-    dc.b    3,7,10,8,7
-    dc.b    3,6,10,9,8
-    dc.b    4,7,6,7,8,9
+    dc.b    4,7,9,8,7,6
+    dc.b    3,6,6,7,10
+    dc.b    3,5,10,9,6
+    dc.b    3,7,7,8,10
+    dc.b    3,6,8,9,10
     even
-smesh_088:
-    dc.w    11
+smesh_077:
+    dc.w    9
     dc.b    4,193,19,20,11,10
     dc.b    4,193,20,21,18,17
     dc.b    3,65,11,20,17
-    dc.b    3,12,3,1,0
-    dc.b    3,13,0,2,3
-    dc.b    3,13,9,8,7
-    dc.b    4,12,1,3,6,4
-    dc.b    4,13,5,6,3,2
-    dc.b    3,13,0,1,2
-    dc.b    3,13,6,5,4
-    dc.b    4,13,4,5,2,1
+    dc.b    3,13,7,8,9
+    dc.b    3,13,2,1,0
+    dc.b    3,12,0,1,3
+    dc.b    3,13,3,2,0
+    dc.b    3,13,1,2,3
+    dc.b    3,13,4,5,6
     even
-smesh_089:
-    dc.w    20
+smesh_078:
+    dc.w    18
     dc.b    4,193,19,20,17,16
     dc.b    4,193,20,21,18,17
-    dc.b    3,5,12,1,0
-    dc.b    3,5,0,11,12
-    dc.b    3,7,13,3,2
-    dc.b    3,6,13,4,3
-    dc.b    3,7,14,6,5
-    dc.b    3,7,14,7,6
-    dc.b    3,5,15,9,8
-    dc.b    3,7,15,10,9
-    dc.b    4,5,0,1,2,3
-    dc.b    4,5,0,3,6,9
-    dc.b    4,5,0,9,10,11
-    dc.b    4,7,1,2,13,12
-    dc.b    4,7,3,4,5,6
-    dc.b    4,5,4,5,14,13
-    dc.b    4,7,6,7,8,9
-    dc.b    4,5,7,8,15,14
-    dc.b    4,7,10,11,12,15
-    dc.b    4,7,15,14,13,12
+    dc.b    4,5,3,2,1,0
+    dc.b    4,5,9,6,3,0
+    dc.b    4,7,12,13,2,1
+    dc.b    4,7,9,8,7,6
+    dc.b    4,7,12,13,14,15
+    dc.b    3,5,12,11,0
+    dc.b    3,6,3,4,13
+    dc.b    3,7,5,6,14
+    dc.b    3,7,6,7,14
+    dc.b    3,5,8,9,15
+    dc.b    3,7,9,10,15
+    dc.b    4,5,11,10,9,0
+    dc.b    4,7,6,5,4,3
+    dc.b    4,5,13,14,5,4
+    dc.b    4,5,14,15,8,7
+    dc.b    4,7,15,12,11,10
     even
-smesh_090:
-    dc.w    23
+smesh_079:
+    dc.w    20
     dc.b    4,193,26,27,21,20
     dc.b    4,193,27,28,25,24
     dc.b    3,65,21,27,24
-    dc.b    3,2,3,2,1
-    dc.b    3,2,1,2,4
-    dc.b    3,4,4,3,1
-    dc.b    3,2,2,3,14
-    dc.b    3,4,3,4,15
-    dc.b    3,2,17,6,5
-    dc.b    3,2,19,6,5
-    dc.b    3,4,18,7,6
-    dc.b    3,4,19,7,6
-    dc.b    3,4,11,12,13
-    dc.b    4,2,16,17,14,2
-    dc.b    4,2,16,19,14,3
-    dc.b    4,4,3,15,18,16
-    dc.b    4,4,4,15,19,16
-    dc.b    4,2,5,17,14,19
-    dc.b    4,4,19,15,18,7
-    dc.b    4,2,8,9,12,11
-    dc.b    4,2,11,13,10,8
-    dc.b    4,4,9,10,13,12
-    dc.b    3,2,10,9,8
+    dc.b    3,2,4,2,1
+    dc.b    3,4,13,12,11
+    dc.b    3,2,1,2,3
+    dc.b    3,4,1,3,4
+    dc.b    3,4,4,3,2
+    dc.b    3,4,7,6,5
+    dc.b    3,2,5,6,17
+    dc.b    3,2,17,7,5
+    dc.b    3,4,6,7,17
+    dc.b    3,4,10,9,8
+    dc.b    4,2,15,17,14,2
+    dc.b    4,2,2,14,19,16
+    dc.b    4,2,3,14,17,16
+    dc.b    4,4,16,18,15,3
+    dc.b    4,2,15,18,14,4
+    dc.b    4,4,16,19,15,4
+    dc.b    4,2,19,14,18,6
     even
-smesh_091:
+smesh_080:
     dc.w    27
     dc.b    4,193,24,25,22,21
     dc.b    4,193,25,26,23,22
-    dc.b    3,5,8,6,5
-    dc.b    3,5,8,7,6
-    dc.b    3,5,9,10,12
-    dc.b    3,7,10,11,12
-    dc.b    3,7,13,14,16
-    dc.b    3,7,14,15,16
-    dc.b    3,7,17,18,20
-    dc.b    3,5,18,19,20
-    dc.b    4,7,4,3,2,1
-    dc.b    4,7,11,10,9,1
-    dc.b    4,7,15,14,13,2
-    dc.b    4,7,19,18,17,3
-    dc.b    4,7,4,5,6,7
-    dc.b    3,7,0,1,2
-    dc.b    3,5,4,1,0
-    dc.b    3,7,0,2,3
-    dc.b    3,5,0,3,4
-    dc.b    3,5,1,9,12
-    dc.b    3,7,12,11,1
-    dc.b    3,5,2,13,16
-    dc.b    3,5,16,15,2
-    dc.b    3,7,3,17,20
-    dc.b    3,5,20,19,3
-    dc.b    3,7,8,5,4
-    dc.b    3,7,4,7,8
+    dc.b    3,5,5,6,8
+    dc.b    3,5,12,10,9
+    dc.b    4,7,1,2,3,4
+    dc.b    4,7,1,9,10,11
+    dc.b    4,7,2,13,14,15
+    dc.b    4,7,3,17,18,19
+    dc.b    4,7,7,6,5,4
+    dc.b    3,7,2,1,0
+    dc.b    3,5,0,1,4
+    dc.b    3,7,3,2,0
+    dc.b    3,5,4,3,0
+    dc.b    3,5,12,9,1
+    dc.b    3,7,1,11,12
+    dc.b    3,5,16,13,2
+    dc.b    3,5,2,15,16
+    dc.b    3,7,20,17,3
+    dc.b    3,5,3,19,20
+    dc.b    3,7,4,5,8
+    dc.b    3,7,8,7,4
+    dc.b    3,5,6,7,8
+    dc.b    3,7,12,11,10
+    dc.b    3,7,16,14,13
+    dc.b    3,7,16,15,14
+    dc.b    3,7,20,18,17
+    dc.b    3,5,20,19,18
     even
-smesh_092:
+smesh_081:
     dc.w    14
-    dc.b    4,2,3,2,1,0
-    dc.b    4,13,0,1,5,4
-    dc.b    4,12,4,7,3,0
-    dc.b    4,12,2,3,7,6
-    dc.b    4,13,4,5,9,8
-    dc.b    4,12,6,7,10,11
-    dc.b    4,12,13,14,24,25
-    dc.b    6,12,8,25,24,10,7,4
-    dc.b    3,13,8,9,25
-    dc.b    3,13,24,11,10
-    dc.b    4,13,9,12,13,25
-    dc.b    4,12,24,14,15,11
-    dc.b    3,13,19,22,23
-    dc.b    3,13,20,21,22
+    dc.b    4,2,0,1,2,3
+    dc.b    4,13,4,5,1,0
+    dc.b    4,12,0,3,7,4
+    dc.b    4,12,6,7,3,2
+    dc.b    4,13,8,9,5,4
+    dc.b    4,12,11,10,7,6
+    dc.b    4,12,25,24,14,13
+    dc.b    6,12,4,7,10,24,25,8
+    dc.b    3,13,25,9,8
+    dc.b    3,13,10,11,24
+    dc.b    4,13,25,13,12,9
+    dc.b    4,12,11,15,14,24
+    dc.b    3,12,19,22,23
+    dc.b    3,12,20,21,22
     even
-smesh_093:
+smesh_082:
     dc.w    14
-    dc.b    3,4,4,5,6
-    dc.b    3,4,7,5,4
-    dc.b    3,4,4,6,9
-    dc.b    3,4,8,6,5
-    dc.b    3,3,2,1,0
-    dc.b    3,4,0,1,3
-    dc.b    3,2,3,2,0
-    dc.b    3,4,1,2,3
-    dc.b    3,4,7,4,1
-    dc.b    3,4,1,4,9
-    dc.b    3,2,2,5,7
-    dc.b    3,2,8,5,2
-    dc.b    3,4,3,6,8
-    dc.b    3,3,9,6,3
+    dc.b    3,4,6,5,4
+    dc.b    3,4,4,5,7
+    dc.b    3,4,9,6,4
+    dc.b    3,4,5,6,8
+    dc.b    3,3,0,1,2
+    dc.b    3,4,3,1,0
+    dc.b    3,2,0,2,3
+    dc.b    3,4,3,2,1
+    dc.b    3,4,1,4,7
+    dc.b    3,4,9,4,1
+    dc.b    3,2,7,5,2
+    dc.b    3,2,2,5,8
+    dc.b    3,4,8,6,3
+    dc.b    3,3,3,6,9
     even
-smesh_094:
+smesh_083:
     dc.w    12
     dc.b    4,193,23,24,21,20
     dc.b    4,193,24,25,22,21
-    dc.b    4,7,10,11,1,0
-    dc.b    4,5,0,9,19,10
-    dc.b    4,5,11,12,2,1
-    dc.b    4,7,12,13,3,2
-    dc.b    4,7,13,14,4,3
-    dc.b    4,7,4,5,15,14
-    dc.b    4,5,5,6,16,15
-    dc.b    4,5,16,17,7,6
-    dc.b    4,5,17,18,8,7
-    dc.b    4,5,18,19,9,8
+    dc.b    4,7,0,1,11,10
+    dc.b    4,5,10,19,9,0
+    dc.b    4,5,1,2,12,11
+    dc.b    4,7,2,3,13,12
+    dc.b    4,7,3,4,14,13
+    dc.b    4,7,14,15,5,4
+    dc.b    4,5,15,16,6,5
+    dc.b    4,5,6,7,17,16
+    dc.b    4,5,7,8,18,17
+    dc.b    4,5,8,9,19,18
     even
-smesh_095:
-    dc.w    9
+smesh_084:
+    dc.w    11
     dc.b    4,193,26,24,25,27
-    dc.b    4,13,8,9,1,0
-    dc.b    4,13,0,7,15,8
-    dc.b    4,13,9,10,2,1
-    dc.b    4,13,10,11,3,2
-    dc.b    4,12,11,12,4,3
-    dc.b    4,12,12,13,5,4
-    dc.b    4,12,13,14,6,5
-    dc.b    4,12,14,15,7,6
+    dc.b    4,12,6,7,15,14
+    dc.b    8,2,7,6,5,4,3,2,1,0
+    dc.b    8,13,8,9,10,11,12,13,14,15
+    dc.b    4,13,0,1,9,8
+    dc.b    4,13,8,15,7,0
+    dc.b    4,13,1,2,10,9
+    dc.b    4,13,2,3,11,10
+    dc.b    4,12,3,4,12,11
+    dc.b    4,12,4,5,13,12
+    dc.b    4,12,5,6,14,13
     even
-smesh_096:
-    dc.w    12
-    dc.b    4,4,0,4,12,13
-    dc.b    4,4,22,23,5,1
-    dc.b    4,2,2,6,20,21
-    dc.b    4,2,14,17,7,3
-    dc.b    4,2,4,8,15,12
-    dc.b    4,4,23,16,9,5
-    dc.b    4,4,6,10,19,20
-    dc.b    4,2,17,18,11,7
-    dc.b    4,4,13,14,3,0
-    dc.b    4,2,1,2,21,22
-    dc.b    4,2,8,9,16,15
-    dc.b    4,4,10,11,18,19
-    even
-smesh_097:
-    dc.w    5
+smesh_085:
+    dc.w    3
     dc.b    4,193,4,11,6,5
-    dc.b    3,5,0,1,2
-    dc.b    3,7,0,1,3
-    dc.b    3,7,3,2,0
-    dc.b    3,5,1,2,3
+    dc.b    3,69,0,1,2
+    dc.b    3,71,0,1,3
     even
-smesh_098:
+smesh_086:
     dc.w    10
     dc.b    4,193,19,20,17,16
     dc.b    4,193,20,21,18,17
-    dc.b    4,13,0,1,2,3
-    dc.b    4,12,0,3,11,8
-    dc.b    4,13,4,5,6,7
-    dc.b    4,13,13,14,6,5
-    dc.b    4,2,8,11,14,13
-    dc.b    4,13,9,10,2,1
-    dc.b    4,12,4,7,15,12
-    dc.b    4,13,12,15,10,9
+    dc.b    4,13,3,2,1,0
+    dc.b    4,12,8,11,3,0
+    dc.b    4,13,7,6,5,4
+    dc.b    4,13,5,6,14,13
+    dc.b    4,2,13,14,11,8
+    dc.b    4,13,1,2,10,9
+    dc.b    4,12,12,15,7,4
+    dc.b    4,13,9,10,15,12
     even
-smesh_099:
+smesh_087:
     dc.w    11
     dc.b    4,193,31,30,1,0
     dc.b    4,193,32,35,9,8
@@ -2138,245 +2013,243 @@ smesh_099:
     dc.b    4,193,39,38,20,19
     dc.b    4,193,37,36,30,29
     dc.b    4,193,36,39,34,33
-    dc.b    3,4,42,41,40
-    dc.b    3,2,43,44,45
-    dc.b    4,2,40,41,44,43
-    dc.b    4,4,43,45,42,40
-    dc.b    4,4,41,42,45,44
+    dc.b    4,4,40,42,45,43
+    dc.b    3,4,40,41,42
+    dc.b    3,2,45,44,43
+    dc.b    4,2,43,44,41,40
+    dc.b    4,4,44,45,42,41
     even
-smesh_100:
+smesh_088:
     dc.w    12
     dc.b    4,193,30,31,34,33
     dc.b    4,193,31,32,35,34
-    dc.b    3,13,0,1,5
-    dc.b    3,12,5,2,0
-    dc.b    3,13,6,7,11
-    dc.b    3,12,11,8,6
-    dc.b    3,13,12,13,17
-    dc.b    3,12,17,14,12
-    dc.b    3,13,18,19,23
-    dc.b    3,12,23,20,18
-    dc.b    3,13,24,25,29
-    dc.b    3,13,24,26,29
+    dc.b    3,13,5,1,0
+    dc.b    3,12,0,2,5
+    dc.b    3,13,11,7,6
+    dc.b    3,12,6,8,11
+    dc.b    3,13,17,13,12
+    dc.b    3,12,12,14,17
+    dc.b    3,13,23,19,18
+    dc.b    3,12,18,20,23
+    dc.b    3,13,29,25,24
+    dc.b    3,12,24,26,29
     even
-smesh_101:
+smesh_089:
     dc.w    8
-    dc.b    4,2,0,1,2,3
-    dc.b    4,4,15,14,13,12
-    dc.b    4,2,4,5,1,0
-    dc.b    4,2,0,3,7,4
-    dc.b    4,4,5,6,2,1
-    dc.b    4,4,6,7,3,2
-    dc.b    4,4,7,6,5,4
-    dc.b    4,4,11,10,9,8
+    dc.b    4,2,3,2,1,0
+    dc.b    4,4,12,13,14,15
+    dc.b    4,2,0,1,5,4
+    dc.b    4,2,4,7,3,0
+    dc.b    4,4,1,2,6,5
+    dc.b    4,4,2,3,7,6
+    dc.b    4,4,4,5,6,7
+    dc.b    4,4,8,9,10,11
     even
-smesh_102:
-    dc.w    23
+smesh_090:
+    dc.w    20
     dc.b    4,193,26,27,21,20
     dc.b    4,193,27,28,25,24
     dc.b    3,65,21,27,24
-    dc.b    3,12,3,2,1
-    dc.b    3,12,1,2,4
-    dc.b    3,13,4,3,1
-    dc.b    3,12,2,3,14
-    dc.b    3,13,3,4,15
-    dc.b    3,12,17,6,5
-    dc.b    3,12,19,6,5
-    dc.b    3,13,18,7,6
-    dc.b    3,13,19,7,6
-    dc.b    3,13,11,12,13
-    dc.b    4,12,16,17,14,2
-    dc.b    4,12,16,19,14,3
-    dc.b    4,13,3,15,18,16
-    dc.b    4,13,4,15,19,16
-    dc.b    4,12,5,17,14,19
-    dc.b    4,13,19,15,18,7
-    dc.b    4,12,8,9,12,11
-    dc.b    4,12,11,13,10,8
-    dc.b    4,13,9,10,13,12
-    dc.b    3,2,10,9,8
+    dc.b    3,12,4,2,1
+    dc.b    3,13,13,12,11
+    dc.b    3,12,1,2,3
+    dc.b    3,13,1,3,4
+    dc.b    3,13,4,3,2
+    dc.b    3,13,7,6,5
+    dc.b    3,12,5,6,17
+    dc.b    3,12,17,7,5
+    dc.b    3,13,6,7,17
+    dc.b    3,13,10,9,8
+    dc.b    4,12,15,17,14,2
+    dc.b    4,12,2,14,19,16
+    dc.b    4,12,3,14,17,16
+    dc.b    4,13,16,18,15,3
+    dc.b    4,12,15,18,14,4
+    dc.b    4,13,16,19,15,4
+    dc.b    4,12,19,14,18,6
     even
-smesh_103:
-    dc.w    16
-    dc.b    4,4,9,10,2,1
-    dc.b    4,4,1,8,16,9
-    dc.b    4,3,10,11,3,2
-    dc.b    4,2,11,12,4,3
-    dc.b    4,2,12,13,5,4
-    dc.b    4,2,13,14,6,5
-    dc.b    4,3,14,15,7,6
-    dc.b    4,4,15,16,8,7
-    dc.b    3,2,0,1,2
-    dc.b    3,2,8,1,0
-    dc.b    3,3,0,2,3
-    dc.b    3,4,0,3,4
-    dc.b    3,4,0,4,5
-    dc.b    3,4,0,5,6
-    dc.b    3,3,0,6,7
-    dc.b    3,2,0,7,8
+smesh_091:
+    dc.w    14
+    dc.b    4,2,3,4,12,11
+    dc.b    4,2,4,5,13,12
+    dc.b    4,2,5,6,14,13
+    dc.b    4,3,6,7,15,14
+    dc.b    8,4,1,2,3,4,5,6,7,8
+    dc.b    3,2,2,1,0
+    dc.b    3,2,0,1,8
+    dc.b    3,3,3,2,0
+    dc.b    3,4,4,3,0
+    dc.b    3,4,5,4,0
+    dc.b    3,4,6,5,0
+    dc.b    3,3,7,6,0
+    dc.b    3,2,8,7,0
+    dc.b    8,4,9,10,11,12,13,14,15,16
     even
-smesh_104:
+smesh_092:
     dc.w    15
-    dc.b    4,5,6,7,1,0
-    dc.b    4,5,9,10,3,2
-    dc.b    4,6,12,13,5,4
-    dc.b    4,5,14,15,7,6
-    dc.b    4,5,15,16,8,7
-    dc.b    4,5,16,17,9,8
-    dc.b    4,5,17,18,10,9
-    dc.b    4,7,18,19,11,10
-    dc.b    4,7,19,20,12,11
-    dc.b    4,7,20,21,13,12
-    dc.b    4,6,22,23,15,14
-    dc.b    4,7,24,25,18,17
-    dc.b    4,7,26,27,21,20
-    dc.b    5,5,7,8,9,2,1
-    dc.b    5,6,10,11,12,4,3
+    dc.b    4,5,0,1,7,6
+    dc.b    4,5,2,3,10,9
+    dc.b    4,6,4,5,13,12
+    dc.b    4,5,6,7,15,14
+    dc.b    4,5,7,8,16,15
+    dc.b    4,5,8,9,17,16
+    dc.b    4,5,9,10,18,17
+    dc.b    4,7,10,11,19,18
+    dc.b    4,7,11,12,20,19
+    dc.b    4,7,12,13,21,20
+    dc.b    4,6,14,15,23,22
+    dc.b    4,7,17,18,25,24
+    dc.b    4,7,20,21,27,26
+    dc.b    5,5,1,2,9,8,7
+    dc.b    5,6,3,4,12,11,10
     even
-smesh_105:
+smesh_093:
     dc.w    34
     dc.b    4,193,33,34,31,30
     dc.b    4,193,37,38,32,31
     dc.b    4,193,34,35,36,37
     dc.b    3,65,31,34,37
-    dc.b    3,4,0,1,8
-    dc.b    3,2,8,7,0
-    dc.b    3,4,1,2,9
-    dc.b    3,4,2,3,9
-    dc.b    3,2,5,6,10
-    dc.b    3,2,6,7,10
-    dc.b    4,4,7,4,1,0
-    dc.b    4,4,4,3,2,1
-    dc.b    4,4,7,6,5,4
-    dc.b    3,2,3,4,9
-    dc.b    3,4,4,5,10
-    dc.b    3,4,11,12,19
-    dc.b    3,2,19,18,11
-    dc.b    3,4,12,13,20
-    dc.b    3,4,13,14,21
-    dc.b    3,4,14,15,21
-    dc.b    3,2,15,16,21
-    dc.b    3,2,16,17,20
-    dc.b    3,2,17,18,19
-    dc.b    4,4,18,17,12,11
-    dc.b    4,4,17,16,13,12
-    dc.b    4,4,16,15,14,13
-    dc.b    3,4,22,23,28
-    dc.b    3,2,28,27,22
-    dc.b    3,4,23,24,28
-    dc.b    3,4,24,25,29
-    dc.b    3,2,25,26,29
-    dc.b    3,2,26,27,29
-    dc.b    4,4,27,24,23,22
-    dc.b    4,4,27,26,25,24
+    dc.b    4,4,0,1,4,7
+    dc.b    4,4,1,2,3,4
+    dc.b    4,4,4,5,6,7
+    dc.b    3,4,8,1,0
+    dc.b    3,2,0,7,8
+    dc.b    3,4,9,2,1
+    dc.b    3,4,9,3,2
+    dc.b    3,2,9,4,3
+    dc.b    3,4,10,5,4
+    dc.b    3,2,10,6,5
+    dc.b    3,2,10,7,6
+    dc.b    4,4,11,12,17,18
+    dc.b    4,4,12,13,16,17
+    dc.b    4,4,13,14,15,16
+    dc.b    3,4,19,12,11
+    dc.b    3,2,11,18,19
+    dc.b    3,4,20,13,12
+    dc.b    3,4,21,14,13
+    dc.b    3,4,21,15,14
+    dc.b    3,2,21,16,15
+    dc.b    3,2,20,17,16
+    dc.b    3,2,19,18,17
+    dc.b    4,4,22,23,24,27
+    dc.b    4,4,24,25,26,27
+    dc.b    3,4,28,23,22
+    dc.b    3,2,22,27,28
+    dc.b    3,4,28,24,23
+    dc.b    3,4,29,25,24
+    dc.b    3,2,29,26,25
+    dc.b    3,2,29,27,26
     even
-smesh_106:
+smesh_094:
     dc.w    12
     dc.b    4,193,19,20,23,22
     dc.b    4,193,20,21,24,23
-    dc.b    4,7,2,3,9,8
-    dc.b    4,7,3,4,10,9
-    dc.b    4,7,8,9,13,12
-    dc.b    4,7,9,10,14,13
-    dc.b    5,5,1,2,8,12,7
-    dc.b    5,5,4,5,11,14,10
-    dc.b    4,5,0,1,7,6
-    dc.b    4,5,6,11,5,0
-    dc.b    4,5,6,7,12,13
-    dc.b    4,5,13,14,11,6
+    dc.b    4,7,8,9,3,2
+    dc.b    4,7,12,13,9,8
+    dc.b    4,5,6,7,1,0
+    dc.b    4,5,0,5,11,6
+    dc.b    4,7,9,10,4,3
+    dc.b    4,5,13,12,7,6
+    dc.b    4,5,6,11,14,13
+    dc.b    4,7,13,14,10,9
+    dc.b    5,5,7,12,8,2,1
+    dc.b    5,5,10,14,11,5,4
     even
-smesh_107:
+smesh_095:
     dc.w    15
     dc.b    4,193,20,21,24,23
     dc.b    4,193,21,22,25,24
-    dc.b    4,2,0,1,2,3
-    dc.b    4,13,19,18,17,16
-    dc.b    4,13,4,5,1,0
-    dc.b    4,12,0,3,7,4
-    dc.b    4,13,5,6,2,1
-    dc.b    4,12,6,7,3,2
-    dc.b    4,13,7,6,5,4
-    dc.b    4,13,11,10,9,8
-    dc.b    4,13,8,9,13,12
-    dc.b    4,13,12,15,11,8
-    dc.b    4,12,9,10,14,13
-    dc.b    4,13,10,11,15,14
-    dc.b    4,2,12,13,14,15
+    dc.b    4,2,3,2,1,0
+    dc.b    4,13,16,17,18,19
+    dc.b    4,13,0,1,5,4
+    dc.b    4,12,4,7,3,0
+    dc.b    4,13,1,2,6,5
+    dc.b    4,12,2,3,7,6
+    dc.b    4,13,4,5,6,7
+    dc.b    4,13,8,9,10,11
+    dc.b    4,13,12,13,9,8
+    dc.b    4,13,8,11,15,12
+    dc.b    4,12,13,14,10,9
+    dc.b    4,13,14,15,11,10
+    dc.b    4,2,15,14,13,12
     even
-smesh_108:
-    dc.w    16
-    dc.b    4,12,8,9,1,0
-    dc.b    4,12,0,7,15,8
-    dc.b    4,13,9,10,2,1
-    dc.b    4,13,10,11,3,2
-    dc.b    4,13,11,12,4,3
-    dc.b    4,13,12,13,5,4
-    dc.b    4,12,13,14,6,5
-    dc.b    4,12,14,15,7,6
-    dc.b    4,13,0,1,17,16
-    dc.b    4,13,16,23,7,0
-    dc.b    4,12,1,2,18,17
-    dc.b    4,12,2,3,19,18
-    dc.b    4,12,3,4,20,19
-    dc.b    4,12,4,5,21,20
-    dc.b    4,13,5,6,22,21
-    dc.b    4,13,6,7,23,22
+smesh_096:
+    dc.w    11
+    dc.b    4,12,0,1,9,8
+    dc.b    4,12,8,15,7,0
+    dc.b    4,13,1,2,10,9
+    dc.b    4,13,2,3,11,10
+    dc.b    4,13,3,4,12,11
+    dc.b    4,13,4,5,13,12
+    dc.b    4,12,5,6,14,13
+    dc.b    4,12,6,7,15,14
+    dc.b    8,2,7,6,5,4,3,2,1,0
+    dc.b    8,13,8,9,10,11,12,13,14,15
+    dc.b    8,13,16,17,18,19,20,21,22,23
     even
-smesh_109:
+smesh_097:
+    dc.w    5
+    dc.b    4,193,24,25,17,16
+    dc.b    4,193,30,31,23,22
+    dc.b    4,65,17,25,30,22
+    dc.b    8,66,7,6,5,4,3,2,1,0
+    dc.b    8,68,8,9,10,11,12,13,14,15
+    even
+smesh_098:
     dc.w    12
-    dc.b    3,6,10,1,0
-    dc.b    3,7,0,9,10
-    dc.b    3,7,13,5,4
-    dc.b    3,7,13,6,5
-    dc.b    3,7,7,8,17
-    dc.b    4,7,10,11,2,1
-    dc.b    4,7,11,12,3,2
-    dc.b    4,7,12,13,4,3
-    dc.b    4,7,13,12,7,6
-    dc.b    4,7,12,11,8,7
-    dc.b    4,7,11,10,9,8
-    dc.b    3,5,14,15,16
+    dc.b    3,6,0,1,10
+    dc.b    3,7,10,9,0
+    dc.b    3,7,4,5,13
+    dc.b    3,7,5,6,13
+    dc.b    4,7,1,2,11,10
+    dc.b    4,7,2,3,12,11
+    dc.b    4,7,3,4,13,12
+    dc.b    4,7,6,7,12,13
+    dc.b    4,7,7,8,11,12
+    dc.b    4,7,8,9,10,11
+    dc.b    3,7,17,8,7
+    dc.b    3,5,16,15,14
     even
-smesh_110:
+smesh_099:
     dc.w    21
-    dc.b    3,13,10,1,0
-    dc.b    3,12,0,1,15
-    dc.b    3,13,10,2,1
-    dc.b    3,13,11,2,1
-    dc.b    3,12,1,14,15
-    dc.b    3,13,11,3,2
-    dc.b    3,13,12,3,2
-    dc.b    3,12,2,13,14
-    dc.b    3,12,2,14,15
-    dc.b    3,13,12,4,3
-    dc.b    3,12,3,4,13
-    dc.b    3,12,3,13,14
-    dc.b    3,13,12,5,4
-    dc.b    3,12,4,5,13
-    dc.b    3,13,11,6,5
-    dc.b    3,13,12,6,5
-    dc.b    3,13,10,7,6
-    dc.b    3,13,11,7,6
-    dc.b    3,13,10,8,7
-    dc.b    3,12,7,8,15
-    dc.b    3,12,16,15,7
+    dc.b    3,13,0,1,10
+    dc.b    3,12,15,1,0
+    dc.b    3,13,1,2,10
+    dc.b    3,13,1,2,11
+    dc.b    3,12,15,14,1
+    dc.b    3,13,2,3,11
+    dc.b    3,13,2,3,12
+    dc.b    3,12,14,13,2
+    dc.b    3,12,15,14,2
+    dc.b    3,13,3,4,12
+    dc.b    3,12,13,4,3
+    dc.b    3,12,14,13,3
+    dc.b    3,13,4,5,12
+    dc.b    3,12,13,5,4
+    dc.b    3,13,5,6,11
+    dc.b    3,13,5,6,12
+    dc.b    3,13,6,7,10
+    dc.b    3,13,6,7,11
+    dc.b    3,13,7,8,10
+    dc.b    3,12,15,8,7
+    dc.b    3,12,7,15,16
     even
-smesh_111:
+smesh_100:
     dc.w    12
     dc.b    4,193,23,24,21,20
     dc.b    4,193,24,25,22,21
-    dc.b    4,4,10,11,1,0
-    dc.b    4,2,0,9,19,10
-    dc.b    4,2,11,12,2,1
-    dc.b    4,4,12,13,3,2
-    dc.b    4,4,13,14,4,3
-    dc.b    4,4,4,5,15,14
-    dc.b    4,2,5,6,16,15
-    dc.b    4,2,16,17,7,6
-    dc.b    4,2,17,18,8,7
-    dc.b    4,2,18,19,9,8
+    dc.b    4,4,0,1,11,10
+    dc.b    4,2,10,19,9,0
+    dc.b    4,2,1,2,12,11
+    dc.b    4,4,2,3,13,12
+    dc.b    4,4,3,4,14,13
+    dc.b    4,4,14,15,5,4
+    dc.b    4,2,15,16,6,5
+    dc.b    4,2,6,7,17,16
+    dc.b    4,2,7,8,18,17
+    dc.b    4,2,8,9,19,18
     even
-smesh_112:
+smesh_101:
     dc.w    11
     dc.b    4,193,31,30,1,0
     dc.b    4,193,32,35,9,8
@@ -2384,187 +2257,178 @@ smesh_112:
     dc.b    4,193,39,38,20,19
     dc.b    4,193,37,36,30,29
     dc.b    4,193,36,39,34,33
-    dc.b    3,7,42,41,40
-    dc.b    3,5,43,44,45
-    dc.b    4,5,40,41,44,43
-    dc.b    4,7,43,45,42,40
-    dc.b    4,7,41,42,45,44
+    dc.b    4,7,40,42,45,43
+    dc.b    3,7,40,41,42
+    dc.b    3,5,45,44,43
+    dc.b    4,5,43,44,41,40
+    dc.b    4,7,44,45,42,41
     even
-smesh_113:
+smesh_102:
     dc.w    16
     dc.b    4,193,30,31,25,24
     dc.b    4,193,34,35,29,28
-    dc.b    4,5,0,1,2,3
-    dc.b    4,5,0,1,5,4
-    dc.b    4,7,4,9,3,0
-    dc.b    4,5,1,2,8,5
-    dc.b    4,7,2,3,9,8
-    dc.b    4,5,4,5,8,9
-    dc.b    4,7,6,11,23,18
-    dc.b    4,7,7,10,22,19
-    dc.b    4,5,12,13,14,15
-    dc.b    4,5,16,17,13,12
-    dc.b    4,7,12,15,21,16
-    dc.b    4,5,17,20,14,13
-    dc.b    4,7,20,21,15,14
-    dc.b    4,5,16,17,20,21
+    dc.b    4,7,0,1,2,3
+    dc.b    4,5,4,5,1,0
+    dc.b    4,7,8,9,3,2
+    dc.b    4,7,0,3,9,4
+    dc.b    4,5,5,8,2,1
+    dc.b    4,5,9,8,5,4
+    dc.b    4,7,18,23,11,6
+    dc.b    4,7,19,22,10,7
+    dc.b    4,5,15,14,13,12
+    dc.b    4,5,12,13,17,16
+    dc.b    4,7,14,15,21,20
+    dc.b    4,7,16,21,15,12
+    dc.b    4,5,13,14,20,17
+    dc.b    4,7,16,17,20,21
     even
-smesh_114:
+smesh_103:
     dc.w    16
-    dc.b    3,2,0,1,4
-    dc.b    3,3,0,2,4
-    dc.b    3,2,5,6,9
-    dc.b    3,4,5,7,9
-    dc.b    3,2,10,11,14
-    dc.b    3,3,10,12,14
-    dc.b    3,2,15,16,19
-    dc.b    3,4,15,17,19
-    dc.b    3,2,20,21,24
-    dc.b    3,3,20,22,24
-    dc.b    3,2,25,26,29
-    dc.b    3,4,25,27,29
-    dc.b    3,3,30,31,34
-    dc.b    3,4,30,32,34
-    dc.b    3,2,35,36,39
+    dc.b    3,2,4,1,0
+    dc.b    3,2,0,3,4
+    dc.b    3,3,5,8,9
+    dc.b    3,2,9,6,5
+    dc.b    3,2,10,13,14
+    dc.b    3,2,14,11,10
+    dc.b    3,2,19,16,15
+    dc.b    3,2,15,17,19
+    dc.b    3,4,20,21,24
+    dc.b    3,3,24,22,20
+    dc.b    3,4,25,26,29
+    dc.b    3,4,29,27,25
+    dc.b    3,3,34,31,30
+    dc.b    3,2,30,32,34
     dc.b    3,3,35,37,39
+    dc.b    3,4,39,38,35
     even
-smesh_115:
+smesh_104:
     dc.w    10
     dc.b    4,193,19,13,20,22
-    dc.b    4,4,12,11,10,9
-    dc.b    3,4,0,1,2
-    dc.b    3,2,8,1,0
-    dc.b    3,2,0,2,3
-    dc.b    3,2,0,3,4
-    dc.b    3,4,0,4,5
-    dc.b    3,2,0,5,6
-    dc.b    3,4,0,6,7
-    dc.b    3,4,0,7,8
+    dc.b    4,4,9,10,11,12
+    dc.b    3,4,2,1,0
+    dc.b    3,2,0,1,8
+    dc.b    3,2,3,2,0
+    dc.b    3,2,4,3,0
+    dc.b    3,4,5,4,0
+    dc.b    3,2,6,5,0
+    dc.b    3,4,7,6,0
+    dc.b    3,4,8,7,0
     even
-smesh_116:
-    dc.w    8
-    dc.b    4,13,0,3,6,9
-    dc.b    4,12,20,23,3,0
-    dc.b    4,12,0,9,29,20
-    dc.b    4,13,23,26,6,3
-    dc.b    4,13,26,29,9,6
-    dc.b    4,2,29,26,23,20
-    dc.b    4,13,12,13,14,15
-    dc.b    4,13,16,17,18,19
-    even
-smesh_117:
-    dc.w    11
+smesh_105:
+    dc.w    9
     dc.b    4,193,19,20,11,10
     dc.b    4,193,20,21,18,17
     dc.b    3,65,11,20,17
-    dc.b    3,5,3,1,0
-    dc.b    3,7,0,2,3
-    dc.b    3,7,9,8,7
-    dc.b    4,5,1,3,6,4
-    dc.b    4,7,5,6,3,2
-    dc.b    3,6,0,1,2
-    dc.b    3,7,6,5,4
-    dc.b    4,6,4,5,2,1
+    dc.b    3,7,7,8,9
+    dc.b    3,6,2,1,0
+    dc.b    3,5,0,1,3
+    dc.b    3,7,3,2,0
+    dc.b    3,7,1,2,3
+    dc.b    3,7,4,5,6
     even
-smesh_118:
+smesh_106:
     dc.w    8
-    dc.b    4,5,0,1,2,3
-    dc.b    4,7,15,14,13,12
-    dc.b    4,5,4,5,1,0
-    dc.b    4,5,0,3,7,4
-    dc.b    4,7,5,6,2,1
-    dc.b    4,7,6,7,3,2
-    dc.b    4,7,7,6,5,4
-    dc.b    4,7,11,10,9,8
+    dc.b    4,5,3,2,1,0
+    dc.b    4,7,12,13,14,15
+    dc.b    4,5,0,1,5,4
+    dc.b    4,5,4,7,3,0
+    dc.b    4,7,1,2,6,5
+    dc.b    4,7,2,3,7,6
+    dc.b    4,7,4,5,6,7
+    dc.b    4,7,8,9,10,11
     even
-smesh_119:
-    dc.w    11
+smesh_107:
+    dc.w    23
     dc.b    4,193,24,25,28,27
     dc.b    4,193,25,26,29,28
-    dc.b    4,5,0,1,2,3
-    dc.b    4,5,0,3,6,9
-    dc.b    4,7,0,9,10,11
-    dc.b    4,7,1,2,14,13
-    dc.b    4,5,3,4,5,6
-    dc.b    4,7,4,5,17,16
-    dc.b    4,7,6,7,8,9
-    dc.b    4,5,7,8,20,19
-    dc.b    4,5,10,11,23,22
+    dc.b    4,5,3,2,1,0
+    dc.b    4,5,9,6,3,0
+    dc.b    4,7,9,8,7,6
+    dc.b    4,5,19,20,8,7
+    dc.b    4,5,12,13,1,0
+    dc.b    4,7,11,10,9,0
+    dc.b    4,5,2,3,15,14
+    dc.b    4,5,6,5,4,3
+    dc.b    4,7,15,16,4,3
+    dc.b    4,7,5,6,18,17
+    dc.b    4,5,21,22,10,9
+    dc.b    3,5,20,19,21
+    dc.b    3,5,19,18,21
+    dc.b    3,5,17,16,18
+    dc.b    3,5,18,16,21
+    dc.b    3,5,21,16,22
+    dc.b    3,5,16,15,22
+    dc.b    3,5,15,14,22
+    dc.b    3,5,13,12,14
+    dc.b    3,5,23,22,12
+    dc.b    3,5,22,12,14
     even
-smesh_120:
-    dc.w    3
-    dc.b    4,193,28,29,32,31
-    dc.b    4,193,29,30,33,32
-    dc.b    4,12,20,21,22,25
-    even
-smesh_121:
+smesh_108:
     dc.w    7
     dc.b    4,193,3,4,1,0
     dc.b    4,193,4,5,2,1
-    dc.b    3,3,10,7,6
-    dc.b    3,2,6,9,10
-    dc.b    3,4,10,8,7
-    dc.b    3,3,10,9,8
-    dc.b    4,4,6,7,8,9
+    dc.b    4,4,9,8,7,6
+    dc.b    3,3,6,7,10
+    dc.b    3,2,10,9,6
+    dc.b    3,4,7,8,10
+    dc.b    3,3,8,9,10
     even
-smesh_122:
+smesh_109:
     dc.w    16
-    dc.b    3,5,0,1,4
-    dc.b    3,6,0,2,4
-    dc.b    3,5,5,6,9
-    dc.b    3,7,5,7,9
-    dc.b    3,5,10,11,14
-    dc.b    3,6,10,12,14
-    dc.b    3,5,15,16,19
-    dc.b    3,7,15,17,19
-    dc.b    3,5,20,21,24
-    dc.b    3,6,20,22,24
-    dc.b    3,5,25,26,29
-    dc.b    3,7,25,27,29
-    dc.b    3,6,30,31,34
-    dc.b    3,7,30,32,34
-    dc.b    3,5,35,36,39
+    dc.b    3,5,4,1,0
+    dc.b    3,5,0,3,4
+    dc.b    3,6,5,8,9
+    dc.b    3,5,9,6,5
+    dc.b    3,5,10,13,14
+    dc.b    3,5,14,11,10
+    dc.b    3,5,19,16,15
+    dc.b    3,5,15,17,19
+    dc.b    3,7,20,21,24
+    dc.b    3,6,24,22,20
+    dc.b    3,7,25,26,29
+    dc.b    3,7,29,27,25
+    dc.b    3,6,34,31,30
+    dc.b    3,5,30,32,34
     dc.b    3,6,35,37,39
+    dc.b    3,7,39,38,35
     even
-smesh_123:
+smesh_110:
     dc.w    16
     dc.b    4,193,30,31,25,24
     dc.b    4,193,34,35,29,28
-    dc.b    4,12,0,1,2,3
-    dc.b    4,2,0,1,5,4
-    dc.b    4,13,4,9,3,0
-    dc.b    4,12,1,2,8,5
-    dc.b    4,13,2,3,9,8
-    dc.b    4,12,4,5,8,9
-    dc.b    4,13,6,11,23,18
-    dc.b    4,13,7,10,22,19
-    dc.b    4,12,12,13,14,15
-    dc.b    4,2,16,17,13,12
-    dc.b    4,13,12,15,21,16
-    dc.b    4,12,17,20,14,13
-    dc.b    4,13,20,21,15,14
-    dc.b    4,12,16,17,20,21
+    dc.b    4,13,0,1,2,3
+    dc.b    4,2,4,5,1,0
+    dc.b    4,13,8,9,3,2
+    dc.b    4,13,0,3,9,4
+    dc.b    4,12,5,8,2,1
+    dc.b    4,12,9,8,5,4
+    dc.b    4,13,18,23,11,6
+    dc.b    4,13,19,22,10,7
+    dc.b    4,12,15,14,13,12
+    dc.b    4,2,12,13,17,16
+    dc.b    4,13,14,15,21,20
+    dc.b    4,13,16,21,15,12
+    dc.b    4,12,13,14,20,17
+    dc.b    4,13,16,17,20,21
     even
-smesh_124:
-    dc.w    16
-    dc.b    4,13,9,10,2,1
-    dc.b    4,13,1,8,16,9
-    dc.b    4,12,10,11,3,2
-    dc.b    4,12,11,12,4,3
-    dc.b    4,12,12,13,5,4
-    dc.b    4,12,13,14,6,5
-    dc.b    4,12,14,15,7,6
-    dc.b    4,13,15,16,8,7
-    dc.b    3,12,0,1,2
-    dc.b    3,12,8,1,0
-    dc.b    3,13,0,2,3
-    dc.b    3,13,0,3,4
-    dc.b    3,13,0,4,5
-    dc.b    3,13,0,5,6
-    dc.b    3,12,0,6,7
-    dc.b    3,12,0,7,8
+smesh_111:
+    dc.w    14
+    dc.b    4,12,3,4,12,11
+    dc.b    4,12,4,5,13,12
+    dc.b    4,12,5,6,14,13
+    dc.b    4,12,6,7,15,14
+    dc.b    8,13,1,2,3,4,5,6,7,8
+    dc.b    3,12,2,1,0
+    dc.b    3,12,0,1,8
+    dc.b    3,13,3,2,0
+    dc.b    3,13,4,3,0
+    dc.b    3,13,5,4,0
+    dc.b    3,13,6,5,0
+    dc.b    3,12,7,6,0
+    dc.b    3,12,8,7,0
+    dc.b    8,13,9,10,11,12,13,14,15,16
     even
-smesh_125:
+smesh_112:
     dc.w    8
     dc.b    4,193,1,10,9,0
     dc.b    4,193,3,12,11,2
@@ -2575,628 +2439,655 @@ smesh_125:
     dc.b    4,193,21,28,29,22
     dc.b    4,193,23,30,31,24
     even
-smesh_126:
-    dc.w    0
-    even
-smesh_127:
-    dc.w    3
+smesh_113:
+    dc.w    8
     dc.b    4,193,23,24,27,26
     dc.b    4,193,24,25,28,27
-    dc.b    4,5,15,16,17,20
+    dc.b    8,71,0,1,2,3,4,5,6,7
+    dc.b    3,71,8,14,12
+    dc.b    3,71,8,12,11
+    dc.b    3,71,8,11,10
+    dc.b    3,71,10,9,8
+    dc.b    4,69,15,16,17,20
     even
-smesh_128:
+smesh_114:
     dc.w    26
     dc.b    4,193,32,33,36,35
     dc.b    4,193,33,34,37,36
-    dc.b    4,2,3,2,1,0
-    dc.b    4,13,0,1,5,4
-    dc.b    4,13,4,7,3,0
-    dc.b    4,12,1,2,6,5
-    dc.b    4,12,2,3,7,6
-    dc.b    4,13,4,5,6,7
-    dc.b    4,2,11,10,9,8
-    dc.b    4,13,8,9,13,12
-    dc.b    4,13,12,15,11,8
-    dc.b    4,12,9,10,14,13
-    dc.b    4,12,10,11,15,14
-    dc.b    4,13,12,13,14,15
-    dc.b    4,2,19,18,17,16
-    dc.b    4,13,16,17,21,20
-    dc.b    4,13,20,23,19,16
-    dc.b    4,12,17,18,22,21
-    dc.b    4,12,18,19,23,22
-    dc.b    4,13,20,21,22,23
-    dc.b    4,2,27,26,25,24
-    dc.b    4,13,24,25,29,28
-    dc.b    4,13,28,31,27,24
-    dc.b    4,12,25,26,30,29
-    dc.b    4,12,26,27,31,30
-    dc.b    4,13,28,29,30,31
+    dc.b    4,2,0,1,2,3
+    dc.b    4,13,4,5,1,0
+    dc.b    4,13,7,6,5,4
+    dc.b    4,13,0,3,7,4
+    dc.b    4,12,5,6,2,1
+    dc.b    4,12,6,7,3,2
+    dc.b    4,13,12,13,9,8
+    dc.b    4,13,15,14,13,12
+    dc.b    4,2,8,9,10,11
+    dc.b    4,13,8,11,15,12
+    dc.b    4,12,13,14,10,9
+    dc.b    4,12,14,15,11,10
+    dc.b    4,13,23,22,21,20
+    dc.b    4,2,16,17,18,19
+    dc.b    4,13,20,21,17,16
+    dc.b    4,13,16,19,23,20
+    dc.b    4,12,21,22,18,17
+    dc.b    4,12,22,23,19,18
+    dc.b    4,12,30,31,27,26
+    dc.b    4,13,31,30,29,28
+    dc.b    4,2,24,25,26,27
+    dc.b    4,13,28,29,25,24
+    dc.b    4,13,24,27,31,28
+    dc.b    4,12,29,30,26,25
     even
-smesh_129:
+smesh_115:
     dc.w    18
     dc.b    4,193,24,25,31,30
     dc.b    4,193,28,29,35,34
     dc.b    4,193,34,33,32,31
     dc.b    3,65,28,34,31
-    dc.b    4,5,0,1,2,3
-    dc.b    4,7,23,22,21,20
-    dc.b    4,5,4,5,1,0
-    dc.b    4,5,0,3,7,4
-    dc.b    4,7,5,6,2,1
-    dc.b    4,7,6,7,3,2
-    dc.b    4,7,7,6,5,4
-    dc.b    4,5,8,9,10,11
-    dc.b    4,5,12,13,9,8
-    dc.b    4,5,8,11,15,12
-    dc.b    4,7,13,14,10,9
-    dc.b    4,7,14,15,11,10
-    dc.b    4,7,15,14,13,12
-    dc.b    4,7,19,18,17,16
+    dc.b    4,5,3,2,1,0
+    dc.b    4,7,20,21,22,23
+    dc.b    4,5,0,1,5,4
+    dc.b    4,5,4,7,3,0
+    dc.b    4,7,1,2,6,5
+    dc.b    4,7,2,3,7,6
+    dc.b    4,7,4,5,6,7
+    dc.b    4,5,11,10,9,8
+    dc.b    4,5,8,9,13,12
+    dc.b    4,5,12,15,11,8
+    dc.b    4,7,9,10,14,13
+    dc.b    4,7,10,11,15,14
+    dc.b    4,7,12,13,14,15
+    dc.b    4,7,16,17,18,19
     even
-smesh_130:
-    dc.w    15
+smesh_116:
+    dc.w    43
     dc.b    4,193,32,33,39,38
     dc.b    4,193,36,37,43,42
-    dc.b    4,12,16,17,1,0
-    dc.b    4,13,0,15,31,16
-    dc.b    4,2,17,18,2,1
-    dc.b    4,13,18,19,3,2
-    dc.b    4,13,19,20,4,3
-    dc.b    4,13,23,24,8,7
-    dc.b    4,13,27,28,12,11
-    dc.b    4,13,4,5,21,20
-    dc.b    4,2,5,6,22,21
-    dc.b    4,13,8,9,25,24
-    dc.b    4,2,9,10,26,25
-    dc.b    4,13,12,13,29,28
-    dc.b    4,2,13,14,30,29
+    dc.b    4,13,16,31,15,0
+    dc.b    4,2,1,2,18,17
+    dc.b    4,13,3,4,20,19
+    dc.b    4,13,7,8,24,23
+    dc.b    4,13,11,12,28,27
+    dc.b    4,12,0,1,17,16
+    dc.b    4,13,2,3,19,18
+    dc.b    4,13,20,21,5,4
+    dc.b    4,2,21,22,6,5
+    dc.b    4,13,24,25,9,8
+    dc.b    4,2,25,26,10,9
+    dc.b    4,13,28,29,13,12
+    dc.b    4,2,29,30,14,13
+    dc.b    3,12,12,11,13
+    dc.b    3,12,11,10,13
+    dc.b    3,12,8,7,9
+    dc.b    3,12,7,6,9
+    dc.b    3,12,4,3,5
+    dc.b    3,12,3,2,5
+    dc.b    3,12,5,2,6
+    dc.b    3,12,6,2,9
+    dc.b    3,12,9,2,10
+    dc.b    3,12,10,2,13
+    dc.b    3,12,13,2,14
+    dc.b    3,12,2,1,14
+    dc.b    3,12,1,0,14
+    dc.b    3,12,15,14,0
+    dc.b    3,13,23,24,25
+    dc.b    3,13,22,23,25
+    dc.b    3,13,19,20,21
+    dc.b    3,13,18,19,21
+    dc.b    3,13,18,21,22
+    dc.b    3,13,18,22,25
+    dc.b    3,13,18,25,26
+    dc.b    3,13,17,18,26
+    dc.b    3,13,31,16,17
+    dc.b    3,13,30,31,17
+    dc.b    3,13,29,30,17
+    dc.b    3,13,29,17,26
+    dc.b    3,13,28,29,26
+    dc.b    3,13,26,27,28
     even
-smesh_131:
-    dc.w    11
+smesh_117:
+    dc.w    12
     dc.b    4,193,32,33,36,35
     dc.b    4,193,33,34,43,42
     dc.b    3,65,33,42,36
-    dc.b    5,2,0,1,2,30,31
-    dc.b    5,2,2,3,4,5,6
-    dc.b    5,2,6,7,8,9,10
-    dc.b    5,4,10,11,12,13,14
-    dc.b    5,4,14,15,16,17,18
-    dc.b    5,4,18,19,20,21,22
-    dc.b    5,4,22,23,24,25,26
-    dc.b    5,2,26,27,28,29,30
+    dc.b    8,4,2,6,10,14,18,22,26,30
+    dc.b    5,2,31,30,2,1,0
+    dc.b    5,2,6,5,4,3,2
+    dc.b    5,2,10,9,8,7,6
+    dc.b    5,4,14,13,12,11,10
+    dc.b    5,4,18,17,16,15,14
+    dc.b    5,4,22,21,20,19,18
+    dc.b    5,4,26,25,24,23,22
+    dc.b    5,2,30,29,28,27,26
     even
-smesh_132:
+smesh_118:
     dc.w    8
     dc.b    4,193,8,9,19,18
     dc.b    4,193,25,26,27,22
-    dc.b    4,7,3,2,1,0
-    dc.b    4,7,0,1,5,4
-    dc.b    4,5,4,7,3,0
-    dc.b    4,7,1,2,6,5
-    dc.b    4,5,2,3,7,6
-    dc.b    4,5,4,5,6,7
+    dc.b    4,7,0,1,2,3
+    dc.b    4,5,7,6,5,4
+    dc.b    4,7,4,5,1,0
+    dc.b    4,5,0,3,7,4
+    dc.b    4,7,5,6,2,1
+    dc.b    4,5,6,7,3,2
     even
-smesh_133:
-    dc.w    9
+smesh_119:
+    dc.w    11
     dc.b    4,193,26,24,25,27
-    dc.b    4,7,8,9,1,0
-    dc.b    4,6,0,7,15,8
-    dc.b    4,7,9,10,2,1
-    dc.b    4,7,10,11,3,2
-    dc.b    4,6,11,12,4,3
-    dc.b    4,5,12,13,5,4
-    dc.b    4,5,13,14,6,5
-    dc.b    4,5,14,15,7,6
+    dc.b    4,5,6,7,15,14
+    dc.b    8,5,7,6,5,4,3,2,1,0
+    dc.b    8,7,8,9,10,11,12,13,14,15
+    dc.b    4,7,0,1,9,8
+    dc.b    4,6,8,15,7,0
+    dc.b    4,7,1,2,10,9
+    dc.b    4,7,2,3,11,10
+    dc.b    4,6,3,4,12,11
+    dc.b    4,5,4,5,13,12
+    dc.b    4,5,5,6,14,13
     even
-smesh_134:
-    dc.w    9
+smesh_120:
+    dc.w    11
     dc.b    4,193,26,24,25,27
-    dc.b    4,4,8,9,1,0
-    dc.b    4,3,0,7,15,8
-    dc.b    4,4,9,10,2,1
-    dc.b    4,4,10,11,3,2
-    dc.b    4,3,11,12,4,3
-    dc.b    4,2,12,13,5,4
-    dc.b    4,2,13,14,6,5
-    dc.b    4,2,14,15,7,6
+    dc.b    4,2,6,7,15,14
+    dc.b    8,2,7,6,5,4,3,2,1,0
+    dc.b    8,4,8,9,10,11,12,13,14,15
+    dc.b    4,4,0,1,9,8
+    dc.b    4,3,8,15,7,0
+    dc.b    4,4,1,2,10,9
+    dc.b    4,4,2,3,11,10
+    dc.b    4,3,3,4,12,11
+    dc.b    4,2,4,5,13,12
+    dc.b    4,2,5,6,14,13
     even
-smesh_135:
+smesh_121:
     dc.w    11
     dc.b    4,193,12,11,1,0
     dc.b    4,193,13,14,5,4
     dc.b    4,193,14,15,8,7
     dc.b    4,193,15,13,11,10
     dc.b    4,193,27,26,17,16
-    dc.b    4,2,31,30,29,28
-    dc.b    4,4,28,29,33,32
-    dc.b    4,2,32,35,31,28
-    dc.b    4,4,29,30,34,33
-    dc.b    4,2,30,31,35,34
-    dc.b    4,4,32,33,34,35
+    dc.b    4,2,28,29,30,31
+    dc.b    4,4,35,34,33,32
+    dc.b    4,4,32,33,29,28
+    dc.b    4,2,28,31,35,32
+    dc.b    4,4,33,34,30,29
+    dc.b    4,2,34,35,31,30
     even
-smesh_136:
+smesh_122:
     dc.w    13
     dc.b    4,193,10,11,21,20
     dc.b    4,193,18,19,25,24
     dc.b    4,193,24,23,22,21
-    dc.b    3,13,0,1,2
-    dc.b    3,12,4,1,0
-    dc.b    3,13,0,2,3
-    dc.b    3,12,0,3,4
-    dc.b    4,13,4,3,2,1
-    dc.b    3,13,5,6,7
-    dc.b    3,12,9,6,5
-    dc.b    3,13,5,7,8
-    dc.b    3,12,5,8,9
-    dc.b    4,13,9,8,7,6
+    dc.b    3,13,2,1,0
+    dc.b    4,13,1,2,3,4
+    dc.b    3,12,0,1,4
+    dc.b    3,13,3,2,0
+    dc.b    3,12,4,3,0
+    dc.b    4,13,6,7,8,9
+    dc.b    3,13,7,6,5
+    dc.b    3,12,5,6,9
+    dc.b    3,13,8,7,5
+    dc.b    3,12,9,8,5
     even
-smesh_137:
+smesh_123:
     dc.w    18
     dc.b    4,193,24,25,31,30
     dc.b    4,193,28,29,35,34
     dc.b    4,193,34,33,32,31
     dc.b    3,65,28,34,31
-    dc.b    4,2,0,1,2,3
-    dc.b    4,13,23,22,21,20
-    dc.b    4,12,4,5,1,0
-    dc.b    4,12,0,3,7,4
-    dc.b    4,13,5,6,2,1
-    dc.b    4,13,6,7,3,2
-    dc.b    4,13,7,6,5,4
-    dc.b    4,2,8,9,10,11
-    dc.b    4,12,12,13,9,8
-    dc.b    4,12,8,11,15,12
-    dc.b    4,13,13,14,10,9
-    dc.b    4,13,14,15,11,10
-    dc.b    4,13,15,14,13,12
-    dc.b    4,13,19,18,17,16
-    even
-smesh_138:
-    dc.w    3
-    dc.b    4,193,28,29,32,31
-    dc.b    4,193,29,30,33,32
-    dc.b    4,2,20,21,22,25
-    even
-smesh_139:
-    dc.w    26
-    dc.b    4,193,32,33,36,35
-    dc.b    4,193,33,34,37,36
-    dc.b    4,5,3,2,1,0
-    dc.b    4,7,0,1,5,4
-    dc.b    4,7,4,7,3,0
-    dc.b    4,5,1,2,6,5
-    dc.b    4,5,2,3,7,6
-    dc.b    4,7,4,5,6,7
-    dc.b    4,5,11,10,9,8
-    dc.b    4,7,8,9,13,12
-    dc.b    4,7,12,15,11,8
-    dc.b    4,5,9,10,14,13
-    dc.b    4,5,10,11,15,14
-    dc.b    4,7,12,13,14,15
-    dc.b    4,5,19,18,17,16
-    dc.b    4,7,16,17,21,20
-    dc.b    4,7,20,23,19,16
-    dc.b    4,5,17,18,22,21
-    dc.b    4,5,18,19,23,22
-    dc.b    4,7,20,21,22,23
-    dc.b    4,5,27,26,25,24
-    dc.b    4,7,24,25,29,28
-    dc.b    4,7,28,31,27,24
-    dc.b    4,5,25,26,30,29
-    dc.b    4,5,26,27,31,30
-    dc.b    4,7,28,29,30,31
-    even
-smesh_140:
-    dc.w    3
-    dc.b    4,193,23,24,27,26
-    dc.b    4,193,24,25,28,27
-    dc.b    4,2,15,16,17,20
-    even
-smesh_141:
-    dc.w    12
-    dc.b    4,193,30,29,28,27
-    dc.b    4,193,20,25,31,26
-    dc.b    4,7,10,11,1,0
-    dc.b    4,7,11,12,2,1
-    dc.b    4,5,12,13,3,2
-    dc.b    4,5,14,15,5,4
-    dc.b    4,5,15,16,6,5
-    dc.b    4,5,16,17,7,6
-    dc.b    4,6,17,18,8,7
-    dc.b    4,7,18,19,9,8
-    dc.b    4,5,0,9,19,10
-    dc.b    4,5,13,14,4,3
-    even
-smesh_142:
-    dc.w    16
-    dc.b    4,193,20,21,24,23
-    dc.b    4,193,21,22,25,24
-    dc.b    4,4,0,1,6,5
-    dc.b    4,2,5,9,4,0
-    dc.b    4,4,1,2,7,6
-    dc.b    4,4,2,3,8,7
-    dc.b    4,2,3,4,9,8
-    dc.b    5,2,4,3,2,1,0
-    dc.b    5,4,5,6,7,8,9
-    dc.b    4,4,10,11,16,15
-    dc.b    4,2,15,19,14,10
-    dc.b    4,4,11,12,17,16
-    dc.b    4,4,12,13,18,17
-    dc.b    4,2,13,14,19,18
-    dc.b    5,2,14,13,12,11,10
-    dc.b    5,4,15,16,17,18,19
-    even
-smesh_143:
-    dc.w    12
-    dc.b    4,193,28,29,32,31
-    dc.b    4,193,29,30,39,38
-    dc.b    3,65,29,38,32
-    dc.b    3,13,16,7,0
-    dc.b    3,13,1,2,17
-    dc.b    3,12,3,4,18
-    dc.b    3,12,5,6,19
-    dc.b    4,13,0,1,17,16
-    dc.b    4,13,2,3,18,17
-    dc.b    4,12,4,5,19,18
-    dc.b    4,12,6,7,16,19
-    dc.b    4,2,16,17,18,19
-    even
-smesh_144:
-    dc.w    15
-    dc.b    4,193,20,21,24,23
-    dc.b    4,193,21,22,25,24
-    dc.b    4,5,0,1,2,3
-    dc.b    4,7,19,18,17,16
-    dc.b    4,6,4,5,1,0
-    dc.b    4,5,0,3,7,4
-    dc.b    4,7,5,6,2,1
-    dc.b    4,6,6,7,3,2
-    dc.b    4,7,7,6,5,4
-    dc.b    4,7,11,10,9,8
-    dc.b    4,6,8,9,13,12
-    dc.b    4,7,12,15,11,8
-    dc.b    4,5,9,10,14,13
-    dc.b    4,6,10,11,15,14
-    dc.b    4,5,12,13,14,15
-    even
-smesh_145:
-    dc.w    11
-    dc.b    4,193,24,25,28,27
-    dc.b    4,193,25,26,29,28
-    dc.b    4,2,0,1,2,3
-    dc.b    4,2,0,3,6,9
-    dc.b    4,4,0,9,10,11
-    dc.b    4,4,1,2,14,13
-    dc.b    4,2,3,4,5,6
-    dc.b    4,4,4,5,17,16
-    dc.b    4,4,6,7,8,9
-    dc.b    4,2,7,8,20,19
-    dc.b    4,2,10,11,23,22
-    even
-smesh_146:
-    dc.w    14
     dc.b    4,2,3,2,1,0
-    dc.b    4,4,0,1,5,4
-    dc.b    4,2,4,7,3,0
-    dc.b    4,2,2,3,7,6
-    dc.b    4,4,4,5,9,8
-    dc.b    4,2,6,7,10,11
-    dc.b    4,2,13,14,24,25
-    dc.b    6,2,8,25,24,10,7,4
-    dc.b    3,4,8,9,25
-    dc.b    3,4,24,11,10
-    dc.b    4,4,9,12,13,25
-    dc.b    4,2,24,14,15,11
-    dc.b    3,4,19,22,23
-    dc.b    3,4,20,21,22
-    even
-smesh_147:
-    dc.w    14
-    dc.b    3,7,4,5,6
-    dc.b    3,7,7,5,4
-    dc.b    3,7,4,6,9
-    dc.b    3,7,8,6,5
-    dc.b    3,6,2,1,0
-    dc.b    3,7,0,1,3
-    dc.b    3,5,3,2,0
-    dc.b    3,7,1,2,3
-    dc.b    3,7,7,4,1
-    dc.b    3,7,1,4,9
-    dc.b    3,5,2,5,7
-    dc.b    3,5,8,5,2
-    dc.b    3,7,3,6,8
-    dc.b    3,6,9,6,3
-    even
-smesh_148:
-    dc.w    1
-    dc.b    4,193,2,3,1,0
-    even
-smesh_149:
-    dc.w    10
-    dc.b    4,193,26,27,17,16
-    dc.b    4,193,27,28,25,24
-    dc.b    3,12,15,1,0
-    dc.b    3,13,3,2,1
-    dc.b    3,13,5,4,3
-    dc.b    3,13,7,6,5
-    dc.b    3,13,9,8,7
-    dc.b    3,12,11,10,9
-    dc.b    3,12,13,12,11
-    dc.b    3,12,15,14,13
-    even
-smesh_150:
-    dc.w    15
-    dc.b    4,193,32,33,39,38
-    dc.b    4,193,36,37,43,42
-    dc.b    4,5,16,17,1,0
-    dc.b    4,7,0,15,31,16
-    dc.b    4,5,17,18,2,1
-    dc.b    4,7,18,19,3,2
-    dc.b    4,7,19,20,4,3
-    dc.b    4,7,23,24,8,7
-    dc.b    4,7,27,28,12,11
-    dc.b    4,7,4,5,21,20
-    dc.b    4,5,5,6,22,21
-    dc.b    4,7,8,9,25,24
-    dc.b    4,5,9,10,26,25
-    dc.b    4,7,12,13,29,28
-    dc.b    4,5,13,14,30,29
-    even
-smesh_151:
-    dc.w    20
-    dc.b    4,193,30,31,20,19
-    dc.b    4,193,23,22,21,20
-    dc.b    4,193,31,32,29,28
-    dc.b    3,12,16,17,18
-    dc.b    4,13,3,2,1,0
-    dc.b    4,13,0,1,5,4
-    dc.b    4,12,4,7,3,0
-    dc.b    4,13,17,16,11,2
-    dc.b    4,13,11,10,9,8
-    dc.b    4,13,8,9,13,12
-    dc.b    4,13,9,10,14,13
-    dc.b    3,13,2,11,18
-    dc.b    3,12,18,17,2
-    dc.b    3,13,11,16,18
-    dc.b    4,13,1,2,6,5
-    dc.b    4,12,2,3,7,6
-    dc.b    4,2,4,5,6,7
-    dc.b    4,12,12,15,11,8
-    dc.b    4,12,10,11,15,14
-    dc.b    4,2,12,13,14,15
-    even
-smesh_152:
-    dc.w    9
-    dc.b    4,193,30,31,34,33
-    dc.b    4,193,31,32,35,34
-    dc.b    4,2,0,25,18,27
-    dc.b    4,4,28,20,25,0
-    dc.b    4,4,1,2,19,17
-    dc.b    4,2,3,4,21,19
-    dc.b    4,2,5,6,23,21
-    dc.b    4,4,7,8,17,23
-    dc.b    4,4,23,21,19,17
-    even
-smesh_153:
-    dc.w    12
-    dc.b    4,13,0,4,12,13
-    dc.b    4,13,22,23,5,1
-    dc.b    4,12,2,6,20,21
-    dc.b    4,12,14,17,7,3
-    dc.b    4,12,4,8,15,12
-    dc.b    4,13,23,16,9,5
-    dc.b    4,13,6,10,19,20
-    dc.b    4,12,17,18,11,7
-    dc.b    4,13,13,14,3,0
-    dc.b    4,12,1,2,21,22
-    dc.b    4,12,8,9,16,15
-    dc.b    4,13,10,11,18,19
-    even
-smesh_154:
-    dc.w    20
-    dc.b    4,193,25,28,29,24
-    dc.b    4,193,28,26,27,29
-    dc.b    4,13,3,2,1,0
+    dc.b    4,13,20,21,22,23
     dc.b    4,12,0,1,5,4
     dc.b    4,12,4,7,3,0
     dc.b    4,13,1,2,6,5
     dc.b    4,13,2,3,7,6
-    dc.b    4,2,4,5,6,7
-    dc.b    4,13,11,10,9,8
+    dc.b    4,13,4,5,6,7
+    dc.b    4,2,11,10,9,8
     dc.b    4,12,8,9,13,12
     dc.b    4,12,12,15,11,8
     dc.b    4,13,9,10,14,13
     dc.b    4,13,10,11,15,14
-    dc.b    4,2,12,13,14,15
-    dc.b    4,12,16,17,18,19
-    dc.b    4,13,16,17,21,20
-    dc.b    4,13,16,19,23,20
-    dc.b    4,2,21,22,18,17
-    dc.b    4,12,18,19,23,22
-    dc.b    4,13,23,22,21,20
+    dc.b    4,13,12,13,14,15
+    dc.b    4,13,16,17,18,19
     even
-smesh_155:
-    dc.w    11
-    dc.b    4,193,12,13,16,15
-    dc.b    4,193,13,14,17,16
-    dc.b    4,7,0,1,2,3
-    dc.b    4,5,10,11,1,0
-    dc.b    4,5,0,3,8,10
-    dc.b    4,7,11,9,2,1
-    dc.b    4,7,4,5,6,7
-    dc.b    4,5,4,7,10,8
-    dc.b    4,7,9,11,6,5
-    dc.b    4,7,11,10,7,6
-    dc.b    4,5,2,3,8,9
-    even
-smesh_156:
-    dc.w    12
-    dc.b    4,193,30,31,34,33
-    dc.b    4,193,31,32,35,34
-    dc.b    3,7,0,1,5
-    dc.b    3,5,5,2,0
-    dc.b    3,7,6,7,11
-    dc.b    3,5,11,8,6
-    dc.b    3,7,12,13,17
-    dc.b    3,5,17,14,12
-    dc.b    3,7,18,19,23
-    dc.b    3,5,23,20,18
-    dc.b    3,7,24,25,29
-    dc.b    3,7,24,26,29
-    even
-smesh_157:
-    dc.w    15
-    dc.b    4,12,6,7,1,0
-    dc.b    4,12,9,10,3,2
-    dc.b    4,12,12,13,5,4
-    dc.b    4,12,14,15,7,6
-    dc.b    4,12,15,16,8,7
-    dc.b    4,12,16,17,9,8
-    dc.b    4,2,17,18,10,9
-    dc.b    4,13,18,19,11,10
-    dc.b    4,13,19,20,12,11
-    dc.b    4,13,20,21,13,12
-    dc.b    4,13,22,23,15,14
-    dc.b    4,13,24,25,18,17
-    dc.b    4,13,26,27,21,20
-    dc.b    5,12,7,8,9,2,1
-    dc.b    5,12,10,11,12,4,3
-    even
-smesh_158:
+smesh_124:
     dc.w    26
     dc.b    4,193,32,33,36,35
     dc.b    4,193,33,34,37,36
-    dc.b    4,2,3,2,1,0
-    dc.b    4,4,0,1,5,4
-    dc.b    4,4,4,7,3,0
-    dc.b    4,2,1,2,6,5
-    dc.b    4,2,2,3,7,6
-    dc.b    4,4,4,5,6,7
-    dc.b    4,2,11,10,9,8
-    dc.b    4,4,8,9,13,12
-    dc.b    4,4,12,15,11,8
-    dc.b    4,2,9,10,14,13
-    dc.b    4,2,10,11,15,14
-    dc.b    4,4,12,13,14,15
-    dc.b    4,2,19,18,17,16
-    dc.b    4,4,16,17,21,20
-    dc.b    4,4,20,23,19,16
-    dc.b    4,2,17,18,22,21
-    dc.b    4,2,18,19,23,22
-    dc.b    4,4,20,21,22,23
-    dc.b    4,2,27,26,25,24
-    dc.b    4,4,24,25,29,28
-    dc.b    4,4,28,31,27,24
-    dc.b    4,2,25,26,30,29
-    dc.b    4,2,26,27,31,30
-    dc.b    4,4,28,29,30,31
+    dc.b    4,5,0,1,2,3
+    dc.b    4,7,4,5,1,0
+    dc.b    4,7,7,6,5,4
+    dc.b    4,7,0,3,7,4
+    dc.b    4,5,5,6,2,1
+    dc.b    4,5,6,7,3,2
+    dc.b    4,7,12,13,9,8
+    dc.b    4,7,15,14,13,12
+    dc.b    4,5,8,9,10,11
+    dc.b    4,7,8,11,15,12
+    dc.b    4,5,13,14,10,9
+    dc.b    4,5,14,15,11,10
+    dc.b    4,7,23,22,21,20
+    dc.b    4,5,16,17,18,19
+    dc.b    4,7,20,21,17,16
+    dc.b    4,7,16,19,23,20
+    dc.b    4,5,21,22,18,17
+    dc.b    4,5,22,23,19,18
+    dc.b    4,5,30,31,27,26
+    dc.b    4,7,31,30,29,28
+    dc.b    4,5,24,25,26,27
+    dc.b    4,7,28,29,25,24
+    dc.b    4,7,24,27,31,28
+    dc.b    4,5,29,30,26,25
     even
-smesh_159:
+smesh_125:
+    dc.w    8
+    dc.b    4,193,23,24,27,26
+    dc.b    4,193,24,25,28,27
+    dc.b    8,68,0,1,2,3,4,5,6,7
+    dc.b    3,68,8,14,12
+    dc.b    3,68,8,12,11
+    dc.b    3,68,8,11,10
+    dc.b    3,68,10,9,8
+    dc.b    4,66,15,16,17,20
+    even
+smesh_126:
+    dc.w    12
+    dc.b    4,193,30,29,28,27
+    dc.b    4,193,20,25,31,26
+    dc.b    4,7,0,1,11,10
+    dc.b    4,5,10,19,9,0
+    dc.b    4,7,1,2,12,11
+    dc.b    4,5,2,3,13,12
+    dc.b    4,5,3,4,14,13
+    dc.b    4,5,4,5,15,14
+    dc.b    4,5,5,6,16,15
+    dc.b    4,5,6,7,17,16
+    dc.b    4,6,7,8,18,17
+    dc.b    4,7,8,9,19,18
+    even
+smesh_127:
+    dc.w    16
+    dc.b    4,193,20,21,24,23
+    dc.b    4,193,21,22,25,24
+    dc.b    4,2,0,4,9,5
+    dc.b    4,4,7,8,3,2
+    dc.b    4,2,8,9,4,3
+    dc.b    4,4,5,6,1,0
+    dc.b    4,4,6,7,2,1
+    dc.b    5,2,0,1,2,3,4
+    dc.b    5,4,9,8,7,6,5
+    dc.b    4,4,15,16,11,10
+    dc.b    4,4,16,17,12,11
+    dc.b    4,4,17,18,13,12
+    dc.b    4,2,10,14,19,15
+    dc.b    4,2,18,19,14,13
+    dc.b    5,2,10,11,12,13,14
+    dc.b    5,4,19,18,17,16,15
+    even
+smesh_128:
+    dc.w    15
+    dc.b    4,193,20,21,24,23
+    dc.b    4,193,21,22,25,24
+    dc.b    4,5,3,2,1,0
+    dc.b    4,7,16,17,18,19
+    dc.b    4,6,0,1,5,4
+    dc.b    4,5,4,7,3,0
+    dc.b    4,7,1,2,6,5
+    dc.b    4,6,2,3,7,6
+    dc.b    4,7,4,5,6,7
+    dc.b    4,7,8,9,10,11
+    dc.b    4,6,12,13,9,8
+    dc.b    4,7,8,11,15,12
+    dc.b    4,5,13,14,10,9
+    dc.b    4,6,14,15,11,10
+    dc.b    4,5,15,14,13,12
+    even
+smesh_129:
+    dc.w    23
+    dc.b    4,193,24,25,28,27
+    dc.b    4,193,25,26,29,28
+    dc.b    4,2,3,2,1,0
+    dc.b    4,2,9,6,3,0
+    dc.b    4,4,9,8,7,6
+    dc.b    4,2,19,20,8,7
+    dc.b    4,2,12,13,1,0
+    dc.b    4,4,11,10,9,0
+    dc.b    4,2,2,3,15,14
+    dc.b    4,2,6,5,4,3
+    dc.b    4,4,15,16,4,3
+    dc.b    4,4,5,6,18,17
+    dc.b    4,2,21,22,10,9
+    dc.b    3,2,20,19,21
+    dc.b    3,2,19,18,21
+    dc.b    3,2,17,16,18
+    dc.b    3,2,18,16,21
+    dc.b    3,2,21,16,22
+    dc.b    3,2,16,15,22
+    dc.b    3,2,15,14,22
+    dc.b    3,2,13,12,14
+    dc.b    3,2,23,22,12
+    dc.b    3,2,22,12,14
+    even
+smesh_130:
+    dc.w    14
+    dc.b    4,2,0,1,2,3
+    dc.b    4,4,4,5,1,0
+    dc.b    4,2,0,3,7,4
+    dc.b    4,2,6,7,3,2
+    dc.b    4,4,8,9,5,4
+    dc.b    4,2,11,10,7,6
+    dc.b    4,2,25,24,14,13
+    dc.b    6,2,4,7,10,24,25,8
+    dc.b    3,4,25,9,8
+    dc.b    3,4,10,11,24
+    dc.b    4,4,25,13,12,9
+    dc.b    4,2,11,15,14,24
+    dc.b    3,2,19,22,23
+    dc.b    3,2,20,21,22
+    even
+smesh_131:
+    dc.w    14
+    dc.b    3,7,6,5,4
+    dc.b    3,7,4,5,7
+    dc.b    3,7,9,6,4
+    dc.b    3,7,5,6,8
+    dc.b    3,6,0,1,2
+    dc.b    3,7,3,1,0
+    dc.b    3,5,0,2,3
+    dc.b    3,7,3,2,1
+    dc.b    3,7,1,4,7
+    dc.b    3,7,9,4,1
+    dc.b    3,5,7,5,2
+    dc.b    3,5,2,5,8
+    dc.b    3,7,8,6,3
+    dc.b    3,6,3,6,9
+    even
+smesh_132:
+    dc.w    1
+    dc.b    4,193,2,3,1,0
+    even
+smesh_133:
+    dc.w    11
+    dc.b    4,193,26,27,17,16
+    dc.b    4,193,27,28,25,24
+    dc.b    3,12,0,1,15
+    dc.b    8,13,1,3,5,7,9,11,13,15
+    dc.b    3,13,1,2,3
+    dc.b    3,13,3,4,5
+    dc.b    3,13,5,6,7
+    dc.b    3,13,7,8,9
+    dc.b    3,12,9,10,11
+    dc.b    3,12,11,12,13
+    dc.b    3,12,13,14,15
+    even
+smesh_134:
+    dc.w    43
+    dc.b    4,193,32,33,39,38
+    dc.b    4,193,36,37,43,42
+    dc.b    4,7,16,31,15,0
+    dc.b    4,5,1,2,18,17
+    dc.b    4,7,3,4,20,19
+    dc.b    4,7,7,8,24,23
+    dc.b    4,7,11,12,28,27
+    dc.b    4,5,0,1,17,16
+    dc.b    4,7,2,3,19,18
+    dc.b    4,7,20,21,5,4
+    dc.b    4,5,21,22,6,5
+    dc.b    4,7,24,25,9,8
+    dc.b    4,5,25,26,10,9
+    dc.b    4,7,28,29,13,12
+    dc.b    4,5,29,30,14,13
+    dc.b    3,5,12,11,13
+    dc.b    3,5,11,10,13
+    dc.b    3,5,8,7,9
+    dc.b    3,5,7,6,9
+    dc.b    3,5,4,3,5
+    dc.b    3,5,3,2,5
+    dc.b    3,5,5,2,6
+    dc.b    3,5,6,2,9
+    dc.b    3,5,9,2,10
+    dc.b    3,5,10,2,13
+    dc.b    3,5,13,2,14
+    dc.b    3,5,2,1,14
+    dc.b    3,5,1,0,14
+    dc.b    3,5,15,14,0
+    dc.b    3,7,23,24,25
+    dc.b    3,7,22,23,25
+    dc.b    3,7,19,20,21
+    dc.b    3,7,18,19,21
+    dc.b    3,7,18,21,22
+    dc.b    3,7,18,22,25
+    dc.b    3,7,18,25,26
+    dc.b    3,7,17,18,26
+    dc.b    3,7,31,16,17
+    dc.b    3,7,30,31,17
+    dc.b    3,7,29,30,17
+    dc.b    3,7,29,17,26
+    dc.b    3,7,28,29,26
+    dc.b    3,7,26,27,28
+    even
+smesh_135:
+    dc.w    20
+    dc.b    4,193,30,31,20,19
+    dc.b    4,193,23,22,21,20
+    dc.b    4,193,31,32,29,28
+    dc.b    3,12,18,17,16
+    dc.b    4,13,0,1,2,3
+    dc.b    4,13,2,11,16,17
+    dc.b    4,13,8,9,10,11
+    dc.b    3,13,18,11,2
+    dc.b    3,12,2,17,18
+    dc.b    3,13,18,16,11
+    dc.b    4,13,4,5,1,0
+    dc.b    4,12,0,3,7,4
+    dc.b    4,13,5,6,2,1
+    dc.b    4,12,6,7,3,2
+    dc.b    4,2,7,6,5,4
+    dc.b    4,13,12,13,9,8
+    dc.b    4,12,8,11,15,12
+    dc.b    4,13,13,14,10,9
+    dc.b    4,12,14,15,11,10
+    dc.b    4,2,15,14,13,12
+    even
+smesh_136:
+    dc.w    20
+    dc.b    4,193,25,28,29,24
+    dc.b    4,193,28,26,27,29
+    dc.b    4,13,0,1,2,3
+    dc.b    4,12,0,3,7,4
+    dc.b    4,2,7,6,5,4
+    dc.b    4,12,4,5,1,0
+    dc.b    4,13,5,6,2,1
+    dc.b    4,13,6,7,3,2
+    dc.b    4,13,8,9,10,11
+    dc.b    4,13,13,14,10,9
+    dc.b    4,2,15,14,13,12
+    dc.b    4,12,12,13,9,8
+    dc.b    4,12,8,11,15,12
+    dc.b    4,13,14,15,11,10
+    dc.b    4,12,19,18,17,16
+    dc.b    4,12,16,17,21,20
+    dc.b    4,13,20,23,19,16
+    dc.b    4,2,17,18,22,21
+    dc.b    4,13,18,19,23,22
+    dc.b    4,13,20,21,22,23
+    even
+smesh_137:
+    dc.w    11
+    dc.b    4,193,12,13,16,15
+    dc.b    4,193,13,14,17,16
+    dc.b    4,7,3,2,1,0
+    dc.b    4,5,0,1,11,10
+    dc.b    4,7,7,6,5,4
+    dc.b    4,7,6,7,10,11
+    dc.b    4,5,10,8,3,0
+    dc.b    4,7,1,2,9,11
+    dc.b    4,5,9,8,3,2
+    dc.b    4,5,8,10,7,4
+    dc.b    4,7,5,6,11,9
+    even
+smesh_138:
+    dc.w    12
+    dc.b    4,193,30,31,34,33
+    dc.b    4,193,31,32,35,34
+    dc.b    3,7,5,1,0
+    dc.b    3,5,0,2,5
+    dc.b    3,7,11,7,6
+    dc.b    3,5,6,8,11
+    dc.b    3,7,17,13,12
+    dc.b    3,5,12,14,17
+    dc.b    3,7,23,19,18
+    dc.b    3,5,18,20,23
+    dc.b    3,7,29,25,24
+    dc.b    3,5,24,26,29
+    even
+smesh_139:
+    dc.w    15
+    dc.b    4,12,0,1,7,6
+    dc.b    4,12,2,3,10,9
+    dc.b    4,12,4,5,13,12
+    dc.b    4,12,6,7,15,14
+    dc.b    4,12,7,8,16,15
+    dc.b    4,12,8,9,17,16
+    dc.b    4,2,9,10,18,17
+    dc.b    4,13,10,11,19,18
+    dc.b    4,13,11,12,20,19
+    dc.b    4,13,12,13,21,20
+    dc.b    4,13,14,15,23,22
+    dc.b    4,13,17,18,25,24
+    dc.b    4,13,20,21,27,26
+    dc.b    5,12,1,2,9,8,7
+    dc.b    5,12,3,4,12,11,10
+    even
+smesh_140:
+    dc.w    26
+    dc.b    4,193,32,33,36,35
+    dc.b    4,193,33,34,37,36
+    dc.b    4,2,0,1,2,3
+    dc.b    4,4,4,5,1,0
+    dc.b    4,4,7,6,5,4
+    dc.b    4,4,0,3,7,4
+    dc.b    4,2,5,6,2,1
+    dc.b    4,2,6,7,3,2
+    dc.b    4,4,12,13,9,8
+    dc.b    4,4,15,14,13,12
+    dc.b    4,2,8,9,10,11
+    dc.b    4,4,8,11,15,12
+    dc.b    4,2,13,14,10,9
+    dc.b    4,2,14,15,11,10
+    dc.b    4,4,23,22,21,20
+    dc.b    4,2,16,17,18,19
+    dc.b    4,4,20,21,17,16
+    dc.b    4,4,16,19,23,20
+    dc.b    4,2,21,22,18,17
+    dc.b    4,2,22,23,19,18
+    dc.b    4,2,30,31,27,26
+    dc.b    4,4,31,30,29,28
+    dc.b    4,2,24,25,26,27
+    dc.b    4,4,28,29,25,24
+    dc.b    4,4,24,27,31,28
+    dc.b    4,2,29,30,26,25
+    even
+smesh_141:
     dc.w    8
     dc.b    4,193,9,10,16,15
     dc.b    4,193,13,14,20,19
-    dc.b    3,2,2,1,0
-    dc.b    3,13,6,7,8
-    dc.b    4,13,0,1,4,3
-    dc.b    4,12,3,5,2,0
-    dc.b    4,13,1,2,5,4
-    dc.b    3,13,3,4,5
+    dc.b    3,2,0,1,2
+    dc.b    3,13,8,7,6
+    dc.b    3,13,5,4,3
+    dc.b    4,13,3,4,1,0
+    dc.b    4,12,0,2,5,3
+    dc.b    4,13,4,5,2,1
     even
-smesh_160:
-    dc.w    21
+smesh_142:
+    dc.w    19
     dc.b    4,193,17,18,24,23
     dc.b    4,193,18,19,20,21
     dc.b    4,193,21,22,28,27
     dc.b    4,193,27,26,25,24
     dc.b    4,65,18,21,27,24
-    dc.b    3,4,0,1,2
-    dc.b    3,4,0,2,3
-    dc.b    3,4,0,6,7
-    dc.b    3,2,0,7,8
-    dc.b    3,2,12,9,0
-    dc.b    3,2,0,11,12
-    dc.b    3,4,0,13,14
-    dc.b    3,2,16,13,0
-    dc.b    4,4,4,3,2,1
-    dc.b    4,4,8,7,6,5
-    dc.b    4,4,12,11,10,9
-    dc.b    4,4,16,15,14,13
-    dc.b    3,4,0,1,4
-    dc.b    3,2,6,5,0
-    dc.b    3,2,10,9,0
-    dc.b    3,2,15,14,0
-    even
-smesh_161:
-    dc.w    17
-    dc.b    4,193,17,18,24,23
-    dc.b    4,193,18,19,20,21
-    dc.b    4,193,21,22,28,27
-    dc.b    4,193,27,26,25,24
-    dc.b    4,65,18,21,27,24
-    dc.b    3,3,0,1,4
-    dc.b    3,2,16,1,0
-    dc.b    3,4,0,4,5
-    dc.b    3,4,0,5,8
-    dc.b    3,4,0,8,9
-    dc.b    3,3,0,9,12
-    dc.b    3,2,0,12,13
-    dc.b    3,2,0,13,16
-    dc.b    4,3,1,2,3,4
+    dc.b    4,4,1,2,3,4
     dc.b    4,4,5,6,7,8
-    dc.b    4,3,9,10,11,12
-    dc.b    4,2,13,14,15,16
+    dc.b    4,4,9,10,11,12
+    dc.b    4,4,13,14,15,16
+    dc.b    3,4,2,1,0
+    dc.b    3,4,4,1,0
+    dc.b    3,4,3,2,0
+    dc.b    3,2,0,5,6
+    dc.b    3,2,8,7,0
+    dc.b    3,2,0,9,10
+    dc.b    3,2,12,11,0
+    dc.b    3,4,14,13,0
+    dc.b    3,2,0,13,16
+    dc.b    3,2,0,14,15
     even
-smesh_162:
-    dc.w    6
-    dc.b    4,193,27,26,21,20
-    dc.b    4,193,16,18,28,19
-    dc.b    4,7,0,1,2,3
-    dc.b    4,5,12,13,1,0
-    dc.b    4,5,13,14,2,1
-    dc.b    4,7,14,15,3,2
-    even
-smesh_163:
+smesh_143:
     dc.w    17
     dc.b    4,193,17,18,24,23
     dc.b    4,193,18,19,20,21
     dc.b    4,193,21,22,28,27
     dc.b    4,193,27,26,25,24
     dc.b    4,65,18,21,27,24
-    dc.b    3,6,0,1,4
-    dc.b    3,5,16,1,0
-    dc.b    3,7,0,4,5
-    dc.b    3,7,0,5,8
-    dc.b    3,7,0,8,9
-    dc.b    3,6,0,9,12
-    dc.b    3,5,0,12,13
-    dc.b    3,5,0,13,16
-    dc.b    4,6,1,2,3,4
-    dc.b    4,7,5,6,7,8
-    dc.b    4,6,9,10,11,12
-    dc.b    4,5,13,14,15,16
+    dc.b    3,3,4,1,0
+    dc.b    3,2,0,1,16
+    dc.b    3,4,5,4,0
+    dc.b    3,4,8,5,0
+    dc.b    3,4,9,8,0
+    dc.b    3,3,12,9,0
+    dc.b    3,2,13,12,0
+    dc.b    3,2,16,13,0
+    dc.b    4,3,4,3,2,1
+    dc.b    4,4,8,7,6,5
+    dc.b    4,3,12,11,10,9
+    dc.b    4,2,16,15,14,13
     even
-smesh_164:
+smesh_144:
     dc.w    17
+    dc.b    4,193,17,18,24,23
+    dc.b    4,193,18,19,20,21
+    dc.b    4,193,21,22,28,27
+    dc.b    4,193,27,26,25,24
+    dc.b    4,65,18,21,27,24
+    dc.b    3,6,4,1,0
+    dc.b    3,5,0,1,16
+    dc.b    3,7,5,4,0
+    dc.b    3,7,8,5,0
+    dc.b    3,7,9,8,0
+    dc.b    3,6,12,9,0
+    dc.b    3,5,13,12,0
+    dc.b    3,5,16,13,0
+    dc.b    4,6,4,3,2,1
+    dc.b    4,7,8,7,6,5
+    dc.b    4,6,12,11,10,9
+    dc.b    4,5,16,15,14,13
+    even
+smesh_145:
+    dc.w    22
     dc.b    4,193,21,22,26,25
     dc.b    4,193,23,24,28,27
     dc.b    4,193,30,23,22,29
     dc.b    4,193,27,32,31,26
     dc.b    4,65,22,23,27,26
-    dc.b    3,7,0,1,8
-    dc.b    3,5,8,7,0
-    dc.b    3,7,1,2,9
-    dc.b    3,7,2,3,9
-    dc.b    3,7,3,4,10
-    dc.b    3,5,4,5,10
-    dc.b    3,5,5,6,11
-    dc.b    3,5,6,7,11
-    dc.b    4,7,7,12,1,0
-    dc.b    4,7,12,3,2,1
-    dc.b    4,7,12,5,4,3
-    dc.b    4,7,12,7,6,5
+    dc.b    3,7,8,1,0
+    dc.b    3,5,0,7,8
+    dc.b    3,7,9,2,1
+    dc.b    3,7,1,8,12
+    dc.b    3,5,12,9,1
+    dc.b    3,7,9,3,2
+    dc.b    3,7,10,4,3
+    dc.b    3,5,3,9,12
+    dc.b    3,7,12,10,3
+    dc.b    3,5,10,5,4
+    dc.b    3,5,11,6,5
+    dc.b    3,5,5,10,12
+    dc.b    3,7,12,11,5
+    dc.b    3,5,11,7,6
+    dc.b    3,5,12,8,7
+    dc.b    3,7,7,11,12
+    dc.b    8,7,0,1,2,3,4,5,6,7
     even
-smesh_165:
+smesh_146:
     dc.w    12
     dc.b    4,193,7,6,3,2
     dc.b    4,193,26,27,8,7
@@ -3204,694 +3095,600 @@ smesh_165:
     dc.b    4,193,27,28,13,12
     dc.b    4,193,28,29,24,23
     dc.b    4,65,12,11,27,8
-    dc.b    4,7,30,31,32,33
-    dc.b    4,5,34,35,31,30
-    dc.b    4,7,30,33,37,34
-    dc.b    4,5,35,36,32,31
-    dc.b    4,7,36,37,33,32
-    dc.b    4,5,37,36,35,34
+    dc.b    4,7,33,32,31,30
+    dc.b    4,5,34,35,36,37
+    dc.b    4,5,30,31,35,34
+    dc.b    4,7,34,37,33,30
+    dc.b    4,5,31,32,36,35
+    dc.b    4,7,32,33,37,36
     even
-smesh_166:
+smesh_147:
     dc.w    9
     dc.b    4,193,23,24,21,20
     dc.b    4,193,24,25,22,21
-    dc.b    4,13,11,12,2,1
-    dc.b    4,13,12,13,3,2
-    dc.b    4,12,16,17,7,6
-    dc.b    4,12,17,18,8,7
-    dc.b    4,12,10,11,18,19
-    dc.b    4,12,17,16,13,12
-    dc.b    4,12,16,15,14,13
+    dc.b    4,13,1,2,12,11
+    dc.b    4,13,2,3,13,12
+    dc.b    4,12,6,7,17,16
+    dc.b    4,12,7,8,18,17
+    dc.b    4,12,19,18,11,10
+    dc.b    4,12,12,13,16,17
+    dc.b    4,12,13,14,15,16
     even
-smesh_167:
-    dc.w    16
-    dc.b    4,2,8,9,1,0
-    dc.b    4,2,0,7,15,8
-    dc.b    4,3,9,10,2,1
-    dc.b    4,4,10,11,3,2
-    dc.b    4,4,11,12,4,3
-    dc.b    4,4,12,13,5,4
-    dc.b    4,3,13,14,6,5
-    dc.b    4,2,14,15,7,6
-    dc.b    4,4,0,1,17,16
-    dc.b    4,4,16,23,7,0
-    dc.b    4,3,1,2,18,17
-    dc.b    4,2,2,3,19,18
-    dc.b    4,2,3,4,20,19
-    dc.b    4,2,4,5,21,20
-    dc.b    4,3,5,6,22,21
-    dc.b    4,4,6,7,23,22
+smesh_148:
+    dc.w    11
+    dc.b    4,2,0,1,9,8
+    dc.b    4,2,8,15,7,0
+    dc.b    4,3,1,2,10,9
+    dc.b    4,4,2,3,11,10
+    dc.b    4,4,3,4,12,11
+    dc.b    4,4,4,5,13,12
+    dc.b    4,3,5,6,14,13
+    dc.b    4,2,6,7,15,14
+    dc.b    8,2,7,6,5,4,3,2,1,0
+    dc.b    8,4,8,9,10,11,12,13,14,15
+    dc.b    8,4,16,17,18,19,20,21,22,23
     even
-smesh_168:
+smesh_149:
     dc.w    10
     dc.b    4,193,19,20,17,16
     dc.b    4,193,20,21,18,17
-    dc.b    4,4,0,1,2,3
-    dc.b    4,2,0,3,11,8
-    dc.b    4,4,4,5,6,7
-    dc.b    4,4,13,14,6,5
-    dc.b    4,2,8,11,14,13
-    dc.b    4,4,9,10,2,1
-    dc.b    4,2,4,7,15,12
-    dc.b    4,4,12,15,10,9
+    dc.b    4,4,3,2,1,0
+    dc.b    4,2,8,11,3,0
+    dc.b    4,4,7,6,5,4
+    dc.b    4,4,5,6,14,13
+    dc.b    4,2,13,14,11,8
+    dc.b    4,4,1,2,10,9
+    dc.b    4,2,12,15,7,4
+    dc.b    4,4,9,10,15,12
     even
-smesh_169:
+smesh_150:
     dc.w    19
     dc.b    4,193,25,26,23,22
     dc.b    4,193,26,27,24,23
-    dc.b    3,7,0,1,2
-    dc.b    3,5,8,7,6
-    dc.b    4,7,6,7,1,0
-    dc.b    4,5,0,2,8,6
-    dc.b    4,6,7,8,2,1
-    dc.b    3,7,3,4,5
-    dc.b    3,5,11,10,9
-    dc.b    4,6,9,10,4,3
-    dc.b    4,5,3,5,11,9
-    dc.b    4,7,10,11,5,4
-    dc.b    4,7,12,13,14,15
-    dc.b    4,7,16,17,13,12
-    dc.b    4,5,19,20,15,14
-    dc.b    4,7,21,18,17,16
-    dc.b    4,5,21,20,19,18
-    dc.b    5,5,12,15,20,21,16
-    dc.b    5,7,17,18,19,14,13
+    dc.b    3,7,2,1,0
+    dc.b    4,7,0,1,7,6
+    dc.b    3,5,6,7,8
+    dc.b    4,5,6,8,2,0
+    dc.b    4,6,1,2,8,7
+    dc.b    3,7,5,4,3
+    dc.b    4,5,9,11,5,3
+    dc.b    3,5,9,10,11
+    dc.b    4,6,3,4,10,9
+    dc.b    4,7,4,5,11,10
+    dc.b    4,7,12,13,17,16
+    dc.b    4,5,14,15,20,19
+    dc.b    4,7,16,17,18,21
+    dc.b    4,5,18,19,20,21
+    dc.b    4,7,15,14,13,12
+    dc.b    5,5,16,21,20,15,12
+    dc.b    5,7,13,14,19,18,17
     even
-smesh_170:
-    dc.w    11
+smesh_151:
+    dc.w    13
     dc.b    4,193,16,17,20,19
     dc.b    4,193,17,18,30,29
     dc.b    3,65,17,29,20
-    dc.b    4,5,8,9,1,0
-    dc.b    4,5,0,7,15,8
-    dc.b    4,5,9,10,2,1
-    dc.b    4,6,10,11,3,2
-    dc.b    4,7,11,12,4,3
-    dc.b    4,7,12,13,5,4
-    dc.b    4,7,13,14,6,5
-    dc.b    4,6,14,15,7,6
+    dc.b    4,5,8,15,7,0
+    dc.b    8,5,7,6,5,4,3,2,1,0
+    dc.b    8,7,8,9,10,11,12,13,14,15
+    dc.b    4,5,0,1,9,8
+    dc.b    4,5,1,2,10,9
+    dc.b    4,6,2,3,11,10
+    dc.b    4,7,3,4,12,11
+    dc.b    4,7,4,5,13,12
+    dc.b    4,7,5,6,14,13
+    dc.b    4,6,6,7,15,14
     even
-smesh_171:
+smesh_152:
     dc.w    9
     dc.b    4,193,23,24,21,20
     dc.b    4,193,24,25,22,21
-    dc.b    4,4,11,12,2,1
-    dc.b    4,4,12,13,3,2
-    dc.b    4,2,16,17,7,6
-    dc.b    4,2,17,18,8,7
-    dc.b    4,2,10,11,18,19
-    dc.b    4,2,17,16,13,12
-    dc.b    4,2,16,15,14,13
+    dc.b    4,4,1,2,12,11
+    dc.b    4,4,2,3,13,12
+    dc.b    4,2,6,7,17,16
+    dc.b    4,2,7,8,18,17
+    dc.b    4,2,19,18,11,10
+    dc.b    4,2,12,13,16,17
+    dc.b    4,2,13,14,15,16
     even
-smesh_172:
-    dc.w    16
+smesh_153:
+    dc.w    18
     dc.b    4,193,20,21,27,26
     dc.b    4,193,24,25,31,30
-    dc.b    4,2,0,1,2,3
-    dc.b    4,12,0,3,7,4
-    dc.b    4,13,5,6,2,1
-    dc.b    4,12,4,7,11,8
-    dc.b    4,13,4,8,9,17
-    dc.b    4,13,13,14,6,5
-    dc.b    4,13,19,12,13,5
-    dc.b    4,12,6,14,15,18
-    dc.b    4,12,16,10,11,7
-    dc.b    4,13,11,10,9,8
-    dc.b    4,12,17,16,10,9
-    dc.b    4,13,15,14,13,12
-    dc.b    4,13,12,15,18,19
-    dc.b    4,2,16,17,19,18
+    dc.b    4,2,3,2,1,0
+    dc.b    4,12,4,7,3,0
+    dc.b    4,13,1,2,6,5
+    dc.b    4,12,8,11,7,4
+    dc.b    4,13,5,6,14,13
+    dc.b    4,13,8,9,10,11
+    dc.b    4,13,12,13,14,15
+    dc.b    4,13,17,9,8,4
+    dc.b    4,13,5,13,12,19
+    dc.b    4,12,18,15,14,6
+    dc.b    4,12,7,11,10,16
+    dc.b    4,13,17,16,10,9
+    dc.b    4,12,12,15,18,19
+    dc.b    4,13,16,17,19,18
+    dc.b    6,13,0,1,5,19,17,4
+    dc.b    6,12,2,3,7,16,18,6
     even
-smesh_173:
-    dc.w    14
+smesh_154:
+    dc.w    24
     dc.b    4,193,29,30,26,25
     dc.b    4,193,31,32,28,27
     dc.b    4,193,35,31,30,33
     dc.b    4,193,27,36,34,26
     dc.b    4,65,30,31,27,26
-    dc.b    4,7,1,2,17,16
-    dc.b    4,7,4,5,6,18
-    dc.b    4,7,8,9,10,19
-    dc.b    4,7,12,13,14,20
-    dc.b    4,5,21,22,23,24
-    dc.b    4,5,0,1,2,3
-    dc.b    4,5,0,5,6,7
-    dc.b    4,7,0,9,10,11
-    dc.b    4,7,0,13,14,15
+    dc.b    4,7,16,17,2,1
+    dc.b    4,7,18,6,5,4
+    dc.b    4,7,19,10,9,8
+    dc.b    4,7,20,14,13,12
+    dc.b    4,5,24,23,22,21
+    dc.b    4,5,3,2,1,0
+    dc.b    4,5,7,6,5,0
+    dc.b    4,7,11,10,9,0
+    dc.b    4,7,15,14,13,0
+    dc.b    3,5,2,17,3
+    dc.b    3,5,17,21,3
+    dc.b    3,5,21,22,3
+    dc.b    3,5,22,18,3
+    dc.b    3,5,4,3,18
+    dc.b    3,7,11,10,19
+    dc.b    3,7,20,12,11
+    dc.b    3,7,24,20,11
+    dc.b    3,7,23,24,11
+    dc.b    3,7,19,23,11
     even
-smesh_174:
-    dc.w    9
-    dc.b    4,193,30,31,34,33
-    dc.b    4,193,31,32,35,34
-    dc.b    4,5,0,25,18,27
-    dc.b    4,7,28,20,25,0
-    dc.b    4,7,1,2,19,17
-    dc.b    4,5,3,4,21,19
-    dc.b    4,5,5,6,23,21
-    dc.b    4,7,7,8,17,23
-    dc.b    4,7,23,21,19,17
-    even
-smesh_175:
+smesh_155:
     dc.w    11
     dc.b    4,193,20,21,24,23
     dc.b    4,193,21,22,25,24
-    dc.b    4,2,10,11,1,0
-    dc.b    4,2,11,12,2,1
-    dc.b    4,2,12,13,3,2
-    dc.b    4,2,13,14,4,3
-    dc.b    4,2,14,15,5,4
-    dc.b    4,4,15,16,6,5
-    dc.b    4,4,16,17,7,6
-    dc.b    4,4,17,18,8,7
-    dc.b    4,4,18,19,9,8
+    dc.b    4,2,0,1,11,10
+    dc.b    4,2,1,2,12,11
+    dc.b    4,2,2,3,13,12
+    dc.b    4,2,3,4,14,13
+    dc.b    4,2,4,5,15,14
+    dc.b    4,4,5,6,16,15
+    dc.b    4,4,6,7,17,16
+    dc.b    4,4,7,8,18,17
+    dc.b    4,4,8,9,19,18
     even
-smesh_176:
+smesh_156:
     dc.w    13
     dc.b    4,193,12,13,16,15
     dc.b    4,193,13,14,32,31
     dc.b    4,193,23,24,22,21
     dc.b    3,65,13,31,16
-    dc.b    4,5,0,1,2,3
-    dc.b    4,7,5,6,2,1
-    dc.b    4,7,9,10,6,5
-    dc.b    4,7,11,10,9,8
-    dc.b    4,5,4,5,1,0
-    dc.b    4,7,0,3,7,4
-    dc.b    4,7,6,7,3,2
-    dc.b    4,5,8,9,5,4
-    dc.b    4,5,4,7,11,8
+    dc.b    4,7,1,2,6,5
+    dc.b    4,7,5,6,10,9
+    dc.b    4,5,3,2,1,0
+    dc.b    4,5,0,1,5,4
+    dc.b    4,7,4,7,3,0
+    dc.b    4,7,2,3,7,6
+    dc.b    4,5,4,5,9,8
+    dc.b    4,5,8,11,7,4
+    dc.b    4,7,8,9,10,11
     even
-smesh_177:
-    dc.w    19
+smesh_157:
+    dc.w    16
     dc.b    4,193,20,21,18,17
     dc.b    4,193,21,22,19,26
     dc.b    3,65,18,21,26
-    dc.b    3,3,0,1,2
-    dc.b    3,2,8,1,0
-    dc.b    3,4,0,2,3
-    dc.b    3,4,0,3,4
-    dc.b    3,4,0,4,5
-    dc.b    3,3,0,5,6
-    dc.b    3,2,0,6,7
-    dc.b    3,2,0,7,8
-    dc.b    4,3,1,2,10,9
-    dc.b    4,4,9,16,8,1
-    dc.b    4,2,2,3,11,10
-    dc.b    4,2,3,4,12,11
-    dc.b    4,2,4,5,13,12
-    dc.b    4,3,5,6,14,13
-    dc.b    4,4,6,7,15,14
-    dc.b    4,4,7,8,16,15
+    dc.b    3,2,0,1,8
+    dc.b    3,4,5,4,0
+    dc.b    8,4,9,10,11,12,13,14,15,16
+    dc.b    3,3,2,1,0
+    dc.b    3,4,3,2,0
+    dc.b    3,4,4,3,0
+    dc.b    3,3,6,5,0
+    dc.b    3,2,7,6,0
+    dc.b    3,2,8,7,0
+    dc.b    4,3,9,10,2,1
+    dc.b    4,2,11,12,4,3
+    dc.b    4,3,13,14,6,5
+    dc.b    4,4,15,16,8,7
     even
-smesh_178:
-    dc.w    6
-    dc.b    4,193,12,13,35,34
-    dc.b    4,193,32,33,39,38
-    dc.b    4,193,38,37,36,35
-    dc.b    4,2,0,1,2,3
-    dc.b    4,2,4,5,6,7
-    dc.b    4,2,8,9,10,11
-    even
-smesh_179:
+smesh_158:
     dc.w    10
     dc.b    4,193,17,18,15,14
     dc.b    4,193,18,19,16,15
-    dc.b    4,13,0,4,2,5
-    dc.b    4,13,1,4,3,5
-    dc.b    4,13,9,8,7,6
-    dc.b    4,12,6,7,11,10
-    dc.b    4,12,10,13,9,6
-    dc.b    4,13,7,8,12,11
-    dc.b    4,13,8,9,13,12
-    dc.b    4,2,10,11,12,13
+    dc.b    4,13,5,2,4,0
+    dc.b    4,13,5,3,4,1
+    dc.b    4,13,6,7,8,9
+    dc.b    4,12,10,11,7,6
+    dc.b    4,12,6,9,13,10
+    dc.b    4,13,11,12,8,7
+    dc.b    4,13,12,13,9,8
+    dc.b    4,2,13,12,11,10
     even
-smesh_180:
+smesh_159:
     dc.w    13
     dc.b    4,193,10,11,21,20
     dc.b    4,193,18,19,25,24
     dc.b    4,193,24,23,22,21
-    dc.b    3,4,0,1,2
-    dc.b    3,2,4,1,0
-    dc.b    3,4,0,2,3
-    dc.b    3,2,0,3,4
-    dc.b    4,4,4,3,2,1
-    dc.b    3,4,5,6,7
-    dc.b    3,2,9,6,5
-    dc.b    3,4,5,7,8
-    dc.b    3,2,5,8,9
-    dc.b    4,4,9,8,7,6
+    dc.b    3,4,2,1,0
+    dc.b    4,4,1,2,3,4
+    dc.b    3,2,0,1,4
+    dc.b    3,4,3,2,0
+    dc.b    3,2,4,3,0
+    dc.b    4,4,6,7,8,9
+    dc.b    3,4,7,6,5
+    dc.b    3,2,5,6,9
+    dc.b    3,4,8,7,5
+    dc.b    3,2,9,8,5
     even
-smesh_181:
-    dc.w    14
-    dc.b    4,193,27,28,25,24
-    dc.b    4,193,28,29,26,25
-    dc.b    4,12,12,13,1,0
-    dc.b    4,12,0,11,23,12
-    dc.b    4,13,17,18,6,5
-    dc.b    4,13,18,19,7,6
-    dc.b    4,13,13,14,2,1
-    dc.b    4,12,14,15,3,2
-    dc.b    4,12,15,16,4,3
-    dc.b    4,12,16,17,5,4
-    dc.b    4,12,19,20,8,7
-    dc.b    4,13,20,21,9,8
-    dc.b    4,13,21,22,10,9
-    dc.b    4,13,22,23,11,10
-    even
-smesh_182:
-    dc.w    17
-    dc.b    4,193,40,41,31,30
-    dc.b    4,193,41,42,39,38
-    dc.b    3,65,31,41,38
-    dc.b    4,2,3,2,1,0
-    dc.b    4,2,0,1,5,4
-    dc.b    4,4,4,7,3,0
-    dc.b    4,2,4,5,9,8
-    dc.b    4,4,8,11,7,4
-    dc.b    4,2,16,17,9,5
-    dc.b    4,4,7,11,28,29
-    dc.b    4,4,8,9,10,11
-    dc.b    4,4,17,18,10,9
-    dc.b    4,4,27,28,11,10
-    dc.b    4,2,19,18,17,16
-    dc.b    4,4,29,28,27,26
-    dc.b    4,2,20,21,13,12
-    dc.b    4,4,24,25,21,20
-    even
-smesh_183:
-    dc.w    13
-    dc.b    4,193,24,25,34,33
-    dc.b    4,193,31,32,35,34
-    dc.b    3,65,25,31,34
-    dc.b    4,4,3,9,15,21
-    dc.b    3,4,0,1,23
-    dc.b    3,2,5,6,7
-    dc.b    3,2,11,12,13
-    dc.b    3,4,17,18,19
-    dc.b    4,4,1,2,22,23
-    dc.b    4,2,22,21,3,2
-    dc.b    4,4,9,8,4,3
-    dc.b    4,4,15,14,10,9
-    dc.b    4,2,21,20,16,15
-    even
-smesh_184:
-    dc.w    6
-    dc.b    4,193,36,37,11,10
-    dc.b    4,193,24,23,22,21
-    dc.b    4,193,37,38,35,34
-    dc.b    3,65,11,37,34
-    dc.b    3,4,0,1,9
-    dc.b    3,3,9,2,0
-    even
-smesh_185:
-    dc.w    8
-    dc.b    4,193,11,12,9,8
-    dc.b    4,193,12,13,10,9
-    dc.b    4,7,0,3,1,6
-    dc.b    4,5,0,3,7,5
-    dc.b    4,7,6,2,5,0
-    dc.b    4,7,4,7,3,1
-    dc.b    4,5,1,4,2,6
-    dc.b    4,7,5,7,4,2
-    even
-smesh_186:
+smesh_160:
     dc.w    14
     dc.b    4,193,27,28,25,24
     dc.b    4,193,28,29,26,25
     dc.b    4,12,0,1,13,12
-    dc.b    4,12,3,4,16,15
-    dc.b    4,13,6,7,19,18
-    dc.b    4,13,9,10,22,21
-    dc.b    4,13,12,23,11,0
-    dc.b    4,12,1,2,14,13
+    dc.b    4,12,12,23,11,0
+    dc.b    4,13,1,2,14,13
     dc.b    4,12,2,3,15,14
-    dc.b    4,13,4,5,17,16
-    dc.b    4,12,5,6,18,17
-    dc.b    4,13,7,8,20,19
+    dc.b    4,12,3,4,16,15
+    dc.b    4,12,4,5,17,16
+    dc.b    4,13,5,6,18,17
+    dc.b    4,13,6,7,19,18
+    dc.b    4,12,7,8,20,19
     dc.b    4,13,8,9,21,20
-    dc.b    4,12,10,11,23,22
+    dc.b    4,13,9,10,22,21
+    dc.b    4,13,10,11,23,22
     even
-smesh_187:
-    dc.w    11
+smesh_161:
+    dc.w    13
+    dc.b    4,193,24,25,34,33
+    dc.b    4,193,31,32,35,34
+    dc.b    3,65,25,31,34
+    dc.b    4,4,21,15,9,3
+    dc.b    3,4,23,1,0
+    dc.b    3,2,7,6,5
+    dc.b    3,2,13,12,11
+    dc.b    3,4,19,18,17
+    dc.b    4,4,23,22,2,1
+    dc.b    4,2,2,3,21,22
+    dc.b    4,4,3,4,8,9
+    dc.b    4,4,9,10,14,15
+    dc.b    4,2,15,16,20,21
+    even
+smesh_162:
+    dc.w    4
+    dc.b    4,193,11,12,9,8
+    dc.b    4,193,12,13,10,9
+    dc.b    4,71,5,7,4,2
+    dc.b    4,71,0,3,1,6
+    even
+smesh_163:
+    dc.w    14
+    dc.b    4,193,27,28,25,24
+    dc.b    4,193,28,29,26,25
+    dc.b    4,13,21,22,10,9
+    dc.b    4,12,12,13,1,0
+    dc.b    4,13,0,11,23,12
+    dc.b    4,12,13,14,2,1
+    dc.b    4,12,14,15,3,2
+    dc.b    4,12,15,16,4,3
+    dc.b    4,13,16,17,5,4
+    dc.b    4,12,17,18,6,5
+    dc.b    4,13,18,19,7,6
+    dc.b    4,13,19,20,8,7
+    dc.b    4,13,20,21,9,8
+    dc.b    4,12,22,23,11,10
+    even
+smesh_164:
+    dc.w    9
     dc.b    4,193,19,20,11,10
     dc.b    4,193,20,21,18,17
     dc.b    3,65,11,20,17
-    dc.b    3,2,3,1,0
-    dc.b    3,4,0,2,3
-    dc.b    3,4,9,8,7
-    dc.b    4,2,1,3,6,4
-    dc.b    4,4,5,6,3,2
-    dc.b    3,3,0,1,2
-    dc.b    3,4,6,5,4
-    dc.b    4,3,4,5,2,1
+    dc.b    3,4,7,8,9
+    dc.b    3,3,2,1,0
+    dc.b    3,2,0,1,3
+    dc.b    3,4,3,2,0
+    dc.b    3,4,1,2,3
+    dc.b    3,4,4,5,6
     even
-smesh_188:
+smesh_165:
     dc.w    16
     dc.b    4,193,30,31,21,20
     dc.b    4,193,31,32,29,28
     dc.b    3,65,21,31,28
-    dc.b    4,5,0,1,2,3
-    dc.b    4,7,19,18,17,16
-    dc.b    4,7,4,5,1,0
-    dc.b    4,5,0,3,7,4
-    dc.b    4,7,5,6,2,1
-    dc.b    4,5,6,7,3,2
-    dc.b    4,7,7,6,5,4
-    dc.b    4,5,8,9,10,11
-    dc.b    4,7,12,13,9,8
-    dc.b    4,5,8,11,15,12
-    dc.b    4,7,13,14,10,9
-    dc.b    4,5,14,15,11,10
-    dc.b    4,7,15,14,13,12
+    dc.b    4,5,3,2,1,0
+    dc.b    4,7,16,17,18,19
+    dc.b    4,7,0,1,5,4
+    dc.b    4,5,4,7,3,0
+    dc.b    4,7,1,2,6,5
+    dc.b    4,5,2,3,7,6
+    dc.b    4,7,4,5,6,7
+    dc.b    4,5,11,10,9,8
+    dc.b    4,7,8,9,13,12
+    dc.b    4,5,12,15,11,8
+    dc.b    4,7,9,10,14,13
+    dc.b    4,5,10,11,15,14
+    dc.b    4,7,12,13,14,15
     even
-smesh_189:
-    dc.w    12
-    dc.b    4,193,28,29,32,31
-    dc.b    4,193,29,30,39,38
-    dc.b    3,65,29,38,32
-    dc.b    3,6,16,7,0
-    dc.b    3,7,1,2,17
-    dc.b    3,6,3,4,18
-    dc.b    3,5,5,6,19
-    dc.b    4,7,0,1,17,16
-    dc.b    4,7,2,3,18,17
-    dc.b    4,5,4,5,19,18
-    dc.b    4,5,6,7,16,19
-    dc.b    4,5,16,17,18,19
-    even
-smesh_190:
+smesh_166:
     dc.w    15
     dc.b    4,193,21,22,27,26
     dc.b    4,193,23,24,37,36
     dc.b    4,193,31,30,29,28
     dc.b    4,193,35,34,33,32
     dc.b    4,193,20,25,40,38
-    dc.b    4,5,0,1,11,10
-    dc.b    4,5,0,9,19,10
-    dc.b    4,7,3,4,14,13
-    dc.b    4,7,14,15,5,4
-    dc.b    4,5,5,6,16,15
-    dc.b    4,7,8,9,19,18
-    dc.b    4,7,1,2,12,11
-    dc.b    4,5,2,3,13,12
-    dc.b    4,7,6,7,17,16
-    dc.b    4,5,7,8,18,17
+    dc.b    4,5,10,11,1,0
+    dc.b    4,7,0,9,19,10
+    dc.b    4,7,11,12,2,1
+    dc.b    4,5,12,13,3,2
+    dc.b    4,7,13,14,4,3
+    dc.b    4,5,14,15,5,4
+    dc.b    4,5,15,16,6,5
+    dc.b    4,7,16,17,7,6
+    dc.b    4,5,17,18,8,7
+    dc.b    4,7,18,19,9,8
     even
-smesh_191:
+smesh_167:
     dc.w    16
     dc.b    4,193,19,20,23,22
     dc.b    4,193,20,21,25,24
     dc.b    4,193,24,27,26,23
     dc.b    3,65,20,24,23
-    dc.b    3,5,14,9,8
-    dc.b    4,7,0,1,7,6
-    dc.b    4,7,6,11,5,0
-    dc.b    4,5,4,5,11,10
-    dc.b    6,7,5,4,3,2,1,0
-    dc.b    6,5,6,7,8,9,10,11
-    dc.b    3,7,8,12,14
-    dc.b    3,5,14,13,9
-    dc.b    3,7,12,13,14
-    dc.b    4,5,2,3,13,12
-    dc.b    5,7,1,2,12,8,7
-    dc.b    5,5,3,4,10,9,13
+    dc.b    4,7,6,7,1,0
+    dc.b    4,7,0,5,11,6
+    dc.b    3,5,8,9,14
+    dc.b    3,7,14,12,8
+    dc.b    3,5,9,13,14
+    dc.b    3,7,14,13,12
+    dc.b    4,5,12,13,3,2
+    dc.b    4,5,10,11,5,4
+    dc.b    5,7,7,8,12,2,1
+    dc.b    5,5,13,9,10,4,3
+    dc.b    6,7,0,1,2,3,4,5
+    dc.b    6,5,11,10,9,8,7,6
     even
-smesh_192:
+smesh_168:
     dc.w    7
     dc.b    4,193,3,4,1,0
     dc.b    4,193,4,5,2,1
-    dc.b    3,12,10,7,6
-    dc.b    3,12,6,9,10
-    dc.b    3,13,10,8,7
-    dc.b    3,13,10,9,8
-    dc.b    4,13,6,7,8,9
+    dc.b    4,13,9,8,7,6
+    dc.b    3,12,6,7,10
+    dc.b    3,12,10,9,6
+    dc.b    3,13,7,8,10
+    dc.b    3,13,8,9,10
     even
-smesh_193:
-    dc.w    5
-    dc.b    4,193,54,55,58,57
-    dc.b    4,193,55,56,59,58
-    dc.b    4,5,4,5,6,7
-    dc.b    4,5,22,23,24,25
-    dc.b    4,5,45,46,47,48
-    even
-smesh_194:
+smesh_169:
     dc.w    14
     dc.b    4,193,32,33,25,24
     dc.b    4,193,33,34,31,30
-    dc.b    4,7,12,13,1,0
-    dc.b    4,5,15,16,4,3
-    dc.b    4,5,18,19,7,6
-    dc.b    4,7,19,20,8,7
-    dc.b    4,7,0,11,23,12
-    dc.b    4,5,13,14,2,1
-    dc.b    4,7,14,15,3,2
-    dc.b    4,5,16,17,5,4
-    dc.b    4,5,17,18,6,5
-    dc.b    4,7,20,21,9,8
-    dc.b    4,7,21,22,10,9
-    dc.b    4,5,22,23,11,10
+    dc.b    4,5,3,4,16,15
+    dc.b    4,7,0,1,13,12
+    dc.b    4,7,12,23,11,0
+    dc.b    4,5,1,2,14,13
+    dc.b    4,7,2,3,15,14
+    dc.b    4,5,4,5,17,16
+    dc.b    4,5,5,6,18,17
+    dc.b    4,5,6,7,19,18
+    dc.b    4,7,7,8,20,19
+    dc.b    4,7,8,9,21,20
+    dc.b    4,7,9,10,22,21
+    dc.b    4,5,10,11,23,22
     even
-smesh_195:
-    dc.w    21
+smesh_170:
+    dc.w    18
     dc.b    4,193,30,33,32,28
     dc.b    4,193,33,31,29,32
-    dc.b    4,5,0,1,17,16
-    dc.b    4,7,1,2,3,17
-    dc.b    4,7,4,5,6,18
-    dc.b    4,7,6,7,19,18
-    dc.b    4,5,16,17,25,24
-    dc.b    4,7,18,19,27,26
-    dc.b    5,5,16,24,23,15,0
-    dc.b    5,5,7,8,20,27,19
-    dc.b    6,7,3,4,18,26,25,17
-    dc.b    4,7,13,12,3,2
-    dc.b    4,7,12,11,4,3
-    dc.b    4,5,11,10,5,4
-    dc.b    4,5,8,9,21,20
-    dc.b    4,5,9,10,11,21
-    dc.b    4,5,12,13,14,22
-    dc.b    4,7,14,15,23,22
-    dc.b    4,5,20,21,26,27
-    dc.b    4,7,22,23,24,25
-    dc.b    6,5,11,12,22,25,26,21
+    dc.b    4,5,16,17,1,0
+    dc.b    4,7,18,19,7,6
+    dc.b    4,5,24,25,17,16
+    dc.b    4,7,26,27,19,18
+    dc.b    4,7,17,3,2,1
+    dc.b    4,7,2,3,12,13
+    dc.b    4,7,3,4,11,12
+    dc.b    4,7,18,6,5,4
+    dc.b    4,5,4,5,10,11
+    dc.b    4,7,8,9,21,20
+    dc.b    4,5,22,14,13,12
+    dc.b    4,7,22,23,15,14
+    dc.b    4,7,25,24,23,22
+    dc.b    5,5,0,15,23,24,16
+    dc.b    6,7,17,25,26,18,4,3
+    dc.b    6,5,21,26,25,22,12,11
     even
-smesh_196:
+smesh_171:
     dc.w    11
     dc.b    4,193,12,11,1,0
     dc.b    4,193,13,14,5,4
     dc.b    4,193,14,15,8,7
     dc.b    4,193,15,13,11,10
     dc.b    4,193,27,26,17,16
-    dc.b    4,5,31,30,29,28
-    dc.b    4,7,28,29,33,32
-    dc.b    4,5,32,35,31,28
-    dc.b    4,7,29,30,34,33
-    dc.b    4,5,30,31,35,34
-    dc.b    4,7,32,33,34,35
+    dc.b    4,5,28,29,30,31
+    dc.b    4,7,35,34,33,32
+    dc.b    4,7,32,33,29,28
+    dc.b    4,5,28,31,35,32
+    dc.b    4,7,33,34,30,29
+    dc.b    4,5,34,35,31,30
     even
-smesh_197:
-    dc.w    19
+smesh_172:
+    dc.w    16
     dc.b    4,193,17,18,28,27
     dc.b    4,193,18,19,24,25
     dc.b    4,193,25,26,29,28
     dc.b    3,65,18,25,28
-    dc.b    4,7,8,7,6,5
-    dc.b    4,5,9,10,6,5
-    dc.b    4,7,5,8,12,9
-    dc.b    4,5,10,11,7,6
-    dc.b    4,7,11,12,8,7
-    dc.b    4,7,9,10,14,13
-    dc.b    4,5,13,16,12,9
-    dc.b    4,7,10,11,15,14
-    dc.b    4,5,11,12,16,15
-    dc.b    3,7,0,1,2
-    dc.b    3,5,4,1,0
-    dc.b    3,7,0,2,3
-    dc.b    3,5,0,3,4
-    dc.b    4,7,4,3,2,1
-    dc.b    4,5,13,14,15,16
+    dc.b    4,7,5,6,7,8
+    dc.b    3,7,2,1,0
+    dc.b    3,5,0,1,4
+    dc.b    3,7,3,2,0
+    dc.b    3,5,4,3,0
+    dc.b    4,7,1,2,3,4
+    dc.b    4,5,5,6,10,9
+    dc.b    4,7,7,8,12,11
+    dc.b    4,7,9,10,11,12
+    dc.b    4,5,9,12,16,13
+    dc.b    4,7,14,15,11,10
+    dc.b    4,5,16,15,14,13
     even
-smesh_198:
+smesh_173:
     dc.w    16
     dc.b    4,193,28,29,32,31
     dc.b    4,193,29,30,33,32
-    dc.b    4,2,14,15,1,0
-    dc.b    4,13,0,13,27,14
-    dc.b    4,2,18,19,5,4
-    dc.b    4,12,19,20,6,5
-    dc.b    4,12,20,21,7,6
-    dc.b    4,13,21,22,8,7
-    dc.b    4,13,25,26,12,11
-    dc.b    4,13,26,27,13,12
-    dc.b    4,12,15,16,2,1
-    dc.b    4,2,16,17,3,2
-    dc.b    4,13,17,18,4,3
-    dc.b    4,13,22,23,9,8
-    dc.b    4,13,23,24,10,9
-    dc.b    4,12,24,25,11,10
+    dc.b    4,2,0,1,15,14
+    dc.b    4,13,14,27,13,0
+    dc.b    4,2,4,5,19,18
+    dc.b    4,12,5,6,20,19
+    dc.b    4,12,6,7,21,20
+    dc.b    4,13,7,8,22,21
+    dc.b    4,13,11,12,26,25
+    dc.b    4,13,12,13,27,26
+    dc.b    4,12,1,2,16,15
+    dc.b    4,2,2,3,17,16
+    dc.b    4,13,3,4,18,17
+    dc.b    4,13,8,9,23,22
+    dc.b    4,13,9,10,24,23
+    dc.b    4,12,10,11,25,24
     even
-smesh_199:
+smesh_174:
     dc.w    30
     dc.b    4,193,28,29,32,31
     dc.b    4,193,29,30,33,32
-    dc.b    3,4,0,1,2
-    dc.b    3,3,3,1,0
-    dc.b    3,2,0,2,3
-    dc.b    3,4,3,2,1
-    dc.b    3,4,4,5,6
-    dc.b    3,3,7,5,4
-    dc.b    3,2,4,6,7
-    dc.b    3,4,7,6,5
-    dc.b    3,4,8,9,10
-    dc.b    3,3,11,9,8
-    dc.b    3,2,8,10,11
-    dc.b    3,4,11,10,9
-    dc.b    3,4,12,13,14
-    dc.b    3,3,15,13,12
-    dc.b    3,2,12,14,15
-    dc.b    3,4,15,14,13
-    dc.b    3,4,16,17,18
-    dc.b    3,3,19,17,16
-    dc.b    3,2,16,18,19
-    dc.b    3,4,19,18,17
-    dc.b    3,4,20,21,22
-    dc.b    3,3,23,21,20
-    dc.b    3,2,20,22,23
-    dc.b    3,4,23,22,21
-    dc.b    3,4,24,25,26
-    dc.b    3,3,27,25,24
-    dc.b    3,2,24,26,27
-    dc.b    3,4,27,26,25
+    dc.b    3,4,1,2,3
+    dc.b    3,4,2,1,0
+    dc.b    3,3,0,1,3
+    dc.b    3,2,3,2,0
+    dc.b    3,4,5,6,7
+    dc.b    3,4,6,5,4
+    dc.b    3,3,4,5,7
+    dc.b    3,2,7,6,4
+    dc.b    3,2,11,10,8
+    dc.b    3,4,9,10,11
+    dc.b    3,4,10,9,8
+    dc.b    3,3,8,9,11
+    dc.b    3,4,13,14,15
+    dc.b    3,4,14,13,12
+    dc.b    3,3,12,13,15
+    dc.b    3,2,15,14,12
+    dc.b    3,4,17,18,19
+    dc.b    3,4,18,17,16
+    dc.b    3,3,16,17,19
+    dc.b    3,2,19,18,16
+    dc.b    3,4,21,22,23
+    dc.b    3,4,22,21,20
+    dc.b    3,3,20,21,23
+    dc.b    3,2,23,22,20
+    dc.b    3,4,25,26,27
+    dc.b    3,4,26,25,24
+    dc.b    3,3,24,25,27
+    dc.b    3,2,27,26,24
     even
-smesh_200:
+smesh_175:
     dc.w    18
     dc.b    4,193,24,25,31,30
     dc.b    4,193,28,29,35,34
     dc.b    4,193,34,33,32,31
     dc.b    3,65,28,34,31
-    dc.b    4,2,0,1,2,3
-    dc.b    4,4,23,22,21,20
-    dc.b    4,2,4,5,1,0
-    dc.b    4,2,0,3,7,4
-    dc.b    4,4,5,6,2,1
-    dc.b    4,4,6,7,3,2
-    dc.b    4,4,7,6,5,4
-    dc.b    4,2,8,9,10,11
-    dc.b    4,2,12,13,9,8
-    dc.b    4,2,8,11,15,12
-    dc.b    4,4,13,14,10,9
-    dc.b    4,4,14,15,11,10
-    dc.b    4,4,15,14,13,12
-    dc.b    4,4,19,18,17,16
+    dc.b    4,2,3,2,1,0
+    dc.b    4,4,20,21,22,23
+    dc.b    4,2,0,1,5,4
+    dc.b    4,2,4,7,3,0
+    dc.b    4,4,1,2,6,5
+    dc.b    4,4,2,3,7,6
+    dc.b    4,4,4,5,6,7
+    dc.b    4,2,11,10,9,8
+    dc.b    4,2,8,9,13,12
+    dc.b    4,2,12,15,11,8
+    dc.b    4,4,9,10,14,13
+    dc.b    4,4,10,11,15,14
+    dc.b    4,4,12,13,14,15
+    dc.b    4,4,16,17,18,19
     even
-smesh_201:
+smesh_176:
     dc.w    27
     dc.b    4,193,24,25,28,27
     dc.b    4,193,25,26,32,31
     dc.b    4,193,31,30,29,28
     dc.b    3,65,25,31,28
-    dc.b    3,5,0,8,16
-    dc.b    3,5,23,15,7
-    dc.b    4,7,16,17,1,0
-    dc.b    4,7,17,18,2,1
-    dc.b    4,7,18,19,3,2
-    dc.b    4,7,19,20,4,3
-    dc.b    4,7,20,21,5,4
-    dc.b    4,7,21,22,6,5
-    dc.b    4,7,22,23,7,6
-    dc.b    4,7,8,9,17,16
-    dc.b    4,7,9,10,18,17
-    dc.b    4,7,10,11,19,18
-    dc.b    4,7,11,12,20,19
-    dc.b    4,7,12,13,21,20
-    dc.b    4,6,13,14,22,21
-    dc.b    4,5,14,15,23,22
-    dc.b    4,5,0,1,9,8
-    dc.b    4,5,1,2,10,9
-    dc.b    4,5,2,3,11,10
-    dc.b    4,5,3,4,12,11
-    dc.b    4,5,4,5,13,12
-    dc.b    4,6,5,6,14,13
-    dc.b    4,7,6,7,15,14
+    dc.b    4,7,0,1,17,16
+    dc.b    4,7,1,2,18,17
+    dc.b    4,7,2,3,19,18
+    dc.b    4,7,3,4,20,19
+    dc.b    4,7,4,5,21,20
+    dc.b    4,7,5,6,22,21
+    dc.b    4,7,6,7,23,22
+    dc.b    4,7,19,20,12,11
+    dc.b    3,5,16,8,0
+    dc.b    3,5,7,15,23
+    dc.b    4,5,8,9,1,0
+    dc.b    4,5,9,10,2,1
+    dc.b    4,5,10,11,3,2
+    dc.b    4,5,11,12,4,3
+    dc.b    4,5,12,13,5,4
+    dc.b    4,6,13,14,6,5
+    dc.b    4,7,14,15,7,6
+    dc.b    4,7,16,17,9,8
+    dc.b    4,7,17,18,10,9
+    dc.b    4,7,18,19,11,10
+    dc.b    4,7,20,21,13,12
+    dc.b    4,6,21,22,14,13
+    dc.b    4,5,22,23,15,14
     even
-smesh_202:
+smesh_177:
     dc.w    12
     dc.b    4,193,11,17,20,18
-    dc.b    3,13,1,2,8
-    dc.b    3,13,4,5,6
-    dc.b    6,13,2,3,4,6,7,8
-    dc.b    3,12,9,2,1
-    dc.b    3,13,1,8,9
-    dc.b    3,12,10,5,4
-    dc.b    3,13,10,6,5
-    dc.b    4,12,0,3,2,9
-    dc.b    4,12,10,4,3,0
-    dc.b    4,13,0,7,6,10
-    dc.b    4,13,9,8,7,0
+    dc.b    3,13,8,2,1
+    dc.b    3,13,6,5,4
+    dc.b    6,13,8,7,6,4,3,2
+    dc.b    3,12,1,2,9
+    dc.b    3,13,9,8,1
+    dc.b    3,12,4,5,10
+    dc.b    3,13,5,6,10
+    dc.b    4,12,9,2,3,0
+    dc.b    4,12,0,3,4,10
+    dc.b    4,13,10,6,7,0
+    dc.b    4,13,0,7,8,9
     even
-smesh_203:
+smesh_178:
     dc.w    9
     dc.b    4,193,12,13,10,9
     dc.b    4,193,13,14,11,21
     dc.b    3,65,10,13,21
-    dc.b    3,13,0,1,2
-    dc.b    3,2,5,4,3
-    dc.b    3,13,6,7,8
-    dc.b    4,12,3,4,7,6
-    dc.b    4,13,6,8,5,3
-    dc.b    4,12,4,5,8,7
+    dc.b    3,13,2,1,0
+    dc.b    3,2,3,4,5
+    dc.b    3,13,8,7,6
+    dc.b    4,12,6,7,4,3
+    dc.b    4,13,3,5,2,0
+    dc.b    4,12,1,2,5,4
     even
-smesh_204:
+smesh_179:
     dc.w    14
-    dc.b    3,13,4,5,6
-    dc.b    3,13,7,5,4
-    dc.b    3,13,4,6,9
-    dc.b    3,13,8,6,5
-    dc.b    3,12,2,1,0
-    dc.b    3,13,0,1,3
-    dc.b    3,12,3,2,0
-    dc.b    3,13,1,2,3
-    dc.b    3,13,7,4,1
-    dc.b    3,13,1,4,9
-    dc.b    3,12,2,5,7
-    dc.b    3,12,8,5,2
-    dc.b    3,13,3,6,8
-    dc.b    3,12,9,6,3
+    dc.b    3,13,6,5,4
+    dc.b    3,13,4,5,7
+    dc.b    3,13,9,6,4
+    dc.b    3,13,5,6,8
+    dc.b    3,12,0,1,2
+    dc.b    3,13,3,1,0
+    dc.b    3,12,0,2,3
+    dc.b    3,13,3,2,1
+    dc.b    3,13,1,4,7
+    dc.b    3,13,9,4,1
+    dc.b    3,12,7,5,2
+    dc.b    3,12,2,5,8
+    dc.b    3,13,8,6,3
+    dc.b    3,12,3,6,9
     even
-smesh_205:
-    dc.w    12
-    dc.b    4,7,0,4,12,13
-    dc.b    4,7,22,23,5,1
-    dc.b    4,5,2,6,20,21
-    dc.b    4,5,14,17,7,3
-    dc.b    4,5,4,8,15,12
-    dc.b    4,7,23,16,9,5
-    dc.b    4,7,6,10,19,20
-    dc.b    4,5,17,18,11,7
-    dc.b    4,7,13,14,3,0
-    dc.b    4,5,1,2,21,22
-    dc.b    4,5,8,9,16,15
-    dc.b    4,7,10,11,18,19
-    even
-smesh_206:
+smesh_180:
     dc.w    19
     dc.b    4,193,24,25,43,42
     dc.b    4,193,40,41,44,43
     dc.b    3,65,25,40,43
-    dc.b    4,7,6,7,1,0
-    dc.b    4,6,0,5,11,6
-    dc.b    4,7,7,8,2,1
-    dc.b    4,7,8,9,3,2
-    dc.b    4,5,9,10,4,3
-    dc.b    4,5,10,11,5,4
-    dc.b    6,5,0,1,2,3,4,5
-    dc.b    6,7,11,10,9,8,7,6
-    dc.b    4,7,18,19,13,12
-    dc.b    4,6,12,17,23,18
-    dc.b    4,7,19,20,14,13
-    dc.b    4,7,20,21,15,14
-    dc.b    4,5,21,22,16,15
-    dc.b    4,5,22,23,17,16
-    dc.b    6,5,12,13,14,15,16,17
-    dc.b    6,7,23,22,21,20,19,18
+    dc.b    4,7,0,1,7,6
+    dc.b    6,5,5,4,3,2,1,0
+    dc.b    6,7,6,7,8,9,10,11
+    dc.b    4,6,6,11,5,0
+    dc.b    4,7,1,2,8,7
+    dc.b    4,7,2,3,9,8
+    dc.b    4,5,3,4,10,9
+    dc.b    4,5,4,5,11,10
+    dc.b    4,7,12,13,19,18
+    dc.b    6,5,17,16,15,14,13,12
+    dc.b    6,7,18,19,20,21,22,23
+    dc.b    4,6,18,23,17,12
+    dc.b    4,7,13,14,20,19
+    dc.b    4,7,14,15,21,20
+    dc.b    4,5,15,16,22,21
+    dc.b    4,5,16,17,23,22
     even

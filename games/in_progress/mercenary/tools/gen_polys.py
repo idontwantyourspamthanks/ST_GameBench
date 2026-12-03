@@ -118,9 +118,65 @@ def subdivide_collinear_edges(verts: list, edges: list[tuple[int, int]]) -> list
     return list(out)
 
 
-def find_faces(mesh: dict) -> list[tuple[list[int], tuple[float, float, float]]]:
+def _point_in_poly_2d(px: float, py: float, poly: list[tuple[float, float]]) -> bool:
+    inside = False
+    n = len(poly)
+    for i in range(n):
+        x1, y1 = poly[i]
+        x2, y2 = poly[(i + 1) % n]
+        if ((y1 > py) != (y2 > py)) and (px < (x2 - x1) * (py - y1) / (y2 - y1 + 1e-12) + x1):
+            inside = not inside
+    return inside
+
+
+def _ear_clip_2d(pts2d: list[tuple[float, float]], cyc: list[int]) -> list[list[int]]:
+    """Triangulate a simple 2D polygon (any winding) into triangles of vertex indices."""
+    n = len(cyc)
+    if n < 3:
+        return []
+    if n == 3:
+        return [list(cyc)]
+    area2 = sum(pts2d[i][0] * pts2d[(i + 1) % n][1] - pts2d[(i + 1) % n][0] * pts2d[i][1] for i in range(n))
+    if abs(area2) < 1e-6:
+        return []
+    order = list(range(n))
+    if area2 < 0:
+        order.reverse()
+    tris: list[list[int]] = []
+    guard = 0
+    while len(order) > 3 and guard < n * n:
+        guard += 1
+        m = len(order)
+        clipped = False
+        for i in range(m):
+            ia, ib, ic = order[(i - 1) % m], order[i], order[(i + 1) % m]
+            ax, ay = pts2d[ia]
+            bx, by = pts2d[ib]
+            cx, cy = pts2d[ic]
+            cross = (bx - ax) * (cy - ay) - (by - ay) * (cx - ax)
+            if cross <= 1e-6:
+                continue
+            tri2d = [(ax, ay), (bx, by), (cx, cy)]
+            if any(
+                j not in (ia, ib, ic) and _point_in_poly_2d(pts2d[j][0], pts2d[j][1], tri2d)
+                for j in order
+            ):
+                continue
+            tris.append([cyc[ia], cyc[ib], cyc[ic]])
+            order.pop(i)
+            clipped = True
+            break
+        if not clipped:
+            return []
+    if len(order) == 3:
+        tris.append([cyc[order[0]], cyc[order[1]], cyc[order[2]]])
+    return tris
+
+
+def find_faces(mesh: dict, hull_verts: list[tuple[float, float, float]] | None = None) -> list[tuple[list[int], tuple[float, float, float]]]:
     verts = mesh["verts"]
     n_verts = len(verts)
+    test_verts = hull_verts if hull_verts is not None else verts
     sub_edges = subdivide_collinear_edges(verts, mesh["edges"])
     adj: dict[int, set[int]] = defaultdict(set)
     edge_set = set()
@@ -130,7 +186,7 @@ def find_faces(mesh: dict) -> list[tuple[list[int], tuple[float, float, float]]]
             adj[v].add(u)
             edge_set.add((min(u, v), max(u, v)))
 
-    # Find all simple cycles of length 3..6
+    # Find all simple cycles of length 3..8 (8-gons cover octagonal towers like S3 11-05)
     raw_cycles: dict[frozenset[int], list[int]] = {}
 
     def dfs(start: int, cur: int, path: list[int], max_len: int):
@@ -147,7 +203,7 @@ def find_faces(mesh: dict) -> list[tuple[list[int], tuple[float, float, float]]]
                 path.pop()
 
     for s in range(n_verts):
-        dfs(s, s, [s], 6)
+        dfs(s, s, [s], 8)
 
     # Sort smallest cycles first so triangles take priority over composite quads
     candidates = sorted(raw_cycles.values(), key=len)
@@ -195,7 +251,7 @@ def find_faces(mesh: dict) -> list[tuple[list[int], tuple[float, float, float]]]
 
         # 3D half-space outer-face test against all mesh vertices
         p0 = verts[cyc[0]]
-        dots = [vec_dot(vec_sub(v, p0), normal) for v in verts]
+        dots = [vec_dot(vec_sub(v, p0), normal) for v in test_verts]
         mn, mx = min(dots), max(dots)
         if mx <= 1.5:
             pass  # normal points outward
@@ -255,6 +311,82 @@ def find_faces(mesh: dict) -> list[tuple[list[int], tuple[float, float, float]]]
                 added = True
         if not added:
             break
+
+    # Pass 2: recover concave planar loops (e.g. arch facades) on axis-aligned planes and ear-clip
+    uncov = [e for e in edge_set if edge_use[e] == 0]
+    if len(uncov) >= 3:
+        for axis in (0, 1, 2):
+            planes: dict[float, list[tuple[int, int]]] = defaultdict(list)
+            for u, v in edge_set:
+                if abs(verts[u][axis] - verts[v][axis]) < 0.05:
+                    planes[round(verts[u][axis], 1)].append((u, v))
+            ax_u, ax_v = (1, 2) if axis == 0 else ((0, 2) if axis == 1 else (0, 1))
+            for _, p_edges in planes.items():
+                if len(p_edges) < 5:
+                    continue
+                if not any(edge_use[e] == 0 for e in p_edges):
+                    continue
+                padj: dict[int, list[int]] = defaultdict(list)
+                for u, v in p_edges:
+                    padj[u].append(v)
+                    padj[v].append(u)
+                # Trace simple planar loops of length 5..18 starting from uncovered edges
+                plane_loops: dict[frozenset[int], list[int]] = {}
+                for eu, ev in p_edges:
+                    if edge_use[(eu, ev)] > 0:
+                        continue
+                    def pdfs(cur: int, path: list[int], target: int):
+                        if len(path) >= 5 and target in padj[cur]:
+                            key = frozenset(path)
+                            if key not in plane_loops:
+                                plane_loops[key] = list(path)
+                            return
+                        if len(path) >= 18:
+                            return
+                        for nxt in padj[cur]:
+                            if nxt not in path and nxt != target:
+                                path.append(nxt)
+                                pdfs(nxt, path, target)
+                                path.pop()
+                    pdfs(ev, [eu, ev], eu)
+                for cyc in sorted(plane_loops.values(), key=len):
+                    c_edges = [
+                        (min(cyc[i], cyc[(i + 1) % len(cyc)]), max(cyc[i], cyc[(i + 1) % len(cyc)]))
+                        for i in range(len(cyc))
+                    ]
+                    if sum(1 for e in c_edges if edge_use[e] == 0) < 3:
+                        continue
+                    if any(edge_use[e] >= (4 if verts[e[0]][1] == 0 and verts[e[1]][1] == 0 else 2) for e in c_edges):
+                        continue
+                    pts2d = [(verts[i][ax_u], verts[i][ax_v]) for i in cyc]
+                    tris = _ear_clip_2d(pts2d, cyc)
+                    if not tris:
+                        continue
+                    # Compute plane normal from first valid triangle and orient outward
+                    normal = vec_norm(vec_cross(
+                        vec_sub(verts[tris[0][1]], verts[tris[0][0]]),
+                        vec_sub(verts[tris[0][2]], verts[tris[0][0]]),
+                    ))
+                    fc = (
+                        sum(verts[i][0] for i in cyc) / len(cyc),
+                        sum(verts[i][1] for i in cyc) / len(cyc),
+                        sum(verts[i][2] for i in cyc) / len(cyc),
+                    )
+                    flip = vec_dot(normal, vec_sub(fc, centroid)) < 0
+                    if axis == 1 and normal[1] < 0:
+                        flip = True
+                    if flip:
+                        normal = (-normal[0], -normal[1], -normal[2])
+                    for tri in tris:
+                        tn = vec_cross(
+                            vec_sub(verts[tri[1]], verts[tri[0]]),
+                            vec_sub(verts[tri[2]], verts[tri[0]]),
+                        )
+                        if vec_dot(tn, normal) < 0:
+                            tri = [tri[0], tri[2], tri[1]]
+                        accepted.append((tri, normal))
+                    for e in c_edges:
+                        edge_use[e] += 1
 
     return accepted
 
@@ -497,11 +629,35 @@ def polygonize_structure(s: dict, sid: int) -> list[tuple[list[int], int]]:
         remap = {v: idx for idx, v in enumerate(comp)}
         comp_verts = [verts[v] for v in comp]
         comp_edges = [(remap[u], remap[v]) for u, v in edges if u in remap and v in remap]
+        is_2d_blade = (
+            len({v[0] for v in comp_verts}) <= 1
+            or len({v[2] for v in comp_verts}) <= 1
+        )
         sub_mesh = {"verts": comp_verts, "edges": comp_edges}
-        faces = find_faces(sub_mesh)
+        faces = find_faces(sub_mesh, hull_verts=verts[:limit])
         for cyc, n in faces:
             orig_cyc = [comp[i] for i in cyc]
-            all_faces.append((orig_cyc, choose_struct_color(sid, n)))
+            col = choose_struct_color(sid, n)
+            if is_2d_blade:
+                col |= 0x40
+            all_faces.append((orig_cyc, col))
+
+    if 1 <= len(all_faces) <= 2:
+        all_faces = [(cyc, col | 0x40) for cyc, col in all_faces]
+
+    # Open-wireframe fallback for skeletal sculptures (e.g. AIRPORT sign, lattice towers, starburst)
+    # Must return [] (not road_faces) so hook_struct_draw falls back to .s_fallback_wire!
+    if len(edges) >= 10:
+        if not all_faces:
+            return []
+        b_set = {(min(u, v), max(u, v)) for u, v in subdivide_collinear_edges(verts[:limit], edges)}
+        c_set = set()
+        for cyc, _ in all_faces:
+            for i in range(len(cyc)):
+                u, v = cyc[i], cyc[(i + 1) % len(cyc)]
+                c_set.add((min(u, v), max(u, v)))
+        if len(b_set & c_set) / max(1, len(b_set)) < 0.55:
+            return []
 
     return road_faces + all_faces
 
@@ -586,7 +742,8 @@ def generate_structs(e3: bytes, s3: bytes) -> None:
         lines.append(f"{lbl}:")
         lines.append(f"    dc.w    {len(faces)}")
         for cyc, col in faces:
-            v_str = ",".join(str(v) for v in cyc)
+            v_list = list(reversed(cyc)) if not (col & 0x40) else cyc
+            v_str = ",".join(str(v) for v in v_list)
             lines.append(f"    dc.b    {len(cyc)},{col},{v_str}")
         lines.append("    even")
 
