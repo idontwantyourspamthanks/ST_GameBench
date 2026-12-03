@@ -46,7 +46,6 @@ fi
 COMMON=(
     --harddrive "$GAME_SRC"
     --auto "$AUTO_PRG"
-    --monitor rgb
     --fast-boot yes
     --sound 50066
     --confirm-quit no
@@ -55,18 +54,22 @@ COMMON=(
 case "$MACHINE" in
     ste)
         exec "$HATARI" --machine ste --memsize 1024 --cpuclock 8 --tos "$TOS_DIR/TOS_1_62.img" \
-            "${COMMON[@]}" "$@"
+            --monitor rgb "${COMMON[@]}" "$@"
         ;;
     st)
         exec "$HATARI" --machine st --memsize 1024 --cpuclock 8 --tos "$TOS_DIR/TOS_1_04.img" \
-            "${COMMON[@]}" "$@"
+            --monitor rgb "${COMMON[@]}" "$@"
         ;;
     megaste)
         exec "$HATARI" --machine megaste --memsize 2048 --cpuclock 16 --tos "$TOS_DIR/TOS_2_06.img" \
-            "${COMMON[@]}" "$@"
+            --monitor rgb "${COMMON[@]}" "$@"
+        ;;
+    tt)
+        exec "$HATARI" --machine tt --memsize 4096 --cpuclock 32 --tos "$TOS_DIR/TOS_3_06_uk.img" \
+            --monitor vga --mmu true "${COMMON[@]}" "$@"
         ;;
     *)
-        echo "Usage: $0 <ste|st|megaste|orig> [1|2|targ|second] [extra hatari args...]" >&2
+        echo "Usage: $0 <ste|st|megaste|tt|orig> [1|2|targ|second] [extra hatari args...]" >&2
         exit 1
         ;;
 esac

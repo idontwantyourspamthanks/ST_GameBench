@@ -2,10 +2,11 @@
 """Render side-by-side Wireframe vs Filled contact sheets for every unique structure in E3 and S3."""
 from __future__ import annotations
 
+import html
 import math
 import struct
 import sys
-from collections import Counter
+from collections import Counter, defaultdict
 from pathlib import Path
 from PIL import Image, ImageDraw
 
@@ -14,6 +15,7 @@ EXTRACTED_DIR = GAME_DIR / "work" / "extracted"
 AUDIT_DIR = GAME_DIR / "work" / "audit"
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
+import gen_map_data  # noqa: E402
 import gen_polys  # noqa: E402
 
 # vp_pal from patches/merc_enh.s ($0RGB -> RGB)
@@ -137,6 +139,12 @@ def audit_game(tag: str) -> list[dict]:
     data = (EXTRACTED_DIR / f"{tag.upper()}3").read_bytes()
     offs = [struct.unpack_from(">H", data, 0x400 + i * 2)[0] for i in range(256)]
     off_counts = Counter(o for o in offs if o != 0)
+    off_sids: dict[int, list[int]] = defaultdict(list)
+    for sid, off in enumerate(offs):
+        if off != 0:
+            off_sids[off].append(sid)
+
+    surf_names = gen_map_data.SURF_NAMES.get(f"{tag}3", {})
     seen: set[int] = set()
     records: list[dict] = []
 
@@ -168,9 +176,16 @@ def audit_game(tag: str) -> list[dict]:
         tot_cnt = len(b_set)
         if tot_cnt == 0:
             continue
+        all_sids = off_sids[off]
+        all_locs = [f"{s & 15:02d}-{s >> 4:02d}" for s in all_sids]
+        landmarks = [surf_names[s] for s in all_sids if s in surf_names]
         records.append({
+            "tag": tag,
+            "game": "Escape From Targ (E3)" if tag == "e" else "The Second City (S3)",
             "sid": sid,
-            "loc": f"{sid & 15:02d}-{sid >> 4:02d}",
+            "loc": all_locs[0],
+            "all_locs": all_locs,
+            "landmarks": landmarks,
             "off": off,
             "count": off_counts[off],
             "st": st,
@@ -216,9 +231,331 @@ def save_sheets(records: list[dict], prefix: str, per_sheet: int = 8) -> list[Pa
     return saved
 
 
+ANGLES: list[tuple[str, float, float]] = [
+    ("NE (35°)", 35.0, -26.0),
+    ("SE (125°)", 125.0, -26.0),
+    ("SW (215°)", 215.0, -26.0),
+    ("NW (305°)", 305.0, -26.0),
+]
+
+
+def save_html_report(all_records: list[dict]) -> Path:
+    """Generate an interactive HTML contact sheet with per-object cards, 4 angles (wire + solid), IDs & locations."""
+    AUDIT_DIR.mkdir(parents=True, exist_ok=True)
+    thumbs_dir = AUDIT_DIR / "thumbs"
+    thumbs_dir.mkdir(parents=True, exist_ok=True)
+
+    tw, th = 180, 124
+    cards_html: list[str] = []
+
+    for obj_id, rec in enumerate(all_records, start=1):
+        rec["obj_id"] = obj_id
+        tag = rec["tag"]
+        cov_pct = 100.0 * rec["ratio"]
+        cov_cls = "cov-ok" if cov_pct >= 99.5 else ("cov-warn" if cov_pct >= 75.0 else "cov-bad")
+
+        # Location summary
+        all_locs = rec["all_locs"]
+        primary_loc = all_locs[0]
+        extra_locs = all_locs[1:]
+        if len(extra_locs) > 6:
+            extra_str = ", ".join(extra_locs[:6]) + f" (+{len(extra_locs) - 6} more)"
+        else:
+            extra_str = ", ".join(extra_locs)
+        all_locs_title = ", ".join(all_locs)
+        lmk_str = f" — {', '.join(rec['landmarks'])}" if rec["landmarks"] else ""
+
+        views_html: list[str] = []
+        for a_idx, (a_label, yaw, pitch) in enumerate(ANGLES):
+            w_name = f"obj_{obj_id:03d}_{tag}_a{a_idx}_w.png"
+            s_name = f"obj_{obj_id:03d}_{tag}_a{a_idx}_s.png"
+            render_tile(rec["st"], rec["faces"], yaw, pitch, False, tw, th).save(thumbs_dir / w_name)
+            render_tile(rec["st"], rec["faces"], yaw, pitch, True, tw, th).save(thumbs_dir / s_name)
+            views_html.append(
+                f"""<div class="angle-pair">
+                  <div class="angle-hdr">{html.escape(a_label)}</div>
+                  <div class="pair-imgs">
+                    <figure><img src="thumbs/{w_name}" width="{tw}" height="{th}" loading="lazy" alt="Object {obj_id} wireframe {a_label}"><figcaption>Wireframe</figcaption></figure>
+                    <figure><img src="thumbs/{s_name}" width="{tw}" height="{th}" loading="lazy" alt="Object {obj_id} solid {a_label}"><figcaption>Solid</figcaption></figure>
+                  </div>
+                </div>"""
+            )
+
+        search_blob = html.escape(
+            f"object {obj_id} #{obj_id} {tag}3 {rec['game']} {' '.join(all_locs)} 0x{rec['off']:04x} {' '.join(rec['landmarks'])}".lower()
+        )
+        badge_cls = "badge-e" if tag == "e" else "badge-s"
+        extra_html = (
+            f' <span class="extra-locs" title="{html.escape(all_locs_title)}">(also: {html.escape(extra_str)})</span>'
+            if extra_locs
+            else ""
+        )
+
+        cards_html.append(
+            f"""<section class="card" id="obj-{obj_id}" data-id="{obj_id}" data-game="{tag}" data-cov="{rec['ratio']:.6f}" data-count="{rec['count']}" data-search="{search_blob}">
+              <header class="card-hdr">
+                <div class="card-title">
+                  <a class="obj-id" href="#obj-{obj_id}">Object {obj_id}</a>
+                  <span class="badge {badge_cls}">{html.escape(rec['game'])}</span>
+                  <span class="meta">off=<code>0x{rec['off']:04x}</code> · faces={rec['b_faces']} · verts={rec['st']['n_verts']} · used ×{rec['count']}</span>
+                  <span class="cov {cov_cls}">cov {rec['cov']}/{rec['tot']} ({cov_pct:.0f}%)</span>
+                </div>
+                <div class="card-loc">
+                  <strong>Find in game:</strong> Sector <code>{html.escape(primary_loc)}</code>{html.escape(lmk_str)}{extra_html}
+                </div>
+              </header>
+              <div class="views-grid">
+                {''.join(views_html)}
+              </div>
+            </section>"""
+        )
+
+    e_cnt = sum(1 for r in all_records if r["tag"] == "e")
+    s_cnt = sum(1 for r in all_records if r["tag"] == "s")
+
+    page = f"""<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Mercenary 3D Structure Audit ({len(all_records)} Objects)</title>
+<style>
+  :root {{
+    --bg: #111318;
+    --card: #1a1e26;
+    --border: #2c3342;
+    --text: #e6ebf5;
+    --muted: #9aa5b8;
+    --accent: #f59e0b;
+    --e-col: #2563eb;
+    --s-col: #7c3aed;
+  }}
+  * {{ box-sizing: border-box; }}
+  body {{
+    margin: 0;
+    font-family: system-ui, -apple-system, Segoe UI, Roboto, sans-serif;
+    background: var(--bg);
+    color: var(--text);
+    line-height: 1.4;
+  }}
+  .topbar {{
+    position: sticky;
+    top: 0;
+    z-index: 10;
+    background: rgba(17, 19, 24, 0.96);
+    backdrop-filter: blur(6px);
+    border-bottom: 1px solid var(--border);
+    padding: 12px 20px;
+    display: flex;
+    flex-wrap: wrap;
+    gap: 12px;
+    align-items: center;
+    justify-content: space-between;
+  }}
+  .topbar h1 {{
+    margin: 0;
+    font-size: 18px;
+    font-weight: 700;
+  }}
+  .controls {{
+    display: flex;
+    flex-wrap: wrap;
+    gap: 8px;
+    align-items: center;
+  }}
+  button, select, input[type="search"] {{
+    background: #232834;
+    color: var(--text);
+    border: 1px solid var(--border);
+    border-radius: 6px;
+    padding: 6px 10px;
+    font-size: 13px;
+  }}
+  button {{ cursor: pointer; }}
+  button.active {{
+    background: var(--accent);
+    color: #111;
+    border-color: var(--accent);
+    font-weight: 700;
+  }}
+  input[type="search"] {{ width: 220px; }}
+  .count-pill {{ color: var(--muted); font-size: 13px; }}
+  main {{
+    max-width: 1640px;
+    margin: 0 auto;
+    padding: 18px 20px 60px;
+    display: flex;
+    flex-direction: column;
+    gap: 18px;
+  }}
+  .card {{
+    background: var(--card);
+    border: 1px solid var(--border);
+    border-radius: 10px;
+    padding: 14px 16px;
+  }}
+  .card-hdr {{
+    display: flex;
+    flex-direction: column;
+    gap: 6px;
+    margin-bottom: 12px;
+    padding-bottom: 10px;
+    border-bottom: 1px solid var(--border);
+  }}
+  .card-title {{
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 10px;
+  }}
+  .obj-id {{
+    font-size: 18px;
+    font-weight: 800;
+    color: var(--accent);
+    text-decoration: none;
+  }}
+  .obj-id:hover {{ text-decoration: underline; }}
+  .badge {{
+    font-size: 12px;
+    font-weight: 700;
+    padding: 2px 8px;
+    border-radius: 999px;
+    color: #fff;
+  }}
+  .badge-e {{ background: var(--e-col); }}
+  .badge-s {{ background: var(--s-col); }}
+  .meta {{ color: var(--muted); font-size: 13px; }}
+  .cov {{
+    margin-left: auto;
+    font-size: 12px;
+    font-weight: 700;
+    padding: 2px 8px;
+    border-radius: 6px;
+  }}
+  .cov-ok {{ background: #14532d; color: #86efac; }}
+  .cov-warn {{ background: #78350f; color: #fde68a; }}
+  .cov-bad {{ background: #7f1d1d; color: #fca5a5; }}
+  .card-loc {{ font-size: 13px; color: #d5dce8; }}
+  .extra-locs {{ color: var(--muted); font-size: 12px; }}
+  code {{
+    background: #111318;
+    border: 1px solid #2b3240;
+    border-radius: 4px;
+    padding: 1px 5px;
+    font-family: ui-monospace, SFMono-Regular, Menlo, monospace;
+    font-size: 12px;
+    color: #93c5fd;
+  }}
+  .views-grid {{
+    display: grid;
+    grid-template-columns: repeat(auto-fit, minmax(376px, 1fr));
+    gap: 12px;
+  }}
+  .angle-pair {{
+    background: #12151c;
+    border: 1px solid #252b38;
+    border-radius: 8px;
+    padding: 8px;
+  }}
+  .angle-hdr {{
+    font-size: 12px;
+    font-weight: 700;
+    color: var(--muted);
+    margin-bottom: 6px;
+    text-align: center;
+  }}
+  .pair-imgs {{
+    display: flex;
+    gap: 8px;
+    justify-content: center;
+  }}
+  figure {{
+    margin: 0;
+    text-align: center;
+  }}
+  figure img {{
+    display: block;
+    border: 1px solid #2e3545;
+    border-radius: 4px;
+    image-rendering: pixelated;
+  }}
+  figcaption {{
+    font-size: 11px;
+    color: var(--muted);
+    margin-top: 3px;
+  }}
+</style>
+</head>
+<body>
+<div class="topbar">
+  <h1>Mercenary 3D Structure Audit</h1>
+  <div class="controls">
+    <button class="filter-btn active" data-filter="all">All ({len(all_records)})</button>
+    <button class="filter-btn" data-filter="e">Targ / E3 ({e_cnt})</button>
+    <button class="filter-btn" data-filter="s">Second City / S3 ({s_cnt})</button>
+    <select id="sortSel" title="Sort objects">
+      <option value="id">Sort: Object ID</option>
+      <option value="cov">Sort: Lowest Coverage First</option>
+      <option value="count">Sort: Most Common First</option>
+    </select>
+    <input id="searchBox" type="search" placeholder="Filter ID, sector (08-08), 0x...">
+    <span class="count-pill" id="visCount">Showing {len(all_records)}</span>
+  </div>
+</div>
+<main id="cards">
+{''.join(cards_html)}
+</main>
+<script>
+const main = document.getElementById('cards');
+const cards = Array.from(main.querySelectorAll('.card'));
+const filterBtns = Array.from(document.querySelectorAll('.filter-btn'));
+const sortSel = document.getElementById('sortSel');
+const searchBox = document.getElementById('searchBox');
+const visCount = document.getElementById('visCount');
+let curFilter = 'all';
+
+function update() {{
+  const q = searchBox.value.trim().toLowerCase();
+  const mode = sortSel.value;
+  cards.sort((a, b) => {{
+    if (mode === 'cov') return parseFloat(a.dataset.cov) - parseFloat(b.dataset.cov) || parseInt(a.dataset.id) - parseInt(b.dataset.id);
+    if (mode === 'count') return parseInt(b.dataset.count) - parseInt(a.dataset.count) || parseInt(a.dataset.id) - parseInt(b.dataset.id);
+    return parseInt(a.dataset.id) - parseInt(b.dataset.id);
+  }});
+  let shown = 0;
+  for (const c of cards) {{
+    const okGame = curFilter === 'all' || c.dataset.game === curFilter;
+    const okQ = !q || c.dataset.search.includes(q);
+    c.style.display = (okGame && okQ) ? '' : 'none';
+    if (okGame && okQ) shown++;
+    main.appendChild(c);
+  }}
+  visCount.textContent = `Showing ${{shown}} / ${{cards.length}}`;
+}}
+
+for (const btn of filterBtns) {{
+  btn.addEventListener('click', () => {{
+    filterBtns.forEach(b => b.classList.remove('active'));
+    btn.classList.add('active');
+    curFilter = btn.dataset.filter;
+    update();
+  }});
+}}
+sortSel.addEventListener('change', update);
+searchBox.addEventListener('input', update);
+</script>
+</body>
+</html>
+"""
+    out_html = AUDIT_DIR / "index.html"
+    out_html.write_text(page, encoding="utf-8")
+    return out_html
+
+
 def main() -> None:
+    all_recs: list[dict] = []
     for tag in ("e", "s"):
         recs = audit_game(tag)
+        all_recs.extend(recs)
         save_sheets(recs, f"{tag}3_sheet", per_sheet=8)
         outliers = sorted(recs, key=lambda r: (r["ratio"], -r["tot"]))[:16]
         save_sheets(outliers, f"outliers_{tag}3", per_sheet=16)
@@ -228,6 +565,8 @@ def main() -> None:
                 f"  {r['loc']} (off=0x{r['off']:04x}, x{r['count']}): "
                 f"cov={r['cov']}/{r['tot']} ({100*r['ratio']:.0f}%), b_faces={r['b_faces']}"
             )
+    html_path = save_html_report(all_recs)
+    print(f"Saved HTML report ({len(all_recs)} objects) to {html_path}")
     print(f"Saved contact sheets to {AUDIT_DIR}")
 
 
