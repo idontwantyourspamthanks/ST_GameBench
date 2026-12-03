@@ -2315,11 +2315,21 @@ draw_inv_tab:
     ble.s   .inv_cnt_ok
     moveq   #10,d7
 .inv_cnt_ok:
-    moveq   #0,d6               ; i = 0..count-1
+    moveq   #0,d0
+    move.b  inv_sel(pc),d0
+    cmp.w   d7,d0
+    blo.s   .inv_sel_ok
+    clr.b   inv_sel
+.inv_sel_ok:
+    moveq   #0,d6               ; i = 0..count-1 (row 0 = top of stack count-1)
     moveq   #22,d1              ; y
 .inv_lp:
     moveq   #8,d4
     tst.w   d6
+    bne.s   .inv_chk_sel
+    moveq   #5,d4               ; top-of-stack item (dropped next by D)
+.inv_chk_sel:
+    cmp.b   inv_sel(pc),d6
     bne.s   .inv_not_top
     moveq   #12,d0
     lea     str_top_gt(pc),a0
@@ -2332,8 +2342,11 @@ draw_inv_tab:
     bsr.w   map_draw_dec2
 
     lea     $62cf5,a0
+    move.w  d7,d3
+    subq.w  #1,d3
+    sub.w   d6,d3               ; stack index = count - 1 - d6
     moveq   #0,d2
-    move.b  (a0,d6.w),d2        ; item ID
+    move.b  (a0,d3.w),d2        ; item ID
     lsl.w   #1,d2
     lea     $70000,a0
     move.w  (a0,d2.w),d2
@@ -2442,6 +2455,7 @@ run_tabbed_overlay:
     move.w  $62452.l,d0
     andi.w  #255,d0
     move.w  d0,map_ug_sel_rid
+    clr.b   inv_sel
     move.b  #8,joy_hold_cnt     ; debounce any direction held on open
 
 .map_redraw:
@@ -3041,6 +3055,8 @@ run_tabbed_overlay:
     cmpi.b  #'H',d0
     beq.w   .ovl_tab_h
 
+    cmpi.b  #1,ovl_tab          ; Inventory tab ASCII keys
+    beq.s   .ovl_inv_asc
     tst.b   ovl_tab             ; WASD/Arrows only active on Map tab
     bne.s   .ovl_chk_sc
 
@@ -3060,17 +3076,32 @@ run_tabbed_overlay:
     beq.w   .mv_rt
     cmpi.b  #'D',d0
     beq.w   .mv_rt
+    bra.s   .ovl_chk_sc
+
+.ovl_inv_asc:
+    cmpi.b  #'w',d0
+    beq.w   .m_inv_up
+    cmpi.b  #'W',d0
+    beq.w   .m_inv_up
+    cmpi.b  #'s',d0
+    beq.w   .m_inv_dn
+    cmpi.b  #'S',d0
+    beq.w   .m_inv_dn
+    cmpi.b  #$0d,d0
+    beq.w   .m_inv_top
 
 .ovl_chk_sc:
     swap    d0
     cmpi.b  #$0f,d0             ; Tab scancode
-    beq.s   .ovl_next_tab
+    beq.w   .ovl_next_tab
     cmpi.b  #$32,d0             ; M scancode
-    beq.s   .ovl_tab_m
+    beq.w   .ovl_tab_m
     cmpi.b  #$17,d0             ; I scancode
-    beq.s   .ovl_tab_i
+    beq.w   .ovl_tab_i
     cmpi.b  #$23,d0             ; H scancode
-    beq.s   .ovl_tab_h
+    beq.w   .ovl_tab_h
+    cmpi.b  #1,ovl_tab
+    beq.s   .m_inv_sc
     tst.b   ovl_tab
     bne.w   .poll_joy
     cmpi.b  #$48,d0             ; Up
@@ -3082,6 +3113,71 @@ run_tabbed_overlay:
     cmpi.b  #$4d,d0             ; Right
     beq.w   .mv_rt
     bra.w   .poll_joy
+
+.m_inv_sc:
+    cmpi.b  #$48,d0             ; Up
+    beq.s   .m_inv_up
+    cmpi.b  #$50,d0             ; Down
+    beq.s   .m_inv_dn
+    cmpi.b  #$1c,d0             ; Return
+    beq.s   .m_inv_top
+    bra.w   .poll_joy
+
+.m_inv_up:
+    move.w  $62484.l,d1
+    ble.w   .map_key_wait
+    cmpi.w  #10,d1
+    ble.s   .miu_ok
+    moveq   #10,d1
+.miu_ok:
+    tst.b   inv_sel
+    bne.s   .miu_1
+    move.b  d1,inv_sel
+.miu_1:
+    subq.b  #1,inv_sel
+    bra.w   .map_redraw
+
+.m_inv_dn:
+    move.w  $62484.l,d1
+    ble.w   .map_key_wait
+    cmpi.w  #10,d1
+    ble.s   .mid_ok
+    moveq   #10,d1
+.mid_ok:
+    addq.b  #1,inv_sel
+    cmp.b   inv_sel(pc),d1
+    bhi.w   .map_redraw
+    clr.b   inv_sel
+    bra.w   .map_redraw
+
+.m_inv_top:
+    move.w  $62484.l,d2
+    cmpi.w  #2,d2
+    blt.w   .map_key_wait
+    cmpi.w  #10,d2
+    ble.s   .mit_cnt_ok
+    moveq   #10,d2
+.mit_cnt_ok:
+    moveq   #0,d3
+    move.b  inv_sel(pc),d3
+    beq.w   .map_key_wait
+    cmp.w   d2,d3
+    bhs.w   .map_key_wait
+    ; Rotate $62cf5[0..d2-1] right d3 times so selected item moves to top ($62cf5[d2-1])
+    subq.w  #1,d3
+.mit_rot_outer:
+    lea     $62cf5,a0
+    adda.w  d2,a0
+    move.b  -(a0),d0            ; save top item $62cf5[d2-1]
+    move.w  d2,d1
+    subq.w  #2,d1
+.mit_rot_inner:
+    move.b  -(a0),1(a0)
+    dbra    d1,.mit_rot_inner
+    move.b  d0,(a0)
+    dbra    d3,.mit_rot_outer
+    clr.b   inv_sel
+    bra.w   .map_redraw
 
 .ovl_next_tab:
     addq.b  #1,ovl_tab
@@ -3487,7 +3583,7 @@ str_on_foot:        dc.b    "ON FOOT",0
 str_in_craft:       dc.b    "IN CRAFT",0
 str_top_gt:         dc.b    ">",0
 str_inv_empty:      dc.b    "NO ITEMS CARRIED",0
-str_inv_hint:       dc.b    "D:DROP [:SAVE ]:LOAD TAB:TAB ESC:CLOSE",0
+str_inv_hint:       dc.b    "U/D:SEL RET:TOP TAB:TAB ESC:CLOSE",0
 str_log_short:      dc.b    "BENSON LOG",0
 str_log_empty:      dc.b    "NO MESSAGES LOGGED",0
 str_log_hint:       dc.b    "TAB/M/I/H: SWITCH  ESC/SPACE: CLOSE",0
@@ -3548,6 +3644,7 @@ ovl_tab:        dc.b    0
 map_active:     dc.b    0
 joy_hold_cnt:   dc.b    0
 benson_log_cnt: dc.b    0
+inv_sel:        dc.b    0
     even
 last_surf_sid:  dc.w    -1
 benson_last_off: dc.w   0

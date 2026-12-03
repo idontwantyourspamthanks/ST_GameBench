@@ -15,6 +15,13 @@ dam_enh_init:
     movem.l d0-d7/a0-a6,-(sp)
     clr.b   tables_ready
 
+    ; Zero per-island fog-of-war buffer ($0c7000, 64 * 32 = 2048 bytes)
+    lea     visited_islands,a0
+    move.w  #511,d0
+.clr_vi:
+    clr.l   (a0)+
+    dbra    d0,.clr_vi
+
     ; 1. Install Hook 1: IKBD key store ($055580: move.b d0,$5558c.l = 6 bytes)
     move.w  #$4eb9,$55580.l
     move.l  #hook_ikbd_key,$55582.l
@@ -186,7 +193,7 @@ hook_main_flip:
     bhs.s   .chk_tel_disc
     addq.b  #1,benson_log_cnt
 
-    ; --- Passive Transporter Discovery (when on same island as Transporter 0..9) ---
+    ; --- Passive Transporter Discovery & Per-Island Fog-of-War ---
 .chk_tel_disc:
     tst.w   $7aa8.w             ; negative = in space
     bmi.s   .chk_ovl_open
@@ -195,6 +202,28 @@ hook_main_flip:
     tst.l   $7894.w             ; no active island?
     beq.s   .chk_ovl_open
     move.w  $794e.w,d1          ; current island_id
+    beq.s   .chk_ovl_open
+    cmpi.w  #63,d1
+    bhi.s   .chk_ovl_open
+
+    ; Mark current sector visited in visited_islands[island_id * 32]
+    move.l  $7a2c.w,d0
+    swap    d0
+    andi.w  #15,d0              ; sx
+    move.l  $7a34.w,d2
+    swap    d2
+    andi.w  #15,d2              ; sy
+    lsl.w   #4,d2
+    or.w    d2,d0               ; sid (0..255)
+    move.w  d0,d2
+    lsr.w   #3,d2
+    andi.w  #7,d0
+    move.w  d1,d3
+    lsl.w   #5,d3               ; island_id * 32
+    add.w   d3,d2
+    lea     visited_islands,a0
+    bset    d0,(a0,d2.w)
+
     moveq   #0,d2               ; k = 0..9
     lea     $6fa9+$100.w,a0     ; $6fa9(oid=64*4=$100)
 .td_lp:
@@ -255,6 +284,7 @@ run_tabbed_overlay:
     swap    d0
     andi.w  #15,d0
     move.w  d0,map_cy
+    clr.b   inv_sel
     move.b  #8,joy_hold_cnt
 
 .ovl_redraw:
@@ -311,12 +341,19 @@ run_tabbed_overlay:
     cmpi.b  #$14,d0             ; T
     beq.w   .tab_t
 
+    cmpi.b  #1,ovl_tab          ; Inventory tab keys
+    beq.w   .inv_keys
+
     tst.b   ovl_tab             ; Arrows/WASD only on Map tab
     bne.w   .ov_joy
     cmpi.b  #$48,d0             ; Up
     beq.w   .mv_up
     cmpi.b  #$11,d0             ; W
     beq.w   .mv_up
+    cmpi.b  #$1c,d0             ; Return (enter moons in space)
+    beq.w   .sp_enter
+    cmpi.b  #$0e,d0             ; Backspace (back to system in space)
+    beq.w   .sp_back
     cmpi.b  #$50,d0             ; Down
     beq.w   .mv_dn
     cmpi.b  #$1f,d0             ; S
@@ -330,6 +367,81 @@ run_tabbed_overlay:
     cmpi.b  #$20,d0             ; D
     beq.w   .mv_rt
     bra.w   .ov_joy
+
+.inv_keys:
+    cmpi.b  #$48,d0             ; Up
+    beq.s   .inv_up
+    cmpi.b  #$11,d0             ; W
+    beq.s   .inv_up
+    cmpi.b  #$50,d0             ; Down
+    beq.s   .inv_dn
+    cmpi.b  #$1f,d0             ; S
+    beq.s   .inv_dn
+    cmpi.b  #$1c,d0             ; Return -> equip selected item (rotate to slot 0)
+    beq.s   .inv_equip
+    bra.w   .ov_joy
+.inv_up:
+    move.w  $61cc.w,d1
+    ble.w   .ovl_poll
+    cmpi.w  #10,d1
+    ble.s   .iu_ok
+    moveq   #10,d1
+.iu_ok:
+    tst.b   inv_sel
+    bne.s   .iu_1
+    move.b  d1,inv_sel
+.iu_1:
+    subq.b  #1,inv_sel
+    bra.w   .ovl_redraw
+.inv_dn:
+    move.w  $61cc.w,d1
+    ble.w   .ovl_poll
+    cmpi.w  #10,d1
+    ble.s   .id_ok
+    moveq   #10,d1
+.id_ok:
+    addq.b  #1,inv_sel
+    cmp.b   inv_sel(pc),d1
+    bhi.w   .ovl_redraw
+    clr.b   inv_sel
+    bra.w   .ovl_redraw
+.inv_equip:
+    move.w  $61cc.w,d2
+    cmpi.w  #2,d2
+    blt.w   .ovl_poll
+    cmpi.w  #10,d2
+    ble.s   .ie_cnt_ok
+    moveq   #10,d2
+.ie_cnt_ok:
+    moveq   #0,d3
+    move.b  inv_sel(pc),d3
+    beq.w   .ovl_poll
+    cmp.w   d2,d3
+    bhs.w   .ovl_poll
+    ; Rotate $61ce[0..d2-1] left d3 times
+    subq.w  #1,d3
+.ie_rot_outer:
+    lea     $61ce.w,a0
+    move.b  (a0),d0
+    move.w  d2,d1
+    subq.w  #2,d1
+.ie_rot_inner:
+    move.b  1(a0),(a0)+
+    dbra    d1,.ie_rot_inner
+    move.b  d0,(a0)
+    dbra    d3,.ie_rot_outer
+    ; Update HUD active inventory pointer ($4ddcc.l) and trigger redraw ($4ddd0.w)
+    moveq   #0,d0
+    move.b  $61ce.w,d0
+    lsl.w   #2,d0
+    movea.l $4bd10.l,a0
+    adda.l  (a0,d0.w),a0
+    lea     -16(a0),a0
+    move.l  a0,$4ddcc.l
+    jsr     $0004dd60.l
+    move.w  #16,$4ddd0.l
+    clr.b   inv_sel
+    bra.w   .ovl_redraw
 
 .tab_next:
     addq.b  #1,ovl_tab
@@ -371,7 +483,7 @@ run_tabbed_overlay:
 .j_fire:
     move.b  #6,joy_hold_cnt
     btst    #7,d0
-    bne.s   .ovl_exit
+    bne.w   .ovl_exit
     tst.b   ovl_tab
     bne.w   .ovl_poll
     btst    #0,d0
@@ -385,21 +497,104 @@ run_tabbed_overlay:
     bra.w   .ovl_poll
 
 .mv_up:
-    subq.w  #1,map_cy
-    andi.w  #15,map_cy
-    bra.w   .ovl_redraw
+    bsr.w   is_in_space
+    bne.w   .sp_enter
+    moveq   #0,d0
+    moveq   #-1,d1
+    bsr.w   map_step_cursor
+    bra.w   .ovl_poll
 .mv_dn:
-    addq.w  #1,map_cy
-    andi.w  #15,map_cy
-    bra.w   .ovl_redraw
+    bsr.w   is_in_space
+    bne.w   .sp_back
+    moveq   #0,d0
+    moveq   #1,d1
+    bsr.w   map_step_cursor
+    bra.w   .ovl_poll
 .mv_lt:
-    subq.w  #1,map_cx
-    andi.w  #15,map_cx
-    bra.w   .ovl_redraw
+    bsr.w   is_in_space
+    bne.w   .sp_lt
+    moveq   #-1,d0
+    moveq   #0,d1
+    bsr.w   map_step_cursor
+    bra.w   .ovl_poll
 .mv_rt:
-    addq.w  #1,map_cx
-    andi.w  #15,map_cx
+    bsr.w   is_in_space
+    bne.w   .sp_rt
+    moveq   #1,d0
+    moveq   #0,d1
+    bsr.w   map_step_cursor
+    bra.w   .ovl_poll
+
+.sp_enter:
+    bsr.w   is_in_space
+    beq.w   .ovl_poll
+    tst.b   space_mode
+    bne.w   .ovl_poll
+    moveq   #0,d0
+    move.b  space_sel(pc),d0
+    mulu.w  #12,d0
+    lea     sys_bodies(pc),a0
+    tst.b   3(a0,d0.w)          ; n_moons > 0?
+    beq.w   .ovl_poll
+    move.b  #1,space_mode
+    clr.b   moon_sel
     bra.w   .ovl_redraw
+.sp_back:
+    bsr.w   is_in_space
+    beq.w   .ovl_poll
+    tst.b   space_mode
+    beq.w   .ovl_poll
+    clr.b   space_mode
+    bra.w   .ovl_redraw
+.sp_lt:
+    moveq   #0,d4
+    bsr.w   draw_space_sel_box
+    tst.b   space_mode
+    bne.s   .sp_mlt
+    tst.b   space_sel
+    bne.s   .sp_l1
+    move.b  #11,space_sel
+.sp_l1:
+    subq.b  #1,space_sel
+    bra.s   .sp_upd
+.sp_mlt:
+    moveq   #0,d0
+    move.b  space_sel(pc),d0
+    mulu.w  #12,d0
+    lea     sys_bodies(pc),a0
+    move.b  3(a0,d0.w),d1       ; n_moons
+    tst.b   moon_sel
+    bne.s   .sp_ml1
+    move.b  d1,moon_sel
+    bra.s   .sp_upd
+.sp_ml1:
+    subq.b  #1,moon_sel
+    bra.s   .sp_upd
+.sp_rt:
+    moveq   #0,d4
+    bsr.w   draw_space_sel_box
+    tst.b   space_mode
+    bne.s   .sp_mrt
+    addq.b  #1,space_sel
+    cmpi.b  #11,space_sel
+    blo.s   .sp_upd
+    clr.b   space_sel
+    bra.s   .sp_upd
+.sp_mrt:
+    moveq   #0,d0
+    move.b  space_sel(pc),d0
+    mulu.w  #12,d0
+    lea     sys_bodies(pc),a0
+    move.b  3(a0,d0.w),d1       ; n_moons
+    addq.b  #1,moon_sel
+    cmp.b   moon_sel(pc),d1
+    bhs.s   .sp_upd
+    clr.b   moon_sel
+.sp_upd:
+    moveq   #8,d4
+    bsr.w   draw_space_sel_box
+    bsr.w   draw_space_sel_info
+    bra.w   .ovl_poll
 
 .ovl_exit:
     lea     ovl_save_buf,a0
@@ -453,15 +648,15 @@ ovl_draw_tabs:
 ; ---------------------------------------------------------------------------
 draw_map_tab:
     tst.w   $7aa8.w             ; negative = in space
-    bmi.w   .map_in_space
+    bmi.w   map_in_space
     cmpi.w  #$78,$7aa8.w        ; VOID (deep space)?
-    bhs.w   .map_in_space
+    bhs.w   map_in_space
     tst.l   $7894.w             ; no active island?
-    beq.w   .map_in_space
+    beq.w   map_in_space
     move.w  $794e.w,d0          ; guard against dummy/pocket island (0 or >63)
-    beq.w   .map_in_space
+    beq.w   map_in_space
     cmpi.w  #63,d0
-    bhi.w   .map_in_space
+    bhi.w   map_in_space
 
     ; Outer frame around 128x128 island map: (5,3) .. (134,132)
     moveq   #5,d0
@@ -470,15 +665,12 @@ draw_map_tab:
     moveq   #5,d4
     bsr.w   map_draw_box
 
-    ; Fill 128x128 green terrain in ONE fast pass (instead of 256 separate 8x8 fills)
-    moveq   #6,d0
-    moveq   #4,d1
-    move.w  #128,d2
-    move.w  #128,d3
-    moveq   #10,d4
-    bsr.w   map_fill_rect
+    ; Draw 16x16 island grid with per-island Fog-of-War
+    move.w  $794e.w,d0
+    lsl.w   #5,d0
+    lea     visited_islands,a4
+    adda.w  d0,a4               ; a4 = 32-byte visited bitmap for current island
 
-    ; Draw 16x16 roads ($1e000) & buildings ($abdc)
     moveq   #0,d6               ; sy = 0..15
 .sy_lp:
     moveq   #0,d5               ; sx = 0..15
@@ -493,13 +685,37 @@ draw_map_tab:
     lsl.w   #3,d1
     addq.w  #4,d1               ; py = 4 + sy*8
 
+    ; Check visited bit in a4
+    move.w  d7,d2
+    lsr.w   #3,d2
+    move.w  d7,d3
+    andi.w  #7,d3
+    btst    d3,(a4,d2.w)
+    bne.s   .cell_vis
+
+    ; Unvisited: subtle grey center pixel
+    addq.w  #3,d0
+    addq.w  #3,d1
+    moveq   #1,d2
+    moveq   #1,d3
+    moveq   #1,d4
+    bsr.w   map_fill_rect
+    bra.s   .next_sx
+
+.cell_vis:
     movem.w d0-d1,-(sp)
+    moveq   #8,d2
+    moveq   #8,d3
+    moveq   #10,d4
+    bsr.w   map_fill_rect
+
     ; Check roads at $1e000 + sid*4 (bytes +1 = ew_end, +3 = ns_end)
     move.w  d7,d4
     lsl.w   #2,d4
     lea     $1e000,a0
     tst.b   1(a0,d4.w)
     beq.s   .no_ew
+    movem.w (sp),d0-d1
     addq.w  #3,d1
     moveq   #8,d2
     moveq   #2,d3
@@ -534,6 +750,7 @@ draw_map_tab:
 .no_bld:
     movem.w (sp)+,d0-d1
 
+.next_sx:
     addq.w  #1,d5
     cmpi.w  #16,d5
     blt.w   .sx_lp
@@ -541,7 +758,7 @@ draw_map_tab:
     cmpi.w  #16,d6
     blt.w   .sy_lp
 
-    ; Draw island landmarks in ONE pass (orange 4x4 squares)
+    ; Draw visited island landmarks (orange 4x4 squares)
     move.w  $794e.w,d2
     bsr.w   get_island_name_ptr
     cmpa.w  #0,a0
@@ -556,6 +773,12 @@ draw_map_tab:
     beq.s   .lmks_done
     cmpi.b  #$20,(a3)
     blo.s   .lmks_done
+    move.w  d0,d2
+    lsr.w   #3,d2
+    move.w  d0,d3
+    andi.w  #7,d3
+    btst    d3,(a4,d2.w)
+    beq.s   .lmk_skip
     move.w  d0,d1
     andi.w  #15,d0
     lsl.w   #3,d0
@@ -568,6 +791,7 @@ draw_map_tab:
     moveq   #4,d3
     moveq   #14,d4
     bsr.w   map_fill_rect
+.lmk_skip:
     lea     20(a3),a3
     dbra    d6,.lmk_lp
 .lmks_done:
@@ -692,20 +916,157 @@ draw_map_tab:
     moveq   #42,d1
     bsr.w   map_draw_hdg
 
-    ; Cursor landmark description
+    ; Count explored sectors on current island
+    movea.l a4,a0
+    moveq   #0,d2
+    moveq   #31,d3
+.cnt_lp:
+    move.b  (a0)+,d0
+    moveq   #7,d1
+.bit_lp:
+    lsr.b   #1,d0
+    bcc.s   .bit_0
+    addq.w  #1,d2
+.bit_0:
+    dbra    d1,.bit_lp
+    dbra    d3,.cnt_lp
+
+    lea     str_explored(pc),a0
+    move.w  #144,d0
+    moveq   #54,d1
+    moveq   #15,d4
+    bsr.w   map_draw_str
+    move.w  #204,d0
+    moveq   #54,d1
+    moveq   #15,d4
+    bsr.w   map_draw_dec3
+    lea     str_of256(pc),a0
+    move.w  #222,d0
+    moveq   #54,d1
+    moveq   #15,d4
+    bsr.w   map_draw_str
+
+    ; Cursor landmark description (or UNEXPLORED if fogged)
+    bsr.w   draw_map_cursor_desc
+
+    lea     str_arrows(pc),a0
+    move.w  #144,d0
+    moveq   #102,d1
+    moveq   #6,d4
+    bsr.w   map_draw_str
+    lea     str_close(pc),a0
+    move.w  #144,d0
+    moveq   #114,d1
+    moveq   #6,d4
+    bsr.w   map_draw_str
+    rts
+
+; Redraw only the old & new cursor cells + sector coords/description (instant!)
+; Input: d0.w = dx, d1.w = dy
+map_step_cursor:
+    movem.l d0-d7/a0-a4,-(sp)
+    move.w  d0,d6
+    move.w  d1,d7
+    move.w  $794e.w,d0
+    lsl.w   #5,d0
+    lea     visited_islands,a4
+    adda.w  d0,a4
+
+    ; Erase old cursor cell by redrawing that single 8x8 cell cleanly
+    move.w  map_cx(pc),d5
+    move.w  map_cy(pc),d4
+    move.w  d6,-(sp)
+    move.w  d4,d6
+    bsr.w   draw_map_cell
+    move.w  (sp)+,d6
+
+    ; Update map_cx, map_cy
+    add.w   d6,map_cx
+    andi.w  #15,map_cx
+    add.w   d7,map_cy
+    andi.w  #15,map_cy
+
+    ; Draw new orange 8x8 cursor box
+    move.w  map_cx(pc),d0
+    lsl.w   #3,d0
+    addq.w  #6,d0
+    move.w  map_cy(pc),d1
+    lsl.w   #3,d1
+    addq.w  #4,d1
+    moveq   #8,d2
+    moveq   #14,d4
+    bsr.w   map_draw_box
+
+    ; Fast-clear XX-XX sector digits (192..223, y=42..49 -> x=192 -> +96, 4 longs/row)
+    movea.l ovl_screen(pc),a0
+    adda.w  #42*160+96,a0
+    moveq   #7,d0
+.clr_sec:
+    clr.l   (a0)
+    clr.l   4(a0)
+    clr.l   8(a0)
+    clr.l   12(a0)
+    lea     160(a0),a0
+    dbra    d0,.clr_sec
+
+    move.w  map_cx(pc),d2
+    move.w  #192,d0
+    moveq   #42,d1
+    moveq   #8,d4
+    bsr.w   map_draw_dec2
+    lea     str_dash(pc),a0
+    move.w  #204,d0
+    moveq   #42,d1
+    moveq   #8,d4
+    bsr.w   map_draw_str
+    move.w  map_cy(pc),d2
+    move.w  #210,d0
+    moveq   #42,d1
+    moveq   #8,d4
+    bsr.w   map_draw_dec2
+
+    ; Fast-clear cursor description (x=144..319 = +72, 22 longs/row, y=68..75)
+    movea.l ovl_screen(pc),a0
+    adda.w  #68*160+72,a0
+    moveq   #7,d1
+.clr_desc:
+    moveq   #21,d0
+    movea.l a0,a1
+.clr_d1:
+    clr.l   (a1)+
+    dbra    d0,.clr_d1
+    lea     160(a0),a0
+    dbra    d1,.clr_desc
+
+    bsr.w   draw_map_cursor_desc
+    movem.l (sp)+,d0-d7/a0-a4
+    rts
+
+; Draw cursor description at (144, 68), a4 = visited_islands[island]
+draw_map_cursor_desc:
     move.w  map_cy(pc),d7
     lsl.w   #4,d7
     or.w    map_cx(pc),d7
+    move.w  d7,d2
+    lsr.w   #3,d2
+    move.w  d7,d3
+    andi.w  #7,d3
+    btst    d3,(a4,d2.w)
+    bne.s   .cur_vis
+    lea     str_unexp(pc),a0
+    moveq   #6,d4
+    bra.s   .cur_lbl
+.cur_vis:
     move.w  $794e.w,d2
     bsr.w   find_island_lmk
     cmpa.w  #0,a0
     beq.s   .cur_no_lmk
     moveq   #20,d2
     move.w  #144,d0
-    moveq   #58,d1
+    moveq   #68,d1
     moveq   #14,d4
     bsr.w   map_draw_fixed
-    bra.s   .map_hints
+    rts
 .cur_no_lmk:
     move.w  d7,d4
     lsl.w   #2,d4
@@ -720,23 +1081,165 @@ draw_map_tab:
     moveq   #15,d4
 .cur_lbl:
     move.w  #144,d0
-    moveq   #58,d1
-    bsr.w   map_draw_str
-
-.map_hints:
-    lea     str_arrows(pc),a0
-    move.w  #144,d0
-    moveq   #102,d1
-    moveq   #6,d4
-    bsr.w   map_draw_str
-    lea     str_close(pc),a0
-    move.w  #144,d0
-    moveq   #114,d1
-    moveq   #6,d4
+    moveq   #68,d1
     bsr.w   map_draw_str
     rts
 
-.map_in_space:
+; Redraw single 8x8 map cell (d5.w=sx, d6.w=sy, a4=visited_bitmap)
+draw_map_cell:
+    movem.l d0-d7/a0-a3,-(sp)
+    move.w  d6,d7
+    lsl.w   #4,d7
+    or.w    d5,d7               ; sid
+    move.w  d5,d0
+    lsl.w   #3,d0
+    addq.w  #6,d0               ; px
+    move.w  d6,d1
+    lsl.w   #3,d1
+    addq.w  #4,d1               ; py
+    movem.w d0-d1,-(sp)
+
+    ; Clear 8x8 cell to black first (removes old cursor border on unvisited cells)
+    moveq   #8,d2
+    moveq   #8,d3
+    moveq   #0,d4
+    bsr.w   map_fill_rect
+
+    move.w  d7,d2
+    lsr.w   #3,d2
+    move.w  d7,d3
+    andi.w  #7,d3
+    btst    d3,(a4,d2.w)
+    bne.s   .dmc_vis
+    movem.w (sp),d0-d1
+    addq.w  #3,d0
+    addq.w  #3,d1
+    moveq   #1,d2
+    moveq   #1,d3
+    moveq   #1,d4
+    bsr.w   map_fill_rect
+    bra.w   .dmc_plr
+.dmc_vis:
+    movem.w (sp),d0-d1
+    moveq   #8,d2
+    moveq   #8,d3
+    moveq   #10,d4
+    bsr.w   map_fill_rect
+    move.w  d7,d4
+    lsl.w   #2,d4
+    lea     $1e000,a0
+    tst.b   1(a0,d4.w)
+    beq.s   .dmc_ns
+    movem.w (sp),d0-d1
+    addq.w  #3,d1
+    moveq   #8,d2
+    moveq   #2,d3
+    moveq   #1,d4
+    bsr.w   map_fill_rect
+.dmc_ns:
+    move.w  d7,d4
+    lsl.w   #2,d4
+    lea     $1e000,a0
+    tst.b   3(a0,d4.w)
+    beq.s   .dmc_bld
+    movem.w (sp),d0-d1
+    addq.w  #3,d0
+    moveq   #2,d2
+    moveq   #8,d3
+    moveq   #1,d4
+    bsr.w   map_fill_rect
+.dmc_bld:
+    move.w  d7,d4
+    lsl.w   #2,d4
+    lea     $abdc.l,a0
+    tst.l   (a0,d4.w)
+    beq.s   .dmc_lmk
+    movem.w (sp),d0-d1
+    addq.w  #2,d0
+    addq.w  #2,d1
+    moveq   #4,d2
+    moveq   #4,d3
+    moveq   #2,d4
+    bsr.w   map_fill_rect
+.dmc_lmk:
+    move.w  $794e.w,d2
+    bsr.w   find_island_lmk
+    cmpa.w  #0,a0
+    beq.s   .dmc_tp
+    movem.w (sp),d0-d1
+    addq.w  #2,d0
+    addq.w  #2,d1
+    moveq   #4,d2
+    moveq   #4,d3
+    moveq   #14,d4
+    bsr.w   map_fill_rect
+.dmc_tp:
+    move.w  $794e.w,d4
+    moveq   #0,d3               ; k = 0..9
+.dmc_tplp:
+    move.w  d3,d2
+    addi.w  #64,d2
+    lsl.w   #2,d2
+    lea     $6fa9.w,a0
+    cmp.b   (a0,d2.w),d4
+    bne.s   .dmc_tpnx
+    move.w  d4,d0
+    add.w   d0,d0
+    lea     island_x0(pc),a0
+    move.w  (a0,d0.w),d1
+    lea     $63a8.w,a0
+    move.l  (a0,d2.w),d0
+    swap    d0
+    sub.w   d1,d0
+    andi.w  #15,d0
+    cmp.w   d5,d0
+    bne.s   .dmc_tpnx
+    move.w  d4,d0
+    add.w   d0,d0
+    lea     island_z0(pc),a0
+    move.w  (a0,d0.w),d1
+    lea     $6ba8.w,a0
+    move.l  (a0,d2.w),d0
+    swap    d0
+    sub.w   d1,d0
+    andi.w  #15,d0
+    cmp.w   d6,d0
+    bne.s   .dmc_tpnx
+    movem.w (sp),d0-d1
+    addq.w  #3,d0
+    addq.w  #3,d1
+    moveq   #2,d2
+    moveq   #2,d3
+    moveq   #9,d4
+    bsr.w   map_fill_rect
+    bra.w   .dmc_plr
+.dmc_tpnx:
+    addq.w  #1,d3
+    cmpi.w  #10,d3
+    blt.s   .dmc_tplp
+.dmc_plr:
+    move.l  $7a2c.w,d0
+    swap    d0
+    andi.w  #15,d0
+    cmp.w   d5,d0
+    bne.s   .dmc_done
+    move.l  $7a34.w,d0
+    swap    d0
+    andi.w  #15,d0
+    cmp.w   d6,d0
+    bne.s   .dmc_done
+    movem.w (sp),d0-d1
+    addq.w  #1,d0
+    addq.w  #1,d1
+    moveq   #6,d2
+    moveq   #8,d4
+    bsr.w   map_draw_box
+.dmc_done:
+    addq.l  #4,sp
+    movem.l (sp)+,d0-d7/a0-a3
+    rts
+
+map_in_space:
     moveq   #12,d0
     bsr.w   ovl_draw_tabs
     moveq   #12,d0
@@ -746,23 +1249,250 @@ draw_map_tab:
     moveq   #6,d4
     bsr.w   map_fill_rect
 
-    lea     str_in_space(pc),a0
+    tst.b   space_mode
+    bne.w   .sp_moons_view
+
+    ; --- Gamma System Lineup (11 bodies at y=50) ---
+    lea     str_gamma_hdr(pc),a0
     moveq   #12,d0
-    moveq   #28,d1
+    moveq   #20,d1
     moveq   #5,d4
     bsr.w   map_draw_str
 
-    lea     str_space_sub(pc),a0
-    moveq   #12,d0
-    moveq   #44,d1
+    lea     sys_bodies(pc),a3
+    moveq   #0,d6               ; idx = 0..10
+.sb_lp:
+    moveq   #0,d0
+    move.b  (a3),d0             ; x_half -> x = d0*2
+    add.w   d0,d0
+    moveq   #50,d1              ; cy = 50
+    moveq   #0,d2
+    move.b  1(a3),d2            ; radius
+    moveq   #0,d4
+    move.b  2(a3),d4            ; color
+    bsr.w   map_fill_circle
+    lea     12(a3),a3
+    addq.w  #1,d6
+    cmpi.w  #11,d6
+    blt.s   .sb_lp
     moveq   #8,d4
-    bsr.w   map_draw_str
+    bsr.w   draw_space_sel_box
+    bsr.w   draw_space_sel_info
 
-    lea     str_tab_hint(pc),a0
+    lea     str_sp_sys_hint(pc),a0
     moveq   #12,d0
     moveq   #120,d1
     moveq   #6,d4
     bsr.w   map_draw_str
+    rts
+
+    ; --- Zoomed Planet + Moons View ---
+.sp_moons_view:
+    moveq   #0,d0
+    move.b  space_sel(pc),d0
+    mulu.w  #12,d0
+    lea     sys_bodies(pc),a3
+    adda.w  d0,a3               ; a3 = parent body
+
+    ; Draw parent planet large at (44, 50, r=16)
+    moveq   #44,d0
+    moveq   #50,d1
+    moveq   #16,d2
+    moveq   #0,d4
+    move.b  2(a3),d4
+    bsr.w   map_fill_circle
+
+    ; Draw its moons at x = 104 + i*44, y = 50
+    moveq   #0,d5
+    move.b  3(a3),d5            ; n_moons
+    moveq   #0,d0
+    move.b  4(a3),d0            ; first_moon_idx
+    lsl.w   #3,d0               ; * 8 bytes per moon
+    lea     sys_moons(pc),a4
+    adda.w  d0,a4
+    moveq   #0,d6               ; i = 0..n_moons-1
+    moveq   #104,d3             ; cur_x
+.sm_lp:
+    move.w  d3,d0
+    moveq   #50,d1
+    moveq   #0,d2
+    move.b  1(a4),d2            ; r
+    moveq   #0,d4
+    move.b  2(a4),d4            ; col
+    bsr.w   map_fill_circle
+    addi.w  #44,d3
+    addq.l  #8,a4
+    addq.w  #1,d6
+    cmp.w   d5,d6
+    blt.s   .sm_lp
+
+    moveq   #8,d4
+    bsr.s   draw_space_sel_box
+    bsr.w   draw_space_sel_info
+
+    lea     str_sp_moon_hint(pc),a0
+    moveq   #12,d0
+    moveq   #120,d1
+    moveq   #6,d4
+    bsr.w   map_draw_str
+    rts
+
+; Draw or erase (d4.w=color: 8=white, 0=black) selection box in current space_mode
+draw_space_sel_box:
+    movem.l d0-d4/a3-a4,-(sp)
+    moveq   #0,d0
+    move.b  space_sel(pc),d0
+    mulu.w  #12,d0
+    lea     sys_bodies(pc),a3
+    adda.w  d0,a3
+    tst.b   space_mode
+    bne.s   .dsb_moon
+    moveq   #0,d0
+    move.b  (a3),d0
+    add.w   d0,d0
+    moveq   #50,d1
+    moveq   #0,d2
+    move.b  1(a3),d2
+    bra.s   .dsb_box
+.dsb_moon:
+    tst.b   moon_sel
+    bne.s   .dsb_m1
+    moveq   #44,d0
+    moveq   #50,d1
+    moveq   #16,d2
+    bra.s   .dsb_box
+.dsb_m1:
+    moveq   #0,d3
+    move.b  moon_sel(pc),d3
+    subq.w  #1,d3
+    moveq   #0,d0
+    move.b  4(a3),d0
+    add.w   d3,d0
+    lsl.w   #3,d0
+    lea     sys_moons(pc),a4
+    adda.w  d0,a4
+    mulu.w  #44,d3
+    addi.w  #104,d3
+    move.w  d3,d0
+    moveq   #50,d1
+    moveq   #0,d2
+    move.b  1(a4),d2
+.dsb_box:
+    move.w  d2,d3
+    addq.w  #3,d3
+    sub.w   d3,d0
+    sub.w   d3,d1
+    add.w   d3,d3
+    move.w  d3,d2
+    bsr.w   map_draw_box
+    movem.l (sp)+,d0-d4/a3-a4
+    rts
+
+; Clear & redraw selected body name, moon count, and description (y=80..105)
+draw_space_sel_info:
+    movem.l d0-d4/a0-a1/a3-a4,-(sp)
+    ; Fast-clear 26 full scanlines (y=80..105, 26*40 longs = 1040 longs)
+    movea.l ovl_screen(pc),a0
+    adda.w  #80*160,a0
+    move.w  #(26*40)-1,d0
+    moveq   #0,d1
+.clr_sp_inf:
+    move.l  d1,(a0)+
+    dbra    d0,.clr_sp_inf
+
+    moveq   #0,d0
+    move.b  space_sel(pc),d0
+    mulu.w  #12,d0
+    lea     sys_bodies(pc),a3
+    adda.w  d0,a3
+    tst.b   space_mode
+    bne.s   .dsi_moon
+
+    moveq   #0,d0
+    move.b  5(a3),d0
+    lsl.w   #3,d0
+    lea     $81dc.l,a0
+    adda.w  d0,a0
+    moveq   #8,d2
+    moveq   #12,d0
+    moveq   #82,d1
+    moveq   #14,d4
+    bsr.w   map_draw_fixed
+
+    moveq   #0,d2
+    move.b  3(a3),d2
+    beq.s   .dsi_sdesc
+    moveq   #72,d0
+    moveq   #82,d1
+    moveq   #5,d4
+    bsr.w   map_draw_dec2
+    lea     str_moons_lbl(pc),a0
+    moveq   #86,d0
+    moveq   #82,d1
+    moveq   #5,d4
+    bsr.w   map_draw_str
+.dsi_sdesc:
+    movea.l 8(a3),a0
+    bra.s   .dsi_desc
+
+.dsi_moon:
+    tst.b   moon_sel
+    bne.s   .dsi_m1
+    moveq   #0,d0
+    move.b  5(a3),d0
+    lsl.w   #3,d0
+    lea     $81dc.l,a0
+    adda.w  d0,a0
+    moveq   #8,d2
+    moveq   #12,d0
+    moveq   #82,d1
+    moveq   #14,d4
+    bsr.w   map_draw_fixed
+    movea.l 8(a3),a0
+    bra.s   .dsi_desc
+.dsi_m1:
+    moveq   #0,d0
+    move.b  4(a3),d0
+    add.b   moon_sel(pc),d0
+    subq.w  #1,d0
+    lsl.w   #3,d0
+    lea     sys_moons(pc),a4
+    adda.w  d0,a4
+    moveq   #0,d0
+    move.b  (a4),d0
+    lsl.w   #3,d0
+    lea     $81dc.l,a0
+    adda.w  d0,a0
+    moveq   #8,d2
+    moveq   #12,d0
+    moveq   #82,d1
+    moveq   #14,d4
+    bsr.w   map_draw_fixed
+    movea.l 4(a4),a0
+.dsi_desc:
+    moveq   #12,d0
+    moveq   #96,d1
+    moveq   #8,d4
+    bsr.w   map_draw_str
+    movem.l (sp)+,d0-d4/a0-a1/a3-a4
+    rts
+
+; is_in_space() -> Z=0 (NE) if in space, Z=1 (EQ) if on a valid island
+is_in_space:
+    tst.w   $7aa8.w
+    bmi.s   .iis_yes
+    cmpi.w  #$78,$7aa8.w
+    bhs.s   .iis_yes
+    tst.l   $7894.w
+    beq.s   .iis_yes
+    tst.w   $794e.w
+    beq.s   .iis_yes
+    cmpi.w  #63,$794e.w
+    bhi.s   .iis_yes
+    moveq   #0,d0
+    rts
+.iis_yes:
+    moveq   #1,d0
     rts
 
 ; ---------------------------------------------------------------------------
@@ -797,11 +1527,21 @@ draw_inv_tab:
     ble.s   .inv_ok
     moveq   #10,d7
 .inv_ok:
+    moveq   #0,d0
+    move.b  inv_sel(pc),d0
+    cmp.w   d7,d0
+    blo.s   .inv_sel_ok
+    clr.b   inv_sel
+.inv_sel_ok:
     moveq   #0,d6               ; i = 0..count-1
     moveq   #22,d1
 .inv_lp:
     moveq   #8,d4
     tst.w   d6
+    bne.s   .inv_chk_sel
+    moveq   #5,d4               ; active equipped item in slot 1
+.inv_chk_sel:
+    cmp.b   inv_sel(pc),d6
     bne.s   .inv_nt
     moveq   #12,d0
     lea     str_top_gt(pc),a0
@@ -863,7 +1603,7 @@ draw_inv_tab:
     moveq   #6,d4
     bsr.w   map_draw_str
 .inv_hint:
-    lea     str_tab_hint(pc),a0
+    lea     str_inv_hint(pc),a0
     moveq   #12,d0
     moveq   #120,d1
     moveq   #6,d4
@@ -1327,8 +2067,75 @@ map_draw_dec2:
     movem.l (sp)+,d2/a0
     rts
 
+; map_draw_dec3(d0.w=x, d1.w=y, d2.w=val 0..256, d4.w=color)
+map_draw_dec3:
+    movem.l d2/a0,-(sp)
+    andi.l  #$ffff,d2
+    divu.w  #100,d2
+    addi.b  #'0',d2
+    move.b  d2,dec_buf
+    swap    d2
+    andi.l  #$ffff,d2
+    divu.w  #10,d2
+    addi.b  #'0',d2
+    move.b  d2,dec_buf+1
+    swap    d2
+    addi.b  #'0',d2
+    move.b  d2,dec_buf+2
+    clr.b   dec_buf+3
+    lea     dec_buf(pc),a0
+    bsr.w   map_draw_str
+    movem.l (sp)+,d2/a0
+    rts
+
+; map_fill_circle(d0.w=cx, d1.w=cy, d2.w=r, d4.w=color)
+map_fill_circle:
+    movem.l d0-d7,-(sp)
+    move.w  d0,d5               ; cx
+    move.w  d1,d6               ; cy
+    move.w  d2,d7               ; r
+    mulu.w  d2,d2               ; r^2 in d2
+    move.w  d7,d3
+    neg.w   d3                  ; dy = -r..+r
+.mfc_y:
+    move.w  d3,d0
+    muls.w  d3,d0               ; dy^2
+    move.w  d2,d1
+    sub.w   d0,d1               ; r^2 - dy^2
+    bmi.s   .mfc_ny
+    ; Find max dx >= 0 with dx^2 <= r^2 - dy^2
+    moveq   #0,d0
+.mfc_x:
+    move.w  d0,d4
+    addq.w  #1,d4
+    mulu.w  d4,d4
+    cmp.w   d1,d4
+    bhi.s   .mfc_span
+    addq.w  #1,d0
+    bra.s   .mfc_x
+.mfc_span:
+    movem.l d2-d3,-(sp)
+    move.w  d0,d2
+    add.w   d2,d2
+    addq.w  #1,d2               ; w = 2*dx + 1
+    move.w  d5,d4
+    sub.w   d0,d4               ; x = cx - dx
+    move.w  d6,d1
+    add.w   d3,d1               ; y = cy + dy
+    move.w  d4,d0
+    move.l  24(sp),d4           ; saved d4 (color)
+    moveq   #1,d3
+    bsr.w   map_fill_rect
+    movem.l (sp)+,d2-d3
+.mfc_ny:
+    addq.w  #1,d3
+    cmp.w   d7,d3
+    ble.s   .mfc_y
+    movem.l (sp)+,d0-d7
+    rts
+
 ; ---------------------------------------------------------------------------
-; Palette, Strings & Font
+; Palette, Strings & Gamma System Tables
 ; ---------------------------------------------------------------------------
     even
 ovl_pal:
@@ -1349,17 +2156,121 @@ str_hdg:            dc.b    "HDG:",0
 hdg_chars:          dc.b    "NWSE"
 str_city_sec:       dc.b    "CITY SECTOR",0
 str_open_ter:       dc.b    "OPEN TERRAIN",0
+str_explored:       dc.b    "EXPLORED:",0
+str_of256:          dc.b    "/256",0
+str_unexp:          dc.b    "UNEXPLORED",0
 str_arrows:         dc.b    "ARROWS: INSPECT",0
 str_close:          dc.b    "TAB:SWITCH ESC:CLOSE",0
-str_in_space:       dc.b    "IN SPACE - GAMMA SYSTEM",0
-str_space_sub:      dc.b    "LAND ON A PLANET FOR SURFACE MAP",0
+str_gamma_hdr:      dc.b    "GAMMA SOLAR SYSTEM",0
+str_moons_lbl:      dc.b    "MOONS (UP/RET:ZOOM)",0
+str_sp_sys_hint:    dc.b    "L/R:SELECT UP/RET:MOONS ESC:CLOSE",0
+str_sp_moon_hint:   dc.b    "L/R:SELECT DOWN:SYSTEM ESC:CLOSE",0
 str_on_foot:        dc.b    "ON FOOT",0
 str_in_craft:       dc.b    "IN CRAFT",0
 str_top_gt:         dc.b    ">",0
 str_inv_empty:      dc.b    "NO ITEMS CARRIED",0
+str_inv_hint:       dc.b    "U/D:SEL RET:EQUIP TAB:SWITCH ESC:CLOSE",0
 str_log_empty:      dc.b    "NO MESSAGES LOGGED",0
 str_carried:        dc.b    "CARRIED IN INVENTORY",0
 str_tab_hint:       dc.b    "TAB/M/I/H/T: SWITCH  ESC/SPACE: CLOSE",0
+    even
+
+; Gamma System 11 primary bodies: (x_half, r, col, n_moons, first_moon, planet_id, pad, pad), desc_ptr
+sys_bodies:
+    dc.b    11,15,14,0,0,0,0,0
+    dc.l    sd_dialis
+    dc.b    26,10,12,0,0,1,0,0
+    dc.l    sd_icarus
+    dc.b    38,5,2,1,0,2,0,0
+    dc.l    sd_midas
+    dc.b    50,7,3,3,1,4,0,0
+    dc.l    sd_dion
+    dc.b    63,6,9,2,4,8,0,0
+    dc.l    sd_gaea
+    dc.b    76,6,15,5,6,11,0,0
+    dc.l    sd_eris
+    dc.b    88,4,5,1,11,17,0,0
+    dc.l    sd_logos
+    dc.b    100,5,9,2,12,19,0,0
+    dc.l    sd_triton
+    dc.b    113,6,2,4,14,22,0,0
+    dc.l    sd_juno
+    dc.b    128,6,6,1,18,27,0,0
+    dc.l    sd_mentor
+    dc.b    145,4,8,0,0,29,0,0
+    dc.l    sd_damocles
+
+; 19 moons: (planet_id, r, col, pad), desc_ptr
+sys_moons:
+    dc.b    3,9,3,0
+    dc.l    sd_acheron
+    dc.b    5,10,12,0
+    dc.l    sd_atropos
+    dc.b    6,7,9,0
+    dc.l    sd_clotho
+    dc.b    7,5,5,0
+    dc.l    sd_lachesis
+    dc.b    9,5,2,0
+    dc.l    sd_cronus
+    dc.b    10,8,3,0
+    dc.l    sd_cyclopes
+    dc.b    12,5,5,0
+    dc.l    sd_solon
+    dc.b    13,12,12,0
+    dc.l    sd_theon
+    dc.b    14,9,2,0
+    dc.l    sd_vesta
+    dc.b    15,6,8,0
+    dc.l    sd_metis
+    dc.b    16,7,9,0
+    dc.l    sd_lucan
+    dc.b    18,12,14,0
+    dc.l    sd_aurora
+    dc.b    20,7,3,0
+    dc.l    sd_pan
+    dc.b    21,9,12,0
+    dc.l    sd_thalia
+    dc.b    23,11,14,0
+    dc.l    sd_bacchus
+    dc.b    24,7,9,0
+    dc.l    sd_jason
+    dc.b    25,8,5,0
+    dc.l    sd_tolosa
+    dc.b    26,6,2,0
+    dc.l    sd_perseus
+    dc.b    28,10,9,0
+    dc.l    sd_sapphire
+
+sd_dialis:      dc.b    "CENTRAL STAR - UNLANDABLE",0
+sd_icarus:      dc.b    "TAKOUSHI BASE - GAS GIANT",0
+sd_midas:       dc.b    "THE MIDAS PROJECT",0
+sd_dion:        dc.b    "DION NORTH, DION EAST, BIRMINGHAM",0
+sd_gaea:        dc.b    "UR CITY, CHALDEA, VULCAN ISLAND",0
+sd_eris:        dc.b    "CAPITAL CITY, VELOS, SNOW, BARE, KEY W",0
+sd_logos:       dc.b    "LOGOS CITY",0
+sd_triton:      dc.b    "OCEAN PLANET",0
+sd_juno:        dc.b    "BARREN PLANET",0
+sd_mentor:      dc.b    "MENTOR WAYSTATION",0
+sd_damocles:    dc.b    "COMET ON COLLISION COURSE WITH ERIS",0
+sd_acheron:     dc.b    "ACHERON RETREAT - SPHYNXES & TOMBS",0
+sd_atropos:     dc.b    "ATROPOS WAYSTATION",0
+sd_clotho:      dc.b    "CLOTHO NEW TOWN",0
+sd_lachesis:    dc.b    "PULVIN MINES",0
+sd_cronus:      dc.b    "CRONUS MUSEUM",0
+sd_cyclopes:    dc.b    "IDI CENTRE",0
+sd_solon:       dc.b    "SOLON BASE - PENN COLLEGE",0
+sd_theon:       dc.b    "THEON BASE - MEDIA LINKS",0
+sd_vesta:       dc.b    "POLITBURO CITY - GLENN SPACEPORT",0
+sd_metis:       dc.b    "METIS MOONBASE - TIMEWARP PRISON",0
+sd_lucan:       dc.b    "12 CLOTHO NEW TOWNS",0
+sd_aurora:      dc.b    "GAS GIANT - UNLANDABLE",0
+sd_pan:         dc.b    "PAN HADES LABOUR CAMP",0
+sd_thalia:      dc.b    "THALIA BASE CAMP",0
+sd_bacchus:     dc.b    "BACCHUS WAYSTATION - CASINOS & BARS",0
+sd_jason:       dc.b    "BARREN MOON",0
+sd_tolosa:      dc.b    "ERIS BANK REPOSITORY",0
+sd_perseus:     dc.b    "ALKANE BASE - RESEARCH LAB",0
+sd_sapphire:    dc.b    "BARREN MOON",0
     even
 
     include "dam_font.inc"
@@ -1380,6 +2291,10 @@ ovl_active:         dc.b    0
 joy_hold_cnt:       dc.b    0
 benson_log_cnt:     dc.b    0
 tables_ready:       dc.b    0
+space_mode:         dc.b    0
+space_sel:          dc.b    5           ; default select ERIS
+moon_sel:           dc.b    0
+inv_sel:            dc.b    0
     even
 dec_buf:            ds.b    4
 str_buf:            ds.b    20
@@ -1387,4 +2302,5 @@ e4_str_buf:         ds.b    52
 island_planet:      ds.b    64
 island_x0:          ds.w    64
 island_z0:          ds.w    64
+visited_islands     equ     $0c7000
 ovl_save_buf        equ     $0c8000

@@ -31,6 +31,7 @@ COMMON=(
     --fast-boot yes
     --sound 50066
     --confirm-quit no
+    --debug-except none
 )
 
 case "$MACHINE" in
