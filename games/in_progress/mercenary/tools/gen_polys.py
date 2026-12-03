@@ -440,6 +440,22 @@ def polygonize_structure(s: dict, sid: int) -> list[tuple[list[int], int]]:
     if len({v[1] for v in verts}) <= 1 and verts[0][1] == 0:
         return road_faces
 
+    # Explicit Suspension Bridge mesh (0x0c10 in E3/S3): ground roads + elevated deck + steel suspension webs
+    if n_verts == 30 and s["n_edges"] == 34 and s["color"] == 68:
+        return road_faces + [
+            ([0, 1, 6, 7], 0x41),     # north ramp deck (double-sided asphalt)
+            ([1, 2, 5, 6], 0x41),     # central elevated deck
+            ([2, 3, 4, 5], 0x41),     # south ramp deck
+            ([0, 1, 15], 0x45),       # W-N outer suspension web (bright steel)
+            ([2, 3, 14], 0x45),       # W-S outer suspension web
+            ([6, 7, 12], 0x45),       # E-N outer suspension web
+            ([4, 5, 13], 0x45),       # E-S outer suspension web
+            ([1, 15, 16], 0x46),      # W-N inner suspension web (mid steel)
+            ([2, 14, 17], 0x46),      # W-S inner suspension web
+            ([6, 12, 18], 0x46),      # E-N inner suspension web
+            ([5, 13, 19], 0x46),      # E-S inner suspension web
+        ]
+
     # Filter building edges (0 .. col//4) to (u//4, v//4) within [0, min(n_verts, 60))
     limit = min(n_verts, 60)
     b_edge_cnt = (s["color"] // 4) + 1

@@ -75,17 +75,46 @@ wf_pal_restore:
     nop
     bra.w   hook_macro_roads    ; $80062
     nop
+    bra.w   hook_load_map       ; $80068
+    nop
+    bra.w   hook_save_map       ; $8006e
+    nop
 
 ; ---------------------------------------------------------------------------
 ; Startup: verify 1MB+ RAM, safely probe STE Blitter, select E3/S3 table, jump to $40000
 ; ---------------------------------------------------------------------------
 merc_enh_init:
-    lea     struct_ptrs_e3(pc),a0
     cmpi.w  #$010f,$58204.l
     beq.s   .is_e3
+    move.b  #1,is_second_city
     lea     struct_ptrs_s3(pc),a0
-.is_e3:
     move.l  a0,struct_poly_base
+    lea     surf_meta_s3,a0
+    move.l  a0,surf_meta_base
+    lea     surf_names_s3,a0
+    move.l  a0,surf_names_base
+    lea     ug_room_to_comp_s3,a0
+    move.l  a0,ug_r2c_base
+    lea     ug_room_msg_s3,a0
+    move.l  a0,ug_rmsg_base
+    lea     ug_comp_ptrs_s3,a0
+    move.l  a0,ug_comp_base
+    bra.s   .chk_ram
+.is_e3:
+    clr.b   is_second_city
+    lea     struct_ptrs_e3(pc),a0
+    move.l  a0,struct_poly_base
+    lea     surf_meta_e3,a0
+    move.l  a0,surf_meta_base
+    lea     surf_names_e3,a0
+    move.l  a0,surf_names_base
+    lea     ug_room_to_comp_e3,a0
+    move.l  a0,ug_r2c_base
+    lea     ug_room_msg_e3,a0
+    move.l  a0,ug_rmsg_base
+    lea     ug_comp_ptrs_e3,a0
+    move.l  a0,ug_comp_base
+.chk_ram:
     cmpi.l  #$100000,$42e.w     ; _phystop >= 1 MB?
     blo.s   .no_blt             ; safety guard
     bsr.s   probe_blitter
@@ -117,6 +146,20 @@ probe_blitter:
 ;   Original: move.l $623f2.l,$ff8250.l ; move.l $623f6.l,$ff8254.l (20 bytes)
 ; ---------------------------------------------------------------------------
 hook_vbl_pal:
+    tst.b   map_active
+    beq.s   .no_map_vbl
+    movem.l d0-d7,-(sp)
+    movem.l vp_pal(pc),d0-d7
+    movem.l d0-d7,$ffff8240.w
+    movem.l (sp)+,d0-d7
+    tst.w   $624e4.l
+    bne.s   .map_vbl_done
+    clr.b   $fffffa1b.w         ; stop Timer B
+    move.b  #$88,$fffffa21.w    ; 136 scanlines
+    move.b  #$08,$fffffa1b.w    ; Event Count mode
+.map_vbl_done:
+    rts
+.no_map_vbl:
     tst.b   flat_mode
     bne.s   .flat_vbl
     tst.b   wf_pal_restore
@@ -240,6 +283,32 @@ hook_tb_pal:
 ;   the 136-line viewport (20 words x 136 lines) of back buffer $62340.l.
 ; ---------------------------------------------------------------------------
 hook_pre_horizon:
+    ; Track visited surface sectors & handle M map overlay request
+    tst.w   $623fc.l
+    bne.s   .chk_map_req
+    tst.w   $6244c.l
+    bne.s   .chk_map_req
+    moveq   #0,d0
+    move.b  $623a7.l,d0         ; sector X (0..15)
+    moveq   #0,d1
+    move.b  $623af.l,d1         ; sector Y (0..15)
+    move.b  d0,d2
+    or.b    d1,d2
+    andi.b  #$f0,d2
+    bne.s   .chk_map_req
+    lsl.w   #4,d1
+    or.w    d1,d0
+    move.w  d0,d1
+    lsr.w   #3,d1
+    andi.w  #7,d0
+    lea     visited_map(pc),a0
+    bset    d0,(a0,d1.w)
+.chk_map_req:
+    tst.b   map_open_req
+    beq.s   .no_map_req
+    clr.b   map_open_req
+    bsr.w   run_map_overlay
+.no_map_req:
     tst.b   flat_mode
     bne.s   .do_clear
     tst.b   wf_clean_cnt
@@ -795,7 +864,12 @@ draw_macro_road_seg:
 ; ---------------------------------------------------------------------------
 hook_key_poll:
     cmpi.b  #$0f,d0             ; Tab key?
+    beq.s   .do_tab
+    cmpi.b  #$32,d0             ; M key?
     bne.s   .store_key
+    move.b  #1,map_open_req
+    bra.s   .swallow
+.do_tab:
     eor.b   #1,flat_mode
     bne.s   .to_flat
     move.b  #2,wf_clean_cnt     ; clean both double buffers ($68000 & $78000)
@@ -1882,6 +1956,1049 @@ test_poly_3:
     include "struct_polys.inc"
 
 ; ---------------------------------------------------------------------------
+; Hooks: Save/Load 36-byte visited-map footer ($45152, $45282)
+;   Original: move.w $450d8.l,-(sp) ; move.w #$3e,-(sp) ; trap #1 ; addq.l #4,sp (14 bytes)
+; ---------------------------------------------------------------------------
+hook_load_map:
+    movem.l d1-d2/a0-a2,-(sp)
+    pea     map_io_buf(pc)
+    move.l  #36,-(sp)
+    move.w  $450d8.l,-(sp)
+    move.w  #$3f,-(sp)          ; Fread
+    trap    #1
+    adda.l  #12,sp
+    cmpi.l  #36,d0
+    bne.s   .hl_clear
+    cmpi.l  #$4d415031,map_io_buf ; "MAP1"
+    bne.s   .hl_clear
+    lea     map_io_buf+4(pc),a0
+    lea     visited_map(pc),a1
+    moveq   #7,d1
+.hl_copy:
+    move.l  (a0)+,(a1)+
+    dbra    d1,.hl_copy
+    bra.s   .hl_close
+.hl_clear:
+    lea     visited_map(pc),a1
+    moveq   #7,d1
+.hl_clr_lp:
+    clr.l   (a1)+
+    dbra    d1,.hl_clr_lp
+.hl_close:
+    movem.l (sp)+,d1-d2/a0-a2
+    move.w  $450d8.l,-(sp)
+    move.w  #$3e,-(sp)          ; Fclose
+    trap    #1
+    addq.l  #4,sp
+    tst.l   d0
+    rts
+
+hook_save_map:
+    movem.l d1-d2/a0-a2,-(sp)
+    lea     map_io_buf(pc),a1
+    move.l  #$4d415031,(a1)+    ; "MAP1"
+    lea     visited_map(pc),a0
+    moveq   #7,d1
+.hs_copy:
+    move.l  (a0)+,(a1)+
+    dbra    d1,.hs_copy
+    pea     map_io_buf(pc)
+    move.l  #36,-(sp)
+    move.w  $450d8.l,-(sp)
+    move.w  #$40,-(sp)          ; Fwrite
+    trap    #1
+    adda.l  #12,sp
+    movem.l (sp)+,d1-d2/a0-a2
+    move.w  $450d8.l,-(sp)
+    move.w  #$3e,-(sp)          ; Fclose
+    trap    #1
+    addq.l  #4,sp
+    tst.l   d0
+    rts
+
+; ---------------------------------------------------------------------------
+; Tactical Map Overlay (M key) — Surface Fog-of-War & Underground Complex
+; ---------------------------------------------------------------------------
+run_map_overlay:
+    movem.l d0-d7/a0-a6,-(sp)
+    move.b  #1,map_active
+
+    ; Render onto the currently visible front buffer ($62340 ^ $10000)
+    move.l  $62340.l,d0
+    eori.l  #$10000,d0
+    move.l  d0,map_screen
+
+    ; Save 320x136 viewport (136 * 40 longs = 21,760 bytes) so closing restores cleanly
+    movea.l d0,a0
+    lea     map_save_buf,a1
+    move.w  #(136*40)-1,d0
+.save_vp_lp:
+    move.l  (a0)+,(a1)+
+    dbra    d0,.save_vp_lp
+
+    ; Initialize surface cursor & underground selected room
+    moveq   #0,d0
+    move.b  $623a7.l,d0
+    andi.w  #15,d0
+    move.w  d0,map_cx
+    moveq   #0,d0
+    move.b  $623af.l,d0
+    andi.w  #15,d0
+    move.w  d0,map_cy
+    move.w  $62452.l,d0
+    andi.w  #255,d0
+    move.w  d0,map_ug_sel_rid
+    move.b  #8,joy_hold_cnt     ; debounce any direction held when M was pressed
+
+.map_redraw:
+    ; Clear 320x136 viewport to black (color 0)
+    movea.l map_screen(pc),a0
+    move.w  #(136*40)-1,d0
+    moveq   #0,d1
+.cls_vp:
+    move.l  d1,(a0)+
+    dbra    d0,.cls_vp
+
+    ; Outer frame around 128x128 map area: (5,3) .. (134,132)
+    moveq   #5,d0
+    moveq   #3,d1
+    move.w  #130,d2
+    moveq   #1,d3
+    moveq   #5,d4
+    bsr.w   map_fill_rect
+    moveq   #5,d0
+    move.w  #132,d1
+    move.w  #130,d2
+    moveq   #1,d3
+    moveq   #5,d4
+    bsr.w   map_fill_rect
+    moveq   #5,d0
+    moveq   #3,d1
+    moveq   #1,d2
+    move.w  #130,d3
+    moveq   #5,d4
+    bsr.w   map_fill_rect
+    move.w  #134,d0
+    moveq   #3,d1
+    moveq   #1,d2
+    move.w  #130,d3
+    moveq   #5,d4
+    bsr.w   map_fill_rect
+
+    tst.w   $623fc.l
+    bne.w   .draw_ug_map
+
+; --- Surface Map ---
+    moveq   #0,d6               ; sy = 0..15
+.sy_lp:
+    moveq   #0,d5               ; sx = 0..15
+.sx_lp:
+    move.w  d6,d7
+    lsl.w   #4,d7
+    or.w    d5,d7               ; sid = (sy<<4)|sx
+
+    move.w  d5,d0
+    lsl.w   #3,d0
+    addq.w  #6,d0               ; px = 6 + sx*8
+    move.w  d6,d1
+    lsl.w   #3,d1
+    addq.w  #4,d1               ; py = 4 + sy*8
+
+    ; Check visited bit
+    move.w  d7,d2
+    lsr.w   #3,d2
+    move.w  d7,d3
+    andi.w  #7,d3
+    lea     visited_map(pc),a0
+    btst    d3,(a0,d2.w)
+    bne.s   .cell_vis
+
+    ; Unvisited: subtle grey center pixel
+    addq.w  #3,d0
+    addq.w  #3,d1
+    moveq   #1,d2
+    moveq   #1,d3
+    moveq   #1,d4
+    bsr.w   map_fill_rect
+    bra.w   .cell_markers
+
+.cell_vis:
+    ; Green terrain fill (8x8)
+    movem.w d0-d1,-(sp)
+    moveq   #8,d2
+    moveq   #8,d3
+    moveq   #10,d4
+    bsr.w   map_fill_rect
+    movem.w (sp),d0-d1
+
+    movea.l surf_meta_base(pc),a0
+    move.b  (a0,d7.w),d7
+
+    btst    #0,d7               ; EW road?
+    beq.s   .no_ew
+    movem.w (sp),d0-d1
+    addq.w  #3,d1
+    moveq   #8,d2
+    moveq   #2,d3
+    moveq   #1,d4
+    bsr.w   map_fill_rect
+.no_ew:
+    btst    #1,d7               ; NS road?
+    beq.s   .no_ns
+    movem.w (sp),d0-d1
+    addq.w  #3,d0
+    moveq   #2,d2
+    moveq   #8,d3
+    moveq   #1,d4
+    bsr.w   map_fill_rect
+.no_ns:
+    btst    #2,d7               ; building?
+    beq.s   .no_bld
+    movem.w (sp),d0-d1
+    addq.w  #2,d0
+    addq.w  #2,d1
+    moveq   #4,d2
+    moveq   #4,d3
+    moveq   #2,d4
+    bsr.w   map_fill_rect
+.no_bld:
+    btst    #3,d7               ; landmark?
+    beq.s   .no_lmk
+    movem.w (sp),d0-d1
+    addq.w  #2,d0
+    addq.w  #2,d1
+    moveq   #4,d2
+    moveq   #4,d3
+    moveq   #14,d4
+    bsr.w   map_fill_rect
+.no_lmk:
+    movem.w (sp)+,d0-d1
+
+.cell_markers:
+    move.w  d5,d0
+    lsl.w   #3,d0
+    addq.w  #6,d0
+    move.w  d6,d1
+    lsl.w   #3,d1
+    addq.w  #4,d1
+
+    ; Player sector? (white inner border)
+    moveq   #0,d2
+    move.b  $623a7.l,d2
+    cmp.w   d2,d5
+    bne.s   .not_plr
+    move.b  $623af.l,d2
+    cmp.w   d2,d6
+    bne.s   .not_plr
+    addq.w  #1,d0
+    addq.w  #1,d1
+    moveq   #6,d2
+    moveq   #8,d4
+    bsr.w   map_draw_box
+    subq.w  #1,d0
+    subq.w  #1,d1
+.not_plr:
+    ; Cursor sector? (orange outer border)
+    cmp.w   map_cx(pc),d5
+    bne.s   .next_sx
+    cmp.w   map_cy(pc),d6
+    bne.s   .next_sx
+    moveq   #8,d2
+    moveq   #14,d4
+    bsr.w   map_draw_box
+
+.next_sx:
+    addq.w  #1,d5
+    cmpi.w  #16,d5
+    blt.w   .sx_lp
+    addq.w  #1,d6
+    cmpi.w  #16,d6
+    blt.w   .sy_lp
+
+; --- Surface Info Panel ---
+    lea     str_targ_map(pc),a0
+    tst.b   is_second_city
+    beq.s   .s_title
+    lea     str_sec_map(pc),a0
+.s_title:
+    move.w  #144,d0
+    moveq   #8,d1
+    moveq   #5,d4
+    bsr.w   map_draw_str
+
+    lea     str_sector(pc),a0
+    move.w  #144,d0
+    moveq   #24,d1
+    moveq   #8,d4
+    bsr.w   map_draw_str
+    move.w  map_cx(pc),d2
+    move.w  #192,d0
+    moveq   #24,d1
+    moveq   #8,d4
+    bsr.w   map_draw_dec2
+    lea     str_dash(pc),a0
+    move.w  #204,d0
+    moveq   #24,d1
+    moveq   #8,d4
+    bsr.w   map_draw_str
+    move.w  map_cy(pc),d2
+    move.w  #210,d0
+    moveq   #24,d1
+    moveq   #8,d4
+    bsr.w   map_draw_dec2
+
+    ; Count explored sectors
+    lea     visited_map(pc),a0
+    moveq   #0,d2
+    moveq   #31,d3
+.cnt_lp:
+    move.b  (a0)+,d0
+    moveq   #7,d1
+.bit_lp:
+    lsr.b   #1,d0
+    bcc.s   .bit_0
+    addq.w  #1,d2
+.bit_0:
+    dbra    d1,.bit_lp
+    dbra    d3,.cnt_lp
+
+    lea     str_explored(pc),a0
+    move.w  #144,d0
+    moveq   #38,d1
+    moveq   #15,d4
+    bsr.w   map_draw_str
+    move.w  #204,d0
+    moveq   #38,d1
+    moveq   #15,d4
+    bsr.w   map_draw_dec3
+    lea     str_of256(pc),a0
+    move.w  #222,d0
+    moveq   #38,d1
+    moveq   #15,d4
+    bsr.w   map_draw_str
+
+    ; Cursor sector description
+    move.w  map_cy(pc),d7
+    lsl.w   #4,d7
+    or.w    map_cx(pc),d7
+    move.w  d7,d2
+    lsr.w   #3,d2
+    move.w  d7,d3
+    andi.w  #7,d3
+    lea     visited_map(pc),a0
+    btst    d3,(a0,d2.w)
+    bne.s   .cur_is_vis
+    lea     str_unexp(pc),a0
+    moveq   #6,d4
+    bra.s   .draw_sname
+.cur_is_vis:
+    movea.l surf_names_base(pc),a0
+.sn_lp:
+    moveq   #0,d0
+    move.b  (a0)+,d0
+    cmpi.b  #$ff,d0
+    beq.s   .sn_generic
+    cmp.w   d7,d0
+    beq.s   .sn_found
+.sn_skip:
+    tst.b   (a0)+
+    bne.s   .sn_skip
+    bra.s   .sn_lp
+.sn_found:
+    moveq   #14,d4
+    bra.s   .draw_sname
+.sn_generic:
+    movea.l surf_meta_base(pc),a0
+    move.b  (a0,d7.w),d0
+    andi.b  #7,d0
+    beq.s   .sn_open
+    lea     str_city_sec(pc),a0
+    moveq   #5,d4
+    bra.s   .draw_sname
+.sn_open:
+    lea     str_open_ter(pc),a0
+    moveq   #15,d4
+.draw_sname:
+    move.w  #144,d0
+    moveq   #56,d1
+    bsr.w   map_draw_str
+
+    lea     str_arrows(pc),a0
+    move.w  #144,d0
+    moveq   #102,d1
+    moveq   #6,d4
+    bsr.w   map_draw_str
+    bra.w   .draw_close_hint
+
+; --- Underground Complex Map ---
+.draw_ug_map:
+    move.w  $62452.l,d7         ; current room ID
+    andi.w  #255,d7
+    movea.l ug_r2c_base(pc),a0
+    moveq   #0,d0
+    move.b  (a0,d7.w),d0
+    cmpi.b  #$ff,d0
+    beq.w   .ug_info_only
+
+    lsl.w   #2,d0
+    movea.l ug_comp_base(pc),a0
+    movea.l (a0,d0.w),a4        ; complex record: n_rooms, gw, gh, 0
+    moveq   #0,d5
+    move.b  (a4)+,d5            ; n_rooms
+    moveq   #0,d2
+    move.b  (a4)+,d2            ; gw
+    moveq   #0,d3
+    move.b  (a4)+,d3            ; gh
+    addq.l  #1,a4               ; skip pad
+
+    ; cell = min(120 / gw, 120 / gh), clamped [5, 14]
+    move.w  d2,d0
+    cmp.w   d3,d0
+    bge.s   .gmax_ok
+    move.w  d3,d0
+.gmax_ok:
+    moveq   #120,d6
+    divu.w  d0,d6
+    cmpi.w  #5,d6
+    bge.s   .c_min_ok
+    moveq   #5,d6
+.c_min_ok:
+    cmpi.w  #14,d6
+    ble.s   .c_max_ok
+    moveq   #14,d6
+.c_max_ok:
+    ; ox = 6 + (128 - gw*cell)/2, oy = 4 + (128 - gh*cell)/2
+    mulu.w  d6,d2
+    move.w  #128,d0
+    sub.w   d2,d0
+    asr.w   #1,d0
+    addq.w  #6,d0               ; ox
+    mulu.w  d6,d3
+    move.w  #128,d1
+    sub.w   d3,d1
+    asr.w   #1,d1
+    addq.w  #4,d1               ; oy
+    movem.w d0-d1,-(sp)         ; save (ox, oy) on stack
+
+    subq.w  #1,d5
+.ug_rloop:
+    moveq   #0,d0
+    move.b  (a4)+,d0            ; gx
+    moveq   #0,d1
+    move.b  (a4)+,d1            ; gy
+    moveq   #0,d2
+    move.b  (a4)+,d2            ; flags
+    moveq   #0,d3
+    move.b  (a4)+,d3            ; room_id
+    mulu.w  d6,d0
+    add.w   (sp),d0             ; rx
+    mulu.w  d6,d1
+    add.w   2(sp),d1            ; ry
+
+    ; Room fill + selected orange border
+    moveq   #6,d4
+    cmp.w   d7,d3
+    bne.s   .ug_not_you
+    moveq   #8,d4               ; white for current room
+.ug_not_you:
+    movem.l d0-d7/a4,-(sp)
+    addq.w  #1,d0
+    addq.w  #1,d1
+    move.w  d6,d2
+    subq.w  #2,d2
+    move.w  d2,d3
+    bsr.w   map_fill_rect
+    movem.l (sp),d0-d7/a4
+    cmp.w   map_ug_sel_rid(pc),d3
+    bne.s   .ug_no_sel
+    move.w  d6,d2
+    moveq   #14,d4
+    bsr.w   map_draw_box
+    movem.l (sp),d0-d7/a4
+.ug_no_sel:
+
+    ; Special center dot (lift/exit = orange 14, transporter = blue 9)
+    move.w  d6,d5
+    asr.w   #1,d5
+    btst    #4,d2
+    beq.s   .ug_chk_tp
+    add.w   d5,d0
+    add.w   d5,d1
+    subq.w  #1,d0
+    subq.w  #1,d1
+    moveq   #2,d2
+    moveq   #2,d3
+    moveq   #14,d4
+    bsr.w   map_fill_rect
+    bra.s   .ug_links
+.ug_chk_tp:
+    btst    #5,d2
+    beq.s   .ug_links
+    add.w   d5,d0
+    add.w   d5,d1
+    subq.w  #1,d0
+    subq.w  #1,d1
+    moveq   #2,d2
+    moveq   #2,d3
+    moveq   #9,d4
+    bsr.w   map_fill_rect
+
+.ug_links:
+    movem.l (sp),d0-d7/a4
+    move.w  d6,d5
+    asr.w   #1,d5
+    btst    #0,d2               ; N
+    beq.s   .ug_lk_e
+    movem.w d0-d2,-(sp)
+    add.w   d5,d0
+    moveq   #1,d2
+    moveq   #1,d3
+    moveq   #5,d4
+    bsr.w   map_fill_rect
+    movem.w (sp)+,d0-d2
+.ug_lk_e:
+    btst    #1,d2               ; E
+    beq.s   .ug_lk_s
+    movem.w d0-d2,-(sp)
+    add.w   d6,d0
+    subq.w  #1,d0
+    add.w   d5,d1
+    moveq   #1,d2
+    moveq   #1,d3
+    moveq   #5,d4
+    bsr.w   map_fill_rect
+    movem.w (sp)+,d0-d2
+.ug_lk_s:
+    btst    #2,d2               ; S
+    beq.s   .ug_lk_w
+    movem.w d0-d2,-(sp)
+    add.w   d5,d0
+    add.w   d6,d1
+    subq.w  #1,d1
+    moveq   #1,d2
+    moveq   #1,d3
+    moveq   #5,d4
+    bsr.w   map_fill_rect
+    movem.w (sp)+,d0-d2
+.ug_lk_w:
+    btst    #3,d2               ; W
+    beq.s   .ug_lk_done
+    add.w   d5,d1
+    moveq   #1,d2
+    moveq   #1,d3
+    moveq   #5,d4
+    bsr.w   map_fill_rect
+.ug_lk_done:
+    movem.l (sp)+,d0-d7/a4
+    dbra    d5,.ug_rloop
+    addq.l  #4,sp               ; pop (ox, oy)
+
+.ug_info_only:
+    lea     str_complex_map(pc),a0
+    move.w  #144,d0
+    moveq   #8,d1
+    moveq   #5,d4
+    bsr.w   map_draw_str
+
+    lea     str_room(pc),a0
+    move.w  #144,d0
+    moveq   #24,d1
+    moveq   #8,d4
+    bsr.w   map_draw_str
+    move.w  map_ug_sel_rid(pc),d7
+    move.w  d7,d2
+    move.w  #180,d0
+    moveq   #24,d1
+    moveq   #8,d4
+    bsr.w   map_draw_dec3
+
+    movea.l ug_rmsg_base(pc),a0
+    moveq   #0,d0
+    move.b  (a0,d7.w),d0
+    cmpi.w  #31,d0
+    bhi.s   .ug_legend
+    lsl.w   #2,d0
+    lea     ug_msg_ptrs,a0
+    movea.l (a0,d0.w),a0
+    tst.b   (a0)
+    beq.s   .ug_legend
+    move.w  #144,d0
+    moveq   #40,d1
+    moveq   #14,d4
+    bsr.w   map_draw_str
+
+.ug_legend:
+    lea     str_ug_you(pc),a0
+    move.w  #144,d0
+    moveq   #72,d1
+    moveq   #8,d4
+    bsr.w   map_draw_str
+    lea     str_ug_lift(pc),a0
+    move.w  #144,d0
+    moveq   #84,d1
+    moveq   #14,d4
+    bsr.w   map_draw_str
+    lea     str_ug_tp(pc),a0
+    move.w  #144,d0
+    moveq   #96,d1
+    moveq   #9,d4
+    bsr.w   map_draw_str
+    lea     str_arrows(pc),a0
+    move.w  #144,d0
+    moveq   #106,d1
+    moveq   #6,d4
+    bsr.w   map_draw_str
+
+.draw_close_hint:
+    lea     str_close(pc),a0
+    move.w  #144,d0
+    moveq   #114,d1
+    moveq   #6,d4
+    bsr.w   map_draw_str
+
+; --- VBL-paced non-blocking poll: keyboard (arrows + WASD) + IKBD joystick ($623b5) ---
+.map_key_wait:
+    move.w  $468.w,d0
+.wvbl:
+    cmp.w   $468.w,d0
+    beq.s   .wvbl
+
+    ; 1. Poll keyboard via Bconstat(2)
+    move.w  #2,-(sp)
+    move.w  #1,-(sp)            ; Bconstat(2)
+    trap    #13
+    addq.l  #4,sp
+    tst.w   d0
+    beq.w   .poll_joy
+
+    move.w  #2,-(sp)
+    move.w  #2,-(sp)            ; Bconin(2)
+    trap    #13
+    addq.l  #4,sp
+
+    cmpi.b  #'m',d0
+    beq.w   .map_exit
+    cmpi.b  #'M',d0
+    beq.w   .map_exit
+    cmpi.b  #$1b,d0             ; Esc
+    beq.w   .map_exit
+    cmpi.b  #' ',d0             ; Space
+    beq.w   .map_exit
+
+    cmpi.b  #'w',d0
+    beq.w   .mv_up
+    cmpi.b  #'W',d0
+    beq.w   .mv_up
+    cmpi.b  #'s',d0
+    beq.w   .mv_dn
+    cmpi.b  #'S',d0
+    beq.w   .mv_dn
+    cmpi.b  #'a',d0
+    beq.w   .mv_lt
+    cmpi.b  #'A',d0
+    beq.w   .mv_lt
+    cmpi.b  #'d',d0
+    beq.w   .mv_rt
+    cmpi.b  #'D',d0
+    beq.w   .mv_rt
+
+    swap    d0
+    cmpi.b  #$32,d0             ; M scancode
+    beq.w   .map_exit
+    cmpi.b  #$48,d0             ; Up
+    beq.w   .mv_up
+    cmpi.b  #$50,d0             ; Down
+    beq.w   .mv_dn
+    cmpi.b  #$4b,d0             ; Left
+    beq.w   .mv_lt
+    cmpi.b  #$4d,d0             ; Right
+    beq.w   .mv_rt
+
+.poll_joy:
+    move.b  $623b5.l,d0         ; live IKBD Joystick 1 (bits 0..3=U/D/L/R, 7=Fire)
+    bne.s   .joy_active
+    clr.b   joy_hold_cnt
+    bra.w   .map_key_wait
+.joy_active:
+    tst.b   joy_hold_cnt
+    beq.s   .joy_fire
+    subq.b  #1,joy_hold_cnt
+    bra.w   .map_key_wait
+.joy_fire:
+    move.b  #6,joy_hold_cnt
+    btst    #7,d0               ; Fire closes map
+    bne.w   .map_exit
+    btst    #0,d0               ; Up
+    bne.s   .mv_up
+    btst    #1,d0               ; Down
+    bne.s   .mv_dn
+    btst    #2,d0               ; Left
+    bne.s   .mv_lt
+    btst    #3,d0               ; Right
+    bne.s   .mv_rt
+    bra.w   .map_key_wait
+
+.mv_up:
+    tst.w   $623fc.l
+    bne.s   .ug_u
+    subq.w  #1,map_cy
+    andi.w  #15,map_cy
+    bra.w   .map_redraw
+.ug_u:
+    moveq   #0,d0
+    bsr.w   ug_move_cursor
+    bra.w   .map_redraw
+.mv_dn:
+    tst.w   $623fc.l
+    bne.s   .ug_d
+    addq.w  #1,map_cy
+    andi.w  #15,map_cy
+    bra.w   .map_redraw
+.ug_d:
+    moveq   #1,d0
+    bsr.w   ug_move_cursor
+    bra.w   .map_redraw
+.mv_lt:
+    tst.w   $623fc.l
+    bne.s   .ug_l
+    subq.w  #1,map_cx
+    andi.w  #15,map_cx
+    bra.w   .map_redraw
+.ug_l:
+    moveq   #2,d0
+    bsr.w   ug_move_cursor
+    bra.w   .map_redraw
+.mv_rt:
+    tst.w   $623fc.l
+    bne.s   .ug_r
+    addq.w  #1,map_cx
+    andi.w  #15,map_cx
+    bra.w   .map_redraw
+.ug_r:
+    moveq   #3,d0
+    bsr.w   ug_move_cursor
+    bra.w   .map_redraw
+
+.map_exit:
+    ; Restore saved 320x136 viewport before returning to 3D game (prevents flicker!)
+    lea     map_save_buf,a0
+    movea.l map_screen(pc),a1
+    move.w  #(136*40)-1,d0
+.rest_vp_lp:
+    move.l  (a0)+,(a1)+
+    dbra    d0,.rest_vp_lp
+
+    clr.b   map_active
+    tst.b   flat_mode
+    bne.s   .map_ret
+    move.b  #1,wf_pal_restore
+.map_ret:
+    movem.l (sp)+,d0-d7/a0-a6
+    rts
+
+; Move map_ug_sel_rid to nearest room in direction d0.w (0=U, 1=D, 2=L, 3=R)
+ug_move_cursor:
+    movem.l d0-d7/a0-a1,-(sp)
+    move.w  $62452.l,d7
+    andi.w  #255,d7
+    movea.l ug_r2c_base(pc),a0
+    moveq   #0,d1
+    move.b  (a0,d7.w),d1
+    cmpi.b  #$ff,d1
+    beq.w   .umc_done
+    lsl.w   #2,d1
+    movea.l ug_comp_base(pc),a0
+    movea.l (a0,d1.w),a0        ; complex header: n_rooms, gw, gh, 0
+    moveq   #0,d5
+    move.b  (a0)+,d5            ; n_rooms
+    addq.l  #3,a0               ; skip gw, gh, pad
+
+    ; Find (cur_gx, cur_gy) of map_ug_sel_rid
+    movea.l a0,a1
+    move.w  d5,d6
+    subq.w  #1,d6
+    move.w  map_ug_sel_rid(pc),d7
+    moveq   #0,d2               ; cur_gx
+    moveq   #0,d3               ; cur_gy
+.umc_find:
+    cmp.b   3(a1),d7
+    beq.s   .umc_found
+    addq.l  #4,a1
+    dbra    d6,.umc_find
+    bra.w   .umc_done
+.umc_found:
+    move.b  (a1),d2
+    move.b  1(a1),d3
+
+    move.w  #32767,d6           ; best_score
+    moveq   #-1,d7              ; best_rid
+    subq.w  #1,d5
+.umc_scan:
+    move.w  d7,-(sp)            ; save best_rid on stack
+    moveq   #0,d1
+    move.b  (a0)+,d1            ; gx
+    moveq   #0,d4
+    move.b  (a0)+,d4            ; gy
+    addq.l  #1,a0               ; flags
+    sub.w   d2,d1               ; dx = gx - cur_gx
+    sub.w   d3,d4               ; dy = gy - cur_gy
+    tst.w   d0
+    beq.s   .umc_u
+    cmpi.w  #1,d0
+    beq.s   .umc_d
+    cmpi.w  #2,d0
+    beq.s   .umc_l
+    ; dir 3: Right (dx > 0)
+    move.w  d1,d7               ; primary = dx
+    ble.s   .umc_skip
+    tst.w   d4
+    bpl.s   .umc_sc
+    neg.w   d4
+    bra.s   .umc_sc
+.umc_u:
+    move.w  d4,d7
+    neg.w   d7                  ; primary = -dy
+    ble.s   .umc_skip
+    move.w  d1,d4
+    bpl.s   .umc_sc
+    neg.w   d4
+    bra.s   .umc_sc
+.umc_d:
+    move.w  d4,d7               ; primary = dy
+    ble.s   .umc_skip
+    move.w  d1,d4
+    bpl.s   .umc_sc
+    neg.w   d4
+    bra.s   .umc_sc
+.umc_l:
+    move.w  d1,d7
+    neg.w   d7                  ; primary = -dx
+    ble.s   .umc_skip
+    tst.w   d4
+    bpl.s   .umc_sc
+    neg.w   d4
+.umc_sc:
+    lsl.w   #2,d4
+    add.w   d4,d7               ; score = primary + 4*sec
+    cmp.w   d6,d7
+    bge.s   .umc_skip
+    move.w  d7,d6
+    moveq   #0,d7
+    move.b  (a0)+,d7            ; new best_rid
+    addq.l  #2,sp               ; discard old best_rid
+    dbra    d5,.umc_scan
+    bra.s   .umc_apply
+.umc_skip:
+    addq.l  #1,a0               ; skip rid
+    move.w  (sp)+,d7            ; restore best_rid
+    dbra    d5,.umc_scan
+.umc_apply:
+    tst.w   d7
+    bmi.s   .umc_done
+    move.w  d7,map_ug_sel_rid
+.umc_done:
+    movem.l (sp)+,d0-d7/a0-a1
+    rts
+    bne.s   .map_ret
+    move.b  #1,wf_pal_restore
+.map_ret:
+    movem.l (sp)+,d0-d7/a0-a6
+    rts
+
+; ---------------------------------------------------------------------------
+; Map Drawing Primitives (4-bitplane on map_screen)
+; ---------------------------------------------------------------------------
+; map_fill_rect(d0.w=x, d1.w=y, d2.w=w, d3.w=h, d4.w=color)
+map_fill_rect:
+    movem.l d0-d7/a0-a2,-(sp)
+    tst.w   d2
+    ble.w   .mfr_done
+    tst.w   d3
+    ble.w   .mfr_done
+    movea.l map_screen(pc),a0
+    move.w  d1,d5
+    mulu.w  #160,d5
+    adda.l  d5,a0               ; row start
+    subq.w  #1,d3               ; y count
+    subq.w  #1,d2               ; x count
+.mfr_ylp:
+    movea.l a0,a1
+    move.w  d0,d5               ; cur_x
+    move.w  d2,d6               ; x loop
+.mfr_xlp:
+    move.w  d5,d7
+    lsr.w   #4,d7
+    lsl.w   #3,d7               ; (x >> 4) * 8
+    btst    #3,d5
+    beq.s   .mfr_hi
+    addq.w  #1,d7
+.mfr_hi:
+    lea     (a1,d7.w),a2
+    moveq   #7,d7
+    move.w  d5,d1
+    andi.w  #7,d1
+    sub.w   d1,d7               ; bit = 7 - (x & 7)
+    btst    #0,d4
+    beq.s   .p0c
+    bset    d7,(a2)
+    bra.s   .p1
+.p0c:
+    bclr    d7,(a2)
+.p1:
+    btst    #1,d4
+    beq.s   .p1c
+    bset    d7,2(a2)
+    bra.s   .p2
+.p1c:
+    bclr    d7,2(a2)
+.p2:
+    btst    #2,d4
+    beq.s   .p2c
+    bset    d7,4(a2)
+    bra.s   .p3
+.p2c:
+    bclr    d7,4(a2)
+.p3:
+    btst    #3,d4
+    beq.s   .p3c
+    bset    d7,6(a2)
+    bra.s   .pnext
+.p3c:
+    bclr    d7,6(a2)
+.pnext:
+    addq.w  #1,d5
+    dbra    d6,.mfr_xlp
+    adda.w  #160,a0
+    dbra    d3,.mfr_ylp
+.mfr_done:
+    movem.l (sp)+,d0-d7/a0-a2
+    rts
+
+; map_draw_box(d0.w=x, d1.w=y, d2.w=size, d4.w=color)
+map_draw_box:
+    movem.l d0-d3,-(sp)
+    move.w  d2,-(sp)            ; save size
+    moveq   #1,d3
+    bsr.w   map_fill_rect       ; top
+    move.w  (sp),d2
+    add.w   d2,d1
+    subq.w  #1,d1
+    moveq   #1,d3
+    bsr.w   map_fill_rect       ; bottom
+    sub.w   d2,d1
+    addq.w  #1,d1
+    move.w  (sp),d3
+    moveq   #1,d2
+    bsr.w   map_fill_rect       ; left
+    move.w  (sp)+,d3
+    add.w   d3,d0
+    subq.w  #1,d0
+    moveq   #1,d2
+    bsr.w   map_fill_rect       ; right
+    movem.l (sp)+,d0-d3
+    rts
+
+; map_draw_str(d0.w=x, d1.w=y, a0=str, d4.w=color)
+map_draw_str:
+    movem.l d0-d7/a0-a3,-(sp)
+.mds_ch:
+    moveq   #0,d5
+    move.b  (a0)+,d5
+    beq.s   .mds_done
+    cmpi.b  #$20,d5
+    blo.s   .mds_sp
+    cmpi.b  #$5a,d5
+    bls.s   .mds_ok
+.mds_sp:
+    moveq   #$20,d5
+.mds_ok:
+    subi.w  #$20,d5
+    mulu.w  #7,d5
+    lea     map_font,a2
+    adda.w  d5,a2
+    moveq   #6,d6               ; 7 rows
+    move.w  d1,d7               ; cur_y
+.mds_rlp:
+    move.b  (a2)+,d5            ; 5 bits in bits 7..3
+    moveq   #4,d3
+    move.w  d0,-(sp)
+.mds_clp:
+    add.b   d5,d5
+    bcc.s   .mds_nx
+    movem.w d0-d3,-(sp)
+    move.w  d7,d1
+    moveq   #1,d2
+    moveq   #1,d3
+    bsr.w   map_fill_rect
+    movem.w (sp)+,d0-d3
+.mds_nx:
+    addq.w  #1,d0
+    dbra    d3,.mds_clp
+    move.w  (sp)+,d0
+    addq.w  #1,d7
+    dbra    d6,.mds_rlp
+    addq.w  #6,d0
+    bra.s   .mds_ch
+.mds_done:
+    movem.l (sp)+,d0-d7/a0-a3
+    rts
+
+; map_draw_dec2(d0.w=x, d1.w=y, d2.w=val 0..99, d4.w=color)
+map_draw_dec2:
+    movem.l d2/a0,-(sp)
+    andi.l  #$ffff,d2
+    divu.w  #10,d2
+    addi.b  #'0',d2
+    move.b  d2,dec_buf
+    swap    d2
+    addi.b  #'0',d2
+    move.b  d2,dec_buf+1
+    clr.b   dec_buf+2
+    lea     dec_buf(pc),a0
+    bsr.w   map_draw_str
+    movem.l (sp)+,d2/a0
+    rts
+
+; map_draw_dec3(d0.w=x, d1.w=y, d2.w=val 0..256, d4.w=color)
+map_draw_dec3:
+    movem.l d2/a0,-(sp)
+    andi.l  #$ffff,d2
+    divu.w  #100,d2
+    addi.b  #'0',d2
+    move.b  d2,dec_buf
+    swap    d2
+    andi.l  #$ffff,d2
+    divu.w  #10,d2
+    addi.b  #'0',d2
+    move.b  d2,dec_buf+1
+    swap    d2
+    addi.b  #'0',d2
+    move.b  d2,dec_buf+2
+    clr.b   dec_buf+3
+    lea     dec_buf(pc),a0
+    bsr.w   map_draw_str
+    movem.l (sp)+,d2/a0
+    rts
+
+str_targ_map:       dc.b    "TARG SURFACE MAP",0
+str_sec_map:        dc.b    "SECOND CITY MAP",0
+str_complex_map:    dc.b    "COMPLEX MAP",0
+str_sector:         dc.b    "SECTOR:",0
+str_dash:           dc.b    "-",0
+str_explored:       dc.b    "EXPLORED:",0
+str_of256:          dc.b    "/256",0
+str_unexp:          dc.b    "UNEXPLORED",0
+str_city_sec:       dc.b    "CITY SECTOR",0
+str_open_ter:       dc.b    "OPEN TERRAIN",0
+str_room:           dc.b    "ROOM:",0
+str_ug_you:         dc.b    "WHITE: YOU",0
+str_ug_lift:        dc.b    "ORANGE: LIFT/EXIT",0
+str_ug_tp:          dc.b    "BLUE: TELEPORT",0
+str_arrows:         dc.b    "ARROWS: INSPECT",0
+str_close:          dc.b    "M OR ESC: CLOSE",0
+    even
+
+; ---------------------------------------------------------------------------
 ; Mutable state & scanline buffers ($80000+)
 ; ---------------------------------------------------------------------------
     even
@@ -1921,4 +3038,23 @@ macro_ex:       ds.l    3
 macro_ez:       ds.l    3
 xmin_tbl:       ds.w    136
 xmax_tbl:       ds.w    136
+surf_meta_base: dc.l    0
+surf_names_base: dc.l   0
+ug_r2c_base:    dc.l    0
+ug_rmsg_base:   dc.l    0
+ug_comp_base:   dc.l    0
+map_screen:     dc.l    0
+map_cx:         dc.w    0
+map_cy:         dc.w    0
+map_ug_sel_rid: dc.w    0
+is_second_city: dc.b    0
+map_open_req:   dc.b    0
+map_active:     dc.b    0
+joy_hold_cnt:   dc.b    0
+dec_buf:        ds.b    4
+visited_map:    ds.b    32
+map_io_buf:     ds.b    36
+map_save_buf:   ds.b    136*160
+
+    include "map_data.inc"
 

@@ -16,7 +16,10 @@ fi
 TARGET="${1:-ste}"
 shift || true
 
-AUTO_PRG="C:\\MERC1.PRG"
+AUTO_PRG="C:\\MERC.PRG"
+if [[ "$TARGET" == "orig" ]]; then
+    AUTO_PRG="C:\\MERC1.PRG"
+fi
 case "${1:-}" in
     1|targ)
         AUTO_PRG="C:\\MERC1.PRG"

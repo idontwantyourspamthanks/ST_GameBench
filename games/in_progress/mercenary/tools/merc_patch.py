@@ -29,6 +29,7 @@ ORIG_ST_SIZE = 737280
 ORIG_ST_MD5 = "bc3646d5540b860f6a9568597b10bc2e"
 
 ASM_SRC = GAME_DIR / "patches" / "merc_enh.s"
+MENU_ASM_SRC = GAME_DIR / "patches" / "merc_menu.s"
 EXTRACTED_DIR = GAME_DIR / "work" / "extracted"
 BUILD_DIR = GAME_DIR / "build"
 
@@ -62,6 +63,8 @@ HOOK_SITES = [
     ("hook_ug_shape",    0x04DEC, "36020203000f267c00044f28",                 12, 0x80056, "jsr"),
     ("hook_ug_door",     0x04E46, "33cc000623a033cd000623a4",                 12, 0x8005C, "jsr"),
     ("hook_macro_roads", 0x045C4, "20790006241cb1fc000627f8",                 12, 0x80062, "jmp"),
+    ("hook_load_map",    0x05152, "3f39000450d83f3c003e4e41588f",             14, 0x80068, "jsr"),
+    ("hook_save_map",    0x05282, "3f39000450d83f3c003e4e41588f",             14, 0x8006E, "jsr"),
 ]
 INPLACE_PATCHES: list[tuple[str, int, str, str]] = []
 TEST_POLY_HOOK = ("hook_pre_flip", 0x08B40, "103900062341", 6, 0x80032, "jsr")
@@ -222,7 +225,9 @@ def cmd_build(test_poly: bool = False, no_flat: bool = False) -> None:
         if name not in ("E1", "S1", "MERC1.PRG", "SECOND.PRG"):
             shutil.copy2(EXTRACTED_DIR / name, BUILD_DIR / name)
 
-    # 1. Assemble MERC_ENH.BIN
+    # 1. Generate map_data.inc & assemble MERC_ENH.BIN
+    import gen_map_data
+    gen_map_data.generate_all(EXTRACTED_DIR, ASM_SRC.parent)
     enh_bin = BUILD_DIR / "MERC_ENH.BIN"
     flat_def = 0 if no_flat else 1
     tp_def = 1 if test_poly else 0
@@ -249,9 +254,23 @@ def cmd_build(test_poly: bool = False, no_flat: bool = False) -> None:
         patched = patch_engine((EXTRACTED_DIR / eng_name).read_bytes(), eng_name, test_poly)
         (BUILD_DIR / eng_name).write_bytes(patched)
 
+    # 4. Clean E0 & S0 title screens, generate menu_art.inc, and assemble MERC.PRG
+    import gen_menu_art
+    gen_menu_art.generate_all(EXTRACTED_DIR, BUILD_DIR, ASM_SRC.parent)
+    menu_prg = BUILD_DIR / "MERC.PRG"
+    subprocess.run(
+        [
+            "vasmm68k_mot", "-Ftos", "-m68000", "-quiet",
+            f"-I{ASM_SRC.parent}",
+            "-o", str(menu_prg),
+            str(MENU_ASM_SRC),
+        ],
+        check=True,
+    )
+
     print(
         f"Built Mercenary in {BUILD_DIR} "
-        f"(MERC_ENH.BIN={enh_bin.stat().st_size} bytes, flat={flat_def}, test_poly={tp_def})"
+        f"(MERC.PRG={menu_prg.stat().st_size} bytes, MERC_ENH.BIN={enh_bin.stat().st_size} bytes, flat={flat_def}, test_poly={tp_def})"
     )
 
 
