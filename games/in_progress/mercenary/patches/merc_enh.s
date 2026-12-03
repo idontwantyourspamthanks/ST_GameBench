@@ -366,20 +366,13 @@ hook_pre_horizon:
     bhs.s   .chk_ovl_req
     addq.b  #1,benson_log_cnt
 .chk_ovl_req:
-    tst.b   map_open_req
-    beq.s   .chk_inv_req
-    clr.b   map_open_req
-    bsr.w   run_map_overlay
-.chk_inv_req:
-    tst.b   inv_open_req
-    beq.s   .chk_log_req
-    clr.b   inv_open_req
-    bsr.w   run_inv_overlay
-.chk_log_req:
-    tst.b   log_open_req
+    moveq   #0,d0
+    move.b  ovl_open_req(pc),d0
     beq.s   .no_map_req
-    clr.b   log_open_req
-    bsr.w   run_log_overlay
+    clr.b   ovl_open_req
+    subq.b  #1,d0
+    move.b  d0,ovl_tab
+    bsr.w   run_tabbed_overlay
 .no_map_req:
     tst.b   flat_mode
     bne.s   .do_clear
@@ -937,19 +930,19 @@ draw_macro_road_seg:
 hook_key_poll:
     cmpi.b  #$0f,d0             ; Tab key?
     beq.w   .do_tab
-    cmpi.b  #$32,d0             ; M key?
+    cmpi.b  #$32,d0             ; M key? (Map tab)
     bne.s   .chk_i
-    move.b  #1,map_open_req
+    move.b  #1,ovl_open_req
     bra.w   .swallow
 .chk_i:
-    cmpi.b  #$17,d0             ; I key?
+    cmpi.b  #$17,d0             ; I key? (Inventory tab)
     bne.s   .chk_b
-    move.b  #1,inv_open_req
+    move.b  #2,ovl_open_req
     bra.w   .swallow
 .chk_b:
-    cmpi.b  #$23,d0             ; H key? (History / Benson Log)
+    cmpi.b  #$23,d0             ; H key? (History / Benson Log tab)
     bne.s   .chk_qsave
-    move.b  #1,log_open_req
+    move.b  #3,ovl_open_req
     bra.w   .swallow
 .chk_qsave:
     cmpi.b  #$1a,d0             ; [ key -> Quick-Save Slot 0
@@ -2159,34 +2152,75 @@ overlay_end:
 .ov_ret:
     rts
 
-; Wait until Esc, Space, Fire, or scancode in d7.b is pressed
-overlay_wait_close:
-.owc_lp:
-    move.w  $468.w,d0
-.owc_vbl:
-    cmp.w   $468.w,d0
-    beq.s   .owc_vbl
-    move.w  #2,-(sp)
-    move.w  #1,-(sp)            ; Bconstat(2)
-    trap    #13
-    addq.l  #4,sp
-    tst.w   d0
-    beq.s   .owc_joy
-    move.w  #2,-(sp)
-    move.w  #2,-(sp)            ; Bconin(2)
-    trap    #13
-    addq.l  #4,sp
-    cmpi.b  #$1b,d0             ; Esc
-    beq.s   .owc_done
-    cmpi.b  #' ',d0             ; Space
-    beq.s   .owc_done
-    swap    d0
-    cmp.b   d7,d0               ; toggle key scancode
-    beq.s   .owc_done
-.owc_joy:
-    btst    #7,$623b5.l         ; Joystick Fire
-    beq.s   .owc_lp
-.owc_done:
+; Draw unified tab bar "[M]MAP  [I]INV  [H]LOG" at (d0.w, 4)
+ovl_draw_tabs:
+    movem.l d0-d5/a0,-(sp)
+    move.w  d0,d5               ; base_x
+
+    ; Tab 0: [M]MAP (36px wide)
+    moveq   #6,d4
+    tst.b   ovl_tab
+    bne.s   .odt_t0
+    moveq   #14,d4
+.odt_t0:
+    lea     str_tab_map(pc),a0
+    move.w  d5,d0
+    moveq   #4,d1
+    bsr.w   map_draw_str
+    tst.b   ovl_tab
+    bne.s   .odt_t1_c
+    move.w  d5,d0
+    moveq   #12,d1
+    moveq   #36,d2
+    moveq   #1,d3
+    moveq   #14,d4
+    bsr.w   map_fill_rect
+
+.odt_t1_c:
+    ; Tab 1: [I]INV at base_x + 48
+    moveq   #6,d4
+    cmpi.b  #1,ovl_tab
+    bne.s   .odt_t1
+    moveq   #14,d4
+.odt_t1:
+    lea     str_tab_inv(pc),a0
+    move.w  d5,d0
+    addi.w  #48,d0
+    moveq   #4,d1
+    bsr.w   map_draw_str
+    cmpi.b  #1,ovl_tab
+    bne.s   .odt_t2_c
+    move.w  d5,d0
+    addi.w  #48,d0
+    moveq   #12,d1
+    moveq   #36,d2
+    moveq   #1,d3
+    moveq   #14,d4
+    bsr.w   map_fill_rect
+
+.odt_t2_c:
+    ; Tab 2: [H]LOG at base_x + 96
+    moveq   #6,d4
+    cmpi.b  #2,ovl_tab
+    bne.s   .odt_t2
+    moveq   #14,d4
+.odt_t2:
+    lea     str_tab_log(pc),a0
+    move.w  d5,d0
+    addi.w  #96,d0
+    moveq   #4,d1
+    bsr.w   map_draw_str
+    cmpi.b  #2,ovl_tab
+    bne.s   .odt_done
+    move.w  d5,d0
+    addi.w  #96,d0
+    moveq   #12,d1
+    moveq   #36,d2
+    moveq   #1,d3
+    moveq   #14,d4
+    bsr.w   map_fill_rect
+.odt_done:
+    movem.l (sp)+,d0-d5/a0
     rts
 
 ; Draw 4-way heading (HDG: N/E/S/W) at (d0.w, d1.w)
@@ -2250,18 +2284,11 @@ map_draw_e4_str:
     rts
 
 ; ---------------------------------------------------------------------------
-; Inventory Overlay (I key, scancode $17)
+; Inventory Tab Renderer (called from run_tabbed_overlay when ovl_tab == 1)
 ; ---------------------------------------------------------------------------
-run_inv_overlay:
-    movem.l d0-d7/a0-a6,-(sp)
-    bsr.w   overlay_begin
-    bsr.w   overlay_cls
-
-    lea     str_inv_title(pc),a0
+draw_inv_tab:
     moveq   #12,d0
-    moveq   #8,d1
-    moveq   #5,d4
-    bsr.w   map_draw_str
+    bsr.w   ovl_draw_tabs
 
     lea     str_on_foot(pc),a0
     moveq   #14,d4
@@ -2271,8 +2298,16 @@ run_inv_overlay:
     moveq   #9,d4
 .inv_mode:
     move.w  #236,d0
-    moveq   #8,d1
+    moveq   #4,d1
     bsr.w   map_draw_str
+
+    ; Divider line under tab bar
+    moveq   #12,d0
+    moveq   #15,d1
+    move.w  #296,d2
+    moveq   #1,d3
+    moveq   #6,d4
+    bsr.w   map_fill_rect
 
     move.w  $62484.l,d7         ; carried count (0..10)
     ble.s   .inv_empty
@@ -2281,7 +2316,7 @@ run_inv_overlay:
     moveq   #10,d7
 .inv_cnt_ok:
     moveq   #0,d6               ; i = 0..count-1
-    moveq   #24,d1              ; y
+    moveq   #22,d1              ; y
 .inv_lp:
     moveq   #8,d4
     tst.w   d6
@@ -2315,42 +2350,44 @@ run_inv_overlay:
 .inv_empty:
     lea     str_inv_empty(pc),a0
     moveq   #16,d0
-    moveq   #32,d1
+    moveq   #30,d1
     moveq   #6,d4
     bsr.w   map_draw_str
 
 .inv_hint:
     lea     str_inv_hint(pc),a0
     moveq   #12,d0
-    moveq   #118,d1
+    moveq   #120,d1
     moveq   #6,d4
     bsr.w   map_draw_str
-
-    moveq   #$17,d7
-    bsr.w   overlay_wait_close
-    bsr.w   overlay_end
-    movem.l (sp)+,d0-d7/a0-a6
     rts
 
 ; ---------------------------------------------------------------------------
-; Benson Message Log Overlay (B key, scancode $30)
+; Benson Message Log Tab Renderer (called from run_tabbed_overlay when ovl_tab == 2)
 ; ---------------------------------------------------------------------------
-run_log_overlay:
-    movem.l d0-d7/a0-a6,-(sp)
-    bsr.w   overlay_begin
-    bsr.w   overlay_cls
-
-    lea     str_log_title(pc),a0
+draw_log_tab:
     moveq   #12,d0
-    moveq   #8,d1
+    bsr.w   ovl_draw_tabs
+
+    lea     str_log_short(pc),a0
+    move.w  #236,d0
+    moveq   #4,d1
     moveq   #5,d4
     bsr.w   map_draw_str
+
+    ; Divider line under tab bar
+    moveq   #12,d0
+    moveq   #15,d1
+    move.w  #296,d2
+    moveq   #1,d3
+    moveq   #6,d4
+    bsr.w   map_fill_rect
 
     moveq   #0,d7
     move.b  benson_log_cnt(pc),d7
     beq.s   .log_empty
     moveq   #0,d6
-    moveq   #24,d1
+    moveq   #22,d1
 .log_lp:
     moveq   #8,d4
     tst.w   d6
@@ -2374,27 +2411,22 @@ run_log_overlay:
 .log_empty:
     lea     str_log_empty(pc),a0
     moveq   #16,d0
-    moveq   #32,d1
+    moveq   #30,d1
     moveq   #6,d4
     bsr.w   map_draw_str
 
 .log_hint:
     lea     str_log_hint(pc),a0
     moveq   #12,d0
-    moveq   #118,d1
+    moveq   #120,d1
     moveq   #6,d4
     bsr.w   map_draw_str
-
-    moveq   #$23,d7
-    bsr.w   overlay_wait_close
-    bsr.w   overlay_end
-    movem.l (sp)+,d0-d7/a0-a6
     rts
 
 ; ---------------------------------------------------------------------------
-; Tactical Map Overlay (M key) — Surface Fog-of-War & Underground Complex
+; Unified Tabbed Overlay (M = Map, I = Inventory, H = Benson Log)
 ; ---------------------------------------------------------------------------
-run_map_overlay:
+run_tabbed_overlay:
     movem.l d0-d7/a0-a6,-(sp)
     bsr.w   overlay_begin
 
@@ -2410,10 +2442,22 @@ run_map_overlay:
     move.w  $62452.l,d0
     andi.w  #255,d0
     move.w  d0,map_ug_sel_rid
-    move.b  #8,joy_hold_cnt     ; debounce any direction held when M was pressed
+    move.b  #8,joy_hold_cnt     ; debounce any direction held on open
 
 .map_redraw:
     bsr.w   overlay_cls
+    cmpi.b  #1,ovl_tab
+    beq.s   .do_inv_tab
+    cmpi.b  #2,ovl_tab
+    beq.s   .do_log_tab
+    bra.s   .do_map_tab
+.do_inv_tab:
+    bsr.w   draw_inv_tab
+    bra.w   .map_key_wait
+.do_log_tab:
+    bsr.w   draw_log_tab
+    bra.w   .map_key_wait
+.do_map_tab:
 
     ; Outer frame around 128x128 map area: (5,3) .. (134,132)
     moveq   #5,d0
@@ -2592,38 +2636,41 @@ run_map_overlay:
     blt.w   .sy_lp
 
 ; --- Surface Info Panel ---
+    move.w  #144,d0
+    bsr.w   ovl_draw_tabs
+
     lea     str_targ_map(pc),a0
     tst.b   is_second_city
     beq.s   .s_title
     lea     str_sec_map(pc),a0
 .s_title:
     move.w  #144,d0
-    moveq   #8,d1
+    moveq   #18,d1
     moveq   #5,d4
     bsr.w   map_draw_str
 
     lea     str_sector(pc),a0
     move.w  #144,d0
-    moveq   #24,d1
+    moveq   #30,d1
     moveq   #8,d4
     bsr.w   map_draw_str
     move.w  map_cx(pc),d2
     move.w  #192,d0
-    moveq   #24,d1
+    moveq   #30,d1
     moveq   #8,d4
     bsr.w   map_draw_dec2
     lea     str_dash(pc),a0
     move.w  #204,d0
-    moveq   #24,d1
+    moveq   #30,d1
     moveq   #8,d4
     bsr.w   map_draw_str
     move.w  map_cy(pc),d2
     move.w  #210,d0
-    moveq   #24,d1
+    moveq   #30,d1
     moveq   #8,d4
     bsr.w   map_draw_dec2
     move.w  #240,d0
-    moveq   #24,d1
+    moveq   #30,d1
     bsr.w   map_draw_hdg
 
     ; Count explored sectors
@@ -2643,16 +2690,16 @@ run_map_overlay:
 
     lea     str_explored(pc),a0
     move.w  #144,d0
-    moveq   #38,d1
+    moveq   #42,d1
     moveq   #15,d4
     bsr.w   map_draw_str
     move.w  #204,d0
-    moveq   #38,d1
+    moveq   #42,d1
     moveq   #15,d4
     bsr.w   map_draw_dec3
     lea     str_of256(pc),a0
     move.w  #222,d0
-    moveq   #38,d1
+    moveq   #42,d1
     moveq   #15,d4
     bsr.w   map_draw_str
 
@@ -2887,25 +2934,28 @@ run_map_overlay:
     addq.l  #4,sp               ; pop (ox, oy)
 
 .ug_info_only:
+    move.w  #144,d0
+    bsr.w   ovl_draw_tabs
+
     lea     str_complex_map(pc),a0
     move.w  #144,d0
-    moveq   #8,d1
+    moveq   #18,d1
     moveq   #5,d4
     bsr.w   map_draw_str
 
     lea     str_room(pc),a0
     move.w  #144,d0
-    moveq   #24,d1
+    moveq   #30,d1
     moveq   #8,d4
     bsr.w   map_draw_str
     move.w  map_ug_sel_rid(pc),d7
     move.w  d7,d2
     move.w  #180,d0
-    moveq   #24,d1
+    moveq   #30,d1
     moveq   #8,d4
     bsr.w   map_draw_dec3
     move.w  #240,d0
-    moveq   #24,d1
+    moveq   #30,d1
     bsr.w   map_draw_hdg
 
     movea.l ug_rmsg_base(pc),a0
@@ -2919,7 +2969,7 @@ run_map_overlay:
     tst.b   (a0)
     beq.s   .ug_legend
     move.w  #144,d0
-    moveq   #40,d1
+    moveq   #44,d1
     moveq   #14,d4
     bsr.w   map_draw_str
 
@@ -2972,14 +3022,27 @@ run_map_overlay:
     trap    #13
     addq.l  #4,sp
 
-    cmpi.b  #'m',d0
-    beq.w   .map_exit
-    cmpi.b  #'M',d0
-    beq.w   .map_exit
     cmpi.b  #$1b,d0             ; Esc
     beq.w   .map_exit
     cmpi.b  #' ',d0             ; Space
     beq.w   .map_exit
+    cmpi.b  #$09,d0             ; Tab -> cycle tab
+    beq.w   .ovl_next_tab
+    cmpi.b  #'m',d0
+    beq.w   .ovl_tab_m
+    cmpi.b  #'M',d0
+    beq.w   .ovl_tab_m
+    cmpi.b  #'i',d0
+    beq.w   .ovl_tab_i
+    cmpi.b  #'I',d0
+    beq.w   .ovl_tab_i
+    cmpi.b  #'h',d0
+    beq.w   .ovl_tab_h
+    cmpi.b  #'H',d0
+    beq.w   .ovl_tab_h
+
+    tst.b   ovl_tab             ; WASD/Arrows only active on Map tab
+    bne.s   .ovl_chk_sc
 
     cmpi.b  #'w',d0
     beq.w   .mv_up
@@ -2998,9 +3061,18 @@ run_map_overlay:
     cmpi.b  #'D',d0
     beq.w   .mv_rt
 
+.ovl_chk_sc:
     swap    d0
+    cmpi.b  #$0f,d0             ; Tab scancode
+    beq.s   .ovl_next_tab
     cmpi.b  #$32,d0             ; M scancode
-    beq.w   .map_exit
+    beq.s   .ovl_tab_m
+    cmpi.b  #$17,d0             ; I scancode
+    beq.s   .ovl_tab_i
+    cmpi.b  #$23,d0             ; H scancode
+    beq.s   .ovl_tab_h
+    tst.b   ovl_tab
+    bne.w   .poll_joy
     cmpi.b  #$48,d0             ; Up
     beq.w   .mv_up
     cmpi.b  #$50,d0             ; Down
@@ -3009,6 +3081,29 @@ run_map_overlay:
     beq.w   .mv_lt
     cmpi.b  #$4d,d0             ; Right
     beq.w   .mv_rt
+    bra.w   .poll_joy
+
+.ovl_next_tab:
+    addq.b  #1,ovl_tab
+    cmpi.b  #3,ovl_tab
+    blo.w   .map_redraw
+    clr.b   ovl_tab
+    bra.w   .map_redraw
+.ovl_tab_m:
+    tst.b   ovl_tab
+    beq.w   .map_exit
+    clr.b   ovl_tab
+    bra.w   .map_redraw
+.ovl_tab_i:
+    cmpi.b  #1,ovl_tab
+    beq.w   .map_exit
+    move.b  #1,ovl_tab
+    bra.w   .map_redraw
+.ovl_tab_h:
+    cmpi.b  #2,ovl_tab
+    beq.w   .map_exit
+    move.b  #2,ovl_tab
+    bra.w   .map_redraw
 
 .poll_joy:
     move.b  $623b5.l,d0         ; live IKBD Joystick 1 (bits 0..3=U/D/L/R, 7=Fire)
@@ -3022,8 +3117,10 @@ run_map_overlay:
     bra.w   .map_key_wait
 .joy_fire:
     move.b  #6,joy_hold_cnt
-    btst    #7,d0               ; Fire closes map
+    btst    #7,d0               ; Fire closes overlay
     bne.w   .map_exit
+    tst.b   ovl_tab             ; Joystick U/D/L/R only active on Map tab
+    bne.w   .map_key_wait
     btst    #0,d0               ; Up
     bne.s   .mv_up
     btst    #1,d0               ; Down
@@ -3379,19 +3476,21 @@ str_ug_you:         dc.b    "WHITE: YOU",0
 str_ug_lift:        dc.b    "ORANGE: LIFT/EXIT",0
 str_ug_tp:          dc.b    "BLUE: TELEPORT",0
 str_arrows:         dc.b    "ARROWS: INSPECT",0
-str_close:          dc.b    "M OR ESC: CLOSE",0
+str_close:          dc.b    "TAB:SWITCH ESC:CLOSE",0
+str_tab_map:        dc.b    "[M]MAP",0
+str_tab_inv:        dc.b    "[I]INV",0
+str_tab_log:        dc.b    "[H]LOG",0
 str_hdg:            dc.b    "HDG:",0
 hdg_chars:          dc.b    "NWSE"
 str_comp_ent:       dc.b    "COMPLEX ENTRANCE",0
-str_inv_title:      dc.b    "INVENTORY",0
 str_on_foot:        dc.b    "ON FOOT",0
 str_in_craft:       dc.b    "IN CRAFT",0
 str_top_gt:         dc.b    ">",0
 str_inv_empty:      dc.b    "NO ITEMS CARRIED",0
-str_inv_hint:       dc.b    "SPACE:DROP [:SAVE ]:LOAD I/ESC:CLOSE",0
-str_log_title:      dc.b    "BENSON MESSAGE LOG",0
+str_inv_hint:       dc.b    "D:DROP [:SAVE ]:LOAD TAB:TAB ESC:CLOSE",0
+str_log_short:      dc.b    "BENSON LOG",0
 str_log_empty:      dc.b    "NO MESSAGES LOGGED",0
-str_log_hint:       dc.b    "H OR ESC: CLOSE",0
+str_log_hint:       dc.b    "TAB/M/I/H: SWITCH  ESC/SPACE: CLOSE",0
     even
 
 ; ---------------------------------------------------------------------------
@@ -3444,9 +3543,8 @@ map_cx:         dc.w    0
 map_cy:         dc.w    0
 map_ug_sel_rid: dc.w    0
 is_second_city: dc.b    0
-map_open_req:   dc.b    0
-inv_open_req:   dc.b    0
-log_open_req:   dc.b    0
+ovl_open_req:   dc.b    0
+ovl_tab:        dc.b    0
 map_active:     dc.b    0
 joy_hold_cnt:   dc.b    0
 benson_log_cnt: dc.b    0
