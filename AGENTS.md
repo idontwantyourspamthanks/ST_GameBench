@@ -2,6 +2,10 @@
 
 ## Release Artifacts
 
+### Pre-Release Hardware Check
+
+Before packaging or releasing any game (HD, VHD, or floppy), read `.omp/skills/st-prerelease-check/SKILL.md` and verify against the real-hardware checklist (4 MB STE TOS 1.62 ACSI VHD cold boot, GEM Desktop launch, uninitialized `<$0400`/junk RAM, Blitter HOG <= 0.5 ms vs. IKBD ACIA, HAGA `$300100` 4 MB cache, triple-buffering & NFSR edge cases).
+
 ### Standalone Hard-Disk Images (`.vhd`)
 
 For every game release, always build and include a standalone, auto-booting single-game hard-disk image (`.vhd`) for MiSTer / Hatari / real Atari ST hardware in the game's `dist/` directory alongside the HD zip (and floppy image where applicable):

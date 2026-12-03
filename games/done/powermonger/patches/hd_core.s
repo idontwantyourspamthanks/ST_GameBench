@@ -30,8 +30,10 @@
 ;       copy after tos_out, and then every payload byte that lives in $bd000..$dcfff (the file PMLATE.DAT next to DATA\,
 ;       written by pmpatch.py: records {dest.l, len.l [bit 31 = zero fill], bytes}, dest 0 ends) is read back straight to
 ;       its address.  Interrupts stay masked during the whole call, so nothing runs while the overlay holds the file.
-SBASE   equ $dd000                      ; swap buffer S
+SBASE   equ $dd000                      ; swap buffer S (1 MB machines)
 SMAX    equ $19000                      ; its capacity (up to $f6000)
+SBASE_HI equ $180000                    ; swap buffer S on 2 MB+ machines (clear of $100000 game/TOS; allows Desktop launch)
+SMAX_HI equ $3fc00                      ; 255 KB capacity (fits 16-bit dbra in xchg)
 OVL     equ $bd000                      ; overlay for destinations inside R
 OVLMAX  equ $20000                      ; $bd000..$dcfff
 V       equ $bc000                      ; variables ($bc000..$bc1ff), private stack below STKTOP
@@ -41,6 +43,7 @@ RLEN    equ V+8                         ; long: R's length (RHI - 8)
 GSP     equ V+12                        ; long: the game's a7
 SMFP    equ V+16                        ; 6 B: the game's IERB, IMRA, IMRB, TCDCR, IERA, 'timer C was reprogrammed'
 GV118   equ V+$30                      ; long: the game's keyboard vector $118 while a call runs
+SBASEP  equ V+$34                      ; long: active swap buffer (SBASE or SBASE_HI)
 TV118   equ V+24                       ; long: TOS's keyboard vector $118, while hd_acia replaces it
 FIFOW   equ V+28                       ; word: bytes in the keyboard FIFO
 FIFO    equ V+$100                     ; 128 B: keyboard / mouse bytes received during a call
@@ -83,7 +86,33 @@ hd_uinit:
         beq.s   .z
         move.b  #$5c,(a3)+
 .z:     clr.b   (a3)
-        movem.l (a7)+,d0-d7/a0-a6
+        lea     HDBASE.l,a0             ; if started from Desktop inside AUTO\ (e.g. C:\AUTO\WAR.PRG), strip AUTO\
+        move.l  a3,d0                   ; so DATA\ and PMLATE.DAT are still found in the parent folder
+        sub.l   a0,d0
+        cmpi.l  #8,d0                   ; min "C:\AUTO\" = 8 bytes
+        blo.s   .done
+        cmpi.b  #$5c,-6(a3)
+        bne.s   .done
+        cmpi.b  #$5c,-1(a3)
+        bne.s   .done
+        move.b  -5(a3),d0
+        andi.b  #$df,d0
+        cmpi.b  #'A',d0
+        bne.s   .done
+        move.b  -4(a3),d0
+        andi.b  #$df,d0
+        cmpi.b  #'U',d0
+        bne.s   .done
+        move.b  -3(a3),d0
+        andi.b  #$df,d0
+        cmpi.b  #'T',d0
+        bne.s   .done
+        move.b  -2(a3),d0
+        andi.b  #$df,d0
+        cmpi.b  #'O',d0
+        bne.s   .done
+        clr.b   -5(a3)
+.done:  movem.l (a7)+,d0-d7/a0-a6
         rts
 
 ; ---- supervisor mode, TOS's world intact, nothing of the game run yet: snapshot R into S.  READY stays 0 (every hd_load /
@@ -94,36 +123,42 @@ hd_init:
         movea.l $4f2.w,a0               ; _sysbase: the OS header
         move.l  a0,d0
         btst    #0,d0
-        bne.s   .out
+        bne.w   .out
         cmpi.l  #$400,d0
-        blo.s   .out
+        blo.w   .out
         movea.l $28(a0),a0              ; p_run: the address of the variable that holds the current basepage
         move.l  a0,d0
         btst    #0,d0
-        bne.s   .out
+        bne.w   .out
         cmpi.l  #$400,d0
-        blo.s   .out
+        blo.w   .out
         cmpi.l  #$20000,d0
-        bhs.s   .out
+        bhs.w   .out
         movea.l (a0),a0                 ; BP
         move.l  a0,d0
         btst    #0,d0
-        bne.s   .out
+        bne.w   .out
         cmpi.l  #$8000,d0
-        blo.s   .out
+        blo.w   .out
         cmp.l   $42e.w,d0               ; phystop
-        bhs.s   .out
+        bhs.w   .out
         addi.l  #$100,d0
         andi.l  #-4,d0
         move.l  d0,RHI.l
         subq.l  #8,d0
-        cmpi.l  #SMAX,d0
+        lea     SBASE.l,a1
+        move.l  #SMAX,d1
+        cmpi.l  #$200000,$42e.w         ; >= 2 MB RAM? Use high-RAM swap buffer so Desktop launches fit
+        blo.s   .sz1
+        lea     SBASE_HI.l,a1
+        move.l  #SMAX_HI,d1
+.sz1:   move.l  a1,SBASEP.l
+        cmp.l   d1,d0
         bhi.s   .out                    ; does not fit
         move.l  d0,RLEN.l
         lsr.l   #2,d0
         subq.l  #1,d0
         lea     $8.w,a0
-        lea     SBASE.l,a1
 .c:     move.l  (a0)+,(a1)+
         dbra    d0,.c
         move.l  #'HDSW',READY.l
@@ -168,8 +203,9 @@ tos_in: move.l  (a7)+,a6                ; return address
         lea     hd_acia(pc),a2
         move.l  $118.w,GV118.l          ; the game's keyboard vector (its slot in R) ...
         move.l  a2,$118.w
-        move.l  SBASE+$110.l,TV118.l    ; ... and TOS's (its slot in S)
-        move.l  a2,SBASE+$110.l
+        movea.l SBASEP.l,a1
+        move.l  $110(a1),TV118.l        ; ... and TOS's (its slot in S)
+        move.l  a2,$110(a1)
         move.b  #$bf,$d(a0)             ; IPRB: drop a stale ACIA pending bit (the FIFO has the byte)
         move.w  #$2500,sr               ; MFP levels only: no VBL / HBL
         bsr.w   xchg                    ; TOS's world is in
@@ -197,7 +233,8 @@ tos_out:move.l  (a7)+,a6
         bsr.w   xchg                    ; (SR $2500) the game's world is back
         move.w  #$2700,sr
         move.l  GV118.l,$118.w
-        move.l  TV118.l,SBASE+$110.l
+        movea.l SBASEP.l,a1
+        move.l  TV118.l,$110(a1)
         bsr.w   drain
         lea     MFP.l,a0
         lea     SMFP.l,a1
@@ -253,7 +290,7 @@ replay: movem.l d3/a3,-(a7)
 
 ; exchange R = [$8, RHI) and S.  d0-d1/a0-a1 clobbered, no stack use.
 xchg:   lea     $8.w,a0
-        lea     SBASE.l,a1
+        movea.l SBASEP.l,a1
         move.l  RLEN.l,d1
         lsr.l   #2,d1
         subq.l  #1,d1

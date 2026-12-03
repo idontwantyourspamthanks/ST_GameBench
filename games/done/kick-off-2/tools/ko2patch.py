@@ -151,7 +151,7 @@ def patch_haga(haga_path: Path) -> None:
          "43fa004622b8007045fafe3821ca007046fc2300323a003643fa003e30015240eb48d2c0",
          "placeholder"),
         (0x149c, "46fc270021fa000600704e75", "46fc270021df00704e714e75"),
-        (0x3228, "2412", "602a"),
+        (0x3228, "2412", "6008"),
         (0x21a0, "12a80007", "12a80002"),
     ]
     nofade_src = WORK / "haga_nofade.s"

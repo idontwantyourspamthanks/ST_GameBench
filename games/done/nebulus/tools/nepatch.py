@@ -241,6 +241,7 @@ core1:
 core2:
 \tmovem.l d0-d7/a0-a6,-(a7)
 \tmove.l #'NEPF',MARKER.l
+\tclr.b $3fe.w               ; Gamex $200 hook tests $3fe.l; TOS 1.62 cold boot only clears from $400
 \tmoveq #0,d4                ; sites found already in their NEW state
 \tlea TABLE.l,a0
 \tmove.l a0,a3

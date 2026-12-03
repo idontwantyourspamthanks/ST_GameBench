@@ -1452,10 +1452,11 @@ ste_bk_draw_hud:
         move.w  4(a2),d3                ; w_src
         tst.w   d5
         bne.s   .bdh_bsk
-        move.w  #2,STE_HUD_TMP_SY
+        move.w  #4,STE_HUD_TMP_SY
         cmpi.b  #19,9(a2)
         beq.s   .bdh_bwok
         addq.w  #1,d3
+        move.w  #2,STE_HUD_TMP_SY
         bra.s   .bdh_bwok
 .bdh_bsk:
         addq.w  #1,d3
@@ -2897,7 +2898,7 @@ ste_title_credit:
 .tf_ok: rts
 
 str_credit:
-        dc.b    "enhanced by dad_prg v1.0",0
+        dc.b    "enhanced by dad_prg v1.0.1",0
         even
 
 ; Tiny 3x6 glyphs in high nibble (bits 7..4)

@@ -27,9 +27,9 @@
 ; note:   $3254 d2 := HAGA+$83 (machine type, 5 = TT) -> TT-only record, else falls to $326e
 ; note:
 ; note: Change: the 68000 branch of the whole-image block (first instruction at $3228,
-; note:   `move.l (a2),d2`) becomes `bra.b $3254`, i.e. 68000 machines take the same path as
-; note:   RAM < 4 MB (default record, chunked reads at $81000..$B1D40, as on 1 MB/2 MB).
-; note:   68020+ machines (buf $300100, clear of $B3000) keep PP's whole-image mode unchanged.
-; note:   The following 14 bytes ($322a-$3237) become unreachable; no other bytes change.
+; note:   `move.l (a2),d2`) becomes `bra.b $3232`, i.e. 68000 machines with >= 4 MB
+; note:   use PP's $300100 whole-image cache ($300100-$364100 for 400 KB images), clear
+; note:   of the payload at $B3000 and HAGA's TOS snapshot ($3CD8BC / $3D89B4), avoiding
+; note:   200 KB chunk thrashing on real hardware.
         org     HB+$3228
-        bra.b   HB+$3254
+        bra.b   HB+$3232
