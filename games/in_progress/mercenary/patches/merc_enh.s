@@ -298,16 +298,88 @@ hook_pre_horizon:
     bne.s   .chk_map_req
     lsl.w   #4,d1
     or.w    d1,d0
+    move.w  d0,last_surf_sid
     move.w  d0,d1
     lsr.w   #3,d1
     andi.w  #7,d0
     lea     visited_map(pc),a0
     bset    d0,(a0,d1.w)
+    bra.s   .chk_benson
 .chk_map_req:
+    tst.w   $623fc.l
+    beq.s   .chk_benson
+    move.w  last_surf_sid(pc),d0
+    bmi.s   .chk_benson
+    move.w  #-1,last_surf_sid
+    move.w  d0,d1
+    lsr.w   #3,d1
+    andi.w  #7,d0
+    lea     visited_complexes(pc),a0
+    bset    d0,(a0,d1.w)
+.chk_benson:
+    move.w  $62470.l,d0
+    beq.s   .chk_ovl_req
+    move.w  benson_last_off(pc),d2
+    cmp.w   d2,d0
+    beq.s   .chk_ovl_req
+    move.w  d0,benson_last_off
+    ; Filter out horizontal scroll ticks of the same message
+    tst.w   d2
+    beq.s   .bl_new
+    cmp.w   d2,d0
+    bls.s   .bl_new
+    move.w  d0,d1
+    sub.w   d2,d1
+    cmpi.w  #64,d1
+    bhs.s   .bl_new
+    lea     $70000,a0
+    adda.w  d2,a0
+    subq.w  #1,d1
+.bl_sc:
+    move.b  (a0)+,d2
+    beq.s   .bl_new
+    cmpi.b  #$ff,d2
+    beq.s   .bl_new
+    dbra    d1,.bl_sc
+    bra.s   .chk_ovl_req
+.bl_new:
+    ; Verify string at $70000+d0 has at least one non-space printable ASCII char
+    lea     $70000,a0
+    adda.w  d0,a0
+.bl_chk:
+    move.b  (a0)+,d1
+    beq.s   .chk_ovl_req
+    cmpi.b  #$ff,d1
+    beq.s   .chk_ovl_req
+    cmpi.b  #$21,d1
+    blo.s   .bl_chk
+    cmpi.b  #$7e,d1
+    bhi.s   .bl_chk
+    ; Shift benson_log[0..6] -> [1..7], insert newest at [0]
+    lea     benson_log+14(pc),a0
+    moveq   #6,d2
+.bl_sh:
+    move.w  -(a0),2(a0)
+    dbra    d2,.bl_sh
+    move.w  d0,benson_log
+    cmpi.b  #8,benson_log_cnt
+    bhs.s   .chk_ovl_req
+    addq.b  #1,benson_log_cnt
+.chk_ovl_req:
     tst.b   map_open_req
-    beq.s   .no_map_req
+    beq.s   .chk_inv_req
     clr.b   map_open_req
     bsr.w   run_map_overlay
+.chk_inv_req:
+    tst.b   inv_open_req
+    beq.s   .chk_log_req
+    clr.b   inv_open_req
+    bsr.w   run_inv_overlay
+.chk_log_req:
+    tst.b   log_open_req
+    beq.s   .no_map_req
+    clr.b   log_open_req
+    bsr.w   run_log_overlay
 .no_map_req:
     tst.b   flat_mode
     bne.s   .do_clear
@@ -864,11 +936,43 @@ draw_macro_road_seg:
 ; ---------------------------------------------------------------------------
 hook_key_poll:
     cmpi.b  #$0f,d0             ; Tab key?
-    beq.s   .do_tab
+    beq.w   .do_tab
     cmpi.b  #$32,d0             ; M key?
-    bne.s   .store_key
+    bne.s   .chk_i
     move.b  #1,map_open_req
-    bra.s   .swallow
+    bra.w   .swallow
+.chk_i:
+    cmpi.b  #$17,d0             ; I key?
+    bne.s   .chk_b
+    move.b  #1,inv_open_req
+    bra.w   .swallow
+.chk_b:
+    cmpi.b  #$23,d0             ; H key? (History / Benson Log)
+    bne.s   .chk_qsave
+    move.b  #1,log_open_req
+    bra.w   .swallow
+.chk_qsave:
+    cmpi.b  #$1a,d0             ; [ key -> Quick-Save Slot 0
+    bne.s   .chk_qload
+    addq.l  #4,sp               ; unwind hook_key_poll return -> $45344's caller
+    move.w  #$19,-(sp)          ; Dgetdrv()
+    trap    #1
+    addq.l  #2,sp
+    addi.b  #'A',d0
+    move.b  d0,$451d6.l
+    move.b  #'0',$451db.l
+    jmp     $45218.l
+.chk_qload:
+    cmpi.b  #$1b,d0             ; ] key -> Quick-Load Slot 0
+    bne.s   .store_key
+    addq.l  #4,sp
+    move.w  #$19,-(sp)          ; Dgetdrv()
+    trap    #1
+    addq.l  #2,sp
+    addi.b  #'A',d0
+    move.b  d0,$451d6.l
+    move.b  #'0',$451db.l
+    jmp     $45110.l
 .do_tab:
     eor.b   #1,flat_mode
     bne.s   .to_flat
@@ -2017,24 +2121,282 @@ hook_save_map:
     rts
 
 ; ---------------------------------------------------------------------------
+; Shared Overlay Begin / Clear / Wait-Close / End Helpers
+; ---------------------------------------------------------------------------
+overlay_begin:
+    move.b  #1,map_active
+    move.l  $62340.l,d0
+    eori.l  #$10000,d0
+    move.l  d0,map_screen
+    movea.l d0,a0
+    lea     map_save_buf,a1
+    move.w  #(136*40)-1,d0
+.ov_save_lp:
+    move.l  (a0)+,(a1)+
+    dbra    d0,.ov_save_lp
+    rts
+
+overlay_cls:
+    movea.l map_screen(pc),a0
+    move.w  #(136*40)-1,d0
+    moveq   #0,d1
+.ov_cls_lp:
+    move.l  d1,(a0)+
+    dbra    d0,.ov_cls_lp
+    rts
+
+overlay_end:
+    lea     map_save_buf,a0
+    movea.l map_screen(pc),a1
+    move.w  #(136*40)-1,d0
+.ov_rest_lp:
+    move.l  (a0)+,(a1)+
+    dbra    d0,.ov_rest_lp
+    clr.b   map_active
+    tst.b   flat_mode
+    bne.s   .ov_ret
+    move.b  #1,wf_pal_restore
+.ov_ret:
+    rts
+
+; Wait until Esc, Space, Fire, or scancode in d7.b is pressed
+overlay_wait_close:
+.owc_lp:
+    move.w  $468.w,d0
+.owc_vbl:
+    cmp.w   $468.w,d0
+    beq.s   .owc_vbl
+    move.w  #2,-(sp)
+    move.w  #1,-(sp)            ; Bconstat(2)
+    trap    #13
+    addq.l  #4,sp
+    tst.w   d0
+    beq.s   .owc_joy
+    move.w  #2,-(sp)
+    move.w  #2,-(sp)            ; Bconin(2)
+    trap    #13
+    addq.l  #4,sp
+    cmpi.b  #$1b,d0             ; Esc
+    beq.s   .owc_done
+    cmpi.b  #' ',d0             ; Space
+    beq.s   .owc_done
+    swap    d0
+    cmp.b   d7,d0               ; toggle key scancode
+    beq.s   .owc_done
+.owc_joy:
+    btst    #7,$623b5.l         ; Joystick Fire
+    beq.s   .owc_lp
+.owc_done:
+    rts
+
+; Draw 4-way heading (HDG: N/E/S/W) at (d0.w, d1.w)
+map_draw_hdg:
+    movem.l d0-d4/a0,-(sp)
+    move.w  d0,d3
+    lea     str_hdg(pc),a0
+    moveq   #8,d4
+    bsr.w   map_draw_str
+    move.w  $6234c.l,d2
+    addi.w  #$80,d2
+    lsr.w   #8,d2
+    andi.w  #3,d2
+    lea     hdg_chars(pc),a0
+    move.b  (a0,d2.w),dec_buf
+    clr.b   dec_buf+1
+    move.w  d3,d0
+    addi.w  #24,d0
+    lea     dec_buf(pc),a0
+    moveq   #14,d4
+    bsr.w   map_draw_str
+    movem.l (sp)+,d0-d4/a0
+    rts
+
+; Draw E4/S4 string at a0 (control bytes skipped, uppercased, max 48 chars)
+map_draw_e4_str:
+    movem.l d2-d3/a0-a1,-(sp)
+    lea     e4_str_buf(pc),a1
+    moveq   #47,d2
+    moveq   #0,d3               ; seen non-space flag
+.e4_lp:
+    move.b  (a0)+,d5
+    beq.s   .e4_end
+    cmpi.b  #$ff,d5
+    beq.s   .e4_end
+    cmpi.b  #$20,d5
+    blo.s   .e4_lp
+    cmpi.b  #$7e,d5
+    bhi.s   .e4_lp
+.e4_chk_sp:
+    cmpi.b  #' ',d5
+    bne.s   .e4_nonsp
+    tst.w   d3
+    beq.s   .e4_lp
+    bra.s   .e4_store
+.e4_nonsp:
+    moveq   #1,d3
+    cmpi.b  #'a',d5
+    blo.s   .e4_store
+    cmpi.b  #'z',d5
+    bhi.s   .e4_store
+    subi.b  #$20,d5
+.e4_store:
+    move.b  d5,(a1)+
+    dbra    d2,.e4_lp
+.e4_end:
+    clr.b   (a1)
+    lea     e4_str_buf(pc),a0
+    bsr.w   map_draw_str
+    movem.l (sp)+,d2-d3/a0-a1
+    rts
+
+; ---------------------------------------------------------------------------
+; Inventory Overlay (I key, scancode $17)
+; ---------------------------------------------------------------------------
+run_inv_overlay:
+    movem.l d0-d7/a0-a6,-(sp)
+    bsr.w   overlay_begin
+    bsr.w   overlay_cls
+
+    lea     str_inv_title(pc),a0
+    moveq   #12,d0
+    moveq   #8,d1
+    moveq   #5,d4
+    bsr.w   map_draw_str
+
+    lea     str_on_foot(pc),a0
+    moveq   #14,d4
+    tst.w   $623fe.l
+    bmi.s   .inv_mode
+    lea     str_in_craft(pc),a0
+    moveq   #9,d4
+.inv_mode:
+    move.w  #236,d0
+    moveq   #8,d1
+    bsr.w   map_draw_str
+
+    move.w  $62484.l,d7         ; carried count (0..10)
+    ble.s   .inv_empty
+    cmpi.w  #10,d7
+    ble.s   .inv_cnt_ok
+    moveq   #10,d7
+.inv_cnt_ok:
+    moveq   #0,d6               ; i = 0..count-1
+    moveq   #24,d1              ; y
+.inv_lp:
+    moveq   #8,d4
+    tst.w   d6
+    bne.s   .inv_not_top
+    moveq   #12,d0
+    lea     str_top_gt(pc),a0
+    moveq   #14,d4
+    bsr.w   map_draw_str
+.inv_not_top:
+    move.w  d6,d2
+    addq.w  #1,d2
+    moveq   #20,d0
+    bsr.w   map_draw_dec2
+
+    lea     $62cf5,a0
+    moveq   #0,d2
+    move.b  (a0,d6.w),d2        ; item ID
+    lsl.w   #1,d2
+    lea     $70000,a0
+    move.w  (a0,d2.w),d2
+    adda.w  d2,a0
+    moveq   #38,d0
+    bsr.w   map_draw_e4_str
+
+    addi.w  #9,d1
+    addq.w  #1,d6
+    cmp.w   d7,d6
+    blt.s   .inv_lp
+    bra.s   .inv_hint
+
+.inv_empty:
+    lea     str_inv_empty(pc),a0
+    moveq   #16,d0
+    moveq   #32,d1
+    moveq   #6,d4
+    bsr.w   map_draw_str
+
+.inv_hint:
+    lea     str_inv_hint(pc),a0
+    moveq   #12,d0
+    moveq   #118,d1
+    moveq   #6,d4
+    bsr.w   map_draw_str
+
+    moveq   #$17,d7
+    bsr.w   overlay_wait_close
+    bsr.w   overlay_end
+    movem.l (sp)+,d0-d7/a0-a6
+    rts
+
+; ---------------------------------------------------------------------------
+; Benson Message Log Overlay (B key, scancode $30)
+; ---------------------------------------------------------------------------
+run_log_overlay:
+    movem.l d0-d7/a0-a6,-(sp)
+    bsr.w   overlay_begin
+    bsr.w   overlay_cls
+
+    lea     str_log_title(pc),a0
+    moveq   #12,d0
+    moveq   #8,d1
+    moveq   #5,d4
+    bsr.w   map_draw_str
+
+    moveq   #0,d7
+    move.b  benson_log_cnt(pc),d7
+    beq.s   .log_empty
+    moveq   #0,d6
+    moveq   #24,d1
+.log_lp:
+    moveq   #8,d4
+    tst.w   d6
+    bne.s   .log_col_ok
+    moveq   #14,d4
+.log_col_ok:
+    move.w  d6,d2
+    add.w   d2,d2
+    lea     benson_log(pc),a0
+    move.w  (a0,d2.w),d2
+    lea     $70000,a0
+    adda.w  d2,a0
+    moveq   #12,d0
+    bsr.w   map_draw_e4_str
+    addi.w  #11,d1
+    addq.w  #1,d6
+    cmp.w   d7,d6
+    blt.s   .log_lp
+    bra.s   .log_hint
+
+.log_empty:
+    lea     str_log_empty(pc),a0
+    moveq   #16,d0
+    moveq   #32,d1
+    moveq   #6,d4
+    bsr.w   map_draw_str
+
+.log_hint:
+    lea     str_log_hint(pc),a0
+    moveq   #12,d0
+    moveq   #118,d1
+    moveq   #6,d4
+    bsr.w   map_draw_str
+
+    moveq   #$23,d7
+    bsr.w   overlay_wait_close
+    bsr.w   overlay_end
+    movem.l (sp)+,d0-d7/a0-a6
+    rts
+
+; ---------------------------------------------------------------------------
 ; Tactical Map Overlay (M key) — Surface Fog-of-War & Underground Complex
 ; ---------------------------------------------------------------------------
 run_map_overlay:
     movem.l d0-d7/a0-a6,-(sp)
-    move.b  #1,map_active
-
-    ; Render onto the currently visible front buffer ($62340 ^ $10000)
-    move.l  $62340.l,d0
-    eori.l  #$10000,d0
-    move.l  d0,map_screen
-
-    ; Save 320x136 viewport (136 * 40 longs = 21,760 bytes) so closing restores cleanly
-    movea.l d0,a0
-    lea     map_save_buf,a1
-    move.w  #(136*40)-1,d0
-.save_vp_lp:
-    move.l  (a0)+,(a1)+
-    dbra    d0,.save_vp_lp
+    bsr.w   overlay_begin
 
     ; Initialize surface cursor & underground selected room
     moveq   #0,d0
@@ -2051,13 +2413,7 @@ run_map_overlay:
     move.b  #8,joy_hold_cnt     ; debounce any direction held when M was pressed
 
 .map_redraw:
-    ; Clear 320x136 viewport to black (color 0)
-    movea.l map_screen(pc),a0
-    move.w  #(136*40)-1,d0
-    moveq   #0,d1
-.cls_vp:
-    move.l  d1,(a0)+
-    dbra    d0,.cls_vp
+    bsr.w   overlay_cls
 
     ; Outer frame around 128x128 map area: (5,3) .. (134,132)
     moveq   #5,d0
@@ -2182,6 +2538,26 @@ run_map_overlay:
     lsl.w   #3,d1
     addq.w  #4,d1
 
+    ; Discovered complex entrance? (sky-blue 2x2 pin)
+    move.w  d6,d2
+    lsl.w   #4,d2
+    or.w    d5,d2
+    move.w  d2,d3
+    lsr.w   #3,d3
+    andi.w  #7,d2
+    lea     visited_complexes(pc),a0
+    btst    d2,(a0,d3.w)
+    beq.s   .no_comp_pin
+    movem.w d0-d1,-(sp)
+    addq.w  #3,d0
+    addq.w  #3,d1
+    moveq   #2,d2
+    moveq   #2,d3
+    moveq   #9,d4
+    bsr.w   map_fill_rect
+    movem.w (sp)+,d0-d1
+.no_comp_pin:
+
     ; Player sector? (white inner border)
     moveq   #0,d2
     move.b  $623a7.l,d2
@@ -2246,6 +2622,9 @@ run_map_overlay:
     moveq   #24,d1
     moveq   #8,d4
     bsr.w   map_draw_dec2
+    move.w  #240,d0
+    moveq   #24,d1
+    bsr.w   map_draw_hdg
 
     ; Count explored sectors
     lea     visited_map(pc),a0
@@ -2322,6 +2701,20 @@ run_map_overlay:
     move.w  #144,d0
     moveq   #56,d1
     bsr.w   map_draw_str
+
+    move.w  d7,d2
+    lsr.w   #3,d2
+    move.w  d7,d3
+    andi.w  #7,d3
+    lea     visited_complexes(pc),a0
+    btst    d3,(a0,d2.w)
+    beq.s   .no_comp_lbl
+    lea     str_comp_ent(pc),a0
+    move.w  #144,d0
+    moveq   #68,d1
+    moveq   #9,d4
+    bsr.w   map_draw_str
+.no_comp_lbl:
 
     lea     str_arrows(pc),a0
     move.w  #144,d0
@@ -2511,6 +2904,9 @@ run_map_overlay:
     moveq   #24,d1
     moveq   #8,d4
     bsr.w   map_draw_dec3
+    move.w  #240,d0
+    moveq   #24,d1
+    bsr.w   map_draw_hdg
 
     movea.l ug_rmsg_base(pc),a0
     moveq   #0,d0
@@ -2680,19 +3076,7 @@ run_map_overlay:
     bra.w   .map_redraw
 
 .map_exit:
-    ; Restore saved 320x136 viewport before returning to 3D game (prevents flicker!)
-    lea     map_save_buf,a0
-    movea.l map_screen(pc),a1
-    move.w  #(136*40)-1,d0
-.rest_vp_lp:
-    move.l  (a0)+,(a1)+
-    dbra    d0,.rest_vp_lp
-
-    clr.b   map_active
-    tst.b   flat_mode
-    bne.s   .map_ret
-    move.b  #1,wf_pal_restore
-.map_ret:
+    bsr.w   overlay_end
     movem.l (sp)+,d0-d7/a0-a6
     rts
 
@@ -2907,7 +3291,7 @@ map_draw_str:
     beq.s   .mds_done
     cmpi.b  #$20,d5
     blo.s   .mds_sp
-    cmpi.b  #$5a,d5
+    cmpi.b  #$5d,d5
     bls.s   .mds_ok
 .mds_sp:
     moveq   #$20,d5
@@ -2996,6 +3380,18 @@ str_ug_lift:        dc.b    "ORANGE: LIFT/EXIT",0
 str_ug_tp:          dc.b    "BLUE: TELEPORT",0
 str_arrows:         dc.b    "ARROWS: INSPECT",0
 str_close:          dc.b    "M OR ESC: CLOSE",0
+str_hdg:            dc.b    "HDG:",0
+hdg_chars:          dc.b    "NWSE"
+str_comp_ent:       dc.b    "COMPLEX ENTRANCE",0
+str_inv_title:      dc.b    "INVENTORY",0
+str_on_foot:        dc.b    "ON FOOT",0
+str_in_craft:       dc.b    "IN CRAFT",0
+str_top_gt:         dc.b    ">",0
+str_inv_empty:      dc.b    "NO ITEMS CARRIED",0
+str_inv_hint:       dc.b    "SPACE:DROP [:SAVE ]:LOAD I/ESC:CLOSE",0
+str_log_title:      dc.b    "BENSON MESSAGE LOG",0
+str_log_empty:      dc.b    "NO MESSAGES LOGGED",0
+str_log_hint:       dc.b    "H OR ESC: CLOSE",0
     even
 
 ; ---------------------------------------------------------------------------
@@ -3049,10 +3445,19 @@ map_cy:         dc.w    0
 map_ug_sel_rid: dc.w    0
 is_second_city: dc.b    0
 map_open_req:   dc.b    0
+inv_open_req:   dc.b    0
+log_open_req:   dc.b    0
 map_active:     dc.b    0
 joy_hold_cnt:   dc.b    0
+benson_log_cnt: dc.b    0
+    even
+last_surf_sid:  dc.w    -1
+benson_last_off: dc.w   0
+benson_log:     ds.w    8
 dec_buf:        ds.b    4
+e4_str_buf:     ds.b    52
 visited_map:    ds.b    32
+visited_complexes: ds.b 32
 map_io_buf:     ds.b    36
 map_save_buf:   ds.b    136*160
 
