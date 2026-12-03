@@ -293,6 +293,8 @@ run_tabbed_overlay:
     andi.w  #15,d0
     move.w  d0,map_cy
     clr.b   trn_sel
+    clr.b   trn_col
+    clr.b   trn_port_sel
     clr.b   inv_sel
     move.b  #8,joy_hold_cnt
 
@@ -392,15 +394,35 @@ run_tabbed_overlay:
     cmpi.b  #$11,d0             ; W
     beq.s   .trn_up
     cmpi.b  #$50,d0             ; Down
-    beq.s   .trn_dn
+    beq.w   .trn_dn
     cmpi.b  #$1f,d0             ; S
-    beq.s   .trn_dn
-    cmpi.b  #$1c,d0             ; Return -> highlight route & jump to Map
+    beq.w   .trn_dn
+    cmpi.b  #$4b,d0             ; Left
+    beq.s   .trn_lt
+    cmpi.b  #$1e,d0             ; A
+    beq.s   .trn_lt
+    cmpi.b  #$4d,d0             ; Right
+    beq.s   .trn_rt
+    cmpi.b  #$20,d0             ; D
+    beq.s   .trn_rt
+    cmpi.b  #$1c,d0             ; Return -> highlight route or jump to port on Map
     beq.w   .trn_sel_ret
     cmpi.b  #$2e,d0             ; C -> clear route highlight
     beq.w   .trn_clr
     bra.w   .ov_joy
+.trn_lt:
+    tst.b   trn_cnt
+    beq.w   .ovl_poll
+    clr.b   trn_col
+    bra.w   .ovl_redraw
+.trn_rt:
+    tst.b   trn_port_cnt
+    beq.w   .ovl_poll
+    move.b  #1,trn_col
+    bra.w   .ovl_redraw
 .trn_up:
+    tst.b   trn_col
+    bne.s   .trn_pup
     tst.b   trn_cnt
     beq.w   .ovl_poll
     tst.b   trn_sel
@@ -409,7 +431,18 @@ run_tabbed_overlay:
 .tu_1:
     subq.b  #1,trn_sel
     bra.w   .ovl_redraw
+.trn_pup:
+    tst.b   trn_port_cnt
+    beq.w   .ovl_poll
+    tst.b   trn_port_sel
+    bne.s   .tpu_1
+    move.b  trn_port_cnt(pc),trn_port_sel
+.tpu_1:
+    subq.b  #1,trn_port_sel
+    bra.w   .ovl_redraw
 .trn_dn:
+    tst.b   trn_col
+    bne.s   .trn_pdn
     tst.b   trn_cnt
     beq.w   .ovl_poll
     addq.b  #1,trn_sel
@@ -418,7 +451,18 @@ run_tabbed_overlay:
     bhi.w   .ovl_redraw
     clr.b   trn_sel
     bra.w   .ovl_redraw
+.trn_pdn:
+    tst.b   trn_port_cnt
+    beq.w   .ovl_poll
+    addq.b  #1,trn_port_sel
+    move.b  trn_port_cnt(pc),d1
+    cmp.b   trn_port_sel(pc),d1
+    bhi.w   .ovl_redraw
+    clr.b   trn_port_sel
+    bra.w   .ovl_redraw
 .trn_sel_ret:
+    tst.b   trn_col
+    bne.s   .trn_port_ret
     tst.b   trn_cnt
     beq.w   .ovl_poll
     moveq   #0,d0
@@ -432,6 +476,24 @@ run_tabbed_overlay:
     move.b  5(a0),trn_hl_n0
     move.b  6(a0),trn_hl_n1
     clr.b   ovl_tab             ; switch to Map tab with route highlighted!
+    bra.w   .ovl_redraw
+.trn_port_ret:
+    tst.b   trn_port_cnt
+    beq.w   .ovl_poll
+    moveq   #0,d0
+    move.b  trn_port_sel(pc),d0
+    lea     trn_port_sids(pc),a0
+    moveq   #0,d1
+    move.b  (a0,d0.w),d1
+    cmpi.b  #$ff,d1
+    beq.w   .ovl_poll
+    move.w  d1,d0
+    andi.w  #15,d0
+    move.w  d0,map_cx
+    lsr.w   #4,d1
+    andi.w  #15,d1
+    move.w  d1,map_cy
+    clr.b   ovl_tab             ; switch to Map tab with cursor on port!
     bra.w   .ovl_redraw
 .trn_clr:
     clr.l   trn_hl_ptr
@@ -1935,6 +1997,7 @@ draw_trn_tab:
     bsr.w   map_fill_rect
 
     clr.b   trn_cnt
+    clr.b   trn_port_cnt
     bsr.w   is_in_space
     beq.s   .trn_landed
     lea     str_trn_space(pc),a0
@@ -1945,28 +2008,88 @@ draw_trn_tab:
     bra.w   .trn_hint
 
 .trn_landed:
-    ; --- Left column (x=12): Bus & Taxi routes on current island ($041800) ---
+    bsr.w   collect_island_routes
+
+    ; Pre-scan $051a4e for trn_port_cnt & trn_port_sids
+    move.w  $6fde.w,d5
+    lea     $51a4e.l,a3
+    lea     trn_port_sids(pc),a4
+.ps_lp:
+    move.w  (a3),d0
+    beq.s   .ps_done
+    cmp.w   d5,d0
+    bne.s   .ps_nx
+    cmpi.b  #4,trn_port_cnt
+    bhs.s   .ps_done
+    move.w  2(a3),d2
+    bsr.w   find_port_lmk_sid
+    tst.w   d0
+    bpl.s   .ps_sv
+    moveq   #-1,d0
+.ps_sv:
+    move.b  d0,(a4)+
+    addq.b  #1,trn_port_cnt
+.ps_nx:
+    lea     16(a3),a3
+    bra.s   .ps_lp
+.ps_done:
+
+    ; Auto-clamp active column & selection indices
+    tst.b   trn_col
+    bne.s   .chk_c1
+    tst.b   trn_cnt
+    bne.s   .cols_ok
+    tst.b   trn_port_cnt
+    beq.s   .cols_ok
+    move.b  #1,trn_col
+    bra.s   .cols_ok
+.chk_c1:
+    tst.b   trn_port_cnt
+    bne.s   .cols_ok
+    clr.b   trn_col
+.cols_ok:
+    move.b  trn_cnt(pc),d0
+    cmp.b   trn_sel(pc),d0
+    bhi.s   .psel_ok
+    clr.b   trn_sel
+.psel_ok:
+    move.b  trn_port_cnt(pc),d0
+    cmp.b   trn_port_sel(pc),d0
+    bhi.s   .sel_ok
+    clr.b   trn_port_sel
+.sel_ok:
+
+    ; Vertical divider between LOCAL ROUTES (x=12..106) and FLIGHTS (x=120..308)
+    moveq   #112,d0
+    moveq   #18,d1
+    moveq   #1,d2
+    moveq   #96,d3
+    moveq   #6,d4
+    bsr.w   map_fill_rect
+
+    ; --- Left column (x=12): LOCAL ROUTES ---
     lea     str_trn_bus_hdr(pc),a0
     moveq   #12,d0
     moveq   #21,d1
     moveq   #5,d4
     bsr.w   map_draw_str
 
-    bsr.w   collect_island_routes
     tst.b   trn_cnt
     bne.s   .trn_has_r
     lea     str_trn_none(pc),a0
     moveq   #12,d0
-    moveq   #32,d1
+    moveq   #33,d1
     moveq   #6,d4
     bsr.w   map_draw_str
-    bra.s   .trn_ports
+    bra.w   .trn_ports
 
 .trn_has_r:
     moveq   #0,d6
-    moveq   #32,d1
+    moveq   #33,d1
 .trn_rlp:
     moveq   #8,d4
+    tst.b   trn_col
+    bne.s   .trn_nsel
     cmp.b   trn_sel(pc),d6
     bne.s   .trn_nsel
     moveq   #12,d0
@@ -1981,27 +2104,38 @@ draw_trn_tab:
     cmpi.b  #1,4(a3)
     bne.s   .trn_taxi
     lea     str_bus_pfx(pc),a0
-    moveq   #22,d0
+    moveq   #20,d0
     bsr.w   map_draw_str
     move.b  5(a3),dec_buf
     move.b  6(a3),dec_buf+1
     clr.b   dec_buf+2
     lea     dec_buf(pc),a0
-    moveq   #46,d0
+    moveq   #44,d0
     bsr.w   map_draw_str
-    bra.s   .trn_rnx
+    bra.s   .trn_chk_map
 .trn_taxi:
     lea     str_taxi_lbl(pc),a0
-    moveq   #22,d0
+    moveq   #20,d0
+    bsr.w   map_draw_str
+.trn_chk_map:
+    move.l  trn_hl_ptr(pc),d0
+    cmp.l   (a3),d0
+    bne.s   .trn_rnx
+    move.w  $6fde.w,d0
+    cmp.w   trn_hl_iid(pc),d0
+    bne.s   .trn_rnx
+    lea     str_on_map(pc),a0
+    moveq   #68,d0
+    moveq   #9,d4
     bsr.w   map_draw_str
 .trn_rnx:
     addi.w  #10,d1
     addq.w  #1,d6
     cmp.b   trn_cnt(pc),d6
-    blo.s   .trn_rlp
+    blo.w   .trn_rlp
 
 .trn_ports:
-    ; --- Right column (x=120): Airport & Spaceport Routes ($051a4e) ---
+    ; --- Right column (x=120): FLIGHTS ---
     lea     str_trn_prt_hdr(pc),a0
     moveq   #120,d0
     moveq   #21,d1
@@ -2010,48 +2144,60 @@ draw_trn_tab:
 
     move.w  $6fde.w,d5          ; current island_id
     lea     $51a4e.l,a3
-    moveq   #32,d1              ; cur_y
-    moveq   #0,d7               ; found count
+    moveq   #33,d1              ; cur_y
+    moveq   #0,d7               ; port index 0..trn_port_cnt-1
 .prt_lp:
     move.w  (a3),d0             ; iid
     beq.w   .prt_done
     cmp.w   d5,d0
     bne.w   .prt_nx
 
-    addq.w  #1,d7
+    ; Highlight port row in orange (14) ONLY if trn_col==1 and d7==trn_port_sel
+    moveq   #8,d4               ; default white (not selected)
+    cmpi.b  #1,trn_col
+    bne.s   .prt_nsel
+    cmp.b   trn_port_sel(pc),d7
+    bne.s   .prt_nsel
+    moveq   #120,d0
+    lea     str_top_gt(pc),a0
+    moveq   #14,d4
+    bsr.w   map_draw_str
+.prt_nsel:
     move.w  2(a3),d2            ; oid*4
     cmpi.w  #$30,d2             ; $30 = INTERCITY (Airport)
     bne.s   .prt_sp
     lea     str_airport(pc),a0
-    moveq   #14,d4
     bra.s   .prt_lbl
 .prt_sp:
     lea     str_spaceport(pc),a0
-    moveq   #9,d4
 .prt_lbl:
-    moveq   #120,d0
+    move.w  #128,d0
     bsr.w   map_draw_str
 
-    ; Find matching AIRPORT/SPACEPORT landmark on current island and print XX-XX
-    movem.l d1/d3/d5/d7,-(sp)
-    bsr.w   find_port_lmk_sid
-    tst.w   d0
-    bmi.s   .no_psid
-    move.w  d0,d3               ; save sid (0..255)
+    ; Print XX-XX sector from trn_port_sids[d7] in light blue (5) or orange (14)
+    lea     trn_port_sids(pc),a0
+    moveq   #0,d3
+    move.b  (a0,d7.w),d3
+    cmpi.b  #$ff,d3
+    beq.s   .no_psid
+    cmpi.w  #14,d4
+    beq.s   .psid_col_ok
+    moveq   #5,d4
+.psid_col_ok:
     move.w  d3,d2
     andi.w  #15,d2
-    move.w  #186,d0
+    move.w  #194,d0
     bsr.w   map_draw_dec2
     lea     str_dash(pc),a0
-    move.w  #198,d0
+    move.w  #206,d0
     bsr.w   map_draw_str
     move.w  d3,d2
     lsr.w   #4,d2
     andi.w  #15,d2
-    move.w  #204,d0
+    move.w  #212,d0
     bsr.w   map_draw_dec2
 .no_psid:
-    movem.l (sp)+,d1/d3/d5/d7
+    addq.w  #1,d7
     addi.w  #10,d1
 
     ; List all other islands sharing 14(a3).w (route_group_id)
@@ -2069,8 +2215,8 @@ draw_trn_tab:
     cmpi.w  #110,d1
     bhs.s   .dst_nx
     lea     str_arrow_to(pc),a0
-    moveq   #120,d0
-    moveq   #8,d4
+    move.w  #128,d0
+    moveq   #6,d4
     bsr.w   map_draw_str
     lea     island_planet(pc),a0
     moveq   #0,d0
@@ -2081,7 +2227,7 @@ draw_trn_tab:
     lea     $796a.w,a0
     adda.w  d0,a0
     moveq   #8,d2
-    move.w  #138,d0
+    move.w  #146,d0
     moveq   #15,d4
     bsr.w   map_draw_fixed
 .dst_inm:
@@ -2090,7 +2236,7 @@ draw_trn_tab:
     cmpa.w  #0,a0
     beq.s   .dst_y
     moveq   #16,d2
-    move.w  #192,d0
+    move.w  #200,d0
     moveq   #8,d4
     bsr.w   map_draw_fixed
 .dst_y:
@@ -2108,7 +2254,7 @@ draw_trn_tab:
     bne.s   .trn_hint
     lea     str_trn_none(pc),a0
     moveq   #120,d0
-    moveq   #32,d1
+    moveq   #33,d1
     moveq   #6,d4
     bsr.w   map_draw_str
 
@@ -2612,16 +2758,17 @@ str_inv_hint:       dc.b    "U/D:SEL RET:EQUIP TAB:SWITCH ESC:CLOSE",0
 str_log_empty:      dc.b    "NO MESSAGES LOGGED",0
 str_carried:        dc.b    "CARRIED IN INVENTORY",0
 str_tab_hint:       dc.b    "TAB/M/I/H/T/P: SWITCH  ESC: CLOSE",0
-str_trn_bus_hdr:    dc.b    "BUS / TAXI",0
-str_trn_prt_hdr:    dc.b    "AIR / SPACEPORT",0
+str_trn_bus_hdr:    dc.b    "LOCAL ROUTES",0
+str_trn_prt_hdr:    dc.b    "FLIGHTS",0
 str_trn_space:      dc.b    "IN SPACE - LAND FOR LOCAL TRANSIT",0
 str_trn_none:       dc.b    "NONE",0
 str_bus_pfx:        dc.b    "BUS ",0
 str_taxi_lbl:       dc.b    "TAXI",0
+str_on_map:         dc.b    "[MAP]",0
 str_airport:        dc.b    "AIRPORT",0
 str_spaceport:      dc.b    "SPACEPORT",0
-str_arrow_to:       dc.b    "-> ",0
-str_trn_hint:       dc.b    "U/D:SEL RET:MAP HL C:CLR ESC:CLOSE",0
+str_arrow_to:       dc.b    "TO ",0
+str_trn_hint:       dc.b    "ARROWS:SEL RET:SHOW MAP C:CLR ESC",0
     even
 
 sys_bodies:
@@ -2744,10 +2891,14 @@ space_sel:          dc.b    5           ; default select ERIS
 moon_sel:           dc.b    0
 trn_cnt:            dc.b    0
 trn_sel:            dc.b    0
+trn_col:            dc.b    0
+trn_port_cnt:       dc.b    0
+trn_port_sel:       dc.b    0
 inv_sel:            dc.b    0
 trn_hl_type:        dc.b    0
 trn_hl_n0:          dc.b    0
 trn_hl_n1:          dc.b    0
+trn_port_sids:      ds.b    4
     even
 dec_buf:            ds.b    4
 str_buf:            ds.b    20
