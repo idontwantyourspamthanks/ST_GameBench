@@ -36,6 +36,63 @@ dam_enh_init:
     move.w  #$4e71,$5997e.l
     move.w  #$4e71,$59980.l
 
+    ; 4. Patch outdoor physics minimum clamp ($59552: #4 -> #1 VBLs/frame)
+    move.w  #1,$59554.l         ; cmpi.w #1,d0
+    move.w  #1,$5955a.l         ; move.w #1,d0
+
+    ; 5. Install Hook 4: VBL world tick & clock ($51e26: tst.w $7a26.w; bne.b $51e7a = 6 bytes)
+    move.w  #$4ef9,$51e26.l     ; jmp hook_vbl_tick
+    move.l  #hook_vbl_tick,$51e28.l
+
+    ; 6. Install Hook 5: Frame sync ($59992: wait VBL + indoors/space 4-VBL pace = 14 bytes)
+    move.w  #$4eb9,$59992.l     ; jsr hook_frame_sync
+    move.l  #hook_frame_sync,$59994.l
+    move.w  #$4e71,$59998.l
+    move.w  #$4e71,$5999a.l
+    move.w  #$4e71,$5999c.l
+    move.w  #$4e71,$5999e.l
+
+    ; Hardware-probe $ffff820d (STE/MegaSTE/TT/Falcon) and $ffff8400 (TT palette RAM)
+    clr.b   tt_vbl_div
+    clr.b   tt_fix_pending
+    clr.b   has_vbaselow
+    move.w  sr,d0
+    ori.w   #$0700,sr
+    move.l  $8.w,a0
+    lea     .ptv_nvl(pc),a1
+    move.l  a1,$8.w
+    move.l  sp,a1
+    tst.b   $ffff820d.w
+    move.b  #1,has_vbaselow
+.ptv_nvl:
+    move.l  a1,sp
+    lea     .ptv_ntt(pc),a1
+    move.l  a1,$8.w
+    move.l  sp,a1
+    tst.w   $ffff8400.w
+    move.b  #1,tt_fix_pending
+.ptv_ntt:
+    move.l  a1,sp
+    move.l  a0,$8.w
+    move.w  d0,sr
+
+    ; Disable & flush 68030 Instruction Cache (polygon filler uses SMC at $4f9da/$4f9e0)
+    ; Caught cleanly via Illegal Instruction ($10.w) on 68000 (ST/STE/Mega STE).
+    move.w  sr,d0
+    ori.w   #$0700,sr
+    move.l  $10.w,a0
+    lea     .no_030(pc),a1
+    move.l  a1,$10.w
+    move.l  sp,a1
+    dc.w    $4e7a,$1002         ; movec cacr,d1
+    andi.l  #$fffffffe,d1       ; clear EI (bit 0: disable I-cache, keep D-cache)
+    ori.l   #$00000008,d1       ; set CI (bit 3: flush I-cache)
+    dc.w    $4e7b,$1002         ; movec d1,cacr
+.no_030:
+    move.l  a1,sp
+    move.l  a0,$10.w
+    move.w  d0,sr
+
     movem.l (sp)+,d0-d7/a0-a6
     moveq   #0,d0
     jmp     $000593b6.l
@@ -117,6 +174,18 @@ hook_ikbd_key:
 ; Hook 2: VBL Palette Load ($051db0)
 ; ---------------------------------------------------------------------------
 hook_vbl_pal:
+    clr.b   $fffffa1b.w         ; stop Timer B before VBL reloads TBDR
+    tst.b   has_vbaselow
+    beq.s   .vp_nvl
+    clr.b   $ffff820d.w         ; keep vbaselow=0 ($068000/$078000)
+.vp_nvl:
+    tst.b   tt_fix_pending
+    beq.s   .vp_ntt
+    move.b  $ffff8262.w,d0
+    andi.b  #7,d0
+    beq.s   .vp_ntt
+    clr.w   $ffff8262.w         ; keep TT Shifter in ST Low (320x200)
+.vp_ntt:
     tst.b   ovl_active
     beq.s   .vp_orig
     lea     ovl_pal(pc),a0
@@ -125,6 +194,45 @@ hook_vbl_pal:
 .vp_orig:
     movea.l $7c14.w,a0
     move.l  (a0)+,(a1)+
+    rts
+
+; ---------------------------------------------------------------------------
+; Hook 4: VBL World Tick & Clock ($051e26) — 60 Hz TT -> 50 Hz (skip 1 of 6)
+; ---------------------------------------------------------------------------
+hook_vbl_tick:
+    tst.b   tt_fix_pending
+    beq.s   .hvt_run
+    addq.b  #1,tt_vbl_div
+    cmpi.b  #6,tt_vbl_div
+    blo.s   .hvt_run
+    clr.b   tt_vbl_div
+    jmp     $51e7a.l            ; skip 1 of 6 VBLs -> 50.000 Hz tick & clock
+.hvt_run:
+    tst.w   $7a26.w
+    bne.s   .hvt_skip
+    jmp     $51e2c.l
+.hvt_skip:
+    jmp     $51e7a.l
+
+; ---------------------------------------------------------------------------
+; Hook 5: Main Loop Frame Sync ($059992)
+;   Outdoors ($7a8e == 1): 1+ VBL (variable 1..8 VBL physics -> full 50 fps)
+;   Indoors/Space: >= 4 VBLs (~12.5 fps) so movement isn't 4x fast
+; ---------------------------------------------------------------------------
+hook_frame_sync:
+    move.w  $51d98.l,d0
+.hfs_w1:
+    cmp.w   $51d98.l,d0
+    beq.s   .hfs_w1
+    cmpi.w  #1,$7a8e.w
+    beq.s   .hfs_done
+.hfs_w4:
+    move.w  $51d98.l,d0
+    sub.w   $51d20.l,d0
+    cmpi.w  #4,d0
+    blo.s   .hfs_w4
+    move.w  $51d98.l,d0
+.hfs_done:
     rts
 
 ; ---------------------------------------------------------------------------
@@ -2295,6 +2403,9 @@ space_mode:         dc.b    0
 space_sel:          dc.b    5           ; default select ERIS
 moon_sel:           dc.b    0
 inv_sel:            dc.b    0
+tt_fix_pending:     dc.b    0
+tt_vbl_div:         dc.b    0
+has_vbaselow:       dc.b    0
     even
 dec_buf:            ds.b    4
 str_buf:            ds.b    20

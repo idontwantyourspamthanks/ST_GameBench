@@ -65,6 +65,7 @@ HOOK_SITES = [
     ("hook_macro_roads", 0x045C4, "20790006241cb1fc000627f8",                 12, 0x80062, "jmp"),
     ("hook_load_map",    0x05152, "3f39000450d83f3c003e4e41588f",             14, 0x80068, "jsr"),
     ("hook_save_map",    0x05282, "3f39000450d83f3c003e4e41588f",             14, 0x8006E, "jsr"),
+    ("hook_frame_pace",  0x08B56, "303900000468b0790000046867f8",             14, 0x80074, "jsr"),
 ]
 INPLACE_PATCHES: list[tuple[str, int, str, str]] = []
 TEST_POLY_HOOK = ("hook_pre_flip", 0x08B40, "103900062341", 6, 0x80032, "jsr")

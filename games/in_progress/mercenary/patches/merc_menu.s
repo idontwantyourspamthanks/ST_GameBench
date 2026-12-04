@@ -144,6 +144,10 @@ start:
     bsr.w   draw_selectors
 
 .launch:
+    pea     enable_mste_16mhz(pc)
+    move.w  #$26,-(sp)          ; Supexec: enable 16MHz+cache on Mega STE
+    trap    #14
+    addq.l  #6,sp
     movea.l phys_scr(pc),a1
     bsr.w   clear_screen
     lea     prg_targ(pc),a0
@@ -181,6 +185,23 @@ start:
 
     clr.w   -(sp)               ; Pterm0
     trap    #1
+
+; Supervisor helper: if _MCH cookie == $00010010 (Mega STE), enable 16MHz + 16KB cache
+enable_mste_16mhz:
+    move.l  $5a0.w,d0
+    beq.s   .em_done
+    movea.l d0,a0
+.em_lp:
+    move.l  (a0)+,d0
+    beq.s   .em_done
+    move.l  (a0)+,d1
+    cmpi.l  #$5f4d4348,d0       ; "_MCH"
+    bne.s   .em_lp
+    cmpi.l  #$00010010,d1       ; Mega STE?
+    bne.s   .em_done
+    move.b  #$03,$ffff8e21.w    ; 16 MHz + 16 KB cache
+.em_done:
+    rts
 
 ; Clear 32,000 bytes at a1
 clear_screen:

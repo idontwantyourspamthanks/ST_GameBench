@@ -92,6 +92,12 @@ def patch_start_tos(prg: bytearray, enh_bin: bytes) -> bytes:
     org     $7b90
 load_enh:
     movem.l d0-d7/a0-a6,-(sp)
+    clr.w   -(sp)               ; rez = 0 (ST Low, needed on TT/Falcon)
+    move.l  #-1,-(sp)
+    move.l  #-1,-(sp)
+    move.w  #5,-(sp)            ; XBIOS Setscreen
+    trap    #14
+    lea     12(sp),sp
     clr.w   -(sp)               ; mode 0 = read
     pea     enh_fname(pc)
     move.w  #$3d,-(sp)          ; Fopen("DAM_ENH.BIN", 0)

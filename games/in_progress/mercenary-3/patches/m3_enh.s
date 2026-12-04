@@ -39,6 +39,68 @@ m3_enh_init:
     move.w  #$4e71,$5a93e.l
     move.w  #$4e71,$5a940.l
 
+    ; 4. Patch outdoor physics minimum clamp ($5a4d2: #4 -> #1 VBLs/frame)
+    move.w  #1,$5a4d4.l         ; cmpi.w #1,d0
+    move.w  #1,$5a4da.l         ; move.w #1,d0
+
+    ; 5. Install Hook 4: VBL world tick & clock ($53114: tst.w $70bc.w; bne.b $53170 = 6 bytes)
+    move.w  #$4ef9,$53114.l     ; jmp hook_vbl_tick
+    move.l  #hook_vbl_tick,$53116.l
+
+    ; 6. Install Hook 5: Frame sync ($5a952: wait VBL + indoors/space 4-VBL pace = 14 bytes)
+    move.w  #$4eb9,$5a952.l     ; jsr hook_frame_sync
+    move.l  #hook_frame_sync,$5a954.l
+    move.w  #$4e71,$5a958.l
+    move.w  #$4e71,$5a95a.l
+    move.w  #$4e71,$5a95c.l
+    move.w  #$4e71,$5a95e.l
+
+    ; 7. Install Hook 6: Public transport tick ($5a506: jsr $518f0.l = 6 bytes)
+    clr.w   trn_vbl_acc
+    move.w  #$4eb9,$5a506.l     ; jsr hook_transport_tick
+    move.l  #hook_transport_tick,$5a508.l
+
+    ; Hardware-probe $ffff820d (STE/MegaSTE/TT/Falcon) and $ffff8400 (TT palette RAM)
+    clr.b   tt_vbl_div
+    clr.b   tt_fix_pending
+    clr.b   has_vbaselow
+    move.w  sr,d0
+    ori.w   #$0700,sr
+    move.l  $8.w,a0
+    lea     .ptv_nvl(pc),a1
+    move.l  a1,$8.w
+    move.l  sp,a1
+    tst.b   $ffff820d.w
+    move.b  #1,has_vbaselow
+.ptv_nvl:
+    move.l  a1,sp
+    lea     .ptv_ntt(pc),a1
+    move.l  a1,$8.w
+    move.l  sp,a1
+    tst.w   $ffff8400.w
+    move.b  #1,tt_fix_pending
+.ptv_ntt:
+    move.l  a1,sp
+    move.l  a0,$8.w
+    move.w  d0,sr
+
+    ; Disable & flush 68030 Instruction Cache (polygon filler uses SMC at $500d0/$50118)
+    ; Caught cleanly via Illegal Instruction ($10.w) on 68000 (ST/STE/Mega STE).
+    move.w  sr,d0
+    ori.w   #$0700,sr
+    move.l  $10.w,a0
+    lea     .no_030(pc),a1
+    move.l  a1,$10.w
+    move.l  sp,a1
+    dc.w    $4e7a,$1002         ; movec cacr,d1
+    andi.l  #$fffffffe,d1       ; clear EI (bit 0: disable I-cache, keep D-cache)
+    ori.l   #$00000008,d1       ; set CI (bit 3: flush I-cache)
+    dc.w    $4e7b,$1002         ; movec d1,cacr
+.no_030:
+    move.l  a1,sp
+    move.l  a0,$10.w
+    move.w  d0,sr
+
     movem.l (sp)+,d0-d7/a0-a6
     jmp     $0005a306.l
 
@@ -124,6 +186,18 @@ hook_ikbd_key:
 ; Hook 2: VBL Palette Load ($0530ae)
 ; ---------------------------------------------------------------------------
 hook_vbl_pal:
+    clr.b   $fffffa1b.w         ; stop Timer B before VBL reloads TBDR
+    tst.b   has_vbaselow
+    beq.s   .vp_nvl
+    clr.b   $ffff820d.w         ; keep vbaselow=0 ($068000/$078000)
+.vp_nvl:
+    tst.b   tt_fix_pending
+    beq.s   .vp_ntt
+    move.b  $ffff8262.w,d0
+    andi.b  #7,d0
+    beq.s   .vp_ntt
+    clr.w   $ffff8262.w         ; keep TT Shifter in ST Low (320x200)
+.vp_ntt:
     tst.b   ovl_active
     beq.s   .vp_orig
     lea     ovl_pal(pc),a0
@@ -132,6 +206,74 @@ hook_vbl_pal:
 .vp_orig:
     movea.l $72b0.w,a0
     move.l  (a0)+,(a1)+
+    rts
+
+; ---------------------------------------------------------------------------
+; Hook 4: VBL World Tick & Clock ($053114) — 60 Hz TT -> 50 Hz (skip 1 of 6)
+; ---------------------------------------------------------------------------
+hook_vbl_tick:
+    tst.b   tt_fix_pending
+    beq.s   .hvt_run
+    addq.b  #1,tt_vbl_div
+    cmpi.b  #6,tt_vbl_div
+    blo.s   .hvt_run
+    clr.b   tt_vbl_div
+    jmp     $53170.l            ; skip 1 of 6 VBLs -> 50.000 Hz tick & clock
+.hvt_run:
+    tst.w   $70bc.w
+    bne.s   .hvt_skip
+    jmp     $5311a.l
+.hvt_skip:
+    jmp     $53170.l
+
+; ---------------------------------------------------------------------------
+; Hook 5: Main Loop Frame Sync ($05a952)
+;   Outdoors ($7122 == 1): 1+ VBL (variable 1..8 VBL physics -> full 50 fps)
+;   Indoors/Space: >= 4 VBLs (~12.5 fps) so movement isn't 4x fast
+; ---------------------------------------------------------------------------
+hook_frame_sync:
+    move.w  $53096.l,d0
+.hfs_w1:
+    cmp.w   $53096.l,d0
+    beq.s   .hfs_w1
+    cmpi.w  #1,$7122.w
+    beq.s   .hfs_done
+.hfs_w4:
+    move.w  $53096.l,d0
+    sub.w   $5301c.l,d0
+    cmpi.w  #4,d0
+    blo.s   .hfs_w4
+    move.w  $53096.l,d0
+.hfs_done:
+    rts
+
+; ---------------------------------------------------------------------------
+; Hook 6: Public Transport Tick ($05a506 -> $0518f0)
+;   Paces taxis/buses/planes to 12.5 Hz (every 4 game-VBLs) on fast CPUs
+;   while running every frame unchanged on 8 MHz ST (>= 4 VBLs/frame).
+; ---------------------------------------------------------------------------
+hook_transport_tick:
+    move.w  $5301e.l,d0         ; elapsed game-VBLs since last frame
+    cmpi.w  #1,d0
+    bge.s   .htt_pos
+    moveq   #1,d0
+.htt_pos:
+    cmpi.w  #8,d0
+    ble.s   .htt_add
+    moveq   #8,d0
+.htt_add:
+    add.w   trn_vbl_acc(pc),d0
+    cmpi.w  #4,d0
+    blo.s   .htt_skip
+    subq.w  #4,d0
+    cmpi.w  #4,d0
+    blo.s   .htt_store
+    moveq   #0,d0               ; cap backlog on slow ST frames
+.htt_store:
+    move.w  d0,trn_vbl_acc
+    jmp     $518f0.l
+.htt_skip:
+    move.w  d0,trn_vbl_acc
     rts
 
 ; ---------------------------------------------------------------------------
@@ -2880,6 +3022,7 @@ trn_hl_iid:         dc.w    0
 map_cx:             dc.w    0
 map_cy:             dc.w    0
 known_teleports:    dc.w    0
+trn_vbl_acc:        dc.w    0
 ovl_open_req:       dc.b    0
 ovl_tab:            dc.b    0
 ovl_active:         dc.b    0
@@ -2895,6 +3038,9 @@ trn_col:            dc.b    0
 trn_port_cnt:       dc.b    0
 trn_port_sel:       dc.b    0
 inv_sel:            dc.b    0
+tt_fix_pending:     dc.b    0
+tt_vbl_div:         dc.b    0
+has_vbaselow:       dc.b    0
 trn_hl_type:        dc.b    0
 trn_hl_n0:          dc.b    0
 trn_hl_n1:          dc.b    0

@@ -79,6 +79,8 @@ wf_pal_restore:
     nop
     bra.w   hook_save_map       ; $8006e
     nop
+    bra.w   hook_frame_pace     ; $80074
+    nop
 
 ; ---------------------------------------------------------------------------
 ; Startup: verify 1MB+ RAM, safely probe STE Blitter, select E3/S3 table, jump to $40000
@@ -115,11 +117,60 @@ merc_enh_init:
     lea     ug_comp_ptrs_e3,a0
     move.l  a0,ug_comp_base
 .chk_ram:
+    clr.b   tt_pace_idx
+    clr.b   is_tt
+    clr.b   has_vbaselow
+    bsr.s   probe_tt_vdo
     cmpi.l  #$100000,$42e.w     ; _phystop >= 1 MB?
     blo.s   .no_blt             ; safety guard
-    bsr.s   probe_blitter
+    bsr.w   probe_blitter
 .no_blt:
     jmp     $40000.l
+
+; Probe $ffff820d (has_vbaselow: STE/MegaSTE/TT/Falcon) and $ffff8400 (TT palette RAM)
+probe_tt_vdo:
+    movem.l d0/a0-a1,-(sp)
+    move.w  sr,d0
+    ori.w   #$0700,sr
+    move.l  $8.w,a0
+    lea     .ptv_nvl(pc),a1
+    move.l  a1,$8.w
+    move.l  sp,a1
+    tst.b   $ffff820d.w
+    move.b  #1,has_vbaselow
+.ptv_nvl:
+    move.l  a1,sp
+    lea     .ptv_ntt(pc),a1
+    move.l  a1,$8.w
+    move.l  sp,a1
+    tst.w   $ffff8400.w         ; TT palette RAM (exists ONLY on Atari TT)
+    move.b  #1,is_tt
+    clr.w   $ffff8262.w
+.ptv_ntt:
+    move.l  a1,sp
+    move.l  a0,$8.w
+    move.w  d0,sr
+
+    ; Disable & flush 68030 Instruction Cache (safe via $10.w trap on 68000)
+    move.l  d1,-(sp)
+    move.w  sr,d0
+    ori.w   #$0700,sr
+    move.l  $10.w,a0
+    lea     .no_030(pc),a1
+    move.l  a1,$10.w
+    move.l  sp,a1
+    dc.w    $4e7a,$1002         ; movec cacr,d1
+    andi.l  #$fffffffe,d1       ; clear EI (bit 0: disable I-cache, keep D-cache)
+    ori.l   #$00000008,d1       ; set CI (bit 3: flush I-cache)
+    dc.w    $4e7b,$1002         ; movec d1,cacr
+.no_030:
+    move.l  a1,sp
+    move.l  a0,$10.w
+    move.w  d0,sr
+    move.l  (sp)+,d1
+
+    movem.l (sp)+,d0/a0-a1
+    rts
 
 probe_blitter:
     movem.l d0/a0-a1,-(sp)
@@ -146,6 +197,18 @@ probe_blitter:
 ;   Original: move.l $623f2.l,$ff8250.l ; move.l $623f6.l,$ff8254.l (20 bytes)
 ; ---------------------------------------------------------------------------
 hook_vbl_pal:
+    move.b  #$80,$ffff8203.w    ; keep vbasemid=$80 ($078000/$0f8000) on TT/Falcon
+    tst.b   has_vbaselow
+    beq.s   .hvp_nvl
+    clr.b   $ffff820d.w         ; keep vbaselow=0 on STE/MegaSTE/TT/Falcon
+.hvp_nvl:
+    tst.b   is_tt
+    beq.s   .hvp_ntt
+    move.b  $ffff8262.w,d0
+    andi.b  #7,d0
+    beq.s   .hvp_ntt
+    clr.w   $ffff8262.w         ; keep TT Shifter in ST Low after E1 $8260 writes
+.hvp_ntt:
     tst.b   map_active
     beq.s   .no_map_vbl
     movem.l d0-d7,-(sp)
@@ -459,6 +522,32 @@ hook_pre_flip:
 
 .done:
     move.b  $62341.l,d0
+    rts
+
+; Pace main loop to 12.500 FPS across 8/16/32MHz CPUs (4 VBLs @ 50Hz; 4.8 VBLs [5,5,5,5,4] @ 60Hz TT)
+hook_frame_pace:
+    move.w  $468.w,d0
+.hfp_vbl1:
+    cmp.w   $468.w,d0
+    beq.s   .hfp_vbl1
+    move.l  d1,-(sp)
+    moveq   #4,d1
+    tst.b   is_tt
+    beq.s   .hfp_pace
+    addq.b  #1,tt_pace_idx
+    cmpi.b  #5,tt_pace_idx
+    blo.s   .hfp_tt5
+    clr.b   tt_pace_idx
+    bra.s   .hfp_pace
+.hfp_tt5:
+    moveq   #5,d1
+.hfp_pace:
+    move.w  $468.w,d0
+    sub.w   last_frame_vbl(pc),d0
+    cmp.w   d1,d0
+    blo.s   .hfp_pace
+    move.w  $468.w,last_frame_vbl
+    move.l  (sp)+,d1
     rts
 
 ; ---------------------------------------------------------------------------
@@ -3645,8 +3734,12 @@ map_active:     dc.b    0
 joy_hold_cnt:   dc.b    0
 benson_log_cnt: dc.b    0
 inv_sel:        dc.b    0
+is_tt:          dc.b    0
+tt_pace_idx:    dc.b    0
+has_vbaselow:   dc.b    0
     even
 last_surf_sid:  dc.w    -1
+last_frame_vbl: dc.w    0
 benson_last_off: dc.w   0
 benson_log:     ds.w    8
 dec_buf:        ds.b    4

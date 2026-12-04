@@ -68,8 +68,12 @@ case "$MACHINE" in
         exec "$HATARI" --machine tt --memsize 4096 --cpuclock 32 --tos "$TOS_DIR/TOS_3_06_uk.img" \
             --monitor vga --mmu true "${COMMON[@]}" "$@"
         ;;
+    falcon)
+        exec "$HATARI" --machine falcon --memsize 4096 --cpuclock 16 --tos "$TOS_DIR/TOS_4_04.img" \
+            --monitor rgb "${COMMON[@]}" "$@"
+        ;;
     *)
-        echo "Usage: $0 <ste|st|megaste|tt|orig> [1|2|targ|second] [extra hatari args...]" >&2
+        echo "Usage: $0 <ste|st|megaste|tt|falcon|orig> [1|2|targ|second] [extra hatari args...]" >&2
         exit 1
         ;;
 esac
