@@ -7,7 +7,7 @@
 ; of free slack while giving v1.2/v1.3 (multi-country + 1-4P hotseat) 32 KB!
 ; ---------------------------------------------------------------------------
 
-        include "work/pm_base_syms.inc"
+        include "build/tmp/pm_base_syms.inc"
 
         org     $16c000
 

@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Extract Sensible Soccer v1.1 ST Disk 1 & Disk 2 into work/sensi/disk1/ and disk2/.
+"""Extract Sensible Soccer v1.1 ST Disk 1 & Disk 2 into work/extracted/disk1/ and disk2/.
 
 Each track in the .st image is 0x1400 (5120) bytes = 12 logical sectors of
 0x1aa (426) bytes + 8 bytes of "\x00SOS\xdb\x6d\xb6\xdb" padding.
@@ -11,7 +11,7 @@ from pathlib import Path
 
 ROOT = Path(__file__).resolve().parent.parent
 ORIG_SENSI = ROOT / "originals" / "sensible-soccer"
-OUT_BASE = ROOT / "work" / "sensi"
+OUT_BASE = ROOT / "work" / "extracted"
 
 TRACK_RAW = 0x1400
 SEC_BYTES = 0x1AA

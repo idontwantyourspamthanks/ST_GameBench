@@ -8,6 +8,7 @@ ORIG = ROOT / "originals" / "PLAYERME"
 BUILD = ROOT / "build" / "game"
 PATCH_SRC = ROOT / "patches" / "micro_opt.s"
 WORK = ROOT / "work"
+TMP = ROOT / "build" / "tmp"
 
 def assemble(src: Path, out: Path, lst: Path | None = None) -> bytes:
     cmd = ["vasmm68k_mot", "-Fbin", "-m68000", "-quiet"]
@@ -269,8 +270,9 @@ def pack_kit_word(style: int, col1: int, col2: int) -> int:
 
 def build():
     WORK.mkdir(parents=True, exist_ok=True)
-    lst_path = WORK / "micro_opt.lst"
-    payload = assemble(PATCH_SRC, WORK / "micro_opt.bin", lst=lst_path)
+    TMP.mkdir(parents=True, exist_ok=True)
+    lst_path = TMP / "micro_opt.lst"
+    payload = assemble(PATCH_SRC, TMP / "micro_opt.bin", lst=lst_path)
     # Export base $0b3000 helper symbols for PMEXT.BIN ($16c000)
     import re
     wanted = {
@@ -284,7 +286,7 @@ def build():
         if m and m.group(1) in wanted:
             sym_map[m.group(1)] = int(m.group(2), 16)
     assert len(sym_map) == len(wanted), f"Missing exported base syms: {wanted - set(sym_map)}"
-    (WORK / "pm_base_syms.inc").write_text(
+    (TMP / "pm_base_syms.inc").write_text(
         "".join(f"{k:<24} equ ${v:06x}\n" for k, v in sorted(sym_map.items()))
     )
     # Pad payload to multiple of 4 bytes
@@ -294,7 +296,7 @@ def build():
     print(f"Assembled micro_opt.s: {len(payload)} bytes ({payload_longs} longs)")
 
     # Assemble tiny PC-relative stager at PMLA+$eed2 (copies payload at PMLA+$f000 to $b3000)
-    stager_src = WORK / "stager.s"
+    stager_src = TMP / "stager.s"
     stager_src.write_text(f"""
         org $eed2
 stager:
@@ -308,7 +310,7 @@ stager:
         lea     ($0090-$00a2)(a1),a0
         jmp     (a0)
 """)
-    stager = assemble(stager_src, WORK / "stager.bin")
+    stager = assemble(stager_src, TMP / "stager.bin")
     assert len(stager) <= (0xf000 - 0xeed2), f"stager too big: {len(stager)}"
     print(f"Assembled stager: {len(stager)} bytes")
 
@@ -369,7 +371,7 @@ stager:
         from build_sensi_assets import build_all as build_sensi_all
         build_sensi_all(BUILD / "FILES")
         sensi_run_src = ROOT / "patches" / "sensi_run.s"
-        sensi_run_bin = assemble(sensi_run_src, WORK / "sensi_run.bin")
+        sensi_run_bin = assemble(sensi_run_src, TMP / "sensi_run.bin")
         assert len(sensi_run_bin) <= 0x4000, f"SENSIRUN.BIN too large: {len(sensi_run_bin)} > 16384"
         (BUILD / "FILES" / "SENSIRUN.BIN").write_bytes(sensi_run_bin)
         print(f"Assembled SENSIRUN.BIN: {len(sensi_run_bin)} bytes (resident at $159000)")
@@ -379,14 +381,14 @@ stager:
         # v1.3/v1.4/v1.5: Assemble external resident overlay PMEXT.BIN ($16c000, max 32 KB)
         pmext_src = ROOT / "patches" / "pmext.s"
         if pmext_src.exists():
-            pmext_bin = assemble(pmext_src, WORK / "pmext.bin")
+            pmext_bin = assemble(pmext_src, TMP / "pmext.bin")
             assert len(pmext_bin) <= 0x8000, f"PMEXT.BIN too large: {len(pmext_bin)} > 32768"
             (BUILD / "FILES" / "PMEXT.BIN").write_bytes(pmext_bin)
             print(f"Assembled PMEXT.BIN: {len(pmext_bin)} bytes (resident at $16c000)")
         # v1.5: Assemble on-demand Custom Nation Editor overlay PMEDIT.BIN ($0d0000, max 48 KB)
         pmedit_src = ROOT / "patches" / "pmedit.s"
         if pmedit_src.exists():
-            pmedit_bin = assemble(pmedit_src, WORK / "pmedit.bin")
+            pmedit_bin = assemble(pmedit_src, TMP / "pmedit.bin")
             assert len(pmedit_bin) <= 0xc000, f"PMEDIT.BIN too large: {len(pmedit_bin)} > 49152"
             (BUILD / "FILES" / "PMEDIT.BIN").write_bytes(pmedit_bin)
             print(f"Assembled PMEDIT.BIN: {len(pmedit_bin)} bytes (on-demand at $0d0000)")
@@ -411,7 +413,7 @@ stager:
         (0x21a0, "12a80007", "12a80002"),
     ]
     # Assemble exact bytes for pp_nofade $1460..$1483
-    nofade_src = WORK / "haga_nofade.s"
+    nofade_src = TMP / "haga_nofade.s"
     nofade_src.write_text("""
 HB      equ     0
         org     HB+$1460
@@ -427,7 +429,7 @@ HB      equ     0
         move    #$2300,sr
         nop
 """)
-    nf_bytes = assemble(nofade_src, WORK / "haga_nofade.bin")
+    nf_bytes = assemble(nofade_src, TMP / "haga_nofade.bin")
     assert len(nf_bytes) == 36, f"unexpected nf_bytes len: {len(nf_bytes)}"
     haga_edits[2] = (0x1460, haga_edits[2][1], nf_bytes.hex())
 
@@ -440,7 +442,7 @@ HB      equ     0
         "6708263c00040000e5ab42824a04670a243c00100000"
         "e9aad6824843e64b15430004"
     )
-    haga_ram_src = WORK / "haga_ram_clamp.s"
+    haga_ram_src = TMP / "haga_ram_clamp.s"
     haga_ram_src.write_text("""
         org     $014c
         moveq   #0,d3
@@ -475,7 +477,7 @@ HB      equ     0
         move.b  -1(a2),d3
 .ok:    move.b  d3,4(a2)
 """)
-    haga_ram_new = assemble(haga_ram_src, WORK / "haga_ram_clamp.bin")
+    haga_ram_new = assemble(haga_ram_src, TMP / "haga_ram_clamp.bin")
     assert len(haga_ram_new) <= 78 and len(haga_ram_new) % 2 == 0
     haga_ram_new += b"\x4e\x71" * ((78 - len(haga_ram_new)) // 2)
     haga_edits.append((0x014c, haga_ram_orig, haga_ram_new.hex()))

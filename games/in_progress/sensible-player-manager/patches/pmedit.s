@@ -8,7 +8,7 @@
 ; floppies (A: / B:) or HD (CUSTOM\*.PMN).
 ; ---------------------------------------------------------------------------
 
-        include "work/pm_base_syms.inc"
+        include "build/tmp/pm_base_syms.inc"
 
         org     $0d0000
 

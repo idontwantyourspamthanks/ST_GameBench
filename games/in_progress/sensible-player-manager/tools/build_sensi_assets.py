@@ -4,8 +4,8 @@ import struct
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parent.parent
-DISK1 = ROOT / "work" / "sensi" / "disk1"
-DISK2 = ROOT / "work" / "sensi" / "disk2"
+DISK1 = ROOT / "work" / "extracted" / "disk1"
+DISK2 = ROOT / "work" / "extracted" / "disk2"
 AMIGA_DISK2 = (
     ROOT
     / "originals"
