@@ -81,7 +81,7 @@ def render_tile(
         for u, v in st["edges"][:bc]
         if u // 4 < lim and v // 4 < lim and u // 4 != v // 4
     ]
-    used_verts = {v for e in b_edges for v in e if verts[v][1] > 0}
+    used_verts = {v for e in b_edges for v in e}
     if not used_verts:
         used_verts = set(range(min(lim, len(verts))))
     xs = [verts[v][0] for v in used_verts]
@@ -91,7 +91,7 @@ def render_tile(
     cy = (min(ys) + max(ys)) * 0.5
     cz = (min(zs) + max(zs)) * 0.5
     rad = max(8.0, math.sqrt((max(xs) - min(xs)) ** 2 + (max(ys) - min(ys)) ** 2 + (max(zs) - min(zs)) ** 2) * 0.5)
-    dist = rad * 2.4
+    dist = rad * 2.7
     focal = min(tw, th) * 1.15
 
     cam_pts = [rot_point(v, (cx, cy, cz), yaw_deg, pitch_deg, dist) for v in verts]
@@ -115,7 +115,13 @@ def render_tile(
         # Match generate_structs(): reverse non-double-sided faces
         v_list = list(reversed(cyc)) if not dbl else cyc
         pts2 = [scr_pts[v] for v in v_list]
-        if len(pts2) < 3:
+        if len(pts2) < 2:
+            continue
+        if len(pts2) == 2:
+            avg_z = sum(cam_pts[v][2] for v in v_list) / 2.0
+            if cidx == 8:
+                avg_z -= 0.1  # keep white emblem strokes in front of coplanar billboard backing
+            poly_list.append((avg_z, pts2, VP_PAL[cidx]))
             continue
         if not dbl:
             x0, y0 = pts2[0]
@@ -131,7 +137,10 @@ def render_tile(
 
     poly_list.sort(key=lambda item: -item[0])
     for _, pts2, rgb in poly_list:
-        draw.polygon(pts2, fill=rgb)
+        if len(pts2) == 2:
+            draw.line(pts2, fill=rgb, width=1)
+        else:
+            draw.polygon(pts2, fill=rgb)
     return img
 
 
@@ -166,12 +175,13 @@ def audit_game(tag: str) -> list[dict]:
         ]
         sub_e = gen_polys.subdivide_collinear_edges(st["verts"][:lim], b_edges)
         b_set = {(min(u, v), max(u, v)) for u, v in sub_e}
-        c_set = set()
         b_faces = [f for f in faces if (f[1] & 0x3F) != 1]
-        for cyc, _ in b_faces:
-            for i in range(len(cyc)):
-                u, v = cyc[i], cyc[(i + 1) % len(cyc)]
-                c_set.add((min(u, v), max(u, v)))
+        c_raw = [
+            (cyc[i], cyc[(i + 1) % len(cyc)])
+            for cyc, _ in b_faces
+            for i in range(len(cyc))
+        ]
+        c_set = {(min(u, v), max(u, v)) for u, v in gen_polys.subdivide_collinear_edges(st["verts"][:lim], c_raw)}
         cov_cnt = len(b_set & c_set)
         tot_cnt = len(b_set)
         if tot_cnt == 0:

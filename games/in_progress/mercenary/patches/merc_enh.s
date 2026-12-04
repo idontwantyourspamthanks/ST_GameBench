@@ -89,7 +89,7 @@ merc_enh_init:
     cmpi.w  #$010f,$58204.l
     beq.s   .is_e3
     move.b  #1,is_second_city
-    lea     struct_ptrs_s3(pc),a0
+    lea     struct_ptrs_s3,a0
     move.l  a0,struct_poly_base
     lea     surf_meta_s3,a0
     move.l  a0,surf_meta_base
@@ -104,7 +104,7 @@ merc_enh_init:
     bra.s   .chk_ram
 .is_e3:
     clr.b   is_second_city
-    lea     struct_ptrs_e3(pc),a0
+    lea     struct_ptrs_e3,a0
     move.l  a0,struct_poly_base
     lea     surf_meta_e3,a0
     move.l  a0,surf_meta_base
@@ -561,7 +561,7 @@ hook_obj_draw:
     move.w  $6240e.l,d0
     andi.w  #63,d0
     lsl.w   #2,d0
-    lea     obj_poly_ptrs(pc),a0
+    lea     obj_poly_ptrs,a0
     movea.l (a0,d0.w),a0
     move.w  (a0)+,d7            ; n_faces
     beq.w   .fallback_wire
@@ -1270,35 +1270,35 @@ clip_buf_a_and_draw:
     lea     clip_buf_b,a3
     moveq   #0,d6               ; plane 0: z >= Z_NEAR
     bsr.w   sh_clip_plane
-    cmpi.w  #3,d7
+    cmpi.w  #2,d7
     blt.s   .clip_abort
     move.w  d7,d5
     lea     clip_buf_b,a2
     lea     clip_buf_a,a3
     moveq   #1,d6               ; plane 1: 2z - x >= 0
     bsr.w   sh_clip_plane
-    cmpi.w  #3,d7
+    cmpi.w  #2,d7
     blt.s   .clip_abort
     move.w  d7,d5
     lea     clip_buf_a,a2
     lea     clip_buf_b,a3
     moveq   #2,d6               ; plane 2: 2z + x >= 0
     bsr.w   sh_clip_plane
-    cmpi.w  #3,d7
+    cmpi.w  #2,d7
     blt.s   .clip_abort
     move.w  d7,d5
     lea     clip_buf_b,a2
     lea     clip_buf_a,a3
     moveq   #3,d6               ; plane 3: 2z - y >= 0
     bsr.w   sh_clip_plane
-    cmpi.w  #3,d7
+    cmpi.w  #2,d7
     blt.s   .clip_abort
     move.w  d7,d5
     lea     clip_buf_a,a2
     lea     clip_buf_b,a3
     moveq   #4,d6               ; plane 4: 2z + y >= 0
     bsr.w   sh_clip_plane
-    cmpi.w  #3,d7
+    cmpi.w  #2,d7
     bge.s   .clip_ok
 .clip_abort:
     move.w  (sp)+,d6
@@ -1761,7 +1761,7 @@ draw_poly_4bp:
     move.w  d0,poly_color
     move.l  a1,poly_screen
     move.w  (a0)+,d7            ; n_verts
-    cmpi.w  #3,d7
+    cmpi.w  #2,d7
     blt.w   .poly_exit
 
     ; Find ymin / ymax across all vertices
@@ -2145,9 +2145,6 @@ test_poly_2:
 test_poly_3:
     dc.w    4
     dc.w    110,60, 150,45, 215,68, 175,55
-
-    include "obj_polys.inc"
-    include "struct_polys.inc"
 
 ; ---------------------------------------------------------------------------
 ; Hooks: Save/Load 36-byte visited-map footer ($45152, $45282)
@@ -3850,4 +3847,7 @@ map_io_buf:     ds.b    36
 map_save_buf:   ds.b    136*160
 
     include "map_data.inc"
+    even
+    include "obj_polys.inc"
+    include "struct_polys.inc"
 

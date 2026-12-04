@@ -173,222 +173,425 @@ def _ear_clip_2d(pts2d: list[tuple[float, float]], cyc: list[int]) -> list[list[
     return tris
 
 
-def find_faces(mesh: dict, hull_verts: list[tuple[float, float, float]] | None = None) -> list[tuple[list[int], tuple[float, float, float]]]:
+def _canon_plane(n: tuple[float, float, float], p: tuple[float, float, float]) -> tuple[tuple[float, float, float], float]:
+    """Return canonical unit normal (first non-zero component > 0) and plane offset."""
+    for c in n:
+        if abs(c) > 1e-4:
+            if c < 0:
+                n = (-n[0], -n[1], -n[2])
+            break
+    return n, vec_dot(n, p)
+
+
+def _basis_for_normal(n: tuple[float, float, float]) -> tuple[tuple[float, float, float], tuple[float, float, float]]:
+    """Return orthonormal 2D basis (u, v) on plane with u x v == n."""
+    ax = (1.0, 0.0, 0.0) if abs(n[0]) < 0.8 else (0.0, 1.0, 0.0)
+    u = vec_norm(vec_cross(n, ax))
+    v = vec_norm(vec_cross(n, u))
+    return u, v
+
+
+def _simplify_collinear(cyc: list[int], verts: list) -> list[int]:
+    """Remove intermediate collinear vertices along straight polygon edges."""
+    if len(cyc) <= 3:
+        return cyc
+    out: list[int] = []
+    n = len(cyc)
+    for i in range(n):
+        a, b, c = cyc[(i - 1) % n], cyc[i], cyc[(i + 1) % n]
+        e1 = vec_sub(verts[b], verts[a])
+        e2 = vec_sub(verts[c], verts[b])
+        l1, l2 = vec_len(e1), vec_len(e2)
+        if l1 > 1e-5 and l2 > 1e-5:
+            if vec_len(vec_cross(e1, e2)) / (l1 * l2) < 1e-3 and vec_dot(e1, e2) > 0:
+                continue
+        out.append(b)
+    return out if len(out) >= 3 else cyc
+
+
+def _segments_strictly_cross_2d(
+    a: tuple[float, float], b: tuple[float, float],
+    c: tuple[float, float], d: tuple[float, float],
+) -> bool:
+    """Return True if open 2D segments (a,b) and (c,d) strictly intersect."""
+    def orient(p, q, r):
+        return (q[0] - p[0]) * (r[1] - p[1]) - (q[1] - p[1]) * (r[0] - p[0])
+
+    o1 = orient(a, b, c)
+    o2 = orient(a, b, d)
+    o3 = orient(c, d, a)
+    o4 = orient(c, d, b)
+    eps = 1e-3
+    return (o1 * o2 < -eps) and (o3 * o4 < -eps)
+
+
+def _filter_crossing_edges(
+    p_edges: list[tuple[int, int]],
+    p2d: dict[int, tuple[float, float]],
+) -> list[tuple[int, int]]:
+    """Drop edges involved in strict 2D crossings on a plane if >= 3 edges remain."""
+    crossing: set[int] = set()
+    m = len(p_edges)
+    for i in range(m):
+        u1, v1 = p_edges[i]
+        a, b = p2d[u1], p2d[v1]
+        for j in range(i + 1, m):
+            u2, v2 = p_edges[j]
+            if u1 == u2 or u1 == v2 or v1 == u2 or v1 == v2:
+                continue
+            if _segments_strictly_cross_2d(a, b, p2d[u2], p2d[v2]):
+                crossing.add(i)
+                crossing.add(j)
+    if not crossing:
+        return p_edges
+    kept = [p_edges[i] for i in range(m) if i not in crossing]
+    return kept if len(kept) >= 3 else p_edges
+
+
+def _shell_signed_volume(
+    comp_faces: list[int],
+    kept: list[dict],
+    verts: list,
+    origin: tuple[float, float, float],
+) -> float:
+    """Compute 6x signed volume of a triangulated shell component around origin."""
+    v6 = 0.0
+    for fi in comp_faces:
+        for tri in kept[fi]["tris"]:
+            p0 = vec_sub(verts[tri[0]], origin)
+            p1 = vec_sub(verts[tri[1]], origin)
+            p2 = vec_sub(verts[tri[2]], origin)
+            v6 += vec_dot(p0, vec_cross(p1, p2))
+    return v6
+
+
+def find_faces(
+    mesh: dict,
+    is_building: bool = False,
+) -> list[tuple[list[int], tuple[float, float, float], bool]]:
+    """Reconstruct minimal planar + warped-quad faces via per-plane DCEL and shell BFS."""
     verts = mesh["verts"]
     n_verts = len(verts)
-    test_verts = hull_verts if hull_verts is not None else verts
     sub_edges = subdivide_collinear_edges(verts, mesh["edges"])
     adj: dict[int, set[int]] = defaultdict(set)
-    edge_set = set()
     for u, v in sub_edges:
         if 0 <= u < n_verts and 0 <= v < n_verts and u != v:
             adj[u].add(v)
             adj[v].add(u)
-            edge_set.add((min(u, v), max(u, v)))
 
-    # Find all simple cycles of length 3..8 (8-gons cover octagonal towers like S3 11-05)
-    raw_cycles: dict[frozenset[int], list[int]] = {}
+    if not adj:
+        return []
 
-    def dfs(start: int, cur: int, path: list[int], max_len: int):
-        if len(path) >= 3 and start in adj[cur]:
-            key = frozenset(path)
-            if key not in raw_cycles:
-                raw_cycles[key] = list(path)
-        if len(path) >= max_len:
-            return
-        for nxt in sorted(adj[cur]):
-            if nxt > start and nxt not in path:
-                path.append(nxt)
-                dfs(start, nxt, path, max_len)
-                path.pop()
-
-    for s in range(n_verts):
-        dfs(s, s, [s], 8)
-
-    # Sort smallest cycles first so triangles take priority over composite quads
-    candidates = sorted(raw_cycles.values(), key=len)
-
-    centroid = (
-        sum(v[0] for v in verts) / n_verts,
-        sum(v[1] for v in verts) / n_verts,
-        sum(v[2] for v in verts) / n_verts,
-    )
-
-    accepted: list[tuple[list[int], tuple[float, float, float]]] = []
-    accepted_sets: list[set[int]] = []
-    edge_use: dict[tuple[int, int], int] = defaultdict(int)
-    oriented_edges: dict[tuple[int, int], int] = defaultdict(int)
-
-    def try_accept(cyc: list[int], allow_cut: bool) -> bool:
-        cset = set(cyc)
-        # Reject if cycle has an internal chord in edge_set
-        for i in range(len(cyc)):
-            for j in range(i + 2, len(cyc)):
-                if i == 0 and j == len(cyc) - 1:
+    # 1. Discover unique canonical planes from adjacent edge pairs
+    planes: list[tuple[tuple[float, float, float], float]] = []
+    for v, nbrs in adj.items():
+        nbr_list = sorted(nbrs)
+        pv = verts[v]
+        for i in range(len(nbr_list)):
+            e1 = vec_sub(verts[nbr_list[i]], pv)
+            for j in range(i + 1, len(nbr_list)):
+                e2 = vec_sub(verts[nbr_list[j]], pv)
+                c = vec_cross(e1, e2)
+                if vec_len(c) < 1e-3:
                     continue
-                u, v = cyc[i], cyc[j]
-                if (min(u, v), max(u, v)) in edge_set:
-                    return False
+                n, d = _canon_plane(vec_norm(c), pv)
+                if not any(abs(vec_dot(n, pn)) > 0.992 and abs(d - pd) < 0.35 for pn, pd in planes):
+                    planes.append((n, d))
 
-        # Reject if a smaller accepted face shares >= 3 vertices with this cycle
-        if any(len(cset & s) >= 3 for s in accepted_sets):
-            return False
-
-        # Enforce edge-manifold cap: ground edges (y==0) allow up to 4 faces; elevated edges allow 2
-        cyc_edges = [
-            (min(cyc[i], cyc[(i + 1) % len(cyc)]), max(cyc[i], cyc[(i + 1) % len(cyc)]))
-            for i in range(len(cyc))
+    # 2. Per-plane 2D DCEL minimal-face extraction
+    cand_faces: list[dict] = []
+    seen_face_keys: set[frozenset[int]] = set()
+    for n, d in planes:
+        p_edges = [
+            (u, v) for u, v in sub_edges
+            if abs(vec_dot(n, verts[u]) - d) <= 0.45 and abs(vec_dot(n, verts[v]) - d) <= 0.45
         ]
-        if any(
-            edge_use[e] >= (4 if verts[e[0]][1] == 0 and verts[e[1]][1] == 0 else 2)
-            for e in cyc_edges
-        ):
-            return False
+        if len(p_edges) < 3:
+            continue
+        u_ax, v_ax = _basis_for_normal(n)
+        p_verts = {w for e in p_edges for w in e}
+        p2d = {w: (vec_dot(verts[w], u_ax), vec_dot(verts[w], v_ax)) for w in p_verts}
+        p_edges = _filter_crossing_edges(p_edges, p2d)
 
-        ok, normal = is_coplanar_convex(verts, cyc)
-        if not ok:
-            return False
-
-        # 3D half-space outer-face test against all mesh vertices
-        p0 = verts[cyc[0]]
-        dots = [vec_dot(vec_sub(v, p0), normal) for v in test_verts]
-        mn, mx = min(dots), max(dots)
-        if mx <= 1.5:
-            pass  # normal points outward
-        elif mn >= -1.5:
-            cyc = list(reversed(cyc))
-            normal = (-normal[0], -normal[1], -normal[2])
-        else:
-            if not allow_cut:
-                return False
-            # Check directed half-edge consistency against already accepted faces
-            same_dir = 0
-            opp_dir = 0
-            for i in range(len(cyc)):
-                u, v = cyc[i], cyc[(i + 1) % len(cyc)]
-                if oriented_edges.get((u, v), 0) > 0:
-                    same_dir += 1
-                if oriented_edges.get((v, u), 0) > 0:
-                    opp_dir += 1
-            if same_dir > 0 and opp_dir > 0:
-                return False
-            if same_dir > 0:
-                cyc = list(reversed(cyc))
-                normal = (-normal[0], -normal[1], -normal[2])
-            elif opp_dir == 0:
-                fc = (
-                    sum(verts[i][0] for i in cyc) / len(cyc),
-                    sum(verts[i][1] for i in cyc) / len(cyc),
-                    sum(verts[i][2] for i in cyc) / len(cyc),
+        padj: dict[int, list[int]] = defaultdict(list)
+        for u, v in p_edges:
+            padj[u].append(v)
+            padj[v].append(u)
+        # Prune degree-1 dangling legs/antennae so they don't break outer loop detection
+        pruned = True
+        while pruned:
+            pruned = False
+            for w in list(padj.keys()):
+                if len(padj[w]) <= 1:
+                    for nb in padj.pop(w):
+                        if w in padj.get(nb, []):
+                            padj[nb].remove(w)
+                    pruned = True
+        p_edges = [(u, v) for u, v in p_edges if u in padj and v in padj]
+        if len(p_edges) < 3:
+            continue
+        sorted_nbrs = {
+            v: sorted(nbrs, key=lambda w: math.atan2(p2d[w][1] - p2d[v][1], p2d[w][0] - p2d[v][0]))
+            for v, nbrs in padj.items()
+        }
+        visited_he: set[tuple[int, int]] = set()
+        for u, v in p_edges:
+            for start_he in ((u, v), (v, u)):
+                if start_he in visited_he:
+                    continue
+                cyc: list[int] = []
+                cur_u, cur_v = start_he
+                guard = 0
+                ok = True
+                while (cur_u, cur_v) not in visited_he:
+                    visited_he.add((cur_u, cur_v))
+                    cyc.append(cur_u)
+                    nbrs = sorted_nbrs[cur_v]
+                    idx = nbrs.index(cur_u)
+                    nxt = nbrs[(idx - 1) % len(nbrs)]
+                    cur_u, cur_v = cur_v, nxt
+                    guard += 1
+                    if guard > 60:
+                        ok = False
+                        break
+                if not ok or len(cyc) < 3 or (cur_u, cur_v) != start_he:
+                    continue
+                if len(set(cyc)) != len(cyc):
+                    continue
+                pts2 = [p2d[x] for x in cyc]
+                area2 = sum(
+                    pts2[i][0] * pts2[(i + 1) % len(cyc)][1] - pts2[(i + 1) % len(cyc)][0] * pts2[i][1]
+                    for i in range(len(cyc))
                 )
-                if vec_dot(normal, vec_sub(fc, centroid)) < 0:
-                    cyc = list(reversed(cyc))
-                    normal = (-normal[0], -normal[1], -normal[2])
-
-        # Enforce upward-outward normal on sloped faces touching ground (y==0)
-        ys_cyc = [verts[i][1] for i in cyc]
-        if min(ys_cyc) == 0 and max(ys_cyc) > 0 and abs(normal[1]) > 0.02 and normal[1] < 0:
-            cyc = list(reversed(cyc))
-            normal = (-normal[0], -normal[1], -normal[2])
-
-        accepted.append((cyc, normal))
-        accepted_sets.append(cset)
-        for e in cyc_edges:
-            edge_use[e] += 1
-        for i in range(len(cyc)):
-            oriented_edges[(cyc[i], cyc[(i + 1) % len(cyc)])] += 1
-        return True
-
-    # Pass 0: strict convex-hull outer faces
-    for cyc in candidates:
-        try_accept(cyc, allow_cut=False)
-
-    # Pass 1: recover concave body/wall faces iteratively using half-edge coherence
-    for _ in range(3):
-        added = False
-        for cyc in candidates:
-            if try_accept(cyc, allow_cut=True):
-                added = True
-        if not added:
-            break
-
-    # Pass 2: recover concave planar loops (e.g. arch facades) on axis-aligned planes and ear-clip
-    uncov = [e for e in edge_set if edge_use[e] == 0]
-    if len(uncov) >= 3:
-        for axis in (0, 1, 2):
-            planes: dict[float, list[tuple[int, int]]] = defaultdict(list)
-            for u, v in edge_set:
-                if abs(verts[u][axis] - verts[v][axis]) < 0.05:
-                    planes[round(verts[u][axis], 1)].append((u, v))
-            ax_u, ax_v = (1, 2) if axis == 0 else ((0, 2) if axis == 1 else (0, 1))
-            for _, p_edges in planes.items():
-                if len(p_edges) < 5:
+                if area2 <= 1e-2:
                     continue
-                if not any(edge_use[e] == 0 for e in p_edges):
+                key = frozenset(cyc)
+                if key in seen_face_keys:
                     continue
-                padj: dict[int, list[int]] = defaultdict(list)
-                for u, v in p_edges:
-                    padj[u].append(v)
-                    padj[v].append(u)
-                # Trace simple planar loops of length 5..18 starting from uncovered edges
-                plane_loops: dict[frozenset[int], list[int]] = {}
-                for eu, ev in p_edges:
-                    if edge_use[(eu, ev)] > 0:
-                        continue
-                    def pdfs(cur: int, path: list[int], target: int):
-                        if len(path) >= 5 and target in padj[cur]:
-                            key = frozenset(path)
-                            if key not in plane_loops:
-                                plane_loops[key] = list(path)
-                            return
-                        if len(path) >= 18:
-                            return
-                        for nxt in padj[cur]:
-                            if nxt not in path and nxt != target:
-                                path.append(nxt)
-                                pdfs(nxt, path, target)
-                                path.pop()
-                    pdfs(ev, [eu, ev], eu)
-                for cyc in sorted(plane_loops.values(), key=len):
-                    c_edges = [
+                seen_face_keys.add(key)
+                simp = _simplify_collinear(cyc, verts)
+                spts2 = [p2d[x] for x in simp]
+                is_conv = all(
+                    (spts2[(i + 1) % len(spts2)][0] - spts2[i][0]) * (spts2[(i + 2) % len(spts2)][1] - spts2[i][1])
+                    - (spts2[(i + 1) % len(spts2)][1] - spts2[i][1]) * (spts2[(i + 2) % len(spts2)][0] - spts2[i][0])
+                    >= -1e-3
+                    for i in range(len(spts2))
+                )
+                polys = [simp] if (is_conv and len(simp) <= 8) else _ear_clip_2d(spts2, simp)
+                if not polys:
+                    continue
+                # Triangulate fan of simp for signed-volume calculation
+                vol_tris = (
+                    [[simp[0], simp[i], simp[i + 1]] for i in range(1, len(simp) - 1)]
+                    if (is_conv and len(simp) <= 8)
+                    else polys
+                )
+                cand_faces.append({
+                    "cyc_full": cyc,
+                    "polys": polys,
+                    "tris": vol_tris,
+                    "n": n,
+                    "d": d,
+                    "edges": [
                         (min(cyc[i], cyc[(i + 1) % len(cyc)]), max(cyc[i], cyc[(i + 1) % len(cyc)]))
                         for i in range(len(cyc))
-                    ]
-                    if sum(1 for e in c_edges if edge_use[e] == 0) < 3:
-                        continue
-                    if any(edge_use[e] >= (4 if verts[e[0]][1] == 0 and verts[e[1]][1] == 0 else 2) for e in c_edges):
-                        continue
-                    pts2d = [(verts[i][ax_u], verts[i][ax_v]) for i in cyc]
-                    tris = _ear_clip_2d(pts2d, cyc)
-                    if not tris:
-                        continue
-                    # Compute plane normal from first valid triangle and orient outward
-                    normal = vec_norm(vec_cross(
-                        vec_sub(verts[tris[0][1]], verts[tris[0][0]]),
-                        vec_sub(verts[tris[0][2]], verts[tris[0][0]]),
-                    ))
-                    fc = (
-                        sum(verts[i][0] for i in cyc) / len(cyc),
-                        sum(verts[i][1] for i in cyc) / len(cyc),
-                        sum(verts[i][2] for i in cyc) / len(cyc),
-                    )
-                    flip = vec_dot(normal, vec_sub(fc, centroid)) < 0
-                    if axis == 1 and normal[1] < 0:
-                        flip = True
-                    if flip:
-                        normal = (-normal[0], -normal[1], -normal[2])
-                    for tri in tris:
-                        tn = vec_cross(
-                            vec_sub(verts[tri[1]], verts[tri[0]]),
-                            vec_sub(verts[tri[2]], verts[tri[0]]),
-                        )
-                        if vec_dot(tn, normal) < 0:
-                            tri = [tri[0], tri[2], tri[1]]
-                        accepted.append((tri, normal))
-                    for e in c_edges:
-                        edge_use[e] += 1
+                    ],
+                })
 
-    return accepted
+    # 3. Filter internal diaphragms
+    cand_e2f: dict[tuple[int, int], list[int]] = defaultdict(list)
+    for fi, f in enumerate(cand_faces):
+        for e in f["edges"]:
+            cand_e2f[e].append(fi)
+    keep = [True] * len(cand_faces)
+    for fi, f in enumerate(cand_faces):
+        n, d = f["n"], f["d"]
+        all_split = True
+        for e in f["edges"]:
+            has_pos = has_neg = False
+            for fj in cand_e2f[e]:
+                if fj == fi:
+                    continue
+                dists = [vec_dot(n, verts[v]) - d for v in cand_faces[fj]["cyc_full"]]
+                if max(dists) > 0.45:
+                    has_pos = True
+                if min(dists) < -0.45:
+                    has_neg = True
+            if not (has_pos and has_neg):
+                all_split = False
+                break
+        if all_split:
+            keep[fi] = False
+    kept = [f for fi, f in enumerate(cand_faces) if keep[fi]]
+
+    # 4. Warped-quad fallback for slightly non-planar chordless 4-cycles
+    edge_use: dict[tuple[int, int], int] = defaultdict(int)
+    for f in kept:
+        for e in f["edges"]:
+            edge_use[e] += 1
+    edge_set = {(min(u, v), max(u, v)) for u, v in sub_edges}
+    under = {e for e in edge_set if edge_use[e] < 2}
+    if under:
+        uadj: dict[int, set[int]] = defaultdict(set)
+        for u, v in under:
+            uadj[u].add(v)
+            uadj[v].add(u)
+        q_raw: dict[frozenset[int], list[int]] = {}
+        for s in sorted(uadj):
+            def qdfs(cur: int, path: list[int]):
+                if len(path) == 4 and s in uadj[cur]:
+                    k = frozenset(path)
+                    if k not in q_raw:
+                        q_raw[k] = list(path)
+                    return
+                if len(path) >= 4:
+                    return
+                for nxt in sorted(uadj[cur]):
+                    if nxt > s and nxt not in path:
+                        path.append(nxt)
+                        qdfs(nxt, path)
+                        path.pop()
+            qdfs(s, [s])
+        for cyc in q_raw.values():
+            if frozenset(cyc) in seen_face_keys:
+                continue
+            if (min(cyc[0], cyc[2]), max(cyc[0], cyc[2])) in edge_set:
+                continue
+            if (min(cyc[1], cyc[3]), max(cyc[1], cyc[3])) in edge_set:
+                continue
+            ce = [(min(cyc[i], cyc[(i + 1) % 4]), max(cyc[i], cyc[(i + 1) % 4])) for i in range(4)]
+            if any(edge_use[e] >= 2 for e in ce):
+                continue
+            p0, p1, p2, p3 = [verts[i] for i in cyc]
+            n1 = vec_norm(vec_cross(vec_sub(p1, p0), vec_sub(p2, p0)))
+            n2 = vec_norm(vec_cross(vec_sub(p2, p0), vec_sub(p3, p0)))
+            if vec_len(n1) < 0.5 or vec_len(n2) < 0.5 or vec_dot(n1, n2) < 0.5:
+                continue
+            n_avg = vec_norm((n1[0] + n2[0], n1[1] + n2[1], n1[2] + n2[2]))
+            seen_face_keys.add(frozenset(cyc))
+            tris = [[cyc[0], cyc[1], cyc[2]], [cyc[0], cyc[2], cyc[3]]]
+            kept.append({
+                "cyc_full": cyc,
+                "polys": tris,
+                "tris": tris,
+                "n": n_avg,
+                "d": vec_dot(n_avg, p0),
+                "edges": ce,
+            })
+            for e in ce:
+                edge_use[e] += 1
+
+    if not kept:
+        return []
+
+    # 5. Manifold-shell BFS orientation & signed-volume outward check
+    # Recompute exact normal of each face's emitted polygons from its first triangle
+    for f in kept:
+        t0 = f["tris"][0]
+        fn = vec_norm(vec_cross(vec_sub(verts[t0[1]], verts[t0[0]]), vec_sub(verts[t0[2]], verts[t0[0]])))
+        if vec_len(fn) > 0.5:
+            f["n"] = fn
+        f["flipped"] = False
+
+    e2f: dict[tuple[int, int], list[int]] = defaultdict(list)
+    for fi, f in enumerate(kept):
+        for e in f["edges"]:
+            e2f[e].append(fi)
+
+    def directed_edge_dir(fi: int, e: tuple[int, int]) -> int:
+        """Return +1 if face fi traverses e as (e[0]->e[1]), -1 if (e[1]->e[0])."""
+        cyc = kept[fi]["cyc_full"]
+        n_c = len(cyc)
+        for i in range(n_c):
+            u, v = cyc[i], cyc[(i + 1) % n_c]
+            if u == e[0] and v == e[1]:
+                return -1 if kept[fi]["flipped"] else 1
+            if u == e[1] and v == e[0]:
+                return 1 if kept[fi]["flipped"] else -1
+        return 0
+
+    used_verts = list(adj.keys())
+    cx = sum(verts[v][0] for v in used_verts) / len(used_verts)
+    cy = 0.0 if is_building else (sum(verts[v][1] for v in used_verts) / len(used_verts))
+    cz = sum(verts[v][2] for v in used_verts) / len(used_verts)
+    origin = (cx, cy, cz)
+
+    visited_f = [False] * len(kept)
+    out: list[tuple[list[int], tuple[float, float, float], bool]] = []
+
+    for start_f in range(len(kept)):
+        if visited_f[start_f]:
+            continue
+        comp: list[int] = []
+        queue = [start_f]
+        visited_f[start_f] = True
+        conflict = False
+        while queue:
+            fi = queue.pop(0)
+            comp.append(fi)
+            for e in kept[fi]["edges"]:
+                nbrs = e2f[e]
+                if len(nbrs) != 2:
+                    continue
+                fj = nbrs[1] if nbrs[0] == fi else nbrs[0]
+                d_i = directed_edge_dir(fi, e)
+                d_j = directed_edge_dir(fj, e)
+                if not visited_f[fj]:
+                    if d_i == d_j and d_i != 0:
+                        kept[fj]["flipped"] = not kept[fj]["flipped"]
+                    visited_f[fj] = True
+                    queue.append(fj)
+                else:
+                    if d_i == d_j and d_i != 0:
+                        conflict = True
+
+        # Apply BFS flips to polygons/tris/normals in this component
+        for fi in comp:
+            if kept[fi]["flipped"]:
+                kept[fi]["polys"] = [list(reversed(p)) for p in kept[fi]["polys"]]
+                kept[fi]["tris"] = [list(reversed(t)) for t in kept[fi]["tris"]]
+                n = kept[fi]["n"]
+                kept[fi]["n"] = (-n[0], -n[1], -n[2])
+
+        # Check closedness
+        comp_set = set(comp)
+        has_nonmanifold = any(len(e2f[e]) >= 3 for fi in comp for e in kept[fi]["edges"])
+        boundary_edges = [e for fi in comp for e in kept[fi]["edges"] if len(e2f[e]) == 1]
+        if is_building:
+            is_closed = (
+                not conflict
+                and not has_nonmanifold
+                and all(verts[e[0]][1] == 0 and verts[e[1]][1] == 0 for e in boundary_edges)
+            )
+        else:
+            is_closed = not conflict and not has_nonmanifold and len(boundary_edges) == 0
+
+        v6 = _shell_signed_volume(comp, kept, verts, origin)
+        if is_closed:
+            if v6 < 0:
+                for fi in comp:
+                    kept[fi]["polys"] = [list(reversed(p)) for p in kept[fi]["polys"]]
+                    n = kept[fi]["n"]
+                    kept[fi]["n"] = (-n[0], -n[1], -n[2])
+            dbl = False
+        else:
+            avg_ny = sum(kept[fi]["n"][1] for fi in comp)
+            if (abs(v6) > 10.0 and v6 < 0) or (abs(v6) <= 10.0 and avg_ny < 0):
+                for fi in comp:
+                    kept[fi]["polys"] = [list(reversed(p)) for p in kept[fi]["polys"]]
+                    n = kept[fi]["n"]
+                    kept[fi]["n"] = (-n[0], -n[1], -n[2])
+            dbl = True
+
+        for fi in comp:
+            n = kept[fi]["n"]
+            for poly in kept[fi]["polys"]:
+                if is_building and not dbl:
+                    if all(verts[v][1] == 0 for v in poly) and n[1] < -0.5:
+                        continue
+                out.append((poly, n, dbl))
+
+    return out
 
 
 def choose_color(slot: int, normal: tuple[float, float, float]) -> int:
@@ -588,24 +791,57 @@ def polygonize_structure(s: dict, sid: int) -> list[tuple[list[int], int]]:
             ([5, 13, 19], 0x46),      # E-S inner suspension web
         ]
 
+    # Explicit Bow-Tie sculpture (0x26d4, E3 02-06 / S3 11-12): 8 twisted ribbon quads + 2 octagonal end caps
+    if n_verts == 32 and s["n_edges"] == 42 and s["color"] == 92:
+        bt_quads = [
+            [0, 1, 13, 12], [1, 2, 14, 13], [2, 3, 15, 14], [3, 4, 8, 15],
+            [4, 5, 9, 8], [5, 6, 10, 9], [6, 7, 11, 10], [7, 0, 12, 11],
+        ]
+        bt_faces: list[tuple[list[int], int]] = []
+        for q in bt_quads:
+            qn = vec_norm(vec_cross(vec_sub(verts[q[1]], verts[q[0]]), vec_sub(verts[q[3]], verts[q[0]])))
+            bt_faces.append((q, choose_struct_color(sid, qn) | 0x40))
+        bt_faces.append(([0, 1, 2, 3, 4, 5, 6, 7], choose_struct_color(sid, (-1.0, 0.0, 0.0)) | 0x40))
+        bt_faces.append(([8, 9, 10, 11, 12, 13, 14, 15], choose_struct_color(sid, (1.0, 0.0, 0.0)) | 0x40))
+        return road_faces + bt_faces
+
+    # Explicit Billboard Sign (0x3d4e, E3 13-04 / S3 07-02): 2 legs + solid backing + white emblem strokes
+    if n_verts == 29 and s["n_edges"] == 29 and s["color"] == 80:
+        board_col = choose_struct_color(sid, (1.0, 0.0, 0.0)) | 0x40
+        leg_col = choose_struct_color(sid, (0.0, 0.0, 1.0)) | 0x40
+        bb_faces: list[tuple[list[int], int]] = [
+            ([18, 22], leg_col),
+            ([19, 21], leg_col),
+            ([15, 16, 17, 20], board_col),
+        ]
+        emblem_edges = subdivide_collinear_edges(
+            verts[:29],
+            [(u_raw // 4, v_raw // 4) for u_raw, v_raw in s["edges"][:21]],
+        )
+        for u, v in sorted(emblem_edges):
+            if u <= 14 and v <= 14:
+                bb_faces.append(([u, v], 0x48))
+        return road_faces + bb_faces
+
     # Filter building edges (0 .. col//4) to (u//4, v//4) within [0, min(n_verts, 60))
     limit = min(n_verts, 60)
     b_edge_cnt = (s["color"] // 4) + 1
-    adj: dict[int, set[int]] = defaultdict(set)
-    edges = []
-    for u_raw, v_raw in s["edges"][:b_edge_cnt]:
-        u, v = u_raw // 4, v_raw // 4
-        if 0 <= u < limit and 0 <= v < limit and u != v:
-            adj[u].add(v)
-            adj[v].add(u)
-            edges.append((u, v))
-
-    if not edges:
+    raw_edges = [
+        (u_raw // 4, v_raw // 4)
+        for u_raw, v_raw in s["edges"][:b_edge_cnt]
+        if 0 <= u_raw // 4 < limit and 0 <= v_raw // 4 < limit and u_raw // 4 != v_raw // 4
+    ]
+    if not raw_edges:
         return road_faces
+    edges = subdivide_collinear_edges(verts[:limit], raw_edges)
+    adj: dict[int, set[int]] = defaultdict(set)
+    for u, v in edges:
+        adj[u].add(v)
+        adj[v].add(u)
 
-    # Connected components
+    # Connected components (sort largest bbox span first so 2D billboard backing draws before inner emblems)
     visited = set()
-    all_faces: list[tuple[list[int], int]] = []
+    comps: list[list[int]] = []
     for start in range(limit):
         if start in visited or start not in adj:
             continue
@@ -619,11 +855,25 @@ def polygonize_structure(s: dict, sid: int) -> list[tuple[list[int], int]]:
                 if nxt not in visited:
                     visited.add(nxt)
                     stack.append(nxt)
-        if len(comp) < 3:
+        if len(comp) < 3 or all(verts[i][1] == 0 for i in comp):
             continue
-        if all(verts[i][1] == 0 for i in comp):
-            continue
+        comps.append(comp)
 
+    all_b_verts = [v for c in comps for v in c]
+    is_2d_billboard = len(comps) >= 2 and (
+        len({verts[v][0] for v in all_b_verts}) <= 1
+        or len({verts[v][2] for v in all_b_verts}) <= 1
+    )
+    if is_2d_billboard:
+        def _comp_area(c):
+            xs = [verts[v][0] for v in c]
+            ys = [verts[v][1] for v in c]
+            zs = [verts[v][2] for v in c]
+            return (max(xs) - min(xs) + max(zs) - min(zs)) * (max(ys) - min(ys))
+        comps.sort(key=_comp_area, reverse=True)
+
+    all_faces: list[tuple[list[int], int]] = []
+    for c_idx, comp in enumerate(comps):
         # Remap component vertices to 0..k-1 for find_faces()
         comp.sort()
         remap = {v: idx for idx, v in enumerate(comp)}
@@ -634,11 +884,11 @@ def polygonize_structure(s: dict, sid: int) -> list[tuple[list[int], int]]:
             or len({v[2] for v in comp_verts}) <= 1
         )
         sub_mesh = {"verts": comp_verts, "edges": comp_edges}
-        faces = find_faces(sub_mesh, hull_verts=verts[:limit])
-        for cyc, n in faces:
+        faces = find_faces(sub_mesh, is_building=True)
+        for cyc, n, dbl in faces:
             orig_cyc = [comp[i] for i in cyc]
-            col = choose_struct_color(sid, n)
-            if is_2d_blade:
+            col = 0x48 if (is_2d_billboard and c_idx > 0) else choose_struct_color(sid, n)
+            if is_2d_blade or dbl:
                 col |= 0x40
             all_faces.append((orig_cyc, col))
 
@@ -647,17 +897,28 @@ def polygonize_structure(s: dict, sid: int) -> list[tuple[list[int], int]]:
 
     # Open-wireframe fallback for skeletal sculptures (e.g. AIRPORT sign, lattice towers, starburst)
     # Must return [] (not road_faces) so hook_struct_draw falls back to .s_fallback_wire!
+    c_set: set[tuple[int, int]] = set()
+    if all_faces:
+        c_raw = [
+            (cyc[i], cyc[(i + 1) % len(cyc)])
+            for cyc, _ in all_faces
+            for i in range(len(cyc))
+        ]
+        c_set = {(min(u, v), max(u, v)) for u, v in subdivide_collinear_edges(verts[:limit], c_raw)}
     if len(edges) >= 10:
         if not all_faces:
             return []
-        b_set = {(min(u, v), max(u, v)) for u, v in subdivide_collinear_edges(verts[:limit], edges)}
-        c_set = set()
-        for cyc, _ in all_faces:
-            for i in range(len(cyc)):
-                u, v = cyc[i], cyc[(i + 1) % len(cyc)]
-                c_set.add((min(u, v), max(u, v)))
+        b_set = {(min(u, v), max(u, v)) for u, v in edges}
         if len(b_set & c_set) / max(1, len(b_set)) < 0.55:
             return []
+
+    # Emit uncovered degree-1 struts/legs (e.g. Obj 15 stilts/posts, Obj 50 billboard legs)
+    if all_faces:
+        strut_col = choose_struct_color(sid, (0.0, 0.0, 1.0)) | 0x40
+        for u, v in edges:
+            e = (min(u, v), max(u, v))
+            if e not in c_set and (len(adj[u]) == 1 or len(adj[v]) == 1):
+                all_faces.append(([u, v], strut_col))
 
     return road_faces + all_faces
 
@@ -716,13 +977,13 @@ def generate_structs(e3: bytes, s3: bytes) -> None:
             [(u // 4, v // 4) for u, v in st["edges"][:b_cnt] if u // 4 < lim and v // 4 < lim and u // 4 != v // 4],
         )
         b_set = {(min(u, v), max(u, v)) for u, v in sub_be}
-        c_set = set()
-        for cyc, col in faces:
-            if (col & 0x3F) == 1:
-                continue
-            for i in range(len(cyc)):
-                u, v = cyc[i], cyc[(i + 1) % len(cyc)]
-                c_set.add((min(u, v), max(u, v)))
+        c_raw = [
+            (cyc[i], cyc[(i + 1) % len(cyc)])
+            for cyc, col in faces
+            if (col & 0x3F) != 1
+            for i in range(len(cyc))
+        ]
+        c_set = {(min(u, v), max(u, v)) for u, v in subdivide_collinear_edges(st["verts"][:lim], c_raw)}
         tot_be += len(b_set)
         cov_be += len(b_set & c_set)
     print(f"Global E3 building edge coverage: {cov_be}/{tot_be} ({100.0 * cov_be / tot_be:.1f}%)")
@@ -826,9 +1087,12 @@ def main() -> None:
             ):
                 mesh_faces[off] = []
                 continue
-            faces = find_faces(mesh)
+            faces = find_faces(mesh, is_building=False)
         if len(faces) >= 3:
-            mesh_faces[off] = [(cyc, choose_color(rep_slot, n)) for cyc, n in faces]
+            mesh_faces[off] = [
+                (cyc, choose_color(rep_slot, n) | (0x40 if dbl else 0))
+                for cyc, n, dbl in faces
+            ]
             solid_meshes += 1
             total_faces += len(faces)
         else:
@@ -862,7 +1126,7 @@ def main() -> None:
         lines.append(f"{lbl}:")
         lines.append(f"    dc.w    {len(faces)}")
         for cyc, col in faces:
-            out_cyc = list(reversed(cyc)) if refl else cyc
+            out_cyc = list(reversed(cyc)) if (refl and not (col & 0x40)) else cyc
             v_str = ",".join(str(v) for v in out_cyc)
             lines.append(f"    dc.b    {len(out_cyc)},{col},{v_str}")
         lines.append("    even")
