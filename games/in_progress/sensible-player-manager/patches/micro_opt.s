@@ -919,6 +919,7 @@ title_scr2_credit:
         lea     $078000+186*160.l,a3
         moveq   #4,d0                   ; col 4 ($004 discreet dark blue on teal)
         bsr.s   draw_credit_line
+        bsr.w   draw_sensi_edition
         movem.l (sp)+,d0-d7/a0-a3
         jmp     $010548.l               ; untouched jsr -$7ff8(a4)
 
@@ -929,6 +930,7 @@ title_scr3_credit:
         lea     $078000+193*160.l,a3
         moveq   #13,d0                  ; col 13 ($324 discreet dim slate on dark green)
         bsr.s   draw_credit_line
+        bsr.w   draw_sensi_edition
         movem.l (sp)+,d0-d7/a0-a3
         tst.b   pmext_loaded
         beq.s   .scr3_orig
@@ -1060,6 +1062,121 @@ cr_fnt:
         dc.b    %1001,%1001,%0110,%1001,%1001,%0000    ; 'X'
         dc.b    %1001,%1001,%0110,%0100,%0100,%0000    ; 'Y'
         dc.b    %1111,%0001,%0110,%1000,%1111,%0000    ; 'Z'
+        even
+
+; ---------------------------------------------------------------------------
+; Cobbled-together "Sensible edition" stamp on scr2.men / scr3.men banner
+; Intentionally wonky 5x7 font, uneven Y baseline, sloppy sticker box.
+; ---------------------------------------------------------------------------
+draw_sensi_edition:
+        movem.l d0-d7/a0-a3,-(sp)
+        ; Sloppy black box (x=197..288, y=17..26) hanging over bottom-right of banner
+        move.w  #17,d1
+.bx_y:  move.w  #197,d0
+        move.w  d1,d2
+        mulu    #160,d2
+        lea     $078000.l,a2
+        adda.w  d2,a2
+.bx_x:  moveq   #10,d3                  ; col 10 ($000) black
+        bsr.w   .plot_px
+        addq.w  #1,d0
+        cmpi.w  #289,d0
+        blt.s   .bx_x
+        addq.w  #1,d1
+        cmpi.w  #27,d1
+        blt.s   .bx_y
+
+        ; Draw "Sensible edition" in wonky 5x7 font with per-char Y jitter
+        lea     sensi_ed_txt(pc),a0
+        lea     sensi_y_jit(pc),a3
+        move.w  #199,d4                 ; start X (intentionally tight, 'n' hangs near edge)
+.se_ch: moveq   #0,d0
+        move.b  (a0)+,d0
+        beq.s   .se_dn
+        move.b  (a3)+,d7
+        ext.w   d7                      ; signed Y jitter (-1..+2)
+        lea     sensi_ed_chr(pc),a1
+        moveq   #0,d1
+.se_fn: move.b  (a1)+,d2
+        beq.s   .se_nx
+        cmp.b   d2,d0
+        beq.s   .se_gt
+        addq.w  #1,d1
+        bra.s   .se_fn
+.se_gt: mulu    #7,d1
+        lea     sensi_ed_fnt(pc),a1
+        adda.w  d1,a1
+        moveq   #6,d3                   ; 7 rows
+.se_rw: move.b  (a1)+,d6
+        move.w  #18,d1
+        add.w   d7,d1
+        addq.w  #6,d1
+        sub.w   d3,d1                   ; y = 18 + jitter + (6 - d3)
+        mulu    #160,d1
+        lea     $078000.l,a2
+        adda.w  d1,a2
+        moveq   #4,d5                   ; 5 cols (bits 4..0)
+.se_cl: btst    d5,d6
+        beq.s   .se_nc
+        move.w  d4,d0
+        addq.w  #4,d0
+        sub.w   d5,d0                   ; x = d4 + (4 - d5)
+        move.w  d3,-(sp)
+        moveq   #11,d3                  ; col 11 ($773) bright yellow
+        bsr.s   .plot_px
+        move.w  (sp)+,d3
+.se_nc: dbra    d5,.se_cl
+        dbra    d3,.se_rw
+.se_nx: addq.w  #5,d4
+        bra.s   .se_ch
+.se_dn: movem.l (sp)+,d0-d7/a0-a3
+        rts
+
+; Plot pixel (d0.w = x, a2 = screen row base, d3.w = colour 0..15). Preserves d0-d7/a2!
+.plot_px:
+        movem.l d0-d3,-(sp)
+        move.w  d0,d1
+        lsr.w   #4,d1
+        lsl.w   #3,d1                   ; byte offset = (x>>4)*8
+        andi.w  #15,d0
+        move.w  #$8000,d2
+        lsr.w   d0,d2
+        not.w   d2
+        and.w   d2,0(a2,d1.w)
+        and.w   d2,2(a2,d1.w)
+        and.w   d2,4(a2,d1.w)
+        and.w   d2,6(a2,d1.w)
+        not.w   d2
+        btst    #0,d3
+        beq.s   .pp1
+        or.w    d2,0(a2,d1.w)
+.pp1:   btst    #1,d3
+        beq.s   .pp2
+        or.w    d2,2(a2,d1.w)
+.pp2:   btst    #2,d3
+        beq.s   .pp3
+        or.w    d2,4(a2,d1.w)
+.pp3:   btst    #3,d3
+        beq.s   .pp4
+        or.w    d2,6(a2,d1.w)
+.pp4:   movem.l (sp)+,d0-d3
+        rts
+
+sensi_ed_txt: dc.b "Sensible edition",0
+sensi_y_jit:  dc.b 0,1,-1,0,1,0,-1,1,0,2,1,2,1,2,1,2
+sensi_ed_chr: dc.b " Sensibldto",0
+sensi_ed_fnt:
+        dc.b    %00000,%00000,%00000,%00000,%00000,%00000,%00000 ; ' '
+        dc.b    %01110,%10001,%10000,%01110,%00001,%10001,%01110 ; 'S' (tall/lumpy)
+        dc.b    %00000,%00000,%01110,%10001,%11110,%10000,%01111 ; 'e' (squished low)
+        dc.b    %00000,%10110,%11001,%10001,%10001,%10001,%00000 ; 'n' (floating)
+        dc.b    %00000,%01110,%10000,%01100,%00010,%11100,%00000 ; 's' (crooked)
+        dc.b    %00010,%00000,%01100,%00100,%00100,%00100,%01110 ; 'i' (dot off-center!)
+        dc.b    %10000,%10000,%11100,%10010,%10010,%11100,%00000 ; 'b' (fat)
+        dc.b    %01000,%01000,%01000,%01000,%00100,%00110,%00000 ; 'l' (bent)
+        dc.b    %00010,%00010,%01110,%10010,%10010,%01110,%00000 ; 'd'
+        dc.b    %00100,%11110,%00100,%00100,%00100,%00011,%00000 ; 't' (wonky hook)
+        dc.b    %00000,%00000,%01110,%10001,%10001,%01110,%00000 ; 'o'
         even
 
 ; ---------------------------------------------------------------------------
