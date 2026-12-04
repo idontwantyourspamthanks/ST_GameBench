@@ -82,8 +82,9 @@ def patch_start_tos(prg: bytearray, enh_bin: bytes) -> bytes:
     """
     hdr_sz = 28
     assert prg[hdr_sz : hdr_sz + 8] == bytes.fromhex("487a06be3f3c0026"), "Unexpected START.TOS +0x0000"
+    assert prg[hdr_sz + 0x2E4 : hdr_sz + 0x2E8] == bytes.fromhex("3e3c00c5"), "Unexpected START.TOS +0x02e4"
     assert prg[hdr_sz + 0x3CE : hdr_sz + 0x3D6] == bytes.fromhex("70004ef9000593b6"), "Unexpected START.TOS +0x03ce"
-    assert all(b == 0 for b in prg[hdr_sz + 0x7B90 : hdr_sz + 0x7C40]), "Expected zero cave at +0x7b90"
+    assert all(b == 0 for b in prg[hdr_sz + 0x7B90 : hdr_sz + 0x7C60]), "Expected zero cave at +0x7b90"
 
     disp0 = 0x7B90 - 0x0002
     prg[hdr_sz : hdr_sz + 8] = struct.pack(">HhHH", 0x6100, disp0, 0x4E71, 0x4E71)
@@ -126,9 +127,17 @@ load_enh:
 enh_fname:
     dc.b    "DAM_ENH.BIN",0
     even
+stamp_title_tramp:
+    jsr     $0ba004.l           ; stamp ENHANCED BY DAD_PRG V1.0 onto $78000
+    move.w  #$c5,d7
+    rts
 """
     stub_bin = assemble_stub(stub_src)
     prg[hdr_sz + 0x7B90 : hdr_sz + 0x7B90 + len(stub_bin)] = stub_bin
+
+    # Patch +0x02e4: bsr.w stamp_title_tramp (4 bytes)
+    tramp_off = 0x7B90 + stub_bin.index(b"\x4e\xb9\x00\x0b\xa0\x04")
+    prg[hdr_sz + 0x2E4 : hdr_sz + 0x2E8] = struct.pack(">Hh", 0x6100, tramp_off - 0x02E6)
 
     # Patch +0x03ce: jmp $000ba000.l (6 bytes) + nop (2 bytes)
     prg[hdr_sz + 0x3CE : hdr_sz + 0x3D6] = struct.pack(">HIH", 0x4EF9, 0x000BA000, 0x4E71)

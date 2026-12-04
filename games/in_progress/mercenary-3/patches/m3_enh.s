@@ -8,9 +8,11 @@
 ; ===========================================================================
 
     org     $0c8000
+    bra.w   m3_enh_init         ; $0c8000: boot init
+    bra.w   stamp_title_credit  ; $0c8004: title screen credit
 
 ; ---------------------------------------------------------------------------
-; Initialization ($0c8000): installs 3 engine hooks and resumes at $05a306
+; Initialization ($0c8000 -> m3_enh_init): installs engine hooks and resumes at $05a306
 ; ---------------------------------------------------------------------------
 m3_enh_init:
     movem.l d0-d7/a0-a6,-(sp)
@@ -175,8 +177,16 @@ hook_ikbd_key:
     rts
 .hk_p:
     cmpi.b  #$19,d0             ; P -> Public Transport tab
-    bne.s   .store_key
+    bne.s   .hk_k
     move.b  #5,ovl_open_req
+    rts
+.hk_k:
+    cmpi.b  #$62,d0             ; HELP -> Controls tab
+    beq.s   .hk_open_k
+    cmpi.b  #$35,d0             ; '/' or '?' -> Controls tab
+    bne.s   .store_key
+.hk_open_k:
+    move.b  #6,ovl_open_req
     rts
 .store_key:
     move.b  d0,$56726.l
@@ -458,7 +468,9 @@ run_tabbed_overlay:
     beq.s   .rd_log
     cmpi.b  #3,d0
     beq.s   .rd_tel
-    bsr.w   draw_trn_tab
+    cmpi.b  #4,d0
+    beq.s   .rd_trn
+    bsr.w   draw_keys_tab
     bra.s   .ovl_poll
 .rd_map:
     bsr.w   draw_map_tab
@@ -471,6 +483,9 @@ run_tabbed_overlay:
     bra.s   .ovl_poll
 .rd_tel:
     bsr.w   draw_tel_tab
+    bra.s   .ovl_poll
+.rd_trn:
+    bsr.w   draw_trn_tab
 
 ; --- VBL-paced non-blocking poll via M3 IKBD ($56726.b & $7056.b) ---
 .ovl_poll:
@@ -500,6 +515,10 @@ run_tabbed_overlay:
     beq.w   .tab_t
     cmpi.b  #$19,d0             ; P
     beq.w   .tab_p
+    cmpi.b  #$62,d0             ; HELP
+    beq.w   .tab_k
+    cmpi.b  #$35,d0             ; '/' or '?'
+    beq.w   .tab_k
 
     cmpi.b  #4,ovl_tab          ; Transport tab keys
     beq.w   .trn_keys
@@ -722,7 +741,7 @@ run_tabbed_overlay:
 
 .tab_next:
     addq.b  #1,ovl_tab
-    cmpi.b  #5,ovl_tab
+    cmpi.b  #6,ovl_tab
     blo.w   .ovl_redraw
     clr.b   ovl_tab
     bra.w   .ovl_redraw
@@ -750,6 +769,11 @@ run_tabbed_overlay:
     cmpi.b  #4,ovl_tab
     beq.w   .ovl_exit
     move.b  #4,ovl_tab
+    bra.w   .ovl_redraw
+.tab_k:
+    cmpi.b  #5,ovl_tab
+    beq.w   .ovl_exit
+    move.b  #5,ovl_tab
     bra.w   .ovl_redraw
 
 .ov_joy:
@@ -892,13 +916,13 @@ run_tabbed_overlay:
     rts
 
 ; ---------------------------------------------------------------------------
-; Shared Tab Bar: M:MAP I:INV H:LOG T:TEL P:TRN at (d0.w, 4), spacing=35px
+; Shared Tab Bar: MAP INV LOG TEL TRN KEY at (d0.w, 4), spacing=29px
 ; ---------------------------------------------------------------------------
 ovl_draw_tabs:
     movem.l d0-d6/a0-a1,-(sp)
     move.w  d0,d5               ; base_x
     lea     tab_ptrs(pc),a1
-    moveq   #0,d6               ; idx = 0..4
+    moveq   #0,d6               ; idx = 0..5
 .dt_lp:
     moveq   #6,d4               ; inactive blue
     cmp.b   ovl_tab(pc),d6
@@ -913,14 +937,14 @@ ovl_draw_tabs:
     bne.s   .dt_nx
     move.w  d5,d0
     moveq   #12,d1
-    moveq   #30,d2
+    moveq   #18,d2
     moveq   #1,d3
     moveq   #14,d4
     bsr.w   map_fill_rect
 .dt_nx:
-    addi.w  #35,d5
+    addi.w  #29,d5
     addq.w  #1,d6
-    cmpi.w  #5,d6
+    cmpi.w  #6,d6
     blt.s   .dt_lp
     movem.l (sp)+,d0-d6/a0-a1
     rts
@@ -1222,43 +1246,10 @@ draw_map_tab:
     moveq   #15,d4
     bsr.w   map_draw_str
 
-    ; Cursor landmark description (or UNEXPLORED if fogged)
+    ; Cursor landmark description (or UNEXPLORED if fogged) + route status + bearing
     bsr.w   draw_map_cursor_desc
-
-    ; Active highlighted route label at y=82 if set on this island
-    tst.l   trn_hl_ptr
-    beq.s   .no_hl_lbl
-    move.w  $6fde.w,d0
-    cmp.w   trn_hl_iid(pc),d0
-    bne.s   .no_hl_lbl
-    lea     str_rte_lbl(pc),a0
-    move.w  #144,d0
-    moveq   #82,d1
-    moveq   #9,d4
-    bsr.w   map_draw_str
-    cmpi.b  #1,trn_hl_type
-    bne.s   .hl_taxi_lbl
-    lea     str_bus_pfx(pc),a0
-    move.w  #168,d0
-    moveq   #82,d1
-    moveq   #9,d4
-    bsr.w   map_draw_str
-    move.b  trn_hl_n0(pc),dec_buf
-    move.b  trn_hl_n1(pc),dec_buf+1
-    clr.b   dec_buf+2
-    lea     dec_buf(pc),a0
-    move.w  #192,d0
-    moveq   #82,d1
-    moveq   #9,d4
-    bsr.w   map_draw_str
-    bra.s   .no_hl_lbl
-.hl_taxi_lbl:
-    lea     str_taxi_lbl(pc),a0
-    move.w  #168,d0
-    moveq   #82,d1
-    moveq   #9,d4
-    bsr.w   map_draw_str
-.no_hl_lbl:
+    bsr.w   draw_map_route_status
+    bsr.w   draw_map_bearing
 
     lea     str_arrows(pc),a0
     move.w  #144,d0
@@ -1277,7 +1268,9 @@ draw_map_tab:
     bsr.w   map_draw_str
     rts
 
-; Draw selected Bus/Taxi route waypoints (color 9 = cyan/sky-blue) on the 16x16 map
+; Draw selected Bus/Taxi route waypoints on the 16x16 map:
+;   - bit 7 set ($80) on byte 1 = STOP (4x4 bright white square, color 8)
+;   - bit 7 clear              = path (2x2 cyan dot, color 9)
 draw_map_route_hl:
     movem.l d0-d7/a0,-(sp)
     move.l  trn_hl_ptr(pc),d0
@@ -1293,19 +1286,134 @@ draw_map_route_hl:
     moveq   #0,d0
     move.b  (a0)+,d0
     andi.w  #15,d0              ; sx
+    move.b  (a0)+,d5            ; raw y byte (bit 7 = stop flag)
     moveq   #0,d1
-    move.b  (a0)+,d1
+    move.b  d5,d1
     andi.w  #15,d1              ; sy
     lsl.w   #3,d0
-    addq.w  #8,d0               ; 6 + sx*8 + 2
     lsl.w   #3,d1
+    btst    #7,d5
+    bne.s   .dmrh_stop
+    addq.w  #7,d0               ; 6 + sx*8 + 1? wait: center is 6 + sx*8 + 3 = +9
+    addq.w  #2,d0               ; +9
+    addq.w  #7,d1               ; 4 + sy*8 + 3 = +7
+    moveq   #2,d2
+    moveq   #2,d3
+    moveq   #9,d4               ; cyan dot for path
+    bra.s   .dmrh_drw
+.dmrh_stop:
+    addq.w  #8,d0               ; 6 + sx*8 + 2
     addq.w  #6,d1               ; 4 + sy*8 + 2
     moveq   #4,d2
     moveq   #4,d3
-    moveq   #9,d4
+    moveq   #8,d4               ; bright white square for stop
+.dmrh_drw:
     bsr.w   map_fill_rect
     dbra    d7,.dmrh_lp
 .dmrh_done:
+    movem.l (sp)+,d0-d7/a0
+    rts
+
+; Context-aware route status at (144, 80):
+;   - Cursor on STOP:  "BUS XX STOP" / "TAXI STOP" (white 8)
+;   - Cursor on PATH:  "BUS XX ROUTE" / "TAXI ROUTE" (cyan 9)
+;   - Off route:       "SHOW:BUS XX" / "SHOW:TAXI" (dim blue 6)
+draw_map_route_status:
+    movem.l d0-d7/a0,-(sp)
+    move.w  #144,d0
+    moveq   #80,d1
+    move.w  #172,d2
+    moveq   #10,d3
+    moveq   #0,d4
+    bsr.w   map_fill_rect
+
+    move.l  trn_hl_ptr(pc),d0
+    beq.w   .dmrs_done
+    move.w  $6fde.w,d1
+    cmp.w   trn_hl_iid(pc),d1
+    bne.w   .dmrs_done
+
+    ; Scan waypoints for (map_cx, map_cy); d5 = -1 (none), 0 (path), 1 (stop)
+    movea.l d0,a0
+    moveq   #-1,d5
+    move.w  map_cx(pc),d2
+    move.w  map_cy(pc),d3
+    moveq   #79,d7
+.dmrs_sc:
+    tst.w   (a0)
+    bmi.s   .dmrs_got
+    move.b  (a0)+,d0
+    andi.w  #15,d0
+    move.b  (a0)+,d6
+    move.b  d6,d1
+    andi.w  #15,d1
+    cmp.w   d2,d0
+    bne.s   .dmrs_nx
+    cmp.w   d3,d1
+    bne.s   .dmrs_nx
+    btst    #7,d6
+    bne.s   .dmrs_is_stop
+    tst.w   d5
+    bpl.s   .dmrs_nx
+    moveq   #0,d5
+    bra.s   .dmrs_nx
+.dmrs_is_stop:
+    moveq   #1,d5
+    bra.s   .dmrs_got
+.dmrs_nx:
+    dbra    d7,.dmrs_sc
+
+.dmrs_got:
+    ; Pick color d4: 8 (stop), 9 (path), 6 (off-route legend)
+    moveq   #6,d4
+    tst.w   d5
+    bmi.s   .dmrs_off
+    beq.s   .dmrs_pcol
+    moveq   #8,d4
+    bra.s   .dmrs_on
+.dmrs_pcol:
+    moveq   #9,d4
+.dmrs_on:
+    move.w  #144,d0
+    bra.s   .dmrs_name
+.dmrs_off:
+    lea     str_show_pfx(pc),a0
+    move.w  #144,d0
+    moveq   #80,d1
+    bsr.w   map_draw_str
+    move.w  #174,d0
+
+.dmrs_name:
+    cmpi.b  #1,trn_hl_type
+    bne.s   .dmrs_taxi
+    lea     str_bus_pfx(pc),a0
+    moveq   #80,d1
+    bsr.w   map_draw_str
+    addi.w  #24,d0
+    move.b  trn_hl_n0(pc),dec_buf
+    move.b  trn_hl_n1(pc),dec_buf+1
+    clr.b   dec_buf+2
+    lea     dec_buf(pc),a0
+    bsr.w   map_draw_str
+    addi.w  #18,d0
+    bra.s   .dmrs_sfx
+.dmrs_taxi:
+    lea     str_taxi_lbl(pc),a0
+    moveq   #80,d1
+    bsr.w   map_draw_str
+    addi.w  #30,d0
+.dmrs_sfx:
+    tst.w   d5
+    bmi.s   .dmrs_done
+    beq.s   .dmrs_rte
+    lea     str_stop_sfx(pc),a0
+    bra.s   .dmrs_ps
+.dmrs_rte:
+    lea     str_rte_sfx(pc),a0
+.dmrs_ps:
+    moveq   #80,d1
+    bsr.w   map_draw_str
+.dmrs_done:
     movem.l (sp)+,d0-d7/a0
     rts
 
@@ -1325,6 +1433,7 @@ map_step_cursor:
     move.w  d4,d6
     bsr.w   draw_map_cell
     move.w  (sp)+,d6
+    bsr.w   draw_map_route_hl
 
     add.w   d6,map_cx
     andi.w  #15,map_cx
@@ -1381,6 +1490,8 @@ map_step_cursor:
     dbra    d1,.clr_desc
 
     bsr.w   draw_map_cursor_desc
+    bsr.w   draw_map_route_status
+    bsr.w   draw_map_bearing
     movem.l (sp)+,d0-d7/a0-a4
     rts
 
@@ -2408,6 +2519,277 @@ draw_trn_tab:
     bsr.w   map_draw_str
     rts
 
+; ---------------------------------------------------------------------------
+; Tab 5: Controls Quick-Reference
+; ---------------------------------------------------------------------------
+draw_keys_tab:
+    moveq   #12,d0
+    bsr.w   ovl_draw_tabs
+
+    lea     str_key_title(pc),a0
+    move.w  #200,d0
+    moveq   #4,d1
+    moveq   #14,d4
+    bsr.w   map_draw_str
+
+    moveq   #12,d0
+    moveq   #15,d1
+    move.w  #296,d2
+    moveq   #1,d3
+    moveq   #6,d4
+    bsr.w   map_fill_rect
+
+    lea     m3_key_lines(pc),a1
+    moveq   #22,d1
+.dkt_lp:
+    movea.l (a1)+,a0
+    cmpa.w  #0,a0
+    beq.s   .dkt_hint
+    moveq   #12,d0
+    moveq   #8,d4
+    bsr.w   map_draw_str
+    addi.w  #12,d1
+    bra.s   .dkt_lp
+.dkt_hint:
+    lea     str_tab_hint(pc),a0
+    moveq   #12,d0
+    moveq   #120,d1
+    moveq   #6,d4
+    bsr.w   map_draw_str
+    rts
+
+; ---------------------------------------------------------------------------
+; Map Waypoint Bearing & Distance from Player Local Sector ($70c2, $70ca)
+; ---------------------------------------------------------------------------
+draw_map_bearing:
+    movem.l d0-d7/a0-a1,-(sp)
+    move.w  #144,d0
+    moveq   #91,d1
+    move.w  #172,d2
+    moveq   #9,d3
+    moveq   #0,d4
+    bsr.w   map_fill_rect
+
+    move.l  $70c2.w,d0
+    swap    d0
+    andi.w  #15,d0              ; px
+    move.l  $70ca.w,d1
+    swap    d1
+    andi.w  #15,d1              ; py
+
+    move.w  map_cx(pc),d2
+    sub.w   d0,d2               ; dx = map_cx - px
+    move.w  map_cy(pc),d3
+    sub.w   d1,d3               ; dy = map_cy - py
+    move.w  d2,d0
+    or.w    d3,d0
+    bne.s   .dmb_calc
+
+    lea     str_pos_here(pc),a0
+    move.w  #144,d0
+    moveq   #91,d1
+    moveq   #15,d4
+    bsr.w   map_draw_str
+    bra.w   .dmb_done
+
+.dmb_calc:
+    move.w  d2,d4               ; ax = |dx|
+    bpl.s   .dmb_ax
+    neg.w   d4
+.dmb_ax:
+    move.w  d3,d5               ; ay = |dy|
+    bpl.s   .dmb_ay
+    neg.w   d5
+.dmb_ay:
+    cmp.w   d5,d4
+    blo.s   .dmb_y_dom
+    move.w  d5,d6
+    lsl.w   #4,d6
+    move.w  d4,d0
+    lsr.w   #1,d0
+    add.w   d0,d6
+    ext.l   d6
+    divu.w  d4,d6
+    cmpi.w  #16,d6
+    bls.s   .dmb_lk1
+    moveq   #16,d6
+.dmb_lk1:
+    lea     atan_oct_tbl(pc),a0
+    moveq   #0,d0
+    move.b  (a0,d6.w),d0
+    bra.s   .dmb_quad
+.dmb_y_dom:
+    move.w  d4,d6
+    lsl.w   #4,d6
+    move.w  d5,d0
+    lsr.w   #1,d0
+    add.w   d0,d6
+    ext.l   d6
+    divu.w  d5,d6
+    cmpi.w  #16,d6
+    bls.s   .dmb_lk2
+    moveq   #16,d6
+.dmb_lk2:
+    lea     atan_oct_tbl(pc),a0
+    moveq   #90,d0
+    sub.b   (a0,d6.w),d0
+.dmb_quad:
+    tst.w   d2
+    bmi.s   .dmb_w
+    tst.w   d3
+    bmi.s   .dmb_ne
+    addi.w  #90,d0
+    bra.s   .dmb_brg_ok
+.dmb_ne:
+    move.w  #90,d6
+    sub.w   d0,d6
+    move.w  d6,d0
+    bra.s   .dmb_brg_ok
+.dmb_w:
+    tst.w   d3
+    bmi.s   .dmb_nw
+    move.w  #270,d6
+    sub.w   d0,d6
+    move.w  d6,d0
+    bra.s   .dmb_brg_ok
+.dmb_nw:
+    addi.w  #270,d0
+    cmpi.w  #360,d0
+    blo.s   .dmb_brg_ok
+    subi.w  #360,d0
+.dmb_brg_ok:
+    move.w  d0,d6
+
+    mulu.w  d4,d4
+    mulu.w  d5,d5
+    add.w   d4,d5
+    mulu.w  #100,d5
+    moveq   #0,d7
+.dmb_sq:
+    addq.w  #1,d7
+    move.w  d7,d0
+    mulu.w  d0,d0
+    cmp.l   d5,d0
+    bls.s   .dmb_sq
+    subq.w  #1,d7
+
+    lea     str_brg(pc),a0
+    move.w  #144,d0
+    moveq   #91,d1
+    moveq   #9,d4
+    bsr.w   map_draw_str
+
+    move.w  d6,d2
+    move.w  #168,d0
+    moveq   #91,d1
+    moveq   #9,d4
+    bsr.w   map_draw_dec3
+
+    move.w  d6,d0
+    addi.w  #22,d0
+    ext.l   d0
+    divu.w  #45,d0
+    andi.w  #7,d0
+    mulu.w  #3,d0
+    lea     compass8_tbl(pc),a0
+    adda.w  d0,a0
+    move.w  #192,d0
+    moveq   #91,d1
+    moveq   #9,d4
+    bsr.w   map_draw_str
+
+    lea     str_dst(pc),a0
+    move.w  #210,d0
+    moveq   #91,d1
+    moveq   #9,d4
+    bsr.w   map_draw_str
+
+    move.w  d7,d0
+    ext.l   d0
+    divu.w  #10,d0
+    move.l  d0,d5
+    lea     dec_buf(pc),a0
+    cmpi.w  #10,d0
+    blo.s   .dmb_1d
+    divu.w  #10,d0
+    addi.b  #'0',d0
+    move.b  d0,(a0)+
+    swap    d0
+.dmb_1d:
+    addi.b  #'0',d0
+    move.b  d0,(a0)+
+    move.b  #'.',(a0)+
+    swap    d5
+    addi.b  #'0',d5
+    move.b  d5,(a0)+
+    clr.b   (a0)
+    lea     dec_buf(pc),a0
+    move.w  #234,d0
+    moveq   #91,d1
+    moveq   #9,d4
+    bsr.w   map_draw_str
+
+.dmb_done:
+    movem.l (sp)+,d0-d7/a0-a1
+    rts
+
+; ---------------------------------------------------------------------------
+; Title Screen Credit Stamp ($0c8004): draws ENHANCED BY DAD_PRG V1.0 onto $78000
+; ---------------------------------------------------------------------------
+stamp_title_credit:
+    movem.l d0-d7/a0-a2,-(sp)
+    move.l  ovl_screen(pc),-(sp)
+    move.l  #$78000,ovl_screen
+
+    lea     $7fd00.l,a0
+    moveq   #0,d4
+    moveq   #-1,d6
+    moveq   #0,d5
+    move.w  #$7fff,d7
+    moveq   #0,d3
+.stc_pal:
+    move.w  (a0)+,d0
+    move.w  d0,d1
+    andi.w  #7,d1
+    move.w  d0,d2
+    lsr.w   #4,d2
+    andi.w  #7,d2
+    add.w   d2,d1
+    lsr.w   #8,d0
+    andi.w  #7,d0
+    add.w   d0,d1
+    cmp.w   d6,d1
+    ble.s   .stc_nb
+    move.w  d1,d6
+    move.w  d3,d4
+.stc_nb:
+    cmp.w   d7,d1
+    bge.s   .stc_nd
+    move.w  d1,d7
+    move.w  d3,d5
+.stc_nd:
+    addq.w  #1,d3
+    cmpi.w  #16,d3
+    blt.s   .stc_pal
+
+    move.w  d4,-(sp)
+    move.w  #82,d0
+    move.w  #188,d1
+    move.w  #156,d2
+    moveq   #11,d3
+    move.w  d5,d4
+    bsr.w   map_fill_rect
+    move.w  (sp)+,d4
+
+    lea     str_credit(pc),a0
+    move.w  #88,d0
+    move.w  #190,d1
+    bsr.w   map_draw_str
+
+    move.l  (sp)+,ovl_screen
+    movem.l (sp)+,d0-d7/a0-a2
+    rts
+
 ; Parse unique Bus/Taxi routes for current island ($6fde.w) from $041800
 collect_island_routes:
     movem.l d0-d7/a0-a3,-(sp)
@@ -2425,10 +2807,9 @@ collect_island_routes:
     move.w  (a2)+,d0
     beq.w   .cir_done
     bmi.s   .cir_taxi
-    ; BUS: next 2 bytes = ASCII route number, then 6 bytes header, then waypoints
+    ; BUS: next 2 bytes = ASCII route number, then waypoints immediately
     move.b  (a2)+,d4            ; num0
     move.b  (a2)+,d5            ; num1
-    addq.l  #6,a2               ; a2 -> waypoints
     moveq   #1,d3               ; type = BUS
     bra.s   .cir_chk_dup
 .cir_taxi:
@@ -2868,13 +3249,30 @@ ovl_pal:
     dc.w    $ffff               ; < 0 -> skip horizon Timer B split!
 
 tab_ptrs:
-    dc.l    str_tab_map,str_tab_inv,str_tab_log,str_tab_tel,str_tab_trn
+    dc.l    str_tab_map,str_tab_inv,str_tab_log,str_tab_tel,str_tab_trn,str_tab_key
 
-str_tab_map:        dc.b    "M:MAP",0
-str_tab_inv:        dc.b    "I:INV",0
-str_tab_log:        dc.b    "H:LOG",0
-str_tab_tel:        dc.b    "T:TEL",0
-str_tab_trn:        dc.b    "P:TRN",0
+str_tab_map:        dc.b    "MAP",0
+str_tab_inv:        dc.b    "INV",0
+str_tab_log:        dc.b    "LOG",0
+str_tab_tel:        dc.b    "TEL",0
+str_tab_trn:        dc.b    "TRN",0
+str_tab_key:        dc.b    "KEY",0
+str_key_title:      dc.b    "CONTROLS",0
+str_pos_here:       dc.b    "POS: HERE (PLAYER)",0
+str_brg:            dc.b    "BRG:",0
+str_dst:            dc.b    "DST:",0
+compass8_tbl:       dc.b    "N ",0,"NE",0,"E ",0,"SE",0,"S ",0,"SW",0,"W ",0,"NW",0
+atan_oct_tbl:       dc.b    0,4,7,11,14,17,21,24,27,29,32,35,37,39,41,43,45
+str_m3_k1:          dc.b    "JOY/MOUSE: MOVE / STEER",0
+str_m3_k2:          dc.b    "0-9: SPEED  FIRE: USE / HAIL",0
+str_m3_k3:          dc.b    "SPACE: BOARD / EXIT CRAFT",0
+str_m3_k4:          dc.b    "L/R: INVENTORY  D: DROP ITEM",0
+str_m3_k5:          dc.b    "F1-F4: SAVE  F5-F8: LOAD  P: PAUSE",0
+str_m3_k6:          dc.b    "M/I/H/T/P/?: TABS  TAB: NEXT",0
+str_m3_k7:          dc.b    "ESC/SPACE: CLOSE OVERLAY",0
+    even
+m3_key_lines:
+    dc.l    str_m3_k1,str_m3_k2,str_m3_k3,str_m3_k4,str_m3_k5,str_m3_k6,str_m3_k7,0
 str_sector:         dc.b    "SECTOR:",0
 str_dash:           dc.b    "-",0
 str_hdg:            dc.b    "HDG:",0
@@ -2885,6 +3283,9 @@ str_explored:       dc.b    "EXPLORED:",0
 str_of256:          dc.b    "/256",0
 str_unexp:          dc.b    "UNEXPLORED",0
 str_rte_lbl:        dc.b    "RTE:",0
+str_show_pfx:       dc.b    "SHOW:",0
+str_stop_sfx:       dc.b    "STOP",0
+str_rte_sfx:        dc.b    "ROUTE",0
 str_arrows:         dc.b    "ARROWS: INSPECT",0
 str_close:          dc.b    "TAB:SWITCH ESC:CLOSE",0
 str_credit:         dc.b    "ENHANCED BY DAD_PRG V1.0",0

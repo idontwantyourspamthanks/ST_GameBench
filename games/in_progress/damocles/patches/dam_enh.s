@@ -7,9 +7,11 @@
 ; ===========================================================================
 
     org     $0ba000
+    bra.w   dam_enh_init        ; $0ba000: boot init
+    bra.w   stamp_title_credit  ; $0ba004: title screen credit
 
 ; ---------------------------------------------------------------------------
-; Entry Point ($0c0000): called by patched START.TOS right before jmp $593b6
+; Entry Point ($0ba000 -> dam_enh_init): called by patched START.TOS right before jmp $593b6
 ; ---------------------------------------------------------------------------
 dam_enh_init:
     movem.l d0-d7/a0-a6,-(sp)
@@ -163,8 +165,16 @@ hook_ikbd_key:
     rts
 .hk_t:
     cmpi.b  #$14,d0             ; T -> Teleports tab
-    bne.s   .store_key
+    bne.s   .hk_k
     move.b  #4,ovl_open_req
+    rts
+.hk_k:
+    cmpi.b  #$62,d0             ; HELP -> Controls tab
+    beq.s   .hk_open_k
+    cmpi.b  #$35,d0             ; '/' or '?' -> Controls tab
+    bne.s   .store_key
+.hk_open_k:
+    move.b  #5,ovl_open_req
     rts
 .store_key:
     move.b  d0,$5558c.l
@@ -411,7 +421,9 @@ run_tabbed_overlay:
     beq.s   .rd_inv
     cmpi.b  #2,d0
     beq.s   .rd_log
-    bsr.w   draw_tel_tab
+    cmpi.b  #3,d0
+    beq.s   .rd_tel
+    bsr.w   draw_keys_tab
     bra.s   .ovl_poll
 .rd_map:
     bsr.w   draw_map_tab
@@ -421,6 +433,9 @@ run_tabbed_overlay:
     bra.s   .ovl_poll
 .rd_log:
     bsr.w   draw_log_tab
+    bra.s   .ovl_poll
+.rd_tel:
+    bsr.w   draw_tel_tab
 
 ; --- VBL-paced non-blocking poll via Damocles IKBD ($5558c.b & $79c2.b) ---
 .ovl_poll:
@@ -448,6 +463,10 @@ run_tabbed_overlay:
     beq.w   .tab_h
     cmpi.b  #$14,d0             ; T
     beq.w   .tab_t
+    cmpi.b  #$62,d0             ; HELP
+    beq.w   .tab_k
+    cmpi.b  #$35,d0             ; '/' or '?'
+    beq.w   .tab_k
 
     cmpi.b  #1,ovl_tab          ; Inventory tab keys
     beq.w   .inv_keys
@@ -553,7 +572,7 @@ run_tabbed_overlay:
 
 .tab_next:
     addq.b  #1,ovl_tab
-    cmpi.b  #4,ovl_tab
+    cmpi.b  #5,ovl_tab
     blo.w   .ovl_redraw
     clr.b   ovl_tab
     bra.w   .ovl_redraw
@@ -576,6 +595,11 @@ run_tabbed_overlay:
     cmpi.b  #3,ovl_tab
     beq.w   .ovl_exit
     move.b  #3,ovl_tab
+    bra.w   .ovl_redraw
+.tab_k:
+    cmpi.b  #4,ovl_tab
+    beq.w   .ovl_exit
+    move.b  #4,ovl_tab
     bra.w   .ovl_redraw
 
 .ov_joy:
@@ -718,13 +742,13 @@ run_tabbed_overlay:
     rts
 
 ; ---------------------------------------------------------------------------
-; Shared Tab Bar: [M]MAP [I]INV [H]LOG [T]TEL at (d0.w, 4), spacing=42px
+; Shared Tab Bar: [M]MAP [I]INV [H]LOG [T]TEL [?]KEY at (d0.w, 4), spacing=35px
 ; ---------------------------------------------------------------------------
 ovl_draw_tabs:
     movem.l d0-d6/a0-a1,-(sp)
     move.w  d0,d5               ; base_x
     lea     tab_ptrs(pc),a1
-    moveq   #0,d6               ; idx = 0..3
+    moveq   #0,d6               ; idx = 0..4
 .dt_lp:
     moveq   #6,d4               ; inactive blue
     cmp.b   ovl_tab(pc),d6
@@ -739,14 +763,14 @@ ovl_draw_tabs:
     bne.s   .dt_nx
     move.w  d5,d0
     moveq   #12,d1
-    moveq   #36,d2
+    moveq   #30,d2
     moveq   #1,d3
     moveq   #14,d4
     bsr.w   map_fill_rect
 .dt_nx:
-    addi.w  #42,d5
+    addi.w  #35,d5
     addq.w  #1,d6
-    cmpi.w  #4,d6
+    cmpi.w  #5,d6
     blt.s   .dt_lp
     movem.l (sp)+,d0-d6/a0-a1
     rts
@@ -1054,8 +1078,9 @@ draw_map_tab:
     moveq   #15,d4
     bsr.w   map_draw_str
 
-    ; Cursor landmark description (or UNEXPLORED if fogged)
+    ; Cursor landmark description (or UNEXPLORED if fogged) + Bearing/Distance
     bsr.w   draw_map_cursor_desc
+    bsr.w   draw_map_bearing
 
     lea     str_arrows(pc),a0
     move.w  #144,d0
@@ -1147,6 +1172,7 @@ map_step_cursor:
     dbra    d1,.clr_desc
 
     bsr.w   draw_map_cursor_desc
+    bsr.w   draw_map_bearing
     movem.l (sp)+,d0-d7/a0-a4
     rts
 
@@ -1879,6 +1905,284 @@ draw_tel_tab:
     rts
 
 ; ---------------------------------------------------------------------------
+; Tab 4: Controls Quick-Reference
+; ---------------------------------------------------------------------------
+draw_keys_tab:
+    moveq   #12,d0
+    bsr.w   ovl_draw_tabs
+
+    lea     str_key_title(pc),a0
+    move.w  #200,d0
+    moveq   #4,d1
+    moveq   #14,d4
+    bsr.w   map_draw_str
+
+    moveq   #12,d0
+    moveq   #15,d1
+    move.w  #296,d2
+    moveq   #1,d3
+    moveq   #6,d4
+    bsr.w   map_fill_rect
+
+    lea     dam_key_lines(pc),a1
+    moveq   #22,d1
+.dkt_lp:
+    movea.l (a1)+,a0
+    cmpa.w  #0,a0
+    beq.s   .dkt_hint
+    moveq   #12,d0
+    moveq   #8,d4
+    bsr.w   map_draw_str
+    addi.w  #12,d1
+    bra.s   .dkt_lp
+.dkt_hint:
+    lea     str_tab_hint(pc),a0
+    moveq   #12,d0
+    moveq   #120,d1
+    moveq   #6,d4
+    bsr.w   map_draw_str
+    rts
+
+; ---------------------------------------------------------------------------
+; Map Waypoint Bearing & Distance from Player Local Sector ($7a2c, $7a34)
+; ---------------------------------------------------------------------------
+draw_map_bearing:
+    movem.l d0-d7/a0-a1,-(sp)
+    move.w  #144,d0
+    moveq   #86,d1
+    move.w  #172,d2
+    moveq   #10,d3
+    moveq   #0,d4
+    bsr.w   map_fill_rect
+
+    move.l  $7a2c.w,d0
+    swap    d0
+    andi.w  #15,d0              ; px
+    move.l  $7a34.w,d1
+    swap    d1
+    andi.w  #15,d1              ; py
+
+    move.w  map_cx(pc),d2
+    sub.w   d0,d2               ; dx = map_cx - px
+    move.w  map_cy(pc),d3
+    sub.w   d1,d3               ; dy = map_cy - py
+    move.w  d2,d0
+    or.w    d3,d0
+    bne.s   .dmb_calc
+
+    lea     str_pos_here(pc),a0
+    move.w  #144,d0
+    moveq   #86,d1
+    moveq   #15,d4
+    bsr.w   map_draw_str
+    bra.w   .dmb_done
+
+.dmb_calc:
+    move.w  d2,d4               ; ax = |dx|
+    bpl.s   .dmb_ax
+    neg.w   d4
+.dmb_ax:
+    move.w  d3,d5               ; ay = |dy|
+    bpl.s   .dmb_ay
+    neg.w   d5
+.dmb_ay:
+    ; Compute octant angle [0..90] from East-West axis
+    cmp.w   d5,d4
+    blo.s   .dmb_y_dom
+    ; ax >= ay: idx = (ay*16 + ax/2) / ax
+    move.w  d5,d6
+    lsl.w   #4,d6
+    move.w  d4,d0
+    lsr.w   #1,d0
+    add.w   d0,d6
+    ext.l   d6
+    divu.w  d4,d6
+    cmpi.w  #16,d6
+    bls.s   .dmb_lk1
+    moveq   #16,d6
+.dmb_lk1:
+    lea     atan_oct_tbl(pc),a0
+    moveq   #0,d0
+    move.b  (a0,d6.w),d0
+    bra.s   .dmb_quad
+.dmb_y_dom:
+    ; ay > ax: angle = 90 - atan(ax/ay)
+    move.w  d4,d6
+    lsl.w   #4,d6
+    move.w  d5,d0
+    lsr.w   #1,d0
+    add.w   d0,d6
+    ext.l   d6
+    divu.w  d5,d6
+    cmpi.w  #16,d6
+    bls.s   .dmb_lk2
+    moveq   #16,d6
+.dmb_lk2:
+    lea     atan_oct_tbl(pc),a0
+    moveq   #90,d0
+    sub.b   (a0,d6.w),d0
+.dmb_quad:
+    tst.w   d2
+    bmi.s   .dmb_w
+    tst.w   d3
+    bmi.s   .dmb_ne
+    addi.w  #90,d0              ; SE: 90 + angle
+    bra.s   .dmb_brg_ok
+.dmb_ne:
+    move.w  #90,d6
+    sub.w   d0,d6               ; NE: 90 - angle
+    move.w  d6,d0
+    bra.s   .dmb_brg_ok
+.dmb_w:
+    tst.w   d3
+    bmi.s   .dmb_nw
+    move.w  #270,d6
+    sub.w   d0,d6               ; SW: 270 - angle
+    move.w  d6,d0
+    bra.s   .dmb_brg_ok
+.dmb_nw:
+    addi.w  #270,d0             ; NW: 270 + angle
+    cmpi.w  #360,d0
+    blo.s   .dmb_brg_ok
+    subi.w  #360,d0
+.dmb_brg_ok:
+    move.w  d0,d6               ; save bearing 0..359 in d6
+
+    ; Integer sqrt((dx^2 + dy^2) * 100) for distance in tenths
+    mulu.w  d4,d4
+    mulu.w  d5,d5
+    add.w   d4,d5
+    mulu.w  #100,d5             ; d5.l <= 45000
+    moveq   #0,d7
+.dmb_sq:
+    addq.w  #1,d7
+    move.w  d7,d0
+    mulu.w  d0,d0
+    cmp.l   d5,d0
+    bls.s   .dmb_sq
+    subq.w  #1,d7               ; d7.w = distance in tenths
+
+    ; Draw "BRG:" + 3-digit bearing + 2-char compass
+    lea     str_brg(pc),a0
+    move.w  #144,d0
+    moveq   #86,d1
+    moveq   #9,d4
+    bsr.w   map_draw_str
+
+    move.w  d6,d2
+    move.w  #168,d0
+    moveq   #86,d1
+    moveq   #9,d4
+    bsr.w   map_draw_dec3
+
+    move.w  d6,d0
+    addi.w  #22,d0
+    ext.l   d0
+    divu.w  #45,d0
+    andi.w  #7,d0
+    mulu.w  #3,d0
+    lea     compass8_tbl(pc),a0
+    adda.w  d0,a0
+    move.w  #192,d0
+    moveq   #86,d1
+    moveq   #9,d4
+    bsr.w   map_draw_str
+
+    ; Draw "DST:" + XX.X
+    lea     str_dst(pc),a0
+    move.w  #210,d0
+    moveq   #86,d1
+    moveq   #9,d4
+    bsr.w   map_draw_str
+
+    move.w  d7,d0
+    ext.l   d0
+    divu.w  #10,d0              ; low=int, high=tenths
+    move.l  d0,d5
+    lea     dec_buf(pc),a0
+    cmpi.w  #10,d0
+    blo.s   .dmb_1d
+    divu.w  #10,d0
+    addi.b  #'0',d0
+    move.b  d0,(a0)+
+    swap    d0
+.dmb_1d:
+    addi.b  #'0',d0
+    move.b  d0,(a0)+
+    move.b  #'.',(a0)+
+    swap    d5
+    addi.b  #'0',d5
+    move.b  d5,(a0)+
+    clr.b   (a0)
+    lea     dec_buf(pc),a0
+    move.w  #234,d0
+    moveq   #86,d1
+    moveq   #9,d4
+    bsr.w   map_draw_str
+
+.dmb_done:
+    movem.l (sp)+,d0-d7/a0-a1
+    rts
+
+; ---------------------------------------------------------------------------
+; Title Screen Credit Stamp ($0ba004): draws ENHANCED BY DAD_PRG V1.0 onto $78000
+; ---------------------------------------------------------------------------
+stamp_title_credit:
+    movem.l d0-d7/a0-a2,-(sp)
+    move.l  ovl_screen(pc),-(sp)
+    move.l  #$78000,ovl_screen
+
+    ; Scan 16-entry palette at $7fd00 for brightest (d4) & darkest (d5) color
+    lea     $7fd00.l,a0
+    moveq   #0,d4               ; brightest idx
+    moveq   #-1,d6              ; best bright score
+    moveq   #0,d5               ; darkest idx
+    move.w  #$7fff,d7           ; best dark score
+    moveq   #0,d3
+.stc_pal:
+    move.w  (a0)+,d0
+    move.w  d0,d1
+    andi.w  #7,d1               ; B
+    move.w  d0,d2
+    lsr.w   #4,d2
+    andi.w  #7,d2               ; G
+    add.w   d2,d1
+    lsr.w   #8,d0
+    andi.w  #7,d0               ; R
+    add.w   d0,d1               ; luma = R+G+B (0..21)
+    cmp.w   d6,d1
+    ble.s   .stc_nb
+    move.w  d1,d6
+    move.w  d3,d4
+.stc_nb:
+    cmp.w   d7,d1
+    bge.s   .stc_nd
+    move.w  d1,d7
+    move.w  d3,d5
+.stc_nd:
+    addq.w  #1,d3
+    cmpi.w  #16,d3
+    blt.s   .stc_pal
+
+    move.w  d4,-(sp)
+    move.w  #82,d0
+    move.w  #188,d1
+    move.w  #156,d2
+    moveq   #11,d3
+    move.w  d5,d4
+    bsr.w   map_fill_rect
+    move.w  (sp)+,d4
+
+    lea     str_credit(pc),a0
+    move.w  #88,d0
+    move.w  #190,d1
+    bsr.w   map_draw_str
+
+    move.l  (sp)+,ovl_screen
+    movem.l (sp)+,d0-d7/a0-a2
+    rts
+
+; ---------------------------------------------------------------------------
 ; Helpers: Island Name & Landmark Lookup (from live $1e000 + $1e64c)
 ; ---------------------------------------------------------------------------
 ; get_island_name_ptr(d2.w = island_id) -> a0 = ptr to 20-char name (or 0)
@@ -2252,12 +2556,30 @@ ovl_pal:
     dc.w    $ffff               ; < 0 -> skip Damocles horizon Timer B split!
 
 tab_ptrs:
-    dc.l    str_tab_map,str_tab_inv,str_tab_log,str_tab_tel
+    dc.l    str_tab_map,str_tab_inv,str_tab_log,str_tab_tel,str_tab_key
 
-str_tab_map:        dc.b    "[M]MAP",0
-str_tab_inv:        dc.b    "[I]INV",0
-str_tab_log:        dc.b    "[H]LOG",0
-str_tab_tel:        dc.b    "[T]TEL",0
+str_tab_map:        dc.b    "M:MAP",0
+str_tab_inv:        dc.b    "I:INV",0
+str_tab_log:        dc.b    "H:LOG",0
+str_tab_tel:        dc.b    "T:TEL",0
+str_tab_key:        dc.b    "?:KEY",0
+str_key_title:      dc.b    "CONTROLS",0
+str_pos_here:       dc.b    "POS: HERE (PLAYER)",0
+str_brg:            dc.b    "BRG:",0
+str_dst:            dc.b    "DST:",0
+str_credit:         dc.b    "ENHANCED BY DAD_PRG V1.0",0
+compass8_tbl:       dc.b    "N ",0,"NE",0,"E ",0,"SE",0,"S ",0,"SW",0,"W ",0,"NW",0
+atan_oct_tbl:       dc.b    0,4,7,11,14,17,21,24,27,29,32,35,37,39,41,43,45
+str_dam_k1:         dc.b    "JOY/MOUSE: MOVE / STEER",0
+str_dam_k2:         dc.b    "0-9: SPEED  FIRE: LASER / USE",0
+str_dam_k3:         dc.b    "SPACE: BOARD / EXIT CRAFT",0
+str_dam_k4:         dc.b    "L/R: INVENTORY  A: AUTOPILOT",0
+str_dam_k5:         dc.b    "F1-F4: SAVE  F5-F8: LOAD  P: PAUSE",0
+str_dam_k6:         dc.b    "M/I/H/T/?: TABS  TAB: NEXT",0
+str_dam_k7:         dc.b    "ESC/SPACE: CLOSE OVERLAY",0
+    even
+dam_key_lines:
+    dc.l    str_dam_k1,str_dam_k2,str_dam_k3,str_dam_k4,str_dam_k5,str_dam_k6,str_dam_k7,0
 str_sector:         dc.b    "SECTOR:",0
 str_dash:           dc.b    "-",0
 str_hdg:            dc.b    "HDG:",0

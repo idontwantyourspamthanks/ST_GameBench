@@ -1030,8 +1030,16 @@ hook_key_poll:
     bra.w   .swallow
 .chk_b:
     cmpi.b  #$23,d0             ; H key? (History / Benson Log tab)
-    bne.s   .chk_qsave
+    bne.s   .chk_k
     move.b  #3,ovl_open_req
+    bra.w   .swallow
+.chk_k:
+    cmpi.b  #$62,d0             ; HELP key? (Controls tab)
+    beq.s   .open_k
+    cmpi.b  #$35,d0             ; '/' or '?' key? (Controls tab)
+    bne.s   .chk_qsave
+.open_k:
+    move.b  #4,ovl_open_req
     bra.w   .swallow
 .chk_qsave:
     cmpi.b  #$1a,d0             ; [ key -> Quick-Save Slot 0
@@ -2266,7 +2274,7 @@ ovl_draw_tabs:
     bsr.w   map_fill_rect
 
 .odt_t1_c:
-    ; Tab 1: [I]INV at base_x + 48
+    ; Tab 1: [I]INV at base_x + 42
     moveq   #6,d4
     cmpi.b  #1,ovl_tab
     bne.s   .odt_t1
@@ -2274,13 +2282,13 @@ ovl_draw_tabs:
 .odt_t1:
     lea     str_tab_inv(pc),a0
     move.w  d5,d0
-    addi.w  #48,d0
+    addi.w  #42,d0
     moveq   #4,d1
     bsr.w   map_draw_str
     cmpi.b  #1,ovl_tab
     bne.s   .odt_t2_c
     move.w  d5,d0
-    addi.w  #48,d0
+    addi.w  #42,d0
     moveq   #12,d1
     moveq   #36,d2
     moveq   #1,d3
@@ -2288,7 +2296,7 @@ ovl_draw_tabs:
     bsr.w   map_fill_rect
 
 .odt_t2_c:
-    ; Tab 2: [H]LOG at base_x + 96
+    ; Tab 2: [H]LOG at base_x + 84
     moveq   #6,d4
     cmpi.b  #2,ovl_tab
     bne.s   .odt_t2
@@ -2296,13 +2304,35 @@ ovl_draw_tabs:
 .odt_t2:
     lea     str_tab_log(pc),a0
     move.w  d5,d0
-    addi.w  #96,d0
+    addi.w  #84,d0
     moveq   #4,d1
     bsr.w   map_draw_str
     cmpi.b  #2,ovl_tab
+    bne.s   .odt_t3_c
+    move.w  d5,d0
+    addi.w  #84,d0
+    moveq   #12,d1
+    moveq   #36,d2
+    moveq   #1,d3
+    moveq   #14,d4
+    bsr.w   map_fill_rect
+
+.odt_t3_c:
+    ; Tab 3: [?]KEY at base_x + 126
+    moveq   #6,d4
+    cmpi.b  #3,ovl_tab
+    bne.s   .odt_t3
+    moveq   #14,d4
+.odt_t3:
+    lea     str_tab_key(pc),a0
+    move.w  d5,d0
+    addi.w  #126,d0
+    moveq   #4,d1
+    bsr.w   map_draw_str
+    cmpi.b  #3,ovl_tab
     bne.s   .odt_done
     move.w  d5,d0
-    addi.w  #96,d0
+    addi.w  #126,d0
     moveq   #12,d1
     moveq   #36,d2
     moveq   #1,d3
@@ -2526,6 +2556,46 @@ draw_log_tab:
     rts
 
 ; ---------------------------------------------------------------------------
+; Controls Tab Renderer (called from run_tabbed_overlay when ovl_tab == 3)
+; ---------------------------------------------------------------------------
+draw_keys_tab:
+    moveq   #12,d0
+    bsr.w   ovl_draw_tabs
+
+    lea     str_key_title(pc),a0
+    move.w  #190,d0
+    moveq   #4,d1
+    moveq   #14,d4
+    bsr.w   map_draw_str
+
+    moveq   #12,d0
+    moveq   #15,d1
+    move.w  #296,d2
+    moveq   #1,d3
+    moveq   #6,d4
+    bsr.w   map_fill_rect
+
+    lea     m1_key_lines(pc),a1
+    moveq   #22,d1
+.dkt_lp:
+    movea.l (a1)+,a0
+    cmpa.w  #0,a0
+    beq.s   .dkt_hint
+    moveq   #12,d0
+    moveq   #8,d4
+    bsr.w   map_draw_str
+    addi.w  #12,d1
+    bra.s   .dkt_lp
+.dkt_hint:
+    lea     str_log_hint(pc),a0
+    moveq   #12,d0
+    moveq   #120,d1
+    moveq   #6,d4
+    bsr.w   map_draw_str
+    rts
+    rts
+
+; ---------------------------------------------------------------------------
 ; Unified Tabbed Overlay (M = Map, I = Inventory, H = Benson Log)
 ; ---------------------------------------------------------------------------
 run_tabbed_overlay:
@@ -2553,12 +2623,17 @@ run_tabbed_overlay:
     beq.s   .do_inv_tab
     cmpi.b  #2,ovl_tab
     beq.s   .do_log_tab
+    cmpi.b  #3,ovl_tab
+    beq.s   .do_key_tab
     bra.s   .do_map_tab
 .do_inv_tab:
     bsr.w   draw_inv_tab
     bra.w   .map_key_wait
 .do_log_tab:
     bsr.w   draw_log_tab
+    bra.w   .map_key_wait
+.do_key_tab:
+    bsr.w   draw_keys_tab
     bra.w   .map_key_wait
 .do_map_tab:
 
@@ -3143,6 +3218,10 @@ run_tabbed_overlay:
     beq.w   .ovl_tab_h
     cmpi.b  #'H',d0
     beq.w   .ovl_tab_h
+    cmpi.b  #'?',d0
+    beq.w   .ovl_tab_k
+    cmpi.b  #'/',d0
+    beq.w   .ovl_tab_k
 
     cmpi.b  #1,ovl_tab          ; Inventory tab ASCII keys
     beq.s   .ovl_inv_asc
@@ -3189,6 +3268,10 @@ run_tabbed_overlay:
     beq.w   .ovl_tab_i
     cmpi.b  #$23,d0             ; H scancode
     beq.w   .ovl_tab_h
+    cmpi.b  #$62,d0             ; HELP scancode
+    beq.w   .ovl_tab_k
+    cmpi.b  #$35,d0             ; '/' or '?' scancode
+    beq.w   .ovl_tab_k
     cmpi.b  #1,ovl_tab
     beq.s   .m_inv_sc
     tst.b   ovl_tab
@@ -3270,7 +3353,7 @@ run_tabbed_overlay:
 
 .ovl_next_tab:
     addq.b  #1,ovl_tab
-    cmpi.b  #3,ovl_tab
+    cmpi.b  #4,ovl_tab
     blo.w   .map_redraw
     clr.b   ovl_tab
     bra.w   .map_redraw
@@ -3288,6 +3371,11 @@ run_tabbed_overlay:
     cmpi.b  #2,ovl_tab
     beq.w   .map_exit
     move.b  #2,ovl_tab
+    bra.w   .map_redraw
+.ovl_tab_k:
+    cmpi.b  #3,ovl_tab
+    beq.w   .map_exit
+    move.b  #3,ovl_tab
     bra.w   .map_redraw
 
 .poll_joy:
@@ -3665,6 +3753,18 @@ str_close:          dc.b    "TAB:SWITCH ESC:CLOSE",0
 str_tab_map:        dc.b    "[M]MAP",0
 str_tab_inv:        dc.b    "[I]INV",0
 str_tab_log:        dc.b    "[H]LOG",0
+str_tab_key:        dc.b    "[?]KEY",0
+str_key_title:      dc.b    "CONTROLS",0
+str_m1_k1:          dc.b    "JOY/ARROWS: MOVE / TURN",0
+str_m1_k2:          dc.b    "0-9: THRUST  F1-F10: CRAFT",0
+str_m1_k3:          dc.b    "E: BOARD/EXIT  RET: WALK/FLY",0
+str_m1_k4:          dc.b    "D/P: DROP/PICK  I: INVENTORY",0
+str_m1_k5:          dc.b    "[/]: Q-SAVE/LOAD  S: SAVE MENU",0
+str_m1_k6:          dc.b    "TAB: 3D/WIREFRAME  P: PAUSE",0
+str_m1_k7:          dc.b    "M/I/H/?: TABS  ESC/SPC: CLOSE",0
+    even
+m1_key_lines:
+    dc.l    str_m1_k1,str_m1_k2,str_m1_k3,str_m1_k4,str_m1_k5,str_m1_k6,str_m1_k7,0
 str_hdg:            dc.b    "HDG:",0
 hdg_chars:          dc.b    "NWSE"
 str_comp_ent:       dc.b    "COMPLEX ENTRANCE",0
