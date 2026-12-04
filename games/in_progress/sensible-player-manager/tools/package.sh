@@ -16,16 +16,16 @@ STAMP="2026-01-01 00:00:00 UTC"
 python3 tools/pmpatch.py
 
 mkdir -p dist
-rm -rf build/dist_stage && mkdir -p build/dist_stage/PLAYERME
-cp -r build/game/. build/dist_stage/PLAYERME/
-sed 's/$/\r/' patches/README_HD.TXT > build/dist_stage/PLAYERME/PATCHED.TXT
+rm -rf build/dist_stage && mkdir -p build/dist_stage/SENSPM
+cp -r build/game/. build/dist_stage/SENSPM/
+sed 's/$/\r/' patches/README_HD.TXT > build/dist_stage/SENSPM/PATCHED.TXT
 
-HDZIP="dist/PlayerManager_v${VER}_patched_hd_${DATE}.zip"
+HDZIP="dist/SensiblePlayerManager_v${VER}_patched_hd_${DATE}.zip"
 rm -f "$HDZIP"
 find build/dist_stage -exec touch -d "$STAMP" {} +
-(cd build/dist_stage && find PLAYERME -type f | LC_ALL=C sort | TZ=UTC zip -q -X -@ "$ROOT/$HDZIP")
+(cd build/dist_stage && find SENSPM -type f | LC_ALL=C sort | TZ=UTC zip -q -X -@ "$ROOT/$HDZIP")
 
 echo "Built $HDZIP"
-python3 "$ROOT/../../../tools/make_game_vhds.py" player-manager --date "$DATE"
-VHDZIP="dist/PlayerManager_v${VER}_patched_vhd_${DATE}.zip"
-md5sum build/game/HAGA build/game/FILES/PMLA build/game/FILES/KO2ENG.BIN build/game/FILES/KO2HND.BIN build/game/FILES/PMCODE.BIN build/game/FILES/KO2STE.BIN build/game/FILES/AMIGASND.BIN build/game/FILES/AMIGAP0.BIN "$HDZIP" "$VHDZIP"
+python3 "$ROOT/../../../tools/make_game_vhds.py" sensible-player-manager --date "$DATE"
+VHDZIP="dist/SensiblePlayerManager_v${VER}_patched_vhd_${DATE}.zip"
+md5sum build/game/HAGA build/game/FILES/PMLA build/game/FILES/PMCODE.BIN build/game/FILES/PMEXT.BIN build/game/FILES/PMEDIT.BIN build/game/FILES/SENSIDAT.BIN build/game/FILES/AMIGASFX.BIN build/game/FILES/SOCCERE.BIN build/game/FILES/SENSIRUN.BIN "$HDZIP" "$VHDZIP"

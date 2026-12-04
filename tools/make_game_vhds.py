@@ -216,13 +216,25 @@ SPECS: tuple[GameSpec, ...] = (
         slug="player-manager",
         title="Player Manager",
         version="1.5.1",
-        hd_zip="PlayerManager_v1.5.1_patched_hd_2026-12-03.zip",
+        hd_zip="PlayerManager_v1.5.1_patched_hd_{date}.zip",
         zip_root="PLAYERME",
         vhd_name="PlayerManager_v1.5.1.vhd",
         out_zip_tmpl="PlayerManager_v1.5.1_patched_vhd_{date}.zip",
         volume="PLAYMGR15",
         autorun="C:\\PLAYERME\\RUNME.TOS",
         notes="Requires 2 MB RAM minimum. v1.5 Custom Nation Editor Edition: full in-game Custom Nation Editor off the Main Menu (country name, custom pixel flag, 3-4 div league structure, cup, 183-surname pool, clubs with Home & Away kits, custom currency & exchange rate, 4 saveable slots, plus shareable .PMN export/import to blank floppy or CUSTOM\\ on HD), plus all v1.4 Squad & Season features, 1-4P hotseat + 2P H2H Kick Off 2 across England/Scotland/Italy/Spain, and 50 fps STE Amiga visuals & DMA audio.",
+    ),
+    GameSpec(
+        slug="sensible-player-manager",
+        title="Sensible Player Manager",
+        version="1.5.1",
+        hd_zip="SensiblePlayerManager_v1.5.1_patched_hd_{date}.zip",
+        zip_root="SENSPM",
+        vhd_name="SensiblePlayerManager_v1.5.1.vhd",
+        out_zip_tmpl="SensiblePlayerManager_v1.5.1_patched_vhd_{date}.zip",
+        volume="SENSPM15",
+        autorun="C:\\SENSPM\\RUNME.TOS",
+        notes="Player Manager v1.5.1 grafted with Sensible Soccer v1.1 match engine, Amiga 12-bit STE graphics, and STE Hardware DMA Amiga 8SVX audio. Requires 2 MB+ STE/Mega STE.",
     ),
     GameSpec(
         slug="populous",
@@ -322,6 +334,19 @@ SPECS: tuple[GameSpec, ...] = (
         autorun="C:\\MERCEN3\\START.TOS",
         notes="6-tab HUD overlay (Map with live bearing/distance & Bus/Taxi route highlight, Inventory, Benson Log, Teleports, Public Transport, Controls), ST/STE/Mega STE/TT/Falcon compatible with 50 Hz TT world-tick equalisation.",
     ),
+    GameSpec(
+        slug="little-computer-people",
+        title="Little Computer People",
+        version="0.4",
+        hd_zip="LittleComputerPeople_Enhanced_v0.4_HD.zip",
+        zip_root="LCP",
+        vhd_name="LittleComputerPeople_v0.4.vhd",
+        out_zip_tmpl="LittleComputerPeople_Enhanced_v0.4_VHD.zip",
+        volume="LCP",
+        autorun="C:\\LCP.PRG",
+        root_install=True,
+        notes="2nd Little Computer Person via cooperative coroutines (full AI loop, activities, head expressions, nearest-door deliveries), VBL timer-mirror optimization, FDC protection bypass, auto-booting HD/VHD & 720 KB floppy.",
+    ),
 )
 
 
@@ -396,7 +421,7 @@ def build_vhd(spec: GameSpec, date: str, size_kb: int = DEFAULT_SIZE_KB) -> Path
         alt = ROOT / "games" / "in_progress" / folder
         if alt.is_dir():
             gdir = alt
-    src_zip = gdir / "dist" / spec.hd_zip
+    src_zip = gdir / "dist" / spec.hd_zip.format(date=date)
     if not src_zip.is_file():
         sys.exit(f"missing source HD zip: {src_zip}")
 
