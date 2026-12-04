@@ -466,7 +466,11 @@ hook_pre_horizon:
     move.w  #20,BLT_XCOUNT.w
     move.w  #136,BLT_YCOUNT.w
     clr.b   BLT_OP.w            ; all 0s
-    move.b  #$c0,BLT_CTRL.w     ; HOG mode
+    move.b  #$80,BLT_CTRL.w     ; shared-bus non-HOG ($80) for IKBD ACIA safety
+.blt_p2:
+    bset    #7,BLT_CTRL.w
+    nop
+    bne.s   .blt_p2
 
     ; STE Blitter plane 3 set (op=15 -> all 1s)
     lea     6(a1),a0
@@ -474,7 +478,11 @@ hook_pre_horizon:
     move.w  #20,BLT_XCOUNT.w
     move.w  #136,BLT_YCOUNT.w
     move.b  #15,BLT_OP.w        ; all 1s
-    move.b  #$c0,BLT_CTRL.w     ; HOG mode
+    move.b  #$80,BLT_CTRL.w     ; shared-bus non-HOG ($80) for IKBD ACIA safety
+.blt_p3:
+    bset    #7,BLT_CTRL.w
+    nop
+    bne.s   .blt_p3
     bra.s   .done
 
 .cpu_clear:

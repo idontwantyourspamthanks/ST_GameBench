@@ -16,7 +16,13 @@
 ; ---------------------------------------------------------------------------
 m3_enh_init:
     movem.l d0-d7/a0-a6,-(sp)
+    clr.w   $03fe.w             ; TOS 1.62 leaves <$0400 uninitialized; guard PP $0200 IKBD hook
     clr.b   tables_ready
+    clr.b   ovl_active
+    clr.b   ovl_open_req
+    clr.b   benson_log_cnt
+    clr.l   benson_last_ptr
+    clr.w   known_teleports
     clr.l   trn_hl_ptr
     clr.w   trn_hl_iid
 
