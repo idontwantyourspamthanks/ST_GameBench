@@ -58,11 +58,19 @@ VOLUME = "GAMES"
 
 # folder on C: -> game; versions/requirements for README.TXT are taken from the builds where possible (see readme_text)
 FOLDERS = ("MIDWINTR", "MW1ORIG", "MIDWINT2", "MW2ORIG", "MOONSHR", "MOONORIG", "HUNTER", "HUNTORIG", "NEBULUS", "NEBORIG", "POWERMON", "PMWW1",
-           "POPULOUS", "POPORIG", "POPS2", "POP2ORIG", "PLAYERME", "PMORIG", "FLOOD", "OVERLAND", "AUTO")
+           "POPULOUS", "POPORIG", "POPS2", "POP2ORIG", "PLAYERME", "PMORIG", "FLOOD", "OVERLAND",
+           "ENTOMBED", "KICKOFF2", "MOUSETRP", "SECONDS", "MERCEN1", "DAMOCLES", "MERCEN3", "AUTO")
 FLOOD_VERSION = "1.1"                                   # the shipped release zip games/done/flood/dist/Flood_hd_v<this>.zip
 OVERLANDER_VERSION = "1.0"                              # games/*/overlander/dist/Overlander_hd_v<this>.zip
 PMWW1_VERSION = "1.0"                                   # games/*/powermonger-ww1/dist/PowermongerWW1_v<this>_patched_hd_<date>.zip (newest)
-PLAYMGR_VERSION = "1.1"                                 # games/*/player-manager/dist/PlayerManager_v<this>_patched_hd_<date>.zip (newest)
+PLAYMGR_VERSION = "1.5.1"                               # games/*/player-manager/dist/PlayerManager_v<this>_patched_hd_<date>.zip (newest)
+ENTOMBED_VERSION = "2.7"                                # games/*/entombed/dist/Entombed_Enhanced_v<this>_HD.zip
+KICKOFF2_VERSION = "1.0.1"                              # games/*/kick-off-2/dist/KickOff2_Enhanced_v<this>_HD.zip
+MOUSETRP_VERSION = "1.0"                                # games/*/mouse-trap/dist/MouseTrap_Enhanced_v<this>_HD.zip
+SECONDS_VERSION = "1.4"                                 # games/*/seconds-out/dist/SecondsOut_Enhanced_v<this>_HD.zip
+MERCEN1_VERSION = "1.0"                                 # games/*/mercenary/dist/Mercenary_v<this>_patched_hd_*.zip (newest)
+DAMOCLES_VERSION = "1.0"                                # games/*/damocles/dist/Damocles_v<this>_patched_hd_*.zip (newest)
+MERCEN3_VERSION = "1.0"                                 # games/*/mercenary-3/dist/Mercenary3_v<this>_patched_hd_*.zip (newest)
 
 
 def run(cmd, cwd=None, quiet=True, env=None):
@@ -334,6 +342,13 @@ def build_populous2() -> Path:
     return dst
 
 
+def stage_newest_hd_zip(game: str, pattern: str, member_dir: str, name: str) -> Path:
+    zips = sorted((GAMES / game / "dist").glob(pattern))
+    if not zips:
+        sys.exit(f"no {pattern} in {game}/dist")
+    return stage_zip_folder(zips[-1], member_dir, name)
+
+
 BUILDERS = {"MIDWINTR": build_midwinter, "MOONSHR": build_moonshine,
             "MOONORIG": lambda: build_orig(GAMES / "moonshine-racers" / "originals" / "MOONSHR", "MOONORIG"),
             "MW1ORIG": build_midwinter_orig, "MIDWINT2": build_midwinter2, "MW2ORIG": build_midwinter2_orig,
@@ -344,6 +359,13 @@ BUILDERS = {"MIDWINTR": build_midwinter, "MOONSHR": build_moonshine,
             "POPS2": build_populous2, "POP2ORIG": lambda: build_orig(GAMES / "populous-2" / "originals" / "POPUL2", "POP2ORIG"),
             "PLAYERME": build_playermgr, "PMORIG": build_playermgr_orig,
             "FLOOD": build_flood, "OVERLAND": build_overlander, "PMWW1": build_pmww1,
+            "ENTOMBED": lambda: stage_zip_folder(GAMES / "entombed" / "dist" / f"Entombed_Enhanced_v{ENTOMBED_VERSION}_HD.zip", "ENTOMBED", "ENTOMBED"),
+            "KICKOFF2": lambda: stage_zip_folder(GAMES / "kick-off-2" / "dist" / f"KickOff2_Enhanced_v{KICKOFF2_VERSION}_HD.zip", "KICKOFF2", "KICKOFF2"),
+            "MOUSETRP": lambda: stage_zip_folder(GAMES / "mouse-trap" / "dist" / f"MouseTrap_Enhanced_v{MOUSETRP_VERSION}_HD.zip", "MOUSETRP", "MOUSETRP"),
+            "SECONDS": lambda: stage_zip_folder(GAMES / "seconds-out" / "dist" / f"SecondsOut_Enhanced_v{SECONDS_VERSION}_HD.zip", "SECONDS", "SECONDS"),
+            "MERCEN1": lambda: stage_newest_hd_zip("mercenary", f"Mercenary_v{MERCEN1_VERSION}_patched_hd_*.zip", "MERCEN1", "MERCEN1"),
+            "DAMOCLES": lambda: stage_newest_hd_zip("damocles", f"Damocles_v{DAMOCLES_VERSION}_patched_hd_*.zip", "DAMOCLES", "DAMOCLES"),
+            "MERCEN3": lambda: stage_newest_hd_zip("mercenary-3", f"Mercenary3_v{MERCEN3_VERSION}_patched_hd_*.zip", "MERCEN3", "MERCEN3"),
             "AUTO": build_auto}
 
 
@@ -414,6 +436,13 @@ a 3-second question about Powermonger at boot.
   C:\PMORIG    Player Manager (orig)  double-click RUNME.TOS     PP's release, unpatched
   C:\FLOOD     Flood                  double-click FLO.PRG       v{FLOOD_VERSION}
   C:\OVERLAND  Overlander             double-click OVERLAND.PRG  v{OVERLANDER_VERSION}
+  C:\ENTOMBED  Entombed               double-click ENTOMBED.PRG  v{ENTOMBED_VERSION}
+  C:\KICKOFF2  Kick Off 2             double-click KICKOFF2.PRG  v{KICKOFF2_VERSION}
+  C:\MOUSETRP  Mouse Trap             double-click MOUSETRP.PRG  v{MOUSETRP_VERSION}
+  C:\SECONDS   Seconds Out            double-click SECONDS.PRG   v{SECONDS_VERSION}
+  C:\MERCEN1   Mercenary I            double-click MERC.PRG      v{MERCEN1_VERSION}
+  C:\DAMOCLES  Damocles (Merc II)     double-click START.TOS     v{DAMOCLES_VERSION}
+  C:\MERCEN3   Mercenary III          double-click START.TOS     v{MERCEN3_VERSION}
 
 Boot: HDDRIVER banner, then "P Powermonger, W WW1, else desktop". Press
 P within 3 seconds for Powermonger, W for Powermonger: World War 1
@@ -571,6 +600,13 @@ def versions() -> dict[str, str]:
     v["OVERLAND"] = f"v{OVERLANDER_VERSION}"
     v["PMWW1"] = f"v{PMWW1_VERSION}"
     v["PLAYERME"] = f"v{PLAYMGR_VERSION}"
+    v["ENTOMBED"] = f"v{ENTOMBED_VERSION}"
+    v["KICKOFF2"] = f"v{KICKOFF2_VERSION}"
+    v["MOUSETRP"] = f"v{MOUSETRP_VERSION}"
+    v["SECONDS"] = f"v{SECONDS_VERSION}"
+    v["MERCEN1"] = f"v{MERCEN1_VERSION}"
+    v["DAMOCLES"] = f"v{DAMOCLES_VERSION}"
+    v["MERCEN3"] = f"v{MERCEN3_VERSION}"
     return v
 
 
@@ -607,6 +643,13 @@ def layout_text(img: Path, tgt: str, total: int, psz: int, folders: dict[str, Pa
            "PLAYERME": "Player Manager (HAGA by PP, patched; 92 clubs, Kick Off 2 match engine, STE Amiga visuals & DMA audio)",
            "PMORIG": "Player Manager (HAGA by PP, unpatched, for comparison)",
            "PMWW1": "Powermonger WW1 (shipped HD release, WW1.PRG moved up from AUTO\\; start it from the boot prompt, see README.TXT)",
+           "ENTOMBED": "Entombed (shipped HD release, enhanced)",
+           "KICKOFF2": "Kick Off 2 (shipped HD release, 50 fps STE Blitter + DMA audio)",
+           "MOUSETRP": "Mouse Trap (shipped HD release, enhanced)",
+           "SECONDS": "Seconds Out (shipped HD release, enhanced)",
+           "MERCEN1": "Mercenary I: Escape From Targ & The Second City (flat-shaded 3D, Blitter clear, 6-tab HUD)",
+           "DAMOCLES": "Damocles (Mercenary II) (5-tab HUD, live waypoint bearing/distance, STE/Mega STE/TT/Falcon)",
+           "MERCEN3": "Mercenary III: The Dion Crisis (6-tab HUD, bus/taxi route highlight, STE/Mega STE/TT/Falcon)",
            "AUTO": "boot prompt PMBOOT.PRG (tools/hd_pmboot.s): P = Powermonger, W = Powermonger WW1, any other key / 3 s = desktop"}
     for name, src in folders.items():
         n = sum(1 for p in src.rglob("*") if p.is_file())
