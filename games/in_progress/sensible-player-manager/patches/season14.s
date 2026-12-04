@@ -63,6 +63,12 @@ v14_init_14:
         move.w  #$4ef9,$0119ee.l
         move.l  #v14_tr_draw_badge,$0119f0.l
 
+        ; 7. Hook Player Detail screen ($01507c..$015083) -> v14_player_detail
+        ;    Original: 4eba fe2a (jsr $14ea8) 4eac 8008 (jsr -$7ff8(a4))
+        move.w  #$4ef9,$01507c.l
+        move.l  #v14_player_detail,$01507e.l
+        move.w  #$4e71,$015082.l
+
         ; Initialize arrays ONCE at cold boot (preserve across KO2 match returns!)
         tst.b   v14_initialized
         bne.s   .v14_in_dn
@@ -447,64 +453,40 @@ v14_draw_row_fit:
         addq.l  #2,sp
         move.l  d0,ui_logbase.l
 .drf_lb_ok:
-        tst.w   d5
-        bne.s   .drf_select
-
-        ; --- The Squad (d5 == 0): draw "95%" in open column at x=214! ---
-        ; Format "NN%" or "100" into -$2f94(a4)
-        lea     -$2f94(a4),a2
-        move.w  d4,d0
-        jsr     -$7f86(a4)              ; itoa(fitness) -> (a2)
-        movea.l a2,a3
-.sq_e:  tst.b   (a2)+
-        bne.s   .sq_e
-        move.b  #'%',-1(a2)
-        clr.b   (a2)
-        ; Draw via native sub_017a7a inside widget a6 at x = 228 (between Class & Status!)
-        move.w  #228,d0
-        movea.l a6,a2
-        jsr     $017a7a.l
-        bra.s   .drf_dn
-
-.drf_select:
-        ; --- Select Team (d5 == 1): draw crisp 12x4 fitness bar at x=110..121 ---
-        ; Background track (col 0 = black) at x=110..121, y=d2+1..d2+4
-        move.w  #110,d0
+        ; Unified 6x6 5-state circular energy icon at x=113, y=d2+1
+        ; (works cleanly on The Opponents, Select Team, and The Squad!)
+        ; Level 4 (80..100): Full green; 3 (60..79): 3/4 green; 2 (40..59): 1/2 yellow;
+        ; 1 (20..39): 1/4 red; 0 (0..19): Empty red outline
+        moveq   #4,d3                   ; level 4
+        moveq   #1,d6                   ; col 1 (bright green)
+        cmpi.w  #80,d4
+        bge.s   .dc_go
+        moveq   #3,d3
+        cmpi.w  #60,d4
+        bge.s   .dc_go
+        moveq   #2,d3
+        moveq   #14,d6                  ; col 14 (yellow)
+        cmpi.w  #40,d4
+        bge.s   .dc_go
+        moveq   #1,d3
+        moveq   #4,d6                   ; col 4 (red)
+        cmpi.w  #20,d4
+        bge.s   .dc_go
+        moveq   #0,d3
+.dc_go:
+        move.w  #113,d0
         move.w  d2,d1
         addq.w  #1,d1
-        move.w  #121,d2
-        move.w  d1,d3
-        addq.w  #3,d3
-        move.w  d4,-(sp)                ; save fitness
-        moveq   #0,d4                   ; dark track
-        jsr     l92_fill_rect.l
-        move.w  (sp)+,d4                ; restore fitness
+        move.w  d3,d4
+        move.w  d5,-(sp)                ; save mode (d5=1 Select Team, d5=0 Squad/Opponents)
+        move.w  d6,d5                   ; d5 = colour
+        bsr.w   v14_draw_circle
+        move.w  (sp)+,d5
 
-        ; Bar width = (fitness * 12) / 100 (1..12 px)
-        move.w  d4,d5
-        mulu.w  #12,d5
-        divu.w  #100,d5
         tst.w   d5
-        bgt.s   .bw_ok
-        moveq   #1,d5
-.bw_ok:
-        ; Select Team palette: col 1 = bright green, col 14 = yellow, col 4 = red
-        moveq   #1,d6
-        cmpi.w  #75,d4
-        bge.s   .bc_ok
-        moveq   #14,d6
-        cmpi.w  #50,d4
-        bge.s   .bc_ok
-        moveq   #4,d6
-.bc_ok:
-        move.w  #110,d0
-        move.w  d0,d2
-        add.w   d5,d2
-        subq.w  #1,d2
-        move.w  d6,d4
-        jsr     l92_fill_rect.l
+        beq.s   .drf_dn
 
-        ; Also draw "LAST XI" button once on Select Team title bar (x=148..194, y=8..18)!
+        ; Also draw "LAST XI" button once on Select Team title bar if a Last XI exists!
         tst.b   v14_sel_btn_drawn
         bne.s   .drf_dn
         st      v14_sel_btn_drawn
@@ -516,27 +498,46 @@ v14_draw_row_fit:
         addq.w  #2,d7
         jmp     $0131ca.l
 
-; Draw crisp "LAST XI" button on Select Team (top-right of title bar: x=148..194, y=8..18)
+; Returns d0.w = 1 if active human manager has a saved Last XI, else 0
+v14_has_last_xi:
+        movem.l d1/a2,-(sp)
+        moveq   #0,d0
+        move.b  hs_cur_p(pc),d0
+        mulu.w  #26,d0
+        lea     v14_last_xi(pc),a2
+        adda.w  d0,a2
+        tst.w   (a2)
+        smi     d0
+        not.b   d0
+        andi.w  #1,d0
+        movem.l (sp)+,d1/a2
+        rts
+
+; Draw "LAST XI" button on Select Team (x=154..204, y=7..17) only if a Last XI exists
 v14_draw_lastxi_btn:
+        bsr.w   v14_has_last_xi
+        tst.w   d0
+        beq.s   .no_btn
         movem.l d0-d4/a3,-(sp)
-        move.w  #148,d0
-        moveq   #8,d1
-        move.w  #194,d2
-        moveq   #18,d3
-        moveq   #15,d4                  ; white border
-        jsr     l92_fill_rect.l
-        move.w  #149,d0
-        moveq   #9,d1
-        move.w  #193,d2
+        move.w  #154,d0
+        moveq   #7,d1
+        move.w  #204,d2
         moveq   #17,d3
-        moveq   #0,d4                   ; black button fill (high contrast!)
+        moveq   #0,d4                   ; black border
+        jsr     l92_fill_rect.l
+        move.w  #155,d0
+        moveq   #8,d1
+        move.w  #203,d2
+        moveq   #16,d3
+        moveq   #2,d4                   ; dark blue fill (matches native PM buttons)
         jsr     l92_fill_rect.l
         lea     v14_str_lastxi(pc),a3
-        move.w  #151,d0
-        moveq   #11,d1
-        moveq   #15,d2                  ; bright white text
+        move.w  #158,d0
+        moveq   #10,d1
+        moveq   #14,d2                  ; yellow text
         jsr     l92_draw_str.l
         movem.l (sp)+,d0-d4/a3
+.no_btn:
         rts
 
 ; ---------------------------------------------------------------------------
@@ -560,15 +561,18 @@ v14_sel_event:
         jmp     $011056.l
 
 .se_chk_btn:
-        ; Check if mouse click landed inside our "LAST XI" button (x=148..194, y=8..18)!
-        cmpi.w  #148,-$3a2e(a4)
+        ; Check if mouse click landed inside our "LAST XI" button (x=154..204, y=7..17)!
+        cmpi.w  #154,-$3a2e(a4)
         blt.s   .se_orig
-        cmpi.w  #194,-$3a2e(a4)
+        cmpi.w  #204,-$3a2e(a4)
         bgt.s   .se_orig
-        cmpi.w  #8,-$3a2c(a4)
+        cmpi.w  #7,-$3a2c(a4)
         blt.s   .se_orig
-        cmpi.w  #18,-$3a2c(a4)
+        cmpi.w  #17,-$3a2c(a4)
         bgt.s   .se_orig
+        bsr.w   v14_has_last_xi
+        tst.w   d0
+        beq.s   .se_orig
         bsr.s   v14_apply_last_xi
         jmp     $011056.l
 
@@ -1590,8 +1594,242 @@ v14_load_tail:
         rts
 
 ; ---------------------------------------------------------------------------
+; v14_draw_circle(d0.w=x, d1.w=y, d4.w=level 0..4, d5.w=col 0..15)
+; Draws a 6x6 circular energy pie icon directly into ui_logbase (ST Low 4bp).
+; ---------------------------------------------------------------------------
+v14_draw_circle:
+        movem.l d0-d7/a0-a3,-(sp)
+        movea.l ui_logbase.l,a0
+        move.w  d0,d6                   ; d6 = base x
+        move.w  d1,d7                   ; d7 = base y
+        mulu.w  #6,d4
+        lea     v14_circ_ring(pc),a1
+        lea     v14_circ_int(pc),a2
+        lea     v14_circ_fills(pc),a3
+        adda.w  d4,a3
+        moveq   #0,d3                   ; row = 0..5
+.row_lp:
+        moveq   #0,d0
+        move.b  (a1)+,d0                ; ring_mask
+        moveq   #0,d1
+        move.b  (a3)+,d1                ; fill_mask
+        or.b    d1,d0                   ; d0 = pixels in colour d5
+        moveq   #0,d2
+        move.b  (a2)+,d2                ; interior mask
+        not.b   d1
+        and.b   d1,d2                   ; d2 = empty interior pixels (col 0)
+
+        moveq   #5,d4                   ; bit 5..0 -> px = base_x + (5 - bit)
+.bit_lp:
+        btst    d4,d0
+        bne.s   .plot_fg
+        btst    d4,d2
+        beq.s   .nxt_b
+        ; Plot background interior (col 0)
+        moveq   #0,d1
+        bra.s   .do_plot
+.plot_fg:
+        move.w  d5,d1
+.do_plot:
+        movem.l d0/d2-d4,-(sp)
+        moveq   #5,d0
+        sub.w   d4,d0
+        add.w   d6,d0                   ; px
+        move.w  d7,d2
+        add.w   d3,d2                   ; py
+        mulu.w  #160,d2
+        move.w  d0,d3
+        lsr.w   #4,d3
+        lsl.w   #3,d3
+        add.l   d3,d2                   ; word-group offset in a0
+        andi.w  #15,d0
+        moveq   #15,d3
+        sub.w   d0,d3
+        moveq   #1,d0
+        lsl.w   d3,d0                   ; d0 = pixel mask
+        move.w  d0,d3
+        not.w   d3                      ; d3 = ~mask
+        moveq   #3,d4                   ; 4 bitplanes
+.pl_lp: and.w   d3,0(a0,d2.l)
+        lsr.w   #1,d1
+        bcc.s   .pl_nx
+        or.w    d0,0(a0,d2.l)
+.pl_nx: addq.l  #2,d2
+        dbra    d4,.pl_lp
+        movem.l (sp)+,d0/d2-d4
+.nxt_b:
+        dbra    d4,.bit_lp
+        addq.w  #1,d3
+        cmpi.w  #6,d3
+        blt.s   .row_lp
+        movem.l (sp)+,d0-d7/a0-a3
+        rts
+
+v14_circ_ring:  dc.b    $1e,$21,$21,$21,$21,$1e
+v14_circ_int:   dc.b    $00,$1e,$1e,$1e,$1e,$00
+v14_circ_fills: dc.b    $00,$00,$00,$00,$00,$00 ; 0: Empty
+                dc.b    $00,$06,$06,$00,$00,$00 ; 1: 1/4
+                dc.b    $00,$06,$06,$06,$06,$00 ; 2: 1/2
+                dc.b    $00,$06,$06,$1e,$1e,$00 ; 3: 3/4
+                dc.b    $00,$1e,$1e,$1e,$1e,$00 ; 4: Full
+                even
+
+; ---------------------------------------------------------------------------
+; Player Detail Hook ($01507c): Draw native-style Energy + NN% boxes on Player Detail
+; ---------------------------------------------------------------------------
+v14_player_detail:
+        jsr     $014ea8.l               ; draw native Player Detail screen (a5=player)
+        movem.l d0-d6/a0-a3,-(sp)
+        move.l  a5,d0
+        sub.l   -$2e80(a4),d0
+        divu.w  #$2a,d0
+        andi.w  #$ffff,d0
+        cmpi.w  #V14_MAX_PLRS,d0
+        bge.w   .pd_dn
+        lea     v14_fitness(pc),a0
+        moveq   #0,d5
+        move.b  0(a0,d0.w),d5           ; d5 = fitness (0..100)
+
+        tst.l   ui_logbase.l
+        bne.s   .pd_lb
+        move.w  #3,-(sp)
+        trap    #14
+        addq.l  #2,sp
+        move.l  d0,ui_logbase.l
+.pd_lb:
+        ; Build "<N>%" in -$2f94(a4)
+        lea     -$2f94(a4),a2
+        move.w  d5,d0
+        jsr     -$7f86(a4)              ; itoa -> (a2)
+.pd_e:  tst.b   (a2)+
+        bne.s   .pd_e
+        move.b  #'%',-1(a2)
+        clr.b   (a2)
+
+        ; Detect Own-Player Info (wid=3 at y<30) vs Opposition Player Info (y>=30)
+        moveq   #3,d0
+        jsr     $017f3a.l               ; a2 = widget wid=3 (Position value box)
+        move.l  a2,d0
+        beq.w   .pd_opp
+        cmpi.w  #30,$0a(a2)
+        bge.w   .pd_opp
+
+        ; --- Own-Player Info (Squad / Select Team): y=26..36 ---
+        ; Draw "Energy" label box (x=200..256, y=26..36)
+        move.w  #200,d0
+        moveq   #26,d1
+        move.w  #256,d2
+        moveq   #36,d3
+        moveq   #6,d4                   ; col 6 ($222) 1px dark grey border
+        jsr     l92_fill_rect.l
+        move.w  #201,d0
+        moveq   #27,d1
+        move.w  #255,d2
+        moveq   #35,d3
+        moveq   #13,d4                  ; col 13 ($000) pure black interior
+        jsr     l92_fill_rect.l
+        lea     v14_str_energy(pc),a3
+        move.w  #210,d0
+        moveq   #28,d1
+        moveq   #2,d2                   ; col 2 ($662) yellow
+        jsr     l92_draw_str.l
+
+        ; Draw "<N>%" value box (x=263..300, y=26..36)
+        move.w  #263,d0
+        moveq   #26,d1
+        move.w  #300,d2
+        moveq   #36,d3
+        moveq   #6,d4                   ; col 6 ($222) 1px dark grey border
+        jsr     l92_fill_rect.l
+        move.w  #264,d0
+        moveq   #27,d1
+        move.w  #299,d2
+        moveq   #35,d3
+        moveq   #13,d4                  ; col 13 ($000) pure black interior
+        jsr     l92_fill_rect.l
+
+        ; Center "<N>%" inside x=264..299
+        move.w  #270,d0                 ; 3 digits + '%' (24px)
+        cmpi.w  #100,d5
+        bge.s   .pd_own_pct
+        move.w  #273,d0                 ; 2 digits + '%' (18px)
+        cmpi.w  #10,d5
+        bge.s   .pd_own_pct
+        move.w  #276,d0                 ; 1 digit + '%' (12px)
+.pd_own_pct:
+        lea     -$2f94(a4),a3
+        moveq   #28,d1
+        moveq   #15,d2                  ; col 15 ($777) pure white
+        jsr     l92_draw_str.l
+        bra.w   .pd_dn
+
+.pd_opp:
+        ; --- Opposition Player Info (The Opponents): y=34..45 ---
+        ; Clear existing right-hand box area on Position row (x=167..288, y=34..45)
+        move.w  #167,d0
+        moveq   #34,d1
+        move.w  #288,d2
+        moveq   #45,d3
+        moveq   #5,d4                   ; col 5 ($333) panel grey
+        jsr     l92_fill_rect.l
+
+        ; Draw "Energy" label box (x=167..241, y=34..45)
+        move.w  #167,d0
+        moveq   #34,d1
+        move.w  #241,d2
+        moveq   #45,d3
+        moveq   #12,d4                  ; col 12 ($043) 1px dark teal border
+        jsr     l92_fill_rect.l
+        move.w  #168,d0
+        moveq   #35,d1
+        move.w  #240,d2
+        moveq   #44,d3
+        moveq   #10,d4                  ; col 10 ($000) pure black interior
+        jsr     l92_fill_rect.l
+        lea     v14_str_energy(pc),a3
+        move.w  #186,d0
+        moveq   #37,d1
+        moveq   #3,d2                   ; col 3 ($740) golden yellow
+        jsr     l92_draw_str.l
+
+        ; Draw "<N>%" value box (x=245..288, y=34..45)
+        move.w  #245,d0
+        moveq   #34,d1
+        move.w  #288,d2
+        moveq   #45,d3
+        moveq   #12,d4                  ; col 12 ($043) 1px dark teal border
+        jsr     l92_fill_rect.l
+        move.w  #246,d0
+        moveq   #35,d1
+        move.w  #287,d2
+        moveq   #44,d3
+        moveq   #10,d4                  ; col 10 ($000) pure black interior
+        jsr     l92_fill_rect.l
+
+        ; Center "<N>%" inside x=246..287
+        move.w  #255,d0                 ; 3 digits + '%' (24px)
+        cmpi.w  #100,d5
+        bge.s   .pd_pct
+        move.w  #258,d0                 ; 2 digits + '%' (18px)
+        cmpi.w  #10,d5
+        bge.s   .pd_pct
+        move.w  #261,d0                 ; 1 digit + '%' (12px)
+.pd_pct:
+        lea     -$2f94(a4),a3
+        moveq   #37,d1
+        moveq   #15,d2                  ; col 15 ($777) pure white
+        jsr     l92_draw_str.l
+.pd_dn:
+        movem.l (sp)+,d0-d6/a0-a3
+.pd_wait:
+        jsr     -$7ff8(a4)              ; original wait-for-click loop
+        beq.s   .pd_wait
+        jmp     $015088.l
+
+; ---------------------------------------------------------------------------
 ; v1.4 Strings & Persistent State Arrays
 ; ---------------------------------------------------------------------------
+v14_str_energy: dc.b    "Energy",0
 v14_str_lastxi: dc.b    "LAST XI",0
 v14_str_closed: dc.b    "TRANSFER WINDOW CLOSED!",0
 v14_str_dl_pre: dc.b    "DL LEFT:",0

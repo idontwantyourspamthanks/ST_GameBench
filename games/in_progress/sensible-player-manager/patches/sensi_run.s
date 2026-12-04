@@ -63,8 +63,13 @@ SR_SPEED_TBL    equ     SR_PARAMS+$64   ; 22 words (44B): 8.8 fixed-point speed 
 SR_HOME_TEAM    equ     SR_PARAMS+$90   ; $172 (370) bytes staged Home team
 SR_AWAY_TEAM    equ     SR_PARAMS+$202  ; $172 (370) bytes staged Away team
 ; Ends at $159374!
+SR_SFX_LEN      equ     $1593b8         ; .l: byte length of staged AMIGASFX.BIN at $0b8500
 SR_DUMMY_HDR    equ     $1593c0         ; 32B dummy team header (+$14.w = $0018 skill 3)
 
+        ds.b    ($1593e0-*)
+        dc.w    $4ef9
+        dc.l    sensi_dma_sfx           ; $1593e0: STE Hardware DMA SFX dispatcher
+        nop
         ds.b    ($159400-*)
 
 ; --- Saved System State (inside SENSI_RUN above $100000) ---
@@ -437,3 +442,92 @@ sr_check_pip:
         beq.s   .no
         movea.l SR_PIP_AWAY_PTR.l,a3
 .no:    rts
+
+; ---------------------------------------------------------------------------
+; Live Match Hook: Atari STE Hardware DMA Amiga 8SVX SFX Player ($1593E0)
+; Input: d0.w = SFX slot id (0..9)
+;   prio=3 (one-shot): 1 (goal1e_fade), 3/4/5 (Miss/Save/Woodwork), 6 (Whistle), 7 (FT Whistle)
+;   prio=2 (loop #$03): 0 (goal1e hardware loop)
+;   prio=1 (one-shot): 8 (Kick), 9 (Bounce)
+; ---------------------------------------------------------------------------
+sr_dma_prio:    dc.b    0
+sr_miss_rot:    dc.b    0
+                even
+
+sensi_dma_sfx:
+        movem.l d0-d3/a0,-(sp)
+        tst.l   SR_SFX_LEN.l
+        beq.w   .done
+
+        moveq   #1,d3                   ; default DMA control: $01 (play once)
+
+        cmpi.w  #7,d0                   ; 7 (Long/FT whistle) always preempts
+        beq.s   .set_p3
+
+        tst.w   d0                      ; 0 (goal1e hardware loop)
+        bne.s   .chk_t1
+        btst    #0,$ffff8901.w
+        beq.s   .do_loop
+        cmpi.b  #2,sr_dma_prio          ; already looping or playing prio-3 one-shot?
+        bhs.w   .done
+.do_loop:
+        moveq   #2,d2
+        moveq   #3,d3                   ; DMA control: $03 (hardware loop!)
+        bra.s   .play
+
+.chk_t1:
+        cmpi.w  #8,d0                   ; 8/9 (Kick/Bounce): prio 1
+        blo.s   .chk_p3
+        btst    #0,$ffff8901.w
+        beq.s   .do_t1
+        cmpi.b  #2,sr_dma_prio          ; never interrupt looping roar or prio-3 event
+        bhs.w   .done
+.do_t1:
+        moveq   #1,d2
+        bra.s   .play
+
+.chk_p3:
+        ; 1 (goal1e_fade), 3 (Miss/Save/Woodwork), 6 (Short whistle): prio 3
+        btst    #0,$ffff8901.w
+        beq.s   .set_p3
+        cmpi.b  #3,sr_dma_prio          ; don't cut off another active prio-3 event
+        bhs.w   .done
+.set_p3:
+        moveq   #3,d2
+        cmpi.w  #3,d0                   ; rotate miss(3) -> save(4) -> woodwork(5)
+        bne.s   .play
+        moveq   #0,d1
+        move.b  sr_miss_rot(pc),d1
+        add.w   d1,d0
+        addq.b  #1,d1
+        cmpi.b  #3,d1
+        blo.s   .st_rot
+        moveq   #0,d1
+.st_rot:
+        move.b  d1,sr_miss_rot
+
+.play:
+        move.b  d2,sr_dma_prio
+        lsl.w   #3,d0
+        lea     $174000.l,a0
+        adda.w  d0,a0
+        move.l  (a0)+,d1                ; start addr
+        beq.s   .done
+        move.l  (a0),d2                 ; end addr
+
+        clr.b   $ffff8901.w             ; stop current DMA
+        move.b  d1,$ffff8907.w          ; start low
+        lsr.l   #8,d1
+        move.b  d1,$ffff8905.w          ; start mid
+        lsr.l   #8,d1
+        move.b  d1,$ffff8903.w          ; start high
+        move.b  d2,$ffff8913.w          ; end low
+        lsr.l   #8,d2
+        move.b  d2,$ffff8911.w          ; end mid
+        lsr.l   #8,d2
+        move.b  d2,$ffff890f.w          ; end high
+        move.b  #$81,$ffff8921.w        ; 12,517 Hz mono signed 8-bit PCM
+        move.b  d3,$ffff8901.w          ; $01 = play once, $03 = hardware loop!
+.done:
+        movem.l (sp)+,d0-d3/a0
+        rts

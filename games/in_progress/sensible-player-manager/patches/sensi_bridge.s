@@ -61,6 +61,7 @@ SR_CARDS_A      equ     SR_PARAMS+$54
 SR_SPEED_TBL    equ     SR_PARAMS+$64
 SR_HOME_TEAM    equ     SR_PARAMS+$90
 SR_AWAY_TEAM    equ     SR_PARAMS+$202
+SR_SFX_LEN      equ     $1593b8
 SR_DUMMY_HDR    equ     $1593c0
 
 ; Called from boot_entry; returns d0=0 ok, d0!=0 fail
@@ -162,6 +163,17 @@ sensi_bridge_match:
         move.w  #17,SR_CACHE_CNT.l
         addi.l  #$0d286c,d0
         move.l  d0,SR_CACHE_END.l
+
+        ; Load AMIGASFX.BIN directly into free high RAM ($174000..$18FFFF)
+        clr.l   SR_SFX_LEN.l
+        lea     amigasfx_fname(pc),a0
+        lea     $174000.l,a1
+        move.l  #$040000,d0
+        bsr.w   load_hd_file
+        tst.l   d0
+        ble.s   .no_sfx
+        move.l  d0,SR_SFX_LEN.l
+.no_sfx:
 
         ; Pack Home & Away PM teams into SR_HOME_TEAM / SR_AWAY_TEAM + SR_SPEED_TBL
         movea.l -$1eec(a4),a0
@@ -958,5 +970,6 @@ pm_pmn_wild:    dc.b    "*.PMN",0
 pm_code_fname:  dc.b    "PMCODE.BIN",0
 sensi_run_fname: dc.b   "SENSIRUN.BIN",0
 sensi_dat_fname: dc.b   "SENSIDAT.BIN",0
+amigasfx_fname: dc.b    "AMIGASFX.BIN",0
 soccere_fname:  dc.b    "SOCCERE.BIN",0
         even

@@ -1,17 +1,27 @@
 #!/usr/bin/env python3
-"""Build FILES/SENSIDAT.BIN (preloaded Disk 2 RAM cache) and patched FILES/SOCCERE.BIN."""
+"""Build FILES/SENSIDAT.BIN, FILES/AMIGASFX.BIN, and patched FILES/SOCCERE.BIN."""
 import struct
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parent.parent
 DISK1 = ROOT / "work" / "sensi" / "disk1"
 DISK2 = ROOT / "work" / "sensi" / "disk2"
+AMIGA_DISK2 = (
+    ROOT
+    / "originals"
+    / "sensible-amiga"
+    / "Sensible Soccer - European Champions v1.1 (1992-10-26)(Renegade)(M4)(Disk 2 of 2)[cr Ministry].adf"
+)
 BUILD_FILES = ROOT / "build" / "game" / "FILES"
 
 CACHE_BASE = 0x0D286C
 CACHE_DIR_BYTES = 0x0FA0  # 4000 bytes (up to 100 x 40B entries)
 CACHE_DATA_BASE = CACHE_BASE + CACHE_DIR_BYTES
 CACHE_MAX_BYTES = 0x02D794  # $0D286C..$0FFFFF (186,260 bytes)
+
+AMIGASFX_BASE = 0x174000
+AMIGASFX_MAX_BYTES = 240000
+STE_DMA_RATE = 12517
 
 # Fixed 8-byte vector slots at $159000 (SENSI_RUN)
 SENSI_RUN_ENTRY = 0x159000
@@ -21,6 +31,7 @@ SENSI_SPD_PITCH = 0x159018
 SENSI_SPD_DRIB  = 0x159020
 SENSI_PIP_1C    = 0x159028
 SENSI_PIP_20    = 0x159030
+SENSI_DMA_SFX   = 0x1593E0
 
 MATCH_ASSETS = [
     "GRAFSMK2.CJC",
@@ -43,12 +54,174 @@ MATCH_ASSETS = [
 ]
 
 
-def build_sensidat() -> tuple[bytes, int, int]:
+def load_amiga_disk2_files() -> dict[str, bytes]:
+    """Read all files from the Amiga Sensible Soccer v1.1 Disk 2 ADF."""
+    adf = AMIGA_DISK2.read_bytes()
+    assert adf[0x2C00:0x2C0A] == b"Sensi disk", "Unexpected Amiga Disk 2 header"
+    cnt = struct.unpack(">I", adf[0x2C18:0x2C1C])[0]
+    files: dict[str, bytes] = {}
+    for i in range(cnt):
+        e = adf[0x2C20 + i * 32 : 0x2C40 + i * 32]
+        name = e[:16].split(b"\x00", 1)[0].decode("latin1")
+        trk, sec = e[26], e[27]
+        sz = struct.unpack(">I", e[28:32])[0]
+        cur_t, cur_s = trk, sec
+        out = bytearray()
+        while len(out) < sz:
+            off = cur_t * 0x1600 + cur_s * 0x200
+            blk = adf[off : off + 512]
+            out.extend(blk[:510])
+            cur_t, cur_s = blk[510], blk[511]
+            if cur_t == 0 and cur_s == 0:
+                break
+        files[name.lower()] = bytes(out[:sz])
+    return files
+
+
+def amiga12_to_ste12(rgb12: int) -> int:
+    """Convert Amiga 12-bit 0x0RGB color to Atari STE 12-bit 0x0RGB nibble format."""
+    out = 0
+    for shift in (8, 4, 0):
+        n = (rgb12 >> shift) & 0xF
+        ste_n = ((n >> 1) & 7) | ((n & 1) << 3)
+        out |= ste_n << shift
+    return out
+
+
+def _extract_8svx_pcm(blob: bytes) -> tuple[int, bytes]:
+    """Parse an IFF 8SVX file into (sample_rate, signed_8bit_pcm)."""
+    assert blob[:4] == b"FORM" and blob[8:12] == b"8SVX", "Not an 8SVX file"
+    pos = 12
+    rate = STE_DMA_RATE
+    body = b""
+    while pos + 8 <= len(blob):
+        ck_id = blob[pos : pos + 4]
+        ck_sz = struct.unpack(">I", blob[pos + 4 : pos + 8])[0]
+        ck_data = blob[pos + 8 : pos + 8 + ck_sz]
+        if ck_id == b"VHDR":
+            rate = struct.unpack(">H", ck_data[12:14])[0]
+        elif ck_id == b"BODY":
+            body = ck_data
+        pos += 8 + ((ck_sz + 1) & ~1)
+    return rate, body
+
+
+def _resample_signed8(pcm: bytes, src_rate: int, dst_rate: int = STE_DMA_RATE) -> bytes:
+    """Linearly resample signed 8-bit PCM when src_rate differs from dst_rate by >10%."""
+    if not pcm or abs(src_rate - dst_rate) <= dst_rate * 0.10:
+        return pcm
+    n_in = len(pcm)
+    n_out = max(2, int(round(n_in * dst_rate / src_rate)))
+    out = bytearray(n_out)
+    for i in range(n_out):
+        src_pos = i * (n_in - 1) / max(1, n_out - 1)
+        idx = int(src_pos)
+        frac = src_pos - idx
+        s0 = pcm[idx] - 256 if pcm[idx] >= 128 else pcm[idx]
+        s1 = pcm[min(idx + 1, n_in - 1)]
+        if s1 >= 128:
+            s1 -= 256
+        val = int(round(s0 * (1.0 - frac) + s1 * frac))
+        val = max(-128, min(127, val))
+        out[i] = val & 0xFF
+    return bytes(out)
+
+
+def _trim_and_fade(pcm: bytes, max_len: int | None) -> bytes:
+    """Trim PCM to max_len and apply a 256-sample fade-out if truncated, even-aligned."""
+    if max_len is not None and len(pcm) > max_len:
+        buf = bytearray(pcm[:max_len])
+        fade_n = min(256, len(buf))
+        start = len(buf) - fade_n
+        for i in range(fade_n):
+            s = buf[start + i]
+            if s >= 128:
+                s -= 256
+            s = int(s * (fade_n - 1 - i) / fade_n)
+            buf[start + i] = s & 0xFF
+        pcm = bytes(buf)
+    if len(pcm) & 1:
+        pcm += b"\x00"
+    return pcm
+
+
+def _smooth_edges(pcm: bytes, fade_in: int = 128, fade_out: int = 2048) -> bytes:
+    """Apply linear fade-in and fade-out to signed 8-bit PCM to eliminate loop-end pops."""
+    buf = bytearray(pcm)
+    n = len(buf)
+    fi = min(fade_in, n // 4)
+    fo = min(fade_out, n // 2)
+    for i in range(fi):
+        s = buf[i] - 256 if buf[i] >= 128 else buf[i]
+        buf[i] = int(s * i / max(1, fi)) & 0xFF
+    start = n - fo
+    for i in range(fo):
+        s = buf[start + i] - 256 if buf[start + i] >= 128 else buf[start + i]
+        buf[start + i] = int(s * (fo - 1 - i) / max(1, fo)) & 0xFF
+    return bytes(buf)
+
+
+def _fade_out_full(pcm: bytes) -> bytes:
+    """Linearly fade signed 8-bit PCM from 100% to 0% across its entire length."""
+    buf = bytearray(pcm)
+    n = len(buf)
+    for i in range(n):
+        s = buf[i] - 256 if buf[i] >= 128 else buf[i]
+        buf[i] = int(s * (n - 1 - i) / max(1, n)) & 0xFF
+    return bytes(buf)
+
+
+def build_amigasfx(amiga_files: dict[str, bytes]) -> tuple[bytes, int]:
+    """Pack 10 Amiga 8SVX / STE DMA SFX slots relocated to $174000."""
+    specs = [
+        ("goal1e",        "loop"),   # 0: Seamless hardware-looping crowd roar (rep=8734 B)
+        ("goal1e",        "fade"),   # 1: Seamless fade-out tail of goal1e (2x rep, 100%->0%)
+        ("chantx",        "smooth"), # 2: Crowd chant 1 (reserved)
+        ("miss3c",        "raw"),    # 3: Miss / Ooh
+        ("cjcgoodsave",   "raw"),    # 4: Good save / applause
+        ("hitwoodwork",   "raw"),    # 5: Hit woodwork
+        ("cjywhis",       "raw"),    # 6: Short whistle
+        ("endwhistles",   "smooth"), # 7: Long / FT whistle
+        ("bassdrumsound", "raw"),    # 8: Kick thump (raw signed PCM)
+        ("BOUNCE.ST",     "raw"),    # 9: Ball bounce (ST unsigned -> signed)
+    ]
+    hdr = bytearray(16 * 8)
+    pcm_buf = bytearray()
+    for slot, (name, mode) in enumerate(specs):
+        if name == "BOUNCE.ST":
+            raw = (DISK2 / "BOUNCE.ST").read_bytes()
+            pcm = bytes((b ^ 0x80) for b in raw)
+        elif name == "bassdrumsound":
+            pcm = amiga_files[name.lower()]
+        else:
+            rate, pcm = _extract_8svx_pcm(amiga_files[name.lower()])
+            if mode == "loop":
+                pcm = pcm[64 : 64 + 8734]
+            elif mode == "fade":
+                pcm = _fade_out_full(pcm[64 : 64 + 8734] * 2)
+            pcm = _resample_signed8(pcm, rate, STE_DMA_RATE)
+        if mode == "smooth":
+            pcm = _smooth_edges(pcm, fade_in=128, fade_out=2048)
+        pcm = _trim_and_fade(pcm, None)
+        start_addr = AMIGASFX_BASE + len(hdr) + len(pcm_buf)
+        end_addr = start_addr + len(pcm)
+        struct.pack_into(">II", hdr, slot * 8, start_addr, end_addr)
+        pcm_buf.extend(pcm)
+
+    out = bytes(hdr + pcm_buf)
+    assert len(out) <= AMIGASFX_MAX_BYTES, f"AMIGASFX.BIN too large: {len(out)} > {AMIGASFX_MAX_BYTES}"
+    return out, len(specs)
+
+
+def build_sensidat(amiga_files: dict[str, bytes]) -> tuple[bytes, int, int]:
     """Pack the 17 match assets into SOCCERE's native $0D286C RAM cache layout."""
     dir_buf = bytearray(CACHE_DIR_BYTES)
     data_buf = bytearray()
     for idx, fname in enumerate(MATCH_ASSETS):
-        blob = (DISK2 / fname).read_bytes()
+        if fname == "STSOCPIC":
+            blob = amiga_files["socpic"]
+        else:
+            blob = (DISK2 / fname).read_bytes()
         name_b = fname.encode("ascii") + b"\x00"
         assert len(name_b) <= 32
         ent_off = idx * 40
@@ -112,16 +285,65 @@ def patch_soccere() -> bytes:
     put(0x08FD8A, "2d4b001cb7ee0020", jsr_nop(SENSI_PIP_1C))
     put(0x08FE68, "b7fc00000000", jmp_abs(SENSI_PIP_20))
 
+    # 6. Unlock 12-bit STE RGB palette in SOCCERE's fade table ($08458A: $0777 -> $0FFF)
+    put(0x08458A, "0777", b"\x0f\xff")
+
+    # 7. Install genuine Amiga 12-bit match palette at $0825AC (index 0=black border, 7=white lines)
+    amiga_match_pal = [
+        0x000, 0x999, 0xFFF, 0x000, 0x721, 0xA40, 0xF71, 0xFFF,
+        0x030, 0xFF0, 0xF00, 0x00F, 0x702, 0x88F, 0x380, 0xFF0,
+    ]
+    ste_match_pal = b"".join(struct.pack(">H", amiga12_to_ste12(c)) for c in amiga_match_pal)
+    put(
+        0x0825AC,
+        "0000055507770000031005200730077700100770070000070301044702400770",
+        ste_match_pal,
+    )
+
+    # 8. Install genuine Amiga 12-bit pitch stripe pairs ($087E42..$087E5D)
+    amiga_pitch_pairs = [
+        0x251, 0x140,  # $087E42: pitch 4 (Soft)
+        0x470, 0x360,  # $087E46: pitch 5 (Dry)
+        0x250, 0x140,  # $087E4A: pitch 2 (Wet)
+        0x360, 0x250,  # $087E4E: pitch 3 (Normal)
+        0x362, 0x251,  # $087E52: pitch 6 (Hard)
+        0x898, 0x787,  # $087E56: pitch 0 (Frozen)
+        0x542, 0x431,  # $087E5A: pitch 1 (Muddy)
+    ]
+    ste_pitch_pairs = b"".join(struct.pack(">H", amiga12_to_ste12(c)) for c in amiga_pitch_pairs)
+    put(
+        0x087E42,
+        "00200121023003300020012001300230023101310443034302210220",
+        ste_pitch_pairs,
+    )
+
+    # 9. Skip ST YM2149 sample loader ($085EA2) & route all 7 SFX entry points -> STE DMA ($1593E0)
+    def dma_sfx(sfx_id: int) -> bytes:
+        return struct.pack(">HHI", 0x7000 | sfx_id, 0x4EF9, SENSI_DMA_SFX)
+
+    put(0x085EA2, "23fc", b"\x4e\x75")  # rts
+    put(0x086048, "4a7900085de06602", dma_sfx(1))  # Goal/crowd chant (alternates 1 & 2)
+    put(0x086082, "4a7900085de06602", dma_sfx(0))  # Goal roar
+    put(0x0861FC, "41f9000112fa203c", dma_sfx(6))  # Short whistle
+    put(0x08620C, "41f900010bf4203c", dma_sfx(7))  # Long / FT whistle
+    put(0x08621C, "41f900011650203c", dma_sfx(3))  # Miss / Save / Woodwork (rotates 3,4,5)
+    put(0x08622C, "41f900012bf6203c", dma_sfx(8))  # Kick (low priority)
+    put(0x08623C, "41f9000130f4203c", dma_sfx(9))  # Bounce (low priority)
+
     return bytes(se)
 
 
 def build_all(out_dir: Path = BUILD_FILES):
     out_dir.mkdir(parents=True, exist_ok=True)
-    sensidat, count, cache_end = build_sensidat()
+    amiga_files = load_amiga_disk2_files()
+    sensidat, count, cache_end = build_sensidat(amiga_files)
+    amigasfx, sfx_count = build_amigasfx(amiga_files)
     soccere = patch_soccere()
     (out_dir / "SENSIDAT.BIN").write_bytes(sensidat)
+    (out_dir / "AMIGASFX.BIN").write_bytes(amigasfx)
     (out_dir / "SOCCERE.BIN").write_bytes(soccere)
     print(f"Built SENSIDAT.BIN: {len(sensidat)} bytes ({count} assets, cache_end=${cache_end:06x})")
+    print(f"Built AMIGASFX.BIN: {len(amigasfx)} bytes ({sfx_count} STE DMA samples @ $174000)")
     print(f"Built SOCCERE.BIN:  {len(soccere)} bytes (patched @ $080000)")
     return count, cache_end
 
