@@ -217,7 +217,8 @@ snd_setup:                              ; replaces `addq.l #8,a7 ; move.w #1,$2e
         rts
 setup:  btst    #0,(FLAGS+3).l
         beq.s   .out
-        bsr.s   microwire               ; the chunk bytes are used as they are: signed PCM; the LMC1992 inverts the DMA signal, as the
+        bsr.w   microwire               ; the chunk bytes are used as they are: signed PCM; the LMC1992 inverts the DMA signal, as the
+        jsr     $76740.l                ; route STE DMAPLAY -> DAC on Falcon030 (bus-error guarded no-op on ST/STE/MSTE/TT)
 .out:   rts                             ; game's YM volume table does ($1af86: louder = lower byte value), so the polarity matches
 microwire:                              ; master 40 (0 dB), left/right 20 (0 dB), mix DMA with YM, treble/bass 6 (flat); bus error safe
         movea.l sp,a2
@@ -238,6 +239,24 @@ microwire:                              ; master 40 (0 dB), left/right 20 (0 dB)
 .berr:  movea.l a2,sp
         bra.s   .out
 .cmds:  dc.w    $04e8,$0554,$0514,$0401,$0486,$0446
+; ---------------------------------------------------------------------------------------------------------------
+        org     $76740                  ; 64-byte gap between SV ($76700..$7673f) and init ($76780)
+falcon_snd:
+        movea.l sp,a2
+        movea.l $8.w,a1
+        lea     .berr(pc),a0
+        move.l  a0,$8.w
+        tst.w   $ffff8930.w             ; Falcon crossbar present?
+        move.w  #$0001,$ffff8930.w      ; DMAPLAY -> Matrix (no handshake)
+        clr.w   $ffff8932.w             ; DAC <- DMAPLAY
+        clr.w   $ffff8934.w             ; STE compatible prescale
+        clr.b   $ffff8936.w             ; 1 playback track
+        move.b  #$03,$ffff8937.w        ; CODEC input = Matrix + ADC
+        clr.w   $ffff893a.w             ; 0 dB DAC attenuation
+        clr.b   $ffff8920.w             ; 1 playback track (8-bit STE mode)
+.berr:  movea.l a2,sp
+        move.l  a1,$8.w
+        rts
 ; ---------------------------------------------------------------------------------------------------------------
 ; init (core.s calls it in supervisor mode, TOS's vectors intact; may not use a2 unsaved): the STE-class DMA sound probe, master's core.s `probe`.  A plain ST bus-errors on $ff8901;
 ; STE, Mega STE, TT and Falcon answer, and the frame start (mid byte $ff8905) must read back what is written (only tried while the DMA is stopped).

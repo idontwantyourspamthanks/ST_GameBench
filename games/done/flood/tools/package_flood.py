@@ -7,6 +7,7 @@ Package Flood STE Enhanced v1.1 into:
 import argparse
 import os
 import shutil
+import struct
 import subprocess
 import tempfile
 import zipfile
@@ -54,7 +55,7 @@ How to run:
 """
 
 
-def package(version: str = "v1.1"):
+def package(version: str = "v1.1.1"):
     # Ensure fresh build
     subprocess.run(["python3", str(ROOT / "tools" / "build_flood.py")], check=True)
     DIST.mkdir(parents=True, exist_ok=True)
@@ -91,10 +92,44 @@ def package(version: str = "v1.1"):
         for p in [OVERLAY / "AM_MUS.BIN", OVERLAY / "AM_SFX.BIN"] + data_files:
             subprocess.run(["mcopy", "-i", str(st_img), str(p), f"::/{p.name}"], check=True, env=env)
 
+        # Patch distinct Atari ST TOS 24-bit serial ($08..$0A) & guard against $1234 boot checksum
+        raw = bytearray(st_img.read_bytes())
+        raw[8:11] = b"FL1"
+        if (sum(struct.unpack(">256H", raw[:512])) & 0xFFFF) == 0x1234:
+            raw[510] ^= 0x01
+        st_img.write_bytes(bytes(raw))
+
+        # Write paired uncompressed .msa (80 tracks x 2 sides x 9 spt)
+        msa_img = Path(td) / f"Flood_{version}.msa"
+        msa_out = bytearray(struct.pack(">HHHHH", 0x0E0F, 9, 1, 0, 79))
+        track_bytes = 9 * 512
+        for t in range(80):
+            for s in range(2):
+                off = (t * 2 + s) * track_bytes
+                msa_out += struct.pack(">H", track_bytes) + raw[off:off + track_bytes]
+        msa_img.write_bytes(bytes(msa_out))
+
+        writing_txt = f"""Flood {version} enhanced by dad_prg - writing to a real floppy
+===================================================================
+
+Format: Standard 720 KB DS/DD Atari ST/STE floppy (80 tracks, 2 sides,
+9 sectors/track, 512 bytes/sector = 737,280 bytes), auto-booting via
+A:\\AUTO\\FLO.PRG.
+
+Recommended:
+- Gotek / HxC / MiSTer: copy Flood_{version}.st or Flood_{version}.msa directly.
+- Real ST / PC floppy writer: write Flood_{version}.msa (or Flood_{version}.st
+  as standard 720 KB Atari ST DS/DD).
+- Greaseweazle:
+    gw write --format=atarist.720 Flood_{version}.st
+""".replace("\n", "\r\n")
+
         flp_zip = DIST / f"Flood_floppy_{version}.zip"
         with zipfile.ZipFile(flp_zip, "w", zipfile.ZIP_DEFLATED) as zf:
             zf.writestr("README.TXT", readme_txt)
+            zf.writestr("WRITING_DISKS.TXT", writing_txt)
             zf.write(st_img, st_img.name)
+            zf.write(msa_img, msa_img.name)
         print(f"Created {flp_zip} ({flp_zip.stat().st_size:,} B)")
 
     # 3. Standalone auto-booting hard-disk image (.vhd)
@@ -104,6 +139,6 @@ def package(version: str = "v1.1"):
 
 if __name__ == "__main__":
     ap = argparse.ArgumentParser()
-    ap.add_argument("--version", default="v1.1")
+    ap.add_argument("--version", default="v1.1.1")
     args = ap.parse_args()
     package(args.version)

@@ -40,7 +40,10 @@ wd:                                 ; site $3853a
         jmp     $38542.l
 heal:   move.w  sr,-(a7)
         ori.w   #$700,sr
-        pea     .r(pc)              ; fake exception frame: PC, then SR; the handler's rte lands at .r
+        tst.w   $59e.w              ; _longframe != 0 on 68010+ (TT / Falcon)
+        beq.s   .f6
+        clr.w   -(a7)               ; format-0 word for 68020/030 8-byte rte frame
+.f6:    pea     .r(pc)              ; fake exception frame: PC, then SR; the handler's rte lands at .r
         move.w  sr,-(a7)
         jmp     $384fc.l
 .r:     move.w  (a7)+,sr

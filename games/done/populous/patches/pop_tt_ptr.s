@@ -1,7 +1,7 @@
 ; name: pop_tt_ptr
 ; default: yes
 ; prog: populous
-; machine: tt, falcon
+; machine: tt
 ; site: $16f32
 ; orig: e04823c0ffff8200
 ; note: TT / Falcon only: the mouse pointer is invisible on a TT (in play, every frame) and flickers on a Falcon (work/notes/tt_pointer.md has the evidence and the gates).

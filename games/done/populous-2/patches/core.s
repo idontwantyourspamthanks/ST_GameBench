@@ -43,6 +43,15 @@ trampoline:
         dbra    d1,.aw
         bra.s   .a1
 .ok:    move.l  #'P2PO',MARKER.l
-.done:  move.w  (a7)+,sr
+.done:  move.l  $10.w,d7
+        movea.l a7,a2
+        lea     .cfx(pc),a0
+        move.l  a0,$10.w
+        dc.w    $4e7a,$0002             ; movec cacr,d0 (illegal on 68000 -> .cfx)
+        ori.w   #$0808,d0               ; clear I-cache + D-cache on 68020/030
+        dc.w    $4e7b,$0002             ; movec d0,cacr
+.cfx:   movea.l a2,a7
+        move.l  d7,$10.w
+        move.w  (a7)+,sr
         movem.l (a7)+,d0-d7/a0-a6
         jmp     $1770.w                 ; PP's game entry

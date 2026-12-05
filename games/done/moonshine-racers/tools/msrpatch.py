@@ -974,7 +974,47 @@ def copy_routine(img_len: int, s1=()) -> bytes:
     `jmp $78000.l` it displaced from text $3b4.  Entered by `jmp copy.l` from the stack-phase block, in supervisor mode, registers and SR preserved.
     s1 = [dict(addr, orig, new)]; without any the routine is byte-identical to the one before stage-1 patches existed."""
     regs = "d0-d2/a0-a2" if s1 else "d0/a0-a1"
-    lines = [f"copy:\tmovem.l\t{regs},-(a7)",
+    lines = ["\tbra.w\tcopy",
+             "falcon_stlow:",
+             "\tmovem.l\td0-d2/a0-a2,-(a7)",
+             "\tpea\t.getvdo(pc)",
+             "\tmove.w\t#38,-(a7)",
+             "\ttrap\t#14",
+             "\taddq.l\t#6,a7",
+             "\tcmpi.l\t#$00030000,d0",
+             "\tbne.s\t.nofal",
+             "\tmove.w\t#-1,-(a7)",
+             "\tmove.w\t#88,-(a7)",
+             "\ttrap\t#14",
+             "\taddq.l\t#4,a7",
+             "\tandi.w\t#$0030,d0",
+             "\tori.w\t#$0082,d0",
+             "\tbtst\t#4,d0",
+             "\tbeq.s\t.setm",
+             "\tori.w\t#$0100,d0",
+             ".setm:\tmove.w\td0,-(a7)",
+             "\tmove.w\t#3,-(a7)",
+             "\tmove.l\t#-1,-(a7)",
+             "\tmove.l\t#-1,-(a7)",
+             "\tmove.w\t#5,-(a7)",
+             "\ttrap\t#14",
+             "\tlea\t14(a7),a7",
+             ".nofal:\tmovem.l\t(a7)+,d0-d2/a0-a2",
+             "\tclr.w\t-(a7)",
+             "\tpea\t$684(pc)",
+             "\tbra.w\t$0006",
+             ".getvdo:\tmoveq\t#0,d0",
+             "\tmove.l\t$5a0.w,d1",
+             "\tbeq.s\t.gv_r",
+             "\tmovea.l\td1,a0",
+             ".gv_l:\tmove.l\t(a0)+,d1",
+             "\tbeq.s\t.gv_r",
+             "\tmove.l\t(a0)+,d2",
+             "\tcmpi.l\t#'_VDO',d1",
+             "\tbne.s\t.gv_l",
+             "\tmove.l\td2,d0",
+             ".gv_r:\trts",
+             f"copy:\tmovem.l\t{regs},-(a7)",
              "\tmove.w\tsr,-(a7)",
              "\tlea\tpayload(pc),a0",
              f"\tlea\t${IB:x}.l,a1",
@@ -1034,6 +1074,9 @@ def build_runme(img: bytes, s1=()) -> bytes:
     n = copy_len + PTRS_LEN + len(img)
     assert bytes(text[STAGE_TXT:STAGE_TXT + 6]) == STAGE_ORIG and bytes(text[TAIL_TXT:TAIL_TXT + 4]) == TAIL_ORIG
     assert bytes(text[TAIL_TXT + 4:TAIL_TXT + 6]) == TAIL_PAD
+    assert bytes(text[:6]) == bytes.fromhex("4267487a0680")
+    # 0. entry hook: `jmp falcon_stlow.l` (OLD_BSS+4; switches Falcon VIDEL to ST-Low compat before RUNME runs)
+    text[0:6] = struct.pack(">HI", 0x4EF9, OLD_BSS + 4)
     # 1. stage hook: `jmp copy.l` (text-relative: the loader relocates it; the copy routine ends in the displaced `jmp $78000.l`)
     text[STAGE_TXT:STAGE_TXT + 6] = struct.pack(">HI", 0x4EF9, OLD_BSS)
     # 2. PP's tail -> `jmp trampoline.l` (absolute RAM address, NOT relocated; the trampoline ends in the displaced `jmp $1000.w`)
@@ -1053,7 +1096,7 @@ def build_runme(img: bytes, s1=()) -> bytes:
             struct.pack_into(">I", text, o, v + n)
     ptrs = b"".join(struct.pack(">I", tgt + n) for tgt in BSS_PTR_TARGETS)
     # relocation table: + the stage hook's operand (text $3b6) and the two pointer slots (absolute, relocated by the loader)
-    offs = sorted(set(offs) | {STAGE_TXT + 2} | set(slot.values()))
+    offs = sorted(set(offs) | {2, STAGE_TXT + 2} | set(slot.values()))
     newdata = data + cr[:copy_len] + ptrs + img
     assert len(newdata) == 22 + n and len(cr) == copy_len + PTRS_LEN
     hdr = bytearray(src[:28])

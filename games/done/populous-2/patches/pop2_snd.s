@@ -21,7 +21,7 @@ SFLAG   equ     PB+$1a40                ; $534e4431 = DMA ok, $534e4432 = YM fal
 
         org     PB+$1900
 snd2:   cmpi.l  #$534e4431,SFLAG.l
-        beq.s   .dma
+        beq.w   .dma
         cmpi.l  #$534e4432,SFLAG.l
         beq.w   .ym
         ; lazy probe: need >1 MB RAM AND working STE DMA register ($ffff8901.w)
@@ -33,6 +33,17 @@ snd2:   cmpi.l  #$534e4431,SFLAG.l
         lea     .berr(pc),a4
         move.l  a4,$8.w
         clr.b   $ffff8901.w
+        lea     .nofal(pc),a4
+        move.l  a4,$8.w
+        tst.w   $ffff8930.w             ; Falcon030 crossbar present?
+        move.w  #$0001,$ffff8930.w      ; DMAPLAY -> Matrix (no handshake)
+        clr.w   $ffff8932.w             ; DAC <- DMAPLAY
+        clr.w   $ffff8934.w             ; STE compatible prescale
+        clr.b   $ffff8936.w             ; 1 playback track
+        move.b  #$03,$ffff8937.w        ; CODEC input = Matrix + ADC
+        clr.w   $ffff893a.w             ; 0 dB DAC attenuation
+        clr.b   $ffff8920.w             ; 1 playback track (8-bit STE mode)
+.nofal: movea.l a2,a7
         move.l  a3,$8.w
         movem.l (a7)+,a2-a4
         move.l  #$534e4431,SFLAG.l

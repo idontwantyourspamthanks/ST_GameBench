@@ -221,7 +221,24 @@ snd_setup:                              ; replaces `addq.l #8,a7 ; move.w #1,$2d
 setup:  btst    #0,(FLAGS+3).l
         beq.s   .out
         bsr.s   microwire               ; the chunk bytes are used as they are: signed PCM; the LMC1992 inverts the DMA signal, as the
+        bsr.s   falcon_snd              ; route STE DMAPLAY -> DAC on Falcon030 (bus-error guarded no-op on ST/STE/MSTE/TT)
 .out:   rts                             ; game's YM volume table does ($1af86: louder = lower byte value), so the polarity matches
+falcon_snd:
+        movea.l sp,a2
+        movea.l $8.w,a1
+        lea     .berr(pc),a0
+        move.l  a0,$8.w
+        tst.w   $ffff8930.w             ; Falcon crossbar present?
+        move.w  #$0001,$ffff8930.w      ; DMAPLAY -> Matrix (no handshake)
+        clr.w   $ffff8932.w             ; DAC <- DMAPLAY
+        clr.w   $ffff8934.w             ; STE compatible prescale
+        clr.b   $ffff8936.w             ; 1 playback track
+        move.b  #$03,$ffff8937.w        ; CODEC input = Matrix + ADC
+        clr.w   $ffff893a.w             ; 0 dB DAC attenuation
+        clr.b   $ffff8920.w             ; 1 playback track (8-bit STE mode)
+.berr:  movea.l a2,sp
+        move.l  a1,$8.w
+        rts
 microwire:                              ; master 40 (0 dB), left/right 20 (0 dB), mix DMA with YM, treble/bass 6 (flat); bus error safe
         movea.l sp,a2
         movea.l $8.w,a1

@@ -851,7 +851,47 @@ def check_bss_pcrel_complete(text: bytes):
 def copy_routine(n_after: int) -> bytes:
     """Appended to RUNME's data: copies the payload (which follows PTRS_LEN bytes of bss pointers) to PB, then replays
     the `move.w #$2700,sr` it displaced from text $318.  Runs in supervisor mode, before the stage block is copied."""
-    lines = ["copy:\tmovem.l\td0/a0-a1,-(a7)",
+    lines = ["\tbra.w\tcopy",
+             "falcon_stlow:",
+             "\tmovem.l\td0-d2/a0-a2,-(a7)",
+             "\tpea\t.getvdo(pc)",
+             "\tmove.w\t#38,-(a7)",
+             "\ttrap\t#14",
+             "\taddq.l\t#6,a7",
+             "\tcmpi.l\t#$00030000,d0",
+             "\tbne.s\t.nofal",
+             "\tmove.w\t#-1,-(a7)",
+             "\tmove.w\t#88,-(a7)",
+             "\ttrap\t#14",
+             "\taddq.l\t#4,a7",
+             "\tandi.w\t#$0030,d0",
+             "\tori.w\t#$0082,d0",
+             "\tbtst\t#4,d0",
+             "\tbeq.s\t.setm",
+             "\tori.w\t#$0100,d0",
+             ".setm:\tmove.w\td0,-(a7)",
+             "\tmove.w\t#3,-(a7)",
+             "\tmove.l\t#-1,-(a7)",
+             "\tmove.l\t#-1,-(a7)",
+             "\tmove.w\t#5,-(a7)",
+             "\ttrap\t#14",
+             "\tlea\t14(a7),a7",
+             ".nofal:\tmovem.l\t(a7)+,d0-d2/a0-a2",
+             "\tclr.w\t-(a7)",
+             "\tpea\t$653(pc)",
+             "\tbra.w\t$0024",
+             ".getvdo:\tmoveq\t#0,d0",
+             "\tmove.l\t$5a0.w,d1",
+             "\tbeq.s\t.gv_r",
+             "\tmovea.l\td1,a0",
+             ".gv_l:\tmove.l\t(a0)+,d1",
+             "\tbeq.s\t.gv_r",
+             "\tmove.l\t(a0)+,d2",
+             "\tcmpi.l\t#'_VDO',d1",
+             "\tbne.s\t.gv_l",
+             "\tmove.l\td2,d0",
+             ".gv_r:\trts",
+             "copy:\tmovem.l\td0/a0-a1,-(a7)",
              "\tlea\tpayload(pc),a0",
              f"\tlea\t${PB:x}.l,a1",
              f"\tmove.w\t#{PAYLOAD_LEN // 4 - 1},d0",
@@ -876,6 +916,9 @@ def build_runme(img: bytes) -> bytes:
     copy_len = len(cr) - PTRS_LEN            # code only; the pointer slots follow it
     n = copy_len + PTRS_LEN + PAYLOAD_LEN
     assert bytes(text[STAGE_TXT:STAGE_TXT + 4]) == STAGE_ORIG and bytes(text[TAIL_TXT:TAIL_TXT + 12]) == TAIL_ORIG
+    assert bytes(text[0x1e:0x24]) == bytes.fromhex("4267487a0631")
+    # 0. entry hook: `jmp falcon_stlow.l` (OLD_BSS+4; switches Falcon VIDEL to ST-Low compat before RUNME runs)
+    text[0x1e:0x24] = struct.pack(">HI", 0x4EF9, OLD_BSS + 4)
     # 1. stage hook: `bsr.w copy` (the copy routine replays the displaced `move.w #$2700,sr`)
     struct.pack_into(">Hh", text, STAGE_TXT, 0x6100, OLD_BSS - (STAGE_TXT + 2))
     # 2. PP's tail -> `jmp trampoline.l` (the trampoline replays `move.l #$1c42,$118.w`, ends in `jmp $1770.w`)
@@ -894,7 +937,7 @@ def build_runme(img: bytes) -> bytes:
         if v >= OLD_BSS:
             struct.pack_into(">I", text, o, v + n)
     ptrs = b"".join(struct.pack(">I", tgt + n) for tgt in BSS_PTR_TARGETS)
-    offs = sorted(offs + list(slot.values()))     # the pointer slots are absolute: the loader relocates them
+    offs = sorted(offs + [0x20] + list(slot.values()))     # entry hook + pointer slots are absolute: relocated by the loader
     newdata = data + cr[:copy_len] + ptrs + img
     assert len(newdata) == 22 + n and len(cr) == copy_len + PTRS_LEN
     hdr = bytearray(src[:28])

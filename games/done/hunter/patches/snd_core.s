@@ -132,6 +132,7 @@ snd_enter:                              ; first tick of a 3D session
         tst.b   SV+v_mw
         bne.s   .mw
         bsr     snd_microwire
+        bsr     snd_falcon
         st      SV+v_mw
 .mw:    lea     SV.l,a0
         moveq   #0,d0
@@ -167,21 +168,26 @@ snd_ympatch:                            ; redirect the driver's YM absolute oper
         dbra    d0,.dl
         bra     snd_cflush
 tab_ym: dc.w    $24,$2e,$38,$15c,$162,$16e,$174,$17c,$2fe,$304,$314,$31a,$34c,$354,$36c,$378
-snd_cflush:                             ; 68020+ (the _CPU cookie): drop the instruction cache after the code patch
-        move.l  $5a0.w,d0
-        beq.s   .rts
-        movea.l d0,a1
-.l:     move.l  (a1)+,d0
-        beq.s   .rts
-        move.l  (a1)+,d1
-        cmpi.l  #'_CPU',d0
-        bne.s   .l
-        cmpi.l  #20,d1
-        blt.s   .rts
-        dc.w    $4e7a,$0002             ; movec cacr,d0
-        ori.l   #$808,d0
+snd_cflush:                             ; 68020+: drop caches after code patch (cookie-free, illegal/line-F guarded)
+        movea.l sp,a2
+        movea.l $10.w,a1
+        movea.l $2c.w,a3
+        lea     .ctrap(pc),a0
+        move.l  a0,$10.w
+        move.l  a0,$2c.w
+        moveq   #0,d1
+        dc.w    $4e7a,$0002             ; movec cacr,d0 (traps on 68000/68010)
+        moveq   #1,d1
+        dc.w    $f4f8                   ; cpusha bc (68040/060; traps line-F on 68020/030)
+        bra.s   .cdone
+.ctrap: movea.l a2,sp
+        tst.w   d1
+        beq.s   .cdone
+        ori.w   #$0808,d0               ; 68020/030: clear I+D caches
         dc.w    $4e7b,$0002             ; movec d0,cacr
-.rts:   rts
+.cdone: move.l  a1,$10.w
+        move.l  a3,$2c.w
+        rts
 snd_ymsilence:                          ; the YM may still hold the title music: effects off, volumes 0
         lea     $ff8800.l,a0            ; reg 7 is written ABSOLUTE, never read back: $ff = tone and noise off on A/B/C and both I/O ports
         moveq   #0,d1                   ; as outputs (bit 6 = port A: floppy drive select/side, bit 7 = port B), what the original driver
@@ -216,6 +222,23 @@ snd_microwire:                          ; master 40 (0 dB), left/right 20 (0 dB)
 .berr:  movea.l a2,sp
         bra.s   .out
 .cmds:  dc.w    $04e8,$0554,$0514,$0401,$0486,$0446
+snd_falcon:                             ; Falcon DMA sound crossbar (replaces FPATCH.PRG on TOS 4.00-4.04)
+        movea.l sp,a2                   ; bus error safe on ST/STE/TT (no crossbar at $ff8930)
+        movea.l $8.w,a1
+        lea     .fberr(pc),a0
+        move.l  a0,$8.w
+        tst.w   $ffff8930.w             ; probe Falcon crossbar
+        move.w  #$0001,$ffff8930.w      ; DMAPLAY -> DAC, internal 25.175 MHz clock, no handshake
+        clr.w   $ffff8932.w             ; disconnect other crossbar sources
+        clr.w   $ffff8934.w             ; prescale = 0 (STE-compatible divider)
+        clr.b   $ffff8936.w             ; 1 playback track
+        move.b  #$03,$ffff8937.w        ; ADDERIN: DAC receives PSG + Matrix (DMA)
+        clr.w   $ffff893a.w             ; attenuation = 0 dB
+        clr.b   $ffff8920.w             ; play track 0
+.fout:  move.l  a1,$8.w
+        rts
+.fberr: movea.l a2,sp
+        bra.s   .fout
 snd_dmapos:                             ; d0.w = DMA read position inside the 2048-byte ring
         lea     $ff8909.l,a0
 .rd:    movep.l 0(a0),d0

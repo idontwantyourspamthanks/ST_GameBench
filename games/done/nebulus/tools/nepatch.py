@@ -48,7 +48,7 @@ NSITES = PB + 0x24
 NREUSE = PB + 0x26               # word: sites that were already in their NEW state (relaunch on RAM that kept a previous patched run)
 ZONE_STRICT = False             # True: a code blob in the dead gap must be zero before (or already the new bytes); junk there = NEPF (stock game).
                                  # False: such blobs are written unconditionally like blocks (junk RAM can never switch the patch layer off).
-TABLE = PB + 0x100
+TABLE = PB + 0x140
 TABLE_END = PB + 0x6000           # sites (verified, orig+new)
 BLKTAB = PB + 0x6000              # blocks (unverified copies into the dead zone / zero gap): {addr.l len.w data} ..., 0.l
 BLK_END = PB + 0xB000
@@ -324,6 +324,16 @@ blkc:
 \tdbra d2,blkc
 \tbra.s blk
 fin:
+\tmove.l $10.w,d7
+\tmovea.l a7,a2
+\tlea .cfx(pc),a0
+\tmove.l a0,$10.w
+\tdc.w $4e7a,$0002            ; movec cacr,d0 (illegal on 68000 -> .cfx)
+\tori.w #$0808,d0              ; clear I-cache + D-cache on 68020/030
+\tdc.w $4e7b,$0002            ; movec d0,cacr
+.cfx:
+\tmovea.l a2,a7
+\tmove.l d7,$10.w
 \tmovem.l (a7)+,d0-d7/a0-a6
 \tjmp ${ENTRY:x}.l
 """

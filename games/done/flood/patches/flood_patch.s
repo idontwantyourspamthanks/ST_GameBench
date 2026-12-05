@@ -192,6 +192,21 @@ patch_init:
         move.l  a1, a7
         move.l  a2, $8.w
 
+        ; Probe Falcon030 sound crossbar ($ffff8930.w) & route DMAPLAY -> DAC
+        lea     .no_falcon_snd(pc), a0
+        move.l  a0, $8.w
+        tst.w   $ffff8930.w
+        move.w  #$0001, $ffff8930.w     ; DMAPLAY -> Matrix (no handshake)
+        clr.w   $ffff8932.w             ; DAC <- DMAPLAY
+        clr.w   $ffff8934.w             ; STE compatible prescale
+        clr.b   $ffff8936.w             ; 1 playback track
+        move.b  #$03, $ffff8937.w       ; CODEC input = Matrix + ADC
+        clr.w   $ffff893a.w             ; 0 dB DAC attenuation
+        clr.b   $ffff8920.w             ; 1 playback track (8-bit STE mode)
+.no_falcon_snd:
+        move.l  a1, a7
+        move.l  a2, $8.w
+
         ; Disable IKBD mouse reporting ($12) so mouse motion never corrupts Joy1/keys!
 .ikbd_wait_m:
         btst.b  #1, $fffffc00.w
@@ -1275,7 +1290,7 @@ draw_credit_banner:
         or.w    d3, (a4)
         rts
 
-credit_str:     dc.b    "enhanced by dad_prg v1.1",0
+credit_str:     dc.b    "enhanced by dad_prg v1.1.1",0
 credit_chars:   dc.b    "enhacdbypgrv1.0_",0
         even
 ; 5x5 bitmap glyphs (MSB = leftmost pixel, bits 7..3)

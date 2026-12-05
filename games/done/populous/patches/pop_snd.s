@@ -18,11 +18,26 @@ SMAX    equ     16384
         nop
 
         org     $b9200
-snd:    movem.l d0-d2/a0-a1,-(a7)
+snd:    movem.l d0-d2/a0-a3,-(a7)
         clr.b   $ffff8901.w             ; stop any running DMA playback
         clr.w   $0249a0.l               ; YM Timer-A not active
-        tst.l   d1
-        ble.w   .out
+        clr.b   $024991.l               ; always clear busy flag even on early .out (prevents Earthquake $b198 hang)
+        movea.l a7,a1                   ; route Falcon030 DMAPLAY -> DAC (bus-error guarded no-op on ST/STE/MSTE/TT)
+        movea.l $8.w,a2
+        lea     .nofal(pc),a3
+        move.l  a3,$8.w
+        tst.w   $ffff8930.w
+        move.w  #$0001,$ffff8930.w
+        clr.w   $ffff8932.w
+        clr.w   $ffff8934.w
+        clr.b   $ffff8936.w
+        move.b  #$03,$ffff8937.w
+        clr.w   $ffff893a.w
+        clr.b   $ffff8920.w
+.nofal: movea.l a1,a7
+        move.l  a2,$8.w
+        andi.l  #$ffff,d1               ; treat length as unsigned (samples > 32767 B were sign-extended by $16fac)
+        beq.w   .out
         cmp.l   #SMAX,d1
         ble.s   .oklen
         move.l  #SMAX,d1
@@ -62,5 +77,5 @@ snd:    movem.l d0-d2/a0-a1,-(a7)
         moveq   #3,d2                   ; play + loop
 .go:    move.b  d2,$ffff8901.w
         clr.b   $024991.l               ; allow subsequent SFX immediately (DMA can preempt cleanly)
-.out:   movem.l (a7)+,d0-d2/a0-a1
+.out:   movem.l (a7)+,d0-d2/a0-a3
         rts
