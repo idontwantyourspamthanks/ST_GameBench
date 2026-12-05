@@ -1,15 +1,15 @@
 ---
 name: st-prerelease-check
-description: Pre-release real-hardware verification checklist and failure-mode guide for Atari ST/STE/Mega STE game releases (HD, VHD, Floppy). Captures all lessons learned on real 4 MB STE (TOS 1.62), ACSI2STM + HDDRIVER, Lotharek HFE, and MiSTer hardware. Use before packaging or cutting any release under gamebench/games/.
+description: Pre-release real-hardware verification checklist and failure-mode guide for Atari ST/STE/Mega STE/TT/Falcon game releases (HD, VHD, Floppy). Captures all lessons learned on real 4 MB STE (TOS 1.62), Falcon 030 (TOS 4.02, 14 MB), TT (68030), ACSI2STM + HDDRIVER, Lotharek HFE, and MiSTer hardware. Use before packaging or cutting any release under gamebench/games/.
 ---
 
-# Atari ST/STE Pre-Release Check (Real-Hardware Safe)
+# Atari ST / STE / TT / Falcon Pre-Release Check (Real-Hardware Safe)
 
-Emulators (Hatari GEMDOS drive, fast-boot, zeroed RAM) hide timing, memory-map, TOS-boot, and disk-driver bugs that immediately surface on real hardware (stock 4 MB STE with TOS 1.62, ACSI2STM + Peter Putnik's HDDRIVER, Lotharek HFE, DOS Makedisk, MiSTer). Run through this checklist before cutting any HD, VHD, or floppy release.
+Emulators (Hatari GEMDOS drive, fast-boot, zeroed RAM) hide timing, memory-map, TOS-boot, video-mode, crossbar, cache, and disk-driver bugs that immediately surface on real hardware (stock 4 MB STE with TOS 1.62, Falcon 030 with TOS 4.02, TT 030, ACSI2STM + Peter Putnik's HDDRIVER, Lotharek HFE, DOS Makedisk, MiSTer). Run through this checklist before cutting any HD, VHD, or floppy release.
 
 ## 1. Mandatory Pre-Release Verification Matrix
 
-Test every release on **4 MB STE (TOS 1.62)**—and where applicable **1 MB STE (TOS 1.62)** and **4 MB Mega STE (TOS 2.06)**—using Hatari without shortcuts:
+Test every release on **4 MB STE (TOS 1.62)**—and where applicable **1 MB STE (TOS 1.62)**, **4 MB Mega STE (TOS 2.06)**, and **14 MB Falcon 030 (TOS 4.02)**—using Hatari without shortcuts:
 
 1. **Standalone ACSI VHD cold boot** (catches real HDDRIVER + TOS memory map + ACSI read speed issues):
    ```bash
@@ -19,6 +19,10 @@ Test every release on **4 MB STE (TOS 1.62)**—and where applicable **1 MB STE 
 2. **GEM Desktop launch** (not just `C:\AUTO\` or Hatari's GEMDOS `C:`): double-clicking the executable from a subfolder (e.g. `C:\POWERMONGER\AUTO\WAR.PRG`) exercises `RHI` ≈ 75–120 KB and non-root `Dgetpath()`.
 3. **Dirty/non-zero RAM**: never assume RAM outside the loaded binary or `< $0400` is zero (MiSTer, warm resets, real DRAM power-on).
 4. **Floppy gate**: run `python3 tools/check_floppy.py <floppy.zip>` (see `.omp/skills/st-floppy-packaging/SKILL.md`).
+5. **Falcon 030 (TOS 4.02, 14 MB)** (`--machine falcon -s 14 --tos tos/TOS_4_02.img`):
+   - Verify automatic ST-Low compatibility mode on VGA and RGB (`--trace videl,xbios`).
+   - Verify Falcon DMA sound crossbar initialization (`--trace crossbar` shows `$ff8930 = $0001`, `$ff8937 = $03`).
+   - Verify no 68030 exception-frame crashes (4 bombs / address errors) or stale instruction-cache crashes.
 
 ---
 
@@ -60,7 +64,21 @@ Test every release on **4 MB STE (TOS 1.62)**—and where applicable **1 MB STE 
 - When barrel-shifting / NFSR blits (`hscr != 0`) share code with `hscr == 0` and clamp `XCOUNT` at the right screen edge (`max_c == 19`), verify `SRC_YINC` for **both** paths independently.
 - *Lesson (`kick-off-2` v1.0 & `player-manager` v1.5)*: For `max_c == 19`, `XCOUNT = w_src = w_buf - 1` (1 word narrower), so `SRC_YINC` must be `4` (skipping the trailing pad word) even when `hscr == 0`; using `2` sheared the Away Score diagonally by 16 px/scanline during the stationary run-out camera.
 
-### G. Floppy Packaging, YM2149 Port A, & Release Hygiene
+### G. Falcon 030 DMA Sound Crossbar (`$ff8930`–`$ff893a`, Replacing `FPATCH.PRG`) & Sample Lengths
+- **TOS 4.00–4.04** cold boot leaves `$ff8930.w = $0010` (DMAPLAY handshake enabled), silently stalling STE DMA playback unless `FPATCH.PRG` is run.
+- *Lessons (`powermonger` v1.3.2, `powermonger-ww1` v1.0.1, `flood` v1.1.1, `populous` v1.1.2, `populous-2` v1.1.2, `hunter` v1.4.2)*: Every DMA sound init must run a bus-error-guarded Falcon crossbar setup (`tst.w $ffff8930.w` → `$0001 -> $ffff8930.w`, `clr.w $ffff8932.w`, `clr.w $ffff8934.w`, `clr.b $ffff8936.w`, `move.b #$03,$ffff8937.w`, `clr.w $ffff893a.w`, `clr.b $ffff8920.w`).
+- *Lesson (`populous` v1.1.2)*: Never treat 16-bit DMA sample lengths as signed (`ext.l` + `ble` skipped >32 KB Earthquake samples without clearing the DMA busy flag, freezing gameplay); mask with `andi.l #$ffff,d1` and always clear busy flags before early exits.
+
+### H. Falcon 030 VIDEL ST-Low Compatibility Mode & VBL Latching
+- Games that assume ST-Low without setting VIDEL crash or display garbage on Falcon VGA/RGB unless the user manually switches desktop video mode.
+- *Lessons (`moonshine-racers` v1.4.4, `populous-2` v1.1.2)*: Before HAGA/loader kills TOS, check `_VDO == $00030000` via `Supexec`, read `VsetMode(-1)`, compute `(mode & $0030) | $0082 | (VGA ? $0100 : 0)`, and call `VsetScreen(-1, -1, 3, d0)`.
+- **VIDEL vs. TT video-base latching**: Real Falcon VIDEL latches `$ff8201/$8203` at VBL (like ST/STE), unlike TT. Restrict TT mid-frame pointer-erase workarounds to TT only (*lesson: `populous` v1.1.2* cursor flicker on real Falcon).
+
+### I. 68010+/68020/68030 Stack Frames & Cache Coherency (Falcon & TT)
+- **8-byte vs. 6-byte exception frames**: Any hook synthesizing a stack frame for `rte` must check `_longframe` (`tst.w $59e.w`) and push a format-0 word (`clr.w -(a7)`) on 68010+ before `PC` and `SR` (*lesson: `nebulus` v1.2.2* 4-bomb crash on intro screen).
+- **Cookie-free cache flush**: Always flush I+D caches after patching/modifying code (`movec cacr,d0` / `cpusha bc` under temporary `$10`/`$2c` traps, `ori.w #$0808,d0 / movec d0,cacr` on 020/030). Never walk `$5a0.w` after the game owns RAM (*lessons: `nebulus` v1.2.2, `populous-2` v1.1.2, `hunter` v1.4.2*).
+
+### J. Floppy Packaging, YM2149 Port A, & Release Hygiene
 - **Floppy**: Always run `python3 tools/check_floppy.py <floppy.zip>` (80 tracks max, valid BPB / `(spt * nsides) & 0xFFFF != 0`, distinct `$08..$0A` TOS serials, uncompressed `.msa` + `WRITING_DISKS.TXT`).
 - **YM2149 Port A (`$ff8800/$ff8802` reg 14)**: Never clobber bits 0–2 (drive A/B/side select) or hardcode `$ff`/`$00` during floppy I/O; verify with `trace_psg=True` (`tools/psgcheck.py`).
 - **Standalone VHD**: Always rebuild `python3 tools/make_game_vhds.py <slug>` and cold-boot in Hatari with `--gemdos-drive skip --acsi 0=<game>.vhd`.
