@@ -97,7 +97,7 @@ entry_stage2:
 
 .v_fail:
         move.l  #$47445046,hdr_marker   ; 'GDPF'
-        bra.s   .done
+        bra.w   .done
 
 .v_ok:
         ; --- Pass 2: Apply all matching sites ---
@@ -144,6 +144,28 @@ entry_stage2:
 .no_mste:
         movea.l a3,a7
         move.l  a2,$8.w
+
+        ; Flush 68020/030/040/060 I+D caches (cookie-free, illegal/line-F guarded)
+        movea.l a7,a3
+        movea.l $10.w,a1
+        movea.l $2c.w,a2
+        lea     .cf_trap(pc),a0
+        move.l  a0,$10.w
+        move.l  a0,$2c.w
+        moveq   #0,d1
+        dc.w    $4e7a,$0002             ; movec cacr,d0 (traps on 68000/68010)
+        moveq   #1,d1
+        dc.w    $f4f8                   ; cpusha bc (68040/060; traps line-F on 68020/030)
+        bra.s   .cf_done
+.cf_trap:
+        movea.l a3,a7
+        tst.w   d1
+        beq.s   .cf_done
+        ori.w   #$0808,d0               ; 68020/030: clear I+D caches
+        dc.w    $4e7b,$0002             ; movec d0,cacr
+.cf_done:
+        move.l  a1,$10.w
+        move.l  a2,$2c.w
 
         tst.w   ste_present
         beq.s   .skip_audio

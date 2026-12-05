@@ -49,6 +49,51 @@ start:
     cmpi.w  #16,d4
     blt.s   .save_pal
 
+    ; Switch to Falcon ST-Low compatibility mode if on Falcon, else ST low-res
+    pea     .chk_vdo(pc)
+    move.w  #38,-(sp)           ; Supexec
+    trap    #14
+    addq.l  #6,sp
+    tst.w   d0
+    beq.s   .not_fal
+    move.w  #-1,-(sp)
+    move.w  #$58,-(sp)          ; VsetMode(-1)
+    trap    #14
+    addq.l  #4,sp
+    move.w  d0,d1
+    andi.w  #$0030,d0           ; preserve VGA | PAL
+    ori.w   #$0082,d0           ; STMODES | BPS4 (320x200 16-col)
+    btst    #4,d1               ; VGA?
+    beq.s   .fal_rgb
+    ori.w   #$0100,d0           ; VERTFLAG
+.fal_rgb:
+    move.w  d0,-(sp)
+    move.w  #3,-(sp)
+    move.l  #-1,-(sp)
+    move.l  #-1,-(sp)
+    move.w  #5,-(sp)            ; VsetScreen(-1, -1, 3, mode)
+    trap    #14
+    lea     14(sp),sp
+    bra.s   .is_low
+.chk_vdo:
+    move.l  $5a0.w,d0
+    beq.s   .no_fal
+    movea.l d0,a0
+.ck_lp:
+    move.l  (a0)+,d0
+    beq.s   .no_fal
+    move.l  (a0)+,d1
+    cmpi.l  #$5f56444f,d0       ; '_VDO'
+    bne.s   .ck_lp
+    cmpi.l  #$00030000,d1
+    bne.s   .no_fal
+    moveq   #1,d0
+    rts
+.no_fal:
+    moveq   #0,d0
+    rts
+
+.not_fal:
     ; Switch to ST low-res if needed
     tst.w   orig_rez
     beq.s   .is_low

@@ -120,6 +120,37 @@ banner_stub:
         bra.w   $0ffa                   ; Cconws(a0) and return to +$015c
 stub:
         movem.l d0-d7/a0-a6,-(a7)
+        ; Switch Falcon VIDEL (VGA and RGB) into 320x200 ST-Low compatibility mode
+        move.l  $05a0.w,d0
+        beq.s   .not_fal
+        movea.l d0,a0
+.ck_vdo:
+        move.l  (a0)+,d0
+        beq.s   .not_fal
+        move.l  (a0)+,d1
+        cmpi.l  #$5f56444f,d0           ; '_VDO'
+        bne.s   .ck_vdo
+        cmpi.l  #$00030000,d1
+        bne.s   .not_fal
+        move.w  #-1,-(a7)
+        move.w  #$58,-(a7)              ; VsetMode(-1)
+        trap    #14
+        addq.l  #4,a7
+        move.w  d0,d1
+        andi.w  #$0030,d0               ; preserve VGA | PAL
+        ori.w   #$0082,d0               ; STMODES | BPS4 (320x200 16-col)
+        btst    #4,d1                   ; VGA?
+        beq.s   .fal_rgb
+        ori.w   #$0100,d0               ; VERTFLAG (line-doubled on VGA)
+.fal_rgb:
+        move.w  d0,-(a7)
+        move.w  #3,-(a7)
+        move.l  #-1,-(a7)
+        move.l  #-1,-(a7)
+        move.w  #5,-(a7)                ; VsetScreen(-1, -1, 3, mode)
+        trap    #14
+        lea     14(a7),a7
+.not_fal:
         ; Lock 50 Hz PAL immediately (prevents 60 Hz US TOS 2.06 on Mega STE desyncing intro)
         move.w  #1,$0448.w
         move.b  #2,$ffff820a.w
@@ -168,6 +199,28 @@ stub:
 .no_mste:
         movea.l a3,a7
         move.l  a2,$8.w
+
+        ; Flush 68020/030/040/060 I+D caches (cookie-free, illegal/line-F guarded)
+        movea.l a7,a3
+        movea.l $10.w,a1
+        movea.l $2c.w,a2
+        lea     .cf_trap(pc),a0
+        move.l  a0,$10.w
+        move.l  a0,$2c.w
+        moveq   #0,d1
+        dc.w    $4e7a,$0002             ; movec cacr,d0
+        moveq   #1,d1
+        dc.w    $f4f8                   ; cpusha bc
+        bra.s   .cf_done
+.cf_trap:
+        movea.l a3,a7
+        tst.w   d1
+        beq.s   .cf_done
+        ori.w   #$0808,d0
+        dc.w    $4e7b,$0002             ; movec d0,cacr
+.cf_done:
+        move.l  a1,$10.w
+        move.l  a2,$2c.w
 
         ; Load SFX bank to proven safe $0a2200 (1MB & 2MB+) and 2 MB+ intro music:
         ;   - 1 MB STE: keeps original full-length ST intro music (50 Hz PAL), plus

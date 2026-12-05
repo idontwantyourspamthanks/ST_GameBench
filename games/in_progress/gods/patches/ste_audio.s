@@ -37,7 +37,11 @@ mus_playing:    dc.w    0               ; 1 while Nation 12 DMA title music is l
 ; so consecutive writes NEVER drop on 8 MHz STE or 16 MHz Mega STE.
 ; ---------------------------------------------------------------------------
 ste_mw_write:
-        move.w  d1,-(a7)
+        movem.l d1/a0-a2,-(a7)
+        movea.l $8.w,a1
+        lea     .mw_berr(pc),a0
+        move.l  a0,$8.w
+        movea.l a7,a2
         move.w  #$07ff,MW_MASK.w
         move.w  d0,MW_DATA.w
         ; Fixed ~60 us delay (safe on both 8 MHz STE & 16 MHz Mega STE with cache!)
@@ -51,8 +55,34 @@ ste_mw_write:
         cmpi.w  #$07ff,MW_MASK.w
         beq.s   .mw_done
         dbra    d1,.mw_wait
+.mw_berr:
+        movea.l a2,a7
 .mw_done:
-        move.w  (a7)+,d1
+        move.l  a1,$8.w
+        movem.l (a7)+,d1/a0-a2
+        rts
+
+; ---------------------------------------------------------------------------
+; ste_falcon_xbar: Bus-error-safe Falcon DMA sound crossbar init (TOS 4.0x)
+; ---------------------------------------------------------------------------
+ste_falcon_xbar:
+        movem.l a0-a2,-(a7)
+        movea.l $8.w,a1
+        lea     .fx_berr(pc),a0
+        move.l  a0,$8.w
+        movea.l a7,a2
+        tst.w   $ffff8930.w             ; probe Falcon crossbar
+        move.w  #$0001,$ffff8930.w      ; DMAPLAY -> DAC, internal 25.175 MHz clock, no handshake
+        clr.w   $ffff8932.w             ; disconnect other crossbar sources
+        clr.w   $ffff8934.w             ; prescale = 0 (STE-compatible divider)
+        clr.b   $ffff8936.w             ; 1 playback track
+        move.b  #$03,$ffff8937.w        ; ADDERIN: DAC receives PSG + Matrix (DMA)
+        clr.w   $ffff893a.w             ; attenuation = 0 dB
+        clr.b   $ffff8920.w             ; play track 0
+.fx_berr:
+        movea.l a2,a7
+        move.l  a1,$8.w
+        movem.l (a7)+,a0-a2
         rts
 
 ; ---------------------------------------------------------------------------
@@ -100,6 +130,7 @@ ste_music_start:
         move.b  d3,DMA_END_HI.w
 
         move.b  d1,DMA_MODE.w           ; $80 (6258 Hz) or $81 (12517 Hz) mono
+        bsr.w   ste_falcon_xbar
         move.w  #$0402,d0               ; LMC1992 Mix = DMA ONLY (mute YM2149 chiptune!)
         bsr.w   ste_mw_write
         move.b  #3,DMA_CTRL.w           ; start hardware-looping DMA playback!
@@ -151,6 +182,7 @@ ste_audio_init:
 .no_bank:
         ; Intro/title has ended; stop Nation 12 DMA music so ST 18 (level-start
         ; 4-voice trumpet fanfare) plays cleanly as soon as Level 1 opens!
+        bsr.w   ste_falcon_xbar
         bsr.w   ste_music_stop
         rts
 

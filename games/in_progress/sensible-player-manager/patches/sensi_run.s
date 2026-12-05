@@ -227,6 +227,8 @@ sensi_run_menu:
         clr.w   $0a0e00.l
 
         ; === INIT DISPLAY LIST ($084176), UNPACK SPRITES ($0A2752), PLAY MATCH ($08E5BA)! ===
+        bsr.w   sr_falcon_xbar
+        bsr.w   sr_cflush
         jsr     $084176.l
         clr.w   $0a27e4.l
         jsr     $0a2752.l
@@ -310,6 +312,7 @@ sensi_run_menu:
         move.w  #($5500/4-1),d0
 .rs4:   move.l  (a0)+,(a1)+
         dbra    d0,.rs4
+        bsr.w   sr_cflush
 
         ; Restore Shifter & Palette
         lea     sr_sav_shft(pc),a0
@@ -530,4 +533,55 @@ sensi_dma_sfx:
         move.b  d3,$ffff8901.w          ; $01 = play once, $03 = hardware loop!
 .done:
         movem.l (sp)+,d0-d3/a0
+        rts
+
+; ---------------------------------------------------------------------------
+; sr_falcon_xbar: Bus-error-safe Falcon DMA sound crossbar init (TOS 4.0x)
+; ---------------------------------------------------------------------------
+sr_falcon_xbar:
+        movem.l a0-a2,-(sp)
+        movea.l $8.w,a1
+        lea     .fx_berr(pc),a0
+        move.l  a0,$8.w
+        movea.l sp,a2
+        tst.w   $ffff8930.w             ; probe Falcon crossbar
+        move.w  #$0001,$ffff8930.w      ; DMAPLAY -> DAC, internal 25.175 MHz clock, no handshake
+        clr.w   $ffff8932.w
+        clr.w   $ffff8934.w
+        clr.b   $ffff8936.w
+        move.b  #$03,$ffff8937.w        ; ADDERIN: DAC receives PSG + Matrix (DMA)
+        clr.w   $ffff893a.w
+        clr.b   $ffff8920.w
+.fx_berr:
+        movea.l a2,sp
+        move.l  a1,$8.w
+        movem.l (sp)+,a0-a2
+        rts
+
+; ---------------------------------------------------------------------------
+; sr_cflush: Cookie-free 68020/030/040/060 I+D cache flush
+; ---------------------------------------------------------------------------
+sr_cflush:
+        movem.l d0-d1/a0-a3,-(sp)
+        movea.l sp,a2
+        movea.l $10.w,a1
+        movea.l $2c.w,a3
+        lea     .cf_trap(pc),a0
+        move.l  a0,$10.w
+        move.l  a0,$2c.w
+        moveq   #0,d1
+        dc.w    $4e7a,$0002             ; movec cacr,d0
+        moveq   #1,d1
+        dc.w    $f4f8                   ; cpusha bc
+        bra.s   .cf_done
+.cf_trap:
+        movea.l a2,sp
+        tst.w   d1
+        beq.s   .cf_done
+        ori.w   #$0808,d0
+        dc.w    $4e7b,$0002             ; movec d0,cacr
+.cf_done:
+        move.l  a1,$10.w
+        move.l  a3,$2c.w
+        movem.l (sp)+,d0-d1/a0-a3
         rts
