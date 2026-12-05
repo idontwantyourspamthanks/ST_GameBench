@@ -26,8 +26,8 @@ GAME_DIR = Path(__file__).resolve().parents[1]
 BENCH_DIR = GAME_DIR.parents[2]
 RAM_DUMP = GAME_DIR / "work" / "ram_1mb.bin"
 BUILD_DIR = GAME_DIR / "build"
-ERIS_SHOTS_DIR = GAME_DIR / "work" / "eris_atlas" / "shots"
-ATLAS_DIR = GAME_DIR / "work" / "atlas"
+ERIS_SHOTS_DIR = GAME_DIR / "docs" / "eris_atlas" / "shots"
+ATLAS_DIR = GAME_DIR / "docs" / "atlas"
 
 sys.path.insert(0, str(BENCH_DIR / "tools"))
 sys.path.insert(0, str(Path(__file__).resolve().parent))

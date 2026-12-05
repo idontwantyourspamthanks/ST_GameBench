@@ -1,0 +1,429 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Damocles — VESTA Building Contact Card (20)</title>
+<style>
+  :root { --bg:#0e1116; --card:#171c24; --border:#2a3240; --text:#e6edf3; --muted:#94a3b8; --accent:#38bdf8; }
+  * { box-sizing:border-box; }
+  body { margin:0; font-family:system-ui,-apple-system,sans-serif; background:var(--bg); color:var(--text); }
+  header { position:sticky; top:0; z-index:10; background:#12161e; border-bottom:1px solid var(--border); padding:14px 20px; }
+  .head-top { display:flex; justify-content:space-between; align-items:center; flex-wrap:wrap; gap:12px; }
+  h1 { margin:0; font-size:20px; }
+  .stats { color:var(--muted); font-size:13px; margin-top:4px; }
+  .navlinks { display:flex; gap:8px; }
+  .btn { background:#1d4ed8; color:#fff; text-decoration:none; padding:6px 12px; border-radius:6px; font-size:13px; }
+  .controls { display:flex; flex-wrap:wrap; gap:8px; margin-top:12px; align-items:center; }
+  input[type=search] { background:#0b0e13; color:var(--text); border:1px solid var(--border); border-radius:6px; padding:7px 11px; min-width:250px; font-size:13px; }
+  .fbtn { background:#1e2633; color:var(--text); border:1px solid var(--border); border-radius:6px; padding:6px 10px; cursor:pointer; font-size:12px; }
+  .fbtn.active { background:#0369a1; border-color:var(--accent); }
+  main { padding:18px 20px 48px; display:grid; grid-template-columns:repeat(auto-fill, minmax(330px, 1fr)); gap:16px; }
+  .card { background:var(--card); border:1px solid var(--border); border-radius:8px; overflow:hidden; display:flex; flex-direction:column; }
+  .card img { width:100%; height:auto; display:block; image-rendering:pixelated; background:#000; border-bottom:1px solid var(--border); }
+  .meta { padding:12px 14px; }
+  .title-row { display:flex; justify-content:space-between; align-items:flex-start; gap:8px; margin-bottom:10px; }
+  .title-row h3 { margin:0; font-size:15px; line-height:1.25; }
+  .badges { display:flex; flex-wrap:wrap; gap:4px; justify-content:flex-end; }
+  .badge { font-size:10px; font-weight:700; padding:2px 6px; border-radius:4px; white-space:nowrap; }
+  .badge.lmk { background:#854d0e; color:#fef08a; }
+  .badge.tp { background:#155e75; color:#cffafe; }
+  .badge.ent { background:#1e3a8a; color:#bfdbfe; }
+  .badge.dec { background:#334155; color:#cbd5e1; }
+  dl { margin:0; display:grid; grid-template-columns:1fr 1fr; gap:6px 12px; font-size:12px; }
+  dt { color:var(--muted); font-size:11px; }
+  dd { margin:0; font-family:ui-monospace,monospace; }
+</style>
+</head>
+<body>
+<header>
+  <div class="head-top">
+    <div>
+      <h1>Damocles — VESTA Building Contact Card</h1>
+      <div class="stats">20 buildings across 1 island(s) | 6 named landmarks | 19 enterable/special | <span id="visCount">20</span> shown</div>
+    </div>
+    <div class="navlinks">
+      <a class="btn" href="../../maps/vesta/index.html">Road &amp; Coastline Maps</a>
+      <a class="btn" style="background:#334155;" href="../index.html">All Planets</a>
+    </div>
+  </div>
+  <div class="controls">
+    <input id="q" type="search" placeholder="Search landmark, sector (07-08), mesh (#1C)...">
+    <button class="fbtn active" data-island="all">All (20)</button>
+    <button class="fbtn" data-island="5">POLITBURO CITY (20)</button>
+    <button class="fbtn" id="btnLmk">Named Landmarks (6)</button>
+    <button class="fbtn" id="btnEnt">Enterable Only (19)</button>
+  </div>
+</header>
+<main id="grid">
+      <article class="card" data-island="5" data-landmark="1" data-enterable="1" data-search="vesta politburo city glenn spaceport 00-04 43">
+        <a href="shots/b_001_iid5_00-04.png" target="_blank">
+          <img loading="lazy" src="shots/b_001_iid5_00-04.png" alt="GLENN SPACEPORT">
+        </a>
+        <div class="meta">
+          <div class="title-row">
+            <h3>#001 — GLENN SPACEPORT</h3>
+            <div class="badges"><span class="badge lmk">LANDMARK</span><span class="badge ent">ENTERABLE $4A</span></div>
+          </div>
+          <dl>
+            <div><dt>Island</dt><dd>POLITBURO CITY (iid=5)</dd></div>
+            <div><dt>Sector</dt><dd>00-04 (sid $40)</dd></div>
+            <div><dt>Global (VESTA)</dt><dd>X=1083.5, Z=311.5</dd></div>
+            <div><dt>Mesh / Extra</dt><dd>#43 / (0, 222, 45)</dd></div>
+          </dl>
+        </div>
+      </article>
+      <article class="card" data-island="5" data-landmark="1" data-enterable="1" data-search="vesta politburo city gum store 03-07 08">
+        <a href="shots/b_002_iid5_03-07.png" target="_blank">
+          <img loading="lazy" src="shots/b_002_iid5_03-07.png" alt="GUM STORE">
+        </a>
+        <div class="meta">
+          <div class="title-row">
+            <h3>#002 — GUM STORE</h3>
+            <div class="badges"><span class="badge lmk">LANDMARK</span><span class="badge ent">ENTERABLE $FC</span></div>
+          </div>
+          <dl>
+            <div><dt>Island</dt><dd>POLITBURO CITY (iid=5)</dd></div>
+            <div><dt>Sector</dt><dd>03-07 (sid $73)</dd></div>
+            <div><dt>Global (VESTA)</dt><dd>X=1086.5, Z=314.5</dd></div>
+            <div><dt>Mesh / Extra</dt><dd>#08 / (0, 0, 56)</dd></div>
+          </dl>
+        </div>
+      </article>
+      <article class="card" data-island="5" data-landmark="0" data-enterable="1" data-search="vesta politburo city structure #92 02-03 92">
+        <a href="shots/b_003_iid5_02-03.png" target="_blank">
+          <img loading="lazy" src="shots/b_003_iid5_02-03.png" alt="Structure #92">
+        </a>
+        <div class="meta">
+          <div class="title-row">
+            <h3>#003 — Structure #92</h3>
+            <div class="badges"><span class="badge ent">ENTERABLE $95</span></div>
+          </div>
+          <dl>
+            <div><dt>Island</dt><dd>POLITBURO CITY (iid=5)</dd></div>
+            <div><dt>Sector</dt><dd>02-03 (sid $32)</dd></div>
+            <div><dt>Global (VESTA)</dt><dd>X=1085.5, Z=310.5</dd></div>
+            <div><dt>Mesh / Extra</dt><dd>#92 / (0, 0, 0)</dd></div>
+          </dl>
+        </div>
+      </article>
+      <article class="card" data-island="5" data-landmark="0" data-enterable="1" data-search="vesta politburo city structure #92 01-04 92">
+        <a href="shots/b_004_iid5_01-04.png" target="_blank">
+          <img loading="lazy" src="shots/b_004_iid5_01-04.png" alt="Structure #92">
+        </a>
+        <div class="meta">
+          <div class="title-row">
+            <h3>#004 — Structure #92</h3>
+            <div class="badges"><span class="badge ent">ENTERABLE $95</span></div>
+          </div>
+          <dl>
+            <div><dt>Island</dt><dd>POLITBURO CITY (iid=5)</dd></div>
+            <div><dt>Sector</dt><dd>01-04 (sid $41)</dd></div>
+            <div><dt>Global (VESTA)</dt><dd>X=1084.5, Z=311.5</dd></div>
+            <div><dt>Mesh / Extra</dt><dd>#92 / (0, 0, 0)</dd></div>
+          </dl>
+        </div>
+      </article>
+      <article class="card" data-island="5" data-landmark="0" data-enterable="1" data-search="vesta politburo city structure #92 02-04 92">
+        <a href="shots/b_005_iid5_02-04.png" target="_blank">
+          <img loading="lazy" src="shots/b_005_iid5_02-04.png" alt="Structure #92">
+        </a>
+        <div class="meta">
+          <div class="title-row">
+            <h3>#005 — Structure #92</h3>
+            <div class="badges"><span class="badge ent">ENTERABLE $95</span></div>
+          </div>
+          <dl>
+            <div><dt>Island</dt><dd>POLITBURO CITY (iid=5)</dd></div>
+            <div><dt>Sector</dt><dd>02-04 (sid $42)</dd></div>
+            <div><dt>Global (VESTA)</dt><dd>X=1085.5, Z=311.5</dd></div>
+            <div><dt>Mesh / Extra</dt><dd>#92 / (0, 0, 0)</dd></div>
+          </dl>
+        </div>
+      </article>
+      <article class="card" data-island="5" data-landmark="0" data-enterable="1" data-search="vesta politburo city structure #93 03-06 93">
+        <a href="shots/b_006_iid5_03-06.png" target="_blank">
+          <img loading="lazy" src="shots/b_006_iid5_03-06.png" alt="Structure #93">
+        </a>
+        <div class="meta">
+          <div class="title-row">
+            <h3>#006 — Structure #93</h3>
+            <div class="badges"><span class="badge ent">ENTERABLE $F9</span></div>
+          </div>
+          <dl>
+            <div><dt>Island</dt><dd>POLITBURO CITY (iid=5)</dd></div>
+            <div><dt>Sector</dt><dd>03-06 (sid $63)</dd></div>
+            <div><dt>Global (VESTA)</dt><dd>X=1086.5, Z=313.5</dd></div>
+            <div><dt>Mesh / Extra</dt><dd>#93 / (0, 30, 241)</dd></div>
+          </dl>
+        </div>
+      </article>
+      <article class="card" data-island="5" data-landmark="0" data-enterable="1" data-search="vesta politburo city structure #93 03-05 93">
+        <a href="shots/b_007_iid5_03-05.png" target="_blank">
+          <img loading="lazy" src="shots/b_007_iid5_03-05.png" alt="Structure #93">
+        </a>
+        <div class="meta">
+          <div class="title-row">
+            <h3>#007 — Structure #93</h3>
+            <div class="badges"><span class="badge ent">ENTERABLE $F9</span></div>
+          </div>
+          <dl>
+            <div><dt>Island</dt><dd>POLITBURO CITY (iid=5)</dd></div>
+            <div><dt>Sector</dt><dd>03-05 (sid $53)</dd></div>
+            <div><dt>Global (VESTA)</dt><dd>X=1086.5, Z=312.5</dd></div>
+            <div><dt>Mesh / Extra</dt><dd>#93 / (0, 30, 241)</dd></div>
+          </dl>
+        </div>
+      </article>
+      <article class="card" data-island="5" data-landmark="0" data-enterable="1" data-search="vesta politburo city structure #93 03-02 93">
+        <a href="shots/b_008_iid5_03-02.png" target="_blank">
+          <img loading="lazy" src="shots/b_008_iid5_03-02.png" alt="Structure #93">
+        </a>
+        <div class="meta">
+          <div class="title-row">
+            <h3>#008 — Structure #93</h3>
+            <div class="badges"><span class="badge ent">ENTERABLE $F9</span></div>
+          </div>
+          <dl>
+            <div><dt>Island</dt><dd>POLITBURO CITY (iid=5)</dd></div>
+            <div><dt>Sector</dt><dd>03-02 (sid $23)</dd></div>
+            <div><dt>Global (VESTA)</dt><dd>X=1086.5, Z=309.5</dd></div>
+            <div><dt>Mesh / Extra</dt><dd>#93 / (0, 30, 241)</dd></div>
+          </dl>
+        </div>
+      </article>
+      <article class="card" data-island="5" data-landmark="0" data-enterable="1" data-search="vesta politburo city structure #93 04-02 93">
+        <a href="shots/b_009_iid5_04-02.png" target="_blank">
+          <img loading="lazy" src="shots/b_009_iid5_04-02.png" alt="Structure #93">
+        </a>
+        <div class="meta">
+          <div class="title-row">
+            <h3>#009 — Structure #93</h3>
+            <div class="badges"><span class="badge ent">ENTERABLE $F9</span></div>
+          </div>
+          <dl>
+            <div><dt>Island</dt><dd>POLITBURO CITY (iid=5)</dd></div>
+            <div><dt>Sector</dt><dd>04-02 (sid $24)</dd></div>
+            <div><dt>Global (VESTA)</dt><dd>X=1087.5, Z=309.5</dd></div>
+            <div><dt>Mesh / Extra</dt><dd>#93 / (0, 30, 241)</dd></div>
+          </dl>
+        </div>
+      </article>
+      <article class="card" data-island="5" data-landmark="0" data-enterable="1" data-search="vesta politburo city structure #93 04-01 93">
+        <a href="shots/b_010_iid5_04-01.png" target="_blank">
+          <img loading="lazy" src="shots/b_010_iid5_04-01.png" alt="Structure #93">
+        </a>
+        <div class="meta">
+          <div class="title-row">
+            <h3>#010 — Structure #93</h3>
+            <div class="badges"><span class="badge ent">ENTERABLE $F9</span></div>
+          </div>
+          <dl>
+            <div><dt>Island</dt><dd>POLITBURO CITY (iid=5)</dd></div>
+            <div><dt>Sector</dt><dd>04-01 (sid $14)</dd></div>
+            <div><dt>Global (VESTA)</dt><dd>X=1087.5, Z=308.5</dd></div>
+            <div><dt>Mesh / Extra</dt><dd>#93 / (0, 30, 241)</dd></div>
+          </dl>
+        </div>
+      </article>
+      <article class="card" data-island="5" data-landmark="0" data-enterable="1" data-search="vesta politburo city structure #0c 04-00 0c">
+        <a href="shots/b_011_iid5_04-00.png" target="_blank">
+          <img loading="lazy" src="shots/b_011_iid5_04-00.png" alt="Structure #0C">
+        </a>
+        <div class="meta">
+          <div class="title-row">
+            <h3>#011 — Structure #0C</h3>
+            <div class="badges"><span class="badge ent">ENTERABLE $96</span></div>
+          </div>
+          <dl>
+            <div><dt>Island</dt><dd>POLITBURO CITY (iid=5)</dd></div>
+            <div><dt>Sector</dt><dd>04-00 (sid $04)</dd></div>
+            <div><dt>Global (VESTA)</dt><dd>X=1087.5, Z=307.5</dd></div>
+            <div><dt>Mesh / Extra</dt><dd>#0C / (0, 221, 50)</dd></div>
+          </dl>
+        </div>
+      </article>
+      <article class="card" data-island="5" data-landmark="0" data-enterable="1" data-search="vesta politburo city structure #02 05-03 02">
+        <a href="shots/b_012_iid5_05-03.png" target="_blank">
+          <img loading="lazy" src="shots/b_012_iid5_05-03.png" alt="Structure #02">
+        </a>
+        <div class="meta">
+          <div class="title-row">
+            <h3>#012 — Structure #02</h3>
+            <div class="badges"><span class="badge ent">ENTERABLE $12</span></div>
+          </div>
+          <dl>
+            <div><dt>Island</dt><dd>POLITBURO CITY (iid=5)</dd></div>
+            <div><dt>Sector</dt><dd>05-03 (sid $35)</dd></div>
+            <div><dt>Global (VESTA)</dt><dd>X=1088.5, Z=310.5</dd></div>
+            <div><dt>Mesh / Extra</dt><dd>#02 / (71, 0, 226)</dd></div>
+          </dl>
+        </div>
+      </article>
+      <article class="card" data-island="5" data-landmark="0" data-enterable="1" data-search="vesta politburo city structure #02 06-03 02">
+        <a href="shots/b_013_iid5_06-03.png" target="_blank">
+          <img loading="lazy" src="shots/b_013_iid5_06-03.png" alt="Structure #02">
+        </a>
+        <div class="meta">
+          <div class="title-row">
+            <h3>#013 — Structure #02</h3>
+            <div class="badges"><span class="badge ent">ENTERABLE $12</span></div>
+          </div>
+          <dl>
+            <div><dt>Island</dt><dd>POLITBURO CITY (iid=5)</dd></div>
+            <div><dt>Sector</dt><dd>06-03 (sid $36)</dd></div>
+            <div><dt>Global (VESTA)</dt><dd>X=1089.5, Z=310.5</dd></div>
+            <div><dt>Mesh / Extra</dt><dd>#02 / (71, 0, 226)</dd></div>
+          </dl>
+        </div>
+      </article>
+      <article class="card" data-island="5" data-landmark="1" data-enterable="1" data-search="vesta politburo city lawson bank 06-04 8b">
+        <a href="shots/b_014_iid5_06-04.png" target="_blank">
+          <img loading="lazy" src="shots/b_014_iid5_06-04.png" alt="LAWSON BANK">
+        </a>
+        <div class="meta">
+          <div class="title-row">
+            <h3>#014 — LAWSON BANK</h3>
+            <div class="badges"><span class="badge lmk">LANDMARK</span><span class="badge ent">ENTERABLE $FB</span></div>
+          </div>
+          <dl>
+            <div><dt>Island</dt><dd>POLITBURO CITY (iid=5)</dd></div>
+            <div><dt>Sector</dt><dd>06-04 (sid $46)</dd></div>
+            <div><dt>Global (VESTA)</dt><dd>X=1089.5, Z=311.5</dd></div>
+            <div><dt>Mesh / Extra</dt><dd>#8B / (0, 237, 212)</dd></div>
+          </dl>
+        </div>
+      </article>
+      <article class="card" data-island="5" data-landmark="1" data-enterable="1" data-search="vesta politburo city vesta parliament 04-06 0a">
+        <a href="shots/b_015_iid5_04-06.png" target="_blank">
+          <img loading="lazy" src="shots/b_015_iid5_04-06.png" alt="VESTA PARLIAMENT">
+        </a>
+        <div class="meta">
+          <div class="title-row">
+            <h3>#015 — VESTA PARLIAMENT</h3>
+            <div class="badges"><span class="badge lmk">LANDMARK</span><span class="badge ent">ENTERABLE $46</span></div>
+          </div>
+          <dl>
+            <div><dt>Island</dt><dd>POLITBURO CITY (iid=5)</dd></div>
+            <div><dt>Sector</dt><dd>04-06 (sid $64)</dd></div>
+            <div><dt>Global (VESTA)</dt><dd>X=1087.5, Z=313.5</dd></div>
+            <div><dt>Mesh / Extra</dt><dd>#0A / (10, 0, 70)</dd></div>
+          </dl>
+        </div>
+      </article>
+      <article class="card" data-island="5" data-landmark="1" data-enterable="1" data-search="vesta politburo city gaea bank 03-01 8b">
+        <a href="shots/b_016_iid5_03-01.png" target="_blank">
+          <img loading="lazy" src="shots/b_016_iid5_03-01.png" alt="GAEA BANK">
+        </a>
+        <div class="meta">
+          <div class="title-row">
+            <h3>#016 — GAEA BANK</h3>
+            <div class="badges"><span class="badge lmk">LANDMARK</span><span class="badge ent">ENTERABLE $01</span></div>
+          </div>
+          <dl>
+            <div><dt>Island</dt><dd>POLITBURO CITY (iid=5)</dd></div>
+            <div><dt>Sector</dt><dd>03-01 (sid $13)</dd></div>
+            <div><dt>Global (VESTA)</dt><dd>X=1086.5, Z=308.5</dd></div>
+            <div><dt>Mesh / Extra</dt><dd>#8B / (1, 211, 20)</dd></div>
+          </dl>
+        </div>
+      </article>
+      <article class="card" data-island="5" data-landmark="0" data-enterable="1" data-search="vesta politburo city structure #8b 01-03 8b">
+        <a href="shots/b_017_iid5_01-03.png" target="_blank">
+          <img loading="lazy" src="shots/b_017_iid5_01-03.png" alt="Structure #8B">
+        </a>
+        <div class="meta">
+          <div class="title-row">
+            <h3>#017 — Structure #8B</h3>
+            <div class="badges"><span class="badge ent">ENTERABLE $FD</span></div>
+          </div>
+          <dl>
+            <div><dt>Island</dt><dd>POLITBURO CITY (iid=5)</dd></div>
+            <div><dt>Sector</dt><dd>01-03 (sid $31)</dd></div>
+            <div><dt>Global (VESTA)</dt><dd>X=1084.5, Z=310.5</dd></div>
+            <div><dt>Mesh / Extra</dt><dd>#8B / (0, 25, 40)</dd></div>
+          </dl>
+        </div>
+      </article>
+      <article class="card" data-island="5" data-landmark="0" data-enterable="1" data-search="vesta politburo city structure #0c 07-03 0c">
+        <a href="shots/b_018_iid5_07-03.png" target="_blank">
+          <img loading="lazy" src="shots/b_018_iid5_07-03.png" alt="Structure #0C">
+        </a>
+        <div class="meta">
+          <div class="title-row">
+            <h3>#018 — Structure #0C</h3>
+            <div class="badges"><span class="badge ent">ENTERABLE $B3</span></div>
+          </div>
+          <dl>
+            <div><dt>Island</dt><dd>POLITBURO CITY (iid=5)</dd></div>
+            <div><dt>Sector</dt><dd>07-03 (sid $37)</dd></div>
+            <div><dt>Global (VESTA)</dt><dd>X=1090.5, Z=310.5</dd></div>
+            <div><dt>Mesh / Extra</dt><dd>#0C / (0, 156, 70)</dd></div>
+          </dl>
+        </div>
+      </article>
+      <article class="card" data-island="5" data-landmark="1" data-enterable="1" data-search="vesta politburo city lloyds group 4 05-04 92">
+        <a href="shots/b_019_iid5_05-04.png" target="_blank">
+          <img loading="lazy" src="shots/b_019_iid5_05-04.png" alt="LLOYDS GROUP 4">
+        </a>
+        <div class="meta">
+          <div class="title-row">
+            <h3>#019 — LLOYDS GROUP 4</h3>
+            <div class="badges"><span class="badge lmk">LANDMARK</span><span class="badge ent">ENTERABLE $FF</span></div>
+          </div>
+          <dl>
+            <div><dt>Island</dt><dd>POLITBURO CITY (iid=5)</dd></div>
+            <div><dt>Sector</dt><dd>05-04 (sid $45)</dd></div>
+            <div><dt>Global (VESTA)</dt><dd>X=1088.5, Z=311.5</dd></div>
+            <div><dt>Mesh / Extra</dt><dd>#92 / (0, 239, 51)</dd></div>
+          </dl>
+        </div>
+      </article>
+      <article class="card" data-island="5" data-landmark="0" data-enterable="0" data-search="vesta politburo city structure #80 04-05 80">
+        <a href="shots/b_020_iid5_04-05.png" target="_blank">
+          <img loading="lazy" src="shots/b_020_iid5_04-05.png" alt="Structure #80">
+        </a>
+        <div class="meta">
+          <div class="title-row">
+            <h3>#020 — Structure #80</h3>
+            <div class="badges"><span class="badge dec">SCENERY</span></div>
+          </div>
+          <dl>
+            <div><dt>Island</dt><dd>POLITBURO CITY (iid=5)</dd></div>
+            <div><dt>Sector</dt><dd>04-05 (sid $54)</dd></div>
+            <div><dt>Global (VESTA)</dt><dd>X=1087.5, Z=312.5</dd></div>
+            <div><dt>Mesh / Extra</dt><dd>#80 / (0, 0, 0)</dd></div>
+          </dl>
+        </div>
+      </article></main>
+<script>
+const cards = [...document.querySelectorAll('.card')];
+const qEl = document.getElementById('q');
+const visEl = document.getElementById('visCount');
+const btnLmk = document.getElementById('btnLmk');
+const btnEnt = document.getElementById('btnEnt');
+let curIsl = 'all', onlyLmk = false, onlyEnt = false;
+function apply() {
+  const q = qEl.value.trim().toLowerCase();
+  let shown = 0;
+  for (const c of cards) {
+    const ok = (curIsl === 'all' || c.dataset.island === curIsl)
+      && (!onlyLmk || c.dataset.landmark === '1')
+      && (!onlyEnt || c.dataset.enterable === '1')
+      && (!q || c.dataset.search.includes(q));
+    c.style.display = ok ? '' : 'none';
+    if (ok) shown++;
+  }
+  visEl.textContent = shown;
+}
+document.querySelectorAll('.fbtn[data-island]').forEach(b => b.addEventListener('click', () => {
+  document.querySelectorAll('.fbtn[data-island]').forEach(x => x.classList.remove('active'));
+  b.classList.add('active');
+  curIsl = b.dataset.island;
+  apply();
+}));
+btnLmk.addEventListener('click', () => { onlyLmk = !onlyLmk; btnLmk.classList.toggle('active', onlyLmk); apply(); });
+btnEnt.addEventListener('click', () => { onlyEnt = !onlyEnt; btnEnt.classList.toggle('active', onlyEnt); apply(); });
+qEl.addEventListener('input', apply);
+</script>
+</body>
+</html>

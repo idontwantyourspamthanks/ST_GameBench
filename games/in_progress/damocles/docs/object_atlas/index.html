@@ -1,0 +1,3264 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Damocles — 3D Objects &amp; Interaction Panels (177)</title>
+<style>
+  :root { --bg:#0e1116; --card:#171c24; --border:#2a3240; --text:#e6edf3; --muted:#94a3b8; --accent:#38bdf8; }
+  * { box-sizing:border-box; }
+  body { margin:0; font-family:system-ui,-apple-system,sans-serif; background:var(--bg); color:var(--text); }
+  header { position:sticky; top:0; z-index:10; background:#12161e; border-bottom:1px solid var(--border); padding:14px 20px; }
+  h1 { margin:0; font-size:20px; }
+  .stats { color:var(--muted); font-size:13px; margin-top:4px; }
+  .controls { display:flex; flex-wrap:wrap; gap:8px; margin-top:12px; align-items:center; }
+  input[type=search] { background:#0b0e13; color:var(--text); border:1px solid var(--border); border-radius:6px; padding:7px 11px; min-width:250px; font-size:13px; }
+  .fbtn { background:#1e2633; color:var(--text); border:1px solid var(--border); border-radius:6px; padding:6px 10px; cursor:pointer; font-size:12px; }
+  .fbtn.active { background:#0369a1; border-color:var(--accent); }
+  main { padding:18px 20px 48px; display:grid; grid-template-columns:repeat(auto-fill, minmax(340px, 1fr)); gap:16px; }
+  .card { background:var(--card); border:1px solid var(--border); border-radius:8px; overflow:hidden; display:flex; flex-direction:column; }
+  .card img { width:100%; height:auto; display:block; image-rendering:pixelated; background:#000; border-bottom:1px solid var(--border); }
+  .meta { padding:12px 14px; }
+  .title-row { display:flex; justify-content:space-between; align-items:flex-start; gap:8px; margin-bottom:10px; }
+  .title-row h3 { margin:0; font-size:15px; line-height:1.25; }
+  .badges { display:flex; flex-wrap:wrap; gap:4px; justify-content:flex-end; }
+  .badge { font-size:10px; font-weight:700; padding:2px 6px; border-radius:4px; white-space:nowrap; }
+  .badge.cat { background:#1e293b; color:#cbd5e1; }
+  .badge.pan { background:#0e7490; color:#cffafe; }
+  dl { margin:0; display:grid; grid-template-columns:1fr 1fr; gap:6px 12px; font-size:12px; }
+  dt { color:var(--muted); font-size:11px; }
+  dd { margin:0; font-family:ui-monospace,monospace; }
+  .inter { margin-top:10px; padding:8px 10px; background:#0f172a; border:1px solid #1e3a5f; border-radius:6px; font-size:12px; line-height:1.35; }
+  .muted { color:var(--muted); }
+</style>
+</head>
+<body>
+<header>
+  <h1>Damocles — 3D Object &amp; Interaction Panel Contact Card</h1>
+  <div class="stats">177 unique named objects from $4bd10 | 26 interactive / panel-bearing | <span id="visCount">177</span> shown | <a style="color:#38bdf8;" href="../atlas/index.html">Gamma Building Atlas</a></div>
+  <div class="controls">
+    <input id="q" type="search" placeholder="Search object name, OID, planet, panel...">
+    <button class="fbtn active" data-cat="all">All (177)</button>
+    <button class="fbtn" data-cat="Furniture">Furniture (30)</button>
+        <button class="fbtn" data-cat="Interactive / Panel">Interactive / Panel (15)</button>
+        <button class="fbtn" data-cat="Item / Fixture">Item / Fixture (104)</button>
+        <button class="fbtn" data-cat="Key / Access">Key / Access (17)</button>
+        <button class="fbtn" data-cat="Vehicle / Boardable">Vehicle / Boardable (11)</button>
+    <button class="fbtn" id="btnPanel">Has Interaction Panel (26)</button>
+  </div>
+</header>
+<main id="grid">
+      <article class="card" data-cat="Vehicle / Boardable" data-panel="1" data-search="dart ii vehicle / boardable #1 eris / key west 00-07 0x8001">
+        <a href="renders/o_001_dart_ii.png" target="_blank">
+          <img loading="lazy" src="renders/o_001_dart_ii.png" alt="DART II">
+        </a>
+        <div class="meta">
+          <div class="title-row">
+            <h3>DART II</h3>
+            <div class="badges"><span class="badge cat">Vehicle / Boardable</span><span class="badge pan">VEHICLE_COCKPIT</span></div>
+          </div>
+          <dl>
+            <div><dt>OID(s)</dt><dd>#1</dd></div>
+            <div><dt>Price / Header</dt><dd>0 ECU / 0x8001</dd></div>
+            <div><dt>Geometry</dt><dd>8v / 9f</dd></div>
+            <div><dt>World Slot</dt><dd>ERIS / KEY WEST 00-07</dd></div>
+          </dl>
+          <div class="inter"><strong>Panel / Controls:</strong> BOARD (w/ KEY), FLIGHT / DRIVE CONTROLS, HUD / AUTOPILOT<br><span class="muted">Boardable spacecraft or ground vehicle with full cockpit HUD &amp; navigation controls.</span></div>
+        </div>
+      </article>
+      <article class="card" data-cat="Vehicle / Boardable" data-panel="1" data-search="99 chevy vehicle / boardable #2 gaea / ur city 07-01 0x8001">
+        <a href="renders/o_002_99_chevy.png" target="_blank">
+          <img loading="lazy" src="renders/o_002_99_chevy.png" alt="99 CHEVY">
+        </a>
+        <div class="meta">
+          <div class="title-row">
+            <h3>99 CHEVY</h3>
+            <div class="badges"><span class="badge cat">Vehicle / Boardable</span><span class="badge pan">VEHICLE_COCKPIT</span></div>
+          </div>
+          <dl>
+            <div><dt>OID(s)</dt><dd>#2</dd></div>
+            <div><dt>Price / Header</dt><dd>0 ECU / 0x8001</dd></div>
+            <div><dt>Geometry</dt><dd>24v / 17f</dd></div>
+            <div><dt>World Slot</dt><dd>GAEA / UR CITY 07-01</dd></div>
+          </dl>
+          <div class="inter"><strong>Panel / Controls:</strong> BOARD (w/ KEY), FLIGHT / DRIVE CONTROLS, HUD / AUTOPILOT<br><span class="muted">Boardable spacecraft or ground vehicle with full cockpit HUD &amp; navigation controls.</span></div>
+        </div>
+      </article>
+      <article class="card" data-cat="Vehicle / Boardable" data-panel="1" data-search="eagle nine s e vehicle / boardable #3 eris / capital city 09-09 0x8001">
+        <a href="renders/o_003_eagle_nine_s_e.png" target="_blank">
+          <img loading="lazy" src="renders/o_003_eagle_nine_s_e.png" alt="EAGLE NINE S E">
+        </a>
+        <div class="meta">
+          <div class="title-row">
+            <h3>EAGLE NINE S E</h3>
+            <div class="badges"><span class="badge cat">Vehicle / Boardable</span><span class="badge pan">VEHICLE_COCKPIT</span></div>
+          </div>
+          <dl>
+            <div><dt>OID(s)</dt><dd>#3</dd></div>
+            <div><dt>Price / Header</dt><dd>0 ECU / 0x8001</dd></div>
+            <div><dt>Geometry</dt><dd>14v / 13f</dd></div>
+            <div><dt>World Slot</dt><dd>ERIS / CAPITAL CITY 09-09</dd></div>
+          </dl>
+          <div class="inter"><strong>Panel / Controls:</strong> BOARD (w/ KEY), FLIGHT / DRIVE CONTROLS, HUD / AUTOPILOT<br><span class="muted">Boardable spacecraft or ground vehicle with full cockpit HUD &amp; navigation controls.</span></div>
+        </div>
+      </article>
+      <article class="card" data-cat="Vehicle / Boardable" data-panel="1" data-search="bestcupand craft vehicle / boardable #4 eris / capital city 08-14 0x8001">
+        <a href="renders/o_004_bestcupand_craft.png" target="_blank">
+          <img loading="lazy" src="renders/o_004_bestcupand_craft.png" alt="BESTCUPAND CRAFT">
+        </a>
+        <div class="meta">
+          <div class="title-row">
+            <h3>BESTCUPAND CRAFT</h3>
+            <div class="badges"><span class="badge cat">Vehicle / Boardable</span><span class="badge pan">VEHICLE_COCKPIT</span></div>
+          </div>
+          <dl>
+            <div><dt>OID(s)</dt><dd>#4</dd></div>
+            <div><dt>Price / Header</dt><dd>0 ECU / 0x8001</dd></div>
+            <div><dt>Geometry</dt><dd>36v / 30f</dd></div>
+            <div><dt>World Slot</dt><dd>ERIS / CAPITAL CITY 08-14</dd></div>
+          </dl>
+          <div class="inter"><strong>Panel / Controls:</strong> BOARD (w/ KEY), FLIGHT / DRIVE CONTROLS, HUD / AUTOPILOT<br><span class="muted">Boardable spacecraft or ground vehicle with full cockpit HUD &amp; navigation controls.</span></div>
+        </div>
+      </article>
+      <article class="card" data-cat="Vehicle / Boardable" data-panel="1" data-search="v.i.p. limo vehicle / boardable #5 eris / capital city 07-08 0x8001">
+        <a href="renders/o_005_v_i_p_limo.png" target="_blank">
+          <img loading="lazy" src="renders/o_005_v_i_p_limo.png" alt="V.I.P. LIMO">
+        </a>
+        <div class="meta">
+          <div class="title-row">
+            <h3>V.I.P. LIMO</h3>
+            <div class="badges"><span class="badge cat">Vehicle / Boardable</span><span class="badge pan">VEHICLE_COCKPIT</span></div>
+          </div>
+          <dl>
+            <div><dt>OID(s)</dt><dd>#5</dd></div>
+            <div><dt>Price / Header</dt><dd>0 ECU / 0x8001</dd></div>
+            <div><dt>Geometry</dt><dd>32v / 27f</dd></div>
+            <div><dt>World Slot</dt><dd>ERIS / CAPITAL CITY 07-08</dd></div>
+          </dl>
+          <div class="inter"><strong>Panel / Controls:</strong> BOARD (w/ KEY), FLIGHT / DRIVE CONTROLS, HUD / AUTOPILOT<br><span class="muted">Boardable spacecraft or ground vehicle with full cockpit HUD &amp; navigation controls.</span></div>
+        </div>
+      </article>
+      <article class="card" data-cat="Vehicle / Boardable" data-panel="1" data-search="targ tourer vehicle / boardable #6..#260 (2) dion / birminghamisland 03-14 0x8001">
+        <a href="renders/o_006_targ_tourer.png" target="_blank">
+          <img loading="lazy" src="renders/o_006_targ_tourer.png" alt="TARG TOURER">
+        </a>
+        <div class="meta">
+          <div class="title-row">
+            <h3>TARG TOURER</h3>
+            <div class="badges"><span class="badge cat">Vehicle / Boardable</span><span class="badge pan">VEHICLE_COCKPIT</span></div>
+          </div>
+          <dl>
+            <div><dt>OID(s)</dt><dd>#6..#260 (2)</dd></div>
+            <div><dt>Price / Header</dt><dd>0 ECU / 0x8001</dd></div>
+            <div><dt>Geometry</dt><dd>20v / 17f</dd></div>
+            <div><dt>World Slot</dt><dd>DION / BIRMINGHAMISLAND 03-14</dd></div>
+          </dl>
+          <div class="inter"><strong>Panel / Controls:</strong> BOARD (w/ KEY), FLIGHT / DRIVE CONTROLS, HUD / AUTOPILOT<br><span class="muted">Boardable spacecraft or ground vehicle with full cockpit HUD &amp; navigation controls.</span></div>
+        </div>
+      </article>
+      <article class="card" data-cat="Vehicle / Boardable" data-panel="1" data-search="interstellarship vehicle / boardable #7..#265 (2) midas / the midas project 06-00 0x8001">
+        <a href="renders/o_007_interstellarship.png" target="_blank">
+          <img loading="lazy" src="renders/o_007_interstellarship.png" alt="INTERSTELLARSHIP">
+        </a>
+        <div class="meta">
+          <div class="title-row">
+            <h3>INTERSTELLARSHIP</h3>
+            <div class="badges"><span class="badge cat">Vehicle / Boardable</span><span class="badge pan">VEHICLE_COCKPIT</span></div>
+          </div>
+          <dl>
+            <div><dt>OID(s)</dt><dd>#7..#265 (2)</dd></div>
+            <div><dt>Price / Header</dt><dd>0 ECU / 0x8001</dd></div>
+            <div><dt>Geometry</dt><dd>13v / 19f</dd></div>
+            <div><dt>World Slot</dt><dd>MIDAS / THE MIDAS PROJECT 06-00</dd></div>
+          </dl>
+          <div class="inter"><strong>Panel / Controls:</strong> BOARD (w/ KEY), FLIGHT / DRIVE CONTROLS, HUD / AUTOPILOT<br><span class="muted">Boardable spacecraft or ground vehicle with full cockpit HUD &amp; navigation controls.</span></div>
+        </div>
+      </article>
+      <article class="card" data-cat="Item / Fixture" data-panel="0" data-search="neutron fuel item / fixture #8..#287 (3) midas / the midas project 02-10 raw_verts">
+        <a href="renders/o_008_neutron_fuel.png" target="_blank">
+          <img loading="lazy" src="renders/o_008_neutron_fuel.png" alt="NEUTRON FUEL">
+        </a>
+        <div class="meta">
+          <div class="title-row">
+            <h3>NEUTRON FUEL</h3>
+            <div class="badges"><span class="badge cat">Item / Fixture</span></div>
+          </div>
+          <dl>
+            <div><dt>OID(s)</dt><dd>#8..#287 (3)</dd></div>
+            <div><dt>Price / Header</dt><dd>10000 ECU / raw_verts</dd></div>
+            <div><dt>Geometry</dt><dd>24v / 1f</dd></div>
+            <div><dt>World Slot</dt><dd>MIDAS / THE MIDAS PROJECT 02-10</dd></div>
+          </dl>
+          
+        </div>
+      </article>
+      <article class="card" data-cat="Vehicle / Boardable" data-panel="1" data-search="concord iii vehicle / boardable #10..#261 (2) bacchus / bacchus waystation 02-08 0x8001">
+        <a href="renders/o_010_concord_iii.png" target="_blank">
+          <img loading="lazy" src="renders/o_010_concord_iii.png" alt="CONCORD III">
+        </a>
+        <div class="meta">
+          <div class="title-row">
+            <h3>CONCORD III</h3>
+            <div class="badges"><span class="badge cat">Vehicle / Boardable</span><span class="badge pan">VEHICLE_COCKPIT</span></div>
+          </div>
+          <dl>
+            <div><dt>OID(s)</dt><dd>#10..#261 (2)</dd></div>
+            <div><dt>Price / Header</dt><dd>0 ECU / 0x8001</dd></div>
+            <div><dt>Geometry</dt><dd>22v / 17f</dd></div>
+            <div><dt>World Slot</dt><dd>BACCHUS / BACCHUS WAYSTATION 02-08</dd></div>
+          </dl>
+          <div class="inter"><strong>Panel / Controls:</strong> BOARD (w/ KEY), FLIGHT / DRIVE CONTROLS, HUD / AUTOPILOT<br><span class="muted">Boardable spacecraft or ground vehicle with full cockpit HUD &amp; navigation controls.</span></div>
+        </div>
+      </article>
+      <article class="card" data-cat="Vehicle / Boardable" data-panel="1" data-search="attack ship vehicle / boardable #11 template / shop / interior 0x800b">
+        <a href="renders/o_011_attack_ship.png" target="_blank">
+          <img loading="lazy" src="renders/o_011_attack_ship.png" alt="ATTACK SHIP">
+        </a>
+        <div class="meta">
+          <div class="title-row">
+            <h3>ATTACK SHIP</h3>
+            <div class="badges"><span class="badge cat">Vehicle / Boardable</span><span class="badge pan">VEHICLE_COCKPIT</span></div>
+          </div>
+          <dl>
+            <div><dt>OID(s)</dt><dd>#11</dd></div>
+            <div><dt>Price / Header</dt><dd>0 ECU / 0x800b</dd></div>
+            <div><dt>Geometry</dt><dd>37v / 32f</dd></div>
+            <div><dt>World Slot</dt><dd>Template / Shop / Interior</dd></div>
+          </dl>
+          <div class="inter"><strong>Panel / Controls:</strong> BOARD (w/ KEY), FLIGHT / DRIVE CONTROLS, HUD / AUTOPILOT<br><span class="muted">Boardable spacecraft or ground vehicle with full cockpit HUD &amp; navigation controls.</span></div>
+        </div>
+      </article>
+      <article class="card" data-cat="Vehicle / Boardable" data-panel="1" data-search="bullet vehicle / boardable #12 thalia / thalia base camp 06-03 0x8001">
+        <a href="renders/o_012_bullet.png" target="_blank">
+          <img loading="lazy" src="renders/o_012_bullet.png" alt="BULLET">
+        </a>
+        <div class="meta">
+          <div class="title-row">
+            <h3>BULLET</h3>
+            <div class="badges"><span class="badge cat">Vehicle / Boardable</span><span class="badge pan">VEHICLE_COCKPIT</span></div>
+          </div>
+          <dl>
+            <div><dt>OID(s)</dt><dd>#12</dd></div>
+            <div><dt>Price / Header</dt><dd>0 ECU / 0x8001</dd></div>
+            <div><dt>Geometry</dt><dd>17v / 18f</dd></div>
+            <div><dt>World Slot</dt><dd>THALIA / THALIA BASE CAMP 06-03</dd></div>
+          </dl>
+          <div class="inter"><strong>Panel / Controls:</strong> BOARD (w/ KEY), FLIGHT / DRIVE CONTROLS, HUD / AUTOPILOT<br><span class="muted">Boardable spacecraft or ground vehicle with full cockpit HUD &amp; navigation controls.</span></div>
+        </div>
+      </article>
+      <article class="card" data-cat="Vehicle / Boardable" data-panel="1" data-search="22 cv vehicle / boardable #13 gaea / chaldea metropolis 08-08 0x8001">
+        <a href="renders/o_013_22_cv.png" target="_blank">
+          <img loading="lazy" src="renders/o_013_22_cv.png" alt="22 CV">
+        </a>
+        <div class="meta">
+          <div class="title-row">
+            <h3>22 CV</h3>
+            <div class="badges"><span class="badge cat">Vehicle / Boardable</span><span class="badge pan">VEHICLE_COCKPIT</span></div>
+          </div>
+          <dl>
+            <div><dt>OID(s)</dt><dd>#13</dd></div>
+            <div><dt>Price / Header</dt><dd>0 ECU / 0x8001</dd></div>
+            <div><dt>Geometry</dt><dd>38v / 15f</dd></div>
+            <div><dt>World Slot</dt><dd>GAEA / CHALDEA METROPOLIS 08-08</dd></div>
+          </dl>
+          <div class="inter"><strong>Panel / Controls:</strong> BOARD (w/ KEY), FLIGHT / DRIVE CONTROLS, HUD / AUTOPILOT<br><span class="muted">Boardable spacecraft or ground vehicle with full cockpit HUD &amp; navigation controls.</span></div>
+        </div>
+      </article>
+      <article class="card" data-cat="Interactive / Panel" data-panel="1" data-search="author&#x27;s chair interactive / panel #14 dion / birminghamisland 14-13 0x8001">
+        <a href="renders/o_014_author_s_chair.png" target="_blank">
+          <img loading="lazy" src="renders/o_014_author_s_chair.png" alt="AUTHOR&#x27;S CHAIR">
+        </a>
+        <div class="meta">
+          <div class="title-row">
+            <h3>AUTHOR&#x27;S CHAIR</h3>
+            <div class="badges"><span class="badge cat">Interactive / Panel</span><span class="badge pan">BOARDING_TRIGGER_CHAIR</span></div>
+          </div>
+          <dl>
+            <div><dt>OID(s)</dt><dd>#14</dd></div>
+            <div><dt>Price / Header</dt><dd>1950 ECU / 0x8001</dd></div>
+            <div><dt>Geometry</dt><dd>26v / 23f</dd></div>
+            <div><dt>World Slot</dt><dd>DION / BIRMINGHAMISLAND 14-13</dd></div>
+          </dl>
+          <div class="inter"><strong>Panel / Controls:</strong> BOARD / SIT, WISH ACTIVATION (w/ MAGIC CRYSTAL), AUTHOR&#x27;S HOUSE TELEMETRY<br><span class="muted">Boardable endgame/easter-egg chair in Author&#x27;s House (Dion / Birmingham Island). Required to activate the Magic Crystal wish.</span></div>
+        </div>
+      </article>
+      <article class="card" data-cat="Item / Fixture" data-panel="0" data-search="cooker item / fixture #26..#294 (3) gaea / ur city 09-03 (+1) raw_verts">
+        <a href="renders/o_026_cooker.png" target="_blank">
+          <img loading="lazy" src="renders/o_026_cooker.png" alt="COOKER">
+        </a>
+        <div class="meta">
+          <div class="title-row">
+            <h3>COOKER</h3>
+            <div class="badges"><span class="badge cat">Item / Fixture</span></div>
+          </div>
+          <dl>
+            <div><dt>OID(s)</dt><dd>#26..#294 (3)</dd></div>
+            <div><dt>Price / Header</dt><dd>44900 ECU / raw_verts</dd></div>
+            <div><dt>Geometry</dt><dd>20v / 12f</dd></div>
+            <div><dt>World Slot</dt><dd>GAEA / UR CITY 09-03 (+1)</dd></div>
+          </dl>
+          
+        </div>
+      </article>
+      <article class="card" data-cat="Furniture" data-panel="0" data-search="settee furniture #27..#297 (6) gaea / chaldea metropolis 06-06 raw_verts">
+        <a href="renders/o_027_settee.png" target="_blank">
+          <img loading="lazy" src="renders/o_027_settee.png" alt="SETTEE">
+        </a>
+        <div class="meta">
+          <div class="title-row">
+            <h3>SETTEE</h3>
+            <div class="badges"><span class="badge cat">Furniture</span></div>
+          </div>
+          <dl>
+            <div><dt>OID(s)</dt><dd>#27..#297 (6)</dd></div>
+            <div><dt>Price / Header</dt><dd>77900 ECU / raw_verts</dd></div>
+            <div><dt>Geometry</dt><dd>26v / 18f</dd></div>
+            <div><dt>World Slot</dt><dd>GAEA / CHALDEA METROPOLIS 06-06</dd></div>
+          </dl>
+          
+        </div>
+      </article>
+      <article class="card" data-cat="Item / Fixture" data-panel="0" data-search="kitchen sink item / fixture #28..#305 (2) gaea / chaldea metropolis 04-01 raw_verts">
+        <a href="renders/o_028_kitchen_sink.png" target="_blank">
+          <img loading="lazy" src="renders/o_028_kitchen_sink.png" alt="KITCHEN SINK">
+        </a>
+        <div class="meta">
+          <div class="title-row">
+            <h3>KITCHEN SINK</h3>
+            <div class="badges"><span class="badge cat">Item / Fixture</span></div>
+          </div>
+          <dl>
+            <div><dt>OID(s)</dt><dd>#28..#305 (2)</dd></div>
+            <div><dt>Price / Header</dt><dd>25600 ECU / raw_verts</dd></div>
+            <div><dt>Geometry</dt><dd>28v / 17f</dd></div>
+            <div><dt>World Slot</dt><dd>GAEA / CHALDEA METROPOLIS 04-01</dd></div>
+          </dl>
+          
+        </div>
+      </article>
+      <article class="card" data-cat="Key / Access" data-panel="0" data-search="door key a key / access #30..#39 (10) gaea / chaldea metropolis 04-13 (+9) 0x8007">
+        <a href="renders/o_030_door_key_a.png" target="_blank">
+          <img loading="lazy" src="renders/o_030_door_key_a.png" alt="DOOR KEY A">
+        </a>
+        <div class="meta">
+          <div class="title-row">
+            <h3>DOOR KEY A</h3>
+            <div class="badges"><span class="badge cat">Key / Access</span></div>
+          </div>
+          <dl>
+            <div><dt>OID(s)</dt><dd>#30..#39 (10)</dd></div>
+            <div><dt>Price / Header</dt><dd>0 ECU / 0x8007</dd></div>
+            <div><dt>Geometry</dt><dd>18v / 12f</dd></div>
+            <div><dt>World Slot</dt><dd>GAEA / CHALDEA METROPOLIS 04-13 (+9)</dd></div>
+          </dl>
+          
+        </div>
+      </article>
+      <article class="card" data-cat="Item / Fixture" data-panel="0" data-search="standard lamp item / fixture #40..#307 (2) eris / velos city 04-05 raw_verts">
+        <a href="renders/o_040_standard_lamp.png" target="_blank">
+          <img loading="lazy" src="renders/o_040_standard_lamp.png" alt="STANDARD LAMP">
+        </a>
+        <div class="meta">
+          <div class="title-row">
+            <h3>STANDARD LAMP</h3>
+            <div class="badges"><span class="badge cat">Item / Fixture</span></div>
+          </div>
+          <dl>
+            <div><dt>OID(s)</dt><dd>#40..#307 (2)</dd></div>
+            <div><dt>Price / Header</dt><dd>7400 ECU / raw_verts</dd></div>
+            <div><dt>Geometry</dt><dd>24v / 15f</dd></div>
+            <div><dt>World Slot</dt><dd>ERIS / VELOS CITY 04-05</dd></div>
+          </dl>
+          
+        </div>
+      </article>
+      <article class="card" data-cat="Item / Fixture" data-panel="0" data-search="wine keg item / fixture #41 eris / snow island 06-04 raw_verts">
+        <a href="renders/o_041_wine_keg.png" target="_blank">
+          <img loading="lazy" src="renders/o_041_wine_keg.png" alt="WINE KEG">
+        </a>
+        <div class="meta">
+          <div class="title-row">
+            <h3>WINE KEG</h3>
+            <div class="badges"><span class="badge cat">Item / Fixture</span></div>
+          </div>
+          <dl>
+            <div><dt>OID(s)</dt><dd>#41</dd></div>
+            <div><dt>Price / Header</dt><dd>4000 ECU / raw_verts</dd></div>
+            <div><dt>Geometry</dt><dd>18v / 4f</dd></div>
+            <div><dt>World Slot</dt><dd>ERIS / SNOW ISLAND 06-04</dd></div>
+          </dl>
+          
+        </div>
+      </article>
+      <article class="card" data-cat="Furniture" data-panel="0" data-search="processors desk furniture #42..#235 (6) eris / bare island 06-05 0x800a">
+        <a href="renders/o_042_processors_desk.png" target="_blank">
+          <img loading="lazy" src="renders/o_042_processors_desk.png" alt="PROCESSORS DESK">
+        </a>
+        <div class="meta">
+          <div class="title-row">
+            <h3>PROCESSORS DESK</h3>
+            <div class="badges"><span class="badge cat">Furniture</span></div>
+          </div>
+          <dl>
+            <div><dt>OID(s)</dt><dd>#42..#235 (6)</dd></div>
+            <div><dt>Price / Header</dt><dd>13990 ECU / 0x800a</dd></div>
+            <div><dt>Geometry</dt><dd>26v / 16f</dd></div>
+            <div><dt>World Slot</dt><dd>ERIS / BARE ISLAND 06-05</dd></div>
+          </dl>
+          
+        </div>
+      </article>
+      <article class="card" data-cat="Furniture" data-panel="0" data-search="processors chair furniture #43..#227 (4) eris / bare island 06-05 0x800a">
+        <a href="renders/o_043_processors_chair.png" target="_blank">
+          <img loading="lazy" src="renders/o_043_processors_chair.png" alt="PROCESSORS CHAIR">
+        </a>
+        <div class="meta">
+          <div class="title-row">
+            <h3>PROCESSORS CHAIR</h3>
+            <div class="badges"><span class="badge cat">Furniture</span></div>
+          </div>
+          <dl>
+            <div><dt>OID(s)</dt><dd>#43..#227 (4)</dd></div>
+            <div><dt>Price / Header</dt><dd>8590 ECU / 0x800a</dd></div>
+            <div><dt>Geometry</dt><dd>32v / 21f</dd></div>
+            <div><dt>World Slot</dt><dd>ERIS / BARE ISLAND 06-05</dd></div>
+          </dl>
+          
+        </div>
+      </article>
+      <article class="card" data-cat="Item / Fixture" data-panel="0" data-search="antique clock item / fixture #44 eris / key west 09-08 raw_verts">
+        <a href="renders/o_044_antique_clock.png" target="_blank">
+          <img loading="lazy" src="renders/o_044_antique_clock.png" alt="ANTIQUE CLOCK">
+        </a>
+        <div class="meta">
+          <div class="title-row">
+            <h3>ANTIQUE CLOCK</h3>
+            <div class="badges"><span class="badge cat">Item / Fixture</span></div>
+          </div>
+          <dl>
+            <div><dt>OID(s)</dt><dd>#44</dd></div>
+            <div><dt>Price / Header</dt><dd>79990 ECU / raw_verts</dd></div>
+            <div><dt>Geometry</dt><dd>31v / 18f</dd></div>
+            <div><dt>World Slot</dt><dd>ERIS / KEY WEST 09-08</dd></div>
+          </dl>
+          
+        </div>
+      </article>
+      <article class="card" data-cat="Item / Fixture" data-panel="0" data-search="bottle item / fixture #45 eris / snow island 06-04 raw_verts">
+        <a href="renders/o_045_bottle.png" target="_blank">
+          <img loading="lazy" src="renders/o_045_bottle.png" alt="BOTTLE">
+        </a>
+        <div class="meta">
+          <div class="title-row">
+            <h3>BOTTLE</h3>
+            <div class="badges"><span class="badge cat">Item / Fixture</span></div>
+          </div>
+          <dl>
+            <div><dt>OID(s)</dt><dd>#45</dd></div>
+            <div><dt>Price / Header</dt><dd>890 ECU / raw_verts</dd></div>
+            <div><dt>Geometry</dt><dd>20v / 17f</dd></div>
+            <div><dt>World Slot</dt><dd>ERIS / SNOW ISLAND 06-04</dd></div>
+          </dl>
+          
+        </div>
+      </article>
+      <article class="card" data-cat="Item / Fixture" data-panel="0" data-search="amplifier item / fixture #46 cyclopes / idi centre 02-02 raw_verts">
+        <a href="renders/o_046_amplifier.png" target="_blank">
+          <img loading="lazy" src="renders/o_046_amplifier.png" alt="AMPLIFIER">
+        </a>
+        <div class="meta">
+          <div class="title-row">
+            <h3>AMPLIFIER</h3>
+            <div class="badges"><span class="badge cat">Item / Fixture</span></div>
+          </div>
+          <dl>
+            <div><dt>OID(s)</dt><dd>#46</dd></div>
+            <div><dt>Price / Header</dt><dd>84990 ECU / raw_verts</dd></div>
+            <div><dt>Geometry</dt><dd>26v / 12f</dd></div>
+            <div><dt>World Slot</dt><dd>CYCLOPES / IDI CENTRE 02-02</dd></div>
+          </dl>
+          
+        </div>
+      </article>
+      <article class="card" data-cat="Item / Fixture" data-panel="0" data-search="25,000,000 ecu item / fixture #47 eris / capital city 15-12 raw_verts">
+        <a href="renders/o_047_25_000_000_ecu.png" target="_blank">
+          <img loading="lazy" src="renders/o_047_25_000_000_ecu.png" alt="25,000,000 ECU">
+        </a>
+        <div class="meta">
+          <div class="title-row">
+            <h3>25,000,000 ECU</h3>
+            <div class="badges"><span class="badge cat">Item / Fixture</span></div>
+          </div>
+          <dl>
+            <div><dt>OID(s)</dt><dd>#47</dd></div>
+            <div><dt>Price / Header</dt><dd>2500 ECU / raw_verts</dd></div>
+            <div><dt>Geometry</dt><dd>32v / 16f</dd></div>
+            <div><dt>World Slot</dt><dd>ERIS / CAPITAL CITY 15-12</dd></div>
+          </dl>
+          
+        </div>
+      </article>
+      <article class="card" data-cat="Item / Fixture" data-panel="0" data-search="video player item / fixture #48 eris / velos city 04-01 raw_verts">
+        <a href="renders/o_048_video_player.png" target="_blank">
+          <img loading="lazy" src="renders/o_048_video_player.png" alt="VIDEO PLAYER">
+        </a>
+        <div class="meta">
+          <div class="title-row">
+            <h3>VIDEO PLAYER</h3>
+            <div class="badges"><span class="badge cat">Item / Fixture</span></div>
+          </div>
+          <dl>
+            <div><dt>OID(s)</dt><dd>#48</dd></div>
+            <div><dt>Price / Header</dt><dd>24900 ECU / raw_verts</dd></div>
+            <div><dt>Geometry</dt><dd>36v / 11f</dd></div>
+            <div><dt>World Slot</dt><dd>ERIS / VELOS CITY 04-01</dd></div>
+          </dl>
+          
+        </div>
+      </article>
+      <article class="card" data-cat="Item / Fixture" data-panel="0" data-search="reading glasses item / fixture #49 lucan / island #33 00-07 raw_verts">
+        <a href="renders/o_049_reading_glasses.png" target="_blank">
+          <img loading="lazy" src="renders/o_049_reading_glasses.png" alt="READING GLASSES">
+        </a>
+        <div class="meta">
+          <div class="title-row">
+            <h3>READING GLASSES</h3>
+            <div class="badges"><span class="badge cat">Item / Fixture</span></div>
+          </div>
+          <dl>
+            <div><dt>OID(s)</dt><dd>#49</dd></div>
+            <div><dt>Price / Header</dt><dd>49000 ECU / raw_verts</dd></div>
+            <div><dt>Geometry</dt><dd>15v / 10f</dd></div>
+            <div><dt>World Slot</dt><dd>LUCAN / ISLAND #33 00-07</dd></div>
+          </dl>
+          
+        </div>
+      </article>
+      <article class="card" data-cat="Item / Fixture" data-panel="0" data-search="bath item / fixture #50 dion / birminghamisland 09-00 raw_verts">
+        <a href="renders/o_050_bath.png" target="_blank">
+          <img loading="lazy" src="renders/o_050_bath.png" alt="BATH">
+        </a>
+        <div class="meta">
+          <div class="title-row">
+            <h3>BATH</h3>
+            <div class="badges"><span class="badge cat">Item / Fixture</span></div>
+          </div>
+          <dl>
+            <div><dt>OID(s)</dt><dd>#50</dd></div>
+            <div><dt>Price / Header</dt><dd>23650 ECU / raw_verts</dd></div>
+            <div><dt>Geometry</dt><dd>36v / 22f</dd></div>
+            <div><dt>World Slot</dt><dd>DION / BIRMINGHAMISLAND 09-00</dd></div>
+          </dl>
+          
+        </div>
+      </article>
+      <article class="card" data-cat="Item / Fixture" data-panel="0" data-search="towel rail item / fixture #51 dion / birminghamisland 09-00 raw_verts">
+        <a href="renders/o_051_towel_rail.png" target="_blank">
+          <img loading="lazy" src="renders/o_051_towel_rail.png" alt="TOWEL RAIL">
+        </a>
+        <div class="meta">
+          <div class="title-row">
+            <h3>TOWEL RAIL</h3>
+            <div class="badges"><span class="badge cat">Item / Fixture</span></div>
+          </div>
+          <dl>
+            <div><dt>OID(s)</dt><dd>#51</dd></div>
+            <div><dt>Price / Header</dt><dd>1750 ECU / raw_verts</dd></div>
+            <div><dt>Geometry</dt><dd>28v / 19f</dd></div>
+            <div><dt>World Slot</dt><dd>DION / BIRMINGHAMISLAND 09-00</dd></div>
+          </dl>
+          
+        </div>
+      </article>
+      <article class="card" data-cat="Item / Fixture" data-panel="0" data-search="shower item / fixture #52 gaea / ur city 01-03 raw_verts">
+        <a href="renders/o_052_shower.png" target="_blank">
+          <img loading="lazy" src="renders/o_052_shower.png" alt="SHOWER">
+        </a>
+        <div class="meta">
+          <div class="title-row">
+            <h3>SHOWER</h3>
+            <div class="badges"><span class="badge cat">Item / Fixture</span></div>
+          </div>
+          <dl>
+            <div><dt>OID(s)</dt><dd>#52</dd></div>
+            <div><dt>Price / Header</dt><dd>39800 ECU / raw_verts</dd></div>
+            <div><dt>Geometry</dt><dd>28v / 21f</dd></div>
+            <div><dt>World Slot</dt><dd>GAEA / UR CITY 01-03</dd></div>
+          </dl>
+          
+        </div>
+      </article>
+      <article class="card" data-cat="Item / Fixture" data-panel="0" data-search="blue beacon locr item / fixture #53 mentor / mentor waystation 02-01 0x8001">
+        <a href="renders/o_053_blue_beacon_locr.png" target="_blank">
+          <img loading="lazy" src="renders/o_053_blue_beacon_locr.png" alt="BLUE BEACON LOCR">
+        </a>
+        <div class="meta">
+          <div class="title-row">
+            <h3>BLUE BEACON LOCR</h3>
+            <div class="badges"><span class="badge cat">Item / Fixture</span></div>
+          </div>
+          <dl>
+            <div><dt>OID(s)</dt><dd>#53</dd></div>
+            <div><dt>Price / Header</dt><dd>0 ECU / 0x8001</dd></div>
+            <div><dt>Geometry</dt><dd>13v / 6f</dd></div>
+            <div><dt>World Slot</dt><dd>MENTOR / MENTOR WAYSTATION 02-01</dd></div>
+          </dl>
+          
+        </div>
+      </article>
+      <article class="card" data-cat="Item / Fixture" data-panel="0" data-search="red beacon loctr item / fixture #54 vesta / politburo city 04-04 0x8001">
+        <a href="renders/o_054_red_beacon_loctr.png" target="_blank">
+          <img loading="lazy" src="renders/o_054_red_beacon_loctr.png" alt="RED BEACON LOCTR">
+        </a>
+        <div class="meta">
+          <div class="title-row">
+            <h3>RED BEACON LOCTR</h3>
+            <div class="badges"><span class="badge cat">Item / Fixture</span></div>
+          </div>
+          <dl>
+            <div><dt>OID(s)</dt><dd>#54</dd></div>
+            <div><dt>Price / Header</dt><dd>0 ECU / 0x8001</dd></div>
+            <div><dt>Geometry</dt><dd>13v / 6f</dd></div>
+            <div><dt>World Slot</dt><dd>VESTA / POLITBURO CITY 04-04</dd></div>
+          </dl>
+          
+        </div>
+      </article>
+      <article class="card" data-cat="Item / Fixture" data-panel="0" data-search="gold item / fixture #55..#296 (7) solon / solon base 01-01 raw_verts">
+        <a href="renders/o_055_gold.png" target="_blank">
+          <img loading="lazy" src="renders/o_055_gold.png" alt="GOLD">
+        </a>
+        <div class="meta">
+          <div class="title-row">
+            <h3>GOLD</h3>
+            <div class="badges"><span class="badge cat">Item / Fixture</span></div>
+          </div>
+          <dl>
+            <div><dt>OID(s)</dt><dd>#55..#296 (7)</dd></div>
+            <div><dt>Price / Header</dt><dd>0 ECU / raw_verts</dd></div>
+            <div><dt>Geometry</dt><dd>8v / 5f</dd></div>
+            <div><dt>World Slot</dt><dd>SOLON / SOLON BASE 01-01</dd></div>
+          </dl>
+          
+        </div>
+      </article>
+      <article class="card" data-cat="Interactive / Panel" data-panel="1" data-search="a to z computer interactive / panel #56 eris / capital city 12-14 raw_verts">
+        <a href="renders/o_056_a_to_z_computer.png" target="_blank">
+          <img loading="lazy" src="renders/o_056_a_to_z_computer.png" alt="A TO Z COMPUTER">
+        </a>
+        <div class="meta">
+          <div class="title-row">
+            <h3>A TO Z COMPUTER</h3>
+            <div class="badges"><span class="badge cat">Interactive / Panel</span><span class="badge pan">COMPUTER_TERMINAL</span></div>
+          </div>
+          <dl>
+            <div><dt>OID(s)</dt><dd>#56</dd></div>
+            <div><dt>Price / Header</dt><dd>20000 ECU / raw_verts</dd></div>
+            <div><dt>Geometry</dt><dd>44v / 7f</dd></div>
+            <div><dt>World Slot</dt><dd>ERIS / CAPITAL CITY 12-14</dd></div>
+          </dl>
+          <div class="inter"><strong>Panel / Controls:</strong> KEYBOARD / COMMAND PROMPT, DIRECTORY / FILES<br><span class="muted">Interactive A-to-Z information terminal.</span></div>
+        </div>
+      </article>
+      <article class="card" data-cat="Item / Fixture" data-panel="0" data-search="sights item / fixture #57..#298 (2) eris / capital city 01-14 raw_verts">
+        <a href="renders/o_057_sights.png" target="_blank">
+          <img loading="lazy" src="renders/o_057_sights.png" alt="SIGHTS">
+        </a>
+        <div class="meta">
+          <div class="title-row">
+            <h3>SIGHTS</h3>
+            <div class="badges"><span class="badge cat">Item / Fixture</span></div>
+          </div>
+          <dl>
+            <div><dt>OID(s)</dt><dd>#57..#298 (2)</dd></div>
+            <div><dt>Price / Header</dt><dd>69000 ECU / raw_verts</dd></div>
+            <div><dt>Geometry</dt><dd>14v / 1f</dd></div>
+            <div><dt>World Slot</dt><dd>ERIS / CAPITAL CITY 01-14</dd></div>
+          </dl>
+          
+        </div>
+      </article>
+      <article class="card" data-cat="Item / Fixture" data-panel="0" data-search="life support item / fixture #58..#97 (2) perseus / alkane base 04-01 (+1) raw_verts">
+        <a href="renders/o_058_life_support.png" target="_blank">
+          <img loading="lazy" src="renders/o_058_life_support.png" alt="LIFE SUPPORT">
+        </a>
+        <div class="meta">
+          <div class="title-row">
+            <h3>LIFE SUPPORT</h3>
+            <div class="badges"><span class="badge cat">Item / Fixture</span></div>
+          </div>
+          <dl>
+            <div><dt>OID(s)</dt><dd>#58..#97 (2)</dd></div>
+            <div><dt>Price / Header</dt><dd>45990 ECU / raw_verts</dd></div>
+            <div><dt>Geometry</dt><dd>37v / 27f</dd></div>
+            <div><dt>World Slot</dt><dd>PERSEUS / ALKANE BASE 04-01 (+1)</dd></div>
+          </dl>
+          
+        </div>
+      </article>
+      <article class="card" data-cat="Furniture" data-panel="0" data-search="stool furniture #59 solon / solon base 01-01 raw_verts">
+        <a href="renders/o_059_stool.png" target="_blank">
+          <img loading="lazy" src="renders/o_059_stool.png" alt="STOOL">
+        </a>
+        <div class="meta">
+          <div class="title-row">
+            <h3>STOOL</h3>
+            <div class="badges"><span class="badge cat">Furniture</span></div>
+          </div>
+          <dl>
+            <div><dt>OID(s)</dt><dd>#59</dd></div>
+            <div><dt>Price / Header</dt><dd>1450 ECU / raw_verts</dd></div>
+            <div><dt>Geometry</dt><dd>12v / 7f</dd></div>
+            <div><dt>World Slot</dt><dd>SOLON / SOLON BASE 01-01</dd></div>
+          </dl>
+          
+        </div>
+      </article>
+      <article class="card" data-cat="Furniture" data-panel="0" data-search="chair furniture #60..#242 (4) eris / snow island 06-04 raw_verts">
+        <a href="renders/o_060_chair.png" target="_blank">
+          <img loading="lazy" src="renders/o_060_chair.png" alt="CHAIR">
+        </a>
+        <div class="meta">
+          <div class="title-row">
+            <h3>CHAIR</h3>
+            <div class="badges"><span class="badge cat">Furniture</span></div>
+          </div>
+          <dl>
+            <div><dt>OID(s)</dt><dd>#60..#242 (4)</dd></div>
+            <div><dt>Price / Header</dt><dd>2500 ECU / raw_verts</dd></div>
+            <div><dt>Geometry</dt><dd>20v / 12f</dd></div>
+            <div><dt>World Slot</dt><dd>ERIS / SNOW ISLAND 06-04</dd></div>
+          </dl>
+          
+        </div>
+      </article>
+      <article class="card" data-cat="Furniture" data-panel="0" data-search="table furniture #61 eris / snow island 06-04 0x800a">
+        <a href="renders/o_061_table.png" target="_blank">
+          <img loading="lazy" src="renders/o_061_table.png" alt="TABLE">
+        </a>
+        <div class="meta">
+          <div class="title-row">
+            <h3>TABLE</h3>
+            <div class="badges"><span class="badge cat">Furniture</span></div>
+          </div>
+          <dl>
+            <div><dt>OID(s)</dt><dd>#61</dd></div>
+            <div><dt>Price / Header</dt><dd>4990 ECU / 0x800a</dd></div>
+            <div><dt>Geometry</dt><dd>18v / 11f</dd></div>
+            <div><dt>World Slot</dt><dd>ERIS / SNOW ISLAND 06-04</dd></div>
+          </dl>
+          
+        </div>
+      </article>
+      <article class="card" data-cat="Item / Fixture" data-panel="0" data-search="rug item / fixture #63 dion / birminghamisland 02-12 raw_verts">
+        <a href="renders/o_063_rug.png" target="_blank">
+          <img loading="lazy" src="renders/o_063_rug.png" alt="RUG">
+        </a>
+        <div class="meta">
+          <div class="title-row">
+            <h3>RUG</h3>
+            <div class="badges"><span class="badge cat">Item / Fixture</span></div>
+          </div>
+          <dl>
+            <div><dt>OID(s)</dt><dd>#63</dd></div>
+            <div><dt>Price / Header</dt><dd>12600 ECU / raw_verts</dd></div>
+            <div><dt>Geometry</dt><dd>16v / 4f</dd></div>
+            <div><dt>World Slot</dt><dd>DION / BIRMINGHAMISLAND 02-12</dd></div>
+          </dl>
+          
+        </div>
+      </article>
+      <article class="card" data-cat="Item / Fixture" data-panel="0" data-search="transporter a item / fixture #64..#73 (10) gaea / ur city 07-01 (+9) 0x8002">
+        <a href="renders/o_064_transporter_a.png" target="_blank">
+          <img loading="lazy" src="renders/o_064_transporter_a.png" alt="TRANSPORTER a">
+        </a>
+        <div class="meta">
+          <div class="title-row">
+            <h3>TRANSPORTER a</h3>
+            <div class="badges"><span class="badge cat">Item / Fixture</span></div>
+          </div>
+          <dl>
+            <div><dt>OID(s)</dt><dd>#64..#73 (10)</dd></div>
+            <div><dt>Price / Header</dt><dd>0 ECU / 0x8002</dd></div>
+            <div><dt>Geometry</dt><dd>59v / 4f</dd></div>
+            <div><dt>World Slot</dt><dd>GAEA / UR CITY 07-01 (+9)</dd></div>
+          </dl>
+          
+        </div>
+      </article>
+      <article class="card" data-cat="Interactive / Panel" data-panel="1" data-search="explosive interactive / panel #75..#256 (10) eris / bare island 06-05 (+8) raw_verts">
+        <a href="renders/o_075_explosive.png" target="_blank">
+          <img loading="lazy" src="renders/o_075_explosive.png" alt="EXPLOSIVE">
+        </a>
+        <div class="meta">
+          <div class="title-row">
+            <h3>EXPLOSIVE</h3>
+            <div class="badges"><span class="badge cat">Interactive / Panel</span><span class="badge pan">INVENTORY_ARM</span></div>
+          </div>
+          <dl>
+            <div><dt>OID(s)</dt><dd>#75..#256 (10)</dd></div>
+            <div><dt>Price / Header</dt><dd>25000 ECU / raw_verts</dd></div>
+            <div><dt>Geometry</dt><dd>8v / 4f</dd></div>
+            <div><dt>World Slot</dt><dd>ERIS / BARE ISLAND 06-05 (+8)</dd></div>
+          </dl>
+          <div class="inter"><strong>Panel / Controls:</strong> SELECT IN INVENTORY -&gt; ARM, DROP / TIMER<br><span class="muted">Timed explosive armed from the inventory window.</span></div>
+        </div>
+      </article>
+      <article class="card" data-cat="Furniture" data-panel="0" data-search="sideboard furniture #84 gaea / ur city 07-01 raw_verts">
+        <a href="renders/o_084_sideboard.png" target="_blank">
+          <img loading="lazy" src="renders/o_084_sideboard.png" alt="SIDEBOARD">
+        </a>
+        <div class="meta">
+          <div class="title-row">
+            <h3>SIDEBOARD</h3>
+            <div class="badges"><span class="badge cat">Furniture</span></div>
+          </div>
+          <dl>
+            <div><dt>OID(s)</dt><dd>#84</dd></div>
+            <div><dt>Price / Header</dt><dd>0 ECU / raw_verts</dd></div>
+            <div><dt>Geometry</dt><dd>32v / 13f</dd></div>
+            <div><dt>World Slot</dt><dd>GAEA / UR CITY 07-01</dd></div>
+          </dl>
+          
+        </div>
+      </article>
+      <article class="card" data-cat="Furniture" data-panel="0" data-search="cupboard furniture #85 eris / snow island 03-00 raw_verts">
+        <a href="renders/o_085_cupboard.png" target="_blank">
+          <img loading="lazy" src="renders/o_085_cupboard.png" alt="CUPBOARD">
+        </a>
+        <div class="meta">
+          <div class="title-row">
+            <h3>CUPBOARD</h3>
+            <div class="badges"><span class="badge cat">Furniture</span></div>
+          </div>
+          <dl>
+            <div><dt>OID(s)</dt><dd>#85</dd></div>
+            <div><dt>Price / Header</dt><dd>0 ECU / raw_verts</dd></div>
+            <div><dt>Geometry</dt><dd>24v / 9f</dd></div>
+            <div><dt>World Slot</dt><dd>ERIS / SNOW ISLAND 03-00</dd></div>
+          </dl>
+          
+        </div>
+      </article>
+      <article class="card" data-cat="Item / Fixture" data-panel="0" data-search="hi-fi item / fixture #86 gaea / chaldea metropolis 05-06 raw_verts">
+        <a href="renders/o_086_hi_fi.png" target="_blank">
+          <img loading="lazy" src="renders/o_086_hi_fi.png" alt="HI-FI">
+        </a>
+        <div class="meta">
+          <div class="title-row">
+            <h3>HI-FI</h3>
+            <div class="badges"><span class="badge cat">Item / Fixture</span></div>
+          </div>
+          <dl>
+            <div><dt>OID(s)</dt><dd>#86</dd></div>
+            <div><dt>Price / Header</dt><dd>0 ECU / raw_verts</dd></div>
+            <div><dt>Geometry</dt><dd>52v / 15f</dd></div>
+            <div><dt>World Slot</dt><dd>GAEA / CHALDEA METROPOLIS 05-06</dd></div>
+          </dl>
+          
+        </div>
+      </article>
+      <article class="card" data-cat="Item / Fixture" data-panel="0" data-search="washbasin item / fixture #87 metis / metis moonbase 05-06 raw_verts">
+        <a href="renders/o_087_washbasin.png" target="_blank">
+          <img loading="lazy" src="renders/o_087_washbasin.png" alt="WASHBASIN">
+        </a>
+        <div class="meta">
+          <div class="title-row">
+            <h3>WASHBASIN</h3>
+            <div class="badges"><span class="badge cat">Item / Fixture</span></div>
+          </div>
+          <dl>
+            <div><dt>OID(s)</dt><dd>#87</dd></div>
+            <div><dt>Price / Header</dt><dd>0 ECU / raw_verts</dd></div>
+            <div><dt>Geometry</dt><dd>18v / 11f</dd></div>
+            <div><dt>World Slot</dt><dd>METIS / METIS MOONBASE 05-06</dd></div>
+          </dl>
+          
+        </div>
+      </article>
+      <article class="card" data-cat="Furniture" data-panel="0" data-search="bookcase furniture #88 solon / solon base 01-01 raw_verts">
+        <a href="renders/o_088_bookcase.png" target="_blank">
+          <img loading="lazy" src="renders/o_088_bookcase.png" alt="BOOKCASE">
+        </a>
+        <div class="meta">
+          <div class="title-row">
+            <h3>BOOKCASE</h3>
+            <div class="badges"><span class="badge cat">Furniture</span></div>
+          </div>
+          <dl>
+            <div><dt>OID(s)</dt><dd>#88</dd></div>
+            <div><dt>Price / Header</dt><dd>23990 ECU / raw_verts</dd></div>
+            <div><dt>Geometry</dt><dd>39v / 18f</dd></div>
+            <div><dt>World Slot</dt><dd>SOLON / SOLON BASE 01-01</dd></div>
+          </dl>
+          
+        </div>
+      </article>
+      <article class="card" data-cat="Furniture" data-panel="0" data-search="welsh dresser furniture #89 mentor / mentor waystation 05-04 raw_verts">
+        <a href="renders/o_089_welsh_dresser.png" target="_blank">
+          <img loading="lazy" src="renders/o_089_welsh_dresser.png" alt="WELSH DRESSER">
+        </a>
+        <div class="meta">
+          <div class="title-row">
+            <h3>WELSH DRESSER</h3>
+            <div class="badges"><span class="badge cat">Furniture</span></div>
+          </div>
+          <dl>
+            <div><dt>OID(s)</dt><dd>#89</dd></div>
+            <div><dt>Price / Header</dt><dd>7600 ECU / raw_verts</dd></div>
+            <div><dt>Geometry</dt><dd>44v / 21f</dd></div>
+            <div><dt>World Slot</dt><dd>MENTOR / MENTOR WAYSTATION 05-04</dd></div>
+          </dl>
+          
+        </div>
+      </article>
+      <article class="card" data-cat="Furniture" data-panel="0" data-search="wardrobe furniture #90 gaea / chaldea metropolis 04-01 raw_verts">
+        <a href="renders/o_090_wardrobe.png" target="_blank">
+          <img loading="lazy" src="renders/o_090_wardrobe.png" alt="WARDROBE">
+        </a>
+        <div class="meta">
+          <div class="title-row">
+            <h3>WARDROBE</h3>
+            <div class="badges"><span class="badge cat">Furniture</span></div>
+          </div>
+          <dl>
+            <div><dt>OID(s)</dt><dd>#90</dd></div>
+            <div><dt>Price / Header</dt><dd>43350 ECU / raw_verts</dd></div>
+            <div><dt>Geometry</dt><dd>32v / 11f</dd></div>
+            <div><dt>World Slot</dt><dd>GAEA / CHALDEA METROPOLIS 04-01</dd></div>
+          </dl>
+          
+        </div>
+      </article>
+      <article class="card" data-cat="Item / Fixture" data-panel="0" data-search="red herring item / fixture #91 icarus / takoushi base 02-01 raw_verts">
+        <a href="renders/o_091_red_herring.png" target="_blank">
+          <img loading="lazy" src="renders/o_091_red_herring.png" alt="RED HERRING">
+        </a>
+        <div class="meta">
+          <div class="title-row">
+            <h3>RED HERRING</h3>
+            <div class="badges"><span class="badge cat">Item / Fixture</span></div>
+          </div>
+          <dl>
+            <div><dt>OID(s)</dt><dd>#91</dd></div>
+            <div><dt>Price / Header</dt><dd>5000 ECU / raw_verts</dd></div>
+            <div><dt>Geometry</dt><dd>43v / 28f</dd></div>
+            <div><dt>World Slot</dt><dd>ICARUS / TAKOUSHI BASE 02-01</dd></div>
+          </dl>
+          
+        </div>
+      </article>
+      <article class="card" data-cat="Item / Fixture" data-panel="0" data-search="sunshade item / fixture #92 eris / capital city 12-04 raw_verts">
+        <a href="renders/o_092_sunshade.png" target="_blank">
+          <img loading="lazy" src="renders/o_092_sunshade.png" alt="SUNSHADE">
+        </a>
+        <div class="meta">
+          <div class="title-row">
+            <h3>SUNSHADE</h3>
+            <div class="badges"><span class="badge cat">Item / Fixture</span></div>
+          </div>
+          <dl>
+            <div><dt>OID(s)</dt><dd>#92</dd></div>
+            <div><dt>Price / Header</dt><dd>2200 ECU / raw_verts</dd></div>
+            <div><dt>Geometry</dt><dd>41v / 41f</dd></div>
+            <div><dt>World Slot</dt><dd>ERIS / CAPITAL CITY 12-04</dd></div>
+          </dl>
+          
+        </div>
+      </article>
+      <article class="card" data-cat="Interactive / Panel" data-panel="1" data-search="tv control interactive / panel #93 eris / velos city 03-07 raw_verts">
+        <a href="renders/o_093_tv_control.png" target="_blank">
+          <img loading="lazy" src="renders/o_093_tv_control.png" alt="TV CONTROL">
+        </a>
+        <div class="meta">
+          <div class="title-row">
+            <h3>TV CONTROL</h3>
+            <div class="badges"><span class="badge cat">Interactive / Panel</span><span class="badge pan">REMOTE_CONTROL</span></div>
+          </div>
+          <dl>
+            <div><dt>OID(s)</dt><dd>#93</dd></div>
+            <div><dt>Price / Header</dt><dd>1990 ECU / raw_verts</dd></div>
+            <div><dt>Geometry</dt><dd>20v / 12f</dd></div>
+            <div><dt>World Slot</dt><dd>ERIS / VELOS CITY 03-07</dd></div>
+          </dl>
+          <div class="inter"><strong>Panel / Controls:</strong> CHANNEL SWITCH<br><span class="muted">Remote control for Television sets.</span></div>
+        </div>
+      </article>
+      <article class="card" data-cat="Interactive / Panel" data-panel="1" data-search="cash register interactive / panel #94 vesta / politburo city 03-07 raw_verts">
+        <a href="renders/o_094_cash_register.png" target="_blank">
+          <img loading="lazy" src="renders/o_094_cash_register.png" alt="CASH REGISTER">
+        </a>
+        <div class="meta">
+          <div class="title-row">
+            <h3>CASH REGISTER</h3>
+            <div class="badges"><span class="badge cat">Interactive / Panel</span><span class="badge pan">SHOP_TERMINAL</span></div>
+          </div>
+          <dl>
+            <div><dt>OID(s)</dt><dd>#94</dd></div>
+            <div><dt>Price / Header</dt><dd>55530 ECU / raw_verts</dd></div>
+            <div><dt>Geometry</dt><dd>36v / 17f</dd></div>
+            <div><dt>World Slot</dt><dd>VESTA / POLITBURO CITY 03-07</dd></div>
+          </dl>
+          <div class="inter"><strong>Panel / Controls:</strong> BUY / SELL / TILL<br><span class="muted">Retail counter till / transaction terminal.</span></div>
+        </div>
+      </article>
+      <article class="card" data-cat="Item / Fixture" data-panel="0" data-search="magic crystal item / fixture #95 midas / the midas project 11-15 0x8001">
+        <a href="renders/o_095_magic_crystal.png" target="_blank">
+          <img loading="lazy" src="renders/o_095_magic_crystal.png" alt="MAGIC CRYSTAL">
+        </a>
+        <div class="meta">
+          <div class="title-row">
+            <h3>MAGIC CRYSTAL</h3>
+            <div class="badges"><span class="badge cat">Item / Fixture</span></div>
+          </div>
+          <dl>
+            <div><dt>OID(s)</dt><dd>#95</dd></div>
+            <div><dt>Price / Header</dt><dd>0 ECU / 0x8001</dd></div>
+            <div><dt>Geometry</dt><dd>37v / 35f</dd></div>
+            <div><dt>World Slot</dt><dd>MIDAS / THE MIDAS PROJECT 11-15</dd></div>
+          </dl>
+          
+        </div>
+      </article>
+      <article class="card" data-cat="Item / Fixture" data-panel="0" data-search="fireplace item / fixture #96..#309 (2) clotho / clotho new town 01-01 raw_verts">
+        <a href="renders/o_096_fireplace.png" target="_blank">
+          <img loading="lazy" src="renders/o_096_fireplace.png" alt="FIREPLACE">
+        </a>
+        <div class="meta">
+          <div class="title-row">
+            <h3>FIREPLACE</h3>
+            <div class="badges"><span class="badge cat">Item / Fixture</span></div>
+          </div>
+          <dl>
+            <div><dt>OID(s)</dt><dd>#96..#309 (2)</dd></div>
+            <div><dt>Price / Header</dt><dd>14500 ECU / raw_verts</dd></div>
+            <div><dt>Geometry</dt><dd>18v / 6f</dd></div>
+            <div><dt>World Slot</dt><dd>CLOTHO / CLOTHO NEW TOWN 01-01</dd></div>
+          </dl>
+          
+        </div>
+      </article>
+      <article class="card" data-cat="Interactive / Panel" data-panel="1" data-search="commucat console interactive / panel #99..#310 (3) acheron / acheron retreat 01-01 (+1) raw_verts">
+        <a href="renders/o_099_commucat_console.png" target="_blank">
+          <img loading="lazy" src="renders/o_099_commucat_console.png" alt="COMMUCAT CONSOLE">
+        </a>
+        <div class="meta">
+          <div class="title-row">
+            <h3>COMMUCAT CONSOLE</h3>
+            <div class="badges"><span class="badge cat">Interactive / Panel</span><span class="badge pan">COMMS_CONSOLE</span></div>
+          </div>
+          <dl>
+            <div><dt>OID(s)</dt><dd>#99..#310 (3)</dd></div>
+            <div><dt>Price / Header</dt><dd>0 ECU / raw_verts</dd></div>
+            <div><dt>Geometry</dt><dd>38v / 14f</dd></div>
+            <div><dt>World Slot</dt><dd>ACHERON / ACHERON RETREAT 01-01 (+1)</dd></div>
+          </dl>
+          <div class="inter"><strong>Panel / Controls:</strong> TRANSMIT / RECEIVE, MESSAGE LOG<br><span class="muted">Communications console for Gamma System messages.</span></div>
+        </div>
+      </article>
+      <article class="card" data-cat="Interactive / Panel" data-panel="1" data-search="authors computer interactive / panel #101 dion / birminghamisland 14-13 raw_verts">
+        <a href="renders/o_101_authors_computer.png" target="_blank">
+          <img loading="lazy" src="renders/o_101_authors_computer.png" alt="AUTHORS COMPUTER">
+        </a>
+        <div class="meta">
+          <div class="title-row">
+            <h3>AUTHORS COMPUTER</h3>
+            <div class="badges"><span class="badge cat">Interactive / Panel</span><span class="badge pan">COMPUTER_TERMINAL</span></div>
+          </div>
+          <dl>
+            <div><dt>OID(s)</dt><dd>#101</dd></div>
+            <div><dt>Price / Header</dt><dd>0 ECU / raw_verts</dd></div>
+            <div><dt>Geometry</dt><dd>26v / 16f</dd></div>
+            <div><dt>World Slot</dt><dd>DION / BIRMINGHAMISLAND 14-13</dd></div>
+          </dl>
+          <div class="inter"><strong>Panel / Controls:</strong> KEYBOARD / SYSTEM CONSOLE, DESTRUCTIBLE<br><span class="muted">Author&#x27;s personal computer in Author&#x27;s House; triggers security/president messages if removed or destroyed.</span></div>
+        </div>
+      </article>
+      <article class="card" data-cat="Interactive / Panel" data-panel="1" data-search="novagen safe interactive / panel #102 dion / birminghamisland 02-11 0x8009">
+        <a href="renders/o_102_novagen_safe.png" target="_blank">
+          <img loading="lazy" src="renders/o_102_novagen_safe.png" alt="NOVAGEN SAFE">
+        </a>
+        <div class="meta">
+          <div class="title-row">
+            <h3>NOVAGEN SAFE</h3>
+            <div class="badges"><span class="badge cat">Interactive / Panel</span><span class="badge pan">KEYPAD_PANEL</span></div>
+          </div>
+          <dl>
+            <div><dt>OID(s)</dt><dd>#102</dd></div>
+            <div><dt>Price / Header</dt><dd>23600 ECU / 0x8009</dd></div>
+            <div><dt>Geometry</dt><dd>32v / 16f</dd></div>
+            <div><dt>World Slot</dt><dd>DION / BIRMINGHAMISLAND 02-11</dd></div>
+          </dl>
+          <div class="inter"><strong>Panel / Controls:</strong> 0-9 KEYPAD, ENTER (OPEN), * (RESET/CLEAR)<br><span class="muted">Wall/floor safe with numeric keypad panel (hdr=0x8009). Prompts &#x27;ENTER&#x27; to open and &#x27;*&#x27; to reset.</span></div>
+        </div>
+      </article>
+      <article class="card" data-cat="Item / Fixture" data-panel="0" data-search="wallclock item / fixture #103 gaea / chaldea metropolis 04-01 raw_verts">
+        <a href="renders/o_103_wallclock.png" target="_blank">
+          <img loading="lazy" src="renders/o_103_wallclock.png" alt="WALLCLOCK">
+        </a>
+        <div class="meta">
+          <div class="title-row">
+            <h3>WALLCLOCK</h3>
+            <div class="badges"><span class="badge cat">Item / Fixture</span></div>
+          </div>
+          <dl>
+            <div><dt>OID(s)</dt><dd>#103</dd></div>
+            <div><dt>Price / Header</dt><dd>10000 ECU / raw_verts</dd></div>
+            <div><dt>Geometry</dt><dd>19v / 7f</dd></div>
+            <div><dt>World Slot</dt><dd>GAEA / CHALDEA METROPOLIS 04-01</dd></div>
+          </dl>
+          
+        </div>
+      </article>
+      <article class="card" data-cat="Item / Fixture" data-panel="0" data-search="g&#x27;house effect item / fixture #104 dion / dion east 00-03 raw_verts">
+        <a href="renders/o_104_g_house_effect.png" target="_blank">
+          <img loading="lazy" src="renders/o_104_g_house_effect.png" alt="G&#x27;HOUSE EFFECT">
+        </a>
+        <div class="meta">
+          <div class="title-row">
+            <h3>G&#x27;HOUSE EFFECT</h3>
+            <div class="badges"><span class="badge cat">Item / Fixture</span></div>
+          </div>
+          <dl>
+            <div><dt>OID(s)</dt><dd>#104</dd></div>
+            <div><dt>Price / Header</dt><dd>0 ECU / raw_verts</dd></div>
+            <div><dt>Geometry</dt><dd>40v / 30f</dd></div>
+            <div><dt>World Slot</dt><dd>DION / DION EAST 00-03</dd></div>
+          </dl>
+          
+        </div>
+      </article>
+      <article class="card" data-cat="Item / Fixture" data-panel="0" data-search="kingsize spanner item / fixture #105 eris / capital city 04-11 raw_verts">
+        <a href="renders/o_105_kingsize_spanner.png" target="_blank">
+          <img loading="lazy" src="renders/o_105_kingsize_spanner.png" alt="KINGSIZE SPANNER">
+        </a>
+        <div class="meta">
+          <div class="title-row">
+            <h3>KINGSIZE SPANNER</h3>
+            <div class="badges"><span class="badge cat">Item / Fixture</span></div>
+          </div>
+          <dl>
+            <div><dt>OID(s)</dt><dd>#105</dd></div>
+            <div><dt>Price / Header</dt><dd>890 ECU / raw_verts</dd></div>
+            <div><dt>Geometry</dt><dd>26v / 20f</dd></div>
+            <div><dt>World Slot</dt><dd>ERIS / CAPITAL CITY 04-11</dd></div>
+          </dl>
+          
+        </div>
+      </article>
+      <article class="card" data-cat="Interactive / Panel" data-panel="1" data-search="wall phone interactive / panel #106 metis / metis moonbase 05-06 raw_verts">
+        <a href="renders/o_106_wall_phone.png" target="_blank">
+          <img loading="lazy" src="renders/o_106_wall_phone.png" alt="WALL PHONE">
+        </a>
+        <div class="meta">
+          <div class="title-row">
+            <h3>WALL PHONE</h3>
+            <div class="badges"><span class="badge cat">Interactive / Panel</span><span class="badge pan">COMMS_PANEL</span></div>
+          </div>
+          <dl>
+            <div><dt>OID(s)</dt><dd>#106</dd></div>
+            <div><dt>Price / Header</dt><dd>30000 ECU / raw_verts</dd></div>
+            <div><dt>Geometry</dt><dd>32v / 15f</dd></div>
+            <div><dt>World Slot</dt><dd>METIS / METIS MOONBASE 05-06</dd></div>
+          </dl>
+          <div class="inter"><strong>Panel / Controls:</strong> PICK UP / CALL<br><span class="muted">Interactive wall-mounted telephone.</span></div>
+        </div>
+      </article>
+      <article class="card" data-cat="Item / Fixture" data-panel="0" data-search="battery item / fixture #107 perseus / alkane base 05-02 raw_verts">
+        <a href="renders/o_107_battery.png" target="_blank">
+          <img loading="lazy" src="renders/o_107_battery.png" alt="BATTERY">
+        </a>
+        <div class="meta">
+          <div class="title-row">
+            <h3>BATTERY</h3>
+            <div class="badges"><span class="badge cat">Item / Fixture</span></div>
+          </div>
+          <dl>
+            <div><dt>OID(s)</dt><dd>#107</dd></div>
+            <div><dt>Price / Header</dt><dd>1500 ECU / raw_verts</dd></div>
+            <div><dt>Geometry</dt><dd>36v / 19f</dd></div>
+            <div><dt>World Slot</dt><dd>PERSEUS / ALKANE BASE 05-02</dd></div>
+          </dl>
+          
+        </div>
+      </article>
+      <article class="card" data-cat="Item / Fixture" data-panel="0" data-search="briefcase item / fixture #108 vesta / politburo city 04-06 raw_verts">
+        <a href="renders/o_108_briefcase.png" target="_blank">
+          <img loading="lazy" src="renders/o_108_briefcase.png" alt="BRIEFCASE">
+        </a>
+        <div class="meta">
+          <div class="title-row">
+            <h3>BRIEFCASE</h3>
+            <div class="badges"><span class="badge cat">Item / Fixture</span></div>
+          </div>
+          <dl>
+            <div><dt>OID(s)</dt><dd>#108</dd></div>
+            <div><dt>Price / Header</dt><dd>50010 ECU / raw_verts</dd></div>
+            <div><dt>Geometry</dt><dd>28v / 22f</dd></div>
+            <div><dt>World Slot</dt><dd>VESTA / POLITBURO CITY 04-06</dd></div>
+          </dl>
+          
+        </div>
+      </article>
+      <article class="card" data-cat="Item / Fixture" data-panel="0" data-search="rubbish bin item / fixture #109 dion / birminghamisland 02-11 raw_verts">
+        <a href="renders/o_109_rubbish_bin.png" target="_blank">
+          <img loading="lazy" src="renders/o_109_rubbish_bin.png" alt="RUBBISH BIN">
+        </a>
+        <div class="meta">
+          <div class="title-row">
+            <h3>RUBBISH BIN</h3>
+            <div class="badges"><span class="badge cat">Item / Fixture</span></div>
+          </div>
+          <dl>
+            <div><dt>OID(s)</dt><dd>#109</dd></div>
+            <div><dt>Price / Header</dt><dd>650 ECU / raw_verts</dd></div>
+            <div><dt>Geometry</dt><dd>16v / 11f</dd></div>
+            <div><dt>World Slot</dt><dd>DION / BIRMINGHAMISLAND 02-11</dd></div>
+          </dl>
+          
+        </div>
+      </article>
+      <article class="card" data-cat="Item / Fixture" data-panel="0" data-search="air conditioner item / fixture #110 eris / capital city 09-08 raw_verts">
+        <a href="renders/o_110_air_conditioner.png" target="_blank">
+          <img loading="lazy" src="renders/o_110_air_conditioner.png" alt="AIR CONDITIONER">
+        </a>
+        <div class="meta">
+          <div class="title-row">
+            <h3>AIR CONDITIONER</h3>
+            <div class="badges"><span class="badge cat">Item / Fixture</span></div>
+          </div>
+          <dl>
+            <div><dt>OID(s)</dt><dd>#110</dd></div>
+            <div><dt>Price / Header</dt><dd>77600 ECU / raw_verts</dd></div>
+            <div><dt>Geometry</dt><dd>28v / 12f</dd></div>
+            <div><dt>World Slot</dt><dd>ERIS / CAPITAL CITY 09-08</dd></div>
+          </dl>
+          
+        </div>
+      </article>
+      <article class="card" data-cat="Item / Fixture" data-panel="0" data-search="novagen cabinet item / fixture #111 dion / birminghamisland 02-11 raw_verts">
+        <a href="renders/o_111_novagen_cabinet.png" target="_blank">
+          <img loading="lazy" src="renders/o_111_novagen_cabinet.png" alt="NOVAGEN CABINET">
+        </a>
+        <div class="meta">
+          <div class="title-row">
+            <h3>NOVAGEN CABINET</h3>
+            <div class="badges"><span class="badge cat">Item / Fixture</span></div>
+          </div>
+          <dl>
+            <div><dt>OID(s)</dt><dd>#111</dd></div>
+            <div><dt>Price / Header</dt><dd>14200 ECU / raw_verts</dd></div>
+            <div><dt>Geometry</dt><dd>32v / 20f</dd></div>
+            <div><dt>World Slot</dt><dd>DION / BIRMINGHAMISLAND 02-11</dd></div>
+          </dl>
+          
+        </div>
+      </article>
+      <article class="card" data-cat="Item / Fixture" data-panel="0" data-search="museum guide item / fixture #112 cronus / cronus museum 05-05 raw_verts">
+        <a href="renders/o_112_museum_guide.png" target="_blank">
+          <img loading="lazy" src="renders/o_112_museum_guide.png" alt="MUSEUM GUIDE">
+        </a>
+        <div class="meta">
+          <div class="title-row">
+            <h3>MUSEUM GUIDE</h3>
+            <div class="badges"><span class="badge cat">Item / Fixture</span></div>
+          </div>
+          <dl>
+            <div><dt>OID(s)</dt><dd>#112</dd></div>
+            <div><dt>Price / Header</dt><dd>750 ECU / raw_verts</dd></div>
+            <div><dt>Geometry</dt><dd>25v / 24f</dd></div>
+            <div><dt>World Slot</dt><dd>CRONUS / CRONUS MUSEUM 05-05</dd></div>
+          </dl>
+          
+        </div>
+      </article>
+      <article class="card" data-cat="Item / Fixture" data-panel="0" data-search="fridge item / fixture #113..#193 (2) eris / snow island 03-04 raw_verts">
+        <a href="renders/o_113_fridge.png" target="_blank">
+          <img loading="lazy" src="renders/o_113_fridge.png" alt="FRIDGE">
+        </a>
+        <div class="meta">
+          <div class="title-row">
+            <h3>FRIDGE</h3>
+            <div class="badges"><span class="badge cat">Item / Fixture</span></div>
+          </div>
+          <dl>
+            <div><dt>OID(s)</dt><dd>#113..#193 (2)</dd></div>
+            <div><dt>Price / Header</dt><dd>34250 ECU / raw_verts</dd></div>
+            <div><dt>Geometry</dt><dd>30v / 20f</dd></div>
+            <div><dt>World Slot</dt><dd>ERIS / SNOW ISLAND 03-04</dd></div>
+          </dl>
+          
+        </div>
+      </article>
+      <article class="card" data-cat="Furniture" data-panel="0" data-search="table furniture #114..#311 (4) metis / metis moonbase 05-06 0x800a">
+        <a href="renders/o_114_table.png" target="_blank">
+          <img loading="lazy" src="renders/o_114_table.png" alt="TABLE">
+        </a>
+        <div class="meta">
+          <div class="title-row">
+            <h3>TABLE</h3>
+            <div class="badges"><span class="badge cat">Furniture</span></div>
+          </div>
+          <dl>
+            <div><dt>OID(s)</dt><dd>#114..#311 (4)</dd></div>
+            <div><dt>Price / Header</dt><dd>28990 ECU / 0x800a</dd></div>
+            <div><dt>Geometry</dt><dd>40v / 22f</dd></div>
+            <div><dt>World Slot</dt><dd>METIS / METIS MOONBASE 05-06</dd></div>
+          </dl>
+          
+        </div>
+      </article>
+      <article class="card" data-cat="Furniture" data-panel="0" data-search="bench furniture #115..#216 (3) eris / capital city 09-08 0x800a">
+        <a href="renders/o_115_bench.png" target="_blank">
+          <img loading="lazy" src="renders/o_115_bench.png" alt="BENCH">
+        </a>
+        <div class="meta">
+          <div class="title-row">
+            <h3>BENCH</h3>
+            <div class="badges"><span class="badge cat">Furniture</span></div>
+          </div>
+          <dl>
+            <div><dt>OID(s)</dt><dd>#115..#216 (3)</dd></div>
+            <div><dt>Price / Header</dt><dd>11200 ECU / 0x800a</dd></div>
+            <div><dt>Geometry</dt><dd>56v / 37f</dd></div>
+            <div><dt>World Slot</dt><dd>ERIS / CAPITAL CITY 09-08</dd></div>
+          </dl>
+          
+        </div>
+      </article>
+      <article class="card" data-cat="Furniture" data-panel="0" data-search="chair furniture #116..#312 (5) clotho / clotho new town 01-01 0x800a">
+        <a href="renders/o_116_chair.png" target="_blank">
+          <img loading="lazy" src="renders/o_116_chair.png" alt="CHAIR">
+        </a>
+        <div class="meta">
+          <div class="title-row">
+            <h3>CHAIR</h3>
+            <div class="badges"><span class="badge cat">Furniture</span></div>
+          </div>
+          <dl>
+            <div><dt>OID(s)</dt><dd>#116..#312 (5)</dd></div>
+            <div><dt>Price / Header</dt><dd>8850 ECU / 0x800a</dd></div>
+            <div><dt>Geometry</dt><dd>40v / 26f</dd></div>
+            <div><dt>World Slot</dt><dd>CLOTHO / CLOTHO NEW TOWN 01-01</dd></div>
+          </dl>
+          
+        </div>
+      </article>
+      <article class="card" data-cat="Interactive / Panel" data-panel="1" data-search="television interactive / panel #117 eris / velos city 04-01 0x8006">
+        <a href="renders/o_117_television.png" target="_blank">
+          <img loading="lazy" src="renders/o_117_television.png" alt="TELEVISION">
+        </a>
+        <div class="meta">
+          <div class="title-row">
+            <h3>TELEVISION</h3>
+            <div class="badges"><span class="badge cat">Interactive / Panel</span><span class="badge pan">DISPLAY_SCREEN</span></div>
+          </div>
+          <dl>
+            <div><dt>OID(s)</dt><dd>#117</dd></div>
+            <div><dt>Price / Header</dt><dd>44800 ECU / 0x8006</dd></div>
+            <div><dt>Geometry</dt><dd>52v / 26f</dd></div>
+            <div><dt>World Slot</dt><dd>ERIS / VELOS CITY 04-01</dd></div>
+          </dl>
+          <div class="inter"><strong>Panel / Controls:</strong> CHANNEL / POWER (w/ TV CONTROL), COMET / NEWS BROADCAST<br><span class="muted">Interactive TV screen (hdr=0x8006) tuned to Eris broadcasts and comet news.</span></div>
+        </div>
+      </article>
+      <article class="card" data-cat="Furniture" data-panel="0" data-search="coffee table furniture #118..#220 (2) eris / capital city 09-08 0x800a">
+        <a href="renders/o_118_coffee_table.png" target="_blank">
+          <img loading="lazy" src="renders/o_118_coffee_table.png" alt="COFFEE TABLE">
+        </a>
+        <div class="meta">
+          <div class="title-row">
+            <h3>COFFEE TABLE</h3>
+            <div class="badges"><span class="badge cat">Furniture</span></div>
+          </div>
+          <dl>
+            <div><dt>OID(s)</dt><dd>#118..#220 (2)</dd></div>
+            <div><dt>Price / Header</dt><dd>7990 ECU / 0x800a</dd></div>
+            <div><dt>Geometry</dt><dd>24v / 14f</dd></div>
+            <div><dt>World Slot</dt><dd>ERIS / CAPITAL CITY 09-08</dd></div>
+          </dl>
+          
+        </div>
+      </article>
+      <article class="card" data-cat="Interactive / Panel" data-panel="1" data-search="c.b. rig interactive / panel #119 mentor / mentor waystation 04-03 raw_verts">
+        <a href="renders/o_119_c_b_rig.png" target="_blank">
+          <img loading="lazy" src="renders/o_119_c_b_rig.png" alt="C.B. RIG">
+        </a>
+        <div class="meta">
+          <div class="title-row">
+            <h3>C.B. RIG</h3>
+            <div class="badges"><span class="badge cat">Interactive / Panel</span><span class="badge pan">COMMS_PANEL</span></div>
+          </div>
+          <dl>
+            <div><dt>OID(s)</dt><dd>#119</dd></div>
+            <div><dt>Price / Header</dt><dd>29250 ECU / raw_verts</dd></div>
+            <div><dt>Geometry</dt><dd>26v / 12f</dd></div>
+            <div><dt>World Slot</dt><dd>MENTOR / MENTOR WAYSTATION 04-03</dd></div>
+          </dl>
+          <div class="inter"><strong>Panel / Controls:</strong> TUNE / BROADCAST<br><span class="muted">Citizen&#x27;s Band radio transceiver.</span></div>
+        </div>
+      </article>
+      <article class="card" data-cat="Item / Fixture" data-panel="0" data-search="hammer item / fixture #120 dion / dion north 01-04 raw_verts">
+        <a href="renders/o_120_hammer.png" target="_blank">
+          <img loading="lazy" src="renders/o_120_hammer.png" alt="HAMMER">
+        </a>
+        <div class="meta">
+          <div class="title-row">
+            <h3>HAMMER</h3>
+            <div class="badges"><span class="badge cat">Item / Fixture</span></div>
+          </div>
+          <dl>
+            <div><dt>OID(s)</dt><dd>#120</dd></div>
+            <div><dt>Price / Header</dt><dd>390 ECU / raw_verts</dd></div>
+            <div><dt>Geometry</dt><dd>24v / 16f</dd></div>
+            <div><dt>World Slot</dt><dd>DION / DION NORTH 01-04</dd></div>
+          </dl>
+          
+        </div>
+      </article>
+      <article class="card" data-cat="Item / Fixture" data-panel="0" data-search="ghettoblaster item / fixture #121 logos / logos city 06-03 raw_verts">
+        <a href="renders/o_121_ghettoblaster.png" target="_blank">
+          <img loading="lazy" src="renders/o_121_ghettoblaster.png" alt="GHETTOBLASTER">
+        </a>
+        <div class="meta">
+          <div class="title-row">
+            <h3>GHETTOBLASTER</h3>
+            <div class="badges"><span class="badge cat">Item / Fixture</span></div>
+          </div>
+          <dl>
+            <div><dt>OID(s)</dt><dd>#121</dd></div>
+            <div><dt>Price / Header</dt><dd>12990 ECU / raw_verts</dd></div>
+            <div><dt>Geometry</dt><dd>41v / 12f</dd></div>
+            <div><dt>World Slot</dt><dd>LOGOS / LOGOS CITY 06-03</dd></div>
+          </dl>
+          
+        </div>
+      </article>
+      <article class="card" data-cat="Furniture" data-panel="0" data-search="table lamp furniture #122 clotho / clotho new town 02-01 raw_verts">
+        <a href="renders/o_122_table_lamp.png" target="_blank">
+          <img loading="lazy" src="renders/o_122_table_lamp.png" alt="TABLE LAMP">
+        </a>
+        <div class="meta">
+          <div class="title-row">
+            <h3>TABLE LAMP</h3>
+            <div class="badges"><span class="badge cat">Furniture</span></div>
+          </div>
+          <dl>
+            <div><dt>OID(s)</dt><dd>#122</dd></div>
+            <div><dt>Price / Header</dt><dd>2250 ECU / raw_verts</dd></div>
+            <div><dt>Geometry</dt><dd>20v / 13f</dd></div>
+            <div><dt>World Slot</dt><dd>CLOTHO / CLOTHO NEW TOWN 02-01</dd></div>
+          </dl>
+          
+        </div>
+      </article>
+      <article class="card" data-cat="Item / Fixture" data-panel="0" data-search="storage boxes item / fixture #123 eris / snow island 03-00 raw_verts">
+        <a href="renders/o_123_storage_boxes.png" target="_blank">
+          <img loading="lazy" src="renders/o_123_storage_boxes.png" alt="STORAGE BOXES">
+        </a>
+        <div class="meta">
+          <div class="title-row">
+            <h3>STORAGE BOXES</h3>
+            <div class="badges"><span class="badge cat">Item / Fixture</span></div>
+          </div>
+          <dl>
+            <div><dt>OID(s)</dt><dd>#123</dd></div>
+            <div><dt>Price / Header</dt><dd>0 ECU / raw_verts</dd></div>
+            <div><dt>Geometry</dt><dd>24v / 15f</dd></div>
+            <div><dt>World Slot</dt><dd>ERIS / SNOW ISLAND 03-00</dd></div>
+          </dl>
+          
+        </div>
+      </article>
+      <article class="card" data-cat="Item / Fixture" data-panel="0" data-search="electric fire item / fixture #124 eris / capital city 09-09 raw_verts">
+        <a href="renders/o_124_electric_fire.png" target="_blank">
+          <img loading="lazy" src="renders/o_124_electric_fire.png" alt="ELECTRIC FIRE">
+        </a>
+        <div class="meta">
+          <div class="title-row">
+            <h3>ELECTRIC FIRE</h3>
+            <div class="badges"><span class="badge cat">Item / Fixture</span></div>
+          </div>
+          <dl>
+            <div><dt>OID(s)</dt><dd>#124</dd></div>
+            <div><dt>Price / Header</dt><dd>3000 ECU / raw_verts</dd></div>
+            <div><dt>Geometry</dt><dd>42v / 31f</dd></div>
+            <div><dt>World Slot</dt><dd>ERIS / CAPITAL CITY 09-09</dd></div>
+          </dl>
+          
+        </div>
+      </article>
+      <article class="card" data-cat="Item / Fixture" data-panel="0" data-search="receipt item / fixture #125 gaea / chaldea metropolis 06-06 raw_verts">
+        <a href="renders/o_125_receipt.png" target="_blank">
+          <img loading="lazy" src="renders/o_125_receipt.png" alt="RECEIPT">
+        </a>
+        <div class="meta">
+          <div class="title-row">
+            <h3>RECEIPT</h3>
+            <div class="badges"><span class="badge cat">Item / Fixture</span></div>
+          </div>
+          <dl>
+            <div><dt>OID(s)</dt><dd>#125</dd></div>
+            <div><dt>Price / Header</dt><dd>10 ECU / raw_verts</dd></div>
+            <div><dt>Geometry</dt><dd>14v / 6f</dd></div>
+            <div><dt>World Slot</dt><dd>GAEA / CHALDEA METROPOLIS 06-06</dd></div>
+          </dl>
+          
+        </div>
+      </article>
+      <article class="card" data-cat="Item / Fixture" data-panel="0" data-search="davyjones locker item / fixture #126 perseus / alkane base 05-02 raw_verts">
+        <a href="renders/o_126_davyjones_locker.png" target="_blank">
+          <img loading="lazy" src="renders/o_126_davyjones_locker.png" alt="DAVYJONES LOCKER">
+        </a>
+        <div class="meta">
+          <div class="title-row">
+            <h3>DAVYJONES LOCKER</h3>
+            <div class="badges"><span class="badge cat">Item / Fixture</span></div>
+          </div>
+          <dl>
+            <div><dt>OID(s)</dt><dd>#126</dd></div>
+            <div><dt>Price / Header</dt><dd>50000 ECU / raw_verts</dd></div>
+            <div><dt>Geometry</dt><dd>40v / 24f</dd></div>
+            <div><dt>World Slot</dt><dd>PERSEUS / ALKANE BASE 05-02</dd></div>
+          </dl>
+          
+        </div>
+      </article>
+      <article class="card" data-cat="Item / Fixture" data-panel="0" data-search="sunglasses item / fixture #127 clotho / clotho new town 02-01 raw_verts">
+        <a href="renders/o_127_sunglasses.png" target="_blank">
+          <img loading="lazy" src="renders/o_127_sunglasses.png" alt="SUNGLASSES">
+        </a>
+        <div class="meta">
+          <div class="title-row">
+            <h3>SUNGLASSES</h3>
+            <div class="badges"><span class="badge cat">Item / Fixture</span></div>
+          </div>
+          <dl>
+            <div><dt>OID(s)</dt><dd>#127</dd></div>
+            <div><dt>Price / Header</dt><dd>25600 ECU / raw_verts</dd></div>
+            <div><dt>Geometry</dt><dd>15v / 10f</dd></div>
+            <div><dt>World Slot</dt><dd>CLOTHO / CLOTHO NEW TOWN 02-01</dd></div>
+          </dl>
+          
+        </div>
+      </article>
+      <article class="card" data-cat="Item / Fixture" data-panel="0" data-search="washing machine item / fixture #128 template / shop / interior 0x8001">
+        <a href="renders/o_128_washing_machine.png" target="_blank">
+          <img loading="lazy" src="renders/o_128_washing_machine.png" alt="WASHING MACHINE">
+        </a>
+        <div class="meta">
+          <div class="title-row">
+            <h3>WASHING MACHINE</h3>
+            <div class="badges"><span class="badge cat">Item / Fixture</span></div>
+          </div>
+          <dl>
+            <div><dt>OID(s)</dt><dd>#128</dd></div>
+            <div><dt>Price / Header</dt><dd>38990 ECU / 0x8001</dd></div>
+            <div><dt>Geometry</dt><dd>29v / 15f</dd></div>
+            <div><dt>World Slot</dt><dd>Template / Shop / Interior</dd></div>
+          </dl>
+          
+        </div>
+      </article>
+      <article class="card" data-cat="Item / Fixture" data-panel="0" data-search="bathroom scales item / fixture #129 template / shop / interior raw_verts">
+        <a href="renders/o_129_bathroom_scales.png" target="_blank">
+          <img loading="lazy" src="renders/o_129_bathroom_scales.png" alt="BATHROOM SCALES">
+        </a>
+        <div class="meta">
+          <div class="title-row">
+            <h3>BATHROOM SCALES</h3>
+            <div class="badges"><span class="badge cat">Item / Fixture</span></div>
+          </div>
+          <dl>
+            <div><dt>OID(s)</dt><dd>#129</dd></div>
+            <div><dt>Price / Header</dt><dd>2350 ECU / raw_verts</dd></div>
+            <div><dt>Geometry</dt><dd>12v / 5f</dd></div>
+            <div><dt>World Slot</dt><dd>Template / Shop / Interior</dd></div>
+          </dl>
+          
+        </div>
+      </article>
+      <article class="card" data-cat="Item / Fixture" data-panel="0" data-search="fishtank item / fixture #130 template / shop / interior raw_verts">
+        <a href="renders/o_130_fishtank.png" target="_blank">
+          <img loading="lazy" src="renders/o_130_fishtank.png" alt="FISHTANK">
+        </a>
+        <div class="meta">
+          <div class="title-row">
+            <h3>FISHTANK</h3>
+            <div class="badges"><span class="badge cat">Item / Fixture</span></div>
+          </div>
+          <dl>
+            <div><dt>OID(s)</dt><dd>#130</dd></div>
+            <div><dt>Price / Header</dt><dd>75990 ECU / raw_verts</dd></div>
+            <div><dt>Geometry</dt><dd>32v / 18f</dd></div>
+            <div><dt>World Slot</dt><dd>Template / Shop / Interior</dd></div>
+          </dl>
+          
+        </div>
+      </article>
+      <article class="card" data-cat="Item / Fixture" data-panel="0" data-search="book item / fixture #131 template / shop / interior raw_verts">
+        <a href="renders/o_131_book.png" target="_blank">
+          <img loading="lazy" src="renders/o_131_book.png" alt="BOOK">
+        </a>
+        <div class="meta">
+          <div class="title-row">
+            <h3>BOOK</h3>
+            <div class="badges"><span class="badge cat">Item / Fixture</span></div>
+          </div>
+          <dl>
+            <div><dt>OID(s)</dt><dd>#131</dd></div>
+            <div><dt>Price / Header</dt><dd>0 ECU / raw_verts</dd></div>
+            <div><dt>Geometry</dt><dd>24v / 17f</dd></div>
+            <div><dt>World Slot</dt><dd>Template / Shop / Interior</dd></div>
+          </dl>
+          
+        </div>
+      </article>
+      <article class="card" data-cat="Item / Fixture" data-panel="0" data-search="antique sextant item / fixture #132 template / shop / interior raw_verts">
+        <a href="renders/o_132_antique_sextant.png" target="_blank">
+          <img loading="lazy" src="renders/o_132_antique_sextant.png" alt="ANTIQUE SEXTANT">
+        </a>
+        <div class="meta">
+          <div class="title-row">
+            <h3>ANTIQUE SEXTANT</h3>
+            <div class="badges"><span class="badge cat">Item / Fixture</span></div>
+          </div>
+          <dl>
+            <div><dt>OID(s)</dt><dd>#132</dd></div>
+            <div><dt>Price / Header</dt><dd>75000 ECU / raw_verts</dd></div>
+            <div><dt>Geometry</dt><dd>44v / 32f</dd></div>
+            <div><dt>World Slot</dt><dd>Template / Shop / Interior</dd></div>
+          </dl>
+          
+        </div>
+      </article>
+      <article class="card" data-cat="Item / Fixture" data-panel="0" data-search="filofax item / fixture #133 template / shop / interior raw_verts">
+        <a href="renders/o_133_filofax.png" target="_blank">
+          <img loading="lazy" src="renders/o_133_filofax.png" alt="FILOFAX">
+        </a>
+        <div class="meta">
+          <div class="title-row">
+            <h3>FILOFAX</h3>
+            <div class="badges"><span class="badge cat">Item / Fixture</span></div>
+          </div>
+          <dl>
+            <div><dt>OID(s)</dt><dd>#133</dd></div>
+            <div><dt>Price / Header</dt><dd>550 ECU / raw_verts</dd></div>
+            <div><dt>Geometry</dt><dd>33v / 14f</dd></div>
+            <div><dt>World Slot</dt><dd>Template / Shop / Interior</dd></div>
+          </dl>
+          
+        </div>
+      </article>
+      <article class="card" data-cat="Item / Fixture" data-panel="0" data-search="pressure suit item / fixture #134..#144 (2) template / shop / interior raw_verts">
+        <a href="renders/o_134_pressure_suit.png" target="_blank">
+          <img loading="lazy" src="renders/o_134_pressure_suit.png" alt="PRESSURE SUIT">
+        </a>
+        <div class="meta">
+          <div class="title-row">
+            <h3>PRESSURE SUIT</h3>
+            <div class="badges"><span class="badge cat">Item / Fixture</span></div>
+          </div>
+          <dl>
+            <div><dt>OID(s)</dt><dd>#134..#144 (2)</dd></div>
+            <div><dt>Price / Header</dt><dd>0 ECU / raw_verts</dd></div>
+            <div><dt>Geometry</dt><dd>42v / 21f</dd></div>
+            <div><dt>World Slot</dt><dd>Template / Shop / Interior</dd></div>
+          </dl>
+          
+        </div>
+      </article>
+      <article class="card" data-cat="Item / Fixture" data-panel="0" data-search="acme universal item / fixture #135 template / shop / interior raw_verts">
+        <a href="renders/o_135_acme_universal.png" target="_blank">
+          <img loading="lazy" src="renders/o_135_acme_universal.png" alt="ACME UNIVERSAL">
+        </a>
+        <div class="meta">
+          <div class="title-row">
+            <h3>ACME UNIVERSAL</h3>
+            <div class="badges"><span class="badge cat">Item / Fixture</span></div>
+          </div>
+          <dl>
+            <div><dt>OID(s)</dt><dd>#135</dd></div>
+            <div><dt>Price / Header</dt><dd>0 ECU / raw_verts</dd></div>
+            <div><dt>Geometry</dt><dd>47v / 24f</dd></div>
+            <div><dt>World Slot</dt><dd>Template / Shop / Interior</dd></div>
+          </dl>
+          
+        </div>
+      </article>
+      <article class="card" data-cat="Item / Fixture" data-panel="0" data-search="heat resist suit item / fixture #136 template / shop / interior raw_verts">
+        <a href="renders/o_136_heat_resist_suit.png" target="_blank">
+          <img loading="lazy" src="renders/o_136_heat_resist_suit.png" alt="HEAT RESIST SUIT">
+        </a>
+        <div class="meta">
+          <div class="title-row">
+            <h3>HEAT RESIST SUIT</h3>
+            <div class="badges"><span class="badge cat">Item / Fixture</span></div>
+          </div>
+          <dl>
+            <div><dt>OID(s)</dt><dd>#136</dd></div>
+            <div><dt>Price / Header</dt><dd>0 ECU / raw_verts</dd></div>
+            <div><dt>Geometry</dt><dd>50v / 23f</dd></div>
+            <div><dt>World Slot</dt><dd>Template / Shop / Interior</dd></div>
+          </dl>
+          
+        </div>
+      </article>
+      <article class="card" data-cat="Item / Fixture" data-panel="0" data-search="thermal undies item / fixture #137 template / shop / interior raw_verts">
+        <a href="renders/o_137_thermal_undies.png" target="_blank">
+          <img loading="lazy" src="renders/o_137_thermal_undies.png" alt="THERMAL UNDIES">
+        </a>
+        <div class="meta">
+          <div class="title-row">
+            <h3>THERMAL UNDIES</h3>
+            <div class="badges"><span class="badge cat">Item / Fixture</span></div>
+          </div>
+          <dl>
+            <div><dt>OID(s)</dt><dd>#137</dd></div>
+            <div><dt>Price / Header</dt><dd>0 ECU / raw_verts</dd></div>
+            <div><dt>Geometry</dt><dd>32v / 22f</dd></div>
+            <div><dt>World Slot</dt><dd>Template / Shop / Interior</dd></div>
+          </dl>
+          
+        </div>
+      </article>
+      <article class="card" data-cat="Item / Fixture" data-panel="0" data-search="shopping bag item / fixture #138 template / shop / interior raw_verts">
+        <a href="renders/o_138_shopping_bag.png" target="_blank">
+          <img loading="lazy" src="renders/o_138_shopping_bag.png" alt="SHOPPING BAG">
+        </a>
+        <div class="meta">
+          <div class="title-row">
+            <h3>SHOPPING BAG</h3>
+            <div class="badges"><span class="badge cat">Item / Fixture</span></div>
+          </div>
+          <dl>
+            <div><dt>OID(s)</dt><dd>#138</dd></div>
+            <div><dt>Price / Header</dt><dd>4200 ECU / raw_verts</dd></div>
+            <div><dt>Geometry</dt><dd>16v / 11f</dd></div>
+            <div><dt>World Slot</dt><dd>Template / Shop / Interior</dd></div>
+          </dl>
+          
+        </div>
+      </article>
+      <article class="card" data-cat="Item / Fixture" data-panel="0" data-search="corn flakes item / fixture #139 template / shop / interior raw_verts">
+        <a href="renders/o_139_corn_flakes.png" target="_blank">
+          <img loading="lazy" src="renders/o_139_corn_flakes.png" alt="CORN FLAKES">
+        </a>
+        <div class="meta">
+          <div class="title-row">
+            <h3>CORN FLAKES</h3>
+            <div class="badges"><span class="badge cat">Item / Fixture</span></div>
+          </div>
+          <dl>
+            <div><dt>OID(s)</dt><dd>#139</dd></div>
+            <div><dt>Price / Header</dt><dd>150 ECU / raw_verts</dd></div>
+            <div><dt>Geometry</dt><dd>16v / 6f</dd></div>
+            <div><dt>World Slot</dt><dd>Template / Shop / Interior</dd></div>
+          </dl>
+          
+        </div>
+      </article>
+      <article class="card" data-cat="Furniture" data-panel="0" data-search="bed furniture #140..#313 (8) template / shop / interior raw_verts">
+        <a href="renders/o_140_bed.png" target="_blank">
+          <img loading="lazy" src="renders/o_140_bed.png" alt="BED">
+        </a>
+        <div class="meta">
+          <div class="title-row">
+            <h3>BED</h3>
+            <div class="badges"><span class="badge cat">Furniture</span></div>
+          </div>
+          <dl>
+            <div><dt>OID(s)</dt><dd>#140..#313 (8)</dd></div>
+            <div><dt>Price / Header</dt><dd>30000 ECU / raw_verts</dd></div>
+            <div><dt>Geometry</dt><dd>26v / 20f</dd></div>
+            <div><dt>World Slot</dt><dd>Template / Shop / Interior</dd></div>
+          </dl>
+          
+        </div>
+      </article>
+      <article class="card" data-cat="Item / Fixture" data-panel="0" data-search="fax item / fixture #141 template / shop / interior raw_verts">
+        <a href="renders/o_141_fax.png" target="_blank">
+          <img loading="lazy" src="renders/o_141_fax.png" alt="FAX">
+        </a>
+        <div class="meta">
+          <div class="title-row">
+            <h3>FAX</h3>
+            <div class="badges"><span class="badge cat">Item / Fixture</span></div>
+          </div>
+          <dl>
+            <div><dt>OID(s)</dt><dd>#141</dd></div>
+            <div><dt>Price / Header</dt><dd>79900 ECU / raw_verts</dd></div>
+            <div><dt>Geometry</dt><dd>24v / 10f</dd></div>
+            <div><dt>World Slot</dt><dd>Template / Shop / Interior</dd></div>
+          </dl>
+          
+        </div>
+      </article>
+      <article class="card" data-cat="Item / Fixture" data-panel="0" data-search="photocopier item / fixture #142 template / shop / interior raw_verts">
+        <a href="renders/o_142_photocopier.png" target="_blank">
+          <img loading="lazy" src="renders/o_142_photocopier.png" alt="PHOTOCOPIER">
+        </a>
+        <div class="meta">
+          <div class="title-row">
+            <h3>PHOTOCOPIER</h3>
+            <div class="badges"><span class="badge cat">Item / Fixture</span></div>
+          </div>
+          <dl>
+            <div><dt>OID(s)</dt><dd>#142</dd></div>
+            <div><dt>Price / Header</dt><dd>49900 ECU / raw_verts</dd></div>
+            <div><dt>Geometry</dt><dd>24v / 12f</dd></div>
+            <div><dt>World Slot</dt><dd>Template / Shop / Interior</dd></div>
+          </dl>
+          
+        </div>
+      </article>
+      <article class="card" data-cat="Item / Fixture" data-panel="0" data-search="clipboard item / fixture #143 template / shop / interior raw_verts">
+        <a href="renders/o_143_clipboard.png" target="_blank">
+          <img loading="lazy" src="renders/o_143_clipboard.png" alt="CLIPBOARD">
+        </a>
+        <div class="meta">
+          <div class="title-row">
+            <h3>CLIPBOARD</h3>
+            <div class="badges"><span class="badge cat">Item / Fixture</span></div>
+          </div>
+          <dl>
+            <div><dt>OID(s)</dt><dd>#143</dd></div>
+            <div><dt>Price / Header</dt><dd>420 ECU / raw_verts</dd></div>
+            <div><dt>Geometry</dt><dd>14v / 6f</dd></div>
+            <div><dt>World Slot</dt><dd>Template / Shop / Interior</dd></div>
+          </dl>
+          
+        </div>
+      </article>
+      <article class="card" data-cat="Item / Fixture" data-panel="0" data-search="timed detonator item / fixture #145 template / shop / interior raw_verts">
+        <a href="renders/o_145_timed_detonator.png" target="_blank">
+          <img loading="lazy" src="renders/o_145_timed_detonator.png" alt="TIMED DETONATOR">
+        </a>
+        <div class="meta">
+          <div class="title-row">
+            <h3>TIMED DETONATOR</h3>
+            <div class="badges"><span class="badge cat">Item / Fixture</span></div>
+          </div>
+          <dl>
+            <div><dt>OID(s)</dt><dd>#145</dd></div>
+            <div><dt>Price / Header</dt><dd>0 ECU / raw_verts</dd></div>
+            <div><dt>Geometry</dt><dd>24v / 15f</dd></div>
+            <div><dt>World Slot</dt><dd>Template / Shop / Interior</dd></div>
+          </dl>
+          
+        </div>
+      </article>
+      <article class="card" data-cat="Item / Fixture" data-panel="0" data-search="memo pad item / fixture #146 template / shop / interior raw_verts">
+        <a href="renders/o_146_memo_pad.png" target="_blank">
+          <img loading="lazy" src="renders/o_146_memo_pad.png" alt="MEMO PAD">
+        </a>
+        <div class="meta">
+          <div class="title-row">
+            <h3>MEMO PAD</h3>
+            <div class="badges"><span class="badge cat">Item / Fixture</span></div>
+          </div>
+          <dl>
+            <div><dt>OID(s)</dt><dd>#146</dd></div>
+            <div><dt>Price / Header</dt><dd>50 ECU / raw_verts</dd></div>
+            <div><dt>Geometry</dt><dd>12v / 5f</dd></div>
+            <div><dt>World Slot</dt><dd>Template / Shop / Interior</dd></div>
+          </dl>
+          
+        </div>
+      </article>
+      <article class="card" data-cat="Item / Fixture" data-panel="0" data-search="phone message item / fixture #147 template / shop / interior raw_verts">
+        <a href="renders/o_147_phone_message.png" target="_blank">
+          <img loading="lazy" src="renders/o_147_phone_message.png" alt="PHONE MESSAGE">
+        </a>
+        <div class="meta">
+          <div class="title-row">
+            <h3>PHONE MESSAGE</h3>
+            <div class="badges"><span class="badge cat">Item / Fixture</span></div>
+          </div>
+          <dl>
+            <div><dt>OID(s)</dt><dd>#147</dd></div>
+            <div><dt>Price / Header</dt><dd>4900 ECU / raw_verts</dd></div>
+            <div><dt>Geometry</dt><dd>24v / 17f</dd></div>
+            <div><dt>World Slot</dt><dd>Template / Shop / Interior</dd></div>
+          </dl>
+          
+        </div>
+      </article>
+      <article class="card" data-cat="Item / Fixture" data-panel="0" data-search="ansafone item / fixture #148 template / shop / interior raw_verts">
+        <a href="renders/o_148_ansafone.png" target="_blank">
+          <img loading="lazy" src="renders/o_148_ansafone.png" alt="ANSAFONE">
+        </a>
+        <div class="meta">
+          <div class="title-row">
+            <h3>ANSAFONE</h3>
+            <div class="badges"><span class="badge cat">Item / Fixture</span></div>
+          </div>
+          <dl>
+            <div><dt>OID(s)</dt><dd>#148</dd></div>
+            <div><dt>Price / Header</dt><dd>24000 ECU / raw_verts</dd></div>
+            <div><dt>Geometry</dt><dd>32v / 10f</dd></div>
+            <div><dt>World Slot</dt><dd>Template / Shop / Interior</dd></div>
+          </dl>
+          
+        </div>
+      </article>
+      <article class="card" data-cat="Item / Fixture" data-panel="0" data-search="geiger counter item / fixture #149 template / shop / interior raw_verts">
+        <a href="renders/o_149_geiger_counter.png" target="_blank">
+          <img loading="lazy" src="renders/o_149_geiger_counter.png" alt="GEIGER COUNTER">
+        </a>
+        <div class="meta">
+          <div class="title-row">
+            <h3>GEIGER COUNTER</h3>
+            <div class="badges"><span class="badge cat">Item / Fixture</span></div>
+          </div>
+          <dl>
+            <div><dt>OID(s)</dt><dd>#149</dd></div>
+            <div><dt>Price / Header</dt><dd>99900 ECU / raw_verts</dd></div>
+            <div><dt>Geometry</dt><dd>38v / 22f</dd></div>
+            <div><dt>World Slot</dt><dd>Template / Shop / Interior</dd></div>
+          </dl>
+          
+        </div>
+      </article>
+      <article class="card" data-cat="Item / Fixture" data-panel="0" data-search="top secret file item / fixture #150 template / shop / interior raw_verts">
+        <a href="renders/o_150_top_secret_file.png" target="_blank">
+          <img loading="lazy" src="renders/o_150_top_secret_file.png" alt="TOP SECRET FILE">
+        </a>
+        <div class="meta">
+          <div class="title-row">
+            <h3>TOP SECRET FILE</h3>
+            <div class="badges"><span class="badge cat">Item / Fixture</span></div>
+          </div>
+          <dl>
+            <div><dt>OID(s)</dt><dd>#150</dd></div>
+            <div><dt>Price / Header</dt><dd>750 ECU / raw_verts</dd></div>
+            <div><dt>Geometry</dt><dd>16v / 10f</dd></div>
+            <div><dt>World Slot</dt><dd>Template / Shop / Interior</dd></div>
+          </dl>
+          
+        </div>
+      </article>
+      <article class="card" data-cat="Item / Fixture" data-panel="0" data-search="damocles file item / fixture #151 template / shop / interior raw_verts">
+        <a href="renders/o_151_damocles_file.png" target="_blank">
+          <img loading="lazy" src="renders/o_151_damocles_file.png" alt="DAMOCLES FILE">
+        </a>
+        <div class="meta">
+          <div class="title-row">
+            <h3>DAMOCLES FILE</h3>
+            <div class="badges"><span class="badge cat">Item / Fixture</span></div>
+          </div>
+          <dl>
+            <div><dt>OID(s)</dt><dd>#151</dd></div>
+            <div><dt>Price / Header</dt><dd>1500 ECU / raw_verts</dd></div>
+            <div><dt>Geometry</dt><dd>13v / 7f</dd></div>
+            <div><dt>World Slot</dt><dd>Template / Shop / Interior</dd></div>
+          </dl>
+          
+        </div>
+      </article>
+      <article class="card" data-cat="Item / Fixture" data-panel="0" data-search="piano item / fixture #152 template / shop / interior raw_verts">
+        <a href="renders/o_152_piano.png" target="_blank">
+          <img loading="lazy" src="renders/o_152_piano.png" alt="PIANO">
+        </a>
+        <div class="meta">
+          <div class="title-row">
+            <h3>PIANO</h3>
+            <div class="badges"><span class="badge cat">Item / Fixture</span></div>
+          </div>
+          <dl>
+            <div><dt>OID(s)</dt><dd>#152</dd></div>
+            <div><dt>Price / Header</dt><dd>0 ECU / raw_verts</dd></div>
+            <div><dt>Geometry</dt><dd>24v / 13f</dd></div>
+            <div><dt>World Slot</dt><dd>Template / Shop / Interior</dd></div>
+          </dl>
+          
+        </div>
+      </article>
+      <article class="card" data-cat="Item / Fixture" data-panel="0" data-search="scroll item / fixture #153 template / shop / interior raw_verts">
+        <a href="renders/o_153_scroll.png" target="_blank">
+          <img loading="lazy" src="renders/o_153_scroll.png" alt="SCROLL">
+        </a>
+        <div class="meta">
+          <div class="title-row">
+            <h3>SCROLL</h3>
+            <div class="badges"><span class="badge cat">Item / Fixture</span></div>
+          </div>
+          <dl>
+            <div><dt>OID(s)</dt><dd>#153</dd></div>
+            <div><dt>Price / Header</dt><dd>50000 ECU / raw_verts</dd></div>
+            <div><dt>Geometry</dt><dd>16v / 14f</dd></div>
+            <div><dt>World Slot</dt><dd>Template / Shop / Interior</dd></div>
+          </dl>
+          
+        </div>
+      </article>
+      <article class="card" data-cat="Item / Fixture" data-panel="0" data-search="note pad item / fixture #154 template / shop / interior raw_verts">
+        <a href="renders/o_154_note_pad.png" target="_blank">
+          <img loading="lazy" src="renders/o_154_note_pad.png" alt="NOTE PAD">
+        </a>
+        <div class="meta">
+          <div class="title-row">
+            <h3>NOTE PAD</h3>
+            <div class="badges"><span class="badge cat">Item / Fixture</span></div>
+          </div>
+          <dl>
+            <div><dt>OID(s)</dt><dd>#154</dd></div>
+            <div><dt>Price / Header</dt><dd>80 ECU / raw_verts</dd></div>
+            <div><dt>Geometry</dt><dd>16v / 5f</dd></div>
+            <div><dt>World Slot</dt><dd>Template / Shop / Interior</dd></div>
+          </dl>
+          
+        </div>
+      </article>
+      <article class="card" data-cat="Item / Fixture" data-panel="0" data-search="antigrav item / fixture #157..#285 (3) template / shop / interior 0x8001">
+        <a href="renders/o_157_antigrav.png" target="_blank">
+          <img loading="lazy" src="renders/o_157_antigrav.png" alt="ANTIGRAV">
+        </a>
+        <div class="meta">
+          <div class="title-row">
+            <h3>ANTIGRAV</h3>
+            <div class="badges"><span class="badge cat">Item / Fixture</span></div>
+          </div>
+          <dl>
+            <div><dt>OID(s)</dt><dd>#157..#285 (3)</dd></div>
+            <div><dt>Price / Header</dt><dd>0 ECU / 0x8001</dd></div>
+            <div><dt>Geometry</dt><dd>13v / 11f</dd></div>
+            <div><dt>World Slot</dt><dd>Template / Shop / Interior</dd></div>
+          </dl>
+          
+        </div>
+      </article>
+      <article class="card" data-cat="Interactive / Panel" data-panel="1" data-search="novabomb interactive / panel #163 template / shop / interior 0x8001">
+        <a href="renders/o_163_novabomb.png" target="_blank">
+          <img loading="lazy" src="renders/o_163_novabomb.png" alt="NOVABOMB">
+        </a>
+        <div class="meta">
+          <div class="title-row">
+            <h3>NOVABOMB</h3>
+            <div class="badges"><span class="badge cat">Interactive / Panel</span><span class="badge pan">DETONATOR_DEVICE</span></div>
+          </div>
+          <dl>
+            <div><dt>OID(s)</dt><dd>#163</dd></div>
+            <div><dt>Price / Header</dt><dd>0 ECU / 0x8001</dd></div>
+            <div><dt>Geometry</dt><dd>14v / 7f</dd></div>
+            <div><dt>World Slot</dt><dd>Template / Shop / Interior</dd></div>
+          </dl>
+          <div class="inter"><strong>Panel / Controls:</strong> 4 CODED DETONATORS, ARM / DETONATE<br><span class="muted">Primary NovaBomb device; requires the four coded detonators switched on to detonate.</span></div>
+        </div>
+      </article>
+      <article class="card" data-cat="Item / Fixture" data-panel="0" data-search="black beacon item / fixture #164..#171 (8) template / shop / interior 0x8003">
+        <a href="renders/o_164_black_beacon.png" target="_blank">
+          <img loading="lazy" src="renders/o_164_black_beacon.png" alt="BLACK BEACON">
+        </a>
+        <div class="meta">
+          <div class="title-row">
+            <h3>BLACK BEACON</h3>
+            <div class="badges"><span class="badge cat">Item / Fixture</span></div>
+          </div>
+          <dl>
+            <div><dt>OID(s)</dt><dd>#164..#171 (8)</dd></div>
+            <div><dt>Price / Header</dt><dd>0 ECU / 0x8003</dd></div>
+            <div><dt>Geometry</dt><dd>27v / 6f</dd></div>
+            <div><dt>World Slot</dt><dd>Template / Shop / Interior</dd></div>
+          </dl>
+          
+        </div>
+      </article>
+      <article class="card" data-cat="Item / Fixture" data-panel="0" data-search="blue beacon item / fixture #172..#175 (4) template / shop / interior 0x8003">
+        <a href="renders/o_172_blue_beacon.png" target="_blank">
+          <img loading="lazy" src="renders/o_172_blue_beacon.png" alt="BLUE BEACON">
+        </a>
+        <div class="meta">
+          <div class="title-row">
+            <h3>BLUE BEACON</h3>
+            <div class="badges"><span class="badge cat">Item / Fixture</span></div>
+          </div>
+          <dl>
+            <div><dt>OID(s)</dt><dd>#172..#175 (4)</dd></div>
+            <div><dt>Price / Header</dt><dd>0 ECU / 0x8003</dd></div>
+            <div><dt>Geometry</dt><dd>27v / 6f</dd></div>
+            <div><dt>World Slot</dt><dd>Template / Shop / Interior</dd></div>
+          </dl>
+          
+        </div>
+      </article>
+      <article class="card" data-cat="Item / Fixture" data-panel="0" data-search="red beacon item / fixture #176..#179 (4) template / shop / interior 0x8003">
+        <a href="renders/o_176_red_beacon.png" target="_blank">
+          <img loading="lazy" src="renders/o_176_red_beacon.png" alt="RED BEACON">
+        </a>
+        <div class="meta">
+          <div class="title-row">
+            <h3>RED BEACON</h3>
+            <div class="badges"><span class="badge cat">Item / Fixture</span></div>
+          </div>
+          <dl>
+            <div><dt>OID(s)</dt><dd>#176..#179 (4)</dd></div>
+            <div><dt>Price / Header</dt><dd>0 ECU / 0x8003</dd></div>
+            <div><dt>Geometry</dt><dd>27v / 6f</dd></div>
+            <div><dt>World Slot</dt><dd>Template / Shop / Interior</dd></div>
+          </dl>
+          
+        </div>
+      </article>
+      <article class="card" data-cat="Key / Access" data-panel="0" data-search="key - 99 chevy key / access #180 template / shop / interior 0x8008">
+        <a href="renders/o_180_key_99_chevy.png" target="_blank">
+          <img loading="lazy" src="renders/o_180_key_99_chevy.png" alt="KEY - 99 CHEVY">
+        </a>
+        <div class="meta">
+          <div class="title-row">
+            <h3>KEY - 99 CHEVY</h3>
+            <div class="badges"><span class="badge cat">Key / Access</span></div>
+          </div>
+          <dl>
+            <div><dt>OID(s)</dt><dd>#180</dd></div>
+            <div><dt>Price / Header</dt><dd>50000 ECU / 0x8008</dd></div>
+            <div><dt>Geometry</dt><dd>18v / 14f</dd></div>
+            <div><dt>World Slot</dt><dd>Template / Shop / Interior</dd></div>
+          </dl>
+          
+        </div>
+      </article>
+      <article class="card" data-cat="Key / Access" data-panel="0" data-search="key - eagle 9se key / access #181 template / shop / interior 0x8008">
+        <a href="renders/o_181_key_eagle_9se.png" target="_blank">
+          <img loading="lazy" src="renders/o_181_key_eagle_9se.png" alt="KEY - EAGLE 9SE">
+        </a>
+        <div class="meta">
+          <div class="title-row">
+            <h3>KEY - EAGLE 9SE</h3>
+            <div class="badges"><span class="badge cat">Key / Access</span></div>
+          </div>
+          <dl>
+            <div><dt>OID(s)</dt><dd>#181</dd></div>
+            <div><dt>Price / Header</dt><dd>0 ECU / 0x8008</dd></div>
+            <div><dt>Geometry</dt><dd>18v / 14f</dd></div>
+            <div><dt>World Slot</dt><dd>Template / Shop / Interior</dd></div>
+          </dl>
+          
+        </div>
+      </article>
+      <article class="card" data-cat="Key / Access" data-panel="0" data-search="key - bestcupand key / access #182 template / shop / interior 0x8008">
+        <a href="renders/o_182_key_bestcupand.png" target="_blank">
+          <img loading="lazy" src="renders/o_182_key_bestcupand.png" alt="KEY - BESTCUPAND">
+        </a>
+        <div class="meta">
+          <div class="title-row">
+            <h3>KEY - BESTCUPAND</h3>
+            <div class="badges"><span class="badge cat">Key / Access</span></div>
+          </div>
+          <dl>
+            <div><dt>OID(s)</dt><dd>#182</dd></div>
+            <div><dt>Price / Header</dt><dd>0 ECU / 0x8008</dd></div>
+            <div><dt>Geometry</dt><dd>18v / 14f</dd></div>
+            <div><dt>World Slot</dt><dd>Template / Shop / Interior</dd></div>
+          </dl>
+          
+        </div>
+      </article>
+      <article class="card" data-cat="Key / Access" data-panel="0" data-search="key- v.i.p. limo key / access #183 template / shop / interior 0x8008">
+        <a href="renders/o_183_key_v_i_p_limo.png" target="_blank">
+          <img loading="lazy" src="renders/o_183_key_v_i_p_limo.png" alt="KEY- V.I.P. LIMO">
+        </a>
+        <div class="meta">
+          <div class="title-row">
+            <h3>KEY- V.I.P. LIMO</h3>
+            <div class="badges"><span class="badge cat">Key / Access</span></div>
+          </div>
+          <dl>
+            <div><dt>OID(s)</dt><dd>#183</dd></div>
+            <div><dt>Price / Header</dt><dd>0 ECU / 0x8008</dd></div>
+            <div><dt>Geometry</dt><dd>18v / 14f</dd></div>
+            <div><dt>World Slot</dt><dd>Template / Shop / Interior</dd></div>
+          </dl>
+          
+        </div>
+      </article>
+      <article class="card" data-cat="Key / Access" data-panel="0" data-search="key- targ tourer key / access #184 template / shop / interior 0x8008">
+        <a href="renders/o_184_key_targ_tourer.png" target="_blank">
+          <img loading="lazy" src="renders/o_184_key_targ_tourer.png" alt="KEY- TARG TOURER">
+        </a>
+        <div class="meta">
+          <div class="title-row">
+            <h3>KEY- TARG TOURER</h3>
+            <div class="badges"><span class="badge cat">Key / Access</span></div>
+          </div>
+          <dl>
+            <div><dt>OID(s)</dt><dd>#184</dd></div>
+            <div><dt>Price / Header</dt><dd>30000 ECU / 0x8008</dd></div>
+            <div><dt>Geometry</dt><dd>18v / 14f</dd></div>
+            <div><dt>World Slot</dt><dd>Template / Shop / Interior</dd></div>
+          </dl>
+          
+        </div>
+      </article>
+      <article class="card" data-cat="Key / Access" data-panel="0" data-search="key- concord iii key / access #188 template / shop / interior 0x8008">
+        <a href="renders/o_188_key_concord_iii.png" target="_blank">
+          <img loading="lazy" src="renders/o_188_key_concord_iii.png" alt="KEY- CONCORD III">
+        </a>
+        <div class="meta">
+          <div class="title-row">
+            <h3>KEY- CONCORD III</h3>
+            <div class="badges"><span class="badge cat">Key / Access</span></div>
+          </div>
+          <dl>
+            <div><dt>OID(s)</dt><dd>#188</dd></div>
+            <div><dt>Price / Header</dt><dd>0 ECU / 0x8008</dd></div>
+            <div><dt>Geometry</dt><dd>18v / 14f</dd></div>
+            <div><dt>World Slot</dt><dd>Template / Shop / Interior</dd></div>
+          </dl>
+          
+        </div>
+      </article>
+      <article class="card" data-cat="Key / Access" data-panel="0" data-search="key - bullet key / access #190 template / shop / interior 0x8008">
+        <a href="renders/o_190_key_bullet.png" target="_blank">
+          <img loading="lazy" src="renders/o_190_key_bullet.png" alt="KEY - BULLET">
+        </a>
+        <div class="meta">
+          <div class="title-row">
+            <h3>KEY - BULLET</h3>
+            <div class="badges"><span class="badge cat">Key / Access</span></div>
+          </div>
+          <dl>
+            <div><dt>OID(s)</dt><dd>#190</dd></div>
+            <div><dt>Price / Header</dt><dd>0 ECU / 0x8008</dd></div>
+            <div><dt>Geometry</dt><dd>18v / 14f</dd></div>
+            <div><dt>World Slot</dt><dd>Template / Shop / Interior</dd></div>
+          </dl>
+          
+        </div>
+      </article>
+      <article class="card" data-cat="Key / Access" data-panel="0" data-search="key - 22 cv key / access #191 template / shop / interior 0x8008">
+        <a href="renders/o_191_key_22_cv.png" target="_blank">
+          <img loading="lazy" src="renders/o_191_key_22_cv.png" alt="KEY - 22 CV">
+        </a>
+        <div class="meta">
+          <div class="title-row">
+            <h3>KEY - 22 CV</h3>
+            <div class="badges"><span class="badge cat">Key / Access</span></div>
+          </div>
+          <dl>
+            <div><dt>OID(s)</dt><dd>#191</dd></div>
+            <div><dt>Price / Header</dt><dd>99000 ECU / 0x8008</dd></div>
+            <div><dt>Geometry</dt><dd>18v / 14f</dd></div>
+            <div><dt>World Slot</dt><dd>Template / Shop / Interior</dd></div>
+          </dl>
+          
+        </div>
+      </article>
+      <article class="card" data-cat="Furniture" data-panel="0" data-search="coffee table furniture #192..#221 (2) template / shop / interior 0x800a">
+        <a href="renders/o_192_coffee_table.png" target="_blank">
+          <img loading="lazy" src="renders/o_192_coffee_table.png" alt="COFFEE TABLE">
+        </a>
+        <div class="meta">
+          <div class="title-row">
+            <h3>COFFEE TABLE</h3>
+            <div class="badges"><span class="badge cat">Furniture</span></div>
+          </div>
+          <dl>
+            <div><dt>OID(s)</dt><dd>#192..#221 (2)</dd></div>
+            <div><dt>Price / Header</dt><dd>8500 ECU / 0x800a</dd></div>
+            <div><dt>Geometry</dt><dd>24v / 14f</dd></div>
+            <div><dt>World Slot</dt><dd>Template / Shop / Interior</dd></div>
+          </dl>
+          
+        </div>
+      </article>
+      <article class="card" data-cat="Furniture" data-panel="0" data-search="table furniture #200..#207 (4) template / shop / interior 0x800a">
+        <a href="renders/o_200_table.png" target="_blank">
+          <img loading="lazy" src="renders/o_200_table.png" alt="TABLE">
+        </a>
+        <div class="meta">
+          <div class="title-row">
+            <h3>TABLE</h3>
+            <div class="badges"><span class="badge cat">Furniture</span></div>
+          </div>
+          <dl>
+            <div><dt>OID(s)</dt><dd>#200..#207 (4)</dd></div>
+            <div><dt>Price / Header</dt><dd>28990 ECU / 0x800a</dd></div>
+            <div><dt>Geometry</dt><dd>40v / 22f</dd></div>
+            <div><dt>World Slot</dt><dd>Template / Shop / Interior</dd></div>
+          </dl>
+          
+        </div>
+      </article>
+      <article class="card" data-cat="Furniture" data-panel="0" data-search="table furniture #202 template / shop / interior 0x800a">
+        <a href="renders/o_202_table.png" target="_blank">
+          <img loading="lazy" src="renders/o_202_table.png" alt="TABLE">
+        </a>
+        <div class="meta">
+          <div class="title-row">
+            <h3>TABLE</h3>
+            <div class="badges"><span class="badge cat">Furniture</span></div>
+          </div>
+          <dl>
+            <div><dt>OID(s)</dt><dd>#202</dd></div>
+            <div><dt>Price / Header</dt><dd>35990 ECU / 0x800a</dd></div>
+            <div><dt>Geometry</dt><dd>40v / 22f</dd></div>
+            <div><dt>World Slot</dt><dd>Template / Shop / Interior</dd></div>
+          </dl>
+          
+        </div>
+      </article>
+      <article class="card" data-cat="Furniture" data-panel="0" data-search="table furniture #204 template / shop / interior 0x800a">
+        <a href="renders/o_204_table.png" target="_blank">
+          <img loading="lazy" src="renders/o_204_table.png" alt="TABLE">
+        </a>
+        <div class="meta">
+          <div class="title-row">
+            <h3>TABLE</h3>
+            <div class="badges"><span class="badge cat">Furniture</span></div>
+          </div>
+          <dl>
+            <div><dt>OID(s)</dt><dd>#204</dd></div>
+            <div><dt>Price / Header</dt><dd>30990 ECU / 0x800a</dd></div>
+            <div><dt>Geometry</dt><dd>40v / 22f</dd></div>
+            <div><dt>World Slot</dt><dd>Template / Shop / Interior</dd></div>
+          </dl>
+          
+        </div>
+      </article>
+      <article class="card" data-cat="Furniture" data-panel="0" data-search="table furniture #205..#208 (2) template / shop / interior 0x800a">
+        <a href="renders/o_205_table.png" target="_blank">
+          <img loading="lazy" src="renders/o_205_table.png" alt="TABLE">
+        </a>
+        <div class="meta">
+          <div class="title-row">
+            <h3>TABLE</h3>
+            <div class="badges"><span class="badge cat">Furniture</span></div>
+          </div>
+          <dl>
+            <div><dt>OID(s)</dt><dd>#205..#208 (2)</dd></div>
+            <div><dt>Price / Header</dt><dd>25450 ECU / 0x800a</dd></div>
+            <div><dt>Geometry</dt><dd>40v / 22f</dd></div>
+            <div><dt>World Slot</dt><dd>Template / Shop / Interior</dd></div>
+          </dl>
+          
+        </div>
+      </article>
+      <article class="card" data-cat="Furniture" data-panel="0" data-search="chair furniture #212 template / shop / interior 0x800a">
+        <a href="renders/o_212_chair.png" target="_blank">
+          <img loading="lazy" src="renders/o_212_chair.png" alt="CHAIR">
+        </a>
+        <div class="meta">
+          <div class="title-row">
+            <h3>CHAIR</h3>
+            <div class="badges"><span class="badge cat">Furniture</span></div>
+          </div>
+          <dl>
+            <div><dt>OID(s)</dt><dd>#212</dd></div>
+            <div><dt>Price / Header</dt><dd>13850 ECU / 0x800a</dd></div>
+            <div><dt>Geometry</dt><dd>40v / 26f</dd></div>
+            <div><dt>World Slot</dt><dd>Template / Shop / Interior</dd></div>
+          </dl>
+          
+        </div>
+      </article>
+      <article class="card" data-cat="Furniture" data-panel="0" data-search="chair furniture #214 template / shop / interior 0x800a">
+        <a href="renders/o_214_chair.png" target="_blank">
+          <img loading="lazy" src="renders/o_214_chair.png" alt="CHAIR">
+        </a>
+        <div class="meta">
+          <div class="title-row">
+            <h3>CHAIR</h3>
+            <div class="badges"><span class="badge cat">Furniture</span></div>
+          </div>
+          <dl>
+            <div><dt>OID(s)</dt><dd>#214</dd></div>
+            <div><dt>Price / Header</dt><dd>10850 ECU / 0x800a</dd></div>
+            <div><dt>Geometry</dt><dd>40v / 26f</dd></div>
+            <div><dt>World Slot</dt><dd>Template / Shop / Interior</dd></div>
+          </dl>
+          
+        </div>
+      </article>
+      <article class="card" data-cat="Item / Fixture" data-panel="0" data-search="lottery ticket item / fixture #218 template / shop / interior raw_verts">
+        <a href="renders/o_218_lottery_ticket.png" target="_blank">
+          <img loading="lazy" src="renders/o_218_lottery_ticket.png" alt="LOTTERY TICKET">
+        </a>
+        <div class="meta">
+          <div class="title-row">
+            <h3>LOTTERY TICKET</h3>
+            <div class="badges"><span class="badge cat">Item / Fixture</span></div>
+          </div>
+          <dl>
+            <div><dt>OID(s)</dt><dd>#218</dd></div>
+            <div><dt>Price / Header</dt><dd>50 ECU / raw_verts</dd></div>
+            <div><dt>Geometry</dt><dd>12v / 5f</dd></div>
+            <div><dt>World Slot</dt><dd>Template / Shop / Interior</dd></div>
+          </dl>
+          
+        </div>
+      </article>
+      <article class="card" data-cat="Item / Fixture" data-panel="0" data-search="cheese sandwich item / fixture #219 template / shop / interior raw_verts">
+        <a href="renders/o_219_cheese_sandwich.png" target="_blank">
+          <img loading="lazy" src="renders/o_219_cheese_sandwich.png" alt="CHEESE SANDWICH">
+        </a>
+        <div class="meta">
+          <div class="title-row">
+            <h3>CHEESE SANDWICH</h3>
+            <div class="badges"><span class="badge cat">Item / Fixture</span></div>
+          </div>
+          <dl>
+            <div><dt>OID(s)</dt><dd>#219</dd></div>
+            <div><dt>Price / Header</dt><dd>50 ECU / raw_verts</dd></div>
+            <div><dt>Geometry</dt><dd>12v / 8f</dd></div>
+            <div><dt>World Slot</dt><dd>Template / Shop / Interior</dd></div>
+          </dl>
+          
+        </div>
+      </article>
+      <article class="card" data-cat="Furniture" data-panel="0" data-search="coffee table furniture #222..#224 (3) template / shop / interior 0x800a">
+        <a href="renders/o_222_coffee_table.png" target="_blank">
+          <img loading="lazy" src="renders/o_222_coffee_table.png" alt="COFFEE TABLE">
+        </a>
+        <div class="meta">
+          <div class="title-row">
+            <h3>COFFEE TABLE</h3>
+            <div class="badges"><span class="badge cat">Furniture</span></div>
+          </div>
+          <dl>
+            <div><dt>OID(s)</dt><dd>#222..#224 (3)</dd></div>
+            <div><dt>Price / Header</dt><dd>5850 ECU / 0x800a</dd></div>
+            <div><dt>Geometry</dt><dd>24v / 14f</dd></div>
+            <div><dt>World Slot</dt><dd>Template / Shop / Interior</dd></div>
+          </dl>
+          
+        </div>
+      </article>
+      <article class="card" data-cat="Furniture" data-panel="0" data-search="managers chair furniture #228..#237 (3) template / shop / interior 0x800a">
+        <a href="renders/o_228_managers_chair.png" target="_blank">
+          <img loading="lazy" src="renders/o_228_managers_chair.png" alt="MANAGERS CHAIR">
+        </a>
+        <div class="meta">
+          <div class="title-row">
+            <h3>MANAGERS CHAIR</h3>
+            <div class="badges"><span class="badge cat">Furniture</span></div>
+          </div>
+          <dl>
+            <div><dt>OID(s)</dt><dd>#228..#237 (3)</dd></div>
+            <div><dt>Price / Header</dt><dd>12500 ECU / 0x800a</dd></div>
+            <div><dt>Geometry</dt><dd>32v / 21f</dd></div>
+            <div><dt>World Slot</dt><dd>Template / Shop / Interior</dd></div>
+          </dl>
+          
+        </div>
+      </article>
+      <article class="card" data-cat="Furniture" data-panel="0" data-search="authors desk furniture #234 template / shop / interior 0x800a">
+        <a href="renders/o_234_authors_desk.png" target="_blank">
+          <img loading="lazy" src="renders/o_234_authors_desk.png" alt="AUTHORS DESK">
+        </a>
+        <div class="meta">
+          <div class="title-row">
+            <h3>AUTHORS DESK</h3>
+            <div class="badges"><span class="badge cat">Furniture</span></div>
+          </div>
+          <dl>
+            <div><dt>OID(s)</dt><dd>#234</dd></div>
+            <div><dt>Price / Header</dt><dd>33330 ECU / 0x800a</dd></div>
+            <div><dt>Geometry</dt><dd>26v / 16f</dd></div>
+            <div><dt>World Slot</dt><dd>Template / Shop / Interior</dd></div>
+          </dl>
+          
+        </div>
+      </article>
+      <article class="card" data-cat="Furniture" data-panel="0" data-search="managers desk furniture #236..#239 (3) template / shop / interior 0x800a">
+        <a href="renders/o_236_managers_desk.png" target="_blank">
+          <img loading="lazy" src="renders/o_236_managers_desk.png" alt="MANAGERS DESK">
+        </a>
+        <div class="meta">
+          <div class="title-row">
+            <h3>MANAGERS DESK</h3>
+            <div class="badges"><span class="badge cat">Furniture</span></div>
+          </div>
+          <dl>
+            <div><dt>OID(s)</dt><dd>#236..#239 (3)</dd></div>
+            <div><dt>Price / Header</dt><dd>23490 ECU / 0x800a</dd></div>
+            <div><dt>Geometry</dt><dd>26v / 16f</dd></div>
+            <div><dt>World Slot</dt><dd>Template / Shop / Interior</dd></div>
+          </dl>
+          
+        </div>
+      </article>
+      <article class="card" data-cat="Furniture" data-panel="0" data-search="table furniture #243..#245 (3) template / shop / interior 0x800a">
+        <a href="renders/o_243_table.png" target="_blank">
+          <img loading="lazy" src="renders/o_243_table.png" alt="TABLE">
+        </a>
+        <div class="meta">
+          <div class="title-row">
+            <h3>TABLE</h3>
+            <div class="badges"><span class="badge cat">Furniture</span></div>
+          </div>
+          <dl>
+            <div><dt>OID(s)</dt><dd>#243..#245 (3)</dd></div>
+            <div><dt>Price / Header</dt><dd>2250 ECU / 0x800a</dd></div>
+            <div><dt>Geometry</dt><dd>18v / 11f</dd></div>
+            <div><dt>World Slot</dt><dd>Template / Shop / Interior</dd></div>
+          </dl>
+          
+        </div>
+      </article>
+      <article class="card" data-cat="Furniture" data-panel="0" data-search="table furniture #246..#247 (2) template / shop / interior 0x800a">
+        <a href="renders/o_246_table.png" target="_blank">
+          <img loading="lazy" src="renders/o_246_table.png" alt="TABLE">
+        </a>
+        <div class="meta">
+          <div class="title-row">
+            <h3>TABLE</h3>
+            <div class="badges"><span class="badge cat">Furniture</span></div>
+          </div>
+          <dl>
+            <div><dt>OID(s)</dt><dd>#246..#247 (2)</dd></div>
+            <div><dt>Price / Header</dt><dd>2990 ECU / 0x800a</dd></div>
+            <div><dt>Geometry</dt><dd>12v / 7f</dd></div>
+            <div><dt>World Slot</dt><dd>Template / Shop / Interior</dd></div>
+          </dl>
+          
+        </div>
+      </article>
+      <article class="card" data-cat="Interactive / Panel" data-panel="1" data-search="explosive-armed! interactive / panel #257 template / shop / interior raw_verts">
+        <a href="renders/o_257_explosive_armed.png" target="_blank">
+          <img loading="lazy" src="renders/o_257_explosive_armed.png" alt="EXPLOSIVE-ARMED!">
+        </a>
+        <div class="meta">
+          <div class="title-row">
+            <h3>EXPLOSIVE-ARMED!</h3>
+            <div class="badges"><span class="badge cat">Interactive / Panel</span><span class="badge pan">ACTIVE_TIMER</span></div>
+          </div>
+          <dl>
+            <div><dt>OID(s)</dt><dd>#257</dd></div>
+            <div><dt>Price / Header</dt><dd>0 ECU / raw_verts</dd></div>
+            <div><dt>Geometry</dt><dd>8v / 4f</dd></div>
+            <div><dt>World Slot</dt><dd>Template / Shop / Interior</dd></div>
+          </dl>
+          <div class="inter"><strong>Panel / Controls:</strong> COUNTDOWN ACTIVE<br><span class="muted">Armed explosive state counting down to detonation.</span></div>
+        </div>
+      </article>
+      <article class="card" data-cat="Item / Fixture" data-panel="0" data-search="dart item / fixture #258..#359 (3) template / shop / interior 0x8001">
+        <a href="renders/o_258_dart.png" target="_blank">
+          <img loading="lazy" src="renders/o_258_dart.png" alt="DART">
+        </a>
+        <div class="meta">
+          <div class="title-row">
+            <h3>DART</h3>
+            <div class="badges"><span class="badge cat">Item / Fixture</span></div>
+          </div>
+          <dl>
+            <div><dt>OID(s)</dt><dd>#258..#359 (3)</dd></div>
+            <div><dt>Price / Header</dt><dd>0 ECU / 0x8001</dd></div>
+            <div><dt>Geometry</dt><dd>6v / 7f</dd></div>
+            <div><dt>World Slot</dt><dd>Template / Shop / Interior</dd></div>
+          </dl>
+          
+        </div>
+      </article>
+      <article class="card" data-cat="Item / Fixture" data-panel="0" data-search="cupand saucer item / fixture #262..#362 (3) template / shop / interior 0x8001">
+        <a href="renders/o_262_cupand_saucer.png" target="_blank">
+          <img loading="lazy" src="renders/o_262_cupand_saucer.png" alt="CUPAND SAUCER">
+        </a>
+        <div class="meta">
+          <div class="title-row">
+            <h3>CUPAND SAUCER</h3>
+            <div class="badges"><span class="badge cat">Item / Fixture</span></div>
+          </div>
+          <dl>
+            <div><dt>OID(s)</dt><dd>#262..#362 (3)</dd></div>
+            <div><dt>Price / Header</dt><dd>0 ECU / 0x8001</dd></div>
+            <div><dt>Geometry</dt><dd>8v / 12f</dd></div>
+            <div><dt>World Slot</dt><dd>Template / Shop / Interior</dd></div>
+          </dl>
+          
+        </div>
+      </article>
+      <article class="card" data-cat="Item / Fixture" data-panel="0" data-search="sprintcar item / fixture #263..#363 (2) template / shop / interior 0x8001">
+        <a href="renders/o_263_sprintcar.png" target="_blank">
+          <img loading="lazy" src="renders/o_263_sprintcar.png" alt="SPRINTCAR">
+        </a>
+        <div class="meta">
+          <div class="title-row">
+            <h3>SPRINTCAR</h3>
+            <div class="badges"><span class="badge cat">Item / Fixture</span></div>
+          </div>
+          <dl>
+            <div><dt>OID(s)</dt><dd>#263..#363 (2)</dd></div>
+            <div><dt>Price / Header</dt><dd>0 ECU / 0x8001</dd></div>
+            <div><dt>Geometry</dt><dd>16v / 13f</dd></div>
+            <div><dt>World Slot</dt><dd>Template / Shop / Interior</dd></div>
+          </dl>
+          
+        </div>
+      </article>
+      <article class="card" data-cat="Item / Fixture" data-panel="0" data-search="c-h eagle 8 s e item / fixture #264..#364 (2) template / shop / interior 0x8001">
+        <a href="renders/o_264_c_h_eagle_8_s_e.png" target="_blank">
+          <img loading="lazy" src="renders/o_264_c_h_eagle_8_s_e.png" alt="C-H EAGLE 8 S E">
+        </a>
+        <div class="meta">
+          <div class="title-row">
+            <h3>C-H EAGLE 8 S E</h3>
+            <div class="badges"><span class="badge cat">Item / Fixture</span></div>
+          </div>
+          <dl>
+            <div><dt>OID(s)</dt><dd>#264..#364 (2)</dd></div>
+            <div><dt>Price / Header</dt><dd>0 ECU / 0x8001</dd></div>
+            <div><dt>Geometry</dt><dd>15v / 8f</dd></div>
+            <div><dt>World Slot</dt><dd>Template / Shop / Interior</dd></div>
+          </dl>
+          
+        </div>
+      </article>
+      <article class="card" data-cat="Item / Fixture" data-panel="0" data-search="bitethe bullett item / fixture #266..#272 (2) template / shop / interior raw_verts">
+        <a href="renders/o_266_bitethe_bullett.png" target="_blank">
+          <img loading="lazy" src="renders/o_266_bitethe_bullett.png" alt="BITETHE BULLETT">
+        </a>
+        <div class="meta">
+          <div class="title-row">
+            <h3>BITETHE BULLETT</h3>
+            <div class="badges"><span class="badge cat">Item / Fixture</span></div>
+          </div>
+          <dl>
+            <div><dt>OID(s)</dt><dd>#266..#272 (2)</dd></div>
+            <div><dt>Price / Header</dt><dd>0 ECU / raw_verts</dd></div>
+            <div><dt>Geometry</dt><dd>8v / 1f</dd></div>
+            <div><dt>World Slot</dt><dd>Template / Shop / Interior</dd></div>
+          </dl>
+          
+        </div>
+      </article>
+      <article class="card" data-cat="Item / Fixture" data-panel="0" data-search="prestinium item / fixture #268 template / shop / interior raw_verts">
+        <a href="renders/o_268_prestinium.png" target="_blank">
+          <img loading="lazy" src="renders/o_268_prestinium.png" alt="PRESTINIUM">
+        </a>
+        <div class="meta">
+          <div class="title-row">
+            <h3>PRESTINIUM</h3>
+            <div class="badges"><span class="badge cat">Item / Fixture</span></div>
+          </div>
+          <dl>
+            <div><dt>OID(s)</dt><dd>#268</dd></div>
+            <div><dt>Price / Header</dt><dd>990 ECU / raw_verts</dd></div>
+            <div><dt>Geometry</dt><dd>19v / 1f</dd></div>
+            <div><dt>World Slot</dt><dd>Template / Shop / Interior</dd></div>
+          </dl>
+          
+        </div>
+      </article>
+      <article class="card" data-cat="Item / Fixture" data-panel="0" data-search="mechanoid item / fixture #270..#370 (2) template / shop / interior raw_verts">
+        <a href="renders/o_270_mechanoid.png" target="_blank">
+          <img loading="lazy" src="renders/o_270_mechanoid.png" alt="MECHANOID">
+        </a>
+        <div class="meta">
+          <div class="title-row">
+            <h3>MECHANOID</h3>
+            <div class="badges"><span class="badge cat">Item / Fixture</span></div>
+          </div>
+          <dl>
+            <div><dt>OID(s)</dt><dd>#270..#370 (2)</dd></div>
+            <div><dt>Price / Header</dt><dd>10000 ECU / raw_verts</dd></div>
+            <div><dt>Geometry</dt><dd>22v / 14f</dd></div>
+            <div><dt>World Slot</dt><dd>Template / Shop / Interior</dd></div>
+          </dl>
+          
+        </div>
+      </article>
+      <article class="card" data-cat="Item / Fixture" data-panel="0" data-search="photon emitter item / fixture #274 template / shop / interior raw_verts">
+        <a href="renders/o_274_photon_emitter.png" target="_blank">
+          <img loading="lazy" src="renders/o_274_photon_emitter.png" alt="PHOTON EMITTER">
+        </a>
+        <div class="meta">
+          <div class="title-row">
+            <h3>PHOTON EMITTER</h3>
+            <div class="badges"><span class="badge cat">Item / Fixture</span></div>
+          </div>
+          <dl>
+            <div><dt>OID(s)</dt><dd>#274</dd></div>
+            <div><dt>Price / Header</dt><dd>3300 ECU / raw_verts</dd></div>
+            <div><dt>Geometry</dt><dd>10v / 7f</dd></div>
+            <div><dt>World Slot</dt><dd>Template / Shop / Interior</dd></div>
+          </dl>
+          
+        </div>
+      </article>
+      <article class="card" data-cat="Key / Access" data-panel="0" data-search="key key / access #275 template / shop / interior raw_verts">
+        <a href="renders/o_275_key.png" target="_blank">
+          <img loading="lazy" src="renders/o_275_key.png" alt="KEY">
+        </a>
+        <div class="meta">
+          <div class="title-row">
+            <h3>KEY</h3>
+            <div class="badges"><span class="badge cat">Key / Access</span></div>
+          </div>
+          <dl>
+            <div><dt>OID(s)</dt><dd>#275</dd></div>
+            <div><dt>Price / Header</dt><dd>0 ECU / raw_verts</dd></div>
+            <div><dt>Geometry</dt><dd>6v / 4f</dd></div>
+            <div><dt>World Slot</dt><dd>Template / Shop / Interior</dd></div>
+          </dl>
+          
+        </div>
+      </article>
+      <article class="card" data-cat="Key / Access" data-panel="0" data-search="key key / access #276 template / shop / interior raw_verts">
+        <a href="renders/o_276_key.png" target="_blank">
+          <img loading="lazy" src="renders/o_276_key.png" alt="KEY">
+        </a>
+        <div class="meta">
+          <div class="title-row">
+            <h3>KEY</h3>
+            <div class="badges"><span class="badge cat">Key / Access</span></div>
+          </div>
+          <dl>
+            <div><dt>OID(s)</dt><dd>#276</dd></div>
+            <div><dt>Price / Header</dt><dd>0 ECU / raw_verts</dd></div>
+            <div><dt>Geometry</dt><dd>8v / 5f</dd></div>
+            <div><dt>World Slot</dt><dd>Template / Shop / Interior</dd></div>
+          </dl>
+          
+        </div>
+      </article>
+      <article class="card" data-cat="Key / Access" data-panel="0" data-search="key key / access #277 template / shop / interior raw_verts">
+        <a href="renders/o_277_key.png" target="_blank">
+          <img loading="lazy" src="renders/o_277_key.png" alt="KEY">
+        </a>
+        <div class="meta">
+          <div class="title-row">
+            <h3>KEY</h3>
+            <div class="badges"><span class="badge cat">Key / Access</span></div>
+          </div>
+          <dl>
+            <div><dt>OID(s)</dt><dd>#277</dd></div>
+            <div><dt>Price / Header</dt><dd>0 ECU / raw_verts</dd></div>
+            <div><dt>Geometry</dt><dd>10v / 6f</dd></div>
+            <div><dt>World Slot</dt><dd>Template / Shop / Interior</dd></div>
+          </dl>
+          
+        </div>
+      </article>
+      <article class="card" data-cat="Key / Access" data-panel="0" data-search="key key / access #278 template / shop / interior raw_verts">
+        <a href="renders/o_278_key.png" target="_blank">
+          <img loading="lazy" src="renders/o_278_key.png" alt="KEY">
+        </a>
+        <div class="meta">
+          <div class="title-row">
+            <h3>KEY</h3>
+            <div class="badges"><span class="badge cat">Key / Access</span></div>
+          </div>
+          <dl>
+            <div><dt>OID(s)</dt><dd>#278</dd></div>
+            <div><dt>Price / Header</dt><dd>0 ECU / raw_verts</dd></div>
+            <div><dt>Geometry</dt><dd>10v / 6f</dd></div>
+            <div><dt>World Slot</dt><dd>Template / Shop / Interior</dd></div>
+          </dl>
+          
+        </div>
+      </article>
+      <article class="card" data-cat="Key / Access" data-panel="0" data-search="key key / access #279 template / shop / interior raw_verts">
+        <a href="renders/o_279_key.png" target="_blank">
+          <img loading="lazy" src="renders/o_279_key.png" alt="KEY">
+        </a>
+        <div class="meta">
+          <div class="title-row">
+            <h3>KEY</h3>
+            <div class="badges"><span class="badge cat">Key / Access</span></div>
+          </div>
+          <dl>
+            <div><dt>OID(s)</dt><dd>#279</dd></div>
+            <div><dt>Price / Header</dt><dd>0 ECU / raw_verts</dd></div>
+            <div><dt>Geometry</dt><dd>8v / 5f</dd></div>
+            <div><dt>World Slot</dt><dd>Template / Shop / Interior</dd></div>
+          </dl>
+          
+        </div>
+      </article>
+      <article class="card" data-cat="Key / Access" data-panel="0" data-search="key key / access #280 template / shop / interior raw_verts">
+        <a href="renders/o_280_key.png" target="_blank">
+          <img loading="lazy" src="renders/o_280_key.png" alt="KEY">
+        </a>
+        <div class="meta">
+          <div class="title-row">
+            <h3>KEY</h3>
+            <div class="badges"><span class="badge cat">Key / Access</span></div>
+          </div>
+          <dl>
+            <div><dt>OID(s)</dt><dd>#280</dd></div>
+            <div><dt>Price / Header</dt><dd>0 ECU / raw_verts</dd></div>
+            <div><dt>Geometry</dt><dd>12v / 7f</dd></div>
+            <div><dt>World Slot</dt><dd>Template / Shop / Interior</dd></div>
+          </dl>
+          
+        </div>
+      </article>
+      <article class="card" data-cat="Key / Access" data-panel="0" data-search="key key / access #281 template / shop / interior raw_verts">
+        <a href="renders/o_281_key.png" target="_blank">
+          <img loading="lazy" src="renders/o_281_key.png" alt="KEY">
+        </a>
+        <div class="meta">
+          <div class="title-row">
+            <h3>KEY</h3>
+            <div class="badges"><span class="badge cat">Key / Access</span></div>
+          </div>
+          <dl>
+            <div><dt>OID(s)</dt><dd>#281</dd></div>
+            <div><dt>Price / Header</dt><dd>0 ECU / raw_verts</dd></div>
+            <div><dt>Geometry</dt><dd>12v / 7f</dd></div>
+            <div><dt>World Slot</dt><dd>Template / Shop / Interior</dd></div>
+          </dl>
+          
+        </div>
+      </article>
+      <article class="card" data-cat="Interactive / Panel" data-panel="1" data-search="anti-time bomb interactive / panel #282 template / shop / interior raw_verts">
+        <a href="renders/o_282_anti_time_bomb.png" target="_blank">
+          <img loading="lazy" src="renders/o_282_anti_time_bomb.png" alt="ANTI-TIME BOMB">
+        </a>
+        <div class="meta">
+          <div class="title-row">
+            <h3>ANTI-TIME BOMB</h3>
+            <div class="badges"><span class="badge cat">Interactive / Panel</span><span class="badge pan">DETONATOR_DEVICE</span></div>
+          </div>
+          <dl>
+            <div><dt>OID(s)</dt><dd>#282</dd></div>
+            <div><dt>Price / Header</dt><dd>5000 ECU / raw_verts</dd></div>
+            <div><dt>Geometry</dt><dd>10v / 6f</dd></div>
+            <div><dt>World Slot</dt><dd>Template / Shop / Interior</dd></div>
+          </dl>
+          <div class="inter"><strong>Panel / Controls:</strong> ARM / TIME-FREEZE TRIGGER<br><span class="muted">Anti-Time Bomb used to halt or reverse the Damocles comet countdown.</span></div>
+        </div>
+      </article>
+      <article class="card" data-cat="Item / Fixture" data-panel="0" data-search="novadrive item / fixture #283 template / shop / interior raw_verts">
+        <a href="renders/o_283_novadrive.png" target="_blank">
+          <img loading="lazy" src="renders/o_283_novadrive.png" alt="NOVADRIVE">
+        </a>
+        <div class="meta">
+          <div class="title-row">
+            <h3>NOVADRIVE</h3>
+            <div class="badges"><span class="badge cat">Item / Fixture</span></div>
+          </div>
+          <dl>
+            <div><dt>OID(s)</dt><dd>#283</dd></div>
+            <div><dt>Price / Header</dt><dd>2500 ECU / raw_verts</dd></div>
+            <div><dt>Geometry</dt><dd>16v / 12f</dd></div>
+            <div><dt>World Slot</dt><dd>Template / Shop / Interior</dd></div>
+          </dl>
+          
+        </div>
+      </article>
+      <article class="card" data-cat="Item / Fixture" data-panel="0" data-search="metal detector item / fixture #284 template / shop / interior raw_verts">
+        <a href="renders/o_284_metal_detector.png" target="_blank">
+          <img loading="lazy" src="renders/o_284_metal_detector.png" alt="METAL DETECTOR">
+        </a>
+        <div class="meta">
+          <div class="title-row">
+            <h3>METAL DETECTOR</h3>
+            <div class="badges"><span class="badge cat">Item / Fixture</span></div>
+          </div>
+          <dl>
+            <div><dt>OID(s)</dt><dd>#284</dd></div>
+            <div><dt>Price / Header</dt><dd>1500 ECU / raw_verts</dd></div>
+            <div><dt>Geometry</dt><dd>8v / 1f</dd></div>
+            <div><dt>World Slot</dt><dd>Template / Shop / Interior</dd></div>
+          </dl>
+          
+        </div>
+      </article>
+      <article class="card" data-cat="Item / Fixture" data-panel="0" data-search="poweramp item / fixture #286 template / shop / interior raw_verts">
+        <a href="renders/o_286_poweramp.png" target="_blank">
+          <img loading="lazy" src="renders/o_286_poweramp.png" alt="POWERAMP">
+        </a>
+        <div class="meta">
+          <div class="title-row">
+            <h3>POWERAMP</h3>
+            <div class="badges"><span class="badge cat">Item / Fixture</span></div>
+          </div>
+          <dl>
+            <div><dt>OID(s)</dt><dd>#286</dd></div>
+            <div><dt>Price / Header</dt><dd>7500 ECU / raw_verts</dd></div>
+            <div><dt>Geometry</dt><dd>17v / 24f</dd></div>
+            <div><dt>World Slot</dt><dd>Template / Shop / Interior</dd></div>
+          </dl>
+          
+        </div>
+      </article>
+      <article class="card" data-cat="Item / Fixture" data-panel="0" data-search="antenae item / fixture #288 template / shop / interior raw_verts">
+        <a href="renders/o_288_antenae.png" target="_blank">
+          <img loading="lazy" src="renders/o_288_antenae.png" alt="ANTENAE">
+        </a>
+        <div class="meta">
+          <div class="title-row">
+            <h3>ANTENAE</h3>
+            <div class="badges"><span class="badge cat">Item / Fixture</span></div>
+          </div>
+          <dl>
+            <div><dt>OID(s)</dt><dd>#288</dd></div>
+            <div><dt>Price / Header</dt><dd>300 ECU / raw_verts</dd></div>
+            <div><dt>Geometry</dt><dd>16v / 1f</dd></div>
+            <div><dt>World Slot</dt><dd>Template / Shop / Interior</dd></div>
+          </dl>
+          
+        </div>
+      </article>
+      <article class="card" data-cat="Item / Fixture" data-panel="0" data-search="energy crystal item / fixture #289 template / shop / interior raw_verts">
+        <a href="renders/o_289_energy_crystal.png" target="_blank">
+          <img loading="lazy" src="renders/o_289_energy_crystal.png" alt="ENERGY CRYSTAL">
+        </a>
+        <div class="meta">
+          <div class="title-row">
+            <h3>ENERGY CRYSTAL</h3>
+            <div class="badges"><span class="badge cat">Item / Fixture</span></div>
+          </div>
+          <dl>
+            <div><dt>OID(s)</dt><dd>#289</dd></div>
+            <div><dt>Price / Header</dt><dd>0 ECU / raw_verts</dd></div>
+            <div><dt>Geometry</dt><dd>13v / 12f</dd></div>
+            <div><dt>World Slot</dt><dd>Template / Shop / Interior</dd></div>
+          </dl>
+          
+        </div>
+      </article>
+      <article class="card" data-cat="Item / Fixture" data-panel="0" data-search="coffin item / fixture #290 template / shop / interior raw_verts">
+        <a href="renders/o_290_coffin.png" target="_blank">
+          <img loading="lazy" src="renders/o_290_coffin.png" alt="COFFIN">
+        </a>
+        <div class="meta">
+          <div class="title-row">
+            <h3>COFFIN</h3>
+            <div class="badges"><span class="badge cat">Item / Fixture</span></div>
+          </div>
+          <dl>
+            <div><dt>OID(s)</dt><dd>#290</dd></div>
+            <div><dt>Price / Header</dt><dd>10000 ECU / raw_verts</dd></div>
+            <div><dt>Geometry</dt><dd>12v / 7f</dd></div>
+            <div><dt>World Slot</dt><dd>Template / Shop / Interior</dd></div>
+          </dl>
+          
+        </div>
+      </article>
+      <article class="card" data-cat="Item / Fixture" data-panel="0" data-search="music stand item / fixture #291 template / shop / interior raw_verts">
+        <a href="renders/o_291_music_stand.png" target="_blank">
+          <img loading="lazy" src="renders/o_291_music_stand.png" alt="MUSIC STAND">
+        </a>
+        <div class="meta">
+          <div class="title-row">
+            <h3>MUSIC STAND</h3>
+            <div class="badges"><span class="badge cat">Item / Fixture</span></div>
+          </div>
+          <dl>
+            <div><dt>OID(s)</dt><dd>#291</dd></div>
+            <div><dt>Price / Header</dt><dd>5550 ECU / raw_verts</dd></div>
+            <div><dt>Geometry</dt><dd>10v / 1f</dd></div>
+            <div><dt>World Slot</dt><dd>Template / Shop / Interior</dd></div>
+          </dl>
+          
+        </div>
+      </article>
+      <article class="card" data-cat="Item / Fixture" data-panel="0" data-search="large box item / fixture #292 template / shop / interior raw_verts">
+        <a href="renders/o_292_large_box.png" target="_blank">
+          <img loading="lazy" src="renders/o_292_large_box.png" alt="LARGE BOX">
+        </a>
+        <div class="meta">
+          <div class="title-row">
+            <h3>LARGE BOX</h3>
+            <div class="badges"><span class="badge cat">Item / Fixture</span></div>
+          </div>
+          <dl>
+            <div><dt>OID(s)</dt><dd>#292</dd></div>
+            <div><dt>Price / Header</dt><dd>12600 ECU / raw_verts</dd></div>
+            <div><dt>Geometry</dt><dd>8v / 5f</dd></div>
+            <div><dt>World Slot</dt><dd>Template / Shop / Interior</dd></div>
+          </dl>
+          
+        </div>
+      </article>
+      <article class="card" data-cat="Item / Fixture" data-panel="0" data-search="handgun item / fixture #293 template / shop / interior raw_verts">
+        <a href="renders/o_293_handgun.png" target="_blank">
+          <img loading="lazy" src="renders/o_293_handgun.png" alt="HANDGUN">
+        </a>
+        <div class="meta">
+          <div class="title-row">
+            <h3>HANDGUN</h3>
+            <div class="badges"><span class="badge cat">Item / Fixture</span></div>
+          </div>
+          <dl>
+            <div><dt>OID(s)</dt><dd>#293</dd></div>
+            <div><dt>Price / Header</dt><dd>50 ECU / raw_verts</dd></div>
+            <div><dt>Geometry</dt><dd>16v / 12f</dd></div>
+            <div><dt>World Slot</dt><dd>Template / Shop / Interior</dd></div>
+          </dl>
+          
+        </div>
+      </article>
+      <article class="card" data-cat="Item / Fixture" data-panel="0" data-search="economy forecast item / fixture #295 template / shop / interior raw_verts">
+        <a href="renders/o_295_economy_forecast.png" target="_blank">
+          <img loading="lazy" src="renders/o_295_economy_forecast.png" alt="ECONOMY FORECAST">
+        </a>
+        <div class="meta">
+          <div class="title-row">
+            <h3>ECONOMY FORECAST</h3>
+            <div class="badges"><span class="badge cat">Item / Fixture</span></div>
+          </div>
+          <dl>
+            <div><dt>OID(s)</dt><dd>#295</dd></div>
+            <div><dt>Price / Header</dt><dd>20 ECU / raw_verts</dd></div>
+            <div><dt>Geometry</dt><dd>12v / 1f</dd></div>
+            <div><dt>World Slot</dt><dd>Template / Shop / Interior</dd></div>
+          </dl>
+          
+        </div>
+      </article>
+      <article class="card" data-cat="Item / Fixture" data-panel="0" data-search="medical supplies item / fixture #299 template / shop / interior raw_verts">
+        <a href="renders/o_299_medical_supplies.png" target="_blank">
+          <img loading="lazy" src="renders/o_299_medical_supplies.png" alt="MEDICAL SUPPLIES">
+        </a>
+        <div class="meta">
+          <div class="title-row">
+            <h3>MEDICAL SUPPLIES</h3>
+            <div class="badges"><span class="badge cat">Item / Fixture</span></div>
+          </div>
+          <dl>
+            <div><dt>OID(s)</dt><dd>#299</dd></div>
+            <div><dt>Price / Header</dt><dd>1500 ECU / raw_verts</dd></div>
+            <div><dt>Geometry</dt><dd>20v / 7f</dd></div>
+            <div><dt>World Slot</dt><dd>Template / Shop / Interior</dd></div>
+          </dl>
+          
+        </div>
+      </article>
+      <article class="card" data-cat="Item / Fixture" data-panel="0" data-search="essential 12939 item / fixture #300 template / shop / interior raw_verts">
+        <a href="renders/o_300_essential_12939.png" target="_blank">
+          <img loading="lazy" src="renders/o_300_essential_12939.png" alt="ESSENTIAL 12939">
+        </a>
+        <div class="meta">
+          <div class="title-row">
+            <h3>ESSENTIAL 12939</h3>
+            <div class="badges"><span class="badge cat">Item / Fixture</span></div>
+          </div>
+          <dl>
+            <div><dt>OID(s)</dt><dd>#300</dd></div>
+            <div><dt>Price / Header</dt><dd>12940 ECU / raw_verts</dd></div>
+            <div><dt>Geometry</dt><dd>32v / 5f</dd></div>
+            <div><dt>World Slot</dt><dd>Template / Shop / Interior</dd></div>
+          </dl>
+          
+        </div>
+      </article>
+      <article class="card" data-cat="Item / Fixture" data-panel="0" data-search="winchester item / fixture #301 template / shop / interior raw_verts">
+        <a href="renders/o_301_winchester.png" target="_blank">
+          <img loading="lazy" src="renders/o_301_winchester.png" alt="WINCHESTER">
+        </a>
+        <div class="meta">
+          <div class="title-row">
+            <h3>WINCHESTER</h3>
+            <div class="badges"><span class="badge cat">Item / Fixture</span></div>
+          </div>
+          <dl>
+            <div><dt>OID(s)</dt><dd>#301</dd></div>
+            <div><dt>Price / Header</dt><dd>0 ECU / raw_verts</dd></div>
+            <div><dt>Geometry</dt><dd>16v / 13f</dd></div>
+            <div><dt>World Slot</dt><dd>Template / Shop / Interior</dd></div>
+          </dl>
+          
+        </div>
+      </article>
+      <article class="card" data-cat="Item / Fixture" data-panel="0" data-search="provisions item / fixture #302 template / shop / interior raw_verts">
+        <a href="renders/o_302_provisions.png" target="_blank">
+          <img loading="lazy" src="renders/o_302_provisions.png" alt="PROVISIONS">
+        </a>
+        <div class="meta">
+          <div class="title-row">
+            <h3>PROVISIONS</h3>
+            <div class="badges"><span class="badge cat">Item / Fixture</span></div>
+          </div>
+          <dl>
+            <div><dt>OID(s)</dt><dd>#302</dd></div>
+            <div><dt>Price / Header</dt><dd>4200 ECU / raw_verts</dd></div>
+            <div><dt>Geometry</dt><dd>16v / 5f</dd></div>
+            <div><dt>World Slot</dt><dd>Template / Shop / Interior</dd></div>
+          </dl>
+          
+        </div>
+      </article>
+      <article class="card" data-cat="Interactive / Panel" data-panel="1" data-search="databank interactive / panel #303 template / shop / interior raw_verts">
+        <a href="renders/o_303_databank.png" target="_blank">
+          <img loading="lazy" src="renders/o_303_databank.png" alt="DATABANK">
+        </a>
+        <div class="meta">
+          <div class="title-row">
+            <h3>DATABANK</h3>
+            <div class="badges"><span class="badge cat">Interactive / Panel</span><span class="badge pan">COMPUTER_TERMINAL</span></div>
+          </div>
+          <dl>
+            <div><dt>OID(s)</dt><dd>#303</dd></div>
+            <div><dt>Price / Header</dt><dd>20 ECU / raw_verts</dd></div>
+            <div><dt>Geometry</dt><dd>6v / 4f</dd></div>
+            <div><dt>World Slot</dt><dd>Template / Shop / Interior</dd></div>
+          </dl>
+          <div class="inter"><strong>Panel / Controls:</strong> QUERY / READ<br><span class="muted">Portable / fixed databank terminal.</span></div>
+        </div>
+      </article>
+      <article class="card" data-cat="Key / Access" data-panel="0" data-search="pass key / access #304 template / shop / interior raw_verts">
+        <a href="renders/o_304_pass.png" target="_blank">
+          <img loading="lazy" src="renders/o_304_pass.png" alt="PASS">
+        </a>
+        <div class="meta">
+          <div class="title-row">
+            <h3>PASS</h3>
+            <div class="badges"><span class="badge cat">Key / Access</span></div>
+          </div>
+          <dl>
+            <div><dt>OID(s)</dt><dd>#304</dd></div>
+            <div><dt>Price / Header</dt><dd>200 ECU / raw_verts</dd></div>
+            <div><dt>Geometry</dt><dd>11v / 1f</dd></div>
+            <div><dt>World Slot</dt><dd>Template / Shop / Interior</dd></div>
+          </dl>
+          
+        </div>
+      </article>
+      <article class="card" data-cat="Item / Fixture" data-panel="0" data-search="cobweb item / fixture #306 template / shop / interior raw_verts">
+        <a href="renders/o_306_cobweb.png" target="_blank">
+          <img loading="lazy" src="renders/o_306_cobweb.png" alt="COBWEB">
+        </a>
+        <div class="meta">
+          <div class="title-row">
+            <h3>COBWEB</h3>
+            <div class="badges"><span class="badge cat">Item / Fixture</span></div>
+          </div>
+          <dl>
+            <div><dt>OID(s)</dt><dd>#306</dd></div>
+            <div><dt>Price / Header</dt><dd>0 ECU / raw_verts</dd></div>
+            <div><dt>Geometry</dt><dd>19v / 1f</dd></div>
+            <div><dt>World Slot</dt><dd>Template / Shop / Interior</dd></div>
+          </dl>
+          
+        </div>
+      </article>
+      <article class="card" data-cat="Item / Fixture" data-panel="0" data-search="transmitter mast item / fixture #308..#360 (2) template / shop / interior raw_verts">
+        <a href="renders/o_308_transmitter_mast.png" target="_blank">
+          <img loading="lazy" src="renders/o_308_transmitter_mast.png" alt="TRANSMITTER MAST">
+        </a>
+        <div class="meta">
+          <div class="title-row">
+            <h3>TRANSMITTER MAST</h3>
+            <div class="badges"><span class="badge cat">Item / Fixture</span></div>
+          </div>
+          <dl>
+            <div><dt>OID(s)</dt><dd>#308..#360 (2)</dd></div>
+            <div><dt>Price / Header</dt><dd>0 ECU / raw_verts</dd></div>
+            <div><dt>Geometry</dt><dd>15v / 1f</dd></div>
+            <div><dt>World Slot</dt><dd>Template / Shop / Interior</dd></div>
+          </dl>
+          
+        </div>
+      </article>
+      <article class="card" data-cat="Item / Fixture" data-panel="0" data-search="mobile pyramid item / fixture #314 template / shop / interior raw_verts">
+        <a href="renders/o_314_mobile_pyramid.png" target="_blank">
+          <img loading="lazy" src="renders/o_314_mobile_pyramid.png" alt="MOBILE PYRAMID">
+        </a>
+        <div class="meta">
+          <div class="title-row">
+            <h3>MOBILE PYRAMID</h3>
+            <div class="badges"><span class="badge cat">Item / Fixture</span></div>
+          </div>
+          <dl>
+            <div><dt>OID(s)</dt><dd>#314</dd></div>
+            <div><dt>Price / Header</dt><dd>0 ECU / raw_verts</dd></div>
+            <div><dt>Geometry</dt><dd>5v / 4f</dd></div>
+            <div><dt>World Slot</dt><dd>Template / Shop / Interior</dd></div>
+          </dl>
+          
+        </div>
+      </article>
+      <article class="card" data-cat="Item / Fixture" data-panel="0" data-search="danger notice item / fixture #315..#318 (2) template / shop / interior raw_verts">
+        <a href="renders/o_315_danger_notice.png" target="_blank">
+          <img loading="lazy" src="renders/o_315_danger_notice.png" alt="DANGER NOTICE">
+        </a>
+        <div class="meta">
+          <div class="title-row">
+            <h3>DANGER NOTICE</h3>
+            <div class="badges"><span class="badge cat">Item / Fixture</span></div>
+          </div>
+          <dl>
+            <div><dt>OID(s)</dt><dd>#315..#318 (2)</dd></div>
+            <div><dt>Price / Header</dt><dd>70 ECU / raw_verts</dd></div>
+            <div><dt>Geometry</dt><dd>18v / 1f</dd></div>
+            <div><dt>World Slot</dt><dd>Template / Shop / Interior</dd></div>
+          </dl>
+          
+        </div>
+      </article>
+      <article class="card" data-cat="Item / Fixture" data-panel="0" data-search="danger notice item / fixture #316..#317 (2) template / shop / interior raw_verts">
+        <a href="renders/o_316_danger_notice.png" target="_blank">
+          <img loading="lazy" src="renders/o_316_danger_notice.png" alt="DANGER NOTICE">
+        </a>
+        <div class="meta">
+          <div class="title-row">
+            <h3>DANGER NOTICE</h3>
+            <div class="badges"><span class="badge cat">Item / Fixture</span></div>
+          </div>
+          <dl>
+            <div><dt>OID(s)</dt><dd>#316..#317 (2)</dd></div>
+            <div><dt>Price / Header</dt><dd>70 ECU / raw_verts</dd></div>
+            <div><dt>Geometry</dt><dd>18v / 1f</dd></div>
+            <div><dt>World Slot</dt><dd>Template / Shop / Interior</dd></div>
+          </dl>
+          
+        </div>
+      </article>
+      <article class="card" data-cat="Item / Fixture" data-panel="0" data-search="pipnet elevator item / fixture #319..#320 (2) template / shop / interior raw_verts">
+        <a href="renders/o_319_pipnet_elevator.png" target="_blank">
+          <img loading="lazy" src="renders/o_319_pipnet_elevator.png" alt="PIPNET ELEVATOR">
+        </a>
+        <div class="meta">
+          <div class="title-row">
+            <h3>PIPNET ELEVATOR</h3>
+            <div class="badges"><span class="badge cat">Item / Fixture</span></div>
+          </div>
+          <dl>
+            <div><dt>OID(s)</dt><dd>#319..#320 (2)</dd></div>
+            <div><dt>Price / Header</dt><dd>0 ECU / raw_verts</dd></div>
+            <div><dt>Geometry</dt><dd>16v / 1f</dd></div>
+            <div><dt>World Slot</dt><dd>Template / Shop / Interior</dd></div>
+          </dl>
+          
+        </div>
+      </article>
+      <article class="card" data-cat="Item / Fixture" data-panel="0" data-search="its not possible item / fixture #321 template / shop / interior raw_verts">
+        <a href="renders/o_321_its_not_possible.png" target="_blank">
+          <img loading="lazy" src="renders/o_321_its_not_possible.png" alt="ITS NOT POSSIBLE">
+        </a>
+        <div class="meta">
+          <div class="title-row">
+            <h3>ITS NOT POSSIBLE</h3>
+            <div class="badges"><span class="badge cat">Item / Fixture</span></div>
+          </div>
+          <dl>
+            <div><dt>OID(s)</dt><dd>#321</dd></div>
+            <div><dt>Price / Header</dt><dd>0 ECU / raw_verts</dd></div>
+            <div><dt>Geometry</dt><dd>22v / 1f</dd></div>
+            <div><dt>World Slot</dt><dd>Template / Shop / Interior</dd></div>
+          </dl>
+          
+        </div>
+      </article></main>
+<script>
+const cards = [...document.querySelectorAll('.card')];
+const qEl = document.getElementById('q');
+const visEl = document.getElementById('visCount');
+const btnPanel = document.getElementById('btnPanel');
+let curCat = 'all', onlyPanel = false;
+function apply() {
+  const q = qEl.value.trim().toLowerCase();
+  let shown = 0;
+  for (const c of cards) {
+    const ok = (curCat === 'all' || c.dataset.cat === curCat)
+      && (!onlyPanel || c.dataset.panel === '1')
+      && (!q || c.dataset.search.includes(q));
+    c.style.display = ok ? '' : 'none';
+    if (ok) shown++;
+  }
+  visEl.textContent = shown;
+}
+document.querySelectorAll('.fbtn[data-cat]').forEach(b => b.addEventListener('click', () => {
+  document.querySelectorAll('.fbtn[data-cat]').forEach(x => x.classList.remove('active'));
+  b.classList.add('active');
+  curCat = b.dataset.cat;
+  apply();
+}));
+btnPanel.addEventListener('click', () => { onlyPanel = !onlyPanel; btnPanel.classList.toggle('active', onlyPanel); apply(); });
+qEl.addEventListener('input', apply);
+</script>
+</body>
+</html>

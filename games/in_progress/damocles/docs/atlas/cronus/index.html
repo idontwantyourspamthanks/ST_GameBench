@@ -1,0 +1,191 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Damocles — CRONUS Building Contact Card (6)</title>
+<style>
+  :root { --bg:#0e1116; --card:#171c24; --border:#2a3240; --text:#e6edf3; --muted:#94a3b8; --accent:#38bdf8; }
+  * { box-sizing:border-box; }
+  body { margin:0; font-family:system-ui,-apple-system,sans-serif; background:var(--bg); color:var(--text); }
+  header { position:sticky; top:0; z-index:10; background:#12161e; border-bottom:1px solid var(--border); padding:14px 20px; }
+  .head-top { display:flex; justify-content:space-between; align-items:center; flex-wrap:wrap; gap:12px; }
+  h1 { margin:0; font-size:20px; }
+  .stats { color:var(--muted); font-size:13px; margin-top:4px; }
+  .navlinks { display:flex; gap:8px; }
+  .btn { background:#1d4ed8; color:#fff; text-decoration:none; padding:6px 12px; border-radius:6px; font-size:13px; }
+  .controls { display:flex; flex-wrap:wrap; gap:8px; margin-top:12px; align-items:center; }
+  input[type=search] { background:#0b0e13; color:var(--text); border:1px solid var(--border); border-radius:6px; padding:7px 11px; min-width:250px; font-size:13px; }
+  .fbtn { background:#1e2633; color:var(--text); border:1px solid var(--border); border-radius:6px; padding:6px 10px; cursor:pointer; font-size:12px; }
+  .fbtn.active { background:#0369a1; border-color:var(--accent); }
+  main { padding:18px 20px 48px; display:grid; grid-template-columns:repeat(auto-fill, minmax(330px, 1fr)); gap:16px; }
+  .card { background:var(--card); border:1px solid var(--border); border-radius:8px; overflow:hidden; display:flex; flex-direction:column; }
+  .card img { width:100%; height:auto; display:block; image-rendering:pixelated; background:#000; border-bottom:1px solid var(--border); }
+  .meta { padding:12px 14px; }
+  .title-row { display:flex; justify-content:space-between; align-items:flex-start; gap:8px; margin-bottom:10px; }
+  .title-row h3 { margin:0; font-size:15px; line-height:1.25; }
+  .badges { display:flex; flex-wrap:wrap; gap:4px; justify-content:flex-end; }
+  .badge { font-size:10px; font-weight:700; padding:2px 6px; border-radius:4px; white-space:nowrap; }
+  .badge.lmk { background:#854d0e; color:#fef08a; }
+  .badge.tp { background:#155e75; color:#cffafe; }
+  .badge.ent { background:#1e3a8a; color:#bfdbfe; }
+  .badge.dec { background:#334155; color:#cbd5e1; }
+  dl { margin:0; display:grid; grid-template-columns:1fr 1fr; gap:6px 12px; font-size:12px; }
+  dt { color:var(--muted); font-size:11px; }
+  dd { margin:0; font-family:ui-monospace,monospace; }
+</style>
+</head>
+<body>
+<header>
+  <div class="head-top">
+    <div>
+      <h1>Damocles — CRONUS Building Contact Card</h1>
+      <div class="stats">6 buildings across 1 island(s) | 0 named landmarks | 0 enterable/special | <span id="visCount">6</span> shown</div>
+    </div>
+    <div class="navlinks">
+      <a class="btn" href="../../maps/cronus/index.html">Road &amp; Coastline Maps</a>
+      <a class="btn" style="background:#334155;" href="../index.html">All Planets</a>
+    </div>
+  </div>
+  <div class="controls">
+    <input id="q" type="search" placeholder="Search landmark, sector (07-08), mesh (#1C)...">
+    <button class="fbtn active" data-island="all">All (6)</button>
+    <button class="fbtn" data-island="54">CRONUS MUSEUM (6)</button>
+    <button class="fbtn" id="btnLmk">Named Landmarks (0)</button>
+    <button class="fbtn" id="btnEnt">Enterable Only (0)</button>
+  </div>
+</header>
+<main id="grid">
+      <article class="card" data-island="54" data-landmark="0" data-enterable="0" data-search="cronus cronus museum structure #83 03-05 83">
+        <a href="shots/b_001_iid54_03-05.png" target="_blank">
+          <img loading="lazy" src="shots/b_001_iid54_03-05.png" alt="Structure #83">
+        </a>
+        <div class="meta">
+          <div class="title-row">
+            <h3>#001 — Structure #83</h3>
+            <div class="badges"><span class="badge dec">SCENERY</span></div>
+          </div>
+          <dl>
+            <div><dt>Island</dt><dd>CRONUS MUSEUM (iid=54)</dd></div>
+            <div><dt>Sector</dt><dd>03-05 (sid $53)</dd></div>
+            <div><dt>Global (CRONUS)</dt><dd>X=2567.5, Z=878.5</dd></div>
+            <div><dt>Mesh / Extra</dt><dd>#83 / (0, 0, 0)</dd></div>
+          </dl>
+        </div>
+      </article>
+      <article class="card" data-island="54" data-landmark="0" data-enterable="0" data-search="cronus cronus museum structure #84 05-03 84">
+        <a href="shots/b_002_iid54_05-03.png" target="_blank">
+          <img loading="lazy" src="shots/b_002_iid54_05-03.png" alt="Structure #84">
+        </a>
+        <div class="meta">
+          <div class="title-row">
+            <h3>#002 — Structure #84</h3>
+            <div class="badges"><span class="badge dec">SCENERY</span></div>
+          </div>
+          <dl>
+            <div><dt>Island</dt><dd>CRONUS MUSEUM (iid=54)</dd></div>
+            <div><dt>Sector</dt><dd>05-03 (sid $35)</dd></div>
+            <div><dt>Global (CRONUS)</dt><dd>X=2569.5, Z=876.5</dd></div>
+            <div><dt>Mesh / Extra</dt><dd>#84 / (0, 0, 0)</dd></div>
+          </dl>
+        </div>
+      </article>
+      <article class="card" data-island="54" data-landmark="0" data-enterable="0" data-search="cronus cronus museum structure #85 03-01 85">
+        <a href="shots/b_003_iid54_03-01.png" target="_blank">
+          <img loading="lazy" src="shots/b_003_iid54_03-01.png" alt="Structure #85">
+        </a>
+        <div class="meta">
+          <div class="title-row">
+            <h3>#003 — Structure #85</h3>
+            <div class="badges"><span class="badge dec">SCENERY</span></div>
+          </div>
+          <dl>
+            <div><dt>Island</dt><dd>CRONUS MUSEUM (iid=54)</dd></div>
+            <div><dt>Sector</dt><dd>03-01 (sid $13)</dd></div>
+            <div><dt>Global (CRONUS)</dt><dd>X=2567.5, Z=874.5</dd></div>
+            <div><dt>Mesh / Extra</dt><dd>#85 / (0, 0, 0)</dd></div>
+          </dl>
+        </div>
+      </article>
+      <article class="card" data-island="54" data-landmark="0" data-enterable="0" data-search="cronus cronus museum structure #86 01-03 86">
+        <a href="shots/b_004_iid54_01-03.png" target="_blank">
+          <img loading="lazy" src="shots/b_004_iid54_01-03.png" alt="Structure #86">
+        </a>
+        <div class="meta">
+          <div class="title-row">
+            <h3>#004 — Structure #86</h3>
+            <div class="badges"><span class="badge dec">SCENERY</span></div>
+          </div>
+          <dl>
+            <div><dt>Island</dt><dd>CRONUS MUSEUM (iid=54)</dd></div>
+            <div><dt>Sector</dt><dd>01-03 (sid $31)</dd></div>
+            <div><dt>Global (CRONUS)</dt><dd>X=2565.5, Z=876.5</dd></div>
+            <div><dt>Mesh / Extra</dt><dd>#86 / (0, 0, 0)</dd></div>
+          </dl>
+        </div>
+      </article>
+      <article class="card" data-island="54" data-landmark="0" data-enterable="0" data-search="cronus cronus museum structure #87 01-01 87">
+        <a href="shots/b_005_iid54_01-01.png" target="_blank">
+          <img loading="lazy" src="shots/b_005_iid54_01-01.png" alt="Structure #87">
+        </a>
+        <div class="meta">
+          <div class="title-row">
+            <h3>#005 — Structure #87</h3>
+            <div class="badges"><span class="badge dec">SCENERY</span></div>
+          </div>
+          <dl>
+            <div><dt>Island</dt><dd>CRONUS MUSEUM (iid=54)</dd></div>
+            <div><dt>Sector</dt><dd>01-01 (sid $11)</dd></div>
+            <div><dt>Global (CRONUS)</dt><dd>X=2565.5, Z=874.5</dd></div>
+            <div><dt>Mesh / Extra</dt><dd>#87 / (0, 0, 0)</dd></div>
+          </dl>
+        </div>
+      </article>
+      <article class="card" data-island="54" data-landmark="0" data-enterable="0" data-search="cronus cronus museum structure #88 05-05 88">
+        <a href="shots/b_006_iid54_05-05.png" target="_blank">
+          <img loading="lazy" src="shots/b_006_iid54_05-05.png" alt="Structure #88">
+        </a>
+        <div class="meta">
+          <div class="title-row">
+            <h3>#006 — Structure #88</h3>
+            <div class="badges"><span class="badge dec">SCENERY</span></div>
+          </div>
+          <dl>
+            <div><dt>Island</dt><dd>CRONUS MUSEUM (iid=54)</dd></div>
+            <div><dt>Sector</dt><dd>05-05 (sid $55)</dd></div>
+            <div><dt>Global (CRONUS)</dt><dd>X=2569.5, Z=878.5</dd></div>
+            <div><dt>Mesh / Extra</dt><dd>#88 / (0, 0, 0)</dd></div>
+          </dl>
+        </div>
+      </article></main>
+<script>
+const cards = [...document.querySelectorAll('.card')];
+const qEl = document.getElementById('q');
+const visEl = document.getElementById('visCount');
+const btnLmk = document.getElementById('btnLmk');
+const btnEnt = document.getElementById('btnEnt');
+let curIsl = 'all', onlyLmk = false, onlyEnt = false;
+function apply() {
+  const q = qEl.value.trim().toLowerCase();
+  let shown = 0;
+  for (const c of cards) {
+    const ok = (curIsl === 'all' || c.dataset.island === curIsl)
+      && (!onlyLmk || c.dataset.landmark === '1')
+      && (!onlyEnt || c.dataset.enterable === '1')
+      && (!q || c.dataset.search.includes(q));
+    c.style.display = ok ? '' : 'none';
+    if (ok) shown++;
+  }
+  visEl.textContent = shown;
+}
+document.querySelectorAll('.fbtn[data-island]').forEach(b => b.addEventListener('click', () => {
+  document.querySelectorAll('.fbtn[data-island]').forEach(x => x.classList.remove('active'));
+  b.classList.add('active');
+  curIsl = b.dataset.island;
+  apply();
+}));
+btnLmk.addEventListener('click', () => { onlyLmk = !onlyLmk; btnLmk.classList.toggle('active', onlyLmk); apply(); });
+btnEnt.addEventListener('click', () => { onlyEnt = !onlyEnt; btnEnt.classList.toggle('active', onlyEnt); apply(); });
+qEl.addEventListener('input', apply);
+</script>
+</body>
+</html>

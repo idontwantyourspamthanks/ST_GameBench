@@ -1,0 +1,6461 @@
+[
+  {
+    "name": "DART II",
+    "oids": [
+      1
+    ],
+    "ram_addr": "0x035d12",
+    "hdr_type": "0x8001",
+    "hdr_val": "0x8001",
+    "price_ecu": 0,
+    "category": "Vehicle / Boardable",
+    "vertices": 8,
+    "faces": 9,
+    "bbox": {
+      "min": [
+        -150,
+        0,
+        -250
+      ],
+      "max": [
+        150,
+        90,
+        200
+      ]
+    },
+    "placements": [
+      {
+        "oid": 1,
+        "planet": "ERIS",
+        "island": "KEY WEST",
+        "iid": 21,
+        "sector": "00-07",
+        "gx": 2560.49,
+        "gz": 3591.51,
+        "flags": "0x2003"
+      }
+    ],
+    "interaction": {
+      "panel_type": "vehicle_cockpit",
+      "controls": [
+        "BOARD (w/ KEY)",
+        "FLIGHT / DRIVE CONTROLS",
+        "HUD / AUTOPILOT"
+      ],
+      "summary": "Boardable spacecraft or ground vehicle with full cockpit HUD & navigation controls."
+    },
+    "render_file": "renders/o_001_dart_ii.png"
+  },
+  {
+    "name": "99 CHEVY",
+    "oids": [
+      2
+    ],
+    "ram_addr": "0x035d98",
+    "hdr_type": "0x8001",
+    "hdr_val": "0x8001",
+    "price_ecu": 0,
+    "category": "Vehicle / Boardable",
+    "vertices": 24,
+    "faces": 17,
+    "bbox": {
+      "min": [
+        -120,
+        0,
+        -54
+      ],
+      "max": [
+        120,
+        54,
+        54
+      ]
+    },
+    "placements": [
+      {
+        "oid": 2,
+        "planet": "GAEA",
+        "island": "UR CITY",
+        "iid": 7,
+        "sector": "07-01",
+        "gx": 519.49,
+        "gz": 1793.49,
+        "flags": "0x2006"
+      }
+    ],
+    "interaction": {
+      "panel_type": "vehicle_cockpit",
+      "controls": [
+        "BOARD (w/ KEY)",
+        "FLIGHT / DRIVE CONTROLS",
+        "HUD / AUTOPILOT"
+      ],
+      "summary": "Boardable spacecraft or ground vehicle with full cockpit HUD & navigation controls."
+    },
+    "render_file": "renders/o_002_99_chevy.png"
+  },
+  {
+    "name": "EAGLE NINE S E",
+    "oids": [
+      3
+    ],
+    "ram_addr": "0x035ec8",
+    "hdr_type": "0x8001",
+    "hdr_val": "0x8001",
+    "price_ecu": 0,
+    "category": "Vehicle / Boardable",
+    "vertices": 14,
+    "faces": 13,
+    "bbox": {
+      "min": [
+        -150,
+        0,
+        -100
+      ],
+      "max": [
+        160,
+        60,
+        300
+      ]
+    },
+    "placements": [
+      {
+        "oid": 3,
+        "planet": "ERIS",
+        "island": "CAPITAL CITY",
+        "iid": 18,
+        "sector": "09-09",
+        "gx": 73.52,
+        "gz": 137.51,
+        "flags": "0x2003"
+      }
+    ],
+    "interaction": {
+      "panel_type": "vehicle_cockpit",
+      "controls": [
+        "BOARD (w/ KEY)",
+        "FLIGHT / DRIVE CONTROLS",
+        "HUD / AUTOPILOT"
+      ],
+      "summary": "Boardable spacecraft or ground vehicle with full cockpit HUD & navigation controls."
+    },
+    "render_file": "renders/o_003_eagle_nine_s_e.png"
+  },
+  {
+    "name": "BESTCUPAND CRAFT",
+    "oids": [
+      4
+    ],
+    "ram_addr": "0x035f92",
+    "hdr_type": "0x8001",
+    "hdr_val": "0x8001",
+    "price_ecu": 0,
+    "category": "Vehicle / Boardable",
+    "vertices": 36,
+    "faces": 30,
+    "bbox": {
+      "min": [
+        -280,
+        0,
+        -40
+      ],
+      "max": [
+        280,
+        60,
+        520
+      ]
+    },
+    "placements": [
+      {
+        "oid": 4,
+        "planet": "ERIS",
+        "island": "CAPITAL CITY",
+        "iid": 18,
+        "sector": "08-14",
+        "gx": 72.51,
+        "gz": 142.51,
+        "flags": "0x2001"
+      }
+    ],
+    "interaction": {
+      "panel_type": "vehicle_cockpit",
+      "controls": [
+        "BOARD (w/ KEY)",
+        "FLIGHT / DRIVE CONTROLS",
+        "HUD / AUTOPILOT"
+      ],
+      "summary": "Boardable spacecraft or ground vehicle with full cockpit HUD & navigation controls."
+    },
+    "render_file": "renders/o_004_bestcupand_craft.png"
+  },
+  {
+    "name": "V.I.P. LIMO",
+    "oids": [
+      5
+    ],
+    "ram_addr": "0x036176",
+    "hdr_type": "0x8001",
+    "hdr_val": "0x8001",
+    "price_ecu": 0,
+    "category": "Vehicle / Boardable",
+    "vertices": 32,
+    "faces": 27,
+    "bbox": {
+      "min": [
+        -70,
+        0,
+        0
+      ],
+      "max": [
+        70,
+        50,
+        260
+      ]
+    },
+    "placements": [
+      {
+        "oid": 5,
+        "planet": "ERIS",
+        "island": "CAPITAL CITY",
+        "iid": 18,
+        "sector": "07-08",
+        "gx": 71.51,
+        "gz": 136.47,
+        "flags": "0x2002"
+      }
+    ],
+    "interaction": {
+      "panel_type": "vehicle_cockpit",
+      "controls": [
+        "BOARD (w/ KEY)",
+        "FLIGHT / DRIVE CONTROLS",
+        "HUD / AUTOPILOT"
+      ],
+      "summary": "Boardable spacecraft or ground vehicle with full cockpit HUD & navigation controls."
+    },
+    "render_file": "renders/o_005_v_i_p_limo.png"
+  },
+  {
+    "name": "TARG TOURER",
+    "oids": [
+      6,
+      260
+    ],
+    "ram_addr": "0x03e702",
+    "hdr_type": "0x8001",
+    "hdr_val": "0x8001",
+    "price_ecu": 0,
+    "category": "Vehicle / Boardable",
+    "vertices": 20,
+    "faces": 17,
+    "bbox": {
+      "min": [
+        -70,
+        0,
+        -160
+      ],
+      "max": [
+        70,
+        60,
+        160
+      ]
+    },
+    "placements": [
+      {
+        "oid": 6,
+        "planet": "DION",
+        "island": "BIRMINGHAMISLAND",
+        "iid": 2,
+        "sector": "03-14",
+        "gx": 3255.47,
+        "gz": 1328.48,
+        "flags": "0x2000"
+      }
+    ],
+    "interaction": {
+      "panel_type": "vehicle_cockpit",
+      "controls": [
+        "BOARD (w/ KEY)",
+        "FLIGHT / DRIVE CONTROLS",
+        "HUD / AUTOPILOT"
+      ],
+      "summary": "Boardable spacecraft or ground vehicle with full cockpit HUD & navigation controls."
+    },
+    "render_file": "renders/o_006_targ_tourer.png"
+  },
+  {
+    "name": "INTERSTELLARSHIP",
+    "oids": [
+      7,
+      265
+    ],
+    "ram_addr": "0x036324",
+    "hdr_type": "0x8001",
+    "hdr_val": "0x8001",
+    "price_ecu": 0,
+    "category": "Vehicle / Boardable",
+    "vertices": 13,
+    "faces": 19,
+    "bbox": {
+      "min": [
+        -72,
+        0,
+        -560
+      ],
+      "max": [
+        72,
+        124,
+        300
+      ]
+    },
+    "placements": [
+      {
+        "oid": 7,
+        "planet": "MIDAS",
+        "island": "THE MIDAS PROJECT",
+        "iid": 56,
+        "sector": "06-00",
+        "gx": 2455.5,
+        "gz": 73.5,
+        "flags": "0x2004"
+      }
+    ],
+    "interaction": {
+      "panel_type": "vehicle_cockpit",
+      "controls": [
+        "BOARD (w/ KEY)",
+        "FLIGHT / DRIVE CONTROLS",
+        "HUD / AUTOPILOT"
+      ],
+      "summary": "Boardable spacecraft or ground vehicle with full cockpit HUD & navigation controls."
+    },
+    "render_file": "renders/o_007_interstellarship.png"
+  },
+  {
+    "name": "NEUTRON FUEL",
+    "oids": [
+      8,
+      15,
+      287
+    ],
+    "ram_addr": "0x03f54a",
+    "hdr_type": "raw_verts",
+    "hdr_val": "0x000a",
+    "price_ecu": 10000,
+    "category": "Item / Fixture",
+    "vertices": 24,
+    "faces": 1,
+    "bbox": {
+      "min": [
+        -20,
+        -20,
+        -20
+      ],
+      "max": [
+        20,
+        20,
+        20
+      ]
+    },
+    "placements": [
+      {
+        "oid": 15,
+        "planet": "MIDAS",
+        "island": "THE MIDAS PROJECT",
+        "iid": 56,
+        "sector": "02-10",
+        "gx": 2739.33,
+        "gz": 1572.56,
+        "flags": "0x0404"
+      }
+    ],
+    "interaction": null,
+    "render_file": "renders/o_008_neutron_fuel.png"
+  },
+  {
+    "name": "CONCORD III",
+    "oids": [
+      10,
+      261
+    ],
+    "ram_addr": "0x03e81c",
+    "hdr_type": "0x8001",
+    "hdr_val": "0x8001",
+    "price_ecu": 0,
+    "category": "Vehicle / Boardable",
+    "vertices": 22,
+    "faces": 17,
+    "bbox": {
+      "min": [
+        -450,
+        0,
+        -360
+      ],
+      "max": [
+        450,
+        80,
+        360
+      ]
+    },
+    "placements": [
+      {
+        "oid": 10,
+        "planet": "BACCHUS",
+        "island": "BACCHUS WAYSTATION",
+        "iid": 24,
+        "sector": "02-08",
+        "gx": 1663.51,
+        "gz": 1594.52,
+        "flags": "0x2006"
+      }
+    ],
+    "interaction": {
+      "panel_type": "vehicle_cockpit",
+      "controls": [
+        "BOARD (w/ KEY)",
+        "FLIGHT / DRIVE CONTROLS",
+        "HUD / AUTOPILOT"
+      ],
+      "summary": "Boardable spacecraft or ground vehicle with full cockpit HUD & navigation controls."
+    },
+    "render_file": "renders/o_010_concord_iii.png"
+  },
+  {
+    "name": "ATTACK SHIP",
+    "oids": [
+      11
+    ],
+    "ram_addr": "0x036426",
+    "hdr_type": "0x800b",
+    "hdr_val": "0x800b",
+    "price_ecu": 0,
+    "category": "Vehicle / Boardable",
+    "vertices": 37,
+    "faces": 32,
+    "bbox": {
+      "min": [
+        -120,
+        70,
+        0
+      ],
+      "max": [
+        120,
+        130,
+        240
+      ]
+    },
+    "placements": [],
+    "interaction": {
+      "panel_type": "vehicle_cockpit",
+      "controls": [
+        "BOARD (w/ KEY)",
+        "FLIGHT / DRIVE CONTROLS",
+        "HUD / AUTOPILOT"
+      ],
+      "summary": "Boardable spacecraft or ground vehicle with full cockpit HUD & navigation controls."
+    },
+    "render_file": "renders/o_011_attack_ship.png"
+  },
+  {
+    "name": "BULLET",
+    "oids": [
+      12
+    ],
+    "ram_addr": "0x03672c",
+    "hdr_type": "0x8001",
+    "hdr_val": "0x8001",
+    "price_ecu": 0,
+    "category": "Vehicle / Boardable",
+    "vertices": 17,
+    "faces": 18,
+    "bbox": {
+      "min": [
+        -150,
+        0,
+        0
+      ],
+      "max": [
+        150,
+        60,
+        480
+      ]
+    },
+    "placements": [
+      {
+        "oid": 12,
+        "planet": "THALIA",
+        "island": "THALIA BASE CAMP",
+        "iid": 11,
+        "sector": "06-03",
+        "gx": 2005.51,
+        "gz": 3259.5,
+        "flags": "0x2000"
+      }
+    ],
+    "interaction": {
+      "panel_type": "vehicle_cockpit",
+      "controls": [
+        "BOARD (w/ KEY)",
+        "FLIGHT / DRIVE CONTROLS",
+        "HUD / AUTOPILOT"
+      ],
+      "summary": "Boardable spacecraft or ground vehicle with full cockpit HUD & navigation controls."
+    },
+    "render_file": "renders/o_012_bullet.png"
+  },
+  {
+    "name": "22 CV",
+    "oids": [
+      13
+    ],
+    "ram_addr": "0x036838",
+    "hdr_type": "0x8001",
+    "hdr_val": "0x8001",
+    "price_ecu": 0,
+    "category": "Vehicle / Boardable",
+    "vertices": 38,
+    "faces": 15,
+    "bbox": {
+      "min": [
+        -60,
+        0,
+        -147
+      ],
+      "max": [
+        60,
+        55,
+        153
+      ]
+    },
+    "placements": [
+      {
+        "oid": 13,
+        "planet": "GAEA",
+        "island": "CHALDEA METROPOLIS",
+        "iid": 15,
+        "sector": "08-08",
+        "gx": 264.53,
+        "gz": 776.52,
+        "flags": "0x2002"
+      }
+    ],
+    "interaction": {
+      "panel_type": "vehicle_cockpit",
+      "controls": [
+        "BOARD (w/ KEY)",
+        "FLIGHT / DRIVE CONTROLS",
+        "HUD / AUTOPILOT"
+      ],
+      "summary": "Boardable spacecraft or ground vehicle with full cockpit HUD & navigation controls."
+    },
+    "render_file": "renders/o_013_22_cv.png"
+  },
+  {
+    "name": "AUTHOR'S CHAIR",
+    "oids": [
+      14
+    ],
+    "ram_addr": "0x0369d2",
+    "hdr_type": "0x8001",
+    "hdr_val": "0x8001",
+    "price_ecu": 1950,
+    "category": "Interactive / Panel",
+    "vertices": 26,
+    "faces": 23,
+    "bbox": {
+      "min": [
+        -20,
+        0,
+        -20
+      ],
+      "max": [
+        20,
+        60,
+        20
+      ]
+    },
+    "placements": [
+      {
+        "oid": 14,
+        "planet": "DION",
+        "island": "BIRMINGHAMISLAND",
+        "iid": 2,
+        "sector": "14-13",
+        "gx": 3266.5,
+        "gz": 1327.49,
+        "flags": "0x0404"
+      }
+    ],
+    "interaction": {
+      "panel_type": "boarding_trigger_chair",
+      "controls": [
+        "BOARD / SIT",
+        "WISH ACTIVATION (w/ MAGIC CRYSTAL)",
+        "AUTHOR'S HOUSE TELEMETRY"
+      ],
+      "summary": "Boardable endgame/easter-egg chair in Author's House (Dion / Birmingham Island). Required to activate the Magic Crystal wish."
+    },
+    "render_file": "renders/o_014_author_s_chair.png"
+  },
+  {
+    "name": "COOKER",
+    "oids": [
+      26,
+      98,
+      294
+    ],
+    "ram_addr": "0x03f9cc",
+    "hdr_type": "raw_verts",
+    "hdr_val": "0xffce",
+    "price_ecu": 44900,
+    "category": "Item / Fixture",
+    "vertices": 20,
+    "faces": 12,
+    "bbox": {
+      "min": [
+        -50,
+        0,
+        -20
+      ],
+      "max": [
+        0,
+        90,
+        30
+      ]
+    },
+    "placements": [
+      {
+        "oid": 26,
+        "planet": "GAEA",
+        "island": "UR CITY",
+        "iid": 7,
+        "sector": "09-03",
+        "gx": 521.5,
+        "gz": 1795.51,
+        "flags": "0x0504"
+      },
+      {
+        "oid": 98,
+        "planet": "GAEA",
+        "island": "CHALDEA METROPOLIS",
+        "iid": 15,
+        "sector": "04-01",
+        "gx": 260.5,
+        "gz": 769.56,
+        "flags": "0x0504"
+      }
+    ],
+    "interaction": null,
+    "render_file": "renders/o_026_cooker.png"
+  },
+  {
+    "name": "SETTEE",
+    "oids": [
+      27,
+      185,
+      186,
+      187,
+      217,
+      297
+    ],
+    "ram_addr": "0x03fbb6",
+    "hdr_type": "raw_verts",
+    "hdr_val": "0x001e",
+    "price_ecu": 77900,
+    "category": "Furniture",
+    "vertices": 26,
+    "faces": 18,
+    "bbox": {
+      "min": [
+        -40,
+        0,
+        -100
+      ],
+      "max": [
+        30,
+        60,
+        100
+      ]
+    },
+    "placements": [
+      {
+        "oid": 27,
+        "planet": "GAEA",
+        "island": "CHALDEA METROPOLIS",
+        "iid": 15,
+        "sector": "06-06",
+        "gx": 262.47,
+        "gz": 774.48,
+        "flags": "0x0404"
+      }
+    ],
+    "interaction": null,
+    "render_file": "renders/o_027_settee.png"
+  },
+  {
+    "name": "KITCHEN SINK",
+    "oids": [
+      28,
+      305
+    ],
+    "ram_addr": "0x0401f0",
+    "hdr_type": "raw_verts",
+    "hdr_val": "0xffd8",
+    "price_ecu": 25600,
+    "category": "Item / Fixture",
+    "vertices": 28,
+    "faces": 17,
+    "bbox": {
+      "min": [
+        -40,
+        0,
+        -15
+      ],
+      "max": [
+        40,
+        50,
+        20
+      ]
+    },
+    "placements": [
+      {
+        "oid": 28,
+        "planet": "GAEA",
+        "island": "CHALDEA METROPOLIS",
+        "iid": 15,
+        "sector": "04-01",
+        "gx": 260.49,
+        "gz": 769.56,
+        "flags": "0x0404"
+      }
+    ],
+    "interaction": null,
+    "render_file": "renders/o_028_kitchen_sink.png"
+  },
+  {
+    "name": "DOOR KEY A",
+    "oids": [
+      30,
+      31,
+      32,
+      33,
+      34,
+      35,
+      36,
+      37,
+      38,
+      39
+    ],
+    "ram_addr": "0x036d64",
+    "hdr_type": "0x8007",
+    "hdr_val": "0x8007",
+    "price_ecu": 0,
+    "category": "Key / Access",
+    "vertices": 18,
+    "faces": 12,
+    "bbox": {
+      "min": [
+        -10,
+        0,
+        0
+      ],
+      "max": [
+        10,
+        50,
+        4
+      ]
+    },
+    "placements": [
+      {
+        "oid": 30,
+        "planet": "GAEA",
+        "island": "CHALDEA METROPOLIS",
+        "iid": 15,
+        "sector": "04-13",
+        "gx": 260.49,
+        "gz": 781.56,
+        "flags": "0x0504"
+      },
+      {
+        "oid": 31,
+        "planet": "ERIS",
+        "island": "BARE ISLAND",
+        "iid": 20,
+        "sector": "06-05",
+        "gx": 3078.54,
+        "gz": 517.5,
+        "flags": "0x0504"
+      },
+      {
+        "oid": 32,
+        "planet": "METIS",
+        "island": "METIS MOONBASE",
+        "iid": 3,
+        "sector": "01-03",
+        "gx": 2528.49,
+        "gz": 1069.47,
+        "flags": "0x0504"
+      },
+      {
+        "oid": 33,
+        "planet": "DION",
+        "island": "DION EAST",
+        "iid": 28,
+        "sector": "06-00",
+        "gx": 3322.52,
+        "gz": 1298.52,
+        "flags": "0x0504"
+      },
+      {
+        "oid": 34,
+        "planet": "DION",
+        "island": "BIRMINGHAMISLAND",
+        "iid": 2,
+        "sector": "03-14",
+        "gx": 3255.49,
+        "gz": 1328.5,
+        "flags": "0x0504"
+      },
+      {
+        "oid": 35,
+        "planet": "ERIS",
+        "island": "CAPITAL CITY",
+        "iid": 18,
+        "sector": "15-12",
+        "gx": 79.53,
+        "gz": 140.51,
+        "flags": "0x0504"
+      },
+      {
+        "oid": 36,
+        "planet": "MIDAS",
+        "island": "THE MIDAS PROJECT",
+        "iid": 56,
+        "sector": "03-03",
+        "gx": 899.5,
+        "gz": 396.5,
+        "flags": "0x0504"
+      },
+      {
+        "oid": 37,
+        "planet": "MIDAS",
+        "island": "THE MIDAS PROJECT",
+        "iid": 56,
+        "sector": "08-00",
+        "gx": 904.5,
+        "gz": 393.5,
+        "flags": "0x0504"
+      },
+      {
+        "oid": 38,
+        "planet": "DION",
+        "island": "BIRMINGHAMISLAND",
+        "iid": 2,
+        "sector": "03-03",
+        "gx": 3255.48,
+        "gz": 1317.52,
+        "flags": "0x0504"
+      },
+      {
+        "oid": 39,
+        "planet": "MIDAS",
+        "island": "THE MIDAS PROJECT",
+        "iid": 56,
+        "sector": "04-03",
+        "gx": 916.5,
+        "gz": 396.5,
+        "flags": "0x0504"
+      }
+    ],
+    "interaction": null,
+    "render_file": "renders/o_030_door_key_a.png"
+  },
+  {
+    "name": "STANDARD LAMP",
+    "oids": [
+      40,
+      307
+    ],
+    "ram_addr": "0x04042c",
+    "hdr_type": "raw_verts",
+    "hdr_val": "0x000a",
+    "price_ecu": 7400,
+    "category": "Item / Fixture",
+    "vertices": 24,
+    "faces": 15,
+    "bbox": {
+      "min": [
+        -20,
+        0,
+        -20
+      ],
+      "max": [
+        20,
+        85,
+        20
+      ]
+    },
+    "placements": [
+      {
+        "oid": 40,
+        "planet": "ERIS",
+        "island": "VELOS CITY",
+        "iid": 17,
+        "sector": "04-05",
+        "gx": 1540.53,
+        "gz": 773.52,
+        "flags": "0x0504"
+      }
+    ],
+    "interaction": null,
+    "render_file": "renders/o_040_standard_lamp.png"
+  },
+  {
+    "name": "WINE KEG",
+    "oids": [
+      41
+    ],
+    "ram_addr": "0x036e70",
+    "hdr_type": "raw_verts",
+    "hdr_val": "0x0000",
+    "price_ecu": 4000,
+    "category": "Item / Fixture",
+    "vertices": 18,
+    "faces": 4,
+    "bbox": {
+      "min": [
+        -15,
+        0,
+        0
+      ],
+      "max": [
+        15,
+        40,
+        30
+      ]
+    },
+    "placements": [
+      {
+        "oid": 41,
+        "planet": "ERIS",
+        "island": "SNOW ISLAND",
+        "iid": 16,
+        "sector": "06-04",
+        "gx": 38.51,
+        "gz": 1060.47,
+        "flags": "0x0504"
+      }
+    ],
+    "interaction": null,
+    "render_file": "renders/o_041_wine_keg.png"
+  },
+  {
+    "name": "PROCESSORS DESK",
+    "oids": [
+      42,
+      230,
+      231,
+      232,
+      233,
+      235
+    ],
+    "ram_addr": "0x036f2a",
+    "hdr_type": "0x800a",
+    "hdr_val": "0x800a",
+    "price_ecu": 13990,
+    "category": "Furniture",
+    "vertices": 26,
+    "faces": 16,
+    "bbox": {
+      "min": [
+        -52,
+        0,
+        -30
+      ],
+      "max": [
+        68,
+        38,
+        28
+      ]
+    },
+    "placements": [
+      {
+        "oid": 42,
+        "planet": "ERIS",
+        "island": "BARE ISLAND",
+        "iid": 20,
+        "sector": "06-05",
+        "gx": 3078.54,
+        "gz": 517.51,
+        "flags": "0x0a00"
+      }
+    ],
+    "interaction": null,
+    "render_file": "renders/o_042_processors_desk.png"
+  },
+  {
+    "name": "PROCESSORS CHAIR",
+    "oids": [
+      43,
+      225,
+      226,
+      227
+    ],
+    "ram_addr": "0x0370c8",
+    "hdr_type": "0x800a",
+    "hdr_val": "0x800a",
+    "price_ecu": 8590,
+    "category": "Furniture",
+    "vertices": 32,
+    "faces": 21,
+    "bbox": {
+      "min": [
+        -20,
+        0,
+        0
+      ],
+      "max": [
+        20,
+        50,
+        30
+      ]
+    },
+    "placements": [
+      {
+        "oid": 43,
+        "planet": "ERIS",
+        "island": "BARE ISLAND",
+        "iid": 20,
+        "sector": "06-05",
+        "gx": 3078.54,
+        "gz": 517.51,
+        "flags": "0x0400"
+      }
+    ],
+    "interaction": null,
+    "render_file": "renders/o_043_processors_chair.png"
+  },
+  {
+    "name": "ANTIQUE CLOCK",
+    "oids": [
+      44
+    ],
+    "ram_addr": "0x0372ba",
+    "hdr_type": "raw_verts",
+    "hdr_val": "0xfff6",
+    "price_ecu": 79990,
+    "category": "Item / Fixture",
+    "vertices": 31,
+    "faces": 18,
+    "bbox": {
+      "min": [
+        -10,
+        0,
+        -6
+      ],
+      "max": [
+        10,
+        70,
+        6
+      ]
+    },
+    "placements": [
+      {
+        "oid": 44,
+        "planet": "ERIS",
+        "island": "KEY WEST",
+        "iid": 21,
+        "sector": "09-08",
+        "gx": 2569.5,
+        "gz": 3592.49,
+        "flags": "0x0504"
+      }
+    ],
+    "interaction": null,
+    "render_file": "renders/o_044_antique_clock.png"
+  },
+  {
+    "name": "BOTTLE",
+    "oids": [
+      45
+    ],
+    "ram_addr": "0x037414",
+    "hdr_type": "raw_verts",
+    "hdr_val": "0x0001",
+    "price_ecu": 890,
+    "category": "Item / Fixture",
+    "vertices": 20,
+    "faces": 17,
+    "bbox": {
+      "min": [
+        -4,
+        0,
+        -4
+      ],
+      "max": [
+        4,
+        25,
+        4
+      ]
+    },
+    "placements": [
+      {
+        "oid": 45,
+        "planet": "ERIS",
+        "island": "SNOW ISLAND",
+        "iid": 16,
+        "sector": "06-04",
+        "gx": 38.51,
+        "gz": 1060.48,
+        "flags": "0x0504"
+      }
+    ],
+    "interaction": null,
+    "render_file": "renders/o_045_bottle.png"
+  },
+  {
+    "name": "AMPLIFIER",
+    "oids": [
+      46
+    ],
+    "ram_addr": "0x03751e",
+    "hdr_type": "raw_verts",
+    "hdr_val": "0xffea",
+    "price_ecu": 84990,
+    "category": "Item / Fixture",
+    "vertices": 26,
+    "faces": 12,
+    "bbox": {
+      "min": [
+        -22,
+        0,
+        -10
+      ],
+      "max": [
+        22,
+        55,
+        10
+      ]
+    },
+    "placements": [
+      {
+        "oid": 46,
+        "planet": "CYCLOPES",
+        "island": "IDI CENTRE",
+        "iid": 53,
+        "sector": "02-02",
+        "gx": 3489.5,
+        "gz": 1447.51,
+        "flags": "0x0404"
+      }
+    ],
+    "interaction": null,
+    "render_file": "renders/o_046_amplifier.png"
+  },
+  {
+    "name": "25,000,000 ECU",
+    "oids": [
+      47
+    ],
+    "ram_addr": "0x037648",
+    "hdr_type": "raw_verts",
+    "hdr_val": "0xffd8",
+    "price_ecu": 2500,
+    "category": "Item / Fixture",
+    "vertices": 32,
+    "faces": 16,
+    "bbox": {
+      "min": [
+        -40,
+        0,
+        -30
+      ],
+      "max": [
+        40,
+        40,
+        30
+      ]
+    },
+    "placements": [
+      {
+        "oid": 47,
+        "planet": "ERIS",
+        "island": "CAPITAL CITY",
+        "iid": 18,
+        "sector": "15-12",
+        "gx": 79.53,
+        "gz": 140.5,
+        "flags": "0x0501"
+      }
+    ],
+    "interaction": null,
+    "render_file": "renders/o_047_25_000_000_ecu.png"
+  },
+  {
+    "name": "VIDEO PLAYER",
+    "oids": [
+      48
+    ],
+    "ram_addr": "0x0377a8",
+    "hdr_type": "raw_verts",
+    "hdr_val": "0xffd8",
+    "price_ecu": 24900,
+    "category": "Item / Fixture",
+    "vertices": 36,
+    "faces": 11,
+    "bbox": {
+      "min": [
+        -40,
+        0,
+        -40
+      ],
+      "max": [
+        40,
+        20,
+        40
+      ]
+    },
+    "placements": [
+      {
+        "oid": 48,
+        "planet": "ERIS",
+        "island": "VELOS CITY",
+        "iid": 17,
+        "sector": "04-01",
+        "gx": 1540.52,
+        "gz": 769.53,
+        "flags": "0x0504"
+      }
+    ],
+    "interaction": null,
+    "render_file": "renders/o_048_video_player.png"
+  },
+  {
+    "name": "READING GLASSES",
+    "oids": [
+      49
+    ],
+    "ram_addr": "0x0378ee",
+    "hdr_type": "raw_verts",
+    "hdr_val": "0x0014",
+    "price_ecu": 49000,
+    "category": "Item / Fixture",
+    "vertices": 15,
+    "faces": 10,
+    "bbox": {
+      "min": [
+        -20,
+        0,
+        -20
+      ],
+      "max": [
+        20,
+        20,
+        15
+      ]
+    },
+    "placements": [
+      {
+        "oid": 49,
+        "planet": "LUCAN",
+        "island": "ISLAND #33",
+        "iid": 33,
+        "sector": "00-07",
+        "gx": 100.87,
+        "gz": 3930.17,
+        "flags": "0x0400"
+      }
+    ],
+    "interaction": null,
+    "render_file": "renders/o_049_reading_glasses.png"
+  },
+  {
+    "name": "BATH",
+    "oids": [
+      50
+    ],
+    "ram_addr": "0x0379bc",
+    "hdr_type": "raw_verts",
+    "hdr_val": "0xfff1",
+    "price_ecu": 23650,
+    "category": "Item / Fixture",
+    "vertices": 36,
+    "faces": 22,
+    "bbox": {
+      "min": [
+        -17,
+        0,
+        0
+      ],
+      "max": [
+        17,
+        48,
+        90
+      ]
+    },
+    "placements": [
+      {
+        "oid": 50,
+        "planet": "DION",
+        "island": "BIRMINGHAMISLAND",
+        "iid": 2,
+        "sector": "09-00",
+        "gx": 3261.51,
+        "gz": 1314.45,
+        "flags": "0x0404"
+      }
+    ],
+    "interaction": null,
+    "render_file": "renders/o_050_bath.png"
+  },
+  {
+    "name": "TOWEL RAIL",
+    "oids": [
+      51
+    ],
+    "ram_addr": "0x037b70",
+    "hdr_type": "raw_verts",
+    "hdr_val": "0xffec",
+    "price_ecu": 1750,
+    "category": "Item / Fixture",
+    "vertices": 28,
+    "faces": 19,
+    "bbox": {
+      "min": [
+        -20,
+        0,
+        -10
+      ],
+      "max": [
+        20,
+        60,
+        10
+      ]
+    },
+    "placements": [
+      {
+        "oid": 51,
+        "planet": "DION",
+        "island": "BIRMINGHAMISLAND",
+        "iid": 2,
+        "sector": "09-00",
+        "gx": 3261.51,
+        "gz": 1314.45,
+        "flags": "0x0404"
+      }
+    ],
+    "interaction": null,
+    "render_file": "renders/o_051_towel_rail.png"
+  },
+  {
+    "name": "SHOWER",
+    "oids": [
+      52
+    ],
+    "ram_addr": "0x037cb4",
+    "hdr_type": "raw_verts",
+    "hdr_val": "0xffe2",
+    "price_ecu": 39800,
+    "category": "Item / Fixture",
+    "vertices": 28,
+    "faces": 21,
+    "bbox": {
+      "min": [
+        -30,
+        0,
+        0
+      ],
+      "max": [
+        30,
+        100,
+        60
+      ]
+    },
+    "placements": [
+      {
+        "oid": 52,
+        "planet": "GAEA",
+        "island": "UR CITY",
+        "iid": 7,
+        "sector": "01-03",
+        "gx": 513.49,
+        "gz": 1795.51,
+        "flags": "0x0404"
+      }
+    ],
+    "interaction": null,
+    "render_file": "renders/o_052_shower.png"
+  },
+  {
+    "name": "BLUE BEACON LOCR",
+    "oids": [
+      53
+    ],
+    "ram_addr": "0x037e24",
+    "hdr_type": "0x8001",
+    "hdr_val": "0x8001",
+    "price_ecu": 0,
+    "category": "Item / Fixture",
+    "vertices": 13,
+    "faces": 6,
+    "bbox": {
+      "min": [
+        -10,
+        -41,
+        20
+      ],
+      "max": [
+        10,
+        25,
+        40
+      ]
+    },
+    "placements": [
+      {
+        "oid": 53,
+        "planet": "MENTOR",
+        "island": "MENTOR WAYSTATION",
+        "iid": 26,
+        "sector": "02-01",
+        "gx": 2819.53,
+        "gz": 269.52,
+        "flags": "0x0404"
+      }
+    ],
+    "interaction": null,
+    "render_file": "renders/o_053_blue_beacon_locr.png"
+  },
+  {
+    "name": "RED BEACON LOCTR",
+    "oids": [
+      54
+    ],
+    "ram_addr": "0x037ec6",
+    "hdr_type": "0x8001",
+    "hdr_val": "0x8001",
+    "price_ecu": 0,
+    "category": "Item / Fixture",
+    "vertices": 13,
+    "faces": 6,
+    "bbox": {
+      "min": [
+        -10,
+        -41,
+        20
+      ],
+      "max": [
+        10,
+        25,
+        40
+      ]
+    },
+    "placements": [
+      {
+        "oid": 54,
+        "planet": "VESTA",
+        "island": "POLITBURO CITY",
+        "iid": 5,
+        "sector": "04-04",
+        "gx": 1087.5,
+        "gz": 311.5,
+        "flags": "0x0400"
+      }
+    ],
+    "interaction": null,
+    "render_file": "renders/o_054_red_beacon_loctr.png"
+  },
+  {
+    "name": "GOLD",
+    "oids": [
+      55,
+      155,
+      159,
+      160,
+      161,
+      162,
+      296
+    ],
+    "ram_addr": "0x03fb48",
+    "hdr_type": "raw_verts",
+    "hdr_val": "0xfff6",
+    "price_ecu": 0,
+    "category": "Item / Fixture",
+    "vertices": 8,
+    "faces": 5,
+    "bbox": {
+      "min": [
+        -10,
+        0,
+        -30
+      ],
+      "max": [
+        10,
+        15,
+        30
+      ]
+    },
+    "placements": [
+      {
+        "oid": 55,
+        "planet": "SOLON",
+        "island": "SOLON BASE",
+        "iid": 4,
+        "sector": "01-01",
+        "gx": 3975.47,
+        "gz": 1397.5,
+        "flags": "0x0503"
+      }
+    ],
+    "interaction": null,
+    "render_file": "renders/o_055_gold.png"
+  },
+  {
+    "name": "A TO Z COMPUTER",
+    "oids": [
+      56
+    ],
+    "ram_addr": "0x037f68",
+    "hdr_type": "raw_verts",
+    "hdr_val": "0x0014",
+    "price_ecu": 20000,
+    "category": "Interactive / Panel",
+    "vertices": 44,
+    "faces": 7,
+    "bbox": {
+      "min": [
+        -20,
+        0,
+        -20
+      ],
+      "max": [
+        20,
+        45,
+        20
+      ]
+    },
+    "placements": [
+      {
+        "oid": 56,
+        "planet": "ERIS",
+        "island": "CAPITAL CITY",
+        "iid": 18,
+        "sector": "12-14",
+        "gx": 76.52,
+        "gz": 142.48,
+        "flags": "0x0504"
+      }
+    ],
+    "interaction": {
+      "panel_type": "computer_terminal",
+      "controls": [
+        "KEYBOARD / COMMAND PROMPT",
+        "DIRECTORY / FILES"
+      ],
+      "summary": "Interactive A-to-Z information terminal."
+    },
+    "render_file": "renders/o_056_a_to_z_computer.png"
+  },
+  {
+    "name": "SIGHTS",
+    "oids": [
+      57,
+      298
+    ],
+    "ram_addr": "0x03fce8",
+    "hdr_type": "raw_verts",
+    "hdr_val": "0xffe0",
+    "price_ecu": 69000,
+    "category": "Item / Fixture",
+    "vertices": 14,
+    "faces": 1,
+    "bbox": {
+      "min": [
+        -32,
+        0,
+        0
+      ],
+      "max": [
+        32,
+        94,
+        0
+      ]
+    },
+    "placements": [
+      {
+        "oid": 57,
+        "planet": "ERIS",
+        "island": "CAPITAL CITY",
+        "iid": 18,
+        "sector": "01-14",
+        "gx": 65.51,
+        "gz": 142.48,
+        "flags": "0x0c02"
+      }
+    ],
+    "interaction": null,
+    "render_file": "renders/o_057_sights.png"
+  },
+  {
+    "name": "LIFE SUPPORT",
+    "oids": [
+      58,
+      97
+    ],
+    "ram_addr": "0x038108",
+    "hdr_type": "raw_verts",
+    "hdr_val": "0xfffe",
+    "price_ecu": 45990,
+    "category": "Item / Fixture",
+    "vertices": 37,
+    "faces": 27,
+    "bbox": {
+      "min": [
+        -10,
+        0,
+        -2
+      ],
+      "max": [
+        10,
+        80,
+        20
+      ]
+    },
+    "placements": [
+      {
+        "oid": 58,
+        "planet": "PERSEUS",
+        "island": "ALKANE BASE",
+        "iid": 22,
+        "sector": "04-01",
+        "gx": 3838.49,
+        "gz": 822.5,
+        "flags": "0x0402"
+      },
+      {
+        "oid": 97,
+        "planet": "PERSEUS",
+        "island": "ALKANE BASE",
+        "iid": 22,
+        "sector": "04-06",
+        "gx": 3838.49,
+        "gz": 827.47,
+        "flags": "0x0400"
+      }
+    ],
+    "interaction": null,
+    "render_file": "renders/o_058_life_support.png"
+  },
+  {
+    "name": "STOOL",
+    "oids": [
+      59
+    ],
+    "ram_addr": "0x0383a6",
+    "hdr_type": "raw_verts",
+    "hdr_val": "0xffec",
+    "price_ecu": 1450,
+    "category": "Furniture",
+    "vertices": 12,
+    "faces": 7,
+    "bbox": {
+      "min": [
+        -20,
+        0,
+        0
+      ],
+      "max": [
+        20,
+        34,
+        24
+      ]
+    },
+    "placements": [
+      {
+        "oid": 59,
+        "planet": "SOLON",
+        "island": "SOLON BASE",
+        "iid": 4,
+        "sector": "01-01",
+        "gx": 3975.49,
+        "gz": 1397.51,
+        "flags": "0x0503"
+      }
+    ],
+    "interaction": null,
+    "render_file": "renders/o_059_stool.png"
+  },
+  {
+    "name": "CHAIR",
+    "oids": [
+      60,
+      240,
+      241,
+      242
+    ],
+    "ram_addr": "0x03843e",
+    "hdr_type": "raw_verts",
+    "hdr_val": "0xffec",
+    "price_ecu": 2500,
+    "category": "Furniture",
+    "vertices": 20,
+    "faces": 12,
+    "bbox": {
+      "min": [
+        -20,
+        0,
+        0
+      ],
+      "max": [
+        20,
+        60,
+        24
+      ]
+    },
+    "placements": [
+      {
+        "oid": 60,
+        "planet": "ERIS",
+        "island": "SNOW ISLAND",
+        "iid": 16,
+        "sector": "06-04",
+        "gx": 38.51,
+        "gz": 1060.47,
+        "flags": "0x0404"
+      }
+    ],
+    "interaction": null,
+    "render_file": "renders/o_060_chair.png"
+  },
+  {
+    "name": "TABLE",
+    "oids": [
+      61
+    ],
+    "ram_addr": "0x038546",
+    "hdr_type": "0x800a",
+    "hdr_val": "0x800a",
+    "price_ecu": 4990,
+    "category": "Furniture",
+    "vertices": 18,
+    "faces": 11,
+    "bbox": {
+      "min": [
+        -44,
+        0,
+        -20
+      ],
+      "max": [
+        44,
+        50,
+        40
+      ]
+    },
+    "placements": [
+      {
+        "oid": 61,
+        "planet": "ERIS",
+        "island": "SNOW ISLAND",
+        "iid": 16,
+        "sector": "06-04",
+        "gx": 38.51,
+        "gz": 1060.48,
+        "flags": "0x0504"
+      }
+    ],
+    "interaction": null,
+    "render_file": "renders/o_061_table.png"
+  },
+  {
+    "name": "RUG",
+    "oids": [
+      63
+    ],
+    "ram_addr": "0x03878a",
+    "hdr_type": "raw_verts",
+    "hdr_val": "0xffb0",
+    "price_ecu": 12600,
+    "category": "Item / Fixture",
+    "vertices": 16,
+    "faces": 4,
+    "bbox": {
+      "min": [
+        -80,
+        0,
+        -40
+      ],
+      "max": [
+        80,
+        0,
+        60
+      ]
+    },
+    "placements": [
+      {
+        "oid": 63,
+        "planet": "DION",
+        "island": "BIRMINGHAMISLAND",
+        "iid": 2,
+        "sector": "02-12",
+        "gx": 3254.5,
+        "gz": 1326.54,
+        "flags": "0x0f04"
+      }
+    ],
+    "interaction": null,
+    "render_file": "renders/o_063_rug.png"
+  },
+  {
+    "name": "TRANSPORTER a",
+    "oids": [
+      64,
+      65,
+      66,
+      67,
+      68,
+      69,
+      70,
+      71,
+      72,
+      73
+    ],
+    "ram_addr": "0x038820",
+    "hdr_type": "0x8002",
+    "hdr_val": "0x8002",
+    "price_ecu": 0,
+    "category": "Item / Fixture",
+    "vertices": 59,
+    "faces": 4,
+    "bbox": {
+      "min": [
+        -4096,
+        -32768,
+        -32768
+      ],
+      "max": [
+        30492,
+        30496,
+        30484
+      ]
+    },
+    "placements": [
+      {
+        "oid": 64,
+        "planet": "GAEA",
+        "island": "UR CITY",
+        "iid": 7,
+        "sector": "07-01",
+        "gx": 519.52,
+        "gz": 1793.46,
+        "flags": "0x2004"
+      },
+      {
+        "oid": 65,
+        "planet": "ERIS",
+        "island": "BARE ISLAND",
+        "iid": 20,
+        "sector": "06-02",
+        "gx": 3078.48,
+        "gz": 514.47,
+        "flags": "0x2004"
+      },
+      {
+        "oid": 66,
+        "planet": "DION",
+        "island": "BIRMINGHAMISLAND",
+        "iid": 2,
+        "sector": "03-14",
+        "gx": 3255.48,
+        "gz": 1328.51,
+        "flags": "0x2004"
+      },
+      {
+        "oid": 67,
+        "planet": "METIS",
+        "island": "METIS MOONBASE",
+        "iid": 3,
+        "sector": "00-06",
+        "gx": 2527.51,
+        "gz": 1072.53,
+        "flags": "0x2004"
+      },
+      {
+        "oid": 68,
+        "planet": "VESTA",
+        "island": "POLITBURO CITY",
+        "iid": 5,
+        "sector": "04-06",
+        "gx": 1087.48,
+        "gz": 313.53,
+        "flags": "0x2004"
+      },
+      {
+        "oid": 69,
+        "planet": "ERIS",
+        "island": "CAPITAL CITY",
+        "iid": 18,
+        "sector": "11-08",
+        "gx": 75.47,
+        "gz": 136.49,
+        "flags": "0x2006"
+      },
+      {
+        "oid": 70,
+        "planet": "GAEA",
+        "island": "CHALDEA METROPOLIS",
+        "iid": 15,
+        "sector": "08-08",
+        "gx": 264.5,
+        "gz": 776.53,
+        "flags": "0x2004"
+      },
+      {
+        "oid": 71,
+        "planet": "LOGOS",
+        "island": "LOGOS CITY",
+        "iid": 8,
+        "sector": "04-02",
+        "gx": 1298.51,
+        "gz": 2650.49,
+        "flags": "0x2004"
+      },
+      {
+        "oid": 72,
+        "planet": "BACCHUS",
+        "island": "BACCHUS WAYSTATION",
+        "iid": 24,
+        "sector": "02-08",
+        "gx": 1663.52,
+        "gz": 1594.5,
+        "flags": "0x2003"
+      },
+      {
+        "oid": 73,
+        "planet": "MENTOR",
+        "island": "MENTOR WAYSTATION",
+        "iid": 26,
+        "sector": "09-07",
+        "gx": 2826.51,
+        "gz": 275.51,
+        "flags": "0x2008"
+      }
+    ],
+    "interaction": null,
+    "render_file": "renders/o_064_transporter_a.png"
+  },
+  {
+    "name": "EXPLOSIVE",
+    "oids": [
+      75,
+      76,
+      77,
+      78,
+      79,
+      80,
+      81,
+      82,
+      83,
+      256
+    ],
+    "ram_addr": "0x038956",
+    "hdr_type": "raw_verts",
+    "hdr_val": "0xffd8",
+    "price_ecu": 25000,
+    "category": "Interactive / Panel",
+    "vertices": 8,
+    "faces": 4,
+    "bbox": {
+      "min": [
+        -40,
+        0,
+        -20
+      ],
+      "max": [
+        40,
+        40,
+        20
+      ]
+    },
+    "placements": [
+      {
+        "oid": 75,
+        "planet": "ERIS",
+        "island": "BARE ISLAND",
+        "iid": 20,
+        "sector": "06-05",
+        "gx": 3078.53,
+        "gz": 517.51,
+        "flags": "0x0504"
+      },
+      {
+        "oid": 76,
+        "planet": "ERIS",
+        "island": "SNOW ISLAND",
+        "iid": 16,
+        "sector": "06-04",
+        "gx": 38.51,
+        "gz": 1060.49,
+        "flags": "0x0504"
+      },
+      {
+        "oid": 77,
+        "planet": "DION",
+        "island": "DION NORTH",
+        "iid": 27,
+        "sector": "00-05",
+        "gx": 3316.5,
+        "gz": 1383.5,
+        "flags": "0x0504"
+      },
+      {
+        "oid": 78,
+        "planet": "GAEA",
+        "island": "UR CITY",
+        "iid": 7,
+        "sector": "01-02",
+        "gx": 513.46,
+        "gz": 1794.52,
+        "flags": "0x0504"
+      },
+      {
+        "oid": 79,
+        "planet": "GAEA",
+        "island": "UR CITY",
+        "iid": 7,
+        "sector": "05-02",
+        "gx": 517.46,
+        "gz": 1794.52,
+        "flags": "0x0504"
+      },
+      {
+        "oid": 80,
+        "planet": "ERIS",
+        "island": "BARE ISLAND",
+        "iid": 20,
+        "sector": "06-05",
+        "gx": 3078.53,
+        "gz": 517.51,
+        "flags": "0x0504"
+      },
+      {
+        "oid": 81,
+        "planet": "ERIS",
+        "island": "BARE ISLAND",
+        "iid": 20,
+        "sector": "06-05",
+        "gx": 3078.53,
+        "gz": 517.51,
+        "flags": "0x0504"
+      },
+      {
+        "oid": 82,
+        "planet": "THEON",
+        "island": "THEON BASE",
+        "iid": 9,
+        "sector": "02-03",
+        "gx": 2548.52,
+        "gz": 3337.5,
+        "flags": "0x0504"
+      },
+      {
+        "oid": 83,
+        "planet": "GAEA",
+        "island": "VULCAN ISLAND",
+        "iid": 14,
+        "sector": "08-08",
+        "gx": 3080.01,
+        "gz": 264.65,
+        "flags": "0x0503"
+      }
+    ],
+    "interaction": {
+      "panel_type": "inventory_arm",
+      "controls": [
+        "SELECT IN INVENTORY -> ARM",
+        "DROP / TIMER"
+      ],
+      "summary": "Timed explosive armed from the inventory window."
+    },
+    "render_file": "renders/o_075_explosive.png"
+  },
+  {
+    "name": "SIDEBOARD",
+    "oids": [
+      84
+    ],
+    "ram_addr": "0x038a62",
+    "hdr_type": "raw_verts",
+    "hdr_val": "0xffce",
+    "price_ecu": 0,
+    "category": "Furniture",
+    "vertices": 32,
+    "faces": 13,
+    "bbox": {
+      "min": [
+        -50,
+        0,
+        0
+      ],
+      "max": [
+        50,
+        50,
+        40
+      ]
+    },
+    "placements": [
+      {
+        "oid": 84,
+        "planet": "GAEA",
+        "island": "UR CITY",
+        "iid": 7,
+        "sector": "07-01",
+        "gx": 519.53,
+        "gz": 1793.47,
+        "flags": "0x0504"
+      }
+    ],
+    "interaction": null,
+    "render_file": "renders/o_084_sideboard.png"
+  },
+  {
+    "name": "CUPBOARD",
+    "oids": [
+      85
+    ],
+    "ram_addr": "0x038b98",
+    "hdr_type": "raw_verts",
+    "hdr_val": "0xffec",
+    "price_ecu": 0,
+    "category": "Furniture",
+    "vertices": 24,
+    "faces": 9,
+    "bbox": {
+      "min": [
+        -20,
+        0,
+        0
+      ],
+      "max": [
+        20,
+        50,
+        30
+      ]
+    },
+    "placements": [
+      {
+        "oid": 85,
+        "planet": "ERIS",
+        "island": "SNOW ISLAND",
+        "iid": 16,
+        "sector": "03-00",
+        "gx": 35.48,
+        "gz": 1056.52,
+        "flags": "0x0504"
+      }
+    ],
+    "interaction": null,
+    "render_file": "renders/o_085_cupboard.png"
+  },
+  {
+    "name": "HI-FI",
+    "oids": [
+      86
+    ],
+    "ram_addr": "0x038d5a",
+    "hdr_type": "raw_verts",
+    "hdr_val": "0xffec",
+    "price_ecu": 0,
+    "category": "Item / Fixture",
+    "vertices": 52,
+    "faces": 15,
+    "bbox": {
+      "min": [
+        -50,
+        0,
+        0
+      ],
+      "max": [
+        40,
+        60,
+        20
+      ]
+    },
+    "placements": [
+      {
+        "oid": 86,
+        "planet": "GAEA",
+        "island": "CHALDEA METROPOLIS",
+        "iid": 15,
+        "sector": "05-06",
+        "gx": 261.51,
+        "gz": 774.47,
+        "flags": "0x0d04"
+      }
+    ],
+    "interaction": null,
+    "render_file": "renders/o_086_hi_fi.png"
+  },
+  {
+    "name": "WASHBASIN",
+    "oids": [
+      87
+    ],
+    "ram_addr": "0x038c82",
+    "hdr_type": "raw_verts",
+    "hdr_val": "0x0000",
+    "price_ecu": 0,
+    "category": "Item / Fixture",
+    "vertices": 18,
+    "faces": 11,
+    "bbox": {
+      "min": [
+        -15,
+        0,
+        0
+      ],
+      "max": [
+        15,
+        55,
+        18
+      ]
+    },
+    "placements": [
+      {
+        "oid": 87,
+        "planet": "METIS",
+        "island": "METIS MOONBASE",
+        "iid": 3,
+        "sector": "05-06",
+        "gx": 2532.47,
+        "gz": 1072.57,
+        "flags": "0x0404"
+      }
+    ],
+    "interaction": null,
+    "render_file": "renders/o_087_washbasin.png"
+  },
+  {
+    "name": "BOOKCASE",
+    "oids": [
+      88
+    ],
+    "ram_addr": "0x038fec",
+    "hdr_type": "raw_verts",
+    "hdr_val": "0xffe2",
+    "price_ecu": 23990,
+    "category": "Furniture",
+    "vertices": 39,
+    "faces": 18,
+    "bbox": {
+      "min": [
+        -30,
+        0,
+        0
+      ],
+      "max": [
+        30,
+        50,
+        20
+      ]
+    },
+    "placements": [
+      {
+        "oid": 88,
+        "planet": "SOLON",
+        "island": "SOLON BASE",
+        "iid": 4,
+        "sector": "01-01",
+        "gx": 3975.49,
+        "gz": 1397.51,
+        "flags": "0x0503"
+      }
+    ],
+    "interaction": null,
+    "render_file": "renders/o_088_bookcase.png"
+  },
+  {
+    "name": "WELSH DRESSER",
+    "oids": [
+      89
+    ],
+    "ram_addr": "0x03918a",
+    "hdr_type": "raw_verts",
+    "hdr_val": "0xffe2",
+    "price_ecu": 7600,
+    "category": "Furniture",
+    "vertices": 44,
+    "faces": 21,
+    "bbox": {
+      "min": [
+        -30,
+        0,
+        0
+      ],
+      "max": [
+        30,
+        80,
+        40
+      ]
+    },
+    "placements": [
+      {
+        "oid": 89,
+        "planet": "MENTOR",
+        "island": "MENTOR WAYSTATION",
+        "iid": 26,
+        "sector": "05-04",
+        "gx": 2822.47,
+        "gz": 272.48,
+        "flags": "0x0504"
+      }
+    ],
+    "interaction": null,
+    "render_file": "renders/o_089_welsh_dresser.png"
+  },
+  {
+    "name": "WARDROBE",
+    "oids": [
+      90
+    ],
+    "ram_addr": "0x03934e",
+    "hdr_type": "raw_verts",
+    "hdr_val": "0xffec",
+    "price_ecu": 43350,
+    "category": "Furniture",
+    "vertices": 32,
+    "faces": 11,
+    "bbox": {
+      "min": [
+        -20,
+        0,
+        0
+      ],
+      "max": [
+        20,
+        80,
+        30
+      ]
+    },
+    "placements": [
+      {
+        "oid": 90,
+        "planet": "GAEA",
+        "island": "CHALDEA METROPOLIS",
+        "iid": 15,
+        "sector": "04-01",
+        "gx": 260.5,
+        "gz": 769.53,
+        "flags": "0x0504"
+      }
+    ],
+    "interaction": null,
+    "render_file": "renders/o_090_wardrobe.png"
+  },
+  {
+    "name": "RED HERRING",
+    "oids": [
+      91
+    ],
+    "ram_addr": "0x039476",
+    "hdr_type": "raw_verts",
+    "hdr_val": "0x0002",
+    "price_ecu": 5000,
+    "category": "Item / Fixture",
+    "vertices": 43,
+    "faces": 28,
+    "bbox": {
+      "min": [
+        -5,
+        0,
+        0
+      ],
+      "max": [
+        5,
+        60,
+        30
+      ]
+    },
+    "placements": [
+      {
+        "oid": 91,
+        "planet": "ICARUS",
+        "island": "TAKOUSHI BASE",
+        "iid": 51,
+        "sector": "02-01",
+        "gx": 626.49,
+        "gz": 689.53,
+        "flags": "0x0504"
+      }
+    ],
+    "interaction": null,
+    "render_file": "renders/o_091_red_herring.png"
+  },
+  {
+    "name": "SUNSHADE",
+    "oids": [
+      92
+    ],
+    "ram_addr": "0x03971e",
+    "hdr_type": "raw_verts",
+    "hdr_val": "0x0032",
+    "price_ecu": 2200,
+    "category": "Item / Fixture",
+    "vertices": 41,
+    "faces": 41,
+    "bbox": {
+      "min": [
+        -50,
+        0,
+        0
+      ],
+      "max": [
+        50,
+        85,
+        100
+      ]
+    },
+    "placements": [
+      {
+        "oid": 92,
+        "planet": "ERIS",
+        "island": "CAPITAL CITY",
+        "iid": 18,
+        "sector": "12-04",
+        "gx": 76.53,
+        "gz": 132.47,
+        "flags": "0x0400"
+      }
+    ],
+    "interaction": null,
+    "render_file": "renders/o_092_sunshade.png"
+  },
+  {
+    "name": "TV CONTROL",
+    "oids": [
+      93
+    ],
+    "ram_addr": "0x03992e",
+    "hdr_type": "raw_verts",
+    "hdr_val": "0x0000",
+    "price_ecu": 1990,
+    "category": "Interactive / Panel",
+    "vertices": 20,
+    "faces": 12,
+    "bbox": {
+      "min": [
+        -5,
+        0,
+        0
+      ],
+      "max": [
+        10,
+        5,
+        25
+      ]
+    },
+    "placements": [
+      {
+        "oid": 93,
+        "planet": "ERIS",
+        "island": "VELOS CITY",
+        "iid": 17,
+        "sector": "03-07",
+        "gx": 1539.51,
+        "gz": 775.52,
+        "flags": "0x0504"
+      }
+    ],
+    "interaction": {
+      "panel_type": "remote_control",
+      "controls": [
+        "CHANNEL SWITCH"
+      ],
+      "summary": "Remote control for Television sets."
+    },
+    "render_file": "renders/o_093_tv_control.png"
+  },
+  {
+    "name": "CASH REGISTER",
+    "oids": [
+      94
+    ],
+    "ram_addr": "0x039a14",
+    "hdr_type": "raw_verts",
+    "hdr_val": "0xfff1",
+    "price_ecu": 55530,
+    "category": "Interactive / Panel",
+    "vertices": 36,
+    "faces": 17,
+    "bbox": {
+      "min": [
+        -15,
+        0,
+        0
+      ],
+      "max": [
+        15,
+        25,
+        30
+      ]
+    },
+    "placements": [
+      {
+        "oid": 94,
+        "planet": "VESTA",
+        "island": "POLITBURO CITY",
+        "iid": 5,
+        "sector": "03-07",
+        "gx": 1086.51,
+        "gz": 314.53,
+        "flags": "0x0404"
+      }
+    ],
+    "interaction": {
+      "panel_type": "shop_terminal",
+      "controls": [
+        "BUY / SELL / TILL"
+      ],
+      "summary": "Retail counter till / transaction terminal."
+    },
+    "render_file": "renders/o_094_cash_register.png"
+  },
+  {
+    "name": "MAGIC CRYSTAL",
+    "oids": [
+      95
+    ],
+    "ram_addr": "0x039b7a",
+    "hdr_type": "0x8001",
+    "hdr_val": "0x8001",
+    "price_ecu": 0,
+    "category": "Item / Fixture",
+    "vertices": 37,
+    "faces": 35,
+    "bbox": {
+      "min": [
+        -20,
+        -51,
+        -20
+      ],
+      "max": [
+        20,
+        10,
+        20
+      ]
+    },
+    "placements": [
+      {
+        "oid": 95,
+        "planet": "MIDAS",
+        "island": "THE MIDAS PROJECT",
+        "iid": 56,
+        "sector": "11-15",
+        "gx": 2364.5,
+        "gz": 376.5,
+        "flags": "0x0404"
+      }
+    ],
+    "interaction": null,
+    "render_file": "renders/o_095_magic_crystal.png"
+  },
+  {
+    "name": "FIREPLACE",
+    "oids": [
+      96,
+      309
+    ],
+    "ram_addr": "0x040618",
+    "hdr_type": "raw_verts",
+    "hdr_val": "0xffe2",
+    "price_ecu": 14500,
+    "category": "Item / Fixture",
+    "vertices": 18,
+    "faces": 6,
+    "bbox": {
+      "min": [
+        -30,
+        0,
+        -20
+      ],
+      "max": [
+        30,
+        60,
+        0
+      ]
+    },
+    "placements": [
+      {
+        "oid": 96,
+        "planet": "CLOTHO",
+        "island": "CLOTHO NEW TOWN",
+        "iid": 50,
+        "sector": "01-01",
+        "gx": 2422.52,
+        "gz": 301.47,
+        "flags": "0x0504"
+      }
+    ],
+    "interaction": null,
+    "render_file": "renders/o_096_fireplace.png"
+  },
+  {
+    "name": "COMMUCAT CONSOLE",
+    "oids": [
+      99,
+      100,
+      310
+    ],
+    "ram_addr": "0x0406d4",
+    "hdr_type": "raw_verts",
+    "hdr_val": "0xffce",
+    "price_ecu": 0,
+    "category": "Interactive / Panel",
+    "vertices": 38,
+    "faces": 14,
+    "bbox": {
+      "min": [
+        -80,
+        0,
+        -30
+      ],
+      "max": [
+        80,
+        80,
+        10
+      ]
+    },
+    "placements": [
+      {
+        "oid": 99,
+        "planet": "ACHERON",
+        "island": "ACHERON RETREAT",
+        "iid": 6,
+        "sector": "01-01",
+        "gx": 3420.5,
+        "gz": 299.51,
+        "flags": "0x0c04"
+      },
+      {
+        "oid": 100,
+        "planet": "THEON",
+        "island": "THEON BASE",
+        "iid": 9,
+        "sector": "03-01",
+        "gx": 2549.51,
+        "gz": 3335.51,
+        "flags": "0x0c04"
+      }
+    ],
+    "interaction": {
+      "panel_type": "comms_console",
+      "controls": [
+        "TRANSMIT / RECEIVE",
+        "MESSAGE LOG"
+      ],
+      "summary": "Communications console for Gamma System messages."
+    },
+    "render_file": "renders/o_099_commucat_console.png"
+  },
+  {
+    "name": "AUTHORS COMPUTER",
+    "oids": [
+      101
+    ],
+    "ram_addr": "0x039d6a",
+    "hdr_type": "raw_verts",
+    "hdr_val": "0xffec",
+    "price_ecu": 0,
+    "category": "Interactive / Panel",
+    "vertices": 26,
+    "faces": 16,
+    "bbox": {
+      "min": [
+        -24,
+        0,
+        -20
+      ],
+      "max": [
+        14,
+        26,
+        20
+      ]
+    },
+    "placements": [
+      {
+        "oid": 101,
+        "planet": "DION",
+        "island": "BIRMINGHAMISLAND",
+        "iid": 2,
+        "sector": "14-13",
+        "gx": 3266.5,
+        "gz": 1327.5,
+        "flags": "0x0404"
+      }
+    ],
+    "interaction": {
+      "panel_type": "computer_terminal",
+      "controls": [
+        "KEYBOARD / SYSTEM CONSOLE",
+        "DESTRUCTIBLE"
+      ],
+      "summary": "Author's personal computer in Author's House; triggers security/president messages if removed or destroyed."
+    },
+    "render_file": "renders/o_101_authors_computer.png"
+  },
+  {
+    "name": "NOVAGEN SAFE",
+    "oids": [
+      102
+    ],
+    "ram_addr": "0x039ea8",
+    "hdr_type": "0x8009",
+    "hdr_val": "0x8009",
+    "price_ecu": 23600,
+    "category": "Interactive / Panel",
+    "vertices": 32,
+    "faces": 16,
+    "bbox": {
+      "min": [
+        -30,
+        0,
+        -26
+      ],
+      "max": [
+        20,
+        60,
+        20
+      ]
+    },
+    "placements": [
+      {
+        "oid": 102,
+        "planet": "DION",
+        "island": "BIRMINGHAMISLAND",
+        "iid": 2,
+        "sector": "02-11",
+        "gx": 3254.49,
+        "gz": 1325.49,
+        "flags": "0x0500"
+      }
+    ],
+    "interaction": {
+      "panel_type": "keypad_panel",
+      "controls": [
+        "0-9 KEYPAD",
+        "ENTER (OPEN)",
+        "* (RESET/CLEAR)"
+      ],
+      "summary": "Wall/floor safe with numeric keypad panel (hdr=0x8009). Prompts 'ENTER' to open and '*' to reset."
+    },
+    "render_file": "renders/o_102_novagen_safe.png"
+  },
+  {
+    "name": "WALLCLOCK",
+    "oids": [
+      103
+    ],
+    "ram_addr": "0x041c0a",
+    "hdr_type": "raw_verts",
+    "hdr_val": "0xfff6",
+    "price_ecu": 10000,
+    "category": "Item / Fixture",
+    "vertices": 19,
+    "faces": 7,
+    "bbox": {
+      "min": [
+        -10,
+        0,
+        0
+      ],
+      "max": [
+        10,
+        20,
+        6
+      ]
+    },
+    "placements": [
+      {
+        "oid": 103,
+        "planet": "GAEA",
+        "island": "CHALDEA METROPOLIS",
+        "iid": 15,
+        "sector": "04-01",
+        "gx": 260.5,
+        "gz": 769.53,
+        "flags": "0x0504"
+      }
+    ],
+    "interaction": null,
+    "render_file": "renders/o_103_wallclock.png"
+  },
+  {
+    "name": "G'HOUSE EFFECT",
+    "oids": [
+      104
+    ],
+    "ram_addr": "0x03a1d4",
+    "hdr_type": "raw_verts",
+    "hdr_val": "0x0000",
+    "price_ecu": 0,
+    "category": "Item / Fixture",
+    "vertices": 40,
+    "faces": 30,
+    "bbox": {
+      "min": [
+        -40,
+        0,
+        -25
+      ],
+      "max": [
+        40,
+        60,
+        25
+      ]
+    },
+    "placements": [
+      {
+        "oid": 104,
+        "planet": "DION",
+        "island": "DION EAST",
+        "iid": 28,
+        "sector": "00-03",
+        "gx": 3316.49,
+        "gz": 1301.5,
+        "flags": "0x0504"
+      }
+    ],
+    "interaction": null,
+    "render_file": "renders/o_104_g_house_effect.png"
+  },
+  {
+    "name": "KINGSIZE SPANNER",
+    "oids": [
+      105
+    ],
+    "ram_addr": "0x03a3b8",
+    "hdr_type": "raw_verts",
+    "hdr_val": "0xfff6",
+    "price_ecu": 890,
+    "category": "Item / Fixture",
+    "vertices": 26,
+    "faces": 20,
+    "bbox": {
+      "min": [
+        -15,
+        0,
+        -5
+      ],
+      "max": [
+        15,
+        70,
+        0
+      ]
+    },
+    "placements": [
+      {
+        "oid": 105,
+        "planet": "ERIS",
+        "island": "CAPITAL CITY",
+        "iid": 18,
+        "sector": "04-11",
+        "gx": 68.49,
+        "gz": 139.53,
+        "flags": "0x0404"
+      }
+    ],
+    "interaction": null,
+    "render_file": "renders/o_105_kingsize_spanner.png"
+  },
+  {
+    "name": "WALL PHONE",
+    "oids": [
+      106
+    ],
+    "ram_addr": "0x0425f6",
+    "hdr_type": "raw_verts",
+    "hdr_val": "0x001e",
+    "price_ecu": 30000,
+    "category": "Interactive / Panel",
+    "vertices": 32,
+    "faces": 15,
+    "bbox": {
+      "min": [
+        0,
+        0,
+        0
+      ],
+      "max": [
+        30,
+        30,
+        20
+      ]
+    },
+    "placements": [
+      {
+        "oid": 106,
+        "planet": "METIS",
+        "island": "METIS MOONBASE",
+        "iid": 3,
+        "sector": "05-06",
+        "gx": 2532.47,
+        "gz": 1072.52,
+        "flags": "0x0504"
+      }
+    ],
+    "interaction": {
+      "panel_type": "comms_panel",
+      "controls": [
+        "PICK UP / CALL"
+      ],
+      "summary": "Interactive wall-mounted telephone."
+    },
+    "render_file": "renders/o_106_wall_phone.png"
+  },
+  {
+    "name": "BATTERY",
+    "oids": [
+      107
+    ],
+    "ram_addr": "0x03a500",
+    "hdr_type": "raw_verts",
+    "hdr_val": "0x0019",
+    "price_ecu": 1500,
+    "category": "Item / Fixture",
+    "vertices": 36,
+    "faces": 19,
+    "bbox": {
+      "min": [
+        -40,
+        0,
+        -20
+      ],
+      "max": [
+        40,
+        50,
+        20
+      ]
+    },
+    "placements": [
+      {
+        "oid": 107,
+        "planet": "PERSEUS",
+        "island": "ALKANE BASE",
+        "iid": 22,
+        "sector": "05-02",
+        "gx": 3839.5,
+        "gz": 823.46,
+        "flags": "0x0404"
+      }
+    ],
+    "interaction": null,
+    "render_file": "renders/o_107_battery.png"
+  },
+  {
+    "name": "BRIEFCASE",
+    "oids": [
+      108
+    ],
+    "ram_addr": "0x03a67e",
+    "hdr_type": "raw_verts",
+    "hdr_val": "0xffe2",
+    "price_ecu": 50010,
+    "category": "Item / Fixture",
+    "vertices": 28,
+    "faces": 22,
+    "bbox": {
+      "min": [
+        -30,
+        0,
+        -8
+      ],
+      "max": [
+        30,
+        44,
+        8
+      ]
+    },
+    "placements": [
+      {
+        "oid": 108,
+        "planet": "VESTA",
+        "island": "POLITBURO CITY",
+        "iid": 5,
+        "sector": "04-06",
+        "gx": 1087.51,
+        "gz": 313.53,
+        "flags": "0x0404"
+      }
+    ],
+    "interaction": null,
+    "render_file": "renders/o_108_briefcase.png"
+  },
+  {
+    "name": "RUBBISH BIN",
+    "oids": [
+      109
+    ],
+    "ram_addr": "0x03a7da",
+    "hdr_type": "raw_verts",
+    "hdr_val": "0xfff9",
+    "price_ecu": 650,
+    "category": "Item / Fixture",
+    "vertices": 16,
+    "faces": 11,
+    "bbox": {
+      "min": [
+        -12,
+        0,
+        -10
+      ],
+      "max": [
+        12,
+        47,
+        10
+      ]
+    },
+    "placements": [
+      {
+        "oid": 109,
+        "planet": "DION",
+        "island": "BIRMINGHAMISLAND",
+        "iid": 2,
+        "sector": "02-11",
+        "gx": 3254.46,
+        "gz": 1325.48,
+        "flags": "0x0504"
+      }
+    ],
+    "interaction": null,
+    "render_file": "renders/o_109_rubbish_bin.png"
+  },
+  {
+    "name": "AIR CONDITIONER",
+    "oids": [
+      110
+    ],
+    "ram_addr": "0x03a8a2",
+    "hdr_type": "raw_verts",
+    "hdr_val": "0xffec",
+    "price_ecu": 77600,
+    "category": "Item / Fixture",
+    "vertices": 28,
+    "faces": 12,
+    "bbox": {
+      "min": [
+        -20,
+        0,
+        -25
+      ],
+      "max": [
+        20,
+        60,
+        25
+      ]
+    },
+    "placements": [
+      {
+        "oid": 110,
+        "planet": "ERIS",
+        "island": "CAPITAL CITY",
+        "iid": 18,
+        "sector": "09-08",
+        "gx": 73.5,
+        "gz": 136.48,
+        "flags": "0x0500"
+      }
+    ],
+    "interaction": null,
+    "render_file": "renders/o_110_air_conditioner.png"
+  },
+  {
+    "name": "NOVAGEN CABINET",
+    "oids": [
+      111
+    ],
+    "ram_addr": "0x03a9b8",
+    "hdr_type": "raw_verts",
+    "hdr_val": "0x0014",
+    "price_ecu": 14200,
+    "category": "Item / Fixture",
+    "vertices": 32,
+    "faces": 20,
+    "bbox": {
+      "min": [
+        -20,
+        0,
+        -15
+      ],
+      "max": [
+        20,
+        60,
+        15
+      ]
+    },
+    "placements": [
+      {
+        "oid": 111,
+        "planet": "DION",
+        "island": "BIRMINGHAMISLAND",
+        "iid": 2,
+        "sector": "02-11",
+        "gx": 3254.46,
+        "gz": 1325.47,
+        "flags": "0x0504"
+      }
+    ],
+    "interaction": null,
+    "render_file": "renders/o_111_novagen_cabinet.png"
+  },
+  {
+    "name": "MUSEUM GUIDE",
+    "oids": [
+      112
+    ],
+    "ram_addr": "0x036c10",
+    "hdr_type": "raw_verts",
+    "hdr_val": "0x0000",
+    "price_ecu": 750,
+    "category": "Item / Fixture",
+    "vertices": 25,
+    "faces": 24,
+    "bbox": {
+      "min": [
+        -16,
+        0,
+        -7
+      ],
+      "max": [
+        16,
+        76,
+        7
+      ]
+    },
+    "placements": [
+      {
+        "oid": 112,
+        "planet": "CRONUS",
+        "island": "CRONUS MUSEUM",
+        "iid": 54,
+        "sector": "05-05",
+        "gx": 2569.48,
+        "gz": 878.48,
+        "flags": "0x0500"
+      }
+    ],
+    "interaction": null,
+    "render_file": "renders/o_112_museum_guide.png"
+  },
+  {
+    "name": "FRIDGE",
+    "oids": [
+      113,
+      193
+    ],
+    "ram_addr": "0x03ab26",
+    "hdr_type": "raw_verts",
+    "hdr_val": "0xffec",
+    "price_ecu": 34250,
+    "category": "Item / Fixture",
+    "vertices": 30,
+    "faces": 20,
+    "bbox": {
+      "min": [
+        -20,
+        0,
+        -19
+      ],
+      "max": [
+        20,
+        60,
+        15
+      ]
+    },
+    "placements": [
+      {
+        "oid": 113,
+        "planet": "ERIS",
+        "island": "SNOW ISLAND",
+        "iid": 16,
+        "sector": "03-04",
+        "gx": 35.51,
+        "gz": 1060.52,
+        "flags": "0x0504"
+      }
+    ],
+    "interaction": null,
+    "render_file": "renders/o_113_fridge.png"
+  },
+  {
+    "name": "TABLE",
+    "oids": [
+      114,
+      203,
+      209,
+      311
+    ],
+    "ram_addr": "0x04084c",
+    "hdr_type": "0x800a",
+    "hdr_val": "0x800a",
+    "price_ecu": 28990,
+    "category": "Furniture",
+    "vertices": 40,
+    "faces": 22,
+    "bbox": {
+      "min": [
+        -70,
+        0,
+        -42
+      ],
+      "max": [
+        70,
+        48,
+        44
+      ]
+    },
+    "placements": [
+      {
+        "oid": 114,
+        "planet": "METIS",
+        "island": "METIS MOONBASE",
+        "iid": 3,
+        "sector": "05-06",
+        "gx": 2532.46,
+        "gz": 1072.56,
+        "flags": "0x0f04"
+      }
+    ],
+    "interaction": null,
+    "render_file": "renders/o_114_table.png"
+  },
+  {
+    "name": "BENCH",
+    "oids": [
+      115,
+      215,
+      216
+    ],
+    "ram_addr": "0x03ac80",
+    "hdr_type": "0x800a",
+    "hdr_val": "0x800a",
+    "price_ecu": 11200,
+    "category": "Furniture",
+    "vertices": 56,
+    "faces": 37,
+    "bbox": {
+      "min": [
+        -80,
+        0,
+        -24
+      ],
+      "max": [
+        80,
+        60,
+        20
+      ]
+    },
+    "placements": [
+      {
+        "oid": 115,
+        "planet": "ERIS",
+        "island": "CAPITAL CITY",
+        "iid": 18,
+        "sector": "09-08",
+        "gx": 73.5,
+        "gz": 136.47,
+        "flags": "0x0004"
+      }
+    ],
+    "interaction": null,
+    "render_file": "renders/o_115_bench.png"
+  },
+  {
+    "name": "CHAIR",
+    "oids": [
+      116,
+      210,
+      211,
+      213,
+      312
+    ],
+    "ram_addr": "0x040a68",
+    "hdr_type": "0x800a",
+    "hdr_val": "0x800a",
+    "price_ecu": 8850,
+    "category": "Furniture",
+    "vertices": 40,
+    "faces": 26,
+    "bbox": {
+      "min": [
+        -20,
+        0,
+        -24
+      ],
+      "max": [
+        20,
+        60,
+        20
+      ]
+    },
+    "placements": [
+      {
+        "oid": 116,
+        "planet": "CLOTHO",
+        "island": "CLOTHO NEW TOWN",
+        "iid": 50,
+        "sector": "01-01",
+        "gx": 2422.52,
+        "gz": 301.47,
+        "flags": "0x0804"
+      }
+    ],
+    "interaction": null,
+    "render_file": "renders/o_116_chair.png"
+  },
+  {
+    "name": "TELEVISION",
+    "oids": [
+      117
+    ],
+    "ram_addr": "0x03af66",
+    "hdr_type": "0x8006",
+    "hdr_val": "0x8006",
+    "price_ecu": 44800,
+    "category": "Interactive / Panel",
+    "vertices": 52,
+    "faces": 26,
+    "bbox": {
+      "min": [
+        -30,
+        0,
+        -10
+      ],
+      "max": [
+        30,
+        60,
+        10
+      ]
+    },
+    "placements": [
+      {
+        "oid": 117,
+        "planet": "ERIS",
+        "island": "VELOS CITY",
+        "iid": 17,
+        "sector": "04-01",
+        "gx": 1540.53,
+        "gz": 769.53,
+        "flags": "0x0904"
+      }
+    ],
+    "interaction": {
+      "panel_type": "display_screen",
+      "controls": [
+        "CHANNEL / POWER (w/ TV CONTROL)",
+        "COMET / NEWS BROADCAST"
+      ],
+      "summary": "Interactive TV screen (hdr=0x8006) tuned to Eris broadcasts and comet news."
+    },
+    "render_file": "renders/o_117_television.png"
+  },
+  {
+    "name": "COFFEE TABLE",
+    "oids": [
+      118,
+      220
+    ],
+    "ram_addr": "0x03b204",
+    "hdr_type": "0x800a",
+    "hdr_val": "0x800a",
+    "price_ecu": 7990,
+    "category": "Furniture",
+    "vertices": 24,
+    "faces": 14,
+    "bbox": {
+      "min": [
+        -35,
+        0,
+        -25
+      ],
+      "max": [
+        35,
+        30,
+        25
+      ]
+    },
+    "placements": [
+      {
+        "oid": 118,
+        "planet": "ERIS",
+        "island": "CAPITAL CITY",
+        "iid": 18,
+        "sector": "09-08",
+        "gx": 73.51,
+        "gz": 136.47,
+        "flags": "0x0504"
+      }
+    ],
+    "interaction": null,
+    "render_file": "renders/o_118_coffee_table.png"
+  },
+  {
+    "name": "C.B. RIG",
+    "oids": [
+      119
+    ],
+    "ram_addr": "0x03b320",
+    "hdr_type": "raw_verts",
+    "hdr_val": "0xfffb",
+    "price_ecu": 29250,
+    "category": "Interactive / Panel",
+    "vertices": 26,
+    "faces": 12,
+    "bbox": {
+      "min": [
+        -5,
+        0,
+        -3
+      ],
+      "max": [
+        5,
+        50,
+        2
+      ]
+    },
+    "placements": [
+      {
+        "oid": 119,
+        "planet": "MENTOR",
+        "island": "MENTOR WAYSTATION",
+        "iid": 26,
+        "sector": "04-03",
+        "gx": 2821.53,
+        "gz": 271.52,
+        "flags": "0x0404"
+      }
+    ],
+    "interaction": {
+      "panel_type": "comms_panel",
+      "controls": [
+        "TUNE / BROADCAST"
+      ],
+      "summary": "Citizen's Band radio transceiver."
+    },
+    "render_file": "renders/o_119_c_b_rig.png"
+  },
+  {
+    "name": "HAMMER",
+    "oids": [
+      120
+    ],
+    "ram_addr": "0x03b436",
+    "hdr_type": "raw_verts",
+    "hdr_val": "0xfffe",
+    "price_ecu": 390,
+    "category": "Item / Fixture",
+    "vertices": 24,
+    "faces": 16,
+    "bbox": {
+      "min": [
+        -10,
+        0,
+        -5
+      ],
+      "max": [
+        10,
+        45,
+        5
+      ]
+    },
+    "placements": [
+      {
+        "oid": 120,
+        "planet": "DION",
+        "island": "DION NORTH",
+        "iid": 27,
+        "sector": "01-04",
+        "gx": 3317.53,
+        "gz": 1382.52,
+        "flags": "0x0404"
+      }
+    ],
+    "interaction": null,
+    "render_file": "renders/o_120_hammer.png"
+  },
+  {
+    "name": "GHETTOBLASTER",
+    "oids": [
+      121
+    ],
+    "ram_addr": "0x03b550",
+    "hdr_type": "raw_verts",
+    "hdr_val": "0xffe2",
+    "price_ecu": 12990,
+    "category": "Item / Fixture",
+    "vertices": 41,
+    "faces": 12,
+    "bbox": {
+      "min": [
+        -30,
+        0,
+        -10
+      ],
+      "max": [
+        30,
+        60,
+        10
+      ]
+    },
+    "placements": [
+      {
+        "oid": 121,
+        "planet": "LOGOS",
+        "island": "LOGOS CITY",
+        "iid": 8,
+        "sector": "06-03",
+        "gx": 1300.49,
+        "gz": 2651.55,
+        "flags": "0x0404"
+      }
+    ],
+    "interaction": null,
+    "render_file": "renders/o_121_ghettoblaster.png"
+  },
+  {
+    "name": "TABLE LAMP",
+    "oids": [
+      122
+    ],
+    "ram_addr": "0x03b6cc",
+    "hdr_type": "raw_verts",
+    "hdr_val": "0xfffb",
+    "price_ecu": 2250,
+    "category": "Furniture",
+    "vertices": 20,
+    "faces": 13,
+    "bbox": {
+      "min": [
+        -25,
+        0,
+        -10
+      ],
+      "max": [
+        25,
+        30,
+        10
+      ]
+    },
+    "placements": [
+      {
+        "oid": 122,
+        "planet": "CLOTHO",
+        "island": "CLOTHO NEW TOWN",
+        "iid": 50,
+        "sector": "02-01",
+        "gx": 2423.5,
+        "gz": 301.51,
+        "flags": "0x0504"
+      }
+    ],
+    "interaction": null,
+    "render_file": "renders/o_122_table_lamp.png"
+  },
+  {
+    "name": "STORAGE BOXES",
+    "oids": [
+      123
+    ],
+    "ram_addr": "0x03b7ba",
+    "hdr_type": "raw_verts",
+    "hdr_val": "0xffd3",
+    "price_ecu": 0,
+    "category": "Item / Fixture",
+    "vertices": 24,
+    "faces": 15,
+    "bbox": {
+      "min": [
+        -45,
+        0,
+        -10
+      ],
+      "max": [
+        45,
+        40,
+        10
+      ]
+    },
+    "placements": [
+      {
+        "oid": 123,
+        "planet": "ERIS",
+        "island": "SNOW ISLAND",
+        "iid": 16,
+        "sector": "03-00",
+        "gx": 35.47,
+        "gz": 1056.51,
+        "flags": "0x0504"
+      }
+    ],
+    "interaction": null,
+    "render_file": "renders/o_123_storage_boxes.png"
+  },
+  {
+    "name": "ELECTRIC FIRE",
+    "oids": [
+      124
+    ],
+    "ram_addr": "0x03b8ce",
+    "hdr_type": "raw_verts",
+    "hdr_val": "0xffe7",
+    "price_ecu": 3000,
+    "category": "Item / Fixture",
+    "vertices": 42,
+    "faces": 31,
+    "bbox": {
+      "min": [
+        -25,
+        0,
+        -15
+      ],
+      "max": [
+        25,
+        50,
+        15
+      ]
+    },
+    "placements": [
+      {
+        "oid": 124,
+        "planet": "ERIS",
+        "island": "CAPITAL CITY",
+        "iid": 18,
+        "sector": "09-09",
+        "gx": 73.54,
+        "gz": 137.52,
+        "flags": "0x0404"
+      }
+    ],
+    "interaction": null,
+    "render_file": "renders/o_124_electric_fire.png"
+  },
+  {
+    "name": "RECEIPT",
+    "oids": [
+      125
+    ],
+    "ram_addr": "0x03baba",
+    "hdr_type": "raw_verts",
+    "hdr_val": "0x0006",
+    "price_ecu": 10,
+    "category": "Item / Fixture",
+    "vertices": 14,
+    "faces": 6,
+    "bbox": {
+      "min": [
+        -4,
+        0,
+        -2
+      ],
+      "max": [
+        10,
+        2,
+        20
+      ]
+    },
+    "placements": [
+      {
+        "oid": 125,
+        "planet": "GAEA",
+        "island": "CHALDEA METROPOLIS",
+        "iid": 15,
+        "sector": "06-06",
+        "gx": 262.48,
+        "gz": 774.48,
+        "flags": "0x0404"
+      }
+    ],
+    "interaction": null,
+    "render_file": "renders/o_125_receipt.png"
+  },
+  {
+    "name": "DAVYJONES LOCKER",
+    "oids": [
+      126
+    ],
+    "ram_addr": "0x03bb50",
+    "hdr_type": "raw_verts",
+    "hdr_val": "0xffd8",
+    "price_ecu": 50000,
+    "category": "Item / Fixture",
+    "vertices": 40,
+    "faces": 24,
+    "bbox": {
+      "min": [
+        -40,
+        0,
+        -20
+      ],
+      "max": [
+        40,
+        50,
+        20
+      ]
+    },
+    "placements": [
+      {
+        "oid": 126,
+        "planet": "PERSEUS",
+        "island": "ALKANE BASE",
+        "iid": 22,
+        "sector": "05-02",
+        "gx": 3839.51,
+        "gz": 823.47,
+        "flags": "0x0504"
+      }
+    ],
+    "interaction": null,
+    "render_file": "renders/o_126_davyjones_locker.png"
+  },
+  {
+    "name": "SUNGLASSES",
+    "oids": [
+      127
+    ],
+    "ram_addr": "0x03bd02",
+    "hdr_type": "raw_verts",
+    "hdr_val": "0x0014",
+    "price_ecu": 25600,
+    "category": "Item / Fixture",
+    "vertices": 15,
+    "faces": 10,
+    "bbox": {
+      "min": [
+        -20,
+        0,
+        -20
+      ],
+      "max": [
+        20,
+        20,
+        15
+      ]
+    },
+    "placements": [
+      {
+        "oid": 127,
+        "planet": "CLOTHO",
+        "island": "CLOTHO NEW TOWN",
+        "iid": 50,
+        "sector": "02-01",
+        "gx": 2423.51,
+        "gz": 301.48,
+        "flags": "0x0404"
+      }
+    ],
+    "interaction": null,
+    "render_file": "renders/o_127_sunglasses.png"
+  },
+  {
+    "name": "WASHING MACHINE",
+    "oids": [
+      128
+    ],
+    "ram_addr": "0x03bdec",
+    "hdr_type": "0x8001",
+    "hdr_val": "0x8001",
+    "price_ecu": 38990,
+    "category": "Item / Fixture",
+    "vertices": 29,
+    "faces": 15,
+    "bbox": {
+      "min": [
+        -20,
+        -36,
+        0
+      ],
+      "max": [
+        20,
+        50,
+        40
+      ]
+    },
+    "placements": [],
+    "interaction": null,
+    "render_file": "renders/o_128_washing_machine.png"
+  },
+  {
+    "name": "BATHROOM SCALES",
+    "oids": [
+      129
+    ],
+    "ram_addr": "0x03bf28",
+    "hdr_type": "raw_verts",
+    "hdr_val": "0x001e",
+    "price_ecu": 2350,
+    "category": "Item / Fixture",
+    "vertices": 12,
+    "faces": 5,
+    "bbox": {
+      "min": [
+        -30,
+        0,
+        0
+      ],
+      "max": [
+        30,
+        6,
+        60
+      ]
+    },
+    "placements": [],
+    "interaction": null,
+    "render_file": "renders/o_129_bathroom_scales.png"
+  },
+  {
+    "name": "FISHTANK",
+    "oids": [
+      130
+    ],
+    "ram_addr": "0x03bfb4",
+    "hdr_type": "raw_verts",
+    "hdr_val": "0xffe2",
+    "price_ecu": 75990,
+    "category": "Item / Fixture",
+    "vertices": 32,
+    "faces": 18,
+    "bbox": {
+      "min": [
+        -30,
+        0,
+        0
+      ],
+      "max": [
+        20,
+        65,
+        20
+      ]
+    },
+    "placements": [],
+    "interaction": null,
+    "render_file": "renders/o_130_fishtank.png"
+  },
+  {
+    "name": "BOOK",
+    "oids": [
+      131
+    ],
+    "ram_addr": "0x03c12a",
+    "hdr_type": "raw_verts",
+    "hdr_val": "0xfff6",
+    "price_ecu": 0,
+    "category": "Item / Fixture",
+    "vertices": 24,
+    "faces": 17,
+    "bbox": {
+      "min": [
+        -10,
+        0,
+        -4
+      ],
+      "max": [
+        10,
+        30,
+        4
+      ]
+    },
+    "placements": [],
+    "interaction": null,
+    "render_file": "renders/o_131_book.png"
+  },
+  {
+    "name": "ANTIQUE SEXTANT",
+    "oids": [
+      132
+    ],
+    "ram_addr": "0x03c24c",
+    "hdr_type": "raw_verts",
+    "hdr_val": "0xffda",
+    "price_ecu": 75000,
+    "category": "Item / Fixture",
+    "vertices": 44,
+    "faces": 32,
+    "bbox": {
+      "min": [
+        -38,
+        0,
+        -2
+      ],
+      "max": [
+        38,
+        65,
+        1
+      ]
+    },
+    "placements": [],
+    "interaction": null,
+    "render_file": "renders/o_132_antique_sextant.png"
+  },
+  {
+    "name": "FILOFAX",
+    "oids": [
+      133
+    ],
+    "ram_addr": "0x03c44e",
+    "hdr_type": "raw_verts",
+    "hdr_val": "0xfff6",
+    "price_ecu": 550,
+    "category": "Item / Fixture",
+    "vertices": 33,
+    "faces": 14,
+    "bbox": {
+      "min": [
+        -10,
+        0,
+        -4
+      ],
+      "max": [
+        10,
+        30,
+        4
+      ]
+    },
+    "placements": [],
+    "interaction": null,
+    "render_file": "renders/o_133_filofax.png"
+  },
+  {
+    "name": "PRESSURE SUIT",
+    "oids": [
+      134,
+      144
+    ],
+    "ram_addr": "0x03c5bc",
+    "hdr_type": "raw_verts",
+    "hdr_val": "0x0005",
+    "price_ecu": 0,
+    "category": "Item / Fixture",
+    "vertices": 42,
+    "faces": 21,
+    "bbox": {
+      "min": [
+        -8,
+        0,
+        0
+      ],
+      "max": [
+        10,
+        70,
+        50
+      ]
+    },
+    "placements": [],
+    "interaction": null,
+    "render_file": "renders/o_134_pressure_suit.png"
+  },
+  {
+    "name": "ACME UNIVERSAL",
+    "oids": [
+      135
+    ],
+    "ram_addr": "0x03c838",
+    "hdr_type": "raw_verts",
+    "hdr_val": "0x0000",
+    "price_ecu": 0,
+    "category": "Item / Fixture",
+    "vertices": 47,
+    "faces": 24,
+    "bbox": {
+      "min": [
+        -10,
+        0,
+        0
+      ],
+      "max": [
+        10,
+        70,
+        50
+      ]
+    },
+    "placements": [],
+    "interaction": null,
+    "render_file": "renders/o_135_acme_universal.png"
+  },
+  {
+    "name": "HEAT RESIST SUIT",
+    "oids": [
+      136
+    ],
+    "ram_addr": "0x03cc70",
+    "hdr_type": "raw_verts",
+    "hdr_val": "0x0007",
+    "price_ecu": 0,
+    "category": "Item / Fixture",
+    "vertices": 50,
+    "faces": 23,
+    "bbox": {
+      "min": [
+        -10,
+        0,
+        5
+      ],
+      "max": [
+        10,
+        70,
+        45
+      ]
+    },
+    "placements": [],
+    "interaction": null,
+    "render_file": "renders/o_136_heat_resist_suit.png"
+  },
+  {
+    "name": "THERMAL UNDIES",
+    "oids": [
+      137
+    ],
+    "ram_addr": "0x03cf38",
+    "hdr_type": "raw_verts",
+    "hdr_val": "0x0008",
+    "price_ecu": 0,
+    "category": "Item / Fixture",
+    "vertices": 32,
+    "faces": 22,
+    "bbox": {
+      "min": [
+        -15,
+        0,
+        0
+      ],
+      "max": [
+        15,
+        55,
+        3
+      ]
+    },
+    "placements": [],
+    "interaction": null,
+    "render_file": "renders/o_137_thermal_undies.png"
+  },
+  {
+    "name": "SHOPPING BAG",
+    "oids": [
+      138
+    ],
+    "ram_addr": "0x03d18e",
+    "hdr_type": "raw_verts",
+    "hdr_val": "0x001a",
+    "price_ecu": 4200,
+    "category": "Item / Fixture",
+    "vertices": 16,
+    "faces": 11,
+    "bbox": {
+      "min": [
+        0,
+        0,
+        6
+      ],
+      "max": [
+        30,
+        34,
+        24
+      ]
+    },
+    "placements": [],
+    "interaction": null,
+    "render_file": "renders/o_138_shopping_bag.png"
+  },
+  {
+    "name": "CORN FLAKES",
+    "oids": [
+      139
+    ],
+    "ram_addr": "0x03d274",
+    "hdr_type": "raw_verts",
+    "hdr_val": "0x000a",
+    "price_ecu": 150,
+    "category": "Item / Fixture",
+    "vertices": 16,
+    "faces": 6,
+    "bbox": {
+      "min": [
+        0,
+        0,
+        0
+      ],
+      "max": [
+        10,
+        15,
+        4
+      ]
+    },
+    "placements": [],
+    "interaction": null,
+    "render_file": "renders/o_139_corn_flakes.png"
+  },
+  {
+    "name": "BED",
+    "oids": [
+      140,
+      194,
+      195,
+      196,
+      197,
+      198,
+      199,
+      313
+    ],
+    "ram_addr": "0x04101c",
+    "hdr_type": "raw_verts",
+    "hdr_val": "0x0028",
+    "price_ecu": 30000,
+    "category": "Furniture",
+    "vertices": 26,
+    "faces": 20,
+    "bbox": {
+      "min": [
+        -40,
+        0,
+        0
+      ],
+      "max": [
+        40,
+        50,
+        150
+      ]
+    },
+    "placements": [],
+    "interaction": null,
+    "render_file": "renders/o_140_bed.png"
+  },
+  {
+    "name": "FAX",
+    "oids": [
+      141
+    ],
+    "ram_addr": "0x03d320",
+    "hdr_type": "raw_verts",
+    "hdr_val": "0x0028",
+    "price_ecu": 79900,
+    "category": "Item / Fixture",
+    "vertices": 24,
+    "faces": 10,
+    "bbox": {
+      "min": [
+        0,
+        0,
+        0
+      ],
+      "max": [
+        40,
+        10,
+        46
+      ]
+    },
+    "placements": [],
+    "interaction": null,
+    "render_file": "renders/o_141_fax.png"
+  },
+  {
+    "name": "PHOTOCOPIER",
+    "oids": [
+      142
+    ],
+    "ram_addr": "0x03d416",
+    "hdr_type": "raw_verts",
+    "hdr_val": "0x003c",
+    "price_ecu": 49900,
+    "category": "Item / Fixture",
+    "vertices": 24,
+    "faces": 12,
+    "bbox": {
+      "min": [
+        0,
+        0,
+        0
+      ],
+      "max": [
+        60,
+        52,
+        40
+      ]
+    },
+    "placements": [],
+    "interaction": null,
+    "render_file": "renders/o_142_photocopier.png"
+  },
+  {
+    "name": "CLIPBOARD",
+    "oids": [
+      143
+    ],
+    "ram_addr": "0x03d514",
+    "hdr_type": "raw_verts",
+    "hdr_val": "0x0006",
+    "price_ecu": 420,
+    "category": "Item / Fixture",
+    "vertices": 14,
+    "faces": 6,
+    "bbox": {
+      "min": [
+        -4,
+        0,
+        -2
+      ],
+      "max": [
+        10,
+        2,
+        20
+      ]
+    },
+    "placements": [],
+    "interaction": null,
+    "render_file": "renders/o_143_clipboard.png"
+  },
+  {
+    "name": "TIMED DETONATOR",
+    "oids": [
+      145
+    ],
+    "ram_addr": "0x03d5aa",
+    "hdr_type": "raw_verts",
+    "hdr_val": "0xffec",
+    "price_ecu": 0,
+    "category": "Item / Fixture",
+    "vertices": 24,
+    "faces": 15,
+    "bbox": {
+      "min": [
+        -20,
+        0,
+        -15
+      ],
+      "max": [
+        20,
+        50,
+        20
+      ]
+    },
+    "placements": [],
+    "interaction": null,
+    "render_file": "renders/o_145_timed_detonator.png"
+  },
+  {
+    "name": "MEMO PAD",
+    "oids": [
+      146
+    ],
+    "ram_addr": "0x03d76c",
+    "hdr_type": "raw_verts",
+    "hdr_val": "0x0014",
+    "price_ecu": 50,
+    "category": "Item / Fixture",
+    "vertices": 12,
+    "faces": 5,
+    "bbox": {
+      "min": [
+        0,
+        0,
+        0
+      ],
+      "max": [
+        20,
+        4,
+        32
+      ]
+    },
+    "placements": [],
+    "interaction": null,
+    "render_file": "renders/o_146_memo_pad.png"
+  },
+  {
+    "name": "PHONE MESSAGE",
+    "oids": [
+      147
+    ],
+    "ram_addr": "0x03d7fa",
+    "hdr_type": "raw_verts",
+    "hdr_val": "0x0000",
+    "price_ecu": 4900,
+    "category": "Item / Fixture",
+    "vertices": 24,
+    "faces": 17,
+    "bbox": {
+      "min": [
+        0,
+        0,
+        4
+      ],
+      "max": [
+        28,
+        20,
+        14
+      ]
+    },
+    "placements": [],
+    "interaction": null,
+    "render_file": "renders/o_147_phone_message.png"
+  },
+  {
+    "name": "ANSAFONE",
+    "oids": [
+      148
+    ],
+    "ram_addr": "0x03d9bc",
+    "hdr_type": "raw_verts",
+    "hdr_val": "0x0000",
+    "price_ecu": 24000,
+    "category": "Item / Fixture",
+    "vertices": 32,
+    "faces": 10,
+    "bbox": {
+      "min": [
+        0,
+        0,
+        0
+      ],
+      "max": [
+        20,
+        7,
+        20
+      ]
+    },
+    "placements": [],
+    "interaction": null,
+    "render_file": "renders/o_148_ansafone.png"
+  },
+  {
+    "name": "GEIGER COUNTER",
+    "oids": [
+      149
+    ],
+    "ram_addr": "0x03daf8",
+    "hdr_type": "raw_verts",
+    "hdr_val": "0x0000",
+    "price_ecu": 99900,
+    "category": "Item / Fixture",
+    "vertices": 38,
+    "faces": 22,
+    "bbox": {
+      "min": [
+        -2,
+        0,
+        0
+      ],
+      "max": [
+        12,
+        28,
+        4
+      ]
+    },
+    "placements": [],
+    "interaction": null,
+    "render_file": "renders/o_149_geiger_counter.png"
+  },
+  {
+    "name": "TOP SECRET FILE",
+    "oids": [
+      150
+    ],
+    "ram_addr": "0x03dca2",
+    "hdr_type": "raw_verts",
+    "hdr_val": "0x0028",
+    "price_ecu": 750,
+    "category": "Item / Fixture",
+    "vertices": 16,
+    "faces": 10,
+    "bbox": {
+      "min": [
+        0,
+        0,
+        0
+      ],
+      "max": [
+        40,
+        6,
+        30
+      ]
+    },
+    "placements": [],
+    "interaction": null,
+    "render_file": "renders/o_150_top_secret_file.png"
+  },
+  {
+    "name": "DAMOCLES FILE",
+    "oids": [
+      151
+    ],
+    "ram_addr": "0x03dd66",
+    "hdr_type": "raw_verts",
+    "hdr_val": "0x0014",
+    "price_ecu": 1500,
+    "category": "Item / Fixture",
+    "vertices": 13,
+    "faces": 7,
+    "bbox": {
+      "min": [
+        -4,
+        0,
+        0
+      ],
+      "max": [
+        20,
+        2,
+        24
+      ]
+    },
+    "placements": [],
+    "interaction": null,
+    "render_file": "renders/o_151_damocles_file.png"
+  },
+  {
+    "name": "PIANO",
+    "oids": [
+      152
+    ],
+    "ram_addr": "0x03de06",
+    "hdr_type": "raw_verts",
+    "hdr_val": "0x0078",
+    "price_ecu": 0,
+    "category": "Item / Fixture",
+    "vertices": 24,
+    "faces": 13,
+    "bbox": {
+      "min": [
+        0,
+        0,
+        0
+      ],
+      "max": [
+        120,
+        60,
+        60
+      ]
+    },
+    "placements": [],
+    "interaction": null,
+    "render_file": "renders/o_152_piano.png"
+  },
+  {
+    "name": "SCROLL",
+    "oids": [
+      153
+    ],
+    "ram_addr": "0x03df0e",
+    "hdr_type": "raw_verts",
+    "hdr_val": "0x0004",
+    "price_ecu": 50000,
+    "category": "Item / Fixture",
+    "vertices": 16,
+    "faces": 14,
+    "bbox": {
+      "min": [
+        2,
+        0,
+        -20
+      ],
+      "max": [
+        10,
+        8,
+        20
+      ]
+    },
+    "placements": [],
+    "interaction": null,
+    "render_file": "renders/o_153_scroll.png"
+  },
+  {
+    "name": "NOTE PAD",
+    "oids": [
+      154
+    ],
+    "ram_addr": "0x03dff2",
+    "hdr_type": "raw_verts",
+    "hdr_val": "0x0000",
+    "price_ecu": 80,
+    "category": "Item / Fixture",
+    "vertices": 16,
+    "faces": 5,
+    "bbox": {
+      "min": [
+        0,
+        0,
+        0
+      ],
+      "max": [
+        20,
+        2,
+        30
+      ]
+    },
+    "placements": [],
+    "interaction": null,
+    "render_file": "renders/o_154_note_pad.png"
+  },
+  {
+    "name": "ANTIGRAV",
+    "oids": [
+      157,
+      158,
+      285
+    ],
+    "ram_addr": "0x03f384",
+    "hdr_type": "0x8001",
+    "hdr_val": "0x8001",
+    "price_ecu": 0,
+    "category": "Item / Fixture",
+    "vertices": 13,
+    "faces": 11,
+    "bbox": {
+      "min": [
+        -30,
+        -91,
+        -25
+      ],
+      "max": [
+        15,
+        15,
+        25
+      ]
+    },
+    "placements": [],
+    "interaction": null,
+    "render_file": "renders/o_157_antigrav.png"
+  },
+  {
+    "name": "NOVABOMB",
+    "oids": [
+      163
+    ],
+    "ram_addr": "0x036b46",
+    "hdr_type": "0x8001",
+    "hdr_val": "0x8001",
+    "price_ecu": 0,
+    "category": "Interactive / Panel",
+    "vertices": 14,
+    "faces": 7,
+    "bbox": {
+      "min": [
+        -32,
+        -61,
+        -28
+      ],
+      "max": [
+        32,
+        0,
+        28
+      ]
+    },
+    "placements": [],
+    "interaction": {
+      "panel_type": "detonator_device",
+      "controls": [
+        "4 CODED DETONATORS",
+        "ARM / DETONATE"
+      ],
+      "summary": "Primary NovaBomb device; requires the four coded detonators switched on to detonate."
+    },
+    "render_file": "renders/o_163_novabomb.png"
+  },
+  {
+    "name": "BLACK BEACON",
+    "oids": [
+      164,
+      165,
+      166,
+      167,
+      168,
+      169,
+      170,
+      171
+    ],
+    "ram_addr": "0x03e2c6",
+    "hdr_type": "0x8003",
+    "hdr_val": "0x8003",
+    "price_ecu": 0,
+    "category": "Item / Fixture",
+    "vertices": 27,
+    "faces": 6,
+    "bbox": {
+      "min": [
+        -12,
+        0,
+        4
+      ],
+      "max": [
+        12,
+        60,
+        30
+      ]
+    },
+    "placements": [],
+    "interaction": null,
+    "render_file": "renders/o_164_black_beacon.png"
+  },
+  {
+    "name": "BLUE BEACON",
+    "oids": [
+      172,
+      173,
+      174,
+      175
+    ],
+    "ram_addr": "0x03e2ea",
+    "hdr_type": "0x8003",
+    "hdr_val": "0x8003",
+    "price_ecu": 0,
+    "category": "Item / Fixture",
+    "vertices": 27,
+    "faces": 6,
+    "bbox": {
+      "min": [
+        -12,
+        0,
+        4
+      ],
+      "max": [
+        12,
+        60,
+        30
+      ]
+    },
+    "placements": [],
+    "interaction": null,
+    "render_file": "renders/o_172_blue_beacon.png"
+  },
+  {
+    "name": "RED BEACON",
+    "oids": [
+      176,
+      177,
+      178,
+      179
+    ],
+    "ram_addr": "0x03e30e",
+    "hdr_type": "0x8003",
+    "hdr_val": "0x8003",
+    "price_ecu": 0,
+    "category": "Item / Fixture",
+    "vertices": 27,
+    "faces": 6,
+    "bbox": {
+      "min": [
+        -12,
+        0,
+        4
+      ],
+      "max": [
+        12,
+        60,
+        30
+      ]
+    },
+    "placements": [],
+    "interaction": null,
+    "render_file": "renders/o_176_red_beacon.png"
+  },
+  {
+    "name": "KEY - 99 CHEVY",
+    "oids": [
+      180
+    ],
+    "ram_addr": "0x03e446",
+    "hdr_type": "0x8008",
+    "hdr_val": "0x8008",
+    "price_ecu": 50000,
+    "category": "Key / Access",
+    "vertices": 18,
+    "faces": 14,
+    "bbox": {
+      "min": [
+        -10,
+        0,
+        0
+      ],
+      "max": [
+        10,
+        40,
+        4
+      ]
+    },
+    "placements": [],
+    "interaction": null,
+    "render_file": "renders/o_180_key_99_chevy.png"
+  },
+  {
+    "name": "KEY - EAGLE 9SE",
+    "oids": [
+      181
+    ],
+    "ram_addr": "0x03e460",
+    "hdr_type": "0x8008",
+    "hdr_val": "0x8008",
+    "price_ecu": 0,
+    "category": "Key / Access",
+    "vertices": 18,
+    "faces": 14,
+    "bbox": {
+      "min": [
+        -10,
+        0,
+        0
+      ],
+      "max": [
+        10,
+        40,
+        4
+      ]
+    },
+    "placements": [],
+    "interaction": null,
+    "render_file": "renders/o_181_key_eagle_9se.png"
+  },
+  {
+    "name": "KEY - BESTCUPAND",
+    "oids": [
+      182
+    ],
+    "ram_addr": "0x03e47a",
+    "hdr_type": "0x8008",
+    "hdr_val": "0x8008",
+    "price_ecu": 0,
+    "category": "Key / Access",
+    "vertices": 18,
+    "faces": 14,
+    "bbox": {
+      "min": [
+        -10,
+        0,
+        0
+      ],
+      "max": [
+        10,
+        40,
+        4
+      ]
+    },
+    "placements": [],
+    "interaction": null,
+    "render_file": "renders/o_182_key_bestcupand.png"
+  },
+  {
+    "name": "KEY- V.I.P. LIMO",
+    "oids": [
+      183
+    ],
+    "ram_addr": "0x03e494",
+    "hdr_type": "0x8008",
+    "hdr_val": "0x8008",
+    "price_ecu": 0,
+    "category": "Key / Access",
+    "vertices": 18,
+    "faces": 14,
+    "bbox": {
+      "min": [
+        -10,
+        0,
+        0
+      ],
+      "max": [
+        10,
+        40,
+        4
+      ]
+    },
+    "placements": [],
+    "interaction": null,
+    "render_file": "renders/o_183_key_v_i_p_limo.png"
+  },
+  {
+    "name": "KEY- TARG TOURER",
+    "oids": [
+      184
+    ],
+    "ram_addr": "0x03e4ae",
+    "hdr_type": "0x8008",
+    "hdr_val": "0x8008",
+    "price_ecu": 30000,
+    "category": "Key / Access",
+    "vertices": 18,
+    "faces": 14,
+    "bbox": {
+      "min": [
+        -10,
+        0,
+        0
+      ],
+      "max": [
+        10,
+        40,
+        4
+      ]
+    },
+    "placements": [],
+    "interaction": null,
+    "render_file": "renders/o_184_key_targ_tourer.png"
+  },
+  {
+    "name": "KEY- CONCORD III",
+    "oids": [
+      188
+    ],
+    "ram_addr": "0x03e4c8",
+    "hdr_type": "0x8008",
+    "hdr_val": "0x8008",
+    "price_ecu": 0,
+    "category": "Key / Access",
+    "vertices": 18,
+    "faces": 14,
+    "bbox": {
+      "min": [
+        -10,
+        0,
+        0
+      ],
+      "max": [
+        10,
+        40,
+        4
+      ]
+    },
+    "placements": [],
+    "interaction": null,
+    "render_file": "renders/o_188_key_concord_iii.png"
+  },
+  {
+    "name": "KEY - BULLET",
+    "oids": [
+      190
+    ],
+    "ram_addr": "0x03e4e2",
+    "hdr_type": "0x8008",
+    "hdr_val": "0x8008",
+    "price_ecu": 0,
+    "category": "Key / Access",
+    "vertices": 18,
+    "faces": 14,
+    "bbox": {
+      "min": [
+        -10,
+        0,
+        0
+      ],
+      "max": [
+        10,
+        40,
+        4
+      ]
+    },
+    "placements": [],
+    "interaction": null,
+    "render_file": "renders/o_190_key_bullet.png"
+  },
+  {
+    "name": "KEY - 22 CV",
+    "oids": [
+      191
+    ],
+    "ram_addr": "0x03e4fc",
+    "hdr_type": "0x8008",
+    "hdr_val": "0x8008",
+    "price_ecu": 99000,
+    "category": "Key / Access",
+    "vertices": 18,
+    "faces": 14,
+    "bbox": {
+      "min": [
+        -10,
+        0,
+        0
+      ],
+      "max": [
+        10,
+        40,
+        4
+      ]
+    },
+    "placements": [],
+    "interaction": null,
+    "render_file": "renders/o_191_key_22_cv.png"
+  },
+  {
+    "name": "COFFEE TABLE",
+    "oids": [
+      192,
+      221
+    ],
+    "ram_addr": "0x03b1b0",
+    "hdr_type": "0x800a",
+    "hdr_val": "0x800a",
+    "price_ecu": 8500,
+    "category": "Furniture",
+    "vertices": 24,
+    "faces": 14,
+    "bbox": {
+      "min": [
+        -35,
+        0,
+        -25
+      ],
+      "max": [
+        35,
+        30,
+        25
+      ]
+    },
+    "placements": [],
+    "interaction": null,
+    "render_file": "renders/o_192_coffee_table.png"
+  },
+  {
+    "name": "TABLE",
+    "oids": [
+      200,
+      201,
+      206,
+      207
+    ],
+    "ram_addr": "0x040868",
+    "hdr_type": "0x800a",
+    "hdr_val": "0x800a",
+    "price_ecu": 28990,
+    "category": "Furniture",
+    "vertices": 40,
+    "faces": 22,
+    "bbox": {
+      "min": [
+        -70,
+        0,
+        -42
+      ],
+      "max": [
+        70,
+        48,
+        44
+      ]
+    },
+    "placements": [],
+    "interaction": null,
+    "render_file": "renders/o_200_table.png"
+  },
+  {
+    "name": "TABLE",
+    "oids": [
+      202
+    ],
+    "ram_addr": "0x040884",
+    "hdr_type": "0x800a",
+    "hdr_val": "0x800a",
+    "price_ecu": 35990,
+    "category": "Furniture",
+    "vertices": 40,
+    "faces": 22,
+    "bbox": {
+      "min": [
+        -70,
+        0,
+        -42
+      ],
+      "max": [
+        70,
+        48,
+        44
+      ]
+    },
+    "placements": [],
+    "interaction": null,
+    "render_file": "renders/o_202_table.png"
+  },
+  {
+    "name": "TABLE",
+    "oids": [
+      204
+    ],
+    "ram_addr": "0x0408a0",
+    "hdr_type": "0x800a",
+    "hdr_val": "0x800a",
+    "price_ecu": 30990,
+    "category": "Furniture",
+    "vertices": 40,
+    "faces": 22,
+    "bbox": {
+      "min": [
+        -70,
+        0,
+        -42
+      ],
+      "max": [
+        70,
+        48,
+        44
+      ]
+    },
+    "placements": [],
+    "interaction": null,
+    "render_file": "renders/o_204_table.png"
+  },
+  {
+    "name": "TABLE",
+    "oids": [
+      205,
+      208
+    ],
+    "ram_addr": "0x0408bc",
+    "hdr_type": "0x800a",
+    "hdr_val": "0x800a",
+    "price_ecu": 25450,
+    "category": "Furniture",
+    "vertices": 40,
+    "faces": 22,
+    "bbox": {
+      "min": [
+        -70,
+        0,
+        -42
+      ],
+      "max": [
+        70,
+        48,
+        44
+      ]
+    },
+    "placements": [],
+    "interaction": null,
+    "render_file": "renders/o_205_table.png"
+  },
+  {
+    "name": "CHAIR",
+    "oids": [
+      212
+    ],
+    "ram_addr": "0x040a84",
+    "hdr_type": "0x800a",
+    "hdr_val": "0x800a",
+    "price_ecu": 13850,
+    "category": "Furniture",
+    "vertices": 40,
+    "faces": 26,
+    "bbox": {
+      "min": [
+        -20,
+        0,
+        -24
+      ],
+      "max": [
+        20,
+        60,
+        20
+      ]
+    },
+    "placements": [],
+    "interaction": null,
+    "render_file": "renders/o_212_chair.png"
+  },
+  {
+    "name": "CHAIR",
+    "oids": [
+      214
+    ],
+    "ram_addr": "0x040ad8",
+    "hdr_type": "0x800a",
+    "hdr_val": "0x800a",
+    "price_ecu": 10850,
+    "category": "Furniture",
+    "vertices": 40,
+    "faces": 26,
+    "bbox": {
+      "min": [
+        -20,
+        0,
+        -24
+      ],
+      "max": [
+        20,
+        60,
+        20
+      ]
+    },
+    "placements": [],
+    "interaction": null,
+    "render_file": "renders/o_214_chair.png"
+  },
+  {
+    "name": "LOTTERY TICKET",
+    "oids": [
+      218
+    ],
+    "ram_addr": "0x03d6be",
+    "hdr_type": "raw_verts",
+    "hdr_val": "0x0014",
+    "price_ecu": 50,
+    "category": "Item / Fixture",
+    "vertices": 12,
+    "faces": 5,
+    "bbox": {
+      "min": [
+        0,
+        0,
+        0
+      ],
+      "max": [
+        20,
+        1,
+        32
+      ]
+    },
+    "placements": [],
+    "interaction": null,
+    "render_file": "renders/o_218_lottery_ticket.png"
+  },
+  {
+    "name": "CHEESE SANDWICH",
+    "oids": [
+      219
+    ],
+    "ram_addr": "0x03e5fc",
+    "hdr_type": "raw_verts",
+    "hdr_val": "0xffec",
+    "price_ecu": 50,
+    "category": "Item / Fixture",
+    "vertices": 12,
+    "faces": 8,
+    "bbox": {
+      "min": [
+        -20,
+        0,
+        -10
+      ],
+      "max": [
+        20,
+        6,
+        10
+      ]
+    },
+    "placements": [],
+    "interaction": null,
+    "render_file": "renders/o_219_cheese_sandwich.png"
+  },
+  {
+    "name": "COFFEE TABLE",
+    "oids": [
+      222,
+      223,
+      224
+    ],
+    "ram_addr": "0x03b194",
+    "hdr_type": "0x800a",
+    "hdr_val": "0x800a",
+    "price_ecu": 5850,
+    "category": "Furniture",
+    "vertices": 24,
+    "faces": 14,
+    "bbox": {
+      "min": [
+        -35,
+        0,
+        -25
+      ],
+      "max": [
+        35,
+        30,
+        25
+      ]
+    },
+    "placements": [],
+    "interaction": null,
+    "render_file": "renders/o_222_coffee_table.png"
+  },
+  {
+    "name": "MANAGERS CHAIR",
+    "oids": [
+      228,
+      229,
+      237
+    ],
+    "ram_addr": "0x0370e4",
+    "hdr_type": "0x800a",
+    "hdr_val": "0x800a",
+    "price_ecu": 12500,
+    "category": "Furniture",
+    "vertices": 32,
+    "faces": 21,
+    "bbox": {
+      "min": [
+        -20,
+        0,
+        0
+      ],
+      "max": [
+        20,
+        50,
+        30
+      ]
+    },
+    "placements": [],
+    "interaction": null,
+    "render_file": "renders/o_228_managers_chair.png"
+  },
+  {
+    "name": "AUTHORS DESK",
+    "oids": [
+      234
+    ],
+    "ram_addr": "0x036f62",
+    "hdr_type": "0x800a",
+    "hdr_val": "0x800a",
+    "price_ecu": 33330,
+    "category": "Furniture",
+    "vertices": 26,
+    "faces": 16,
+    "bbox": {
+      "min": [
+        -52,
+        0,
+        -30
+      ],
+      "max": [
+        68,
+        38,
+        28
+      ]
+    },
+    "placements": [],
+    "interaction": null,
+    "render_file": "renders/o_234_authors_desk.png"
+  },
+  {
+    "name": "MANAGERS DESK",
+    "oids": [
+      236,
+      238,
+      239
+    ],
+    "ram_addr": "0x036f7e",
+    "hdr_type": "0x800a",
+    "hdr_val": "0x800a",
+    "price_ecu": 23490,
+    "category": "Furniture",
+    "vertices": 26,
+    "faces": 16,
+    "bbox": {
+      "min": [
+        -52,
+        0,
+        -30
+      ],
+      "max": [
+        68,
+        38,
+        28
+      ]
+    },
+    "placements": [],
+    "interaction": null,
+    "render_file": "renders/o_236_managers_desk.png"
+  },
+  {
+    "name": "TABLE",
+    "oids": [
+      243,
+      244,
+      245
+    ],
+    "ram_addr": "0x03852a",
+    "hdr_type": "0x800a",
+    "hdr_val": "0x800a",
+    "price_ecu": 2250,
+    "category": "Furniture",
+    "vertices": 18,
+    "faces": 11,
+    "bbox": {
+      "min": [
+        -44,
+        0,
+        -20
+      ],
+      "max": [
+        44,
+        50,
+        40
+      ]
+    },
+    "placements": [],
+    "interaction": null,
+    "render_file": "renders/o_243_table.png"
+  },
+  {
+    "name": "TABLE",
+    "oids": [
+      246,
+      247
+    ],
+    "ram_addr": "0x03867a",
+    "hdr_type": "0x800a",
+    "hdr_val": "0x800a",
+    "price_ecu": 2990,
+    "category": "Furniture",
+    "vertices": 12,
+    "faces": 7,
+    "bbox": {
+      "min": [
+        -30,
+        0,
+        -15
+      ],
+      "max": [
+        30,
+        40,
+        25
+      ]
+    },
+    "placements": [],
+    "interaction": null,
+    "render_file": "renders/o_246_table.png"
+  },
+  {
+    "name": "EXPLOSIVE-ARMED!",
+    "oids": [
+      257
+    ],
+    "ram_addr": "0x0389ca",
+    "hdr_type": "raw_verts",
+    "hdr_val": "0xffd8",
+    "price_ecu": 0,
+    "category": "Interactive / Panel",
+    "vertices": 8,
+    "faces": 4,
+    "bbox": {
+      "min": [
+        -40,
+        0,
+        -20
+      ],
+      "max": [
+        40,
+        40,
+        20
+      ]
+    },
+    "placements": [],
+    "interaction": {
+      "panel_type": "active_timer",
+      "controls": [
+        "COUNTDOWN ACTIVE"
+      ],
+      "summary": "Armed explosive state counting down to detonation."
+    },
+    "render_file": "renders/o_257_explosive_armed.png"
+  },
+  {
+    "name": "DART",
+    "oids": [
+      258,
+      259,
+      359
+    ],
+    "ram_addr": "0x03e694",
+    "hdr_type": "0x8001",
+    "hdr_val": "0x8001",
+    "price_ecu": 0,
+    "category": "Item / Fixture",
+    "vertices": 6,
+    "faces": 7,
+    "bbox": {
+      "min": [
+        -160,
+        0,
+        -400
+      ],
+      "max": [
+        160,
+        60,
+        320
+      ]
+    },
+    "placements": [],
+    "interaction": null,
+    "render_file": "renders/o_258_dart.png"
+  },
+  {
+    "name": "CUPAND SAUCER",
+    "oids": [
+      262,
+      273,
+      362
+    ],
+    "ram_addr": "0x03e930",
+    "hdr_type": "0x8001",
+    "hdr_val": "0x8001",
+    "price_ecu": 0,
+    "category": "Item / Fixture",
+    "vertices": 8,
+    "faces": 12,
+    "bbox": {
+      "min": [
+        -200,
+        0,
+        -170
+      ],
+      "max": [
+        200,
+        70,
+        170
+      ]
+    },
+    "placements": [],
+    "interaction": null,
+    "render_file": "renders/o_262_cupand_saucer.png"
+  },
+  {
+    "name": "SPRINTCAR",
+    "oids": [
+      263,
+      363
+    ],
+    "ram_addr": "0x03e9c6",
+    "hdr_type": "0x8001",
+    "hdr_val": "0x8001",
+    "price_ecu": 0,
+    "category": "Item / Fixture",
+    "vertices": 16,
+    "faces": 13,
+    "bbox": {
+      "min": [
+        -120,
+        0,
+        -100
+      ],
+      "max": [
+        220,
+        60,
+        100
+      ]
+    },
+    "placements": [],
+    "interaction": null,
+    "render_file": "renders/o_263_sprintcar.png"
+  },
+  {
+    "name": "C-H EAGLE 8 S E",
+    "oids": [
+      264,
+      364
+    ],
+    "ram_addr": "0x03ea9e",
+    "hdr_type": "0x8001",
+    "hdr_val": "0x8001",
+    "price_ecu": 0,
+    "category": "Item / Fixture",
+    "vertices": 15,
+    "faces": 8,
+    "bbox": {
+      "min": [
+        -120,
+        0,
+        -160
+      ],
+      "max": [
+        120,
+        50,
+        160
+      ]
+    },
+    "placements": [],
+    "interaction": null,
+    "render_file": "renders/o_264_c_h_eagle_8_s_e.png"
+  },
+  {
+    "name": "BITETHE BULLETT",
+    "oids": [
+      266,
+      272
+    ],
+    "ram_addr": "0x03eb4a",
+    "hdr_type": "raw_verts",
+    "hdr_val": "0xffe8",
+    "price_ecu": 0,
+    "category": "Item / Fixture",
+    "vertices": 8,
+    "faces": 1,
+    "bbox": {
+      "min": [
+        -24,
+        -24,
+        -24
+      ],
+      "max": [
+        24,
+        24,
+        24
+      ]
+    },
+    "placements": [],
+    "interaction": null,
+    "render_file": "renders/o_266_bitethe_bullett.png"
+  },
+  {
+    "name": "PRESTINIUM",
+    "oids": [
+      268
+    ],
+    "ram_addr": "0x03ebc4",
+    "hdr_type": "raw_verts",
+    "hdr_val": "0xffd8",
+    "price_ecu": 990,
+    "category": "Item / Fixture",
+    "vertices": 19,
+    "faces": 1,
+    "bbox": {
+      "min": [
+        -160,
+        0,
+        -260
+      ],
+      "max": [
+        160,
+        220,
+        160
+      ]
+    },
+    "placements": [],
+    "interaction": null,
+    "render_file": "renders/o_268_prestinium.png"
+  },
+  {
+    "name": "MECHANOID",
+    "oids": [
+      270,
+      370
+    ],
+    "ram_addr": "0x03ecbc",
+    "hdr_type": "raw_verts",
+    "hdr_val": "0xffec",
+    "price_ecu": 10000,
+    "category": "Item / Fixture",
+    "vertices": 22,
+    "faces": 14,
+    "bbox": {
+      "min": [
+        -25,
+        0,
+        -30
+      ],
+      "max": [
+        25,
+        70,
+        20
+      ]
+    },
+    "placements": [],
+    "interaction": null,
+    "render_file": "renders/o_270_mechanoid.png"
+  },
+  {
+    "name": "PHOTON EMITTER",
+    "oids": [
+      274
+    ],
+    "ram_addr": "0x03edba",
+    "hdr_type": "raw_verts",
+    "hdr_val": "0xffec",
+    "price_ecu": 3300,
+    "category": "Item / Fixture",
+    "vertices": 10,
+    "faces": 7,
+    "bbox": {
+      "min": [
+        -20,
+        0,
+        -20
+      ],
+      "max": [
+        20,
+        70,
+        20
+      ]
+    },
+    "placements": [],
+    "interaction": null,
+    "render_file": "renders/o_274_photon_emitter.png"
+  },
+  {
+    "name": "KEY",
+    "oids": [
+      275
+    ],
+    "ram_addr": "0x03ee44",
+    "hdr_type": "raw_verts",
+    "hdr_val": "0xffe7",
+    "price_ecu": 0,
+    "category": "Key / Access",
+    "vertices": 6,
+    "faces": 4,
+    "bbox": {
+      "min": [
+        -25,
+        0,
+        -5
+      ],
+      "max": [
+        25,
+        60,
+        5
+      ]
+    },
+    "placements": [],
+    "interaction": null,
+    "render_file": "renders/o_275_key.png"
+  },
+  {
+    "name": "KEY",
+    "oids": [
+      276
+    ],
+    "ram_addr": "0x03eea4",
+    "hdr_type": "raw_verts",
+    "hdr_val": "0xffec",
+    "price_ecu": 0,
+    "category": "Key / Access",
+    "vertices": 8,
+    "faces": 5,
+    "bbox": {
+      "min": [
+        -20,
+        0,
+        -5
+      ],
+      "max": [
+        20,
+        60,
+        5
+      ]
+    },
+    "placements": [],
+    "interaction": null,
+    "render_file": "renders/o_276_key.png"
+  },
+  {
+    "name": "KEY",
+    "oids": [
+      277
+    ],
+    "ram_addr": "0x03ef18",
+    "hdr_type": "raw_verts",
+    "hdr_val": "0x0014",
+    "price_ecu": 0,
+    "category": "Key / Access",
+    "vertices": 10,
+    "faces": 6,
+    "bbox": {
+      "min": [
+        -30,
+        0,
+        -5
+      ],
+      "max": [
+        30,
+        60,
+        5
+      ]
+    },
+    "placements": [],
+    "interaction": null,
+    "render_file": "renders/o_277_key.png"
+  },
+  {
+    "name": "KEY",
+    "oids": [
+      278
+    ],
+    "ram_addr": "0x03efa2",
+    "hdr_type": "raw_verts",
+    "hdr_val": "0xfff1",
+    "price_ecu": 0,
+    "category": "Key / Access",
+    "vertices": 10,
+    "faces": 6,
+    "bbox": {
+      "min": [
+        -15,
+        0,
+        -5
+      ],
+      "max": [
+        15,
+        60,
+        5
+      ]
+    },
+    "placements": [],
+    "interaction": null,
+    "render_file": "renders/o_278_key.png"
+  },
+  {
+    "name": "KEY",
+    "oids": [
+      279
+    ],
+    "ram_addr": "0x03f024",
+    "hdr_type": "raw_verts",
+    "hdr_val": "0xfff6",
+    "price_ecu": 0,
+    "category": "Key / Access",
+    "vertices": 8,
+    "faces": 5,
+    "bbox": {
+      "min": [
+        -20,
+        0,
+        -5
+      ],
+      "max": [
+        20,
+        60,
+        5
+      ]
+    },
+    "placements": [],
+    "interaction": null,
+    "render_file": "renders/o_279_key.png"
+  },
+  {
+    "name": "KEY",
+    "oids": [
+      280
+    ],
+    "ram_addr": "0x03f092",
+    "hdr_type": "raw_verts",
+    "hdr_val": "0x000a",
+    "price_ecu": 0,
+    "category": "Key / Access",
+    "vertices": 12,
+    "faces": 7,
+    "bbox": {
+      "min": [
+        -20,
+        0,
+        -5
+      ],
+      "max": [
+        20,
+        60,
+        5
+      ]
+    },
+    "placements": [],
+    "interaction": null,
+    "render_file": "renders/o_280_key.png"
+  },
+  {
+    "name": "KEY",
+    "oids": [
+      281
+    ],
+    "ram_addr": "0x03f12a",
+    "hdr_type": "raw_verts",
+    "hdr_val": "0x000f",
+    "price_ecu": 0,
+    "category": "Key / Access",
+    "vertices": 12,
+    "faces": 7,
+    "bbox": {
+      "min": [
+        -15,
+        0,
+        -5
+      ],
+      "max": [
+        15,
+        60,
+        5
+      ]
+    },
+    "placements": [],
+    "interaction": null,
+    "render_file": "renders/o_281_key.png"
+  },
+  {
+    "name": "ANTI-TIME BOMB",
+    "oids": [
+      282
+    ],
+    "ram_addr": "0x03f1c2",
+    "hdr_type": "raw_verts",
+    "hdr_val": "0xffec",
+    "price_ecu": 5000,
+    "category": "Interactive / Panel",
+    "vertices": 10,
+    "faces": 6,
+    "bbox": {
+      "min": [
+        -20,
+        0,
+        -20
+      ],
+      "max": [
+        20,
+        45,
+        20
+      ]
+    },
+    "placements": [],
+    "interaction": {
+      "panel_type": "detonator_device",
+      "controls": [
+        "ARM / TIME-FREEZE TRIGGER"
+      ],
+      "summary": "Anti-Time Bomb used to halt or reverse the Damocles comet countdown."
+    },
+    "render_file": "renders/o_282_anti_time_bomb.png"
+  },
+  {
+    "name": "NOVADRIVE",
+    "oids": [
+      283
+    ],
+    "ram_addr": "0x03f240",
+    "hdr_type": "raw_verts",
+    "hdr_val": "0x0000",
+    "price_ecu": 2500,
+    "category": "Item / Fixture",
+    "vertices": 16,
+    "faces": 12,
+    "bbox": {
+      "min": [
+        -30,
+        0,
+        -45
+      ],
+      "max": [
+        30,
+        60,
+        45
+      ]
+    },
+    "placements": [],
+    "interaction": null,
+    "render_file": "renders/o_283_novadrive.png"
+  },
+  {
+    "name": "METAL DETECTOR",
+    "oids": [
+      284
+    ],
+    "ram_addr": "0x03f312",
+    "hdr_type": "raw_verts",
+    "hdr_val": "0xffe2",
+    "price_ecu": 1500,
+    "category": "Item / Fixture",
+    "vertices": 8,
+    "faces": 1,
+    "bbox": {
+      "min": [
+        -30,
+        0,
+        -40
+      ],
+      "max": [
+        30,
+        50,
+        40
+      ]
+    },
+    "placements": [],
+    "interaction": null,
+    "render_file": "renders/o_284_metal_detector.png"
+  },
+  {
+    "name": "POWERAMP",
+    "oids": [
+      286
+    ],
+    "ram_addr": "0x03f432",
+    "hdr_type": "raw_verts",
+    "hdr_val": "0x0000",
+    "price_ecu": 7500,
+    "category": "Item / Fixture",
+    "vertices": 17,
+    "faces": 24,
+    "bbox": {
+      "min": [
+        -30,
+        0,
+        -45
+      ],
+      "max": [
+        30,
+        60,
+        45
+      ]
+    },
+    "placements": [],
+    "interaction": null,
+    "render_file": "renders/o_286_poweramp.png"
+  },
+  {
+    "name": "ANTENAE",
+    "oids": [
+      288
+    ],
+    "ram_addr": "0x03f624",
+    "hdr_type": "raw_verts",
+    "hdr_val": "0x0000",
+    "price_ecu": 300,
+    "category": "Item / Fixture",
+    "vertices": 16,
+    "faces": 1,
+    "bbox": {
+      "min": [
+        -20,
+        0,
+        -20
+      ],
+      "max": [
+        80,
+        80,
+        20
+      ]
+    },
+    "placements": [],
+    "interaction": null,
+    "render_file": "renders/o_288_antenae.png"
+  },
+  {
+    "name": "ENERGY CRYSTAL",
+    "oids": [
+      289
+    ],
+    "ram_addr": "0x03f6be",
+    "hdr_type": "raw_verts",
+    "hdr_val": "0xfff1",
+    "price_ecu": 0,
+    "category": "Item / Fixture",
+    "vertices": 13,
+    "faces": 12,
+    "bbox": {
+      "min": [
+        -15,
+        0,
+        -20
+      ],
+      "max": [
+        15,
+        60,
+        20
+      ]
+    },
+    "placements": [],
+    "interaction": null,
+    "render_file": "renders/o_289_energy_crystal.png"
+  },
+  {
+    "name": "COFFIN",
+    "oids": [
+      290
+    ],
+    "ram_addr": "0x03f774",
+    "hdr_type": "raw_verts",
+    "hdr_val": "0xffc4",
+    "price_ecu": 10000,
+    "category": "Item / Fixture",
+    "vertices": 12,
+    "faces": 7,
+    "bbox": {
+      "min": [
+        -60,
+        0,
+        -20
+      ],
+      "max": [
+        60,
+        20,
+        30
+      ]
+    },
+    "placements": [],
+    "interaction": null,
+    "render_file": "renders/o_290_coffin.png"
+  },
+  {
+    "name": "MUSIC STAND",
+    "oids": [
+      291
+    ],
+    "ram_addr": "0x03f80a",
+    "hdr_type": "raw_verts",
+    "hdr_val": "0xfff6",
+    "price_ecu": 5550,
+    "category": "Item / Fixture",
+    "vertices": 10,
+    "faces": 1,
+    "bbox": {
+      "min": [
+        -10,
+        0,
+        -10
+      ],
+      "max": [
+        10,
+        40,
+        10
+      ]
+    },
+    "placements": [],
+    "interaction": null,
+    "render_file": "renders/o_291_music_stand.png"
+  },
+  {
+    "name": "LARGE BOX",
+    "oids": [
+      292
+    ],
+    "ram_addr": "0x03f888",
+    "hdr_type": "raw_verts",
+    "hdr_val": "0xffd0",
+    "price_ecu": 12600,
+    "category": "Item / Fixture",
+    "vertices": 8,
+    "faces": 5,
+    "bbox": {
+      "min": [
+        -48,
+        0,
+        -48
+      ],
+      "max": [
+        48,
+        48,
+        48
+      ]
+    },
+    "placements": [],
+    "interaction": null,
+    "render_file": "renders/o_292_large_box.png"
+  },
+  {
+    "name": "HANDGUN",
+    "oids": [
+      293
+    ],
+    "ram_addr": "0x03f8f6",
+    "hdr_type": "raw_verts",
+    "hdr_val": "0xffdd",
+    "price_ecu": 50,
+    "category": "Item / Fixture",
+    "vertices": 16,
+    "faces": 12,
+    "bbox": {
+      "min": [
+        -35,
+        0,
+        -5
+      ],
+      "max": [
+        35,
+        45,
+        5
+      ]
+    },
+    "placements": [],
+    "interaction": null,
+    "render_file": "renders/o_293_handgun.png"
+  },
+  {
+    "name": "ECONOMY FORECAST",
+    "oids": [
+      295
+    ],
+    "ram_addr": "0x03faba",
+    "hdr_type": "raw_verts",
+    "hdr_val": "0x003c",
+    "price_ecu": 20,
+    "category": "Item / Fixture",
+    "vertices": 12,
+    "faces": 1,
+    "bbox": {
+      "min": [
+        -60,
+        40,
+        0
+      ],
+      "max": [
+        60,
+        150,
+        0
+      ]
+    },
+    "placements": [],
+    "interaction": null,
+    "render_file": "renders/o_295_economy_forecast.png"
+  },
+  {
+    "name": "MEDICAL SUPPLIES",
+    "oids": [
+      299
+    ],
+    "ram_addr": "0x03fd86",
+    "hdr_type": "raw_verts",
+    "hdr_val": "0xffec",
+    "price_ecu": 1500,
+    "category": "Item / Fixture",
+    "vertices": 20,
+    "faces": 7,
+    "bbox": {
+      "min": [
+        -20,
+        0,
+        -20
+      ],
+      "max": [
+        20,
+        50,
+        20
+      ]
+    },
+    "placements": [],
+    "interaction": null,
+    "render_file": "renders/o_299_medical_supplies.png"
+  },
+  {
+    "name": "ESSENTIAL 12939",
+    "oids": [
+      300
+    ],
+    "ram_addr": "0x03fe4a",
+    "hdr_type": "raw_verts",
+    "hdr_val": "0xffe7",
+    "price_ecu": 12940,
+    "category": "Item / Fixture",
+    "vertices": 32,
+    "faces": 5,
+    "bbox": {
+      "min": [
+        -25,
+        0,
+        -15
+      ],
+      "max": [
+        25,
+        30,
+        15
+      ]
+    },
+    "placements": [],
+    "interaction": null,
+    "render_file": "renders/o_300_essential_12939.png"
+  },
+  {
+    "name": "WINCHESTER",
+    "oids": [
+      301
+    ],
+    "ram_addr": "0x03ff90",
+    "hdr_type": "raw_verts",
+    "hdr_val": "0xfff6",
+    "price_ecu": 0,
+    "category": "Item / Fixture",
+    "vertices": 16,
+    "faces": 13,
+    "bbox": {
+      "min": [
+        -10,
+        0,
+        -10
+      ],
+      "max": [
+        10,
+        45,
+        10
+      ]
+    },
+    "placements": [],
+    "interaction": null,
+    "render_file": "renders/o_301_winchester.png"
+  },
+  {
+    "name": "PROVISIONS",
+    "oids": [
+      302
+    ],
+    "ram_addr": "0x040066",
+    "hdr_type": "raw_verts",
+    "hdr_val": "0xffe2",
+    "price_ecu": 4200,
+    "category": "Item / Fixture",
+    "vertices": 16,
+    "faces": 5,
+    "bbox": {
+      "min": [
+        -30,
+        0,
+        -18
+      ],
+      "max": [
+        30,
+        30,
+        18
+      ]
+    },
+    "placements": [],
+    "interaction": null,
+    "render_file": "renders/o_302_provisions.png"
+  },
+  {
+    "name": "DATABANK",
+    "oids": [
+      303
+    ],
+    "ram_addr": "0x040118",
+    "hdr_type": "raw_verts",
+    "hdr_val": "0xffe2",
+    "price_ecu": 20,
+    "category": "Interactive / Panel",
+    "vertices": 6,
+    "faces": 4,
+    "bbox": {
+      "min": [
+        -30,
+        0,
+        -30
+      ],
+      "max": [
+        30,
+        60,
+        30
+      ]
+    },
+    "placements": [],
+    "interaction": {
+      "panel_type": "computer_terminal",
+      "controls": [
+        "QUERY / READ"
+      ],
+      "summary": "Portable / fixed databank terminal."
+    },
+    "render_file": "renders/o_303_databank.png"
+  },
+  {
+    "name": "PASS",
+    "oids": [
+      304
+    ],
+    "ram_addr": "0x040170",
+    "hdr_type": "raw_verts",
+    "hdr_val": "0xfff6",
+    "price_ecu": 200,
+    "category": "Key / Access",
+    "vertices": 11,
+    "faces": 1,
+    "bbox": {
+      "min": [
+        -10,
+        0,
+        0
+      ],
+      "max": [
+        10,
+        60,
+        0
+      ]
+    },
+    "placements": [],
+    "interaction": null,
+    "render_file": "renders/o_304_pass.png"
+  },
+  {
+    "name": "COBWEB",
+    "oids": [
+      306
+    ],
+    "ram_addr": "0x040350",
+    "hdr_type": "raw_verts",
+    "hdr_val": "0xffc4",
+    "price_ecu": 0,
+    "category": "Item / Fixture",
+    "vertices": 19,
+    "faces": 1,
+    "bbox": {
+      "min": [
+        -80,
+        0,
+        0
+      ],
+      "max": [
+        80,
+        160,
+        0
+      ]
+    },
+    "placements": [],
+    "interaction": null,
+    "render_file": "renders/o_306_cobweb.png"
+  },
+  {
+    "name": "TRANSMITTER MAST",
+    "oids": [
+      308,
+      360
+    ],
+    "ram_addr": "0x040540",
+    "hdr_type": "raw_verts",
+    "hdr_val": "0x0000",
+    "price_ecu": 0,
+    "category": "Item / Fixture",
+    "vertices": 15,
+    "faces": 1,
+    "bbox": {
+      "min": [
+        -400,
+        0,
+        -400
+      ],
+      "max": [
+        400,
+        1270,
+        400
+      ]
+    },
+    "placements": [],
+    "interaction": null,
+    "render_file": "renders/o_308_transmitter_mast.png"
+  },
+  {
+    "name": "MOBILE PYRAMID",
+    "oids": [
+      314
+    ],
+    "ram_addr": "0x040ca0",
+    "hdr_type": "raw_verts",
+    "hdr_val": "0xfca4",
+    "price_ecu": 0,
+    "category": "Item / Fixture",
+    "vertices": 5,
+    "faces": 4,
+    "bbox": {
+      "min": [
+        -860,
+        0,
+        -860
+      ],
+      "max": [
+        860,
+        1270,
+        860
+      ]
+    },
+    "placements": [],
+    "interaction": null,
+    "render_file": "renders/o_314_mobile_pyramid.png"
+  },
+  {
+    "name": "DANGER NOTICE",
+    "oids": [
+      315,
+      318
+    ],
+    "ram_addr": "0x040cf0",
+    "hdr_type": "raw_verts",
+    "hdr_val": "0xfff1",
+    "price_ecu": 70,
+    "category": "Item / Fixture",
+    "vertices": 18,
+    "faces": 1,
+    "bbox": {
+      "min": [
+        -15,
+        32,
+        0
+      ],
+      "max": [
+        15,
+        88,
+        0
+      ]
+    },
+    "placements": [],
+    "interaction": null,
+    "render_file": "renders/o_315_danger_notice.png"
+  },
+  {
+    "name": "DANGER NOTICE",
+    "oids": [
+      316,
+      317
+    ],
+    "ram_addr": "0x040daa",
+    "hdr_type": "raw_verts",
+    "hdr_val": "0x0000",
+    "price_ecu": 70,
+    "category": "Item / Fixture",
+    "vertices": 18,
+    "faces": 1,
+    "bbox": {
+      "min": [
+        0,
+        32,
+        -15
+      ],
+      "max": [
+        0,
+        88,
+        15
+      ]
+    },
+    "placements": [],
+    "interaction": null,
+    "render_file": "renders/o_316_danger_notice.png"
+  },
+  {
+    "name": "PIPNET ELEVATOR",
+    "oids": [
+      319,
+      320
+    ],
+    "ram_addr": "0x040e64",
+    "hdr_type": "raw_verts",
+    "hdr_val": "0xfec0",
+    "price_ecu": 0,
+    "category": "Item / Fixture",
+    "vertices": 16,
+    "faces": 1,
+    "bbox": {
+      "min": [
+        -320,
+        0,
+        -320
+      ],
+      "max": [
+        320,
+        180,
+        320
+      ]
+    },
+    "placements": [],
+    "interaction": null,
+    "render_file": "renders/o_319_pipnet_elevator.png"
+  },
+  {
+    "name": "ITS NOT POSSIBLE",
+    "oids": [
+      321
+    ],
+    "ram_addr": "0x040f22",
+    "hdr_type": "raw_verts",
+    "hdr_val": "0xff80",
+    "price_ecu": 0,
+    "category": "Item / Fixture",
+    "vertices": 22,
+    "faces": 1,
+    "bbox": {
+      "min": [
+        -128,
+        -32,
+        -128
+      ],
+      "max": [
+        127,
+        32,
+        127
+      ]
+    },
+    "placements": [],
+    "interaction": null,
+    "render_file": "renders/o_321_its_not_possible.png"
+  }
+]

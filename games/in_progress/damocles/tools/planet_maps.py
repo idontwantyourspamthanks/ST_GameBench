@@ -24,7 +24,7 @@ from PIL import Image, ImageDraw, ImageFont
 
 GAME_DIR = Path(__file__).resolve().parents[1]
 RAM_DUMP = GAME_DIR / "work" / "ram_1mb.bin"
-MAPS_DIR = GAME_DIR / "work" / "maps"
+MAPS_DIR = GAME_DIR / "docs" / "maps"
 
 
 def _u16(buf: bytes, off: int) -> int:

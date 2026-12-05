@@ -1,0 +1,327 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Damocles — THEON Building Contact Card (14)</title>
+<style>
+  :root { --bg:#0e1116; --card:#171c24; --border:#2a3240; --text:#e6edf3; --muted:#94a3b8; --accent:#38bdf8; }
+  * { box-sizing:border-box; }
+  body { margin:0; font-family:system-ui,-apple-system,sans-serif; background:var(--bg); color:var(--text); }
+  header { position:sticky; top:0; z-index:10; background:#12161e; border-bottom:1px solid var(--border); padding:14px 20px; }
+  .head-top { display:flex; justify-content:space-between; align-items:center; flex-wrap:wrap; gap:12px; }
+  h1 { margin:0; font-size:20px; }
+  .stats { color:var(--muted); font-size:13px; margin-top:4px; }
+  .navlinks { display:flex; gap:8px; }
+  .btn { background:#1d4ed8; color:#fff; text-decoration:none; padding:6px 12px; border-radius:6px; font-size:13px; }
+  .controls { display:flex; flex-wrap:wrap; gap:8px; margin-top:12px; align-items:center; }
+  input[type=search] { background:#0b0e13; color:var(--text); border:1px solid var(--border); border-radius:6px; padding:7px 11px; min-width:250px; font-size:13px; }
+  .fbtn { background:#1e2633; color:var(--text); border:1px solid var(--border); border-radius:6px; padding:6px 10px; cursor:pointer; font-size:12px; }
+  .fbtn.active { background:#0369a1; border-color:var(--accent); }
+  main { padding:18px 20px 48px; display:grid; grid-template-columns:repeat(auto-fill, minmax(330px, 1fr)); gap:16px; }
+  .card { background:var(--card); border:1px solid var(--border); border-radius:8px; overflow:hidden; display:flex; flex-direction:column; }
+  .card img { width:100%; height:auto; display:block; image-rendering:pixelated; background:#000; border-bottom:1px solid var(--border); }
+  .meta { padding:12px 14px; }
+  .title-row { display:flex; justify-content:space-between; align-items:flex-start; gap:8px; margin-bottom:10px; }
+  .title-row h3 { margin:0; font-size:15px; line-height:1.25; }
+  .badges { display:flex; flex-wrap:wrap; gap:4px; justify-content:flex-end; }
+  .badge { font-size:10px; font-weight:700; padding:2px 6px; border-radius:4px; white-space:nowrap; }
+  .badge.lmk { background:#854d0e; color:#fef08a; }
+  .badge.tp { background:#155e75; color:#cffafe; }
+  .badge.ent { background:#1e3a8a; color:#bfdbfe; }
+  .badge.dec { background:#334155; color:#cbd5e1; }
+  dl { margin:0; display:grid; grid-template-columns:1fr 1fr; gap:6px 12px; font-size:12px; }
+  dt { color:var(--muted); font-size:11px; }
+  dd { margin:0; font-family:ui-monospace,monospace; }
+</style>
+</head>
+<body>
+<header>
+  <div class="head-top">
+    <div>
+      <h1>Damocles — THEON Building Contact Card</h1>
+      <div class="stats">14 buildings across 1 island(s) | 3 named landmarks | 5 enterable/special | <span id="visCount">14</span> shown</div>
+    </div>
+    <div class="navlinks">
+      <a class="btn" href="../../maps/theon/index.html">Road &amp; Coastline Maps</a>
+      <a class="btn" style="background:#334155;" href="../index.html">All Planets</a>
+    </div>
+  </div>
+  <div class="controls">
+    <input id="q" type="search" placeholder="Search landmark, sector (07-08), mesh (#1C)...">
+    <button class="fbtn active" data-island="all">All (14)</button>
+    <button class="fbtn" data-island="9">THEON BASE (14)</button>
+    <button class="fbtn" id="btnLmk">Named Landmarks (3)</button>
+    <button class="fbtn" id="btnEnt">Enterable Only (5)</button>
+  </div>
+</header>
+<main id="grid">
+      <article class="card" data-island="9" data-landmark="0" data-enterable="0" data-search="theon theon base structure #61 01-02 61">
+        <a href="shots/b_001_iid9_01-02.png" target="_blank">
+          <img loading="lazy" src="shots/b_001_iid9_01-02.png" alt="Structure #61">
+        </a>
+        <div class="meta">
+          <div class="title-row">
+            <h3>#001 — Structure #61</h3>
+            <div class="badges"><span class="badge dec">SCENERY</span></div>
+          </div>
+          <dl>
+            <div><dt>Island</dt><dd>THEON BASE (iid=9)</dd></div>
+            <div><dt>Sector</dt><dd>01-02 (sid $21)</dd></div>
+            <div><dt>Global (THEON)</dt><dd>X=2547.5, Z=3336.5</dd></div>
+            <div><dt>Mesh / Extra</dt><dd>#61 / (0, 0, 0)</dd></div>
+          </dl>
+        </div>
+      </article>
+      <article class="card" data-island="9" data-landmark="0" data-enterable="1" data-search="theon theon base structure #2d 01-03 2d">
+        <a href="shots/b_002_iid9_01-03.png" target="_blank">
+          <img loading="lazy" src="shots/b_002_iid9_01-03.png" alt="Structure #2D">
+        </a>
+        <div class="meta">
+          <div class="title-row">
+            <h3>#002 — Structure #2D</h3>
+            <div class="badges"><span class="badge ent">ENTERABLE $E8</span></div>
+          </div>
+          <dl>
+            <div><dt>Island</dt><dd>THEON BASE (iid=9)</dd></div>
+            <div><dt>Sector</dt><dd>01-03 (sid $31)</dd></div>
+            <div><dt>Global (THEON)</dt><dd>X=2547.5, Z=3337.5</dd></div>
+            <div><dt>Mesh / Extra</dt><dd>#2D / (0, 246, 20)</dd></div>
+          </dl>
+        </div>
+      </article>
+      <article class="card" data-island="9" data-landmark="0" data-enterable="1" data-search="theon theon base structure #2d 01-01 2d">
+        <a href="shots/b_003_iid9_01-01.png" target="_blank">
+          <img loading="lazy" src="shots/b_003_iid9_01-01.png" alt="Structure #2D">
+        </a>
+        <div class="meta">
+          <div class="title-row">
+            <h3>#003 — Structure #2D</h3>
+            <div class="badges"><span class="badge ent">ENTERABLE $E7</span></div>
+          </div>
+          <dl>
+            <div><dt>Island</dt><dd>THEON BASE (iid=9)</dd></div>
+            <div><dt>Sector</dt><dd>01-01 (sid $11)</dd></div>
+            <div><dt>Global (THEON)</dt><dd>X=2547.5, Z=3335.5</dd></div>
+            <div><dt>Mesh / Extra</dt><dd>#2D / (0, 246, 236)</dd></div>
+          </dl>
+        </div>
+      </article>
+      <article class="card" data-island="9" data-landmark="1" data-enterable="1" data-search="theon theon base eris tv media link 03-01 2d">
+        <a href="shots/b_004_iid9_03-01.png" target="_blank">
+          <img loading="lazy" src="shots/b_004_iid9_03-01.png" alt="ERIS TV MEDIA LINK">
+        </a>
+        <div class="meta">
+          <div class="title-row">
+            <h3>#004 — ERIS TV MEDIA LINK</h3>
+            <div class="badges"><span class="badge lmk">LANDMARK</span><span class="badge ent">ENTERABLE $B7</span></div>
+          </div>
+          <dl>
+            <div><dt>Island</dt><dd>THEON BASE (iid=9)</dd></div>
+            <div><dt>Sector</dt><dd>03-01 (sid $13)</dd></div>
+            <div><dt>Global (THEON)</dt><dd>X=2549.5, Z=3335.5</dd></div>
+            <div><dt>Mesh / Extra</dt><dd>#2D / (0, 50, 113)</dd></div>
+          </dl>
+        </div>
+      </article>
+      <article class="card" data-island="9" data-landmark="1" data-enterable="1" data-search="theon theon base sky-disneymedia link 03-02 2d">
+        <a href="shots/b_005_iid9_03-02.png" target="_blank">
+          <img loading="lazy" src="shots/b_005_iid9_03-02.png" alt="SKY-DISNEYMEDIA LINK">
+        </a>
+        <div class="meta">
+          <div class="title-row">
+            <h3>#005 — SKY-DISNEYMEDIA LINK</h3>
+            <div class="badges"><span class="badge lmk">LANDMARK</span><span class="badge ent">ENTERABLE $B7</span></div>
+          </div>
+          <dl>
+            <div><dt>Island</dt><dd>THEON BASE (iid=9)</dd></div>
+            <div><dt>Sector</dt><dd>03-02 (sid $23)</dd></div>
+            <div><dt>Global (THEON)</dt><dd>X=2549.5, Z=3336.5</dd></div>
+            <div><dt>Mesh / Extra</dt><dd>#2D / (0, 50, 120)</dd></div>
+          </dl>
+        </div>
+      </article>
+      <article class="card" data-island="9" data-landmark="1" data-enterable="1" data-search="theon theon base burdock media link 02-03 23">
+        <a href="shots/b_006_iid9_02-03.png" target="_blank">
+          <img loading="lazy" src="shots/b_006_iid9_02-03.png" alt="BURDOCK MEDIA LINK">
+        </a>
+        <div class="meta">
+          <div class="title-row">
+            <h3>#006 — BURDOCK MEDIA LINK</h3>
+            <div class="badges"><span class="badge lmk">LANDMARK</span><span class="badge ent">ENTERABLE $B7</span></div>
+          </div>
+          <dl>
+            <div><dt>Island</dt><dd>THEON BASE (iid=9)</dd></div>
+            <div><dt>Sector</dt><dd>02-03 (sid $32)</dd></div>
+            <div><dt>Global (THEON)</dt><dd>X=2548.5, Z=3337.5</dd></div>
+            <div><dt>Mesh / Extra</dt><dd>#23 / (0, 50, 116)</dd></div>
+          </dl>
+        </div>
+      </article>
+      <article class="card" data-island="9" data-landmark="0" data-enterable="0" data-search="theon theon base structure #82 00-01 82">
+        <a href="shots/b_007_iid9_00-01.png" target="_blank">
+          <img loading="lazy" src="shots/b_007_iid9_00-01.png" alt="Structure #82">
+        </a>
+        <div class="meta">
+          <div class="title-row">
+            <h3>#007 — Structure #82</h3>
+            <div class="badges"><span class="badge dec">SCENERY</span></div>
+          </div>
+          <dl>
+            <div><dt>Island</dt><dd>THEON BASE (iid=9)</dd></div>
+            <div><dt>Sector</dt><dd>00-01 (sid $10)</dd></div>
+            <div><dt>Global (THEON)</dt><dd>X=2546.5, Z=3335.5</dd></div>
+            <div><dt>Mesh / Extra</dt><dd>#82 / (0, 0, 0)</dd></div>
+          </dl>
+        </div>
+      </article>
+      <article class="card" data-island="9" data-landmark="0" data-enterable="0" data-search="theon theon base structure #82 00-02 82">
+        <a href="shots/b_008_iid9_00-02.png" target="_blank">
+          <img loading="lazy" src="shots/b_008_iid9_00-02.png" alt="Structure #82">
+        </a>
+        <div class="meta">
+          <div class="title-row">
+            <h3>#008 — Structure #82</h3>
+            <div class="badges"><span class="badge dec">SCENERY</span></div>
+          </div>
+          <dl>
+            <div><dt>Island</dt><dd>THEON BASE (iid=9)</dd></div>
+            <div><dt>Sector</dt><dd>00-02 (sid $20)</dd></div>
+            <div><dt>Global (THEON)</dt><dd>X=2546.5, Z=3336.5</dd></div>
+            <div><dt>Mesh / Extra</dt><dd>#82 / (0, 0, 0)</dd></div>
+          </dl>
+        </div>
+      </article>
+      <article class="card" data-island="9" data-landmark="0" data-enterable="0" data-search="theon theon base structure #82 00-03 82">
+        <a href="shots/b_009_iid9_00-03.png" target="_blank">
+          <img loading="lazy" src="shots/b_009_iid9_00-03.png" alt="Structure #82">
+        </a>
+        <div class="meta">
+          <div class="title-row">
+            <h3>#009 — Structure #82</h3>
+            <div class="badges"><span class="badge dec">SCENERY</span></div>
+          </div>
+          <dl>
+            <div><dt>Island</dt><dd>THEON BASE (iid=9)</dd></div>
+            <div><dt>Sector</dt><dd>00-03 (sid $30)</dd></div>
+            <div><dt>Global (THEON)</dt><dd>X=2546.5, Z=3337.5</dd></div>
+            <div><dt>Mesh / Extra</dt><dd>#82 / (0, 0, 0)</dd></div>
+          </dl>
+        </div>
+      </article>
+      <article class="card" data-island="9" data-landmark="0" data-enterable="0" data-search="theon theon base structure #82 00-04 82">
+        <a href="shots/b_010_iid9_00-04.png" target="_blank">
+          <img loading="lazy" src="shots/b_010_iid9_00-04.png" alt="Structure #82">
+        </a>
+        <div class="meta">
+          <div class="title-row">
+            <h3>#010 — Structure #82</h3>
+            <div class="badges"><span class="badge dec">SCENERY</span></div>
+          </div>
+          <dl>
+            <div><dt>Island</dt><dd>THEON BASE (iid=9)</dd></div>
+            <div><dt>Sector</dt><dd>00-04 (sid $40)</dd></div>
+            <div><dt>Global (THEON)</dt><dd>X=2546.5, Z=3338.5</dd></div>
+            <div><dt>Mesh / Extra</dt><dd>#82 / (0, 0, 0)</dd></div>
+          </dl>
+        </div>
+      </article>
+      <article class="card" data-island="9" data-landmark="0" data-enterable="0" data-search="theon theon base structure #82 01-04 82">
+        <a href="shots/b_011_iid9_01-04.png" target="_blank">
+          <img loading="lazy" src="shots/b_011_iid9_01-04.png" alt="Structure #82">
+        </a>
+        <div class="meta">
+          <div class="title-row">
+            <h3>#011 — Structure #82</h3>
+            <div class="badges"><span class="badge dec">SCENERY</span></div>
+          </div>
+          <dl>
+            <div><dt>Island</dt><dd>THEON BASE (iid=9)</dd></div>
+            <div><dt>Sector</dt><dd>01-04 (sid $41)</dd></div>
+            <div><dt>Global (THEON)</dt><dd>X=2547.5, Z=3338.5</dd></div>
+            <div><dt>Mesh / Extra</dt><dd>#82 / (0, 0, 0)</dd></div>
+          </dl>
+        </div>
+      </article>
+      <article class="card" data-island="9" data-landmark="0" data-enterable="0" data-search="theon theon base structure #82 02-04 82">
+        <a href="shots/b_012_iid9_02-04.png" target="_blank">
+          <img loading="lazy" src="shots/b_012_iid9_02-04.png" alt="Structure #82">
+        </a>
+        <div class="meta">
+          <div class="title-row">
+            <h3>#012 — Structure #82</h3>
+            <div class="badges"><span class="badge dec">SCENERY</span></div>
+          </div>
+          <dl>
+            <div><dt>Island</dt><dd>THEON BASE (iid=9)</dd></div>
+            <div><dt>Sector</dt><dd>02-04 (sid $42)</dd></div>
+            <div><dt>Global (THEON)</dt><dd>X=2548.5, Z=3338.5</dd></div>
+            <div><dt>Mesh / Extra</dt><dd>#82 / (0, 0, 0)</dd></div>
+          </dl>
+        </div>
+      </article>
+      <article class="card" data-island="9" data-landmark="0" data-enterable="0" data-search="theon theon base structure #82 03-03 82">
+        <a href="shots/b_013_iid9_03-03.png" target="_blank">
+          <img loading="lazy" src="shots/b_013_iid9_03-03.png" alt="Structure #82">
+        </a>
+        <div class="meta">
+          <div class="title-row">
+            <h3>#013 — Structure #82</h3>
+            <div class="badges"><span class="badge dec">SCENERY</span></div>
+          </div>
+          <dl>
+            <div><dt>Island</dt><dd>THEON BASE (iid=9)</dd></div>
+            <div><dt>Sector</dt><dd>03-03 (sid $33)</dd></div>
+            <div><dt>Global (THEON)</dt><dd>X=2549.5, Z=3337.5</dd></div>
+            <div><dt>Mesh / Extra</dt><dd>#82 / (0, 0, 0)</dd></div>
+          </dl>
+        </div>
+      </article>
+      <article class="card" data-island="9" data-landmark="0" data-enterable="0" data-search="theon theon base structure #82 03-04 82">
+        <a href="shots/b_014_iid9_03-04.png" target="_blank">
+          <img loading="lazy" src="shots/b_014_iid9_03-04.png" alt="Structure #82">
+        </a>
+        <div class="meta">
+          <div class="title-row">
+            <h3>#014 — Structure #82</h3>
+            <div class="badges"><span class="badge dec">SCENERY</span></div>
+          </div>
+          <dl>
+            <div><dt>Island</dt><dd>THEON BASE (iid=9)</dd></div>
+            <div><dt>Sector</dt><dd>03-04 (sid $43)</dd></div>
+            <div><dt>Global (THEON)</dt><dd>X=2549.5, Z=3338.5</dd></div>
+            <div><dt>Mesh / Extra</dt><dd>#82 / (0, 0, 0)</dd></div>
+          </dl>
+        </div>
+      </article></main>
+<script>
+const cards = [...document.querySelectorAll('.card')];
+const qEl = document.getElementById('q');
+const visEl = document.getElementById('visCount');
+const btnLmk = document.getElementById('btnLmk');
+const btnEnt = document.getElementById('btnEnt');
+let curIsl = 'all', onlyLmk = false, onlyEnt = false;
+function apply() {
+  const q = qEl.value.trim().toLowerCase();
+  let shown = 0;
+  for (const c of cards) {
+    const ok = (curIsl === 'all' || c.dataset.island === curIsl)
+      && (!onlyLmk || c.dataset.landmark === '1')
+      && (!onlyEnt || c.dataset.enterable === '1')
+      && (!q || c.dataset.search.includes(q));
+    c.style.display = ok ? '' : 'none';
+    if (ok) shown++;
+  }
+  visEl.textContent = shown;
+}
+document.querySelectorAll('.fbtn[data-island]').forEach(b => b.addEventListener('click', () => {
+  document.querySelectorAll('.fbtn[data-island]').forEach(x => x.classList.remove('active'));
+  b.classList.add('active');
+  curIsl = b.dataset.island;
+  apply();
+}));
+btnLmk.addEventListener('click', () => { onlyLmk = !onlyLmk; btnLmk.classList.toggle('active', onlyLmk); apply(); });
+btnEnt.addEventListener('click', () => { onlyEnt = !onlyEnt; btnEnt.classList.toggle('active', onlyEnt); apply(); });
+qEl.addEventListener('input', apply);
+</script>
+</body>
+</html>

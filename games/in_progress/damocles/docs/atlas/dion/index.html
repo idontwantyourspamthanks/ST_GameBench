@@ -1,0 +1,3525 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Damocles — DION Building Contact Card (202)</title>
+<style>
+  :root { --bg:#0e1116; --card:#171c24; --border:#2a3240; --text:#e6edf3; --muted:#94a3b8; --accent:#38bdf8; }
+  * { box-sizing:border-box; }
+  body { margin:0; font-family:system-ui,-apple-system,sans-serif; background:var(--bg); color:var(--text); }
+  header { position:sticky; top:0; z-index:10; background:#12161e; border-bottom:1px solid var(--border); padding:14px 20px; }
+  .head-top { display:flex; justify-content:space-between; align-items:center; flex-wrap:wrap; gap:12px; }
+  h1 { margin:0; font-size:20px; }
+  .stats { color:var(--muted); font-size:13px; margin-top:4px; }
+  .navlinks { display:flex; gap:8px; }
+  .btn { background:#1d4ed8; color:#fff; text-decoration:none; padding:6px 12px; border-radius:6px; font-size:13px; }
+  .controls { display:flex; flex-wrap:wrap; gap:8px; margin-top:12px; align-items:center; }
+  input[type=search] { background:#0b0e13; color:var(--text); border:1px solid var(--border); border-radius:6px; padding:7px 11px; min-width:250px; font-size:13px; }
+  .fbtn { background:#1e2633; color:var(--text); border:1px solid var(--border); border-radius:6px; padding:6px 10px; cursor:pointer; font-size:12px; }
+  .fbtn.active { background:#0369a1; border-color:var(--accent); }
+  main { padding:18px 20px 48px; display:grid; grid-template-columns:repeat(auto-fill, minmax(330px, 1fr)); gap:16px; }
+  .card { background:var(--card); border:1px solid var(--border); border-radius:8px; overflow:hidden; display:flex; flex-direction:column; }
+  .card img { width:100%; height:auto; display:block; image-rendering:pixelated; background:#000; border-bottom:1px solid var(--border); }
+  .meta { padding:12px 14px; }
+  .title-row { display:flex; justify-content:space-between; align-items:flex-start; gap:8px; margin-bottom:10px; }
+  .title-row h3 { margin:0; font-size:15px; line-height:1.25; }
+  .badges { display:flex; flex-wrap:wrap; gap:4px; justify-content:flex-end; }
+  .badge { font-size:10px; font-weight:700; padding:2px 6px; border-radius:4px; white-space:nowrap; }
+  .badge.lmk { background:#854d0e; color:#fef08a; }
+  .badge.tp { background:#155e75; color:#cffafe; }
+  .badge.ent { background:#1e3a8a; color:#bfdbfe; }
+  .badge.dec { background:#334155; color:#cbd5e1; }
+  dl { margin:0; display:grid; grid-template-columns:1fr 1fr; gap:6px 12px; font-size:12px; }
+  dt { color:var(--muted); font-size:11px; }
+  dd { margin:0; font-family:ui-monospace,monospace; }
+</style>
+</head>
+<body>
+<header>
+  <div class="head-top">
+    <div>
+      <h1>Damocles — DION Building Contact Card</h1>
+      <div class="stats">202 buildings across 3 island(s) | 9 named landmarks | 190 enterable/special | <span id="visCount">202</span> shown</div>
+    </div>
+    <div class="navlinks">
+      <a class="btn" href="../../maps/dion/index.html">Road &amp; Coastline Maps</a>
+      <a class="btn" style="background:#334155;" href="../index.html">All Planets</a>
+    </div>
+  </div>
+  <div class="controls">
+    <input id="q" type="search" placeholder="Search landmark, sector (07-08), mesh (#1C)...">
+    <button class="fbtn active" data-island="all">All (202)</button>
+    <button class="fbtn" data-island="2">BIRMINGHAMISLAND (150)</button>
+        <button class="fbtn" data-island="27">DION NORTH (26)</button>
+        <button class="fbtn" data-island="28">DION EAST (26)</button>
+    <button class="fbtn" id="btnLmk">Named Landmarks (9)</button>
+    <button class="fbtn" id="btnEnt">Enterable Only (190)</button>
+  </div>
+</header>
+<main id="grid">
+      <article class="card" data-island="2" data-landmark="0" data-enterable="1" data-search="dion birminghamisland structure #51 04-00 51">
+        <a href="shots/b_001_iid2_04-00.png" target="_blank">
+          <img loading="lazy" src="shots/b_001_iid2_04-00.png" alt="Structure #51">
+        </a>
+        <div class="meta">
+          <div class="title-row">
+            <h3>#001 — Structure #51</h3>
+            <div class="badges"><span class="badge ent">ENTERABLE $64</span></div>
+          </div>
+          <dl>
+            <div><dt>Island</dt><dd>BIRMINGHAMISLAND (iid=2)</dd></div>
+            <div><dt>Sector</dt><dd>04-00 (sid $04)</dd></div>
+            <div><dt>Global (DION)</dt><dd>X=3256.5, Z=1314.5</dd></div>
+            <div><dt>Mesh / Extra</dt><dd>#51 / (0, 0, 0)</dd></div>
+          </dl>
+        </div>
+      </article>
+      <article class="card" data-island="2" data-landmark="0" data-enterable="1" data-search="dion birminghamisland structure #52 05-00 52">
+        <a href="shots/b_002_iid2_05-00.png" target="_blank">
+          <img loading="lazy" src="shots/b_002_iid2_05-00.png" alt="Structure #52">
+        </a>
+        <div class="meta">
+          <div class="title-row">
+            <h3>#002 — Structure #52</h3>
+            <div class="badges"><span class="badge ent">ENTERABLE $64</span></div>
+          </div>
+          <dl>
+            <div><dt>Island</dt><dd>BIRMINGHAMISLAND (iid=2)</dd></div>
+            <div><dt>Sector</dt><dd>05-00 (sid $05)</dd></div>
+            <div><dt>Global (DION)</dt><dd>X=3257.5, Z=1314.5</dd></div>
+            <div><dt>Mesh / Extra</dt><dd>#52 / (0, 0, 0)</dd></div>
+          </dl>
+        </div>
+      </article>
+      <article class="card" data-island="2" data-landmark="0" data-enterable="1" data-search="dion birminghamisland structure #52 06-00 52">
+        <a href="shots/b_003_iid2_06-00.png" target="_blank">
+          <img loading="lazy" src="shots/b_003_iid2_06-00.png" alt="Structure #52">
+        </a>
+        <div class="meta">
+          <div class="title-row">
+            <h3>#003 — Structure #52</h3>
+            <div class="badges"><span class="badge ent">ENTERABLE $64</span></div>
+          </div>
+          <dl>
+            <div><dt>Island</dt><dd>BIRMINGHAMISLAND (iid=2)</dd></div>
+            <div><dt>Sector</dt><dd>06-00 (sid $06)</dd></div>
+            <div><dt>Global (DION)</dt><dd>X=3258.5, Z=1314.5</dd></div>
+            <div><dt>Mesh / Extra</dt><dd>#52 / (0, 0, 0)</dd></div>
+          </dl>
+        </div>
+      </article>
+      <article class="card" data-island="2" data-landmark="0" data-enterable="1" data-search="dion birminghamisland structure #51 07-00 51">
+        <a href="shots/b_004_iid2_07-00.png" target="_blank">
+          <img loading="lazy" src="shots/b_004_iid2_07-00.png" alt="Structure #51">
+        </a>
+        <div class="meta">
+          <div class="title-row">
+            <h3>#004 — Structure #51</h3>
+            <div class="badges"><span class="badge tp">TRANSPORTER #2</span><span class="badge ent">ENTERABLE $64</span></div>
+          </div>
+          <dl>
+            <div><dt>Island</dt><dd>BIRMINGHAMISLAND (iid=2)</dd></div>
+            <div><dt>Sector</dt><dd>07-00 (sid $07)</dd></div>
+            <div><dt>Global (DION)</dt><dd>X=3259.5, Z=1314.5</dd></div>
+            <div><dt>Mesh / Extra</dt><dd>#51 / (0, 0, 0)</dd></div>
+          </dl>
+        </div>
+      </article>
+      <article class="card" data-island="2" data-landmark="0" data-enterable="1" data-search="dion birminghamisland structure #51 08-00 51">
+        <a href="shots/b_005_iid2_08-00.png" target="_blank">
+          <img loading="lazy" src="shots/b_005_iid2_08-00.png" alt="Structure #51">
+        </a>
+        <div class="meta">
+          <div class="title-row">
+            <h3>#005 — Structure #51</h3>
+            <div class="badges"><span class="badge ent">ENTERABLE $64</span></div>
+          </div>
+          <dl>
+            <div><dt>Island</dt><dd>BIRMINGHAMISLAND (iid=2)</dd></div>
+            <div><dt>Sector</dt><dd>08-00 (sid $08)</dd></div>
+            <div><dt>Global (DION)</dt><dd>X=3260.5, Z=1314.5</dd></div>
+            <div><dt>Mesh / Extra</dt><dd>#51 / (0, 0, 0)</dd></div>
+          </dl>
+        </div>
+      </article>
+      <article class="card" data-island="2" data-landmark="0" data-enterable="1" data-search="dion birminghamisland structure #52 10-00 52">
+        <a href="shots/b_006_iid2_10-00.png" target="_blank">
+          <img loading="lazy" src="shots/b_006_iid2_10-00.png" alt="Structure #52">
+        </a>
+        <div class="meta">
+          <div class="title-row">
+            <h3>#006 — Structure #52</h3>
+            <div class="badges"><span class="badge ent">ENTERABLE $64</span></div>
+          </div>
+          <dl>
+            <div><dt>Island</dt><dd>BIRMINGHAMISLAND (iid=2)</dd></div>
+            <div><dt>Sector</dt><dd>10-00 (sid $0A)</dd></div>
+            <div><dt>Global (DION)</dt><dd>X=3262.5, Z=1314.5</dd></div>
+            <div><dt>Mesh / Extra</dt><dd>#52 / (0, 0, 0)</dd></div>
+          </dl>
+        </div>
+      </article>
+      <article class="card" data-island="2" data-landmark="0" data-enterable="1" data-search="dion birminghamisland structure #51 11-00 51">
+        <a href="shots/b_007_iid2_11-00.png" target="_blank">
+          <img loading="lazy" src="shots/b_007_iid2_11-00.png" alt="Structure #51">
+        </a>
+        <div class="meta">
+          <div class="title-row">
+            <h3>#007 — Structure #51</h3>
+            <div class="badges"><span class="badge ent">ENTERABLE $64</span></div>
+          </div>
+          <dl>
+            <div><dt>Island</dt><dd>BIRMINGHAMISLAND (iid=2)</dd></div>
+            <div><dt>Sector</dt><dd>11-00 (sid $0B)</dd></div>
+            <div><dt>Global (DION)</dt><dd>X=3263.5, Z=1314.5</dd></div>
+            <div><dt>Mesh / Extra</dt><dd>#51 / (0, 0, 0)</dd></div>
+          </dl>
+        </div>
+      </article>
+      <article class="card" data-island="2" data-landmark="0" data-enterable="1" data-search="dion birminghamisland structure #52 12-00 52">
+        <a href="shots/b_008_iid2_12-00.png" target="_blank">
+          <img loading="lazy" src="shots/b_008_iid2_12-00.png" alt="Structure #52">
+        </a>
+        <div class="meta">
+          <div class="title-row">
+            <h3>#008 — Structure #52</h3>
+            <div class="badges"><span class="badge ent">ENTERABLE $64</span></div>
+          </div>
+          <dl>
+            <div><dt>Island</dt><dd>BIRMINGHAMISLAND (iid=2)</dd></div>
+            <div><dt>Sector</dt><dd>12-00 (sid $0C)</dd></div>
+            <div><dt>Global (DION)</dt><dd>X=3264.5, Z=1314.5</dd></div>
+            <div><dt>Mesh / Extra</dt><dd>#52 / (0, 0, 0)</dd></div>
+          </dl>
+        </div>
+      </article>
+      <article class="card" data-island="2" data-landmark="0" data-enterable="1" data-search="dion birminghamisland structure #52 13-00 52">
+        <a href="shots/b_009_iid2_13-00.png" target="_blank">
+          <img loading="lazy" src="shots/b_009_iid2_13-00.png" alt="Structure #52">
+        </a>
+        <div class="meta">
+          <div class="title-row">
+            <h3>#009 — Structure #52</h3>
+            <div class="badges"><span class="badge ent">ENTERABLE $64</span></div>
+          </div>
+          <dl>
+            <div><dt>Island</dt><dd>BIRMINGHAMISLAND (iid=2)</dd></div>
+            <div><dt>Sector</dt><dd>13-00 (sid $0D)</dd></div>
+            <div><dt>Global (DION)</dt><dd>X=3265.5, Z=1314.5</dd></div>
+            <div><dt>Mesh / Extra</dt><dd>#52 / (0, 0, 0)</dd></div>
+          </dl>
+        </div>
+      </article>
+      <article class="card" data-island="2" data-landmark="0" data-enterable="1" data-search="dion birminghamisland structure #51 14-00 51">
+        <a href="shots/b_010_iid2_14-00.png" target="_blank">
+          <img loading="lazy" src="shots/b_010_iid2_14-00.png" alt="Structure #51">
+        </a>
+        <div class="meta">
+          <div class="title-row">
+            <h3>#010 — Structure #51</h3>
+            <div class="badges"><span class="badge ent">ENTERABLE $64</span></div>
+          </div>
+          <dl>
+            <div><dt>Island</dt><dd>BIRMINGHAMISLAND (iid=2)</dd></div>
+            <div><dt>Sector</dt><dd>14-00 (sid $0E)</dd></div>
+            <div><dt>Global (DION)</dt><dd>X=3266.5, Z=1314.5</dd></div>
+            <div><dt>Mesh / Extra</dt><dd>#51 / (0, 0, 0)</dd></div>
+          </dl>
+        </div>
+      </article>
+      <article class="card" data-island="2" data-landmark="0" data-enterable="1" data-search="dion birminghamisland structure #51 04-07 51">
+        <a href="shots/b_011_iid2_04-07.png" target="_blank">
+          <img loading="lazy" src="shots/b_011_iid2_04-07.png" alt="Structure #51">
+        </a>
+        <div class="meta">
+          <div class="title-row">
+            <h3>#011 — Structure #51</h3>
+            <div class="badges"><span class="badge ent">ENTERABLE $64</span></div>
+          </div>
+          <dl>
+            <div><dt>Island</dt><dd>BIRMINGHAMISLAND (iid=2)</dd></div>
+            <div><dt>Sector</dt><dd>04-07 (sid $74)</dd></div>
+            <div><dt>Global (DION)</dt><dd>X=3256.5, Z=1321.5</dd></div>
+            <div><dt>Mesh / Extra</dt><dd>#51 / (0, 0, 0)</dd></div>
+          </dl>
+        </div>
+      </article>
+      <article class="card" data-island="2" data-landmark="0" data-enterable="1" data-search="dion birminghamisland structure #52 05-07 52">
+        <a href="shots/b_012_iid2_05-07.png" target="_blank">
+          <img loading="lazy" src="shots/b_012_iid2_05-07.png" alt="Structure #52">
+        </a>
+        <div class="meta">
+          <div class="title-row">
+            <h3>#012 — Structure #52</h3>
+            <div class="badges"><span class="badge ent">ENTERABLE $64</span></div>
+          </div>
+          <dl>
+            <div><dt>Island</dt><dd>BIRMINGHAMISLAND (iid=2)</dd></div>
+            <div><dt>Sector</dt><dd>05-07 (sid $75)</dd></div>
+            <div><dt>Global (DION)</dt><dd>X=3257.5, Z=1321.5</dd></div>
+            <div><dt>Mesh / Extra</dt><dd>#52 / (0, 0, 0)</dd></div>
+          </dl>
+        </div>
+      </article>
+      <article class="card" data-island="2" data-landmark="0" data-enterable="1" data-search="dion birminghamisland structure #52 06-07 52">
+        <a href="shots/b_013_iid2_06-07.png" target="_blank">
+          <img loading="lazy" src="shots/b_013_iid2_06-07.png" alt="Structure #52">
+        </a>
+        <div class="meta">
+          <div class="title-row">
+            <h3>#013 — Structure #52</h3>
+            <div class="badges"><span class="badge ent">ENTERABLE $64</span></div>
+          </div>
+          <dl>
+            <div><dt>Island</dt><dd>BIRMINGHAMISLAND (iid=2)</dd></div>
+            <div><dt>Sector</dt><dd>06-07 (sid $76)</dd></div>
+            <div><dt>Global (DION)</dt><dd>X=3258.5, Z=1321.5</dd></div>
+            <div><dt>Mesh / Extra</dt><dd>#52 / (0, 0, 0)</dd></div>
+          </dl>
+        </div>
+      </article>
+      <article class="card" data-island="2" data-landmark="0" data-enterable="1" data-search="dion birminghamisland structure #51 07-07 51">
+        <a href="shots/b_014_iid2_07-07.png" target="_blank">
+          <img loading="lazy" src="shots/b_014_iid2_07-07.png" alt="Structure #51">
+        </a>
+        <div class="meta">
+          <div class="title-row">
+            <h3>#014 — Structure #51</h3>
+            <div class="badges"><span class="badge ent">ENTERABLE $64</span></div>
+          </div>
+          <dl>
+            <div><dt>Island</dt><dd>BIRMINGHAMISLAND (iid=2)</dd></div>
+            <div><dt>Sector</dt><dd>07-07 (sid $77)</dd></div>
+            <div><dt>Global (DION)</dt><dd>X=3259.5, Z=1321.5</dd></div>
+            <div><dt>Mesh / Extra</dt><dd>#51 / (0, 0, 0)</dd></div>
+          </dl>
+        </div>
+      </article>
+      <article class="card" data-island="2" data-landmark="0" data-enterable="1" data-search="dion birminghamisland structure #51 08-07 51">
+        <a href="shots/b_015_iid2_08-07.png" target="_blank">
+          <img loading="lazy" src="shots/b_015_iid2_08-07.png" alt="Structure #51">
+        </a>
+        <div class="meta">
+          <div class="title-row">
+            <h3>#015 — Structure #51</h3>
+            <div class="badges"><span class="badge ent">ENTERABLE $64</span></div>
+          </div>
+          <dl>
+            <div><dt>Island</dt><dd>BIRMINGHAMISLAND (iid=2)</dd></div>
+            <div><dt>Sector</dt><dd>08-07 (sid $78)</dd></div>
+            <div><dt>Global (DION)</dt><dd>X=3260.5, Z=1321.5</dd></div>
+            <div><dt>Mesh / Extra</dt><dd>#51 / (0, 0, 0)</dd></div>
+          </dl>
+        </div>
+      </article>
+      <article class="card" data-island="2" data-landmark="0" data-enterable="1" data-search="dion birminghamisland structure #52 10-07 52">
+        <a href="shots/b_016_iid2_10-07.png" target="_blank">
+          <img loading="lazy" src="shots/b_016_iid2_10-07.png" alt="Structure #52">
+        </a>
+        <div class="meta">
+          <div class="title-row">
+            <h3>#016 — Structure #52</h3>
+            <div class="badges"><span class="badge ent">ENTERABLE $64</span></div>
+          </div>
+          <dl>
+            <div><dt>Island</dt><dd>BIRMINGHAMISLAND (iid=2)</dd></div>
+            <div><dt>Sector</dt><dd>10-07 (sid $7A)</dd></div>
+            <div><dt>Global (DION)</dt><dd>X=3262.5, Z=1321.5</dd></div>
+            <div><dt>Mesh / Extra</dt><dd>#52 / (0, 0, 0)</dd></div>
+          </dl>
+        </div>
+      </article>
+      <article class="card" data-island="2" data-landmark="0" data-enterable="1" data-search="dion birminghamisland structure #51 11-07 51">
+        <a href="shots/b_017_iid2_11-07.png" target="_blank">
+          <img loading="lazy" src="shots/b_017_iid2_11-07.png" alt="Structure #51">
+        </a>
+        <div class="meta">
+          <div class="title-row">
+            <h3>#017 — Structure #51</h3>
+            <div class="badges"><span class="badge ent">ENTERABLE $64</span></div>
+          </div>
+          <dl>
+            <div><dt>Island</dt><dd>BIRMINGHAMISLAND (iid=2)</dd></div>
+            <div><dt>Sector</dt><dd>11-07 (sid $7B)</dd></div>
+            <div><dt>Global (DION)</dt><dd>X=3263.5, Z=1321.5</dd></div>
+            <div><dt>Mesh / Extra</dt><dd>#51 / (0, 0, 0)</dd></div>
+          </dl>
+        </div>
+      </article>
+      <article class="card" data-island="2" data-landmark="0" data-enterable="1" data-search="dion birminghamisland structure #52 12-07 52">
+        <a href="shots/b_018_iid2_12-07.png" target="_blank">
+          <img loading="lazy" src="shots/b_018_iid2_12-07.png" alt="Structure #52">
+        </a>
+        <div class="meta">
+          <div class="title-row">
+            <h3>#018 — Structure #52</h3>
+            <div class="badges"><span class="badge ent">ENTERABLE $64</span></div>
+          </div>
+          <dl>
+            <div><dt>Island</dt><dd>BIRMINGHAMISLAND (iid=2)</dd></div>
+            <div><dt>Sector</dt><dd>12-07 (sid $7C)</dd></div>
+            <div><dt>Global (DION)</dt><dd>X=3264.5, Z=1321.5</dd></div>
+            <div><dt>Mesh / Extra</dt><dd>#52 / (0, 0, 0)</dd></div>
+          </dl>
+        </div>
+      </article>
+      <article class="card" data-island="2" data-landmark="0" data-enterable="1" data-search="dion birminghamisland structure #52 13-07 52">
+        <a href="shots/b_019_iid2_13-07.png" target="_blank">
+          <img loading="lazy" src="shots/b_019_iid2_13-07.png" alt="Structure #52">
+        </a>
+        <div class="meta">
+          <div class="title-row">
+            <h3>#019 — Structure #52</h3>
+            <div class="badges"><span class="badge ent">ENTERABLE $64</span></div>
+          </div>
+          <dl>
+            <div><dt>Island</dt><dd>BIRMINGHAMISLAND (iid=2)</dd></div>
+            <div><dt>Sector</dt><dd>13-07 (sid $7D)</dd></div>
+            <div><dt>Global (DION)</dt><dd>X=3265.5, Z=1321.5</dd></div>
+            <div><dt>Mesh / Extra</dt><dd>#52 / (0, 0, 0)</dd></div>
+          </dl>
+        </div>
+      </article>
+      <article class="card" data-island="2" data-landmark="0" data-enterable="1" data-search="dion birminghamisland structure #51 14-07 51">
+        <a href="shots/b_020_iid2_14-07.png" target="_blank">
+          <img loading="lazy" src="shots/b_020_iid2_14-07.png" alt="Structure #51">
+        </a>
+        <div class="meta">
+          <div class="title-row">
+            <h3>#020 — Structure #51</h3>
+            <div class="badges"><span class="badge ent">ENTERABLE $64</span></div>
+          </div>
+          <dl>
+            <div><dt>Island</dt><dd>BIRMINGHAMISLAND (iid=2)</dd></div>
+            <div><dt>Sector</dt><dd>14-07 (sid $7E)</dd></div>
+            <div><dt>Global (DION)</dt><dd>X=3266.5, Z=1321.5</dd></div>
+            <div><dt>Mesh / Extra</dt><dd>#51 / (0, 0, 0)</dd></div>
+          </dl>
+        </div>
+      </article>
+      <article class="card" data-island="2" data-landmark="0" data-enterable="1" data-search="dion birminghamisland structure #51 04-14 51">
+        <a href="shots/b_021_iid2_04-14.png" target="_blank">
+          <img loading="lazy" src="shots/b_021_iid2_04-14.png" alt="Structure #51">
+        </a>
+        <div class="meta">
+          <div class="title-row">
+            <h3>#021 — Structure #51</h3>
+            <div class="badges"><span class="badge ent">ENTERABLE $64</span></div>
+          </div>
+          <dl>
+            <div><dt>Island</dt><dd>BIRMINGHAMISLAND (iid=2)</dd></div>
+            <div><dt>Sector</dt><dd>04-14 (sid $E4)</dd></div>
+            <div><dt>Global (DION)</dt><dd>X=3256.5, Z=1328.5</dd></div>
+            <div><dt>Mesh / Extra</dt><dd>#51 / (0, 0, 0)</dd></div>
+          </dl>
+        </div>
+      </article>
+      <article class="card" data-island="2" data-landmark="0" data-enterable="1" data-search="dion birminghamisland structure #52 05-14 52">
+        <a href="shots/b_022_iid2_05-14.png" target="_blank">
+          <img loading="lazy" src="shots/b_022_iid2_05-14.png" alt="Structure #52">
+        </a>
+        <div class="meta">
+          <div class="title-row">
+            <h3>#022 — Structure #52</h3>
+            <div class="badges"><span class="badge ent">ENTERABLE $64</span></div>
+          </div>
+          <dl>
+            <div><dt>Island</dt><dd>BIRMINGHAMISLAND (iid=2)</dd></div>
+            <div><dt>Sector</dt><dd>05-14 (sid $E5)</dd></div>
+            <div><dt>Global (DION)</dt><dd>X=3257.5, Z=1328.5</dd></div>
+            <div><dt>Mesh / Extra</dt><dd>#52 / (0, 0, 0)</dd></div>
+          </dl>
+        </div>
+      </article>
+      <article class="card" data-island="2" data-landmark="0" data-enterable="1" data-search="dion birminghamisland structure #52 06-14 52">
+        <a href="shots/b_023_iid2_06-14.png" target="_blank">
+          <img loading="lazy" src="shots/b_023_iid2_06-14.png" alt="Structure #52">
+        </a>
+        <div class="meta">
+          <div class="title-row">
+            <h3>#023 — Structure #52</h3>
+            <div class="badges"><span class="badge ent">ENTERABLE $64</span></div>
+          </div>
+          <dl>
+            <div><dt>Island</dt><dd>BIRMINGHAMISLAND (iid=2)</dd></div>
+            <div><dt>Sector</dt><dd>06-14 (sid $E6)</dd></div>
+            <div><dt>Global (DION)</dt><dd>X=3258.5, Z=1328.5</dd></div>
+            <div><dt>Mesh / Extra</dt><dd>#52 / (0, 0, 0)</dd></div>
+          </dl>
+        </div>
+      </article>
+      <article class="card" data-island="2" data-landmark="0" data-enterable="1" data-search="dion birminghamisland structure #51 07-14 51">
+        <a href="shots/b_024_iid2_07-14.png" target="_blank">
+          <img loading="lazy" src="shots/b_024_iid2_07-14.png" alt="Structure #51">
+        </a>
+        <div class="meta">
+          <div class="title-row">
+            <h3>#024 — Structure #51</h3>
+            <div class="badges"><span class="badge ent">ENTERABLE $64</span></div>
+          </div>
+          <dl>
+            <div><dt>Island</dt><dd>BIRMINGHAMISLAND (iid=2)</dd></div>
+            <div><dt>Sector</dt><dd>07-14 (sid $E7)</dd></div>
+            <div><dt>Global (DION)</dt><dd>X=3259.5, Z=1328.5</dd></div>
+            <div><dt>Mesh / Extra</dt><dd>#51 / (0, 0, 0)</dd></div>
+          </dl>
+        </div>
+      </article>
+      <article class="card" data-island="2" data-landmark="0" data-enterable="1" data-search="dion birminghamisland structure #51 08-14 51">
+        <a href="shots/b_025_iid2_08-14.png" target="_blank">
+          <img loading="lazy" src="shots/b_025_iid2_08-14.png" alt="Structure #51">
+        </a>
+        <div class="meta">
+          <div class="title-row">
+            <h3>#025 — Structure #51</h3>
+            <div class="badges"><span class="badge ent">ENTERABLE $64</span></div>
+          </div>
+          <dl>
+            <div><dt>Island</dt><dd>BIRMINGHAMISLAND (iid=2)</dd></div>
+            <div><dt>Sector</dt><dd>08-14 (sid $E8)</dd></div>
+            <div><dt>Global (DION)</dt><dd>X=3260.5, Z=1328.5</dd></div>
+            <div><dt>Mesh / Extra</dt><dd>#51 / (0, 0, 0)</dd></div>
+          </dl>
+        </div>
+      </article>
+      <article class="card" data-island="2" data-landmark="0" data-enterable="1" data-search="dion birminghamisland structure #52 10-14 52">
+        <a href="shots/b_026_iid2_10-14.png" target="_blank">
+          <img loading="lazy" src="shots/b_026_iid2_10-14.png" alt="Structure #52">
+        </a>
+        <div class="meta">
+          <div class="title-row">
+            <h3>#026 — Structure #52</h3>
+            <div class="badges"><span class="badge ent">ENTERABLE $64</span></div>
+          </div>
+          <dl>
+            <div><dt>Island</dt><dd>BIRMINGHAMISLAND (iid=2)</dd></div>
+            <div><dt>Sector</dt><dd>10-14 (sid $EA)</dd></div>
+            <div><dt>Global (DION)</dt><dd>X=3262.5, Z=1328.5</dd></div>
+            <div><dt>Mesh / Extra</dt><dd>#52 / (0, 0, 0)</dd></div>
+          </dl>
+        </div>
+      </article>
+      <article class="card" data-island="2" data-landmark="0" data-enterable="1" data-search="dion birminghamisland structure #51 11-14 51">
+        <a href="shots/b_027_iid2_11-14.png" target="_blank">
+          <img loading="lazy" src="shots/b_027_iid2_11-14.png" alt="Structure #51">
+        </a>
+        <div class="meta">
+          <div class="title-row">
+            <h3>#027 — Structure #51</h3>
+            <div class="badges"><span class="badge ent">ENTERABLE $64</span></div>
+          </div>
+          <dl>
+            <div><dt>Island</dt><dd>BIRMINGHAMISLAND (iid=2)</dd></div>
+            <div><dt>Sector</dt><dd>11-14 (sid $EB)</dd></div>
+            <div><dt>Global (DION)</dt><dd>X=3263.5, Z=1328.5</dd></div>
+            <div><dt>Mesh / Extra</dt><dd>#51 / (0, 0, 0)</dd></div>
+          </dl>
+        </div>
+      </article>
+      <article class="card" data-island="2" data-landmark="0" data-enterable="1" data-search="dion birminghamisland structure #52 12-14 52">
+        <a href="shots/b_028_iid2_12-14.png" target="_blank">
+          <img loading="lazy" src="shots/b_028_iid2_12-14.png" alt="Structure #52">
+        </a>
+        <div class="meta">
+          <div class="title-row">
+            <h3>#028 — Structure #52</h3>
+            <div class="badges"><span class="badge ent">ENTERABLE $64</span></div>
+          </div>
+          <dl>
+            <div><dt>Island</dt><dd>BIRMINGHAMISLAND (iid=2)</dd></div>
+            <div><dt>Sector</dt><dd>12-14 (sid $EC)</dd></div>
+            <div><dt>Global (DION)</dt><dd>X=3264.5, Z=1328.5</dd></div>
+            <div><dt>Mesh / Extra</dt><dd>#52 / (0, 0, 0)</dd></div>
+          </dl>
+        </div>
+      </article>
+      <article class="card" data-island="2" data-landmark="0" data-enterable="1" data-search="dion birminghamisland structure #52 13-14 52">
+        <a href="shots/b_029_iid2_13-14.png" target="_blank">
+          <img loading="lazy" src="shots/b_029_iid2_13-14.png" alt="Structure #52">
+        </a>
+        <div class="meta">
+          <div class="title-row">
+            <h3>#029 — Structure #52</h3>
+            <div class="badges"><span class="badge ent">ENTERABLE $64</span></div>
+          </div>
+          <dl>
+            <div><dt>Island</dt><dd>BIRMINGHAMISLAND (iid=2)</dd></div>
+            <div><dt>Sector</dt><dd>13-14 (sid $ED)</dd></div>
+            <div><dt>Global (DION)</dt><dd>X=3265.5, Z=1328.5</dd></div>
+            <div><dt>Mesh / Extra</dt><dd>#52 / (0, 0, 0)</dd></div>
+          </dl>
+        </div>
+      </article>
+      <article class="card" data-island="2" data-landmark="0" data-enterable="1" data-search="dion birminghamisland structure #89 14-14 89">
+        <a href="shots/b_030_iid2_14-14.png" target="_blank">
+          <img loading="lazy" src="shots/b_030_iid2_14-14.png" alt="Structure #89">
+        </a>
+        <div class="meta">
+          <div class="title-row">
+            <h3>#030 — Structure #89</h3>
+            <div class="badges"><span class="badge ent">ENTERABLE $64</span></div>
+          </div>
+          <dl>
+            <div><dt>Island</dt><dd>BIRMINGHAMISLAND (iid=2)</dd></div>
+            <div><dt>Sector</dt><dd>14-14 (sid $EE)</dd></div>
+            <div><dt>Global (DION)</dt><dd>X=3266.5, Z=1328.5</dd></div>
+            <div><dt>Mesh / Extra</dt><dd>#89 / (0, 0, 0)</dd></div>
+          </dl>
+        </div>
+      </article>
+      <article class="card" data-island="2" data-landmark="0" data-enterable="1" data-search="dion birminghamisland structure #20 15-00 20">
+        <a href="shots/b_031_iid2_15-00.png" target="_blank">
+          <img loading="lazy" src="shots/b_031_iid2_15-00.png" alt="Structure #20">
+        </a>
+        <div class="meta">
+          <div class="title-row">
+            <h3>#031 — Structure #20</h3>
+            <div class="badges"><span class="badge ent">ENTERABLE $CB</span></div>
+          </div>
+          <dl>
+            <div><dt>Island</dt><dd>BIRMINGHAMISLAND (iid=2)</dd></div>
+            <div><dt>Sector</dt><dd>15-00 (sid $0F)</dd></div>
+            <div><dt>Global (DION)</dt><dd>X=3267.5, Z=1314.5</dd></div>
+            <div><dt>Mesh / Extra</dt><dd>#20 / (0, 20, 14)</dd></div>
+          </dl>
+        </div>
+      </article>
+      <article class="card" data-island="2" data-landmark="0" data-enterable="1" data-search="dion birminghamisland structure #51 15-01 51">
+        <a href="shots/b_032_iid2_15-01.png" target="_blank">
+          <img loading="lazy" src="shots/b_032_iid2_15-01.png" alt="Structure #51">
+        </a>
+        <div class="meta">
+          <div class="title-row">
+            <h3>#032 — Structure #51</h3>
+            <div class="badges"><span class="badge ent">ENTERABLE $64</span></div>
+          </div>
+          <dl>
+            <div><dt>Island</dt><dd>BIRMINGHAMISLAND (iid=2)</dd></div>
+            <div><dt>Sector</dt><dd>15-01 (sid $1F)</dd></div>
+            <div><dt>Global (DION)</dt><dd>X=3267.5, Z=1315.5</dd></div>
+            <div><dt>Mesh / Extra</dt><dd>#51 / (0, 0, 0)</dd></div>
+          </dl>
+        </div>
+      </article>
+      <article class="card" data-island="2" data-landmark="0" data-enterable="1" data-search="dion birminghamisland structure #52 15-02 52">
+        <a href="shots/b_033_iid2_15-02.png" target="_blank">
+          <img loading="lazy" src="shots/b_033_iid2_15-02.png" alt="Structure #52">
+        </a>
+        <div class="meta">
+          <div class="title-row">
+            <h3>#033 — Structure #52</h3>
+            <div class="badges"><span class="badge ent">ENTERABLE $64</span></div>
+          </div>
+          <dl>
+            <div><dt>Island</dt><dd>BIRMINGHAMISLAND (iid=2)</dd></div>
+            <div><dt>Sector</dt><dd>15-02 (sid $2F)</dd></div>
+            <div><dt>Global (DION)</dt><dd>X=3267.5, Z=1316.5</dd></div>
+            <div><dt>Mesh / Extra</dt><dd>#52 / (0, 0, 0)</dd></div>
+          </dl>
+        </div>
+      </article>
+      <article class="card" data-island="2" data-landmark="0" data-enterable="1" data-search="dion birminghamisland structure #52 15-03 52">
+        <a href="shots/b_034_iid2_15-03.png" target="_blank">
+          <img loading="lazy" src="shots/b_034_iid2_15-03.png" alt="Structure #52">
+        </a>
+        <div class="meta">
+          <div class="title-row">
+            <h3>#034 — Structure #52</h3>
+            <div class="badges"><span class="badge ent">ENTERABLE $64</span></div>
+          </div>
+          <dl>
+            <div><dt>Island</dt><dd>BIRMINGHAMISLAND (iid=2)</dd></div>
+            <div><dt>Sector</dt><dd>15-03 (sid $3F)</dd></div>
+            <div><dt>Global (DION)</dt><dd>X=3267.5, Z=1317.5</dd></div>
+            <div><dt>Mesh / Extra</dt><dd>#52 / (0, 0, 0)</dd></div>
+          </dl>
+        </div>
+      </article>
+      <article class="card" data-island="2" data-landmark="0" data-enterable="1" data-search="dion birminghamisland structure #51 15-04 51">
+        <a href="shots/b_035_iid2_15-04.png" target="_blank">
+          <img loading="lazy" src="shots/b_035_iid2_15-04.png" alt="Structure #51">
+        </a>
+        <div class="meta">
+          <div class="title-row">
+            <h3>#035 — Structure #51</h3>
+            <div class="badges"><span class="badge ent">ENTERABLE $64</span></div>
+          </div>
+          <dl>
+            <div><dt>Island</dt><dd>BIRMINGHAMISLAND (iid=2)</dd></div>
+            <div><dt>Sector</dt><dd>15-04 (sid $4F)</dd></div>
+            <div><dt>Global (DION)</dt><dd>X=3267.5, Z=1318.5</dd></div>
+            <div><dt>Mesh / Extra</dt><dd>#51 / (0, 0, 0)</dd></div>
+          </dl>
+        </div>
+      </article>
+      <article class="card" data-island="2" data-landmark="0" data-enterable="1" data-search="dion birminghamisland structure #51 15-05 51">
+        <a href="shots/b_036_iid2_15-05.png" target="_blank">
+          <img loading="lazy" src="shots/b_036_iid2_15-05.png" alt="Structure #51">
+        </a>
+        <div class="meta">
+          <div class="title-row">
+            <h3>#036 — Structure #51</h3>
+            <div class="badges"><span class="badge ent">ENTERABLE $64</span></div>
+          </div>
+          <dl>
+            <div><dt>Island</dt><dd>BIRMINGHAMISLAND (iid=2)</dd></div>
+            <div><dt>Sector</dt><dd>15-05 (sid $5F)</dd></div>
+            <div><dt>Global (DION)</dt><dd>X=3267.5, Z=1319.5</dd></div>
+            <div><dt>Mesh / Extra</dt><dd>#51 / (0, 0, 0)</dd></div>
+          </dl>
+        </div>
+      </article>
+      <article class="card" data-island="2" data-landmark="0" data-enterable="1" data-search="dion birminghamisland structure #52 15-06 52">
+        <a href="shots/b_037_iid2_15-06.png" target="_blank">
+          <img loading="lazy" src="shots/b_037_iid2_15-06.png" alt="Structure #52">
+        </a>
+        <div class="meta">
+          <div class="title-row">
+            <h3>#037 — Structure #52</h3>
+            <div class="badges"><span class="badge ent">ENTERABLE $64</span></div>
+          </div>
+          <dl>
+            <div><dt>Island</dt><dd>BIRMINGHAMISLAND (iid=2)</dd></div>
+            <div><dt>Sector</dt><dd>15-06 (sid $6F)</dd></div>
+            <div><dt>Global (DION)</dt><dd>X=3267.5, Z=1320.5</dd></div>
+            <div><dt>Mesh / Extra</dt><dd>#52 / (0, 0, 0)</dd></div>
+          </dl>
+        </div>
+      </article>
+      <article class="card" data-island="2" data-landmark="0" data-enterable="0" data-search="dion birminghamisland structure #1b 15-07 1b">
+        <a href="shots/b_038_iid2_15-07.png" target="_blank">
+          <img loading="lazy" src="shots/b_038_iid2_15-07.png" alt="Structure #1B">
+        </a>
+        <div class="meta">
+          <div class="title-row">
+            <h3>#038 — Structure #1B</h3>
+            <div class="badges"><span class="badge dec">SCENERY</span></div>
+          </div>
+          <dl>
+            <div><dt>Island</dt><dd>BIRMINGHAMISLAND (iid=2)</dd></div>
+            <div><dt>Sector</dt><dd>15-07 (sid $7F)</dd></div>
+            <div><dt>Global (DION)</dt><dd>X=3267.5, Z=1321.5</dd></div>
+            <div><dt>Mesh / Extra</dt><dd>#1B / (0, 0, 0)</dd></div>
+          </dl>
+        </div>
+      </article>
+      <article class="card" data-island="2" data-landmark="0" data-enterable="1" data-search="dion birminghamisland structure #51 15-08 51">
+        <a href="shots/b_039_iid2_15-08.png" target="_blank">
+          <img loading="lazy" src="shots/b_039_iid2_15-08.png" alt="Structure #51">
+        </a>
+        <div class="meta">
+          <div class="title-row">
+            <h3>#039 — Structure #51</h3>
+            <div class="badges"><span class="badge ent">ENTERABLE $64</span></div>
+          </div>
+          <dl>
+            <div><dt>Island</dt><dd>BIRMINGHAMISLAND (iid=2)</dd></div>
+            <div><dt>Sector</dt><dd>15-08 (sid $8F)</dd></div>
+            <div><dt>Global (DION)</dt><dd>X=3267.5, Z=1322.5</dd></div>
+            <div><dt>Mesh / Extra</dt><dd>#51 / (0, 0, 0)</dd></div>
+          </dl>
+        </div>
+      </article>
+      <article class="card" data-island="2" data-landmark="0" data-enterable="1" data-search="dion birminghamisland structure #52 15-09 52">
+        <a href="shots/b_040_iid2_15-09.png" target="_blank">
+          <img loading="lazy" src="shots/b_040_iid2_15-09.png" alt="Structure #52">
+        </a>
+        <div class="meta">
+          <div class="title-row">
+            <h3>#040 — Structure #52</h3>
+            <div class="badges"><span class="badge ent">ENTERABLE $64</span></div>
+          </div>
+          <dl>
+            <div><dt>Island</dt><dd>BIRMINGHAMISLAND (iid=2)</dd></div>
+            <div><dt>Sector</dt><dd>15-09 (sid $9F)</dd></div>
+            <div><dt>Global (DION)</dt><dd>X=3267.5, Z=1323.5</dd></div>
+            <div><dt>Mesh / Extra</dt><dd>#52 / (0, 0, 0)</dd></div>
+          </dl>
+        </div>
+      </article>
+      <article class="card" data-island="2" data-landmark="0" data-enterable="1" data-search="dion birminghamisland structure #52 15-10 52">
+        <a href="shots/b_041_iid2_15-10.png" target="_blank">
+          <img loading="lazy" src="shots/b_041_iid2_15-10.png" alt="Structure #52">
+        </a>
+        <div class="meta">
+          <div class="title-row">
+            <h3>#041 — Structure #52</h3>
+            <div class="badges"><span class="badge ent">ENTERABLE $64</span></div>
+          </div>
+          <dl>
+            <div><dt>Island</dt><dd>BIRMINGHAMISLAND (iid=2)</dd></div>
+            <div><dt>Sector</dt><dd>15-10 (sid $AF)</dd></div>
+            <div><dt>Global (DION)</dt><dd>X=3267.5, Z=1324.5</dd></div>
+            <div><dt>Mesh / Extra</dt><dd>#52 / (0, 0, 0)</dd></div>
+          </dl>
+        </div>
+      </article>
+      <article class="card" data-island="2" data-landmark="0" data-enterable="1" data-search="dion birminghamisland structure #51 15-11 51">
+        <a href="shots/b_042_iid2_15-11.png" target="_blank">
+          <img loading="lazy" src="shots/b_042_iid2_15-11.png" alt="Structure #51">
+        </a>
+        <div class="meta">
+          <div class="title-row">
+            <h3>#042 — Structure #51</h3>
+            <div class="badges"><span class="badge ent">ENTERABLE $64</span></div>
+          </div>
+          <dl>
+            <div><dt>Island</dt><dd>BIRMINGHAMISLAND (iid=2)</dd></div>
+            <div><dt>Sector</dt><dd>15-11 (sid $BF)</dd></div>
+            <div><dt>Global (DION)</dt><dd>X=3267.5, Z=1325.5</dd></div>
+            <div><dt>Mesh / Extra</dt><dd>#51 / (0, 0, 0)</dd></div>
+          </dl>
+        </div>
+      </article>
+      <article class="card" data-island="2" data-landmark="0" data-enterable="1" data-search="dion birminghamisland structure #52 15-12 52">
+        <a href="shots/b_043_iid2_15-12.png" target="_blank">
+          <img loading="lazy" src="shots/b_043_iid2_15-12.png" alt="Structure #52">
+        </a>
+        <div class="meta">
+          <div class="title-row">
+            <h3>#043 — Structure #52</h3>
+            <div class="badges"><span class="badge ent">ENTERABLE $64</span></div>
+          </div>
+          <dl>
+            <div><dt>Island</dt><dd>BIRMINGHAMISLAND (iid=2)</dd></div>
+            <div><dt>Sector</dt><dd>15-12 (sid $CF)</dd></div>
+            <div><dt>Global (DION)</dt><dd>X=3267.5, Z=1326.5</dd></div>
+            <div><dt>Mesh / Extra</dt><dd>#52 / (0, 0, 0)</dd></div>
+          </dl>
+        </div>
+      </article>
+      <article class="card" data-island="2" data-landmark="0" data-enterable="1" data-search="dion birminghamisland structure #51 15-13 51">
+        <a href="shots/b_044_iid2_15-13.png" target="_blank">
+          <img loading="lazy" src="shots/b_044_iid2_15-13.png" alt="Structure #51">
+        </a>
+        <div class="meta">
+          <div class="title-row">
+            <h3>#044 — Structure #51</h3>
+            <div class="badges"><span class="badge ent">ENTERABLE $64</span></div>
+          </div>
+          <dl>
+            <div><dt>Island</dt><dd>BIRMINGHAMISLAND (iid=2)</dd></div>
+            <div><dt>Sector</dt><dd>15-13 (sid $DF)</dd></div>
+            <div><dt>Global (DION)</dt><dd>X=3267.5, Z=1327.5</dd></div>
+            <div><dt>Mesh / Extra</dt><dd>#51 / (0, 0, 0)</dd></div>
+          </dl>
+        </div>
+      </article>
+      <article class="card" data-island="2" data-landmark="0" data-enterable="1" data-search="dion birminghamisland structure #20 15-14 20">
+        <a href="shots/b_045_iid2_15-14.png" target="_blank">
+          <img loading="lazy" src="shots/b_045_iid2_15-14.png" alt="Structure #20">
+        </a>
+        <div class="meta">
+          <div class="title-row">
+            <h3>#045 — Structure #20</h3>
+            <div class="badges"><span class="badge ent">ENTERABLE $38</span></div>
+          </div>
+          <dl>
+            <div><dt>Island</dt><dd>BIRMINGHAMISLAND (iid=2)</dd></div>
+            <div><dt>Sector</dt><dd>15-14 (sid $EF)</dd></div>
+            <div><dt>Global (DION)</dt><dd>X=3267.5, Z=1328.5</dd></div>
+            <div><dt>Mesh / Extra</dt><dd>#20 / (0, 243, 33)</dd></div>
+          </dl>
+        </div>
+      </article>
+      <article class="card" data-island="2" data-landmark="0" data-enterable="1" data-search="dion birminghamisland structure #5c 09-00 5c">
+        <a href="shots/b_046_iid2_09-00.png" target="_blank">
+          <img loading="lazy" src="shots/b_046_iid2_09-00.png" alt="Structure #5C">
+        </a>
+        <div class="meta">
+          <div class="title-row">
+            <h3>#046 — Structure #5C</h3>
+            <div class="badges"><span class="badge ent">ENTERABLE $CC</span></div>
+          </div>
+          <dl>
+            <div><dt>Island</dt><dd>BIRMINGHAMISLAND (iid=2)</dd></div>
+            <div><dt>Sector</dt><dd>09-00 (sid $09)</dd></div>
+            <div><dt>Global (DION)</dt><dd>X=3261.5, Z=1314.5</dd></div>
+            <div><dt>Mesh / Extra</dt><dd>#5C / (0, 0, 166)</dd></div>
+          </dl>
+        </div>
+      </article>
+      <article class="card" data-island="2" data-landmark="0" data-enterable="1" data-search="dion birminghamisland structure #5c 09-14 5c">
+        <a href="shots/b_047_iid2_09-14.png" target="_blank">
+          <img loading="lazy" src="shots/b_047_iid2_09-14.png" alt="Structure #5C">
+        </a>
+        <div class="meta">
+          <div class="title-row">
+            <h3>#047 — Structure #5C</h3>
+            <div class="badges"><span class="badge ent">ENTERABLE $B6</span></div>
+          </div>
+          <dl>
+            <div><dt>Island</dt><dd>BIRMINGHAMISLAND (iid=2)</dd></div>
+            <div><dt>Sector</dt><dd>09-14 (sid $E9)</dd></div>
+            <div><dt>Global (DION)</dt><dd>X=3261.5, Z=1328.5</dd></div>
+            <div><dt>Mesh / Extra</dt><dd>#5C / (72, 183, 246)</dd></div>
+          </dl>
+        </div>
+      </article>
+      <article class="card" data-island="2" data-landmark="0" data-enterable="0" data-search="dion birminghamisland structure #62 09-07 62">
+        <a href="shots/b_048_iid2_09-07.png" target="_blank">
+          <img loading="lazy" src="shots/b_048_iid2_09-07.png" alt="Structure #62">
+        </a>
+        <div class="meta">
+          <div class="title-row">
+            <h3>#048 — Structure #62</h3>
+            <div class="badges"><span class="badge dec">SCENERY</span></div>
+          </div>
+          <dl>
+            <div><dt>Island</dt><dd>BIRMINGHAMISLAND (iid=2)</dd></div>
+            <div><dt>Sector</dt><dd>09-07 (sid $79)</dd></div>
+            <div><dt>Global (DION)</dt><dd>X=3261.5, Z=1321.5</dd></div>
+            <div><dt>Mesh / Extra</dt><dd>#62 / (0, 0, 0)</dd></div>
+          </dl>
+        </div>
+      </article>
+      <article class="card" data-island="2" data-landmark="0" data-enterable="1" data-search="dion birminghamisland structure #20 03-00 20">
+        <a href="shots/b_049_iid2_03-00.png" target="_blank">
+          <img loading="lazy" src="shots/b_049_iid2_03-00.png" alt="Structure #20">
+        </a>
+        <div class="meta">
+          <div class="title-row">
+            <h3>#049 — Structure #20</h3>
+            <div class="badges"><span class="badge ent">ENTERABLE $CB</span></div>
+          </div>
+          <dl>
+            <div><dt>Island</dt><dd>BIRMINGHAMISLAND (iid=2)</dd></div>
+            <div><dt>Sector</dt><dd>03-00 (sid $03)</dd></div>
+            <div><dt>Global (DION)</dt><dd>X=3255.5, Z=1314.5</dd></div>
+            <div><dt>Mesh / Extra</dt><dd>#20 / (0, 10, 223)</dd></div>
+          </dl>
+        </div>
+      </article>
+      <article class="card" data-island="2" data-landmark="0" data-enterable="1" data-search="dion birminghamisland structure #52 03-01 52">
+        <a href="shots/b_050_iid2_03-01.png" target="_blank">
+          <img loading="lazy" src="shots/b_050_iid2_03-01.png" alt="Structure #52">
+        </a>
+        <div class="meta">
+          <div class="title-row">
+            <h3>#050 — Structure #52</h3>
+            <div class="badges"><span class="badge ent">ENTERABLE $64</span></div>
+          </div>
+          <dl>
+            <div><dt>Island</dt><dd>BIRMINGHAMISLAND (iid=2)</dd></div>
+            <div><dt>Sector</dt><dd>03-01 (sid $13)</dd></div>
+            <div><dt>Global (DION)</dt><dd>X=3255.5, Z=1315.5</dd></div>
+            <div><dt>Mesh / Extra</dt><dd>#52 / (0, 0, 0)</dd></div>
+          </dl>
+        </div>
+      </article>
+      <article class="card" data-island="2" data-landmark="0" data-enterable="1" data-search="dion birminghamisland structure #4e 03-02 4e">
+        <a href="shots/b_051_iid2_03-02.png" target="_blank">
+          <img loading="lazy" src="shots/b_051_iid2_03-02.png" alt="Structure #4E">
+        </a>
+        <div class="meta">
+          <div class="title-row">
+            <h3>#051 — Structure #4E</h3>
+            <div class="badges"><span class="badge ent">ENTERABLE $6B</span></div>
+          </div>
+          <dl>
+            <div><dt>Island</dt><dd>BIRMINGHAMISLAND (iid=2)</dd></div>
+            <div><dt>Sector</dt><dd>03-02 (sid $23)</dd></div>
+            <div><dt>Global (DION)</dt><dd>X=3255.5, Z=1316.5</dd></div>
+            <div><dt>Mesh / Extra</dt><dd>#4E / (0, 219, 35)</dd></div>
+          </dl>
+        </div>
+      </article>
+      <article class="card" data-island="2" data-landmark="0" data-enterable="1" data-search="dion birminghamisland structure #4e 03-03 4e">
+        <a href="shots/b_052_iid2_03-03.png" target="_blank">
+          <img loading="lazy" src="shots/b_052_iid2_03-03.png" alt="Structure #4E">
+        </a>
+        <div class="meta">
+          <div class="title-row">
+            <h3>#052 — Structure #4E</h3>
+            <div class="badges"><span class="badge ent">ENTERABLE $6B</span></div>
+          </div>
+          <dl>
+            <div><dt>Island</dt><dd>BIRMINGHAMISLAND (iid=2)</dd></div>
+            <div><dt>Sector</dt><dd>03-03 (sid $33)</dd></div>
+            <div><dt>Global (DION)</dt><dd>X=3255.5, Z=1317.5</dd></div>
+            <div><dt>Mesh / Extra</dt><dd>#4E / (0, 219, 35)</dd></div>
+          </dl>
+        </div>
+      </article>
+      <article class="card" data-island="2" data-landmark="0" data-enterable="1" data-search="dion birminghamisland structure #4e 03-04 4e">
+        <a href="shots/b_053_iid2_03-04.png" target="_blank">
+          <img loading="lazy" src="shots/b_053_iid2_03-04.png" alt="Structure #4E">
+        </a>
+        <div class="meta">
+          <div class="title-row">
+            <h3>#053 — Structure #4E</h3>
+            <div class="badges"><span class="badge ent">ENTERABLE $6B</span></div>
+          </div>
+          <dl>
+            <div><dt>Island</dt><dd>BIRMINGHAMISLAND (iid=2)</dd></div>
+            <div><dt>Sector</dt><dd>03-04 (sid $43)</dd></div>
+            <div><dt>Global (DION)</dt><dd>X=3255.5, Z=1318.5</dd></div>
+            <div><dt>Mesh / Extra</dt><dd>#4E / (0, 219, 35)</dd></div>
+          </dl>
+        </div>
+      </article>
+      <article class="card" data-island="2" data-landmark="0" data-enterable="1" data-search="dion birminghamisland structure #51 03-05 51">
+        <a href="shots/b_054_iid2_03-05.png" target="_blank">
+          <img loading="lazy" src="shots/b_054_iid2_03-05.png" alt="Structure #51">
+        </a>
+        <div class="meta">
+          <div class="title-row">
+            <h3>#054 — Structure #51</h3>
+            <div class="badges"><span class="badge ent">ENTERABLE $64</span></div>
+          </div>
+          <dl>
+            <div><dt>Island</dt><dd>BIRMINGHAMISLAND (iid=2)</dd></div>
+            <div><dt>Sector</dt><dd>03-05 (sid $53)</dd></div>
+            <div><dt>Global (DION)</dt><dd>X=3255.5, Z=1319.5</dd></div>
+            <div><dt>Mesh / Extra</dt><dd>#51 / (0, 0, 0)</dd></div>
+          </dl>
+        </div>
+      </article>
+      <article class="card" data-island="2" data-landmark="0" data-enterable="1" data-search="dion birminghamisland structure #4e 03-06 4e">
+        <a href="shots/b_055_iid2_03-06.png" target="_blank">
+          <img loading="lazy" src="shots/b_055_iid2_03-06.png" alt="Structure #4E">
+        </a>
+        <div class="meta">
+          <div class="title-row">
+            <h3>#055 — Structure #4E</h3>
+            <div class="badges"><span class="badge ent">ENTERABLE $6B</span></div>
+          </div>
+          <dl>
+            <div><dt>Island</dt><dd>BIRMINGHAMISLAND (iid=2)</dd></div>
+            <div><dt>Sector</dt><dd>03-06 (sid $63)</dd></div>
+            <div><dt>Global (DION)</dt><dd>X=3255.5, Z=1320.5</dd></div>
+            <div><dt>Mesh / Extra</dt><dd>#4E / (0, 219, 35)</dd></div>
+          </dl>
+        </div>
+      </article>
+      <article class="card" data-island="2" data-landmark="0" data-enterable="0" data-search="dion birminghamisland structure #5a 03-07 5a">
+        <a href="shots/b_056_iid2_03-07.png" target="_blank">
+          <img loading="lazy" src="shots/b_056_iid2_03-07.png" alt="Structure #5A">
+        </a>
+        <div class="meta">
+          <div class="title-row">
+            <h3>#056 — Structure #5A</h3>
+            <div class="badges"><span class="badge dec">SCENERY</span></div>
+          </div>
+          <dl>
+            <div><dt>Island</dt><dd>BIRMINGHAMISLAND (iid=2)</dd></div>
+            <div><dt>Sector</dt><dd>03-07 (sid $73)</dd></div>
+            <div><dt>Global (DION)</dt><dd>X=3255.5, Z=1321.5</dd></div>
+            <div><dt>Mesh / Extra</dt><dd>#5A / (0, 0, 0)</dd></div>
+          </dl>
+        </div>
+      </article>
+      <article class="card" data-island="2" data-landmark="0" data-enterable="1" data-search="dion birminghamisland structure #4e 03-08 4e">
+        <a href="shots/b_057_iid2_03-08.png" target="_blank">
+          <img loading="lazy" src="shots/b_057_iid2_03-08.png" alt="Structure #4E">
+        </a>
+        <div class="meta">
+          <div class="title-row">
+            <h3>#057 — Structure #4E</h3>
+            <div class="badges"><span class="badge ent">ENTERABLE $6B</span></div>
+          </div>
+          <dl>
+            <div><dt>Island</dt><dd>BIRMINGHAMISLAND (iid=2)</dd></div>
+            <div><dt>Sector</dt><dd>03-08 (sid $83)</dd></div>
+            <div><dt>Global (DION)</dt><dd>X=3255.5, Z=1322.5</dd></div>
+            <div><dt>Mesh / Extra</dt><dd>#4E / (0, 219, 35)</dd></div>
+          </dl>
+        </div>
+      </article>
+      <article class="card" data-island="2" data-landmark="0" data-enterable="1" data-search="dion birminghamisland structure #52 03-09 52">
+        <a href="shots/b_058_iid2_03-09.png" target="_blank">
+          <img loading="lazy" src="shots/b_058_iid2_03-09.png" alt="Structure #52">
+        </a>
+        <div class="meta">
+          <div class="title-row">
+            <h3>#058 — Structure #52</h3>
+            <div class="badges"><span class="badge ent">ENTERABLE $64</span></div>
+          </div>
+          <dl>
+            <div><dt>Island</dt><dd>BIRMINGHAMISLAND (iid=2)</dd></div>
+            <div><dt>Sector</dt><dd>03-09 (sid $93)</dd></div>
+            <div><dt>Global (DION)</dt><dd>X=3255.5, Z=1323.5</dd></div>
+            <div><dt>Mesh / Extra</dt><dd>#52 / (0, 0, 0)</dd></div>
+          </dl>
+        </div>
+      </article>
+      <article class="card" data-island="2" data-landmark="0" data-enterable="0" data-search="dion birminghamisland structure #1b 03-10 1b">
+        <a href="shots/b_059_iid2_03-10.png" target="_blank">
+          <img loading="lazy" src="shots/b_059_iid2_03-10.png" alt="Structure #1B">
+        </a>
+        <div class="meta">
+          <div class="title-row">
+            <h3>#059 — Structure #1B</h3>
+            <div class="badges"><span class="badge dec">SCENERY</span></div>
+          </div>
+          <dl>
+            <div><dt>Island</dt><dd>BIRMINGHAMISLAND (iid=2)</dd></div>
+            <div><dt>Sector</dt><dd>03-10 (sid $A3)</dd></div>
+            <div><dt>Global (DION)</dt><dd>X=3255.5, Z=1324.5</dd></div>
+            <div><dt>Mesh / Extra</dt><dd>#1B / (0, 0, 0)</dd></div>
+          </dl>
+        </div>
+      </article>
+      <article class="card" data-island="2" data-landmark="0" data-enterable="1" data-search="dion birminghamisland structure #4e 03-11 4e">
+        <a href="shots/b_060_iid2_03-11.png" target="_blank">
+          <img loading="lazy" src="shots/b_060_iid2_03-11.png" alt="Structure #4E">
+        </a>
+        <div class="meta">
+          <div class="title-row">
+            <h3>#060 — Structure #4E</h3>
+            <div class="badges"><span class="badge ent">ENTERABLE $6B</span></div>
+          </div>
+          <dl>
+            <div><dt>Island</dt><dd>BIRMINGHAMISLAND (iid=2)</dd></div>
+            <div><dt>Sector</dt><dd>03-11 (sid $B3)</dd></div>
+            <div><dt>Global (DION)</dt><dd>X=3255.5, Z=1325.5</dd></div>
+            <div><dt>Mesh / Extra</dt><dd>#4E / (0, 219, 35)</dd></div>
+          </dl>
+        </div>
+      </article>
+      <article class="card" data-island="2" data-landmark="0" data-enterable="1" data-search="dion birminghamisland structure #4e 03-12 4e">
+        <a href="shots/b_061_iid2_03-12.png" target="_blank">
+          <img loading="lazy" src="shots/b_061_iid2_03-12.png" alt="Structure #4E">
+        </a>
+        <div class="meta">
+          <div class="title-row">
+            <h3>#061 — Structure #4E</h3>
+            <div class="badges"><span class="badge ent">ENTERABLE $6B</span></div>
+          </div>
+          <dl>
+            <div><dt>Island</dt><dd>BIRMINGHAMISLAND (iid=2)</dd></div>
+            <div><dt>Sector</dt><dd>03-12 (sid $C3)</dd></div>
+            <div><dt>Global (DION)</dt><dd>X=3255.5, Z=1326.5</dd></div>
+            <div><dt>Mesh / Extra</dt><dd>#4E / (0, 219, 35)</dd></div>
+          </dl>
+        </div>
+      </article>
+      <article class="card" data-island="2" data-landmark="0" data-enterable="1" data-search="dion birminghamisland structure #51 03-13 51">
+        <a href="shots/b_062_iid2_03-13.png" target="_blank">
+          <img loading="lazy" src="shots/b_062_iid2_03-13.png" alt="Structure #51">
+        </a>
+        <div class="meta">
+          <div class="title-row">
+            <h3>#062 — Structure #51</h3>
+            <div class="badges"><span class="badge ent">ENTERABLE $64</span></div>
+          </div>
+          <dl>
+            <div><dt>Island</dt><dd>BIRMINGHAMISLAND (iid=2)</dd></div>
+            <div><dt>Sector</dt><dd>03-13 (sid $D3)</dd></div>
+            <div><dt>Global (DION)</dt><dd>X=3255.5, Z=1327.5</dd></div>
+            <div><dt>Mesh / Extra</dt><dd>#51 / (0, 0, 0)</dd></div>
+          </dl>
+        </div>
+      </article>
+      <article class="card" data-island="2" data-landmark="1" data-enterable="1" data-search="dion birminghamisland verdant party hq 03-14 20">
+        <a href="shots/b_063_iid2_03-14.png" target="_blank">
+          <img loading="lazy" src="shots/b_063_iid2_03-14.png" alt="VERDANT PARTY HQ">
+        </a>
+        <div class="meta">
+          <div class="title-row">
+            <h3>#063 — VERDANT PARTY HQ</h3>
+            <div class="badges"><span class="badge lmk">LANDMARK</span><span class="badge ent">ENTERABLE $38</span></div>
+          </div>
+          <dl>
+            <div><dt>Island</dt><dd>BIRMINGHAMISLAND (iid=2)</dd></div>
+            <div><dt>Sector</dt><dd>03-14 (sid $E3)</dd></div>
+            <div><dt>Global (DION)</dt><dd>X=3255.5, Z=1328.5</dd></div>
+            <div><dt>Mesh / Extra</dt><dd>#20 / (0, 236, 241)</dd></div>
+          </dl>
+        </div>
+      </article>
+      <article class="card" data-island="2" data-landmark="0" data-enterable="0" data-search="dion birminghamisland structure #3c 02-07 3c">
+        <a href="shots/b_064_iid2_02-07.png" target="_blank">
+          <img loading="lazy" src="shots/b_064_iid2_02-07.png" alt="Structure #3C">
+        </a>
+        <div class="meta">
+          <div class="title-row">
+            <h3>#064 — Structure #3C</h3>
+            <div class="badges"><span class="badge dec">SCENERY</span></div>
+          </div>
+          <dl>
+            <div><dt>Island</dt><dd>BIRMINGHAMISLAND (iid=2)</dd></div>
+            <div><dt>Sector</dt><dd>02-07 (sid $72)</dd></div>
+            <div><dt>Global (DION)</dt><dd>X=3254.5, Z=1321.5</dd></div>
+            <div><dt>Mesh / Extra</dt><dd>#3C / (0, 0, 0)</dd></div>
+          </dl>
+        </div>
+      </article>
+      <article class="card" data-island="2" data-landmark="0" data-enterable="0" data-search="dion birminghamisland structure #3c 01-07 3c">
+        <a href="shots/b_065_iid2_01-07.png" target="_blank">
+          <img loading="lazy" src="shots/b_065_iid2_01-07.png" alt="Structure #3C">
+        </a>
+        <div class="meta">
+          <div class="title-row">
+            <h3>#065 — Structure #3C</h3>
+            <div class="badges"><span class="badge dec">SCENERY</span></div>
+          </div>
+          <dl>
+            <div><dt>Island</dt><dd>BIRMINGHAMISLAND (iid=2)</dd></div>
+            <div><dt>Sector</dt><dd>01-07 (sid $71)</dd></div>
+            <div><dt>Global (DION)</dt><dd>X=3253.5, Z=1321.5</dd></div>
+            <div><dt>Mesh / Extra</dt><dd>#3C / (0, 0, 0)</dd></div>
+          </dl>
+        </div>
+      </article>
+      <article class="card" data-island="2" data-landmark="0" data-enterable="0" data-search="dion birminghamisland structure #3d 01-10 3d">
+        <a href="shots/b_066_iid2_01-10.png" target="_blank">
+          <img loading="lazy" src="shots/b_066_iid2_01-10.png" alt="Structure #3D">
+        </a>
+        <div class="meta">
+          <div class="title-row">
+            <h3>#066 — Structure #3D</h3>
+            <div class="badges"><span class="badge dec">SCENERY</span></div>
+          </div>
+          <dl>
+            <div><dt>Island</dt><dd>BIRMINGHAMISLAND (iid=2)</dd></div>
+            <div><dt>Sector</dt><dd>01-10 (sid $A1)</dd></div>
+            <div><dt>Global (DION)</dt><dd>X=3253.5, Z=1324.5</dd></div>
+            <div><dt>Mesh / Extra</dt><dd>#3D / (0, 0, 0)</dd></div>
+          </dl>
+        </div>
+      </article>
+      <article class="card" data-island="2" data-landmark="0" data-enterable="0" data-search="dion birminghamisland structure #3d 02-10 3d">
+        <a href="shots/b_067_iid2_02-10.png" target="_blank">
+          <img loading="lazy" src="shots/b_067_iid2_02-10.png" alt="Structure #3D">
+        </a>
+        <div class="meta">
+          <div class="title-row">
+            <h3>#067 — Structure #3D</h3>
+            <div class="badges"><span class="badge dec">SCENERY</span></div>
+          </div>
+          <dl>
+            <div><dt>Island</dt><dd>BIRMINGHAMISLAND (iid=2)</dd></div>
+            <div><dt>Sector</dt><dd>02-10 (sid $A2)</dd></div>
+            <div><dt>Global (DION)</dt><dd>X=3254.5, Z=1324.5</dd></div>
+            <div><dt>Mesh / Extra</dt><dd>#3D / (0, 0, 0)</dd></div>
+          </dl>
+        </div>
+      </article>
+      <article class="card" data-island="2" data-landmark="1" data-enterable="1" data-search="dion birminghamisland lawson bank 00-07 1a">
+        <a href="shots/b_068_iid2_00-07.png" target="_blank">
+          <img loading="lazy" src="shots/b_068_iid2_00-07.png" alt="LAWSON BANK">
+        </a>
+        <div class="meta">
+          <div class="title-row">
+            <h3>#068 — LAWSON BANK</h3>
+            <div class="badges"><span class="badge lmk">LANDMARK</span><span class="badge ent">ENTERABLE $C2</span></div>
+          </div>
+          <dl>
+            <div><dt>Island</dt><dd>BIRMINGHAMISLAND (iid=2)</dd></div>
+            <div><dt>Sector</dt><dd>00-07 (sid $70)</dd></div>
+            <div><dt>Global (DION)</dt><dd>X=3252.5, Z=1321.5</dd></div>
+            <div><dt>Mesh / Extra</dt><dd>#1A / (0, 198, 23)</dd></div>
+          </dl>
+        </div>
+      </article>
+      <article class="card" data-island="2" data-landmark="0" data-enterable="0" data-search="dion birminghamisland structure #04 00-06 04">
+        <a href="shots/b_069_iid2_00-06.png" target="_blank">
+          <img loading="lazy" src="shots/b_069_iid2_00-06.png" alt="Structure #04">
+        </a>
+        <div class="meta">
+          <div class="title-row">
+            <h3>#069 — Structure #04</h3>
+            <div class="badges"><span class="badge dec">SCENERY</span></div>
+          </div>
+          <dl>
+            <div><dt>Island</dt><dd>BIRMINGHAMISLAND (iid=2)</dd></div>
+            <div><dt>Sector</dt><dd>00-06 (sid $60)</dd></div>
+            <div><dt>Global (DION)</dt><dd>X=3252.5, Z=1320.5</dd></div>
+            <div><dt>Mesh / Extra</dt><dd>#04 / (0, 0, 0)</dd></div>
+          </dl>
+        </div>
+      </article>
+      <article class="card" data-island="2" data-landmark="0" data-enterable="0" data-search="dion birminghamisland structure #04 00-08 04">
+        <a href="shots/b_070_iid2_00-08.png" target="_blank">
+          <img loading="lazy" src="shots/b_070_iid2_00-08.png" alt="Structure #04">
+        </a>
+        <div class="meta">
+          <div class="title-row">
+            <h3>#070 — Structure #04</h3>
+            <div class="badges"><span class="badge dec">SCENERY</span></div>
+          </div>
+          <dl>
+            <div><dt>Island</dt><dd>BIRMINGHAMISLAND (iid=2)</dd></div>
+            <div><dt>Sector</dt><dd>00-08 (sid $80)</dd></div>
+            <div><dt>Global (DION)</dt><dd>X=3252.5, Z=1322.5</dd></div>
+            <div><dt>Mesh / Extra</dt><dd>#04 / (0, 0, 0)</dd></div>
+          </dl>
+        </div>
+      </article>
+      <article class="card" data-island="2" data-landmark="0" data-enterable="1" data-search="dion birminghamisland structure #1e 00-05 1e">
+        <a href="shots/b_071_iid2_00-05.png" target="_blank">
+          <img loading="lazy" src="shots/b_071_iid2_00-05.png" alt="Structure #1E">
+        </a>
+        <div class="meta">
+          <div class="title-row">
+            <h3>#071 — Structure #1E</h3>
+            <div class="badges"><span class="badge ent">ENTERABLE $C0</span></div>
+          </div>
+          <dl>
+            <div><dt>Island</dt><dd>BIRMINGHAMISLAND (iid=2)</dd></div>
+            <div><dt>Sector</dt><dd>00-05 (sid $50)</dd></div>
+            <div><dt>Global (DION)</dt><dd>X=3252.5, Z=1319.5</dd></div>
+            <div><dt>Mesh / Extra</dt><dd>#1E / (0, 80, 251)</dd></div>
+          </dl>
+        </div>
+      </article>
+      <article class="card" data-island="2" data-landmark="0" data-enterable="1" data-search="dion birminghamisland structure #1e 00-09 1e">
+        <a href="shots/b_072_iid2_00-09.png" target="_blank">
+          <img loading="lazy" src="shots/b_072_iid2_00-09.png" alt="Structure #1E">
+        </a>
+        <div class="meta">
+          <div class="title-row">
+            <h3>#072 — Structure #1E</h3>
+            <div class="badges"><span class="badge ent">ENTERABLE $C1</span></div>
+          </div>
+          <dl>
+            <div><dt>Island</dt><dd>BIRMINGHAMISLAND (iid=2)</dd></div>
+            <div><dt>Sector</dt><dd>00-09 (sid $90)</dd></div>
+            <div><dt>Global (DION)</dt><dd>X=3252.5, Z=1323.5</dd></div>
+            <div><dt>Mesh / Extra</dt><dd>#1E / (0, 80, 5)</dd></div>
+          </dl>
+        </div>
+      </article>
+      <article class="card" data-island="2" data-landmark="1" data-enterable="1" data-search="dion birminghamisland eris po temp hq 00-10 20">
+        <a href="shots/b_073_iid2_00-10.png" target="_blank">
+          <img loading="lazy" src="shots/b_073_iid2_00-10.png" alt="ERIS PO TEMP HQ">
+        </a>
+        <div class="meta">
+          <div class="title-row">
+            <h3>#073 — ERIS PO TEMP HQ</h3>
+            <div class="badges"><span class="badge lmk">LANDMARK</span><span class="badge ent">ENTERABLE $C3</span></div>
+          </div>
+          <dl>
+            <div><dt>Island</dt><dd>BIRMINGHAMISLAND (iid=2)</dd></div>
+            <div><dt>Sector</dt><dd>00-10 (sid $A0)</dd></div>
+            <div><dt>Global (DION)</dt><dd>X=3252.5, Z=1324.5</dd></div>
+            <div><dt>Mesh / Extra</dt><dd>#20 / (0, 189, 60)</dd></div>
+          </dl>
+        </div>
+      </article>
+      <article class="card" data-island="2" data-landmark="1" data-enterable="1" data-search="dion birminghamisland elmdon spaceport 00-04 0c">
+        <a href="shots/b_074_iid2_00-04.png" target="_blank">
+          <img loading="lazy" src="shots/b_074_iid2_00-04.png" alt="ELMDON SPACEPORT">
+        </a>
+        <div class="meta">
+          <div class="title-row">
+            <h3>#074 — ELMDON SPACEPORT</h3>
+            <div class="badges"><span class="badge lmk">LANDMARK</span><span class="badge ent">ENTERABLE $96</span></div>
+          </div>
+          <dl>
+            <div><dt>Island</dt><dd>BIRMINGHAMISLAND (iid=2)</dd></div>
+            <div><dt>Sector</dt><dd>00-04 (sid $40)</dd></div>
+            <div><dt>Global (DION)</dt><dd>X=3252.5, Z=1318.5</dd></div>
+            <div><dt>Mesh / Extra</dt><dd>#0C / (0, 221, 50)</dd></div>
+          </dl>
+        </div>
+      </article>
+      <article class="card" data-island="2" data-landmark="0" data-enterable="1" data-search="dion birminghamisland structure #06 01-12 06">
+        <a href="shots/b_075_iid2_01-12.png" target="_blank">
+          <img loading="lazy" src="shots/b_075_iid2_01-12.png" alt="Structure #06">
+        </a>
+        <div class="meta">
+          <div class="title-row">
+            <h3>#075 — Structure #06</h3>
+            <div class="badges"><span class="badge ent">ENTERABLE $C4</span></div>
+          </div>
+          <dl>
+            <div><dt>Island</dt><dd>BIRMINGHAMISLAND (iid=2)</dd></div>
+            <div><dt>Sector</dt><dd>01-12 (sid $C1)</dd></div>
+            <div><dt>Global (DION)</dt><dd>X=3253.5, Z=1326.5</dd></div>
+            <div><dt>Mesh / Extra</dt><dd>#06 / (0, 236, 20)</dd></div>
+          </dl>
+        </div>
+      </article>
+      <article class="card" data-island="2" data-landmark="0" data-enterable="1" data-search="dion birminghamisland structure #06 01-02 06">
+        <a href="shots/b_076_iid2_01-02.png" target="_blank">
+          <img loading="lazy" src="shots/b_076_iid2_01-02.png" alt="Structure #06">
+        </a>
+        <div class="meta">
+          <div class="title-row">
+            <h3>#076 — Structure #06</h3>
+            <div class="badges"><span class="badge ent">ENTERABLE $93</span></div>
+          </div>
+          <dl>
+            <div><dt>Island</dt><dd>BIRMINGHAMISLAND (iid=2)</dd></div>
+            <div><dt>Sector</dt><dd>01-02 (sid $21)</dd></div>
+            <div><dt>Global (DION)</dt><dd>X=3253.5, Z=1316.5</dd></div>
+            <div><dt>Mesh / Extra</dt><dd>#06 / (0, 236, 236)</dd></div>
+          </dl>
+        </div>
+      </article>
+      <article class="card" data-island="2" data-landmark="0" data-enterable="1" data-search="dion birminghamisland structure #36 02-12 36">
+        <a href="shots/b_077_iid2_02-12.png" target="_blank">
+          <img loading="lazy" src="shots/b_077_iid2_02-12.png" alt="Structure #36">
+        </a>
+        <div class="meta">
+          <div class="title-row">
+            <h3>#077 — Structure #36</h3>
+            <div class="badges"><span class="badge ent">ENTERABLE $C5</span></div>
+          </div>
+          <dl>
+            <div><dt>Island</dt><dd>BIRMINGHAMISLAND (iid=2)</dd></div>
+            <div><dt>Sector</dt><dd>02-12 (sid $C2)</dd></div>
+            <div><dt>Global (DION)</dt><dd>X=3254.5, Z=1326.5</dd></div>
+            <div><dt>Mesh / Extra</dt><dd>#36 / (0, 0, 72)</dd></div>
+          </dl>
+        </div>
+      </article>
+      <article class="card" data-island="2" data-landmark="0" data-enterable="1" data-search="dion birminghamisland structure #36 02-02 36">
+        <a href="shots/b_078_iid2_02-02.png" target="_blank">
+          <img loading="lazy" src="shots/b_078_iid2_02-02.png" alt="Structure #36">
+        </a>
+        <div class="meta">
+          <div class="title-row">
+            <h3>#078 — Structure #36</h3>
+            <div class="badges"><span class="badge ent">ENTERABLE $C6</span></div>
+          </div>
+          <dl>
+            <div><dt>Island</dt><dd>BIRMINGHAMISLAND (iid=2)</dd></div>
+            <div><dt>Sector</dt><dd>02-02 (sid $22)</dd></div>
+            <div><dt>Global (DION)</dt><dd>X=3254.5, Z=1316.5</dd></div>
+            <div><dt>Mesh / Extra</dt><dd>#36 / (0, 0, 184)</dd></div>
+          </dl>
+        </div>
+      </article>
+      <article class="card" data-island="2" data-landmark="0" data-enterable="1" data-search="dion birminghamisland structure #10 02-03 10">
+        <a href="shots/b_079_iid2_02-03.png" target="_blank">
+          <img loading="lazy" src="shots/b_079_iid2_02-03.png" alt="Structure #10">
+        </a>
+        <div class="meta">
+          <div class="title-row">
+            <h3>#079 — Structure #10</h3>
+            <div class="badges"><span class="badge ent">ENTERABLE $C7</span></div>
+          </div>
+          <dl>
+            <div><dt>Island</dt><dd>BIRMINGHAMISLAND (iid=2)</dd></div>
+            <div><dt>Sector</dt><dd>02-03 (sid $32)</dd></div>
+            <div><dt>Global (DION)</dt><dd>X=3254.5, Z=1317.5</dd></div>
+            <div><dt>Mesh / Extra</dt><dd>#10 / (0, 100, 46)</dd></div>
+          </dl>
+        </div>
+      </article>
+      <article class="card" data-island="2" data-landmark="0" data-enterable="1" data-search="dion birminghamisland structure #10 02-04 10">
+        <a href="shots/b_080_iid2_02-04.png" target="_blank">
+          <img loading="lazy" src="shots/b_080_iid2_02-04.png" alt="Structure #10">
+        </a>
+        <div class="meta">
+          <div class="title-row">
+            <h3>#080 — Structure #10</h3>
+            <div class="badges"><span class="badge ent">ENTERABLE $C7</span></div>
+          </div>
+          <dl>
+            <div><dt>Island</dt><dd>BIRMINGHAMISLAND (iid=2)</dd></div>
+            <div><dt>Sector</dt><dd>02-04 (sid $42)</dd></div>
+            <div><dt>Global (DION)</dt><dd>X=3254.5, Z=1318.5</dd></div>
+            <div><dt>Mesh / Extra</dt><dd>#10 / (0, 100, 46)</dd></div>
+          </dl>
+        </div>
+      </article>
+      <article class="card" data-island="2" data-landmark="0" data-enterable="1" data-search="dion birminghamisland structure #10 02-06 10">
+        <a href="shots/b_081_iid2_02-06.png" target="_blank">
+          <img loading="lazy" src="shots/b_081_iid2_02-06.png" alt="Structure #10">
+        </a>
+        <div class="meta">
+          <div class="title-row">
+            <h3>#081 — Structure #10</h3>
+            <div class="badges"><span class="badge ent">ENTERABLE $C7</span></div>
+          </div>
+          <dl>
+            <div><dt>Island</dt><dd>BIRMINGHAMISLAND (iid=2)</dd></div>
+            <div><dt>Sector</dt><dd>02-06 (sid $62)</dd></div>
+            <div><dt>Global (DION)</dt><dd>X=3254.5, Z=1320.5</dd></div>
+            <div><dt>Mesh / Extra</dt><dd>#10 / (0, 100, 46)</dd></div>
+          </dl>
+        </div>
+      </article>
+      <article class="card" data-island="2" data-landmark="0" data-enterable="1" data-search="dion birminghamisland structure #10 01-06 10">
+        <a href="shots/b_082_iid2_01-06.png" target="_blank">
+          <img loading="lazy" src="shots/b_082_iid2_01-06.png" alt="Structure #10">
+        </a>
+        <div class="meta">
+          <div class="title-row">
+            <h3>#082 — Structure #10</h3>
+            <div class="badges"><span class="badge ent">ENTERABLE $C7</span></div>
+          </div>
+          <dl>
+            <div><dt>Island</dt><dd>BIRMINGHAMISLAND (iid=2)</dd></div>
+            <div><dt>Sector</dt><dd>01-06 (sid $61)</dd></div>
+            <div><dt>Global (DION)</dt><dd>X=3253.5, Z=1320.5</dd></div>
+            <div><dt>Mesh / Extra</dt><dd>#10 / (0, 100, 46)</dd></div>
+          </dl>
+        </div>
+      </article>
+      <article class="card" data-island="2" data-landmark="0" data-enterable="1" data-search="dion birminghamisland structure #10 02-08 10">
+        <a href="shots/b_083_iid2_02-08.png" target="_blank">
+          <img loading="lazy" src="shots/b_083_iid2_02-08.png" alt="Structure #10">
+        </a>
+        <div class="meta">
+          <div class="title-row">
+            <h3>#083 — Structure #10</h3>
+            <div class="badges"><span class="badge ent">ENTERABLE $C7</span></div>
+          </div>
+          <dl>
+            <div><dt>Island</dt><dd>BIRMINGHAMISLAND (iid=2)</dd></div>
+            <div><dt>Sector</dt><dd>02-08 (sid $82)</dd></div>
+            <div><dt>Global (DION)</dt><dd>X=3254.5, Z=1322.5</dd></div>
+            <div><dt>Mesh / Extra</dt><dd>#10 / (0, 100, 46)</dd></div>
+          </dl>
+        </div>
+      </article>
+      <article class="card" data-island="2" data-landmark="0" data-enterable="1" data-search="dion birminghamisland structure #10 01-08 10">
+        <a href="shots/b_084_iid2_01-08.png" target="_blank">
+          <img loading="lazy" src="shots/b_084_iid2_01-08.png" alt="Structure #10">
+        </a>
+        <div class="meta">
+          <div class="title-row">
+            <h3>#084 — Structure #10</h3>
+            <div class="badges"><span class="badge ent">ENTERABLE $C7</span></div>
+          </div>
+          <dl>
+            <div><dt>Island</dt><dd>BIRMINGHAMISLAND (iid=2)</dd></div>
+            <div><dt>Sector</dt><dd>01-08 (sid $81)</dd></div>
+            <div><dt>Global (DION)</dt><dd>X=3253.5, Z=1322.5</dd></div>
+            <div><dt>Mesh / Extra</dt><dd>#10 / (0, 100, 46)</dd></div>
+          </dl>
+        </div>
+      </article>
+      <article class="card" data-island="2" data-landmark="0" data-enterable="1" data-search="dion birminghamisland structure #5f 01-03 5f">
+        <a href="shots/b_085_iid2_01-03.png" target="_blank">
+          <img loading="lazy" src="shots/b_085_iid2_01-03.png" alt="Structure #5F">
+        </a>
+        <div class="meta">
+          <div class="title-row">
+            <h3>#085 — Structure #5F</h3>
+            <div class="badges"><span class="badge ent">ENTERABLE $6B</span></div>
+          </div>
+          <dl>
+            <div><dt>Island</dt><dd>BIRMINGHAMISLAND (iid=2)</dd></div>
+            <div><dt>Sector</dt><dd>01-03 (sid $31)</dd></div>
+            <div><dt>Global (DION)</dt><dd>X=3253.5, Z=1317.5</dd></div>
+            <div><dt>Mesh / Extra</dt><dd>#5F / (0, 232, 246)</dd></div>
+          </dl>
+        </div>
+      </article>
+      <article class="card" data-island="2" data-landmark="0" data-enterable="1" data-search="dion birminghamisland structure #5f 01-04 5f">
+        <a href="shots/b_086_iid2_01-04.png" target="_blank">
+          <img loading="lazy" src="shots/b_086_iid2_01-04.png" alt="Structure #5F">
+        </a>
+        <div class="meta">
+          <div class="title-row">
+            <h3>#086 — Structure #5F</h3>
+            <div class="badges"><span class="badge ent">ENTERABLE $6B</span></div>
+          </div>
+          <dl>
+            <div><dt>Island</dt><dd>BIRMINGHAMISLAND (iid=2)</dd></div>
+            <div><dt>Sector</dt><dd>01-04 (sid $41)</dd></div>
+            <div><dt>Global (DION)</dt><dd>X=3253.5, Z=1318.5</dd></div>
+            <div><dt>Mesh / Extra</dt><dd>#5F / (0, 232, 246)</dd></div>
+          </dl>
+        </div>
+      </article>
+      <article class="card" data-island="2" data-landmark="1" data-enterable="1" data-search="dion birminghamisland gaea bank 01-11 0f">
+        <a href="shots/b_087_iid2_01-11.png" target="_blank">
+          <img loading="lazy" src="shots/b_087_iid2_01-11.png" alt="GAEA BANK">
+        </a>
+        <div class="meta">
+          <div class="title-row">
+            <h3>#087 — GAEA BANK</h3>
+            <div class="badges"><span class="badge lmk">LANDMARK</span><span class="badge ent">ENTERABLE $C8</span></div>
+          </div>
+          <dl>
+            <div><dt>Island</dt><dd>BIRMINGHAMISLAND (iid=2)</dd></div>
+            <div><dt>Sector</dt><dd>01-11 (sid $B1)</dd></div>
+            <div><dt>Global (DION)</dt><dd>X=3253.5, Z=1325.5</dd></div>
+            <div><dt>Mesh / Extra</dt><dd>#0F / (0, 181, 241)</dd></div>
+          </dl>
+        </div>
+      </article>
+      <article class="card" data-island="2" data-landmark="1" data-enterable="1" data-search="dion birminghamisland novagen office 02-11 3b">
+        <a href="shots/b_088_iid2_02-11.png" target="_blank">
+          <img loading="lazy" src="shots/b_088_iid2_02-11.png" alt="NOVAGEN OFFICE">
+        </a>
+        <div class="meta">
+          <div class="title-row">
+            <h3>#088 — NOVAGEN OFFICE</h3>
+            <div class="badges"><span class="badge lmk">LANDMARK</span><span class="badge ent">ENTERABLE $25</span></div>
+          </div>
+          <dl>
+            <div><dt>Island</dt><dd>BIRMINGHAMISLAND (iid=2)</dd></div>
+            <div><dt>Sector</dt><dd>02-11 (sid $B2)</dd></div>
+            <div><dt>Global (DION)</dt><dd>X=3254.5, Z=1325.5</dd></div>
+            <div><dt>Mesh / Extra</dt><dd>#3B / (8, 201, 206)</dd></div>
+          </dl>
+        </div>
+      </article>
+      <article class="card" data-island="2" data-landmark="0" data-enterable="1" data-search="dion birminghamisland structure #63 02-05 63">
+        <a href="shots/b_089_iid2_02-05.png" target="_blank">
+          <img loading="lazy" src="shots/b_089_iid2_02-05.png" alt="Structure #63">
+        </a>
+        <div class="meta">
+          <div class="title-row">
+            <h3>#089 — Structure #63</h3>
+            <div class="badges"><span class="badge ent">ENTERABLE $C9</span></div>
+          </div>
+          <dl>
+            <div><dt>Island</dt><dd>BIRMINGHAMISLAND (iid=2)</dd></div>
+            <div><dt>Sector</dt><dd>02-05 (sid $52)</dd></div>
+            <div><dt>Global (DION)</dt><dd>X=3254.5, Z=1319.5</dd></div>
+            <div><dt>Mesh / Extra</dt><dd>#63 / (0, 65, 0)</dd></div>
+          </dl>
+        </div>
+      </article>
+      <article class="card" data-island="2" data-landmark="0" data-enterable="1" data-search="dion birminghamisland structure #63 02-09 63">
+        <a href="shots/b_090_iid2_02-09.png" target="_blank">
+          <img loading="lazy" src="shots/b_090_iid2_02-09.png" alt="Structure #63">
+        </a>
+        <div class="meta">
+          <div class="title-row">
+            <h3>#090 — Structure #63</h3>
+            <div class="badges"><span class="badge ent">ENTERABLE $74</span></div>
+          </div>
+          <dl>
+            <div><dt>Island</dt><dd>BIRMINGHAMISLAND (iid=2)</dd></div>
+            <div><dt>Sector</dt><dd>02-09 (sid $92)</dd></div>
+            <div><dt>Global (DION)</dt><dd>X=3254.5, Z=1323.5</dd></div>
+            <div><dt>Mesh / Extra</dt><dd>#63 / (0, 80, 221)</dd></div>
+          </dl>
+        </div>
+      </article>
+      <article class="card" data-island="2" data-landmark="0" data-enterable="1" data-search="dion birminghamisland structure #7f 01-09 7f">
+        <a href="shots/b_091_iid2_01-09.png" target="_blank">
+          <img loading="lazy" src="shots/b_091_iid2_01-09.png" alt="Structure #7F">
+        </a>
+        <div class="meta">
+          <div class="title-row">
+            <h3>#091 — Structure #7F</h3>
+            <div class="badges"><span class="badge ent">ENTERABLE $CA</span></div>
+          </div>
+          <dl>
+            <div><dt>Island</dt><dd>BIRMINGHAMISLAND (iid=2)</dd></div>
+            <div><dt>Sector</dt><dd>01-09 (sid $91)</dd></div>
+            <div><dt>Global (DION)</dt><dd>X=3253.5, Z=1323.5</dd></div>
+            <div><dt>Mesh / Extra</dt><dd>#7F / (0, 20, 15)</dd></div>
+          </dl>
+        </div>
+      </article>
+      <article class="card" data-island="2" data-landmark="0" data-enterable="1" data-search="dion birminghamisland structure #7f 01-05 7f">
+        <a href="shots/b_092_iid2_01-05.png" target="_blank">
+          <img loading="lazy" src="shots/b_092_iid2_01-05.png" alt="Structure #7F">
+        </a>
+        <div class="meta">
+          <div class="title-row">
+            <h3>#092 — Structure #7F</h3>
+            <div class="badges"><span class="badge ent">ENTERABLE $28</span></div>
+          </div>
+          <dl>
+            <div><dt>Island</dt><dd>BIRMINGHAMISLAND (iid=2)</dd></div>
+            <div><dt>Sector</dt><dd>01-05 (sid $51)</dd></div>
+            <div><dt>Global (DION)</dt><dd>X=3253.5, Z=1319.5</dd></div>
+            <div><dt>Mesh / Extra</dt><dd>#7F / (0, 20, 12)</dd></div>
+          </dl>
+        </div>
+      </article>
+      <article class="card" data-island="2" data-landmark="0" data-enterable="1" data-search="dion birminghamisland structure #49 09-13 49">
+        <a href="shots/b_093_iid2_09-13.png" target="_blank">
+          <img loading="lazy" src="shots/b_093_iid2_09-13.png" alt="Structure #49">
+        </a>
+        <div class="meta">
+          <div class="title-row">
+            <h3>#093 — Structure #49</h3>
+            <div class="badges"><span class="badge ent">ENTERABLE $50</span></div>
+          </div>
+          <dl>
+            <div><dt>Island</dt><dd>BIRMINGHAMISLAND (iid=2)</dd></div>
+            <div><dt>Sector</dt><dd>09-13 (sid $D9)</dd></div>
+            <div><dt>Global (DION)</dt><dd>X=3261.5, Z=1327.5</dd></div>
+            <div><dt>Mesh / Extra</dt><dd>#49 / (0, 206, 0)</dd></div>
+          </dl>
+        </div>
+      </article>
+      <article class="card" data-island="2" data-landmark="0" data-enterable="1" data-search="dion birminghamisland structure #49 09-11 49">
+        <a href="shots/b_094_iid2_09-11.png" target="_blank">
+          <img loading="lazy" src="shots/b_094_iid2_09-11.png" alt="Structure #49">
+        </a>
+        <div class="meta">
+          <div class="title-row">
+            <h3>#094 — Structure #49</h3>
+            <div class="badges"><span class="badge ent">ENTERABLE $50</span></div>
+          </div>
+          <dl>
+            <div><dt>Island</dt><dd>BIRMINGHAMISLAND (iid=2)</dd></div>
+            <div><dt>Sector</dt><dd>09-11 (sid $B9)</dd></div>
+            <div><dt>Global (DION)</dt><dd>X=3261.5, Z=1325.5</dd></div>
+            <div><dt>Mesh / Extra</dt><dd>#49 / (0, 100, 0)</dd></div>
+          </dl>
+        </div>
+      </article>
+      <article class="card" data-island="2" data-landmark="0" data-enterable="1" data-search="dion birminghamisland structure #49 09-08 49">
+        <a href="shots/b_095_iid2_09-08.png" target="_blank">
+          <img loading="lazy" src="shots/b_095_iid2_09-08.png" alt="Structure #49">
+        </a>
+        <div class="meta">
+          <div class="title-row">
+            <h3>#095 — Structure #49</h3>
+            <div class="badges"><span class="badge ent">ENTERABLE $50</span></div>
+          </div>
+          <dl>
+            <div><dt>Island</dt><dd>BIRMINGHAMISLAND (iid=2)</dd></div>
+            <div><dt>Sector</dt><dd>09-08 (sid $89)</dd></div>
+            <div><dt>Global (DION)</dt><dd>X=3261.5, Z=1322.5</dd></div>
+            <div><dt>Mesh / Extra</dt><dd>#49 / (0, 206, 0)</dd></div>
+          </dl>
+        </div>
+      </article>
+      <article class="card" data-island="2" data-landmark="0" data-enterable="1" data-search="dion birminghamisland structure #49 09-01 49">
+        <a href="shots/b_096_iid2_09-01.png" target="_blank">
+          <img loading="lazy" src="shots/b_096_iid2_09-01.png" alt="Structure #49">
+        </a>
+        <div class="meta">
+          <div class="title-row">
+            <h3>#096 — Structure #49</h3>
+            <div class="badges"><span class="badge ent">ENTERABLE $50</span></div>
+          </div>
+          <dl>
+            <div><dt>Island</dt><dd>BIRMINGHAMISLAND (iid=2)</dd></div>
+            <div><dt>Sector</dt><dd>09-01 (sid $19)</dd></div>
+            <div><dt>Global (DION)</dt><dd>X=3261.5, Z=1315.5</dd></div>
+            <div><dt>Mesh / Extra</dt><dd>#49 / (0, 206, 0)</dd></div>
+          </dl>
+        </div>
+      </article>
+      <article class="card" data-island="2" data-landmark="0" data-enterable="1" data-search="dion birminghamisland structure #49 09-03 49">
+        <a href="shots/b_097_iid2_09-03.png" target="_blank">
+          <img loading="lazy" src="shots/b_097_iid2_09-03.png" alt="Structure #49">
+        </a>
+        <div class="meta">
+          <div class="title-row">
+            <h3>#097 — Structure #49</h3>
+            <div class="badges"><span class="badge ent">ENTERABLE $50</span></div>
+          </div>
+          <dl>
+            <div><dt>Island</dt><dd>BIRMINGHAMISLAND (iid=2)</dd></div>
+            <div><dt>Sector</dt><dd>09-03 (sid $39)</dd></div>
+            <div><dt>Global (DION)</dt><dd>X=3261.5, Z=1317.5</dd></div>
+            <div><dt>Mesh / Extra</dt><dd>#49 / (0, 100, 0)</dd></div>
+          </dl>
+        </div>
+      </article>
+      <article class="card" data-island="2" data-landmark="0" data-enterable="1" data-search="dion birminghamisland structure #49 09-06 49">
+        <a href="shots/b_098_iid2_09-06.png" target="_blank">
+          <img loading="lazy" src="shots/b_098_iid2_09-06.png" alt="Structure #49">
+        </a>
+        <div class="meta">
+          <div class="title-row">
+            <h3>#098 — Structure #49</h3>
+            <div class="badges"><span class="badge ent">ENTERABLE $50</span></div>
+          </div>
+          <dl>
+            <div><dt>Island</dt><dd>BIRMINGHAMISLAND (iid=2)</dd></div>
+            <div><dt>Sector</dt><dd>09-06 (sid $69)</dd></div>
+            <div><dt>Global (DION)</dt><dd>X=3261.5, Z=1320.5</dd></div>
+            <div><dt>Mesh / Extra</dt><dd>#49 / (0, 206, 0)</dd></div>
+          </dl>
+        </div>
+      </article>
+      <article class="card" data-island="2" data-landmark="0" data-enterable="1" data-search="dion birminghamisland structure #49 05-10 49">
+        <a href="shots/b_099_iid2_05-10.png" target="_blank">
+          <img loading="lazy" src="shots/b_099_iid2_05-10.png" alt="Structure #49">
+        </a>
+        <div class="meta">
+          <div class="title-row">
+            <h3>#099 — Structure #49</h3>
+            <div class="badges"><span class="badge ent">ENTERABLE $50</span></div>
+          </div>
+          <dl>
+            <div><dt>Island</dt><dd>BIRMINGHAMISLAND (iid=2)</dd></div>
+            <div><dt>Sector</dt><dd>05-10 (sid $A5)</dd></div>
+            <div><dt>Global (DION)</dt><dd>X=3257.5, Z=1324.5</dd></div>
+            <div><dt>Mesh / Extra</dt><dd>#49 / (0, 206, 0)</dd></div>
+          </dl>
+        </div>
+      </article>
+      <article class="card" data-island="2" data-landmark="0" data-enterable="1" data-search="dion birminghamisland structure #49 13-10 49">
+        <a href="shots/b_100_iid2_13-10.png" target="_blank">
+          <img loading="lazy" src="shots/b_100_iid2_13-10.png" alt="Structure #49">
+        </a>
+        <div class="meta">
+          <div class="title-row">
+            <h3>#100 — Structure #49</h3>
+            <div class="badges"><span class="badge ent">ENTERABLE $50</span></div>
+          </div>
+          <dl>
+            <div><dt>Island</dt><dd>BIRMINGHAMISLAND (iid=2)</dd></div>
+            <div><dt>Sector</dt><dd>13-10 (sid $AD)</dd></div>
+            <div><dt>Global (DION)</dt><dd>X=3265.5, Z=1324.5</dd></div>
+            <div><dt>Mesh / Extra</dt><dd>#49 / (0, 100, 0)</dd></div>
+          </dl>
+        </div>
+      </article>
+      <article class="card" data-island="2" data-landmark="0" data-enterable="1" data-search="dion birminghamisland structure #49 05-04 49">
+        <a href="shots/b_101_iid2_05-04.png" target="_blank">
+          <img loading="lazy" src="shots/b_101_iid2_05-04.png" alt="Structure #49">
+        </a>
+        <div class="meta">
+          <div class="title-row">
+            <h3>#101 — Structure #49</h3>
+            <div class="badges"><span class="badge ent">ENTERABLE $50</span></div>
+          </div>
+          <dl>
+            <div><dt>Island</dt><dd>BIRMINGHAMISLAND (iid=2)</dd></div>
+            <div><dt>Sector</dt><dd>05-04 (sid $45)</dd></div>
+            <div><dt>Global (DION)</dt><dd>X=3257.5, Z=1318.5</dd></div>
+            <div><dt>Mesh / Extra</dt><dd>#49 / (0, 206, 0)</dd></div>
+          </dl>
+        </div>
+      </article>
+      <article class="card" data-island="2" data-landmark="0" data-enterable="1" data-search="dion birminghamisland structure #49 13-04 49">
+        <a href="shots/b_102_iid2_13-04.png" target="_blank">
+          <img loading="lazy" src="shots/b_102_iid2_13-04.png" alt="Structure #49">
+        </a>
+        <div class="meta">
+          <div class="title-row">
+            <h3>#102 — Structure #49</h3>
+            <div class="badges"><span class="badge ent">ENTERABLE $50</span></div>
+          </div>
+          <dl>
+            <div><dt>Island</dt><dd>BIRMINGHAMISLAND (iid=2)</dd></div>
+            <div><dt>Sector</dt><dd>13-04 (sid $4D)</dd></div>
+            <div><dt>Global (DION)</dt><dd>X=3265.5, Z=1318.5</dd></div>
+            <div><dt>Mesh / Extra</dt><dd>#49 / (0, 100, 0)</dd></div>
+          </dl>
+        </div>
+      </article>
+      <article class="card" data-island="2" data-landmark="0" data-enterable="1" data-search="dion birminghamisland structure #49 07-12 49">
+        <a href="shots/b_103_iid2_07-12.png" target="_blank">
+          <img loading="lazy" src="shots/b_103_iid2_07-12.png" alt="Structure #49">
+        </a>
+        <div class="meta">
+          <div class="title-row">
+            <h3>#103 — Structure #49</h3>
+            <div class="badges"><span class="badge ent">ENTERABLE $50</span></div>
+          </div>
+          <dl>
+            <div><dt>Island</dt><dd>BIRMINGHAMISLAND (iid=2)</dd></div>
+            <div><dt>Sector</dt><dd>07-12 (sid $C7)</dd></div>
+            <div><dt>Global (DION)</dt><dd>X=3259.5, Z=1326.5</dd></div>
+            <div><dt>Mesh / Extra</dt><dd>#49 / (0, 0, 50)</dd></div>
+          </dl>
+        </div>
+      </article>
+      <article class="card" data-island="2" data-landmark="0" data-enterable="1" data-search="dion birminghamisland structure #49 08-12 49">
+        <a href="shots/b_104_iid2_08-12.png" target="_blank">
+          <img loading="lazy" src="shots/b_104_iid2_08-12.png" alt="Structure #49">
+        </a>
+        <div class="meta">
+          <div class="title-row">
+            <h3>#104 — Structure #49</h3>
+            <div class="badges"><span class="badge ent">ENTERABLE $50</span></div>
+          </div>
+          <dl>
+            <div><dt>Island</dt><dd>BIRMINGHAMISLAND (iid=2)</dd></div>
+            <div><dt>Sector</dt><dd>08-12 (sid $C8)</dd></div>
+            <div><dt>Global (DION)</dt><dd>X=3260.5, Z=1326.5</dd></div>
+            <div><dt>Mesh / Extra</dt><dd>#49 / (0, 0, 50)</dd></div>
+          </dl>
+        </div>
+      </article>
+      <article class="card" data-island="2" data-landmark="0" data-enterable="1" data-search="dion birminghamisland structure #49 10-12 49">
+        <a href="shots/b_105_iid2_10-12.png" target="_blank">
+          <img loading="lazy" src="shots/b_105_iid2_10-12.png" alt="Structure #49">
+        </a>
+        <div class="meta">
+          <div class="title-row">
+            <h3>#105 — Structure #49</h3>
+            <div class="badges"><span class="badge ent">ENTERABLE $50</span></div>
+          </div>
+          <dl>
+            <div><dt>Island</dt><dd>BIRMINGHAMISLAND (iid=2)</dd></div>
+            <div><dt>Sector</dt><dd>10-12 (sid $CA)</dd></div>
+            <div><dt>Global (DION)</dt><dd>X=3262.5, Z=1326.5</dd></div>
+            <div><dt>Mesh / Extra</dt><dd>#49 / (0, 0, 50)</dd></div>
+          </dl>
+        </div>
+      </article>
+      <article class="card" data-island="2" data-landmark="0" data-enterable="1" data-search="dion birminghamisland structure #49 11-12 49">
+        <a href="shots/b_106_iid2_11-12.png" target="_blank">
+          <img loading="lazy" src="shots/b_106_iid2_11-12.png" alt="Structure #49">
+        </a>
+        <div class="meta">
+          <div class="title-row">
+            <h3>#106 — Structure #49</h3>
+            <div class="badges"><span class="badge ent">ENTERABLE $50</span></div>
+          </div>
+          <dl>
+            <div><dt>Island</dt><dd>BIRMINGHAMISLAND (iid=2)</dd></div>
+            <div><dt>Sector</dt><dd>11-12 (sid $CB)</dd></div>
+            <div><dt>Global (DION)</dt><dd>X=3263.5, Z=1326.5</dd></div>
+            <div><dt>Mesh / Extra</dt><dd>#49 / (0, 0, 50)</dd></div>
+          </dl>
+        </div>
+      </article>
+      <article class="card" data-island="2" data-landmark="0" data-enterable="1" data-search="dion birminghamisland structure #49 07-02 49">
+        <a href="shots/b_107_iid2_07-02.png" target="_blank">
+          <img loading="lazy" src="shots/b_107_iid2_07-02.png" alt="Structure #49">
+        </a>
+        <div class="meta">
+          <div class="title-row">
+            <h3>#107 — Structure #49</h3>
+            <div class="badges"><span class="badge ent">ENTERABLE $50</span></div>
+          </div>
+          <dl>
+            <div><dt>Island</dt><dd>BIRMINGHAMISLAND (iid=2)</dd></div>
+            <div><dt>Sector</dt><dd>07-02 (sid $27)</dd></div>
+            <div><dt>Global (DION)</dt><dd>X=3259.5, Z=1316.5</dd></div>
+            <div><dt>Mesh / Extra</dt><dd>#49 / (0, 0, 50)</dd></div>
+          </dl>
+        </div>
+      </article>
+      <article class="card" data-island="2" data-landmark="0" data-enterable="1" data-search="dion birminghamisland structure #49 08-02 49">
+        <a href="shots/b_108_iid2_08-02.png" target="_blank">
+          <img loading="lazy" src="shots/b_108_iid2_08-02.png" alt="Structure #49">
+        </a>
+        <div class="meta">
+          <div class="title-row">
+            <h3>#108 — Structure #49</h3>
+            <div class="badges"><span class="badge ent">ENTERABLE $50</span></div>
+          </div>
+          <dl>
+            <div><dt>Island</dt><dd>BIRMINGHAMISLAND (iid=2)</dd></div>
+            <div><dt>Sector</dt><dd>08-02 (sid $28)</dd></div>
+            <div><dt>Global (DION)</dt><dd>X=3260.5, Z=1316.5</dd></div>
+            <div><dt>Mesh / Extra</dt><dd>#49 / (0, 0, 50)</dd></div>
+          </dl>
+        </div>
+      </article>
+      <article class="card" data-island="2" data-landmark="0" data-enterable="1" data-search="dion birminghamisland structure #49 10-02 49">
+        <a href="shots/b_109_iid2_10-02.png" target="_blank">
+          <img loading="lazy" src="shots/b_109_iid2_10-02.png" alt="Structure #49">
+        </a>
+        <div class="meta">
+          <div class="title-row">
+            <h3>#109 — Structure #49</h3>
+            <div class="badges"><span class="badge ent">ENTERABLE $50</span></div>
+          </div>
+          <dl>
+            <div><dt>Island</dt><dd>BIRMINGHAMISLAND (iid=2)</dd></div>
+            <div><dt>Sector</dt><dd>10-02 (sid $2A)</dd></div>
+            <div><dt>Global (DION)</dt><dd>X=3262.5, Z=1316.5</dd></div>
+            <div><dt>Mesh / Extra</dt><dd>#49 / (0, 0, 50)</dd></div>
+          </dl>
+        </div>
+      </article>
+      <article class="card" data-island="2" data-landmark="0" data-enterable="1" data-search="dion birminghamisland structure #49 11-02 49">
+        <a href="shots/b_110_iid2_11-02.png" target="_blank">
+          <img loading="lazy" src="shots/b_110_iid2_11-02.png" alt="Structure #49">
+        </a>
+        <div class="meta">
+          <div class="title-row">
+            <h3>#110 — Structure #49</h3>
+            <div class="badges"><span class="badge ent">ENTERABLE $50</span></div>
+          </div>
+          <dl>
+            <div><dt>Island</dt><dd>BIRMINGHAMISLAND (iid=2)</dd></div>
+            <div><dt>Sector</dt><dd>11-02 (sid $2B)</dd></div>
+            <div><dt>Global (DION)</dt><dd>X=3263.5, Z=1316.5</dd></div>
+            <div><dt>Mesh / Extra</dt><dd>#49 / (0, 0, 50)</dd></div>
+          </dl>
+        </div>
+      </article>
+      <article class="card" data-island="2" data-landmark="0" data-enterable="1" data-search="dion birminghamisland structure #00 04-13 00">
+        <a href="shots/b_111_iid2_04-13.png" target="_blank">
+          <img loading="lazy" src="shots/b_111_iid2_04-13.png" alt="Structure #00">
+        </a>
+        <div class="meta">
+          <div class="title-row">
+            <h3>#111 — Structure #00</h3>
+            <div class="badges"><span class="badge ent">ENTERABLE $50</span></div>
+          </div>
+          <dl>
+            <div><dt>Island</dt><dd>BIRMINGHAMISLAND (iid=2)</dd></div>
+            <div><dt>Sector</dt><dd>04-13 (sid $D4)</dd></div>
+            <div><dt>Global (DION)</dt><dd>X=3256.5, Z=1327.5</dd></div>
+            <div><dt>Mesh / Extra</dt><dd>#00 / (0, 0, 0)</dd></div>
+          </dl>
+        </div>
+      </article>
+      <article class="card" data-island="2" data-landmark="0" data-enterable="1" data-search="dion birminghamisland structure #00 04-01 00">
+        <a href="shots/b_112_iid2_04-01.png" target="_blank">
+          <img loading="lazy" src="shots/b_112_iid2_04-01.png" alt="Structure #00">
+        </a>
+        <div class="meta">
+          <div class="title-row">
+            <h3>#112 — Structure #00</h3>
+            <div class="badges"><span class="badge ent">ENTERABLE $50</span></div>
+          </div>
+          <dl>
+            <div><dt>Island</dt><dd>BIRMINGHAMISLAND (iid=2)</dd></div>
+            <div><dt>Sector</dt><dd>04-01 (sid $14)</dd></div>
+            <div><dt>Global (DION)</dt><dd>X=3256.5, Z=1315.5</dd></div>
+            <div><dt>Mesh / Extra</dt><dd>#00 / (0, 0, 0)</dd></div>
+          </dl>
+        </div>
+      </article>
+      <article class="card" data-island="2" data-landmark="0" data-enterable="1" data-search="dion birminghamisland structure #00 14-01 00">
+        <a href="shots/b_113_iid2_14-01.png" target="_blank">
+          <img loading="lazy" src="shots/b_113_iid2_14-01.png" alt="Structure #00">
+        </a>
+        <div class="meta">
+          <div class="title-row">
+            <h3>#113 — Structure #00</h3>
+            <div class="badges"><span class="badge ent">ENTERABLE $50</span></div>
+          </div>
+          <dl>
+            <div><dt>Island</dt><dd>BIRMINGHAMISLAND (iid=2)</dd></div>
+            <div><dt>Sector</dt><dd>14-01 (sid $1E)</dd></div>
+            <div><dt>Global (DION)</dt><dd>X=3266.5, Z=1315.5</dd></div>
+            <div><dt>Mesh / Extra</dt><dd>#00 / (0, 0, 0)</dd></div>
+          </dl>
+        </div>
+      </article>
+      <article class="card" data-island="2" data-landmark="0" data-enterable="1" data-search="dion birminghamisland structure #00 08-08 00">
+        <a href="shots/b_114_iid2_08-08.png" target="_blank">
+          <img loading="lazy" src="shots/b_114_iid2_08-08.png" alt="Structure #00">
+        </a>
+        <div class="meta">
+          <div class="title-row">
+            <h3>#114 — Structure #00</h3>
+            <div class="badges"><span class="badge ent">ENTERABLE $50</span></div>
+          </div>
+          <dl>
+            <div><dt>Island</dt><dd>BIRMINGHAMISLAND (iid=2)</dd></div>
+            <div><dt>Sector</dt><dd>08-08 (sid $88)</dd></div>
+            <div><dt>Global (DION)</dt><dd>X=3260.5, Z=1322.5</dd></div>
+            <div><dt>Mesh / Extra</dt><dd>#00 / (0, 0, 0)</dd></div>
+          </dl>
+        </div>
+      </article>
+      <article class="card" data-island="2" data-landmark="0" data-enterable="1" data-search="dion birminghamisland structure #00 10-08 00">
+        <a href="shots/b_115_iid2_10-08.png" target="_blank">
+          <img loading="lazy" src="shots/b_115_iid2_10-08.png" alt="Structure #00">
+        </a>
+        <div class="meta">
+          <div class="title-row">
+            <h3>#115 — Structure #00</h3>
+            <div class="badges"><span class="badge ent">ENTERABLE $50</span></div>
+          </div>
+          <dl>
+            <div><dt>Island</dt><dd>BIRMINGHAMISLAND (iid=2)</dd></div>
+            <div><dt>Sector</dt><dd>10-08 (sid $8A)</dd></div>
+            <div><dt>Global (DION)</dt><dd>X=3262.5, Z=1322.5</dd></div>
+            <div><dt>Mesh / Extra</dt><dd>#00 / (0, 0, 0)</dd></div>
+          </dl>
+        </div>
+      </article>
+      <article class="card" data-island="2" data-landmark="0" data-enterable="1" data-search="dion birminghamisland structure #00 08-06 00">
+        <a href="shots/b_116_iid2_08-06.png" target="_blank">
+          <img loading="lazy" src="shots/b_116_iid2_08-06.png" alt="Structure #00">
+        </a>
+        <div class="meta">
+          <div class="title-row">
+            <h3>#116 — Structure #00</h3>
+            <div class="badges"><span class="badge ent">ENTERABLE $50</span></div>
+          </div>
+          <dl>
+            <div><dt>Island</dt><dd>BIRMINGHAMISLAND (iid=2)</dd></div>
+            <div><dt>Sector</dt><dd>08-06 (sid $68)</dd></div>
+            <div><dt>Global (DION)</dt><dd>X=3260.5, Z=1320.5</dd></div>
+            <div><dt>Mesh / Extra</dt><dd>#00 / (0, 0, 0)</dd></div>
+          </dl>
+        </div>
+      </article>
+      <article class="card" data-island="2" data-landmark="0" data-enterable="1" data-search="dion birminghamisland structure #00 10-06 00">
+        <a href="shots/b_117_iid2_10-06.png" target="_blank">
+          <img loading="lazy" src="shots/b_117_iid2_10-06.png" alt="Structure #00">
+        </a>
+        <div class="meta">
+          <div class="title-row">
+            <h3>#117 — Structure #00</h3>
+            <div class="badges"><span class="badge ent">ENTERABLE $50</span></div>
+          </div>
+          <dl>
+            <div><dt>Island</dt><dd>BIRMINGHAMISLAND (iid=2)</dd></div>
+            <div><dt>Sector</dt><dd>10-06 (sid $6A)</dd></div>
+            <div><dt>Global (DION)</dt><dd>X=3262.5, Z=1320.5</dd></div>
+            <div><dt>Mesh / Extra</dt><dd>#00 / (0, 0, 0)</dd></div>
+          </dl>
+        </div>
+      </article>
+      <article class="card" data-island="2" data-landmark="0" data-enterable="1" data-search="dion birminghamisland structure #49 06-12 49">
+        <a href="shots/b_118_iid2_06-12.png" target="_blank">
+          <img loading="lazy" src="shots/b_118_iid2_06-12.png" alt="Structure #49">
+        </a>
+        <div class="meta">
+          <div class="title-row">
+            <h3>#118 — Structure #49</h3>
+            <div class="badges"><span class="badge ent">ENTERABLE $2D</span></div>
+          </div>
+          <dl>
+            <div><dt>Island</dt><dd>BIRMINGHAMISLAND (iid=2)</dd></div>
+            <div><dt>Sector</dt><dd>06-12 (sid $C6)</dd></div>
+            <div><dt>Global (DION)</dt><dd>X=3258.5, Z=1326.5</dd></div>
+            <div><dt>Mesh / Extra</dt><dd>#49 / (0, 0, 50)</dd></div>
+          </dl>
+        </div>
+      </article>
+      <article class="card" data-island="2" data-landmark="0" data-enterable="1" data-search="dion birminghamisland structure #49 12-12 49">
+        <a href="shots/b_119_iid2_12-12.png" target="_blank">
+          <img loading="lazy" src="shots/b_119_iid2_12-12.png" alt="Structure #49">
+        </a>
+        <div class="meta">
+          <div class="title-row">
+            <h3>#119 — Structure #49</h3>
+            <div class="badges"><span class="badge ent">ENTERABLE $2D</span></div>
+          </div>
+          <dl>
+            <div><dt>Island</dt><dd>BIRMINGHAMISLAND (iid=2)</dd></div>
+            <div><dt>Sector</dt><dd>12-12 (sid $CC)</dd></div>
+            <div><dt>Global (DION)</dt><dd>X=3264.5, Z=1326.5</dd></div>
+            <div><dt>Mesh / Extra</dt><dd>#49 / (0, 0, 50)</dd></div>
+          </dl>
+        </div>
+      </article>
+      <article class="card" data-island="2" data-landmark="0" data-enterable="1" data-search="dion birminghamisland structure #49 06-05 49">
+        <a href="shots/b_120_iid2_06-05.png" target="_blank">
+          <img loading="lazy" src="shots/b_120_iid2_06-05.png" alt="Structure #49">
+        </a>
+        <div class="meta">
+          <div class="title-row">
+            <h3>#120 — Structure #49</h3>
+            <div class="badges"><span class="badge ent">ENTERABLE $2D</span></div>
+          </div>
+          <dl>
+            <div><dt>Island</dt><dd>BIRMINGHAMISLAND (iid=2)</dd></div>
+            <div><dt>Sector</dt><dd>06-05 (sid $56)</dd></div>
+            <div><dt>Global (DION)</dt><dd>X=3258.5, Z=1319.5</dd></div>
+            <div><dt>Mesh / Extra</dt><dd>#49 / (0, 0, 50)</dd></div>
+          </dl>
+        </div>
+      </article>
+      <article class="card" data-island="2" data-landmark="0" data-enterable="1" data-search="dion birminghamisland structure #49 12-05 49">
+        <a href="shots/b_121_iid2_12-05.png" target="_blank">
+          <img loading="lazy" src="shots/b_121_iid2_12-05.png" alt="Structure #49">
+        </a>
+        <div class="meta">
+          <div class="title-row">
+            <h3>#121 — Structure #49</h3>
+            <div class="badges"><span class="badge ent">ENTERABLE $2D</span></div>
+          </div>
+          <dl>
+            <div><dt>Island</dt><dd>BIRMINGHAMISLAND (iid=2)</dd></div>
+            <div><dt>Sector</dt><dd>12-05 (sid $5C)</dd></div>
+            <div><dt>Global (DION)</dt><dd>X=3264.5, Z=1319.5</dd></div>
+            <div><dt>Mesh / Extra</dt><dd>#49 / (0, 0, 50)</dd></div>
+          </dl>
+        </div>
+      </article>
+      <article class="card" data-island="2" data-landmark="0" data-enterable="1" data-search="dion birminghamisland structure #49 05-03 49">
+        <a href="shots/b_122_iid2_05-03.png" target="_blank">
+          <img loading="lazy" src="shots/b_122_iid2_05-03.png" alt="Structure #49">
+        </a>
+        <div class="meta">
+          <div class="title-row">
+            <h3>#122 — Structure #49</h3>
+            <div class="badges"><span class="badge ent">ENTERABLE $2D</span></div>
+          </div>
+          <dl>
+            <div><dt>Island</dt><dd>BIRMINGHAMISLAND (iid=2)</dd></div>
+            <div><dt>Sector</dt><dd>05-03 (sid $35)</dd></div>
+            <div><dt>Global (DION)</dt><dd>X=3257.5, Z=1317.5</dd></div>
+            <div><dt>Mesh / Extra</dt><dd>#49 / (0, 30, 0)</dd></div>
+          </dl>
+        </div>
+      </article>
+      <article class="card" data-island="2" data-landmark="0" data-enterable="1" data-search="dion birminghamisland structure #49 13-03 49">
+        <a href="shots/b_123_iid2_13-03.png" target="_blank">
+          <img loading="lazy" src="shots/b_123_iid2_13-03.png" alt="Structure #49">
+        </a>
+        <div class="meta">
+          <div class="title-row">
+            <h3>#123 — Structure #49</h3>
+            <div class="badges"><span class="badge ent">ENTERABLE $2D</span></div>
+          </div>
+          <dl>
+            <div><dt>Island</dt><dd>BIRMINGHAMISLAND (iid=2)</dd></div>
+            <div><dt>Sector</dt><dd>13-03 (sid $3D)</dd></div>
+            <div><dt>Global (DION)</dt><dd>X=3265.5, Z=1317.5</dd></div>
+            <div><dt>Mesh / Extra</dt><dd>#49 / (0, 196, 0)</dd></div>
+          </dl>
+        </div>
+      </article>
+      <article class="card" data-island="2" data-landmark="0" data-enterable="1" data-search="dion birminghamisland structure #48 07-05 48">
+        <a href="shots/b_124_iid2_07-05.png" target="_blank">
+          <img loading="lazy" src="shots/b_124_iid2_07-05.png" alt="Structure #48">
+        </a>
+        <div class="meta">
+          <div class="title-row">
+            <h3>#124 — Structure #48</h3>
+            <div class="badges"><span class="badge ent">ENTERABLE $2D</span></div>
+          </div>
+          <dl>
+            <div><dt>Island</dt><dd>BIRMINGHAMISLAND (iid=2)</dd></div>
+            <div><dt>Sector</dt><dd>07-05 (sid $57)</dd></div>
+            <div><dt>Global (DION)</dt><dd>X=3259.5, Z=1319.5</dd></div>
+            <div><dt>Mesh / Extra</dt><dd>#48 / (0, 233, 40)</dd></div>
+          </dl>
+        </div>
+      </article>
+      <article class="card" data-island="2" data-landmark="0" data-enterable="1" data-search="dion birminghamisland structure #48 11-05 48">
+        <a href="shots/b_125_iid2_11-05.png" target="_blank">
+          <img loading="lazy" src="shots/b_125_iid2_11-05.png" alt="Structure #48">
+        </a>
+        <div class="meta">
+          <div class="title-row">
+            <h3>#125 — Structure #48</h3>
+            <div class="badges"><span class="badge ent">ENTERABLE $2D</span></div>
+          </div>
+          <dl>
+            <div><dt>Island</dt><dd>BIRMINGHAMISLAND (iid=2)</dd></div>
+            <div><dt>Sector</dt><dd>11-05 (sid $5B)</dd></div>
+            <div><dt>Global (DION)</dt><dd>X=3263.5, Z=1319.5</dd></div>
+            <div><dt>Mesh / Extra</dt><dd>#48 / (0, 233, 40)</dd></div>
+          </dl>
+        </div>
+      </article>
+      <article class="card" data-island="2" data-landmark="0" data-enterable="1" data-search="dion birminghamisland structure #48 07-09 48">
+        <a href="shots/b_126_iid2_07-09.png" target="_blank">
+          <img loading="lazy" src="shots/b_126_iid2_07-09.png" alt="Structure #48">
+        </a>
+        <div class="meta">
+          <div class="title-row">
+            <h3>#126 — Structure #48</h3>
+            <div class="badges"><span class="badge ent">ENTERABLE $D1</span></div>
+          </div>
+          <dl>
+            <div><dt>Island</dt><dd>BIRMINGHAMISLAND (iid=2)</dd></div>
+            <div><dt>Sector</dt><dd>07-09 (sid $97)</dd></div>
+            <div><dt>Global (DION)</dt><dd>X=3259.5, Z=1323.5</dd></div>
+            <div><dt>Mesh / Extra</dt><dd>#48 / (0, 23, 216)</dd></div>
+          </dl>
+        </div>
+      </article>
+      <article class="card" data-island="2" data-landmark="0" data-enterable="1" data-search="dion birminghamisland structure #48 11-09 48">
+        <a href="shots/b_127_iid2_11-09.png" target="_blank">
+          <img loading="lazy" src="shots/b_127_iid2_11-09.png" alt="Structure #48">
+        </a>
+        <div class="meta">
+          <div class="title-row">
+            <h3>#127 — Structure #48</h3>
+            <div class="badges"><span class="badge ent">ENTERABLE $D1</span></div>
+          </div>
+          <dl>
+            <div><dt>Island</dt><dd>BIRMINGHAMISLAND (iid=2)</dd></div>
+            <div><dt>Sector</dt><dd>11-09 (sid $9B)</dd></div>
+            <div><dt>Global (DION)</dt><dd>X=3263.5, Z=1323.5</dd></div>
+            <div><dt>Mesh / Extra</dt><dd>#48 / (0, 23, 216)</dd></div>
+          </dl>
+        </div>
+      </article>
+      <article class="card" data-island="2" data-landmark="0" data-enterable="1" data-search="dion birminghamisland structure #49 06-02 49">
+        <a href="shots/b_128_iid2_06-02.png" target="_blank">
+          <img loading="lazy" src="shots/b_128_iid2_06-02.png" alt="Structure #49">
+        </a>
+        <div class="meta">
+          <div class="title-row">
+            <h3>#128 — Structure #49</h3>
+            <div class="badges"><span class="badge ent">ENTERABLE $D1</span></div>
+          </div>
+          <dl>
+            <div><dt>Island</dt><dd>BIRMINGHAMISLAND (iid=2)</dd></div>
+            <div><dt>Sector</dt><dd>06-02 (sid $26)</dd></div>
+            <div><dt>Global (DION)</dt><dd>X=3258.5, Z=1316.5</dd></div>
+            <div><dt>Mesh / Extra</dt><dd>#49 / (0, 0, 206)</dd></div>
+          </dl>
+        </div>
+      </article>
+      <article class="card" data-island="2" data-landmark="0" data-enterable="1" data-search="dion birminghamisland structure #49 12-02 49">
+        <a href="shots/b_129_iid2_12-02.png" target="_blank">
+          <img loading="lazy" src="shots/b_129_iid2_12-02.png" alt="Structure #49">
+        </a>
+        <div class="meta">
+          <div class="title-row">
+            <h3>#129 — Structure #49</h3>
+            <div class="badges"><span class="badge ent">ENTERABLE $D1</span></div>
+          </div>
+          <dl>
+            <div><dt>Island</dt><dd>BIRMINGHAMISLAND (iid=2)</dd></div>
+            <div><dt>Sector</dt><dd>12-02 (sid $2C)</dd></div>
+            <div><dt>Global (DION)</dt><dd>X=3264.5, Z=1316.5</dd></div>
+            <div><dt>Mesh / Extra</dt><dd>#49 / (0, 0, 206)</dd></div>
+          </dl>
+        </div>
+      </article>
+      <article class="card" data-island="2" data-landmark="0" data-enterable="1" data-search="dion birminghamisland structure #49 06-09 49">
+        <a href="shots/b_130_iid2_06-09.png" target="_blank">
+          <img loading="lazy" src="shots/b_130_iid2_06-09.png" alt="Structure #49">
+        </a>
+        <div class="meta">
+          <div class="title-row">
+            <h3>#130 — Structure #49</h3>
+            <div class="badges"><span class="badge ent">ENTERABLE $D1</span></div>
+          </div>
+          <dl>
+            <div><dt>Island</dt><dd>BIRMINGHAMISLAND (iid=2)</dd></div>
+            <div><dt>Sector</dt><dd>06-09 (sid $96)</dd></div>
+            <div><dt>Global (DION)</dt><dd>X=3258.5, Z=1323.5</dd></div>
+            <div><dt>Mesh / Extra</dt><dd>#49 / (0, 0, 206)</dd></div>
+          </dl>
+        </div>
+      </article>
+      <article class="card" data-island="2" data-landmark="0" data-enterable="1" data-search="dion birminghamisland structure #49 12-09 49">
+        <a href="shots/b_131_iid2_12-09.png" target="_blank">
+          <img loading="lazy" src="shots/b_131_iid2_12-09.png" alt="Structure #49">
+        </a>
+        <div class="meta">
+          <div class="title-row">
+            <h3>#131 — Structure #49</h3>
+            <div class="badges"><span class="badge ent">ENTERABLE $D1</span></div>
+          </div>
+          <dl>
+            <div><dt>Island</dt><dd>BIRMINGHAMISLAND (iid=2)</dd></div>
+            <div><dt>Sector</dt><dd>12-09 (sid $9C)</dd></div>
+            <div><dt>Global (DION)</dt><dd>X=3264.5, Z=1323.5</dd></div>
+            <div><dt>Mesh / Extra</dt><dd>#49 / (0, 0, 206)</dd></div>
+          </dl>
+        </div>
+      </article>
+      <article class="card" data-island="2" data-landmark="0" data-enterable="1" data-search="dion birminghamisland structure #49 05-11 49">
+        <a href="shots/b_132_iid2_05-11.png" target="_blank">
+          <img loading="lazy" src="shots/b_132_iid2_05-11.png" alt="Structure #49">
+        </a>
+        <div class="meta">
+          <div class="title-row">
+            <h3>#132 — Structure #49</h3>
+            <div class="badges"><span class="badge ent">ENTERABLE $D1</span></div>
+          </div>
+          <dl>
+            <div><dt>Island</dt><dd>BIRMINGHAMISLAND (iid=2)</dd></div>
+            <div><dt>Sector</dt><dd>05-11 (sid $B5)</dd></div>
+            <div><dt>Global (DION)</dt><dd>X=3257.5, Z=1325.5</dd></div>
+            <div><dt>Mesh / Extra</dt><dd>#49 / (0, 60, 0)</dd></div>
+          </dl>
+        </div>
+      </article>
+      <article class="card" data-island="2" data-landmark="0" data-enterable="1" data-search="dion birminghamisland structure #49 13-11 49">
+        <a href="shots/b_133_iid2_13-11.png" target="_blank">
+          <img loading="lazy" src="shots/b_133_iid2_13-11.png" alt="Structure #49">
+        </a>
+        <div class="meta">
+          <div class="title-row">
+            <h3>#133 — Structure #49</h3>
+            <div class="badges"><span class="badge ent">ENTERABLE $D1</span></div>
+          </div>
+          <dl>
+            <div><dt>Island</dt><dd>BIRMINGHAMISLAND (iid=2)</dd></div>
+            <div><dt>Sector</dt><dd>13-11 (sid $BD)</dd></div>
+            <div><dt>Global (DION)</dt><dd>X=3265.5, Z=1325.5</dd></div>
+            <div><dt>Mesh / Extra</dt><dd>#49 / (0, 196, 0)</dd></div>
+          </dl>
+        </div>
+      </article>
+      <article class="card" data-island="2" data-landmark="0" data-enterable="1" data-search="dion birminghamisland structure #49 09-10 49">
+        <a href="shots/b_134_iid2_09-10.png" target="_blank">
+          <img loading="lazy" src="shots/b_134_iid2_09-10.png" alt="Structure #49">
+        </a>
+        <div class="meta">
+          <div class="title-row">
+            <h3>#134 — Structure #49</h3>
+            <div class="badges"><span class="badge ent">ENTERABLE $D2</span></div>
+          </div>
+          <dl>
+            <div><dt>Island</dt><dd>BIRMINGHAMISLAND (iid=2)</dd></div>
+            <div><dt>Sector</dt><dd>09-10 (sid $A9)</dd></div>
+            <div><dt>Global (DION)</dt><dd>X=3261.5, Z=1324.5</dd></div>
+            <div><dt>Mesh / Extra</dt><dd>#49 / (0, 0, 0)</dd></div>
+          </dl>
+        </div>
+      </article>
+      <article class="card" data-island="2" data-landmark="0" data-enterable="1" data-search="dion birminghamisland structure #49 09-05 49">
+        <a href="shots/b_135_iid2_09-05.png" target="_blank">
+          <img loading="lazy" src="shots/b_135_iid2_09-05.png" alt="Structure #49">
+        </a>
+        <div class="meta">
+          <div class="title-row">
+            <h3>#135 — Structure #49</h3>
+            <div class="badges"><span class="badge ent">ENTERABLE $D2</span></div>
+          </div>
+          <dl>
+            <div><dt>Island</dt><dd>BIRMINGHAMISLAND (iid=2)</dd></div>
+            <div><dt>Sector</dt><dd>09-05 (sid $59)</dd></div>
+            <div><dt>Global (DION)</dt><dd>X=3261.5, Z=1319.5</dd></div>
+            <div><dt>Mesh / Extra</dt><dd>#49 / (0, 0, 0)</dd></div>
+          </dl>
+        </div>
+      </article>
+      <article class="card" data-island="2" data-landmark="0" data-enterable="1" data-search="dion birminghamisland structure #49 09-04 49">
+        <a href="shots/b_136_iid2_09-04.png" target="_blank">
+          <img loading="lazy" src="shots/b_136_iid2_09-04.png" alt="Structure #49">
+        </a>
+        <div class="meta">
+          <div class="title-row">
+            <h3>#136 — Structure #49</h3>
+            <div class="badges"><span class="badge ent">ENTERABLE $D3</span></div>
+          </div>
+          <dl>
+            <div><dt>Island</dt><dd>BIRMINGHAMISLAND (iid=2)</dd></div>
+            <div><dt>Sector</dt><dd>09-04 (sid $49)</dd></div>
+            <div><dt>Global (DION)</dt><dd>X=3261.5, Z=1318.5</dd></div>
+            <div><dt>Mesh / Extra</dt><dd>#49 / (0, 0, 0)</dd></div>
+          </dl>
+        </div>
+      </article>
+      <article class="card" data-island="2" data-landmark="0" data-enterable="1" data-search="dion birminghamisland structure #49 09-09 49">
+        <a href="shots/b_137_iid2_09-09.png" target="_blank">
+          <img loading="lazy" src="shots/b_137_iid2_09-09.png" alt="Structure #49">
+        </a>
+        <div class="meta">
+          <div class="title-row">
+            <h3>#137 — Structure #49</h3>
+            <div class="badges"><span class="badge ent">ENTERABLE $D3</span></div>
+          </div>
+          <dl>
+            <div><dt>Island</dt><dd>BIRMINGHAMISLAND (iid=2)</dd></div>
+            <div><dt>Sector</dt><dd>09-09 (sid $99)</dd></div>
+            <div><dt>Global (DION)</dt><dd>X=3261.5, Z=1323.5</dd></div>
+            <div><dt>Mesh / Extra</dt><dd>#49 / (0, 0, 0)</dd></div>
+          </dl>
+        </div>
+      </article>
+      <article class="card" data-island="2" data-landmark="0" data-enterable="1" data-search="dion birminghamisland structure #14 11-04 14">
+        <a href="shots/b_138_iid2_11-04.png" target="_blank">
+          <img loading="lazy" src="shots/b_138_iid2_11-04.png" alt="Structure #14">
+        </a>
+        <div class="meta">
+          <div class="title-row">
+            <h3>#138 — Structure #14</h3>
+            <div class="badges"><span class="badge ent">ENTERABLE $D5</span></div>
+          </div>
+          <dl>
+            <div><dt>Island</dt><dd>BIRMINGHAMISLAND (iid=2)</dd></div>
+            <div><dt>Sector</dt><dd>11-04 (sid $4B)</dd></div>
+            <div><dt>Global (DION)</dt><dd>X=3263.5, Z=1318.5</dd></div>
+            <div><dt>Mesh / Extra</dt><dd>#14 / (0, 30, 20)</dd></div>
+          </dl>
+        </div>
+      </article>
+      <article class="card" data-island="2" data-landmark="0" data-enterable="1" data-search="dion birminghamisland structure #14 11-10 14">
+        <a href="shots/b_139_iid2_11-10.png" target="_blank">
+          <img loading="lazy" src="shots/b_139_iid2_11-10.png" alt="Structure #14">
+        </a>
+        <div class="meta">
+          <div class="title-row">
+            <h3>#139 — Structure #14</h3>
+            <div class="badges"><span class="badge ent">ENTERABLE $D4</span></div>
+          </div>
+          <dl>
+            <div><dt>Island</dt><dd>BIRMINGHAMISLAND (iid=2)</dd></div>
+            <div><dt>Sector</dt><dd>11-10 (sid $AB)</dd></div>
+            <div><dt>Global (DION)</dt><dd>X=3263.5, Z=1324.5</dd></div>
+            <div><dt>Mesh / Extra</dt><dd>#14 / (0, 226, 236)</dd></div>
+          </dl>
+        </div>
+      </article>
+      <article class="card" data-island="2" data-landmark="0" data-enterable="1" data-search="dion birminghamisland structure #14 07-04 14">
+        <a href="shots/b_140_iid2_07-04.png" target="_blank">
+          <img loading="lazy" src="shots/b_140_iid2_07-04.png" alt="Structure #14">
+        </a>
+        <div class="meta">
+          <div class="title-row">
+            <h3>#140 — Structure #14</h3>
+            <div class="badges"><span class="badge ent">ENTERABLE $D5</span></div>
+          </div>
+          <dl>
+            <div><dt>Island</dt><dd>BIRMINGHAMISLAND (iid=2)</dd></div>
+            <div><dt>Sector</dt><dd>07-04 (sid $47)</dd></div>
+            <div><dt>Global (DION)</dt><dd>X=3259.5, Z=1318.5</dd></div>
+            <div><dt>Mesh / Extra</dt><dd>#14 / (0, 30, 20)</dd></div>
+          </dl>
+        </div>
+      </article>
+      <article class="card" data-island="2" data-landmark="0" data-enterable="1" data-search="dion birminghamisland structure #14 07-10 14">
+        <a href="shots/b_141_iid2_07-10.png" target="_blank">
+          <img loading="lazy" src="shots/b_141_iid2_07-10.png" alt="Structure #14">
+        </a>
+        <div class="meta">
+          <div class="title-row">
+            <h3>#141 — Structure #14</h3>
+            <div class="badges"><span class="badge ent">ENTERABLE $D4</span></div>
+          </div>
+          <dl>
+            <div><dt>Island</dt><dd>BIRMINGHAMISLAND (iid=2)</dd></div>
+            <div><dt>Sector</dt><dd>07-10 (sid $A7)</dd></div>
+            <div><dt>Global (DION)</dt><dd>X=3259.5, Z=1324.5</dd></div>
+            <div><dt>Mesh / Extra</dt><dd>#14 / (0, 226, 236)</dd></div>
+          </dl>
+        </div>
+      </article>
+      <article class="card" data-island="2" data-landmark="0" data-enterable="1" data-search="dion birminghamisland structure #5e 13-02 5e">
+        <a href="shots/b_142_iid2_13-02.png" target="_blank">
+          <img loading="lazy" src="shots/b_142_iid2_13-02.png" alt="Structure #5E">
+        </a>
+        <div class="meta">
+          <div class="title-row">
+            <h3>#142 — Structure #5E</h3>
+            <div class="badges"><span class="badge ent">ENTERABLE $D6</span></div>
+          </div>
+          <dl>
+            <div><dt>Island</dt><dd>BIRMINGHAMISLAND (iid=2)</dd></div>
+            <div><dt>Sector</dt><dd>13-02 (sid $2D)</dd></div>
+            <div><dt>Global (DION)</dt><dd>X=3265.5, Z=1316.5</dd></div>
+            <div><dt>Mesh / Extra</dt><dd>#5E / (0, 203, 6)</dd></div>
+          </dl>
+        </div>
+      </article>
+      <article class="card" data-island="2" data-landmark="0" data-enterable="1" data-search="dion birminghamisland structure #5e 05-02 5e">
+        <a href="shots/b_143_iid2_05-02.png" target="_blank">
+          <img loading="lazy" src="shots/b_143_iid2_05-02.png" alt="Structure #5E">
+        </a>
+        <div class="meta">
+          <div class="title-row">
+            <h3>#143 — Structure #5E</h3>
+            <div class="badges"><span class="badge ent">ENTERABLE $D4</span></div>
+          </div>
+          <dl>
+            <div><dt>Island</dt><dd>BIRMINGHAMISLAND (iid=2)</dd></div>
+            <div><dt>Sector</dt><dd>05-02 (sid $25)</dd></div>
+            <div><dt>Global (DION)</dt><dd>X=3257.5, Z=1316.5</dd></div>
+            <div><dt>Mesh / Extra</dt><dd>#5E / (0, 53, 6)</dd></div>
+          </dl>
+        </div>
+      </article>
+      <article class="card" data-island="2" data-landmark="0" data-enterable="1" data-search="dion birminghamisland structure #5e 05-12 5e">
+        <a href="shots/b_144_iid2_05-12.png" target="_blank">
+          <img loading="lazy" src="shots/b_144_iid2_05-12.png" alt="Structure #5E">
+        </a>
+        <div class="meta">
+          <div class="title-row">
+            <h3>#144 — Structure #5E</h3>
+            <div class="badges"><span class="badge ent">ENTERABLE $D7</span></div>
+          </div>
+          <dl>
+            <div><dt>Island</dt><dd>BIRMINGHAMISLAND (iid=2)</dd></div>
+            <div><dt>Sector</dt><dd>05-12 (sid $C5)</dd></div>
+            <div><dt>Global (DION)</dt><dd>X=3257.5, Z=1326.5</dd></div>
+            <div><dt>Mesh / Extra</dt><dd>#5E / (0, 53, 250)</dd></div>
+          </dl>
+        </div>
+      </article>
+      <article class="card" data-island="2" data-landmark="0" data-enterable="1" data-search="dion birminghamisland structure #5e 13-12 5e">
+        <a href="shots/b_145_iid2_13-12.png" target="_blank">
+          <img loading="lazy" src="shots/b_145_iid2_13-12.png" alt="Structure #5E">
+        </a>
+        <div class="meta">
+          <div class="title-row">
+            <h3>#145 — Structure #5E</h3>
+            <div class="badges"><span class="badge ent">ENTERABLE $D5</span></div>
+          </div>
+          <dl>
+            <div><dt>Island</dt><dd>BIRMINGHAMISLAND (iid=2)</dd></div>
+            <div><dt>Sector</dt><dd>13-12 (sid $CD)</dd></div>
+            <div><dt>Global (DION)</dt><dd>X=3265.5, Z=1326.5</dd></div>
+            <div><dt>Mesh / Extra</dt><dd>#5E / (0, 203, 250)</dd></div>
+          </dl>
+        </div>
+      </article>
+      <article class="card" data-island="2" data-landmark="0" data-enterable="1" data-search="dion birminghamisland structure #5e 13-09 5e">
+        <a href="shots/b_146_iid2_13-09.png" target="_blank">
+          <img loading="lazy" src="shots/b_146_iid2_13-09.png" alt="Structure #5E">
+        </a>
+        <div class="meta">
+          <div class="title-row">
+            <h3>#146 — Structure #5E</h3>
+            <div class="badges"><span class="badge ent">ENTERABLE $D6</span></div>
+          </div>
+          <dl>
+            <div><dt>Island</dt><dd>BIRMINGHAMISLAND (iid=2)</dd></div>
+            <div><dt>Sector</dt><dd>13-09 (sid $9D)</dd></div>
+            <div><dt>Global (DION)</dt><dd>X=3265.5, Z=1323.5</dd></div>
+            <div><dt>Mesh / Extra</dt><dd>#5E / (0, 203, 6)</dd></div>
+          </dl>
+        </div>
+      </article>
+      <article class="card" data-island="2" data-landmark="0" data-enterable="1" data-search="dion birminghamisland structure #5e 05-09 5e">
+        <a href="shots/b_147_iid2_05-09.png" target="_blank">
+          <img loading="lazy" src="shots/b_147_iid2_05-09.png" alt="Structure #5E">
+        </a>
+        <div class="meta">
+          <div class="title-row">
+            <h3>#147 — Structure #5E</h3>
+            <div class="badges"><span class="badge ent">ENTERABLE $D4</span></div>
+          </div>
+          <dl>
+            <div><dt>Island</dt><dd>BIRMINGHAMISLAND (iid=2)</dd></div>
+            <div><dt>Sector</dt><dd>05-09 (sid $95)</dd></div>
+            <div><dt>Global (DION)</dt><dd>X=3257.5, Z=1323.5</dd></div>
+            <div><dt>Mesh / Extra</dt><dd>#5E / (0, 53, 6)</dd></div>
+          </dl>
+        </div>
+      </article>
+      <article class="card" data-island="2" data-landmark="0" data-enterable="1" data-search="dion birminghamisland structure #5e 05-05 5e">
+        <a href="shots/b_148_iid2_05-05.png" target="_blank">
+          <img loading="lazy" src="shots/b_148_iid2_05-05.png" alt="Structure #5E">
+        </a>
+        <div class="meta">
+          <div class="title-row">
+            <h3>#148 — Structure #5E</h3>
+            <div class="badges"><span class="badge ent">ENTERABLE $D7</span></div>
+          </div>
+          <dl>
+            <div><dt>Island</dt><dd>BIRMINGHAMISLAND (iid=2)</dd></div>
+            <div><dt>Sector</dt><dd>05-05 (sid $55)</dd></div>
+            <div><dt>Global (DION)</dt><dd>X=3257.5, Z=1319.5</dd></div>
+            <div><dt>Mesh / Extra</dt><dd>#5E / (0, 53, 250)</dd></div>
+          </dl>
+        </div>
+      </article>
+      <article class="card" data-island="2" data-landmark="0" data-enterable="1" data-search="dion birminghamisland structure #5e 13-05 5e">
+        <a href="shots/b_149_iid2_13-05.png" target="_blank">
+          <img loading="lazy" src="shots/b_149_iid2_13-05.png" alt="Structure #5E">
+        </a>
+        <div class="meta">
+          <div class="title-row">
+            <h3>#149 — Structure #5E</h3>
+            <div class="badges"><span class="badge ent">ENTERABLE $D5</span></div>
+          </div>
+          <dl>
+            <div><dt>Island</dt><dd>BIRMINGHAMISLAND (iid=2)</dd></div>
+            <div><dt>Sector</dt><dd>13-05 (sid $5D)</dd></div>
+            <div><dt>Global (DION)</dt><dd>X=3265.5, Z=1319.5</dd></div>
+            <div><dt>Mesh / Extra</dt><dd>#5E / (0, 203, 250)</dd></div>
+          </dl>
+        </div>
+      </article>
+      <article class="card" data-island="2" data-landmark="1" data-enterable="1" data-search="dion birminghamisland authors house 14-13 09">
+        <a href="shots/b_150_iid2_14-13.png" target="_blank">
+          <img loading="lazy" src="shots/b_150_iid2_14-13.png" alt="AUTHORS HOUSE">
+        </a>
+        <div class="meta">
+          <div class="title-row">
+            <h3>#150 — AUTHORS HOUSE</h3>
+            <div class="badges"><span class="badge lmk">LANDMARK</span><span class="badge ent">ENTERABLE $D8</span></div>
+          </div>
+          <dl>
+            <div><dt>Island</dt><dd>BIRMINGHAMISLAND (iid=2)</dd></div>
+            <div><dt>Sector</dt><dd>14-13 (sid $DE)</dd></div>
+            <div><dt>Global (DION)</dt><dd>X=3266.5, Z=1327.5</dd></div>
+            <div><dt>Mesh / Extra</dt><dd>#09 / (2, 48, 249)</dd></div>
+          </dl>
+        </div>
+      </article>
+      <article class="card" data-island="27" data-landmark="0" data-enterable="1" data-search="dion dion north structure #14 01-02 14">
+        <a href="shots/b_151_iid27_01-02.png" target="_blank">
+          <img loading="lazy" src="shots/b_151_iid27_01-02.png" alt="Structure #14">
+        </a>
+        <div class="meta">
+          <div class="title-row">
+            <h3>#151 — Structure #14</h3>
+            <div class="badges"><span class="badge ent">ENTERABLE $D5</span></div>
+          </div>
+          <dl>
+            <div><dt>Island</dt><dd>DION NORTH (iid=27)</dd></div>
+            <div><dt>Sector</dt><dd>01-02 (sid $21)</dd></div>
+            <div><dt>Global (DION)</dt><dd>X=3317.5, Z=1380.5</dd></div>
+            <div><dt>Mesh / Extra</dt><dd>#14 / (0, 30, 20)</dd></div>
+          </dl>
+        </div>
+      </article>
+      <article class="card" data-island="27" data-landmark="0" data-enterable="1" data-search="dion dion north structure #14 02-01 14">
+        <a href="shots/b_152_iid27_02-01.png" target="_blank">
+          <img loading="lazy" src="shots/b_152_iid27_02-01.png" alt="Structure #14">
+        </a>
+        <div class="meta">
+          <div class="title-row">
+            <h3>#152 — Structure #14</h3>
+            <div class="badges"><span class="badge ent">ENTERABLE $D5</span></div>
+          </div>
+          <dl>
+            <div><dt>Island</dt><dd>DION NORTH (iid=27)</dd></div>
+            <div><dt>Sector</dt><dd>02-01 (sid $12)</dd></div>
+            <div><dt>Global (DION)</dt><dd>X=3318.5, Z=1379.5</dd></div>
+            <div><dt>Mesh / Extra</dt><dd>#14 / (0, 226, 226)</dd></div>
+          </dl>
+        </div>
+      </article>
+      <article class="card" data-island="27" data-landmark="0" data-enterable="0" data-search="dion dion north structure #27 06-01 27">
+        <a href="shots/b_153_iid27_06-01.png" target="_blank">
+          <img loading="lazy" src="shots/b_153_iid27_06-01.png" alt="Structure #27">
+        </a>
+        <div class="meta">
+          <div class="title-row">
+            <h3>#153 — Structure #27</h3>
+            <div class="badges"><span class="badge dec">SCENERY</span></div>
+          </div>
+          <dl>
+            <div><dt>Island</dt><dd>DION NORTH (iid=27)</dd></div>
+            <div><dt>Sector</dt><dd>06-01 (sid $16)</dd></div>
+            <div><dt>Global (DION)</dt><dd>X=3322.5, Z=1379.5</dd></div>
+            <div><dt>Mesh / Extra</dt><dd>#27 / (0, 0, 0)</dd></div>
+          </dl>
+        </div>
+      </article>
+      <article class="card" data-island="27" data-landmark="1" data-enterable="1" data-search="dion dion north annies bar 06-00 48">
+        <a href="shots/b_154_iid27_06-00.png" target="_blank">
+          <img loading="lazy" src="shots/b_154_iid27_06-00.png" alt="ANNIES BAR">
+        </a>
+        <div class="meta">
+          <div class="title-row">
+            <h3>#154 — ANNIES BAR</h3>
+            <div class="badges"><span class="badge lmk">LANDMARK</span><span class="badge ent">ENTERABLE $03</span></div>
+          </div>
+          <dl>
+            <div><dt>Island</dt><dd>DION NORTH (iid=27)</dd></div>
+            <div><dt>Sector</dt><dd>06-00 (sid $06)</dd></div>
+            <div><dt>Global (DION)</dt><dd>X=3322.5, Z=1378.5</dd></div>
+            <div><dt>Mesh / Extra</dt><dd>#48 / (1, 20, 30)</dd></div>
+          </dl>
+        </div>
+      </article>
+      <article class="card" data-island="27" data-landmark="0" data-enterable="1" data-search="dion dion north structure #4b 04-01 4b">
+        <a href="shots/b_155_iid27_04-01.png" target="_blank">
+          <img loading="lazy" src="shots/b_155_iid27_04-01.png" alt="Structure #4B">
+        </a>
+        <div class="meta">
+          <div class="title-row">
+            <h3>#155 — Structure #4B</h3>
+            <div class="badges"><span class="badge ent">ENTERABLE $B6</span></div>
+          </div>
+          <dl>
+            <div><dt>Island</dt><dd>DION NORTH (iid=27)</dd></div>
+            <div><dt>Sector</dt><dd>04-01 (sid $14)</dd></div>
+            <div><dt>Global (DION)</dt><dd>X=3320.5, Z=1379.5</dd></div>
+            <div><dt>Mesh / Extra</dt><dd>#4B / (36, 236, 0)</dd></div>
+          </dl>
+        </div>
+      </article>
+      <article class="card" data-island="27" data-landmark="0" data-enterable="1" data-search="dion dion north structure #4b 01-04 4b">
+        <a href="shots/b_156_iid27_01-04.png" target="_blank">
+          <img loading="lazy" src="shots/b_156_iid27_01-04.png" alt="Structure #4B">
+        </a>
+        <div class="meta">
+          <div class="title-row">
+            <h3>#156 — Structure #4B</h3>
+            <div class="badges"><span class="badge ent">ENTERABLE $B6</span></div>
+          </div>
+          <dl>
+            <div><dt>Island</dt><dd>DION NORTH (iid=27)</dd></div>
+            <div><dt>Sector</dt><dd>01-04 (sid $41)</dd></div>
+            <div><dt>Global (DION)</dt><dd>X=3317.5, Z=1382.5</dd></div>
+            <div><dt>Mesh / Extra</dt><dd>#4B / (38, 236, 0)</dd></div>
+          </dl>
+        </div>
+      </article>
+      <article class="card" data-island="27" data-landmark="0" data-enterable="1" data-search="dion dion north structure #47 00-05 47">
+        <a href="shots/b_157_iid27_00-05.png" target="_blank">
+          <img loading="lazy" src="shots/b_157_iid27_00-05.png" alt="Structure #47">
+        </a>
+        <div class="meta">
+          <div class="title-row">
+            <h3>#157 — Structure #47</h3>
+            <div class="badges"><span class="badge ent">ENTERABLE $04</span></div>
+          </div>
+          <dl>
+            <div><dt>Island</dt><dd>DION NORTH (iid=27)</dd></div>
+            <div><dt>Sector</dt><dd>00-05 (sid $50)</dd></div>
+            <div><dt>Global (DION)</dt><dd>X=3316.5, Z=1383.5</dd></div>
+            <div><dt>Mesh / Extra</dt><dd>#47 / (1, 27, 243)</dd></div>
+          </dl>
+        </div>
+      </article>
+      <article class="card" data-island="27" data-landmark="0" data-enterable="1" data-search="dion dion north structure #49 02-03 49">
+        <a href="shots/b_158_iid27_02-03.png" target="_blank">
+          <img loading="lazy" src="shots/b_158_iid27_02-03.png" alt="Structure #49">
+        </a>
+        <div class="meta">
+          <div class="title-row">
+            <h3>#158 — Structure #49</h3>
+            <div class="badges"><span class="badge ent">ENTERABLE $D0</span></div>
+          </div>
+          <dl>
+            <div><dt>Island</dt><dd>DION NORTH (iid=27)</dd></div>
+            <div><dt>Sector</dt><dd>02-03 (sid $32)</dd></div>
+            <div><dt>Global (DION)</dt><dd>X=3318.5, Z=1381.5</dd></div>
+            <div><dt>Mesh / Extra</dt><dd>#49 / (0, 206, 0)</dd></div>
+          </dl>
+        </div>
+      </article>
+      <article class="card" data-island="27" data-landmark="0" data-enterable="1" data-search="dion dion north structure #49 01-03 49">
+        <a href="shots/b_159_iid27_01-03.png" target="_blank">
+          <img loading="lazy" src="shots/b_159_iid27_01-03.png" alt="Structure #49">
+        </a>
+        <div class="meta">
+          <div class="title-row">
+            <h3>#159 — Structure #49</h3>
+            <div class="badges"><span class="badge ent">ENTERABLE $D0</span></div>
+          </div>
+          <dl>
+            <div><dt>Island</dt><dd>DION NORTH (iid=27)</dd></div>
+            <div><dt>Sector</dt><dd>01-03 (sid $31)</dd></div>
+            <div><dt>Global (DION)</dt><dd>X=3317.5, Z=1381.5</dd></div>
+            <div><dt>Mesh / Extra</dt><dd>#49 / (0, 50, 0)</dd></div>
+          </dl>
+        </div>
+      </article>
+      <article class="card" data-island="27" data-landmark="0" data-enterable="1" data-search="dion dion north structure #49 03-04 49">
+        <a href="shots/b_160_iid27_03-04.png" target="_blank">
+          <img loading="lazy" src="shots/b_160_iid27_03-04.png" alt="Structure #49">
+        </a>
+        <div class="meta">
+          <div class="title-row">
+            <h3>#160 — Structure #49</h3>
+            <div class="badges"><span class="badge ent">ENTERABLE $D0</span></div>
+          </div>
+          <dl>
+            <div><dt>Island</dt><dd>DION NORTH (iid=27)</dd></div>
+            <div><dt>Sector</dt><dd>03-04 (sid $43)</dd></div>
+            <div><dt>Global (DION)</dt><dd>X=3319.5, Z=1382.5</dd></div>
+            <div><dt>Mesh / Extra</dt><dd>#49 / (0, 206, 0)</dd></div>
+          </dl>
+        </div>
+      </article>
+      <article class="card" data-island="27" data-landmark="0" data-enterable="1" data-search="dion dion north structure #49 05-02 49">
+        <a href="shots/b_161_iid27_05-02.png" target="_blank">
+          <img loading="lazy" src="shots/b_161_iid27_05-02.png" alt="Structure #49">
+        </a>
+        <div class="meta">
+          <div class="title-row">
+            <h3>#161 — Structure #49</h3>
+            <div class="badges"><span class="badge ent">ENTERABLE $D0</span></div>
+          </div>
+          <dl>
+            <div><dt>Island</dt><dd>DION NORTH (iid=27)</dd></div>
+            <div><dt>Sector</dt><dd>05-02 (sid $25)</dd></div>
+            <div><dt>Global (DION)</dt><dd>X=3321.5, Z=1380.5</dd></div>
+            <div><dt>Mesh / Extra</dt><dd>#49 / (0, 206, 0)</dd></div>
+          </dl>
+        </div>
+      </article>
+      <article class="card" data-island="27" data-landmark="0" data-enterable="1" data-search="dion dion north structure #49 03-01 49">
+        <a href="shots/b_162_iid27_03-01.png" target="_blank">
+          <img loading="lazy" src="shots/b_162_iid27_03-01.png" alt="Structure #49">
+        </a>
+        <div class="meta">
+          <div class="title-row">
+            <h3>#162 — Structure #49</h3>
+            <div class="badges"><span class="badge ent">ENTERABLE $D0</span></div>
+          </div>
+          <dl>
+            <div><dt>Island</dt><dd>DION NORTH (iid=27)</dd></div>
+            <div><dt>Sector</dt><dd>03-01 (sid $13)</dd></div>
+            <div><dt>Global (DION)</dt><dd>X=3319.5, Z=1379.5</dd></div>
+            <div><dt>Mesh / Extra</dt><dd>#49 / (0, 0, 50)</dd></div>
+          </dl>
+        </div>
+      </article>
+      <article class="card" data-island="27" data-landmark="0" data-enterable="1" data-search="dion dion north structure #49 04-03 49">
+        <a href="shots/b_163_iid27_04-03.png" target="_blank">
+          <img loading="lazy" src="shots/b_163_iid27_04-03.png" alt="Structure #49">
+        </a>
+        <div class="meta">
+          <div class="title-row">
+            <h3>#163 — Structure #49</h3>
+            <div class="badges"><span class="badge ent">ENTERABLE $D0</span></div>
+          </div>
+          <dl>
+            <div><dt>Island</dt><dd>DION NORTH (iid=27)</dd></div>
+            <div><dt>Sector</dt><dd>04-03 (sid $34)</dd></div>
+            <div><dt>Global (DION)</dt><dd>X=3320.5, Z=1381.5</dd></div>
+            <div><dt>Mesh / Extra</dt><dd>#49 / (0, 0, 50)</dd></div>
+          </dl>
+        </div>
+      </article>
+      <article class="card" data-island="27" data-landmark="0" data-enterable="1" data-search="dion dion north structure #49 03-02 49">
+        <a href="shots/b_164_iid27_03-02.png" target="_blank">
+          <img loading="lazy" src="shots/b_164_iid27_03-02.png" alt="Structure #49">
+        </a>
+        <div class="meta">
+          <div class="title-row">
+            <h3>#164 — Structure #49</h3>
+            <div class="badges"><span class="badge ent">ENTERABLE $D0</span></div>
+          </div>
+          <dl>
+            <div><dt>Island</dt><dd>DION NORTH (iid=27)</dd></div>
+            <div><dt>Sector</dt><dd>03-02 (sid $23)</dd></div>
+            <div><dt>Global (DION)</dt><dd>X=3319.5, Z=1380.5</dd></div>
+            <div><dt>Mesh / Extra</dt><dd>#49 / (0, 0, 50)</dd></div>
+          </dl>
+        </div>
+      </article>
+      <article class="card" data-island="27" data-landmark="0" data-enterable="1" data-search="dion dion north structure #49 02-05 49">
+        <a href="shots/b_165_iid27_02-05.png" target="_blank">
+          <img loading="lazy" src="shots/b_165_iid27_02-05.png" alt="Structure #49">
+        </a>
+        <div class="meta">
+          <div class="title-row">
+            <h3>#165 — Structure #49</h3>
+            <div class="badges"><span class="badge ent">ENTERABLE $D0</span></div>
+          </div>
+          <dl>
+            <div><dt>Island</dt><dd>DION NORTH (iid=27)</dd></div>
+            <div><dt>Sector</dt><dd>02-05 (sid $52)</dd></div>
+            <div><dt>Global (DION)</dt><dd>X=3318.5, Z=1383.5</dd></div>
+            <div><dt>Mesh / Extra</dt><dd>#49 / (0, 0, 50)</dd></div>
+          </dl>
+        </div>
+      </article>
+      <article class="card" data-island="27" data-landmark="0" data-enterable="1" data-search="dion dion north structure #49 05-00 49">
+        <a href="shots/b_166_iid27_05-00.png" target="_blank">
+          <img loading="lazy" src="shots/b_166_iid27_05-00.png" alt="Structure #49">
+        </a>
+        <div class="meta">
+          <div class="title-row">
+            <h3>#166 — Structure #49</h3>
+            <div class="badges"><span class="badge ent">ENTERABLE $D0</span></div>
+          </div>
+          <dl>
+            <div><dt>Island</dt><dd>DION NORTH (iid=27)</dd></div>
+            <div><dt>Sector</dt><dd>05-00 (sid $05)</dd></div>
+            <div><dt>Global (DION)</dt><dd>X=3321.5, Z=1378.5</dd></div>
+            <div><dt>Mesh / Extra</dt><dd>#49 / (0, 0, 50)</dd></div>
+          </dl>
+        </div>
+      </article>
+      <article class="card" data-island="27" data-landmark="0" data-enterable="1" data-search="dion dion north structure #48 02-02 48">
+        <a href="shots/b_167_iid27_02-02.png" target="_blank">
+          <img loading="lazy" src="shots/b_167_iid27_02-02.png" alt="Structure #48">
+        </a>
+        <div class="meta">
+          <div class="title-row">
+            <h3>#167 — Structure #48</h3>
+            <div class="badges"><span class="badge ent">ENTERABLE $02</span></div>
+          </div>
+          <dl>
+            <div><dt>Island</dt><dd>DION NORTH (iid=27)</dd></div>
+            <div><dt>Sector</dt><dd>02-02 (sid $22)</dd></div>
+            <div><dt>Global (DION)</dt><dd>X=3318.5, Z=1380.5</dd></div>
+            <div><dt>Mesh / Extra</dt><dd>#48 / (1, 120, 10)</dd></div>
+          </dl>
+        </div>
+      </article>
+      <article class="card" data-island="27" data-landmark="0" data-enterable="1" data-search="dion dion north structure #48 01-05 48">
+        <a href="shots/b_168_iid27_01-05.png" target="_blank">
+          <img loading="lazy" src="shots/b_168_iid27_01-05.png" alt="Structure #48">
+        </a>
+        <div class="meta">
+          <div class="title-row">
+            <h3>#168 — Structure #48</h3>
+            <div class="badges"><span class="badge ent">ENTERABLE $02</span></div>
+          </div>
+          <dl>
+            <div><dt>Island</dt><dd>DION NORTH (iid=27)</dd></div>
+            <div><dt>Sector</dt><dd>01-05 (sid $51)</dd></div>
+            <div><dt>Global (DION)</dt><dd>X=3317.5, Z=1383.5</dd></div>
+            <div><dt>Mesh / Extra</dt><dd>#48 / (1, 120, 10)</dd></div>
+          </dl>
+        </div>
+      </article>
+      <article class="card" data-island="27" data-landmark="0" data-enterable="1" data-search="dion dion north structure #48 03-03 48">
+        <a href="shots/b_169_iid27_03-03.png" target="_blank">
+          <img loading="lazy" src="shots/b_169_iid27_03-03.png" alt="Structure #48">
+        </a>
+        <div class="meta">
+          <div class="title-row">
+            <h3>#169 — Structure #48</h3>
+            <div class="badges"><span class="badge ent">ENTERABLE $02</span></div>
+          </div>
+          <dl>
+            <div><dt>Island</dt><dd>DION NORTH (iid=27)</dd></div>
+            <div><dt>Sector</dt><dd>03-03 (sid $33)</dd></div>
+            <div><dt>Global (DION)</dt><dd>X=3319.5, Z=1381.5</dd></div>
+            <div><dt>Mesh / Extra</dt><dd>#48 / (1, 120, 10)</dd></div>
+          </dl>
+        </div>
+      </article>
+      <article class="card" data-island="27" data-landmark="0" data-enterable="1" data-search="dion dion north structure #48 04-00 48">
+        <a href="shots/b_170_iid27_04-00.png" target="_blank">
+          <img loading="lazy" src="shots/b_170_iid27_04-00.png" alt="Structure #48">
+        </a>
+        <div class="meta">
+          <div class="title-row">
+            <h3>#170 — Structure #48</h3>
+            <div class="badges"><span class="badge ent">ENTERABLE $02</span></div>
+          </div>
+          <dl>
+            <div><dt>Island</dt><dd>DION NORTH (iid=27)</dd></div>
+            <div><dt>Sector</dt><dd>04-00 (sid $04)</dd></div>
+            <div><dt>Global (DION)</dt><dd>X=3320.5, Z=1378.5</dd></div>
+            <div><dt>Mesh / Extra</dt><dd>#48 / (1, 120, 10)</dd></div>
+          </dl>
+        </div>
+      </article>
+      <article class="card" data-island="27" data-landmark="0" data-enterable="1" data-search="dion dion north structure #48 00-04 48">
+        <a href="shots/b_171_iid27_00-04.png" target="_blank">
+          <img loading="lazy" src="shots/b_171_iid27_00-04.png" alt="Structure #48">
+        </a>
+        <div class="meta">
+          <div class="title-row">
+            <h3>#171 — Structure #48</h3>
+            <div class="badges"><span class="badge ent">ENTERABLE $02</span></div>
+          </div>
+          <dl>
+            <div><dt>Island</dt><dd>DION NORTH (iid=27)</dd></div>
+            <div><dt>Sector</dt><dd>00-04 (sid $40)</dd></div>
+            <div><dt>Global (DION)</dt><dd>X=3316.5, Z=1382.5</dd></div>
+            <div><dt>Mesh / Extra</dt><dd>#48 / (1, 120, 10)</dd></div>
+          </dl>
+        </div>
+      </article>
+      <article class="card" data-island="27" data-landmark="0" data-enterable="1" data-search="dion dion north structure #48 04-02 48">
+        <a href="shots/b_172_iid27_04-02.png" target="_blank">
+          <img loading="lazy" src="shots/b_172_iid27_04-02.png" alt="Structure #48">
+        </a>
+        <div class="meta">
+          <div class="title-row">
+            <h3>#172 — Structure #48</h3>
+            <div class="badges"><span class="badge ent">ENTERABLE $51</span></div>
+          </div>
+          <dl>
+            <div><dt>Island</dt><dd>DION NORTH (iid=27)</dd></div>
+            <div><dt>Sector</dt><dd>04-02 (sid $24)</dd></div>
+            <div><dt>Global (DION)</dt><dd>X=3320.5, Z=1380.5</dd></div>
+            <div><dt>Mesh / Extra</dt><dd>#48 / (0, 136, 10)</dd></div>
+          </dl>
+        </div>
+      </article>
+      <article class="card" data-island="27" data-landmark="0" data-enterable="1" data-search="dion dion north structure #48 05-03 48">
+        <a href="shots/b_173_iid27_05-03.png" target="_blank">
+          <img loading="lazy" src="shots/b_173_iid27_05-03.png" alt="Structure #48">
+        </a>
+        <div class="meta">
+          <div class="title-row">
+            <h3>#173 — Structure #48</h3>
+            <div class="badges"><span class="badge ent">ENTERABLE $51</span></div>
+          </div>
+          <dl>
+            <div><dt>Island</dt><dd>DION NORTH (iid=27)</dd></div>
+            <div><dt>Sector</dt><dd>05-03 (sid $35)</dd></div>
+            <div><dt>Global (DION)</dt><dd>X=3321.5, Z=1381.5</dd></div>
+            <div><dt>Mesh / Extra</dt><dd>#48 / (0, 136, 10)</dd></div>
+          </dl>
+        </div>
+      </article>
+      <article class="card" data-island="27" data-landmark="0" data-enterable="1" data-search="dion dion north structure #48 05-01 48">
+        <a href="shots/b_174_iid27_05-01.png" target="_blank">
+          <img loading="lazy" src="shots/b_174_iid27_05-01.png" alt="Structure #48">
+        </a>
+        <div class="meta">
+          <div class="title-row">
+            <h3>#174 — Structure #48</h3>
+            <div class="badges"><span class="badge ent">ENTERABLE $51</span></div>
+          </div>
+          <dl>
+            <div><dt>Island</dt><dd>DION NORTH (iid=27)</dd></div>
+            <div><dt>Sector</dt><dd>05-01 (sid $15)</dd></div>
+            <div><dt>Global (DION)</dt><dd>X=3321.5, Z=1379.5</dd></div>
+            <div><dt>Mesh / Extra</dt><dd>#48 / (0, 136, 10)</dd></div>
+          </dl>
+        </div>
+      </article>
+      <article class="card" data-island="27" data-landmark="0" data-enterable="1" data-search="dion dion north structure #48 02-04 48">
+        <a href="shots/b_175_iid27_02-04.png" target="_blank">
+          <img loading="lazy" src="shots/b_175_iid27_02-04.png" alt="Structure #48">
+        </a>
+        <div class="meta">
+          <div class="title-row">
+            <h3>#175 — Structure #48</h3>
+            <div class="badges"><span class="badge ent">ENTERABLE $51</span></div>
+          </div>
+          <dl>
+            <div><dt>Island</dt><dd>DION NORTH (iid=27)</dd></div>
+            <div><dt>Sector</dt><dd>02-04 (sid $42)</dd></div>
+            <div><dt>Global (DION)</dt><dd>X=3318.5, Z=1382.5</dd></div>
+            <div><dt>Mesh / Extra</dt><dd>#48 / (0, 136, 10)</dd></div>
+          </dl>
+        </div>
+      </article>
+      <article class="card" data-island="27" data-landmark="0" data-enterable="1" data-search="dion dion north structure #48 03-05 48">
+        <a href="shots/b_176_iid27_03-05.png" target="_blank">
+          <img loading="lazy" src="shots/b_176_iid27_03-05.png" alt="Structure #48">
+        </a>
+        <div class="meta">
+          <div class="title-row">
+            <h3>#176 — Structure #48</h3>
+            <div class="badges"><span class="badge ent">ENTERABLE $51</span></div>
+          </div>
+          <dl>
+            <div><dt>Island</dt><dd>DION NORTH (iid=27)</dd></div>
+            <div><dt>Sector</dt><dd>03-05 (sid $53)</dd></div>
+            <div><dt>Global (DION)</dt><dd>X=3319.5, Z=1383.5</dd></div>
+            <div><dt>Mesh / Extra</dt><dd>#48 / (0, 136, 10)</dd></div>
+          </dl>
+        </div>
+      </article>
+      <article class="card" data-island="28" data-landmark="0" data-enterable="1" data-search="dion dion east structure #14 01-02 14">
+        <a href="shots/b_177_iid28_01-02.png" target="_blank">
+          <img loading="lazy" src="shots/b_177_iid28_01-02.png" alt="Structure #14">
+        </a>
+        <div class="meta">
+          <div class="title-row">
+            <h3>#177 — Structure #14</h3>
+            <div class="badges"><span class="badge ent">ENTERABLE $D5</span></div>
+          </div>
+          <dl>
+            <div><dt>Island</dt><dd>DION EAST (iid=28)</dd></div>
+            <div><dt>Sector</dt><dd>01-02 (sid $21)</dd></div>
+            <div><dt>Global (DION)</dt><dd>X=3317.5, Z=1300.5</dd></div>
+            <div><dt>Mesh / Extra</dt><dd>#14 / (0, 30, 20)</dd></div>
+          </dl>
+        </div>
+      </article>
+      <article class="card" data-island="28" data-landmark="0" data-enterable="1" data-search="dion dion east structure #14 02-01 14">
+        <a href="shots/b_178_iid28_02-01.png" target="_blank">
+          <img loading="lazy" src="shots/b_178_iid28_02-01.png" alt="Structure #14">
+        </a>
+        <div class="meta">
+          <div class="title-row">
+            <h3>#178 — Structure #14</h3>
+            <div class="badges"><span class="badge ent">ENTERABLE $D5</span></div>
+          </div>
+          <dl>
+            <div><dt>Island</dt><dd>DION EAST (iid=28)</dd></div>
+            <div><dt>Sector</dt><dd>02-01 (sid $12)</dd></div>
+            <div><dt>Global (DION)</dt><dd>X=3318.5, Z=1299.5</dd></div>
+            <div><dt>Mesh / Extra</dt><dd>#14 / (0, 226, 226)</dd></div>
+          </dl>
+        </div>
+      </article>
+      <article class="card" data-island="28" data-landmark="0" data-enterable="0" data-search="dion dion east structure #27 06-01 27">
+        <a href="shots/b_179_iid28_06-01.png" target="_blank">
+          <img loading="lazy" src="shots/b_179_iid28_06-01.png" alt="Structure #27">
+        </a>
+        <div class="meta">
+          <div class="title-row">
+            <h3>#179 — Structure #27</h3>
+            <div class="badges"><span class="badge dec">SCENERY</span></div>
+          </div>
+          <dl>
+            <div><dt>Island</dt><dd>DION EAST (iid=28)</dd></div>
+            <div><dt>Sector</dt><dd>06-01 (sid $16)</dd></div>
+            <div><dt>Global (DION)</dt><dd>X=3322.5, Z=1299.5</dd></div>
+            <div><dt>Mesh / Extra</dt><dd>#27 / (0, 0, 0)</dd></div>
+          </dl>
+        </div>
+      </article>
+      <article class="card" data-island="28" data-landmark="1" data-enterable="1" data-search="dion dion east annies bar 06-00 48">
+        <a href="shots/b_180_iid28_06-00.png" target="_blank">
+          <img loading="lazy" src="shots/b_180_iid28_06-00.png" alt="ANNIES BAR">
+        </a>
+        <div class="meta">
+          <div class="title-row">
+            <h3>#180 — ANNIES BAR</h3>
+            <div class="badges"><span class="badge lmk">LANDMARK</span><span class="badge ent">ENTERABLE $03</span></div>
+          </div>
+          <dl>
+            <div><dt>Island</dt><dd>DION EAST (iid=28)</dd></div>
+            <div><dt>Sector</dt><dd>06-00 (sid $06)</dd></div>
+            <div><dt>Global (DION)</dt><dd>X=3322.5, Z=1298.5</dd></div>
+            <div><dt>Mesh / Extra</dt><dd>#48 / (1, 20, 30)</dd></div>
+          </dl>
+        </div>
+      </article>
+      <article class="card" data-island="28" data-landmark="0" data-enterable="1" data-search="dion dion east structure #4b 04-01 4b">
+        <a href="shots/b_181_iid28_04-01.png" target="_blank">
+          <img loading="lazy" src="shots/b_181_iid28_04-01.png" alt="Structure #4B">
+        </a>
+        <div class="meta">
+          <div class="title-row">
+            <h3>#181 — Structure #4B</h3>
+            <div class="badges"><span class="badge ent">ENTERABLE $B6</span></div>
+          </div>
+          <dl>
+            <div><dt>Island</dt><dd>DION EAST (iid=28)</dd></div>
+            <div><dt>Sector</dt><dd>04-01 (sid $14)</dd></div>
+            <div><dt>Global (DION)</dt><dd>X=3320.5, Z=1299.5</dd></div>
+            <div><dt>Mesh / Extra</dt><dd>#4B / (36, 236, 0)</dd></div>
+          </dl>
+        </div>
+      </article>
+      <article class="card" data-island="28" data-landmark="0" data-enterable="1" data-search="dion dion east structure #4b 01-04 4b">
+        <a href="shots/b_182_iid28_01-04.png" target="_blank">
+          <img loading="lazy" src="shots/b_182_iid28_01-04.png" alt="Structure #4B">
+        </a>
+        <div class="meta">
+          <div class="title-row">
+            <h3>#182 — Structure #4B</h3>
+            <div class="badges"><span class="badge ent">ENTERABLE $B6</span></div>
+          </div>
+          <dl>
+            <div><dt>Island</dt><dd>DION EAST (iid=28)</dd></div>
+            <div><dt>Sector</dt><dd>01-04 (sid $41)</dd></div>
+            <div><dt>Global (DION)</dt><dd>X=3317.5, Z=1302.5</dd></div>
+            <div><dt>Mesh / Extra</dt><dd>#4B / (38, 236, 0)</dd></div>
+          </dl>
+        </div>
+      </article>
+      <article class="card" data-island="28" data-landmark="0" data-enterable="1" data-search="dion dion east structure #47 00-03 47">
+        <a href="shots/b_183_iid28_00-03.png" target="_blank">
+          <img loading="lazy" src="shots/b_183_iid28_00-03.png" alt="Structure #47">
+        </a>
+        <div class="meta">
+          <div class="title-row">
+            <h3>#183 — Structure #47</h3>
+            <div class="badges"><span class="badge ent">ENTERABLE $05</span></div>
+          </div>
+          <dl>
+            <div><dt>Island</dt><dd>DION EAST (iid=28)</dd></div>
+            <div><dt>Sector</dt><dd>00-03 (sid $30)</dd></div>
+            <div><dt>Global (DION)</dt><dd>X=3316.5, Z=1301.5</dd></div>
+            <div><dt>Mesh / Extra</dt><dd>#47 / (1, 47, 196)</dd></div>
+          </dl>
+        </div>
+      </article>
+      <article class="card" data-island="28" data-landmark="0" data-enterable="1" data-search="dion dion east structure #49 02-03 49">
+        <a href="shots/b_184_iid28_02-03.png" target="_blank">
+          <img loading="lazy" src="shots/b_184_iid28_02-03.png" alt="Structure #49">
+        </a>
+        <div class="meta">
+          <div class="title-row">
+            <h3>#184 — Structure #49</h3>
+            <div class="badges"><span class="badge ent">ENTERABLE $D0</span></div>
+          </div>
+          <dl>
+            <div><dt>Island</dt><dd>DION EAST (iid=28)</dd></div>
+            <div><dt>Sector</dt><dd>02-03 (sid $32)</dd></div>
+            <div><dt>Global (DION)</dt><dd>X=3318.5, Z=1301.5</dd></div>
+            <div><dt>Mesh / Extra</dt><dd>#49 / (0, 206, 0)</dd></div>
+          </dl>
+        </div>
+      </article>
+      <article class="card" data-island="28" data-landmark="0" data-enterable="1" data-search="dion dion east structure #49 01-03 49">
+        <a href="shots/b_185_iid28_01-03.png" target="_blank">
+          <img loading="lazy" src="shots/b_185_iid28_01-03.png" alt="Structure #49">
+        </a>
+        <div class="meta">
+          <div class="title-row">
+            <h3>#185 — Structure #49</h3>
+            <div class="badges"><span class="badge ent">ENTERABLE $D0</span></div>
+          </div>
+          <dl>
+            <div><dt>Island</dt><dd>DION EAST (iid=28)</dd></div>
+            <div><dt>Sector</dt><dd>01-03 (sid $31)</dd></div>
+            <div><dt>Global (DION)</dt><dd>X=3317.5, Z=1301.5</dd></div>
+            <div><dt>Mesh / Extra</dt><dd>#49 / (0, 50, 0)</dd></div>
+          </dl>
+        </div>
+      </article>
+      <article class="card" data-island="28" data-landmark="0" data-enterable="1" data-search="dion dion east structure #49 03-04 49">
+        <a href="shots/b_186_iid28_03-04.png" target="_blank">
+          <img loading="lazy" src="shots/b_186_iid28_03-04.png" alt="Structure #49">
+        </a>
+        <div class="meta">
+          <div class="title-row">
+            <h3>#186 — Structure #49</h3>
+            <div class="badges"><span class="badge ent">ENTERABLE $D0</span></div>
+          </div>
+          <dl>
+            <div><dt>Island</dt><dd>DION EAST (iid=28)</dd></div>
+            <div><dt>Sector</dt><dd>03-04 (sid $43)</dd></div>
+            <div><dt>Global (DION)</dt><dd>X=3319.5, Z=1302.5</dd></div>
+            <div><dt>Mesh / Extra</dt><dd>#49 / (0, 206, 0)</dd></div>
+          </dl>
+        </div>
+      </article>
+      <article class="card" data-island="28" data-landmark="0" data-enterable="1" data-search="dion dion east structure #49 05-02 49">
+        <a href="shots/b_187_iid28_05-02.png" target="_blank">
+          <img loading="lazy" src="shots/b_187_iid28_05-02.png" alt="Structure #49">
+        </a>
+        <div class="meta">
+          <div class="title-row">
+            <h3>#187 — Structure #49</h3>
+            <div class="badges"><span class="badge ent">ENTERABLE $D0</span></div>
+          </div>
+          <dl>
+            <div><dt>Island</dt><dd>DION EAST (iid=28)</dd></div>
+            <div><dt>Sector</dt><dd>05-02 (sid $25)</dd></div>
+            <div><dt>Global (DION)</dt><dd>X=3321.5, Z=1300.5</dd></div>
+            <div><dt>Mesh / Extra</dt><dd>#49 / (0, 206, 0)</dd></div>
+          </dl>
+        </div>
+      </article>
+      <article class="card" data-island="28" data-landmark="0" data-enterable="1" data-search="dion dion east structure #49 03-01 49">
+        <a href="shots/b_188_iid28_03-01.png" target="_blank">
+          <img loading="lazy" src="shots/b_188_iid28_03-01.png" alt="Structure #49">
+        </a>
+        <div class="meta">
+          <div class="title-row">
+            <h3>#188 — Structure #49</h3>
+            <div class="badges"><span class="badge ent">ENTERABLE $D0</span></div>
+          </div>
+          <dl>
+            <div><dt>Island</dt><dd>DION EAST (iid=28)</dd></div>
+            <div><dt>Sector</dt><dd>03-01 (sid $13)</dd></div>
+            <div><dt>Global (DION)</dt><dd>X=3319.5, Z=1299.5</dd></div>
+            <div><dt>Mesh / Extra</dt><dd>#49 / (0, 0, 50)</dd></div>
+          </dl>
+        </div>
+      </article>
+      <article class="card" data-island="28" data-landmark="0" data-enterable="1" data-search="dion dion east structure #49 04-03 49">
+        <a href="shots/b_189_iid28_04-03.png" target="_blank">
+          <img loading="lazy" src="shots/b_189_iid28_04-03.png" alt="Structure #49">
+        </a>
+        <div class="meta">
+          <div class="title-row">
+            <h3>#189 — Structure #49</h3>
+            <div class="badges"><span class="badge ent">ENTERABLE $D0</span></div>
+          </div>
+          <dl>
+            <div><dt>Island</dt><dd>DION EAST (iid=28)</dd></div>
+            <div><dt>Sector</dt><dd>04-03 (sid $34)</dd></div>
+            <div><dt>Global (DION)</dt><dd>X=3320.5, Z=1301.5</dd></div>
+            <div><dt>Mesh / Extra</dt><dd>#49 / (0, 0, 50)</dd></div>
+          </dl>
+        </div>
+      </article>
+      <article class="card" data-island="28" data-landmark="0" data-enterable="1" data-search="dion dion east structure #49 03-02 49">
+        <a href="shots/b_190_iid28_03-02.png" target="_blank">
+          <img loading="lazy" src="shots/b_190_iid28_03-02.png" alt="Structure #49">
+        </a>
+        <div class="meta">
+          <div class="title-row">
+            <h3>#190 — Structure #49</h3>
+            <div class="badges"><span class="badge ent">ENTERABLE $D0</span></div>
+          </div>
+          <dl>
+            <div><dt>Island</dt><dd>DION EAST (iid=28)</dd></div>
+            <div><dt>Sector</dt><dd>03-02 (sid $23)</dd></div>
+            <div><dt>Global (DION)</dt><dd>X=3319.5, Z=1300.5</dd></div>
+            <div><dt>Mesh / Extra</dt><dd>#49 / (0, 0, 50)</dd></div>
+          </dl>
+        </div>
+      </article>
+      <article class="card" data-island="28" data-landmark="0" data-enterable="1" data-search="dion dion east structure #49 02-05 49">
+        <a href="shots/b_191_iid28_02-05.png" target="_blank">
+          <img loading="lazy" src="shots/b_191_iid28_02-05.png" alt="Structure #49">
+        </a>
+        <div class="meta">
+          <div class="title-row">
+            <h3>#191 — Structure #49</h3>
+            <div class="badges"><span class="badge ent">ENTERABLE $D0</span></div>
+          </div>
+          <dl>
+            <div><dt>Island</dt><dd>DION EAST (iid=28)</dd></div>
+            <div><dt>Sector</dt><dd>02-05 (sid $52)</dd></div>
+            <div><dt>Global (DION)</dt><dd>X=3318.5, Z=1303.5</dd></div>
+            <div><dt>Mesh / Extra</dt><dd>#49 / (0, 0, 50)</dd></div>
+          </dl>
+        </div>
+      </article>
+      <article class="card" data-island="28" data-landmark="0" data-enterable="1" data-search="dion dion east structure #49 05-00 49">
+        <a href="shots/b_192_iid28_05-00.png" target="_blank">
+          <img loading="lazy" src="shots/b_192_iid28_05-00.png" alt="Structure #49">
+        </a>
+        <div class="meta">
+          <div class="title-row">
+            <h3>#192 — Structure #49</h3>
+            <div class="badges"><span class="badge ent">ENTERABLE $D0</span></div>
+          </div>
+          <dl>
+            <div><dt>Island</dt><dd>DION EAST (iid=28)</dd></div>
+            <div><dt>Sector</dt><dd>05-00 (sid $05)</dd></div>
+            <div><dt>Global (DION)</dt><dd>X=3321.5, Z=1298.5</dd></div>
+            <div><dt>Mesh / Extra</dt><dd>#49 / (0, 0, 50)</dd></div>
+          </dl>
+        </div>
+      </article>
+      <article class="card" data-island="28" data-landmark="0" data-enterable="1" data-search="dion dion east structure #48 02-02 48">
+        <a href="shots/b_193_iid28_02-02.png" target="_blank">
+          <img loading="lazy" src="shots/b_193_iid28_02-02.png" alt="Structure #48">
+        </a>
+        <div class="meta">
+          <div class="title-row">
+            <h3>#193 — Structure #48</h3>
+            <div class="badges"><span class="badge ent">ENTERABLE $02</span></div>
+          </div>
+          <dl>
+            <div><dt>Island</dt><dd>DION EAST (iid=28)</dd></div>
+            <div><dt>Sector</dt><dd>02-02 (sid $22)</dd></div>
+            <div><dt>Global (DION)</dt><dd>X=3318.5, Z=1300.5</dd></div>
+            <div><dt>Mesh / Extra</dt><dd>#48 / (1, 120, 10)</dd></div>
+          </dl>
+        </div>
+      </article>
+      <article class="card" data-island="28" data-landmark="0" data-enterable="1" data-search="dion dion east structure #48 01-05 48">
+        <a href="shots/b_194_iid28_01-05.png" target="_blank">
+          <img loading="lazy" src="shots/b_194_iid28_01-05.png" alt="Structure #48">
+        </a>
+        <div class="meta">
+          <div class="title-row">
+            <h3>#194 — Structure #48</h3>
+            <div class="badges"><span class="badge ent">ENTERABLE $02</span></div>
+          </div>
+          <dl>
+            <div><dt>Island</dt><dd>DION EAST (iid=28)</dd></div>
+            <div><dt>Sector</dt><dd>01-05 (sid $51)</dd></div>
+            <div><dt>Global (DION)</dt><dd>X=3317.5, Z=1303.5</dd></div>
+            <div><dt>Mesh / Extra</dt><dd>#48 / (1, 120, 10)</dd></div>
+          </dl>
+        </div>
+      </article>
+      <article class="card" data-island="28" data-landmark="0" data-enterable="1" data-search="dion dion east structure #48 03-03 48">
+        <a href="shots/b_195_iid28_03-03.png" target="_blank">
+          <img loading="lazy" src="shots/b_195_iid28_03-03.png" alt="Structure #48">
+        </a>
+        <div class="meta">
+          <div class="title-row">
+            <h3>#195 — Structure #48</h3>
+            <div class="badges"><span class="badge ent">ENTERABLE $02</span></div>
+          </div>
+          <dl>
+            <div><dt>Island</dt><dd>DION EAST (iid=28)</dd></div>
+            <div><dt>Sector</dt><dd>03-03 (sid $33)</dd></div>
+            <div><dt>Global (DION)</dt><dd>X=3319.5, Z=1301.5</dd></div>
+            <div><dt>Mesh / Extra</dt><dd>#48 / (1, 120, 10)</dd></div>
+          </dl>
+        </div>
+      </article>
+      <article class="card" data-island="28" data-landmark="0" data-enterable="1" data-search="dion dion east structure #48 04-00 48">
+        <a href="shots/b_196_iid28_04-00.png" target="_blank">
+          <img loading="lazy" src="shots/b_196_iid28_04-00.png" alt="Structure #48">
+        </a>
+        <div class="meta">
+          <div class="title-row">
+            <h3>#196 — Structure #48</h3>
+            <div class="badges"><span class="badge ent">ENTERABLE $02</span></div>
+          </div>
+          <dl>
+            <div><dt>Island</dt><dd>DION EAST (iid=28)</dd></div>
+            <div><dt>Sector</dt><dd>04-00 (sid $04)</dd></div>
+            <div><dt>Global (DION)</dt><dd>X=3320.5, Z=1298.5</dd></div>
+            <div><dt>Mesh / Extra</dt><dd>#48 / (1, 120, 10)</dd></div>
+          </dl>
+        </div>
+      </article>
+      <article class="card" data-island="28" data-landmark="0" data-enterable="1" data-search="dion dion east structure #48 00-04 48">
+        <a href="shots/b_197_iid28_00-04.png" target="_blank">
+          <img loading="lazy" src="shots/b_197_iid28_00-04.png" alt="Structure #48">
+        </a>
+        <div class="meta">
+          <div class="title-row">
+            <h3>#197 — Structure #48</h3>
+            <div class="badges"><span class="badge ent">ENTERABLE $02</span></div>
+          </div>
+          <dl>
+            <div><dt>Island</dt><dd>DION EAST (iid=28)</dd></div>
+            <div><dt>Sector</dt><dd>00-04 (sid $40)</dd></div>
+            <div><dt>Global (DION)</dt><dd>X=3316.5, Z=1302.5</dd></div>
+            <div><dt>Mesh / Extra</dt><dd>#48 / (1, 120, 10)</dd></div>
+          </dl>
+        </div>
+      </article>
+      <article class="card" data-island="28" data-landmark="0" data-enterable="1" data-search="dion dion east structure #48 04-02 48">
+        <a href="shots/b_198_iid28_04-02.png" target="_blank">
+          <img loading="lazy" src="shots/b_198_iid28_04-02.png" alt="Structure #48">
+        </a>
+        <div class="meta">
+          <div class="title-row">
+            <h3>#198 — Structure #48</h3>
+            <div class="badges"><span class="badge ent">ENTERABLE $51</span></div>
+          </div>
+          <dl>
+            <div><dt>Island</dt><dd>DION EAST (iid=28)</dd></div>
+            <div><dt>Sector</dt><dd>04-02 (sid $24)</dd></div>
+            <div><dt>Global (DION)</dt><dd>X=3320.5, Z=1300.5</dd></div>
+            <div><dt>Mesh / Extra</dt><dd>#48 / (0, 136, 10)</dd></div>
+          </dl>
+        </div>
+      </article>
+      <article class="card" data-island="28" data-landmark="0" data-enterable="1" data-search="dion dion east structure #48 05-03 48">
+        <a href="shots/b_199_iid28_05-03.png" target="_blank">
+          <img loading="lazy" src="shots/b_199_iid28_05-03.png" alt="Structure #48">
+        </a>
+        <div class="meta">
+          <div class="title-row">
+            <h3>#199 — Structure #48</h3>
+            <div class="badges"><span class="badge ent">ENTERABLE $51</span></div>
+          </div>
+          <dl>
+            <div><dt>Island</dt><dd>DION EAST (iid=28)</dd></div>
+            <div><dt>Sector</dt><dd>05-03 (sid $35)</dd></div>
+            <div><dt>Global (DION)</dt><dd>X=3321.5, Z=1301.5</dd></div>
+            <div><dt>Mesh / Extra</dt><dd>#48 / (0, 136, 10)</dd></div>
+          </dl>
+        </div>
+      </article>
+      <article class="card" data-island="28" data-landmark="0" data-enterable="1" data-search="dion dion east structure #48 05-01 48">
+        <a href="shots/b_200_iid28_05-01.png" target="_blank">
+          <img loading="lazy" src="shots/b_200_iid28_05-01.png" alt="Structure #48">
+        </a>
+        <div class="meta">
+          <div class="title-row">
+            <h3>#200 — Structure #48</h3>
+            <div class="badges"><span class="badge ent">ENTERABLE $51</span></div>
+          </div>
+          <dl>
+            <div><dt>Island</dt><dd>DION EAST (iid=28)</dd></div>
+            <div><dt>Sector</dt><dd>05-01 (sid $15)</dd></div>
+            <div><dt>Global (DION)</dt><dd>X=3321.5, Z=1299.5</dd></div>
+            <div><dt>Mesh / Extra</dt><dd>#48 / (0, 136, 10)</dd></div>
+          </dl>
+        </div>
+      </article>
+      <article class="card" data-island="28" data-landmark="0" data-enterable="1" data-search="dion dion east structure #48 02-04 48">
+        <a href="shots/b_201_iid28_02-04.png" target="_blank">
+          <img loading="lazy" src="shots/b_201_iid28_02-04.png" alt="Structure #48">
+        </a>
+        <div class="meta">
+          <div class="title-row">
+            <h3>#201 — Structure #48</h3>
+            <div class="badges"><span class="badge ent">ENTERABLE $51</span></div>
+          </div>
+          <dl>
+            <div><dt>Island</dt><dd>DION EAST (iid=28)</dd></div>
+            <div><dt>Sector</dt><dd>02-04 (sid $42)</dd></div>
+            <div><dt>Global (DION)</dt><dd>X=3318.5, Z=1302.5</dd></div>
+            <div><dt>Mesh / Extra</dt><dd>#48 / (0, 136, 10)</dd></div>
+          </dl>
+        </div>
+      </article>
+      <article class="card" data-island="28" data-landmark="0" data-enterable="1" data-search="dion dion east structure #48 03-05 48">
+        <a href="shots/b_202_iid28_03-05.png" target="_blank">
+          <img loading="lazy" src="shots/b_202_iid28_03-05.png" alt="Structure #48">
+        </a>
+        <div class="meta">
+          <div class="title-row">
+            <h3>#202 — Structure #48</h3>
+            <div class="badges"><span class="badge ent">ENTERABLE $51</span></div>
+          </div>
+          <dl>
+            <div><dt>Island</dt><dd>DION EAST (iid=28)</dd></div>
+            <div><dt>Sector</dt><dd>03-05 (sid $53)</dd></div>
+            <div><dt>Global (DION)</dt><dd>X=3319.5, Z=1303.5</dd></div>
+            <div><dt>Mesh / Extra</dt><dd>#48 / (0, 136, 10)</dd></div>
+          </dl>
+        </div>
+      </article></main>
+<script>
+const cards = [...document.querySelectorAll('.card')];
+const qEl = document.getElementById('q');
+const visEl = document.getElementById('visCount');
+const btnLmk = document.getElementById('btnLmk');
+const btnEnt = document.getElementById('btnEnt');
+let curIsl = 'all', onlyLmk = false, onlyEnt = false;
+function apply() {
+  const q = qEl.value.trim().toLowerCase();
+  let shown = 0;
+  for (const c of cards) {
+    const ok = (curIsl === 'all' || c.dataset.island === curIsl)
+      && (!onlyLmk || c.dataset.landmark === '1')
+      && (!onlyEnt || c.dataset.enterable === '1')
+      && (!q || c.dataset.search.includes(q));
+    c.style.display = ok ? '' : 'none';
+    if (ok) shown++;
+  }
+  visEl.textContent = shown;
+}
+document.querySelectorAll('.fbtn[data-island]').forEach(b => b.addEventListener('click', () => {
+  document.querySelectorAll('.fbtn[data-island]').forEach(x => x.classList.remove('active'));
+  b.classList.add('active');
+  curIsl = b.dataset.island;
+  apply();
+}));
+btnLmk.addEventListener('click', () => { onlyLmk = !onlyLmk; btnLmk.classList.toggle('active', onlyLmk); apply(); });
+btnEnt.addEventListener('click', () => { onlyEnt = !onlyEnt; btnEnt.classList.toggle('active', onlyEnt); apply(); });
+qEl.addEventListener('input', apply);
+</script>
+</body>
+</html>

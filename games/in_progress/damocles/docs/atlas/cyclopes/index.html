@@ -1,0 +1,395 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Damocles — CYCLOPES Building Contact Card (18)</title>
+<style>
+  :root { --bg:#0e1116; --card:#171c24; --border:#2a3240; --text:#e6edf3; --muted:#94a3b8; --accent:#38bdf8; }
+  * { box-sizing:border-box; }
+  body { margin:0; font-family:system-ui,-apple-system,sans-serif; background:var(--bg); color:var(--text); }
+  header { position:sticky; top:0; z-index:10; background:#12161e; border-bottom:1px solid var(--border); padding:14px 20px; }
+  .head-top { display:flex; justify-content:space-between; align-items:center; flex-wrap:wrap; gap:12px; }
+  h1 { margin:0; font-size:20px; }
+  .stats { color:var(--muted); font-size:13px; margin-top:4px; }
+  .navlinks { display:flex; gap:8px; }
+  .btn { background:#1d4ed8; color:#fff; text-decoration:none; padding:6px 12px; border-radius:6px; font-size:13px; }
+  .controls { display:flex; flex-wrap:wrap; gap:8px; margin-top:12px; align-items:center; }
+  input[type=search] { background:#0b0e13; color:var(--text); border:1px solid var(--border); border-radius:6px; padding:7px 11px; min-width:250px; font-size:13px; }
+  .fbtn { background:#1e2633; color:var(--text); border:1px solid var(--border); border-radius:6px; padding:6px 10px; cursor:pointer; font-size:12px; }
+  .fbtn.active { background:#0369a1; border-color:var(--accent); }
+  main { padding:18px 20px 48px; display:grid; grid-template-columns:repeat(auto-fill, minmax(330px, 1fr)); gap:16px; }
+  .card { background:var(--card); border:1px solid var(--border); border-radius:8px; overflow:hidden; display:flex; flex-direction:column; }
+  .card img { width:100%; height:auto; display:block; image-rendering:pixelated; background:#000; border-bottom:1px solid var(--border); }
+  .meta { padding:12px 14px; }
+  .title-row { display:flex; justify-content:space-between; align-items:flex-start; gap:8px; margin-bottom:10px; }
+  .title-row h3 { margin:0; font-size:15px; line-height:1.25; }
+  .badges { display:flex; flex-wrap:wrap; gap:4px; justify-content:flex-end; }
+  .badge { font-size:10px; font-weight:700; padding:2px 6px; border-radius:4px; white-space:nowrap; }
+  .badge.lmk { background:#854d0e; color:#fef08a; }
+  .badge.tp { background:#155e75; color:#cffafe; }
+  .badge.ent { background:#1e3a8a; color:#bfdbfe; }
+  .badge.dec { background:#334155; color:#cbd5e1; }
+  dl { margin:0; display:grid; grid-template-columns:1fr 1fr; gap:6px 12px; font-size:12px; }
+  dt { color:var(--muted); font-size:11px; }
+  dd { margin:0; font-family:ui-monospace,monospace; }
+</style>
+</head>
+<body>
+<header>
+  <div class="head-top">
+    <div>
+      <h1>Damocles — CYCLOPES Building Contact Card</h1>
+      <div class="stats">18 buildings across 1 island(s) | 1 named landmarks | 15 enterable/special | <span id="visCount">18</span> shown</div>
+    </div>
+    <div class="navlinks">
+      <a class="btn" href="../../maps/cyclopes/index.html">Road &amp; Coastline Maps</a>
+      <a class="btn" style="background:#334155;" href="../index.html">All Planets</a>
+    </div>
+  </div>
+  <div class="controls">
+    <input id="q" type="search" placeholder="Search landmark, sector (07-08), mesh (#1C)...">
+    <button class="fbtn active" data-island="all">All (18)</button>
+    <button class="fbtn" data-island="53">IDI CENTRE (18)</button>
+    <button class="fbtn" id="btnLmk">Named Landmarks (1)</button>
+    <button class="fbtn" id="btnEnt">Enterable Only (15)</button>
+  </div>
+</header>
+<main id="grid">
+      <article class="card" data-island="53" data-landmark="0" data-enterable="0" data-search="cyclopes idi centre structure #7e 04-01 7e">
+        <a href="shots/b_001_iid53_04-01.png" target="_blank">
+          <img loading="lazy" src="shots/b_001_iid53_04-01.png" alt="Structure #7E">
+        </a>
+        <div class="meta">
+          <div class="title-row">
+            <h3>#001 — Structure #7E</h3>
+            <div class="badges"><span class="badge dec">SCENERY</span></div>
+          </div>
+          <dl>
+            <div><dt>Island</dt><dd>IDI CENTRE (iid=53)</dd></div>
+            <div><dt>Sector</dt><dd>04-01 (sid $14)</dd></div>
+            <div><dt>Global (CYCLOPES)</dt><dd>X=3491.5, Z=1446.5</dd></div>
+            <div><dt>Mesh / Extra</dt><dd>#7E / (0, 0, 0)</dd></div>
+          </dl>
+        </div>
+      </article>
+      <article class="card" data-island="53" data-landmark="0" data-enterable="0" data-search="cyclopes idi centre structure #7e 04-02 7e">
+        <a href="shots/b_002_iid53_04-02.png" target="_blank">
+          <img loading="lazy" src="shots/b_002_iid53_04-02.png" alt="Structure #7E">
+        </a>
+        <div class="meta">
+          <div class="title-row">
+            <h3>#002 — Structure #7E</h3>
+            <div class="badges"><span class="badge dec">SCENERY</span></div>
+          </div>
+          <dl>
+            <div><dt>Island</dt><dd>IDI CENTRE (iid=53)</dd></div>
+            <div><dt>Sector</dt><dd>04-02 (sid $24)</dd></div>
+            <div><dt>Global (CYCLOPES)</dt><dd>X=3491.5, Z=1447.5</dd></div>
+            <div><dt>Mesh / Extra</dt><dd>#7E / (0, 0, 0)</dd></div>
+          </dl>
+        </div>
+      </article>
+      <article class="card" data-island="53" data-landmark="0" data-enterable="0" data-search="cyclopes idi centre structure #7e 04-03 7e">
+        <a href="shots/b_003_iid53_04-03.png" target="_blank">
+          <img loading="lazy" src="shots/b_003_iid53_04-03.png" alt="Structure #7E">
+        </a>
+        <div class="meta">
+          <div class="title-row">
+            <h3>#003 — Structure #7E</h3>
+            <div class="badges"><span class="badge dec">SCENERY</span></div>
+          </div>
+          <dl>
+            <div><dt>Island</dt><dd>IDI CENTRE (iid=53)</dd></div>
+            <div><dt>Sector</dt><dd>04-03 (sid $34)</dd></div>
+            <div><dt>Global (CYCLOPES)</dt><dd>X=3491.5, Z=1448.5</dd></div>
+            <div><dt>Mesh / Extra</dt><dd>#7E / (0, 0, 0)</dd></div>
+          </dl>
+        </div>
+      </article>
+      <article class="card" data-island="53" data-landmark="0" data-enterable="1" data-search="cyclopes idi centre structure #24 01-00 24">
+        <a href="shots/b_004_iid53_01-00.png" target="_blank">
+          <img loading="lazy" src="shots/b_004_iid53_01-00.png" alt="Structure #24">
+        </a>
+        <div class="meta">
+          <div class="title-row">
+            <h3>#004 — Structure #24</h3>
+            <div class="badges"><span class="badge ent">ENTERABLE $08</span></div>
+          </div>
+          <dl>
+            <div><dt>Island</dt><dd>IDI CENTRE (iid=53)</dd></div>
+            <div><dt>Sector</dt><dd>01-00 (sid $01)</dd></div>
+            <div><dt>Global (CYCLOPES)</dt><dd>X=3488.5, Z=1445.5</dd></div>
+            <div><dt>Mesh / Extra</dt><dd>#24 / (0, 0, 233)</dd></div>
+          </dl>
+        </div>
+      </article>
+      <article class="card" data-island="53" data-landmark="0" data-enterable="1" data-search="cyclopes idi centre structure #24 02-00 24">
+        <a href="shots/b_005_iid53_02-00.png" target="_blank">
+          <img loading="lazy" src="shots/b_005_iid53_02-00.png" alt="Structure #24">
+        </a>
+        <div class="meta">
+          <div class="title-row">
+            <h3>#005 — Structure #24</h3>
+            <div class="badges"><span class="badge ent">ENTERABLE $08</span></div>
+          </div>
+          <dl>
+            <div><dt>Island</dt><dd>IDI CENTRE (iid=53)</dd></div>
+            <div><dt>Sector</dt><dd>02-00 (sid $02)</dd></div>
+            <div><dt>Global (CYCLOPES)</dt><dd>X=3489.5, Z=1445.5</dd></div>
+            <div><dt>Mesh / Extra</dt><dd>#24 / (0, 0, 233)</dd></div>
+          </dl>
+        </div>
+      </article>
+      <article class="card" data-island="53" data-landmark="0" data-enterable="1" data-search="cyclopes idi centre structure #24 03-00 24">
+        <a href="shots/b_006_iid53_03-00.png" target="_blank">
+          <img loading="lazy" src="shots/b_006_iid53_03-00.png" alt="Structure #24">
+        </a>
+        <div class="meta">
+          <div class="title-row">
+            <h3>#006 — Structure #24</h3>
+            <div class="badges"><span class="badge ent">ENTERABLE $08</span></div>
+          </div>
+          <dl>
+            <div><dt>Island</dt><dd>IDI CENTRE (iid=53)</dd></div>
+            <div><dt>Sector</dt><dd>03-00 (sid $03)</dd></div>
+            <div><dt>Global (CYCLOPES)</dt><dd>X=3490.5, Z=1445.5</dd></div>
+            <div><dt>Mesh / Extra</dt><dd>#24 / (0, 0, 233)</dd></div>
+          </dl>
+        </div>
+      </article>
+      <article class="card" data-island="53" data-landmark="0" data-enterable="1" data-search="cyclopes idi centre structure #24 01-04 24">
+        <a href="shots/b_007_iid53_01-04.png" target="_blank">
+          <img loading="lazy" src="shots/b_007_iid53_01-04.png" alt="Structure #24">
+        </a>
+        <div class="meta">
+          <div class="title-row">
+            <h3>#007 — Structure #24</h3>
+            <div class="badges"><span class="badge ent">ENTERABLE $08</span></div>
+          </div>
+          <dl>
+            <div><dt>Island</dt><dd>IDI CENTRE (iid=53)</dd></div>
+            <div><dt>Sector</dt><dd>01-04 (sid $41)</dd></div>
+            <div><dt>Global (CYCLOPES)</dt><dd>X=3488.5, Z=1449.5</dd></div>
+            <div><dt>Mesh / Extra</dt><dd>#24 / (0, 0, 23)</dd></div>
+          </dl>
+        </div>
+      </article>
+      <article class="card" data-island="53" data-landmark="0" data-enterable="1" data-search="cyclopes idi centre structure #24 02-04 24">
+        <a href="shots/b_008_iid53_02-04.png" target="_blank">
+          <img loading="lazy" src="shots/b_008_iid53_02-04.png" alt="Structure #24">
+        </a>
+        <div class="meta">
+          <div class="title-row">
+            <h3>#008 — Structure #24</h3>
+            <div class="badges"><span class="badge ent">ENTERABLE $08</span></div>
+          </div>
+          <dl>
+            <div><dt>Island</dt><dd>IDI CENTRE (iid=53)</dd></div>
+            <div><dt>Sector</dt><dd>02-04 (sid $42)</dd></div>
+            <div><dt>Global (CYCLOPES)</dt><dd>X=3489.5, Z=1449.5</dd></div>
+            <div><dt>Mesh / Extra</dt><dd>#24 / (0, 0, 23)</dd></div>
+          </dl>
+        </div>
+      </article>
+      <article class="card" data-island="53" data-landmark="0" data-enterable="1" data-search="cyclopes idi centre structure #24 03-04 24">
+        <a href="shots/b_009_iid53_03-04.png" target="_blank">
+          <img loading="lazy" src="shots/b_009_iid53_03-04.png" alt="Structure #24">
+        </a>
+        <div class="meta">
+          <div class="title-row">
+            <h3>#009 — Structure #24</h3>
+            <div class="badges"><span class="badge ent">ENTERABLE $08</span></div>
+          </div>
+          <dl>
+            <div><dt>Island</dt><dd>IDI CENTRE (iid=53)</dd></div>
+            <div><dt>Sector</dt><dd>03-04 (sid $43)</dd></div>
+            <div><dt>Global (CYCLOPES)</dt><dd>X=3490.5, Z=1449.5</dd></div>
+            <div><dt>Mesh / Extra</dt><dd>#24 / (0, 0, 23)</dd></div>
+          </dl>
+        </div>
+      </article>
+      <article class="card" data-island="53" data-landmark="0" data-enterable="1" data-search="cyclopes idi centre structure #13 03-03 13">
+        <a href="shots/b_010_iid53_03-03.png" target="_blank">
+          <img loading="lazy" src="shots/b_010_iid53_03-03.png" alt="Structure #13">
+        </a>
+        <div class="meta">
+          <div class="title-row">
+            <h3>#010 — Structure #13</h3>
+            <div class="badges"><span class="badge ent">ENTERABLE $BC</span></div>
+          </div>
+          <dl>
+            <div><dt>Island</dt><dd>IDI CENTRE (iid=53)</dd></div>
+            <div><dt>Sector</dt><dd>03-03 (sid $33)</dd></div>
+            <div><dt>Global (CYCLOPES)</dt><dd>X=3490.5, Z=1448.5</dd></div>
+            <div><dt>Mesh / Extra</dt><dd>#13 / (0, 191, 65)</dd></div>
+          </dl>
+        </div>
+      </article>
+      <article class="card" data-island="53" data-landmark="0" data-enterable="1" data-search="cyclopes idi centre structure #13 01-03 13">
+        <a href="shots/b_011_iid53_01-03.png" target="_blank">
+          <img loading="lazy" src="shots/b_011_iid53_01-03.png" alt="Structure #13">
+        </a>
+        <div class="meta">
+          <div class="title-row">
+            <h3>#011 — Structure #13</h3>
+            <div class="badges"><span class="badge ent">ENTERABLE $BC</span></div>
+          </div>
+          <dl>
+            <div><dt>Island</dt><dd>IDI CENTRE (iid=53)</dd></div>
+            <div><dt>Sector</dt><dd>01-03 (sid $31)</dd></div>
+            <div><dt>Global (CYCLOPES)</dt><dd>X=3488.5, Z=1448.5</dd></div>
+            <div><dt>Mesh / Extra</dt><dd>#13 / (0, 65, 65)</dd></div>
+          </dl>
+        </div>
+      </article>
+      <article class="card" data-island="53" data-landmark="0" data-enterable="1" data-search="cyclopes idi centre structure #13 01-01 13">
+        <a href="shots/b_012_iid53_01-01.png" target="_blank">
+          <img loading="lazy" src="shots/b_012_iid53_01-01.png" alt="Structure #13">
+        </a>
+        <div class="meta">
+          <div class="title-row">
+            <h3>#012 — Structure #13</h3>
+            <div class="badges"><span class="badge ent">ENTERABLE $BD</span></div>
+          </div>
+          <dl>
+            <div><dt>Island</dt><dd>IDI CENTRE (iid=53)</dd></div>
+            <div><dt>Sector</dt><dd>01-01 (sid $11)</dd></div>
+            <div><dt>Global (CYCLOPES)</dt><dd>X=3488.5, Z=1446.5</dd></div>
+            <div><dt>Mesh / Extra</dt><dd>#13 / (0, 65, 191)</dd></div>
+          </dl>
+        </div>
+      </article>
+      <article class="card" data-island="53" data-landmark="0" data-enterable="1" data-search="cyclopes idi centre structure #13 03-01 13">
+        <a href="shots/b_013_iid53_03-01.png" target="_blank">
+          <img loading="lazy" src="shots/b_013_iid53_03-01.png" alt="Structure #13">
+        </a>
+        <div class="meta">
+          <div class="title-row">
+            <h3>#013 — Structure #13</h3>
+            <div class="badges"><span class="badge ent">ENTERABLE $BD</span></div>
+          </div>
+          <dl>
+            <div><dt>Island</dt><dd>IDI CENTRE (iid=53)</dd></div>
+            <div><dt>Sector</dt><dd>03-01 (sid $13)</dd></div>
+            <div><dt>Global (CYCLOPES)</dt><dd>X=3490.5, Z=1446.5</dd></div>
+            <div><dt>Mesh / Extra</dt><dd>#13 / (0, 191, 191)</dd></div>
+          </dl>
+        </div>
+      </article>
+      <article class="card" data-island="53" data-landmark="0" data-enterable="1" data-search="cyclopes idi centre structure #12 02-01 12">
+        <a href="shots/b_014_iid53_02-01.png" target="_blank">
+          <img loading="lazy" src="shots/b_014_iid53_02-01.png" alt="Structure #12">
+        </a>
+        <div class="meta">
+          <div class="title-row">
+            <h3>#014 — Structure #12</h3>
+            <div class="badges"><span class="badge ent">ENTERABLE $BE</span></div>
+          </div>
+          <dl>
+            <div><dt>Island</dt><dd>IDI CENTRE (iid=53)</dd></div>
+            <div><dt>Sector</dt><dd>02-01 (sid $12)</dd></div>
+            <div><dt>Global (CYCLOPES)</dt><dd>X=3489.5, Z=1446.5</dd></div>
+            <div><dt>Mesh / Extra</dt><dd>#12 / (0, 196, 45)</dd></div>
+          </dl>
+        </div>
+      </article>
+      <article class="card" data-island="53" data-landmark="0" data-enterable="1" data-search="cyclopes idi centre structure #12 02-03 12">
+        <a href="shots/b_015_iid53_02-03.png" target="_blank">
+          <img loading="lazy" src="shots/b_015_iid53_02-03.png" alt="Structure #12">
+        </a>
+        <div class="meta">
+          <div class="title-row">
+            <h3>#015 — Structure #12</h3>
+            <div class="badges"><span class="badge ent">ENTERABLE $BE</span></div>
+          </div>
+          <dl>
+            <div><dt>Island</dt><dd>IDI CENTRE (iid=53)</dd></div>
+            <div><dt>Sector</dt><dd>02-03 (sid $32)</dd></div>
+            <div><dt>Global (CYCLOPES)</dt><dd>X=3489.5, Z=1448.5</dd></div>
+            <div><dt>Mesh / Extra</dt><dd>#12 / (0, 60, 45)</dd></div>
+          </dl>
+        </div>
+      </article>
+      <article class="card" data-island="53" data-landmark="0" data-enterable="1" data-search="cyclopes idi centre structure #12 01-02 12">
+        <a href="shots/b_016_iid53_01-02.png" target="_blank">
+          <img loading="lazy" src="shots/b_016_iid53_01-02.png" alt="Structure #12">
+        </a>
+        <div class="meta">
+          <div class="title-row">
+            <h3>#016 — Structure #12</h3>
+            <div class="badges"><span class="badge ent">ENTERABLE $BE</span></div>
+          </div>
+          <dl>
+            <div><dt>Island</dt><dd>IDI CENTRE (iid=53)</dd></div>
+            <div><dt>Sector</dt><dd>01-02 (sid $21)</dd></div>
+            <div><dt>Global (CYCLOPES)</dt><dd>X=3488.5, Z=1447.5</dd></div>
+            <div><dt>Mesh / Extra</dt><dd>#12 / (0, 60, 45)</dd></div>
+          </dl>
+        </div>
+      </article>
+      <article class="card" data-island="53" data-landmark="0" data-enterable="1" data-search="cyclopes idi centre structure #12 03-02 12">
+        <a href="shots/b_017_iid53_03-02.png" target="_blank">
+          <img loading="lazy" src="shots/b_017_iid53_03-02.png" alt="Structure #12">
+        </a>
+        <div class="meta">
+          <div class="title-row">
+            <h3>#017 — Structure #12</h3>
+            <div class="badges"><span class="badge ent">ENTERABLE $BE</span></div>
+          </div>
+          <dl>
+            <div><dt>Island</dt><dd>IDI CENTRE (iid=53)</dd></div>
+            <div><dt>Sector</dt><dd>03-02 (sid $23)</dd></div>
+            <div><dt>Global (CYCLOPES)</dt><dd>X=3490.5, Z=1447.5</dd></div>
+            <div><dt>Mesh / Extra</dt><dd>#12 / (0, 196, 45)</dd></div>
+          </dl>
+        </div>
+      </article>
+      <article class="card" data-island="53" data-landmark="1" data-enterable="1" data-search="cyclopes idi centre idi palaceof fun 02-02 11">
+        <a href="shots/b_018_iid53_02-02.png" target="_blank">
+          <img loading="lazy" src="shots/b_018_iid53_02-02.png" alt="IDI PALACEOF FUN">
+        </a>
+        <div class="meta">
+          <div class="title-row">
+            <h3>#018 — IDI PALACEOF FUN</h3>
+            <div class="badges"><span class="badge lmk">LANDMARK</span><span class="badge ent">ENTERABLE $BF</span></div>
+          </div>
+          <dl>
+            <div><dt>Island</dt><dd>IDI CENTRE (iid=53)</dd></div>
+            <div><dt>Sector</dt><dd>02-02 (sid $22)</dd></div>
+            <div><dt>Global (CYCLOPES)</dt><dd>X=3489.5, Z=1447.5</dd></div>
+            <div><dt>Mesh / Extra</dt><dd>#11 / (0, 0, 0)</dd></div>
+          </dl>
+        </div>
+      </article></main>
+<script>
+const cards = [...document.querySelectorAll('.card')];
+const qEl = document.getElementById('q');
+const visEl = document.getElementById('visCount');
+const btnLmk = document.getElementById('btnLmk');
+const btnEnt = document.getElementById('btnEnt');
+let curIsl = 'all', onlyLmk = false, onlyEnt = false;
+function apply() {
+  const q = qEl.value.trim().toLowerCase();
+  let shown = 0;
+  for (const c of cards) {
+    const ok = (curIsl === 'all' || c.dataset.island === curIsl)
+      && (!onlyLmk || c.dataset.landmark === '1')
+      && (!onlyEnt || c.dataset.enterable === '1')
+      && (!q || c.dataset.search.includes(q));
+    c.style.display = ok ? '' : 'none';
+    if (ok) shown++;
+  }
+  visEl.textContent = shown;
+}
+document.querySelectorAll('.fbtn[data-island]').forEach(b => b.addEventListener('click', () => {
+  document.querySelectorAll('.fbtn[data-island]').forEach(x => x.classList.remove('active'));
+  b.classList.add('active');
+  curIsl = b.dataset.island;
+  apply();
+}));
+btnLmk.addEventListener('click', () => { onlyLmk = !onlyLmk; btnLmk.classList.toggle('active', onlyLmk); apply(); });
+btnEnt.addEventListener('click', () => { onlyEnt = !onlyEnt; btnEnt.classList.toggle('active', onlyEnt); apply(); });
+qEl.addEventListener('input', apply);
+</script>
+</body>
+</html>

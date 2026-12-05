@@ -1,0 +1,62 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Damocles — BACCHUS Road &amp; Join Maps</title>
+<style>
+  :root { --bg:#0d1017; --card:#161b26; --border:#2a3346; --text:#e5e9f0; --muted:#94a3b8; --accent:#38bdf8; }
+  * { box-sizing:border-box; }
+  body { margin:0; font-family:system-ui,-apple-system,sans-serif; background:var(--bg); color:var(--text); }
+  header { padding:18px 24px; background:#121722; border-bottom:1px solid var(--border); display:flex; justify-content:space-between; align-items:center; flex-wrap:wrap; gap:12px; }
+  h1 { margin:0; font-size:20px; }
+  .muted { color:var(--muted); font-weight:400; font-size:14px; }
+  .btn { background:#1d4ed8; color:#fff; text-decoration:none; padding:7px 12px; border-radius:6px; font-size:13px; }
+  main { max-width:1400px; margin:0 auto; padding:20px 24px 48px; }
+  section { margin-bottom:28px; }
+  h2 { font-size:16px; margin:0 0 12px; color:#cbd5e1; border-bottom:1px solid var(--border); padding-bottom:6px; }
+  .overview-img { width:100%; max-width:960px; border:1px solid var(--border); border-radius:8px; display:block; }
+  table { width:100%; border-collapse:collapse; background:var(--card); border:1px solid var(--border); border-radius:8px; overflow:hidden; margin-bottom:14px; font-size:13px; }
+  th, td { padding:8px 12px; border-bottom:1px solid var(--border); text-align:left; }
+  th { background:#111622; color:var(--muted); font-weight:600; }
+  .badge.tp { background:#0e7490; color:#cffafe; padding:2px 6px; border-radius:4px; font-weight:600; }
+  .grid { display:grid; grid-template-columns:repeat(auto-fill, minmax(460px, 1fr)); gap:16px; }
+  .island-card { background:var(--card); border:1px solid var(--border); border-radius:8px; padding:12px; }
+  .island-card h3 { margin:0 0 10px; font-size:15px; }
+  .island-card img { width:100%; border-radius:6px; border:1px solid var(--border); display:block; }
+</style>
+</head>
+<body>
+<header>
+  <div>
+    <h1>Damocles — BACCHUS Road &amp; Inter-Island Join Maps</h1>
+    <div class="muted">1 charted island(s) | North (+Z) UP</div>
+  </div>
+  <div style="display:flex;gap:8px;">
+    <a class="btn" href="../../atlas/bacchus/index.html">Building Contact Card (19)</a>
+    <a class="btn" style="background:#334155;" href="../index.html">All Planets</a>
+  </div>
+</header>
+<main>
+  <section>
+    <h2>Planetary Overview</h2>
+    <a href="overview.png"><img class="overview-img" src="overview.png" alt="BACCHUS Overview"></a>
+  </section>
+  <section>
+    <h2>Inter-Island Joins &amp; Transport</h2>
+    <h3>Transporters on BACCHUS</h3><table><thead><tr><th>Pad</th><th>Island</th><th>Sector</th><th>Global (X, Z)</th></tr></thead><tbody><tr><td><span class='badge tp'>TP #8</span></td><td>BACCHUS WAYSTATION (iid=24)</td><td><code>15-10</code></td><td><code>(1663.5, 1594.5)</code></td></tr></tbody></table>
+    
+    
+  </section>
+  <section>
+    <h2>Per-Island Road &amp; Building Maps</h2>
+    <div class="grid">
+      
+        <div class="island-card">
+          <h3>BACCHUS WAYSTATION <span class="muted">(iid=24, origin 1661, 1586)</span></h3>
+          <a href="island_24_bacchus_waystation.png"><img src="island_24_bacchus_waystation.png" alt="BACCHUS WAYSTATION"></a>
+        </div>
+    </div>
+  </section>
+</main>
+</body>
+</html>

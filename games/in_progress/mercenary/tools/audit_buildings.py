@@ -12,7 +12,7 @@ from PIL import Image, ImageDraw
 
 GAME_DIR = Path(__file__).resolve().parent.parent
 EXTRACTED_DIR = GAME_DIR / "work" / "extracted"
-AUDIT_DIR = GAME_DIR / "work" / "audit"
+AUDIT_DIR = GAME_DIR / "docs" / "audit"
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 import gen_map_data  # noqa: E402

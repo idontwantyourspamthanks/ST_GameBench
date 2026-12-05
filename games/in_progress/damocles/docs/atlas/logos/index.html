@@ -1,0 +1,497 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Damocles — LOGOS Building Contact Card (24)</title>
+<style>
+  :root { --bg:#0e1116; --card:#171c24; --border:#2a3240; --text:#e6edf3; --muted:#94a3b8; --accent:#38bdf8; }
+  * { box-sizing:border-box; }
+  body { margin:0; font-family:system-ui,-apple-system,sans-serif; background:var(--bg); color:var(--text); }
+  header { position:sticky; top:0; z-index:10; background:#12161e; border-bottom:1px solid var(--border); padding:14px 20px; }
+  .head-top { display:flex; justify-content:space-between; align-items:center; flex-wrap:wrap; gap:12px; }
+  h1 { margin:0; font-size:20px; }
+  .stats { color:var(--muted); font-size:13px; margin-top:4px; }
+  .navlinks { display:flex; gap:8px; }
+  .btn { background:#1d4ed8; color:#fff; text-decoration:none; padding:6px 12px; border-radius:6px; font-size:13px; }
+  .controls { display:flex; flex-wrap:wrap; gap:8px; margin-top:12px; align-items:center; }
+  input[type=search] { background:#0b0e13; color:var(--text); border:1px solid var(--border); border-radius:6px; padding:7px 11px; min-width:250px; font-size:13px; }
+  .fbtn { background:#1e2633; color:var(--text); border:1px solid var(--border); border-radius:6px; padding:6px 10px; cursor:pointer; font-size:12px; }
+  .fbtn.active { background:#0369a1; border-color:var(--accent); }
+  main { padding:18px 20px 48px; display:grid; grid-template-columns:repeat(auto-fill, minmax(330px, 1fr)); gap:16px; }
+  .card { background:var(--card); border:1px solid var(--border); border-radius:8px; overflow:hidden; display:flex; flex-direction:column; }
+  .card img { width:100%; height:auto; display:block; image-rendering:pixelated; background:#000; border-bottom:1px solid var(--border); }
+  .meta { padding:12px 14px; }
+  .title-row { display:flex; justify-content:space-between; align-items:flex-start; gap:8px; margin-bottom:10px; }
+  .title-row h3 { margin:0; font-size:15px; line-height:1.25; }
+  .badges { display:flex; flex-wrap:wrap; gap:4px; justify-content:flex-end; }
+  .badge { font-size:10px; font-weight:700; padding:2px 6px; border-radius:4px; white-space:nowrap; }
+  .badge.lmk { background:#854d0e; color:#fef08a; }
+  .badge.tp { background:#155e75; color:#cffafe; }
+  .badge.ent { background:#1e3a8a; color:#bfdbfe; }
+  .badge.dec { background:#334155; color:#cbd5e1; }
+  dl { margin:0; display:grid; grid-template-columns:1fr 1fr; gap:6px 12px; font-size:12px; }
+  dt { color:var(--muted); font-size:11px; }
+  dd { margin:0; font-family:ui-monospace,monospace; }
+</style>
+</head>
+<body>
+<header>
+  <div class="head-top">
+    <div>
+      <h1>Damocles — LOGOS Building Contact Card</h1>
+      <div class="stats">24 buildings across 1 island(s) | 6 named landmarks | 23 enterable/special | <span id="visCount">24</span> shown</div>
+    </div>
+    <div class="navlinks">
+      <a class="btn" href="../../maps/logos/index.html">Road &amp; Coastline Maps</a>
+      <a class="btn" style="background:#334155;" href="../index.html">All Planets</a>
+    </div>
+  </div>
+  <div class="controls">
+    <input id="q" type="search" placeholder="Search landmark, sector (07-08), mesh (#1C)...">
+    <button class="fbtn active" data-island="all">All (24)</button>
+    <button class="fbtn" data-island="8">LOGOS CITY (24)</button>
+    <button class="fbtn" id="btnLmk">Named Landmarks (6)</button>
+    <button class="fbtn" id="btnEnt">Enterable Only (23)</button>
+  </div>
+</header>
+<main id="grid">
+      <article class="card" data-island="8" data-landmark="0" data-enterable="1" data-search="logos logos city structure #65 02-06 65">
+        <a href="shots/b_001_iid8_02-06.png" target="_blank">
+          <img loading="lazy" src="shots/b_001_iid8_02-06.png" alt="Structure #65">
+        </a>
+        <div class="meta">
+          <div class="title-row">
+            <h3>#001 — Structure #65</h3>
+            <div class="badges"><span class="badge ent">ENTERABLE $06</span></div>
+          </div>
+          <dl>
+            <div><dt>Island</dt><dd>LOGOS CITY (iid=8)</dd></div>
+            <div><dt>Sector</dt><dd>02-06 (sid $62)</dd></div>
+            <div><dt>Global (LOGOS)</dt><dd>X=1296.5, Z=2654.5</dd></div>
+            <div><dt>Mesh / Extra</dt><dd>#65 / (1, 223, 13)</dd></div>
+          </dl>
+        </div>
+      </article>
+      <article class="card" data-island="8" data-landmark="0" data-enterable="1" data-search="logos logos city structure #0f 03-06 0f">
+        <a href="shots/b_002_iid8_03-06.png" target="_blank">
+          <img loading="lazy" src="shots/b_002_iid8_03-06.png" alt="Structure #0F">
+        </a>
+        <div class="meta">
+          <div class="title-row">
+            <h3>#002 — Structure #0F</h3>
+            <div class="badges"><span class="badge ent">ENTERABLE $07</span></div>
+          </div>
+          <dl>
+            <div><dt>Island</dt><dd>LOGOS CITY (iid=8)</dd></div>
+            <div><dt>Sector</dt><dd>03-06 (sid $63)</dd></div>
+            <div><dt>Global (LOGOS)</dt><dd>X=1297.5, Z=2654.5</dd></div>
+            <div><dt>Mesh / Extra</dt><dd>#0F / (1, 206, 100)</dd></div>
+          </dl>
+        </div>
+      </article>
+      <article class="card" data-island="8" data-landmark="0" data-enterable="1" data-search="logos logos city structure #65 04-06 65">
+        <a href="shots/b_003_iid8_04-06.png" target="_blank">
+          <img loading="lazy" src="shots/b_003_iid8_04-06.png" alt="Structure #65">
+        </a>
+        <div class="meta">
+          <div class="title-row">
+            <h3>#003 — Structure #65</h3>
+            <div class="badges"><span class="badge ent">ENTERABLE $08</span></div>
+          </div>
+          <dl>
+            <div><dt>Island</dt><dd>LOGOS CITY (iid=8)</dd></div>
+            <div><dt>Sector</dt><dd>04-06 (sid $64)</dd></div>
+            <div><dt>Global (LOGOS)</dt><dd>X=1298.5, Z=2654.5</dd></div>
+            <div><dt>Mesh / Extra</dt><dd>#65 / (1, 66, 236)</dd></div>
+          </dl>
+        </div>
+      </article>
+      <article class="card" data-island="8" data-landmark="0" data-enterable="1" data-search="logos logos city structure #0f 03-05 0f">
+        <a href="shots/b_004_iid8_03-05.png" target="_blank">
+          <img loading="lazy" src="shots/b_004_iid8_03-05.png" alt="Structure #0F">
+        </a>
+        <div class="meta">
+          <div class="title-row">
+            <h3>#004 — Structure #0F</h3>
+            <div class="badges"><span class="badge ent">ENTERABLE $06</span></div>
+          </div>
+          <dl>
+            <div><dt>Island</dt><dd>LOGOS CITY (iid=8)</dd></div>
+            <div><dt>Sector</dt><dd>03-05 (sid $53)</dd></div>
+            <div><dt>Global (LOGOS)</dt><dd>X=1297.5, Z=2653.5</dd></div>
+            <div><dt>Mesh / Extra</dt><dd>#0F / (1, 50, 156)</dd></div>
+          </dl>
+        </div>
+      </article>
+      <article class="card" data-island="8" data-landmark="0" data-enterable="1" data-search="logos logos city structure #0d 04-05 0d">
+        <a href="shots/b_005_iid8_04-05.png" target="_blank">
+          <img loading="lazy" src="shots/b_005_iid8_04-05.png" alt="Structure #0D">
+        </a>
+        <div class="meta">
+          <div class="title-row">
+            <h3>#005 — Structure #0D</h3>
+            <div class="badges"><span class="badge ent">ENTERABLE $08</span></div>
+          </div>
+          <dl>
+            <div><dt>Island</dt><dd>LOGOS CITY (iid=8)</dd></div>
+            <div><dt>Sector</dt><dd>04-05 (sid $54)</dd></div>
+            <div><dt>Global (LOGOS)</dt><dd>X=1298.5, Z=2653.5</dd></div>
+            <div><dt>Mesh / Extra</dt><dd>#0D / (1, 239, 154)</dd></div>
+          </dl>
+        </div>
+      </article>
+      <article class="card" data-island="8" data-landmark="0" data-enterable="1" data-search="logos logos city structure #0f 02-05 0f">
+        <a href="shots/b_006_iid8_02-05.png" target="_blank">
+          <img loading="lazy" src="shots/b_006_iid8_02-05.png" alt="Structure #0F">
+        </a>
+        <div class="meta">
+          <div class="title-row">
+            <h3>#006 — Structure #0F</h3>
+            <div class="badges"><span class="badge ent">ENTERABLE $C8</span></div>
+          </div>
+          <dl>
+            <div><dt>Island</dt><dd>LOGOS CITY (iid=8)</dd></div>
+            <div><dt>Sector</dt><dd>02-05 (sid $52)</dd></div>
+            <div><dt>Global (LOGOS)</dt><dd>X=1296.5, Z=2653.5</dd></div>
+            <div><dt>Mesh / Extra</dt><dd>#0F / (0, 181, 241)</dd></div>
+          </dl>
+        </div>
+      </article>
+      <article class="card" data-island="8" data-landmark="0" data-enterable="1" data-search="logos logos city structure #65 02-02 65">
+        <a href="shots/b_007_iid8_02-02.png" target="_blank">
+          <img loading="lazy" src="shots/b_007_iid8_02-02.png" alt="Structure #65">
+        </a>
+        <div class="meta">
+          <div class="title-row">
+            <h3>#007 — Structure #65</h3>
+            <div class="badges"><span class="badge ent">ENTERABLE $0A</span></div>
+          </div>
+          <dl>
+            <div><dt>Island</dt><dd>LOGOS CITY (iid=8)</dd></div>
+            <div><dt>Sector</dt><dd>02-02 (sid $22)</dd></div>
+            <div><dt>Global (LOGOS)</dt><dd>X=1296.5, Z=2650.5</dd></div>
+            <div><dt>Mesh / Extra</dt><dd>#65 / (1, 233, 230)</dd></div>
+          </dl>
+        </div>
+      </article>
+      <article class="card" data-island="8" data-landmark="0" data-enterable="1" data-search="logos logos city structure #67 02-04 67">
+        <a href="shots/b_008_iid8_02-04.png" target="_blank">
+          <img loading="lazy" src="shots/b_008_iid8_02-04.png" alt="Structure #67">
+        </a>
+        <div class="meta">
+          <div class="title-row">
+            <h3>#008 — Structure #67</h3>
+            <div class="badges"><span class="badge ent">ENTERABLE $09</span></div>
+          </div>
+          <dl>
+            <div><dt>Island</dt><dd>LOGOS CITY (iid=8)</dd></div>
+            <div><dt>Sector</dt><dd>02-04 (sid $42)</dd></div>
+            <div><dt>Global (LOGOS)</dt><dd>X=1296.5, Z=2652.5</dd></div>
+            <div><dt>Mesh / Extra</dt><dd>#67 / (1, 67, 26)</dd></div>
+          </dl>
+        </div>
+      </article>
+      <article class="card" data-island="8" data-landmark="0" data-enterable="0" data-search="logos logos city structure #69 02-03 69">
+        <a href="shots/b_009_iid8_02-03.png" target="_blank">
+          <img loading="lazy" src="shots/b_009_iid8_02-03.png" alt="Structure #69">
+        </a>
+        <div class="meta">
+          <div class="title-row">
+            <h3>#009 — Structure #69</h3>
+            <div class="badges"><span class="badge dec">SCENERY</span></div>
+          </div>
+          <dl>
+            <div><dt>Island</dt><dd>LOGOS CITY (iid=8)</dd></div>
+            <div><dt>Sector</dt><dd>02-03 (sid $32)</dd></div>
+            <div><dt>Global (LOGOS)</dt><dd>X=1296.5, Z=2651.5</dd></div>
+            <div><dt>Mesh / Extra</dt><dd>#69 / (0, 0, 0)</dd></div>
+          </dl>
+        </div>
+      </article>
+      <article class="card" data-island="8" data-landmark="0" data-enterable="1" data-search="logos logos city structure #0e 03-03 0e">
+        <a href="shots/b_010_iid8_03-03.png" target="_blank">
+          <img loading="lazy" src="shots/b_010_iid8_03-03.png" alt="Structure #0E">
+        </a>
+        <div class="meta">
+          <div class="title-row">
+            <h3>#010 — Structure #0E</h3>
+            <div class="badges"><span class="badge ent">ENTERABLE $3B</span></div>
+          </div>
+          <dl>
+            <div><dt>Island</dt><dd>LOGOS CITY (iid=8)</dd></div>
+            <div><dt>Sector</dt><dd>03-03 (sid $33)</dd></div>
+            <div><dt>Global (LOGOS)</dt><dd>X=1297.5, Z=2651.5</dd></div>
+            <div><dt>Mesh / Extra</dt><dd>#0E / (0, 196, 143)</dd></div>
+          </dl>
+        </div>
+      </article>
+      <article class="card" data-island="8" data-landmark="0" data-enterable="1" data-search="logos logos city structure #0e 04-03 0e">
+        <a href="shots/b_011_iid8_04-03.png" target="_blank">
+          <img loading="lazy" src="shots/b_011_iid8_04-03.png" alt="Structure #0E">
+        </a>
+        <div class="meta">
+          <div class="title-row">
+            <h3>#011 — Structure #0E</h3>
+            <div class="badges"><span class="badge ent">ENTERABLE $3B</span></div>
+          </div>
+          <dl>
+            <div><dt>Island</dt><dd>LOGOS CITY (iid=8)</dd></div>
+            <div><dt>Sector</dt><dd>04-03 (sid $34)</dd></div>
+            <div><dt>Global (LOGOS)</dt><dd>X=1298.5, Z=2651.5</dd></div>
+            <div><dt>Mesh / Extra</dt><dd>#0E / (0, 196, 143)</dd></div>
+          </dl>
+        </div>
+      </article>
+      <article class="card" data-island="8" data-landmark="0" data-enterable="1" data-search="logos logos city structure #0e 05-03 0e">
+        <a href="shots/b_012_iid8_05-03.png" target="_blank">
+          <img loading="lazy" src="shots/b_012_iid8_05-03.png" alt="Structure #0E">
+        </a>
+        <div class="meta">
+          <div class="title-row">
+            <h3>#012 — Structure #0E</h3>
+            <div class="badges"><span class="badge ent">ENTERABLE $3B</span></div>
+          </div>
+          <dl>
+            <div><dt>Island</dt><dd>LOGOS CITY (iid=8)</dd></div>
+            <div><dt>Sector</dt><dd>05-03 (sid $35)</dd></div>
+            <div><dt>Global (LOGOS)</dt><dd>X=1299.5, Z=2651.5</dd></div>
+            <div><dt>Mesh / Extra</dt><dd>#0E / (0, 196, 143)</dd></div>
+          </dl>
+        </div>
+      </article>
+      <article class="card" data-island="8" data-landmark="0" data-enterable="1" data-search="logos logos city structure #03 03-02 03">
+        <a href="shots/b_013_iid8_03-02.png" target="_blank">
+          <img loading="lazy" src="shots/b_013_iid8_03-02.png" alt="Structure #03">
+        </a>
+        <div class="meta">
+          <div class="title-row">
+            <h3>#013 — Structure #03</h3>
+            <div class="badges"><span class="badge ent">ENTERABLE $0B</span></div>
+          </div>
+          <dl>
+            <div><dt>Island</dt><dd>LOGOS CITY (iid=8)</dd></div>
+            <div><dt>Sector</dt><dd>03-02 (sid $23)</dd></div>
+            <div><dt>Global (LOGOS)</dt><dd>X=1297.5, Z=2650.5</dd></div>
+            <div><dt>Mesh / Extra</dt><dd>#03 / (1, 0, 0)</dd></div>
+          </dl>
+        </div>
+      </article>
+      <article class="card" data-island="8" data-landmark="1" data-enterable="1" data-search="logos logos city d.h.s.s. house 04-02 03">
+        <a href="shots/b_014_iid8_04-02.png" target="_blank">
+          <img loading="lazy" src="shots/b_014_iid8_04-02.png" alt="D.H.S.S. HOUSE">
+        </a>
+        <div class="meta">
+          <div class="title-row">
+            <h3>#014 — D.H.S.S. HOUSE</h3>
+            <div class="badges"><span class="badge lmk">LANDMARK</span><span class="badge ent">ENTERABLE $0B</span></div>
+          </div>
+          <dl>
+            <div><dt>Island</dt><dd>LOGOS CITY (iid=8)</dd></div>
+            <div><dt>Sector</dt><dd>04-02 (sid $24)</dd></div>
+            <div><dt>Global (LOGOS)</dt><dd>X=1298.5, Z=2650.5</dd></div>
+            <div><dt>Mesh / Extra</dt><dd>#03 / (1, 0, 0)</dd></div>
+          </dl>
+        </div>
+      </article>
+      <article class="card" data-island="8" data-landmark="0" data-enterable="1" data-search="logos logos city structure #03 05-02 03">
+        <a href="shots/b_015_iid8_05-02.png" target="_blank">
+          <img loading="lazy" src="shots/b_015_iid8_05-02.png" alt="Structure #03">
+        </a>
+        <div class="meta">
+          <div class="title-row">
+            <h3>#015 — Structure #03</h3>
+            <div class="badges"><span class="badge ent">ENTERABLE $0B</span></div>
+          </div>
+          <dl>
+            <div><dt>Island</dt><dd>LOGOS CITY (iid=8)</dd></div>
+            <div><dt>Sector</dt><dd>05-02 (sid $25)</dd></div>
+            <div><dt>Global (LOGOS)</dt><dd>X=1299.5, Z=2650.5</dd></div>
+            <div><dt>Mesh / Extra</dt><dd>#03 / (1, 0, 0)</dd></div>
+          </dl>
+        </div>
+      </article>
+      <article class="card" data-island="8" data-landmark="0" data-enterable="1" data-search="logos logos city structure #06 06-02 06">
+        <a href="shots/b_016_iid8_06-02.png" target="_blank">
+          <img loading="lazy" src="shots/b_016_iid8_06-02.png" alt="Structure #06">
+        </a>
+        <div class="meta">
+          <div class="title-row">
+            <h3>#016 — Structure #06</h3>
+            <div class="badges"><span class="badge ent">ENTERABLE $E3</span></div>
+          </div>
+          <dl>
+            <div><dt>Island</dt><dd>LOGOS CITY (iid=8)</dd></div>
+            <div><dt>Sector</dt><dd>06-02 (sid $26)</dd></div>
+            <div><dt>Global (LOGOS)</dt><dd>X=1300.5, Z=2650.5</dd></div>
+            <div><dt>Mesh / Extra</dt><dd>#06 / (74, 136, 251)</dd></div>
+          </dl>
+        </div>
+      </article>
+      <article class="card" data-island="8" data-landmark="1" data-enterable="1" data-search="logos logos city franks bargain tp 08-00 06">
+        <a href="shots/b_017_iid8_08-00.png" target="_blank">
+          <img loading="lazy" src="shots/b_017_iid8_08-00.png" alt="FRANKS BARGAIN TP">
+        </a>
+        <div class="meta">
+          <div class="title-row">
+            <h3>#017 — FRANKS BARGAIN TP</h3>
+            <div class="badges"><span class="badge lmk">LANDMARK</span><span class="badge ent">ENTERABLE $E3</span></div>
+          </div>
+          <dl>
+            <div><dt>Island</dt><dd>LOGOS CITY (iid=8)</dd></div>
+            <div><dt>Sector</dt><dd>08-00 (sid $08)</dd></div>
+            <div><dt>Global (LOGOS)</dt><dd>X=1302.5, Z=2648.5</dd></div>
+            <div><dt>Mesh / Extra</dt><dd>#06 / (76, 136, 251)</dd></div>
+          </dl>
+        </div>
+      </article>
+      <article class="card" data-island="8" data-landmark="1" data-enterable="1" data-search="logos logos city franks bargain tp 08-03 06">
+        <a href="shots/b_018_iid8_08-03.png" target="_blank">
+          <img loading="lazy" src="shots/b_018_iid8_08-03.png" alt="FRANKS BARGAIN TP">
+        </a>
+        <div class="meta">
+          <div class="title-row">
+            <h3>#018 — FRANKS BARGAIN TP</h3>
+            <div class="badges"><span class="badge lmk">LANDMARK</span><span class="badge ent">ENTERABLE $E6</span></div>
+          </div>
+          <dl>
+            <div><dt>Island</dt><dd>LOGOS CITY (iid=8)</dd></div>
+            <div><dt>Sector</dt><dd>08-03 (sid $38)</dd></div>
+            <div><dt>Global (LOGOS)</dt><dd>X=1302.5, Z=2651.5</dd></div>
+            <div><dt>Mesh / Extra</dt><dd>#06 / (82, 30, 10)</dd></div>
+          </dl>
+        </div>
+      </article>
+      <article class="card" data-island="8" data-landmark="1" data-enterable="1" data-search="logos logos city charlenes disco 06-03 0f">
+        <a href="shots/b_019_iid8_06-03.png" target="_blank">
+          <img loading="lazy" src="shots/b_019_iid8_06-03.png" alt="CHARLENES DISCO">
+        </a>
+        <div class="meta">
+          <div class="title-row">
+            <h3>#019 — CHARLENES DISCO</h3>
+            <div class="badges"><span class="badge lmk">LANDMARK</span><span class="badge ent">ENTERABLE $0C</span></div>
+          </div>
+          <dl>
+            <div><dt>Island</dt><dd>LOGOS CITY (iid=8)</dd></div>
+            <div><dt>Sector</dt><dd>06-03 (sid $36)</dd></div>
+            <div><dt>Global (LOGOS)</dt><dd>X=1300.5, Z=2651.5</dd></div>
+            <div><dt>Mesh / Extra</dt><dd>#0F / (161, 238, 80)</dd></div>
+          </dl>
+        </div>
+      </article>
+      <article class="card" data-island="8" data-landmark="0" data-enterable="1" data-search="logos logos city structure #2f 08-01 2f">
+        <a href="shots/b_020_iid8_08-01.png" target="_blank">
+          <img loading="lazy" src="shots/b_020_iid8_08-01.png" alt="Structure #2F">
+        </a>
+        <div class="meta">
+          <div class="title-row">
+            <h3>#020 — Structure #2F</h3>
+            <div class="badges"><span class="badge ent">ENTERABLE $C0</span></div>
+          </div>
+          <dl>
+            <div><dt>Island</dt><dd>LOGOS CITY (iid=8)</dd></div>
+            <div><dt>Sector</dt><dd>08-01 (sid $18)</dd></div>
+            <div><dt>Global (LOGOS)</dt><dd>X=1302.5, Z=2649.5</dd></div>
+            <div><dt>Mesh / Extra</dt><dd>#2F / (0, 70, 0)</dd></div>
+          </dl>
+        </div>
+      </article>
+      <article class="card" data-island="8" data-landmark="0" data-enterable="1" data-search="logos logos city structure #2f 08-02 2f">
+        <a href="shots/b_021_iid8_08-02.png" target="_blank">
+          <img loading="lazy" src="shots/b_021_iid8_08-02.png" alt="Structure #2F">
+        </a>
+        <div class="meta">
+          <div class="title-row">
+            <h3>#021 — Structure #2F</h3>
+            <div class="badges"><span class="badge ent">ENTERABLE $C0</span></div>
+          </div>
+          <dl>
+            <div><dt>Island</dt><dd>LOGOS CITY (iid=8)</dd></div>
+            <div><dt>Sector</dt><dd>08-02 (sid $28)</dd></div>
+            <div><dt>Global (LOGOS)</dt><dd>X=1302.5, Z=2650.5</dd></div>
+            <div><dt>Mesh / Extra</dt><dd>#2F / (0, 70, 0)</dd></div>
+          </dl>
+        </div>
+      </article>
+      <article class="card" data-island="8" data-landmark="1" data-enterable="1" data-search="logos logos city franks bargain tp 07-03 2f">
+        <a href="shots/b_022_iid8_07-03.png" target="_blank">
+          <img loading="lazy" src="shots/b_022_iid8_07-03.png" alt="FRANKS BARGAIN TP">
+        </a>
+        <div class="meta">
+          <div class="title-row">
+            <h3>#022 — FRANKS BARGAIN TP</h3>
+            <div class="badges"><span class="badge lmk">LANDMARK</span><span class="badge ent">ENTERABLE $E3</span></div>
+          </div>
+          <dl>
+            <div><dt>Island</dt><dd>LOGOS CITY (iid=8)</dd></div>
+            <div><dt>Sector</dt><dd>07-03 (sid $37)</dd></div>
+            <div><dt>Global (LOGOS)</dt><dd>X=1301.5, Z=2651.5</dd></div>
+            <div><dt>Mesh / Extra</dt><dd>#2F / (78, 182, 10)</dd></div>
+          </dl>
+        </div>
+      </article>
+      <article class="card" data-island="8" data-landmark="1" data-enterable="1" data-search="logos logos city franks bargain tp 07-00 2f">
+        <a href="shots/b_023_iid8_07-00.png" target="_blank">
+          <img loading="lazy" src="shots/b_023_iid8_07-00.png" alt="FRANKS BARGAIN TP">
+        </a>
+        <div class="meta">
+          <div class="title-row">
+            <h3>#023 — FRANKS BARGAIN TP</h3>
+            <div class="badges"><span class="badge lmk">LANDMARK</span><span class="badge ent">ENTERABLE $E3</span></div>
+          </div>
+          <dl>
+            <div><dt>Island</dt><dd>LOGOS CITY (iid=8)</dd></div>
+            <div><dt>Sector</dt><dd>07-00 (sid $07)</dd></div>
+            <div><dt>Global (LOGOS)</dt><dd>X=1301.5, Z=2648.5</dd></div>
+            <div><dt>Mesh / Extra</dt><dd>#2F / (80, 182, 10)</dd></div>
+          </dl>
+        </div>
+      </article>
+      <article class="card" data-island="8" data-landmark="0" data-enterable="1" data-search="logos logos city structure #07 06-00 07">
+        <a href="shots/b_024_iid8_06-00.png" target="_blank">
+          <img loading="lazy" src="shots/b_024_iid8_06-00.png" alt="Structure #07">
+        </a>
+        <div class="meta">
+          <div class="title-row">
+            <h3>#024 — Structure #07</h3>
+            <div class="badges"><span class="badge ent">ENTERABLE $E0</span></div>
+          </div>
+          <dl>
+            <div><dt>Island</dt><dd>LOGOS CITY (iid=8)</dd></div>
+            <div><dt>Sector</dt><dd>06-00 (sid $06)</dd></div>
+            <div><dt>Global (LOGOS)</dt><dd>X=1300.5, Z=2648.5</dd></div>
+            <div><dt>Mesh / Extra</dt><dd>#07 / (0, 231, 50)</dd></div>
+          </dl>
+        </div>
+      </article></main>
+<script>
+const cards = [...document.querySelectorAll('.card')];
+const qEl = document.getElementById('q');
+const visEl = document.getElementById('visCount');
+const btnLmk = document.getElementById('btnLmk');
+const btnEnt = document.getElementById('btnEnt');
+let curIsl = 'all', onlyLmk = false, onlyEnt = false;
+function apply() {
+  const q = qEl.value.trim().toLowerCase();
+  let shown = 0;
+  for (const c of cards) {
+    const ok = (curIsl === 'all' || c.dataset.island === curIsl)
+      && (!onlyLmk || c.dataset.landmark === '1')
+      && (!onlyEnt || c.dataset.enterable === '1')
+      && (!q || c.dataset.search.includes(q));
+    c.style.display = ok ? '' : 'none';
+    if (ok) shown++;
+  }
+  visEl.textContent = shown;
+}
+document.querySelectorAll('.fbtn[data-island]').forEach(b => b.addEventListener('click', () => {
+  document.querySelectorAll('.fbtn[data-island]').forEach(x => x.classList.remove('active'));
+  b.classList.add('active');
+  curIsl = b.dataset.island;
+  apply();
+}));
+btnLmk.addEventListener('click', () => { onlyLmk = !onlyLmk; btnLmk.classList.toggle('active', onlyLmk); apply(); });
+btnEnt.addEventListener('click', () => { onlyEnt = !onlyEnt; btnEnt.classList.toggle('active', onlyEnt); apply(); });
+qEl.addEventListener('input', apply);
+</script>
+</body>
+</html>

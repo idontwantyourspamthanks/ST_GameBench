@@ -1,0 +1,106 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Damocles — LUCAN Road &amp; Join Maps</title>
+<style>
+  :root { --bg:#0d1017; --card:#161b26; --border:#2a3346; --text:#e5e9f0; --muted:#94a3b8; --accent:#38bdf8; }
+  * { box-sizing:border-box; }
+  body { margin:0; font-family:system-ui,-apple-system,sans-serif; background:var(--bg); color:var(--text); }
+  header { padding:18px 24px; background:#121722; border-bottom:1px solid var(--border); display:flex; justify-content:space-between; align-items:center; flex-wrap:wrap; gap:12px; }
+  h1 { margin:0; font-size:20px; }
+  .muted { color:var(--muted); font-weight:400; font-size:14px; }
+  .btn { background:#1d4ed8; color:#fff; text-decoration:none; padding:7px 12px; border-radius:6px; font-size:13px; }
+  main { max-width:1400px; margin:0 auto; padding:20px 24px 48px; }
+  section { margin-bottom:28px; }
+  h2 { font-size:16px; margin:0 0 12px; color:#cbd5e1; border-bottom:1px solid var(--border); padding-bottom:6px; }
+  .overview-img { width:100%; max-width:960px; border:1px solid var(--border); border-radius:8px; display:block; }
+  table { width:100%; border-collapse:collapse; background:var(--card); border:1px solid var(--border); border-radius:8px; overflow:hidden; margin-bottom:14px; font-size:13px; }
+  th, td { padding:8px 12px; border-bottom:1px solid var(--border); text-align:left; }
+  th { background:#111622; color:var(--muted); font-weight:600; }
+  .badge.tp { background:#0e7490; color:#cffafe; padding:2px 6px; border-radius:4px; font-weight:600; }
+  .grid { display:grid; grid-template-columns:repeat(auto-fill, minmax(460px, 1fr)); gap:16px; }
+  .island-card { background:var(--card); border:1px solid var(--border); border-radius:8px; padding:12px; }
+  .island-card h3 { margin:0 0 10px; font-size:15px; }
+  .island-card img { width:100%; border-radius:6px; border:1px solid var(--border); display:block; }
+</style>
+</head>
+<body>
+<header>
+  <div>
+    <h1>Damocles — LUCAN Road &amp; Inter-Island Join Maps</h1>
+    <div class="muted">12 charted island(s) | North (+Z) UP</div>
+  </div>
+  <div style="display:flex;gap:8px;">
+    
+    <a class="btn" style="background:#334155;" href="../index.html">All Planets</a>
+  </div>
+</header>
+<main>
+  <section>
+    <h2>Planetary Overview</h2>
+    <a href="overview.png"><img class="overview-img" src="overview.png" alt="LUCAN Overview"></a>
+  </section>
+  <section>
+    <h2>Inter-Island Joins &amp; Transport</h2>
+    <p class='muted'>No Transporter pads on this body.</p>
+    
+    <h3>Inter-Island Bearings &amp; Wrapped Distances (4096×4096 Torus)</h3><table><thead><tr><th>From</th><th>To</th><th>Distance</th><th>Bearing</th></tr></thead><tbody><tr><td>ISLAND #29</td><td>&quot;</td><td><code>103</code> sectors</td><td><code>SE (135°)</code></td></tr><tr><td>ISLAND #29</td><td>ISLAND #31</td><td><code>200</code> sectors</td><td><code>SE (150°)</code></td></tr><tr><td>ISLAND #29</td><td>ISLAND #32</td><td><code>283</code> sectors</td><td><code>S (165°)</code></td></tr><tr><td>ISLAND #29</td><td>ISLAND #33</td><td><code>346</code> sectors</td><td><code>S (180°)</code></td></tr><tr><td>ISLAND #29</td><td>ISLAND #34</td><td><code>386</code> sectors</td><td><code>S (195°)</code></td></tr><tr><td>ISLAND #29</td><td>ISLAND #35</td><td><code>400</code> sectors</td><td><code>SW (210°)</code></td></tr><tr><td>ISLAND #29</td><td>ISLAND #36</td><td><code>386</code> sectors</td><td><code>SW (225°)</code></td></tr><tr><td>ISLAND #29</td><td>ISLAND #37</td><td><code>346</code> sectors</td><td><code>SW (240°)</code></td></tr><tr><td>ISLAND #29</td><td>ISLAND #38</td><td><code>283</code> sectors</td><td><code>W (255°)</code></td></tr><tr><td>ISLAND #29</td><td>ISLAND #39</td><td><code>200</code> sectors</td><td><code>W (270°)</code></td></tr><tr><td>ISLAND #29</td><td>w GHIJK &quot;</td><td><code>104</code> sectors</td><td><code>W (285°)</code></td></tr><tr><td>&quot;</td><td>ISLAND #31</td><td><code>104</code> sectors</td><td><code>S (165°)</code></td></tr><tr><td>&quot;</td><td>ISLAND #32</td><td><code>200</code> sectors</td><td><code>S (180°)</code></td></tr><tr><td>&quot;</td><td>ISLAND #33</td><td><code>283</code> sectors</td><td><code>S (195°)</code></td></tr><tr><td>&quot;</td><td>ISLAND #34</td><td><code>346</code> sectors</td><td><code>SW (210°)</code></td></tr><tr><td>&quot;</td><td>ISLAND #35</td><td><code>386</code> sectors</td><td><code>SW (225°)</code></td></tr><tr><td>&quot;</td><td>ISLAND #36</td><td><code>400</code> sectors</td><td><code>SW (240°)</code></td></tr><tr><td>&quot;</td><td>ISLAND #37</td><td><code>386</code> sectors</td><td><code>W (255°)</code></td></tr><tr><td>&quot;</td><td>ISLAND #38</td><td><code>346</code> sectors</td><td><code>W (270°)</code></td></tr><tr><td>&quot;</td><td>ISLAND #39</td><td><code>283</code> sectors</td><td><code>W (285°)</code></td></tr><tr><td>&quot;</td><td>w GHIJK &quot;</td><td><code>200</code> sectors</td><td><code>NW (300°)</code></td></tr><tr><td>ISLAND #31</td><td>ISLAND #32</td><td><code>104</code> sectors</td><td><code>S (195°)</code></td></tr><tr><td>ISLAND #31</td><td>ISLAND #33</td><td><code>200</code> sectors</td><td><code>SW (210°)</code></td></tr><tr><td>ISLAND #31</td><td>ISLAND #34</td><td><code>283</code> sectors</td><td><code>SW (225°)</code></td></tr><tr><td>ISLAND #31</td><td>ISLAND #35</td><td><code>346</code> sectors</td><td><code>SW (240°)</code></td></tr><tr><td>ISLAND #31</td><td>ISLAND #36</td><td><code>386</code> sectors</td><td><code>W (255°)</code></td></tr><tr><td>ISLAND #31</td><td>ISLAND #37</td><td><code>400</code> sectors</td><td><code>W (270°)</code></td></tr><tr><td>ISLAND #31</td><td>ISLAND #38</td><td><code>386</code> sectors</td><td><code>W (285°)</code></td></tr><tr><td>ISLAND #31</td><td>ISLAND #39</td><td><code>346</code> sectors</td><td><code>NW (300°)</code></td></tr><tr><td>ISLAND #31</td><td>w GHIJK &quot;</td><td><code>283</code> sectors</td><td><code>NW (315°)</code></td></tr><tr><td>ISLAND #32</td><td>ISLAND #33</td><td><code>103</code> sectors</td><td><code>SW (225°)</code></td></tr><tr><td>ISLAND #32</td><td>ISLAND #34</td><td><code>200</code> sectors</td><td><code>SW (240°)</code></td></tr><tr><td>ISLAND #32</td><td>ISLAND #35</td><td><code>283</code> sectors</td><td><code>W (255°)</code></td></tr><tr><td>ISLAND #32</td><td>ISLAND #36</td><td><code>346</code> sectors</td><td><code>W (270°)</code></td></tr><tr><td>ISLAND #32</td><td>ISLAND #37</td><td><code>386</code> sectors</td><td><code>W (285°)</code></td></tr><tr><td>ISLAND #32</td><td>ISLAND #38</td><td><code>400</code> sectors</td><td><code>NW (300°)</code></td></tr><tr><td>ISLAND #32</td><td>ISLAND #39</td><td><code>386</code> sectors</td><td><code>NW (315°)</code></td></tr><tr><td>ISLAND #32</td><td>w GHIJK &quot;</td><td><code>346</code> sectors</td><td><code>NW (330°)</code></td></tr><tr><td>ISLAND #33</td><td>ISLAND #34</td><td><code>104</code> sectors</td><td><code>W (255°)</code></td></tr><tr><td>ISLAND #33</td><td>ISLAND #35</td><td><code>200</code> sectors</td><td><code>W (270°)</code></td></tr><tr><td>ISLAND #33</td><td>ISLAND #36</td><td><code>283</code> sectors</td><td><code>W (285°)</code></td></tr><tr><td>ISLAND #33</td><td>ISLAND #37</td><td><code>346</code> sectors</td><td><code>NW (300°)</code></td></tr><tr><td>ISLAND #33</td><td>ISLAND #38</td><td><code>386</code> sectors</td><td><code>NW (315°)</code></td></tr><tr><td>ISLAND #33</td><td>ISLAND #39</td><td><code>400</code> sectors</td><td><code>NW (330°)</code></td></tr><tr><td>ISLAND #33</td><td>w GHIJK &quot;</td><td><code>386</code> sectors</td><td><code>N (345°)</code></td></tr><tr><td>ISLAND #34</td><td>ISLAND #35</td><td><code>104</code> sectors</td><td><code>W (285°)</code></td></tr><tr><td>ISLAND #34</td><td>ISLAND #36</td><td><code>200</code> sectors</td><td><code>NW (300°)</code></td></tr><tr><td>ISLAND #34</td><td>ISLAND #37</td><td><code>283</code> sectors</td><td><code>NW (315°)</code></td></tr><tr><td>ISLAND #34</td><td>ISLAND #38</td><td><code>346</code> sectors</td><td><code>NW (330°)</code></td></tr><tr><td>ISLAND #34</td><td>ISLAND #39</td><td><code>386</code> sectors</td><td><code>N (345°)</code></td></tr><tr><td>ISLAND #34</td><td>w GHIJK &quot;</td><td><code>400</code> sectors</td><td><code>N (0°)</code></td></tr><tr><td>ISLAND #35</td><td>ISLAND #36</td><td><code>103</code> sectors</td><td><code>NW (315°)</code></td></tr><tr><td>ISLAND #35</td><td>ISLAND #37</td><td><code>200</code> sectors</td><td><code>NW (330°)</code></td></tr><tr><td>ISLAND #35</td><td>ISLAND #38</td><td><code>283</code> sectors</td><td><code>N (345°)</code></td></tr><tr><td>ISLAND #35</td><td>ISLAND #39</td><td><code>346</code> sectors</td><td><code>N (0°)</code></td></tr><tr><td>ISLAND #35</td><td>w GHIJK &quot;</td><td><code>386</code> sectors</td><td><code>N (15°)</code></td></tr><tr><td>ISLAND #36</td><td>ISLAND #37</td><td><code>104</code> sectors</td><td><code>N (345°)</code></td></tr><tr><td>ISLAND #36</td><td>ISLAND #38</td><td><code>200</code> sectors</td><td><code>N (0°)</code></td></tr><tr><td>ISLAND #36</td><td>ISLAND #39</td><td><code>283</code> sectors</td><td><code>N (15°)</code></td></tr><tr><td>ISLAND #36</td><td>w GHIJK &quot;</td><td><code>346</code> sectors</td><td><code>NE (30°)</code></td></tr><tr><td>ISLAND #37</td><td>ISLAND #38</td><td><code>104</code> sectors</td><td><code>N (15°)</code></td></tr><tr><td>ISLAND #37</td><td>ISLAND #39</td><td><code>200</code> sectors</td><td><code>NE (30°)</code></td></tr><tr><td>ISLAND #37</td><td>w GHIJK &quot;</td><td><code>283</code> sectors</td><td><code>NE (45°)</code></td></tr><tr><td>ISLAND #38</td><td>ISLAND #39</td><td><code>103</code> sectors</td><td><code>NE (45°)</code></td></tr><tr><td>ISLAND #38</td><td>w GHIJK &quot;</td><td><code>200</code> sectors</td><td><code>NE (60°)</code></td></tr><tr><td>ISLAND #39</td><td>w GHIJK &quot;</td><td><code>104</code> sectors</td><td><code>E (75°)</code></td></tr></tbody></table>
+  </section>
+  <section>
+    <h2>Per-Island Road &amp; Building Maps</h2>
+    <div class="grid">
+      
+        <div class="island-card">
+          <h3>ISLAND #29 <span class="muted">(iid=29, origin 100, 173)</span></h3>
+          <a href="island_29_island_29.png"><img src="island_29_island_29.png" alt="ISLAND #29"></a>
+        </div>
+        <div class="island-card">
+          <h3>&quot; <span class="muted">(iid=30, origin 173, 100)</span></h3>
+          <a href="island_30_iid_30.png"><img src="island_30_iid_30.png" alt="&quot;"></a>
+        </div>
+        <div class="island-card">
+          <h3>ISLAND #31 <span class="muted">(iid=31, origin 200, 0)</span></h3>
+          <a href="island_31_island_31.png"><img src="island_31_island_31.png" alt="ISLAND #31"></a>
+        </div>
+        <div class="island-card">
+          <h3>ISLAND #32 <span class="muted">(iid=32, origin 173, -100)</span></h3>
+          <a href="island_32_island_32.png"><img src="island_32_island_32.png" alt="ISLAND #32"></a>
+        </div>
+        <div class="island-card">
+          <h3>ISLAND #33 <span class="muted">(iid=33, origin 100, -173)</span></h3>
+          <a href="island_33_island_33.png"><img src="island_33_island_33.png" alt="ISLAND #33"></a>
+        </div>
+        <div class="island-card">
+          <h3>ISLAND #34 <span class="muted">(iid=34, origin 0, -200)</span></h3>
+          <a href="island_34_island_34.png"><img src="island_34_island_34.png" alt="ISLAND #34"></a>
+        </div>
+        <div class="island-card">
+          <h3>ISLAND #35 <span class="muted">(iid=35, origin -100, -173)</span></h3>
+          <a href="island_35_island_35.png"><img src="island_35_island_35.png" alt="ISLAND #35"></a>
+        </div>
+        <div class="island-card">
+          <h3>ISLAND #36 <span class="muted">(iid=36, origin -173, -100)</span></h3>
+          <a href="island_36_island_36.png"><img src="island_36_island_36.png" alt="ISLAND #36"></a>
+        </div>
+        <div class="island-card">
+          <h3>ISLAND #37 <span class="muted">(iid=37, origin -200, 0)</span></h3>
+          <a href="island_37_island_37.png"><img src="island_37_island_37.png" alt="ISLAND #37"></a>
+        </div>
+        <div class="island-card">
+          <h3>ISLAND #38 <span class="muted">(iid=38, origin -173, 100)</span></h3>
+          <a href="island_38_island_38.png"><img src="island_38_island_38.png" alt="ISLAND #38"></a>
+        </div>
+        <div class="island-card">
+          <h3>ISLAND #39 <span class="muted">(iid=39, origin -100, 173)</span></h3>
+          <a href="island_39_island_39.png"><img src="island_39_island_39.png" alt="ISLAND #39"></a>
+        </div>
+        <div class="island-card">
+          <h3>w GHIJK &quot; <span class="muted">(iid=40, origin 0, 200)</span></h3>
+          <a href="island_40_w_ghijk.png"><img src="island_40_w_ghijk.png" alt="w GHIJK &quot;"></a>
+        </div>
+    </div>
+  </section>
+</main>
+</body>
+</html>

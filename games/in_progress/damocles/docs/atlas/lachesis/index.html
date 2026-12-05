@@ -1,0 +1,174 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Damocles — LACHESIS Building Contact Card (5)</title>
+<style>
+  :root { --bg:#0e1116; --card:#171c24; --border:#2a3240; --text:#e6edf3; --muted:#94a3b8; --accent:#38bdf8; }
+  * { box-sizing:border-box; }
+  body { margin:0; font-family:system-ui,-apple-system,sans-serif; background:var(--bg); color:var(--text); }
+  header { position:sticky; top:0; z-index:10; background:#12161e; border-bottom:1px solid var(--border); padding:14px 20px; }
+  .head-top { display:flex; justify-content:space-between; align-items:center; flex-wrap:wrap; gap:12px; }
+  h1 { margin:0; font-size:20px; }
+  .stats { color:var(--muted); font-size:13px; margin-top:4px; }
+  .navlinks { display:flex; gap:8px; }
+  .btn { background:#1d4ed8; color:#fff; text-decoration:none; padding:6px 12px; border-radius:6px; font-size:13px; }
+  .controls { display:flex; flex-wrap:wrap; gap:8px; margin-top:12px; align-items:center; }
+  input[type=search] { background:#0b0e13; color:var(--text); border:1px solid var(--border); border-radius:6px; padding:7px 11px; min-width:250px; font-size:13px; }
+  .fbtn { background:#1e2633; color:var(--text); border:1px solid var(--border); border-radius:6px; padding:6px 10px; cursor:pointer; font-size:12px; }
+  .fbtn.active { background:#0369a1; border-color:var(--accent); }
+  main { padding:18px 20px 48px; display:grid; grid-template-columns:repeat(auto-fill, minmax(330px, 1fr)); gap:16px; }
+  .card { background:var(--card); border:1px solid var(--border); border-radius:8px; overflow:hidden; display:flex; flex-direction:column; }
+  .card img { width:100%; height:auto; display:block; image-rendering:pixelated; background:#000; border-bottom:1px solid var(--border); }
+  .meta { padding:12px 14px; }
+  .title-row { display:flex; justify-content:space-between; align-items:flex-start; gap:8px; margin-bottom:10px; }
+  .title-row h3 { margin:0; font-size:15px; line-height:1.25; }
+  .badges { display:flex; flex-wrap:wrap; gap:4px; justify-content:flex-end; }
+  .badge { font-size:10px; font-weight:700; padding:2px 6px; border-radius:4px; white-space:nowrap; }
+  .badge.lmk { background:#854d0e; color:#fef08a; }
+  .badge.tp { background:#155e75; color:#cffafe; }
+  .badge.ent { background:#1e3a8a; color:#bfdbfe; }
+  .badge.dec { background:#334155; color:#cbd5e1; }
+  dl { margin:0; display:grid; grid-template-columns:1fr 1fr; gap:6px 12px; font-size:12px; }
+  dt { color:var(--muted); font-size:11px; }
+  dd { margin:0; font-family:ui-monospace,monospace; }
+</style>
+</head>
+<body>
+<header>
+  <div class="head-top">
+    <div>
+      <h1>Damocles — LACHESIS Building Contact Card</h1>
+      <div class="stats">5 buildings across 1 island(s) | 0 named landmarks | 5 enterable/special | <span id="visCount">5</span> shown</div>
+    </div>
+    <div class="navlinks">
+      <a class="btn" href="../../maps/lachesis/index.html">Road &amp; Coastline Maps</a>
+      <a class="btn" style="background:#334155;" href="../index.html">All Planets</a>
+    </div>
+  </div>
+  <div class="controls">
+    <input id="q" type="search" placeholder="Search landmark, sector (07-08), mesh (#1C)...">
+    <button class="fbtn active" data-island="all">All (5)</button>
+    <button class="fbtn" data-island="52">PULVIN MINES (5)</button>
+    <button class="fbtn" id="btnLmk">Named Landmarks (0)</button>
+    <button class="fbtn" id="btnEnt">Enterable Only (5)</button>
+  </div>
+</header>
+<main id="grid">
+      <article class="card" data-island="52" data-landmark="0" data-enterable="1" data-search="lachesis pulvin mines structure #47 01-01 47">
+        <a href="shots/b_001_iid52_01-01.png" target="_blank">
+          <img loading="lazy" src="shots/b_001_iid52_01-01.png" alt="Structure #47">
+        </a>
+        <div class="meta">
+          <div class="title-row">
+            <h3>#001 — Structure #47</h3>
+            <div class="badges"><span class="badge ent">ENTERABLE $CD</span></div>
+          </div>
+          <dl>
+            <div><dt>Island</dt><dd>PULVIN MINES (iid=52)</dd></div>
+            <div><dt>Sector</dt><dd>01-01 (sid $11)</dd></div>
+            <div><dt>Global (LACHESIS)</dt><dd>X=2645.5, Z=154.5</dd></div>
+            <div><dt>Mesh / Extra</dt><dd>#47 / (0, 0, 248)</dd></div>
+          </dl>
+        </div>
+      </article>
+      <article class="card" data-island="52" data-landmark="0" data-enterable="1" data-search="lachesis pulvin mines structure #47 02-01 47">
+        <a href="shots/b_002_iid52_02-01.png" target="_blank">
+          <img loading="lazy" src="shots/b_002_iid52_02-01.png" alt="Structure #47">
+        </a>
+        <div class="meta">
+          <div class="title-row">
+            <h3>#002 — Structure #47</h3>
+            <div class="badges"><span class="badge ent">ENTERABLE $CD</span></div>
+          </div>
+          <dl>
+            <div><dt>Island</dt><dd>PULVIN MINES (iid=52)</dd></div>
+            <div><dt>Sector</dt><dd>02-01 (sid $12)</dd></div>
+            <div><dt>Global (LACHESIS)</dt><dd>X=2646.5, Z=154.5</dd></div>
+            <div><dt>Mesh / Extra</dt><dd>#47 / (0, 0, 248)</dd></div>
+          </dl>
+        </div>
+      </article>
+      <article class="card" data-island="52" data-landmark="0" data-enterable="1" data-search="lachesis pulvin mines structure #47 03-01 47">
+        <a href="shots/b_003_iid52_03-01.png" target="_blank">
+          <img loading="lazy" src="shots/b_003_iid52_03-01.png" alt="Structure #47">
+        </a>
+        <div class="meta">
+          <div class="title-row">
+            <h3>#003 — Structure #47</h3>
+            <div class="badges"><span class="badge ent">ENTERABLE $CD</span></div>
+          </div>
+          <dl>
+            <div><dt>Island</dt><dd>PULVIN MINES (iid=52)</dd></div>
+            <div><dt>Sector</dt><dd>03-01 (sid $13)</dd></div>
+            <div><dt>Global (LACHESIS)</dt><dd>X=2647.5, Z=154.5</dd></div>
+            <div><dt>Mesh / Extra</dt><dd>#47 / (0, 0, 248)</dd></div>
+          </dl>
+        </div>
+      </article>
+      <article class="card" data-island="52" data-landmark="0" data-enterable="1" data-search="lachesis pulvin mines structure #47 04-01 47">
+        <a href="shots/b_004_iid52_04-01.png" target="_blank">
+          <img loading="lazy" src="shots/b_004_iid52_04-01.png" alt="Structure #47">
+        </a>
+        <div class="meta">
+          <div class="title-row">
+            <h3>#004 — Structure #47</h3>
+            <div class="badges"><span class="badge ent">ENTERABLE $CD</span></div>
+          </div>
+          <dl>
+            <div><dt>Island</dt><dd>PULVIN MINES (iid=52)</dd></div>
+            <div><dt>Sector</dt><dd>04-01 (sid $14)</dd></div>
+            <div><dt>Global (LACHESIS)</dt><dd>X=2648.5, Z=154.5</dd></div>
+            <div><dt>Mesh / Extra</dt><dd>#47 / (0, 0, 248)</dd></div>
+          </dl>
+        </div>
+      </article>
+      <article class="card" data-island="52" data-landmark="0" data-enterable="1" data-search="lachesis pulvin mines structure #47 05-01 47">
+        <a href="shots/b_005_iid52_05-01.png" target="_blank">
+          <img loading="lazy" src="shots/b_005_iid52_05-01.png" alt="Structure #47">
+        </a>
+        <div class="meta">
+          <div class="title-row">
+            <h3>#005 — Structure #47</h3>
+            <div class="badges"><span class="badge ent">ENTERABLE $CD</span></div>
+          </div>
+          <dl>
+            <div><dt>Island</dt><dd>PULVIN MINES (iid=52)</dd></div>
+            <div><dt>Sector</dt><dd>05-01 (sid $15)</dd></div>
+            <div><dt>Global (LACHESIS)</dt><dd>X=2649.5, Z=154.5</dd></div>
+            <div><dt>Mesh / Extra</dt><dd>#47 / (0, 0, 248)</dd></div>
+          </dl>
+        </div>
+      </article></main>
+<script>
+const cards = [...document.querySelectorAll('.card')];
+const qEl = document.getElementById('q');
+const visEl = document.getElementById('visCount');
+const btnLmk = document.getElementById('btnLmk');
+const btnEnt = document.getElementById('btnEnt');
+let curIsl = 'all', onlyLmk = false, onlyEnt = false;
+function apply() {
+  const q = qEl.value.trim().toLowerCase();
+  let shown = 0;
+  for (const c of cards) {
+    const ok = (curIsl === 'all' || c.dataset.island === curIsl)
+      && (!onlyLmk || c.dataset.landmark === '1')
+      && (!onlyEnt || c.dataset.enterable === '1')
+      && (!q || c.dataset.search.includes(q));
+    c.style.display = ok ? '' : 'none';
+    if (ok) shown++;
+  }
+  visEl.textContent = shown;
+}
+document.querySelectorAll('.fbtn[data-island]').forEach(b => b.addEventListener('click', () => {
+  document.querySelectorAll('.fbtn[data-island]').forEach(x => x.classList.remove('active'));
+  b.classList.add('active');
+  curIsl = b.dataset.island;
+  apply();
+}));
+btnLmk.addEventListener('click', () => { onlyLmk = !onlyLmk; btnLmk.classList.toggle('active', onlyLmk); apply(); });
+btnEnt.addEventListener('click', () => { onlyEnt = !onlyEnt; btnEnt.classList.toggle('active', onlyEnt); apply(); });
+qEl.addEventListener('input', apply);
+</script>
+</body>
+</html>

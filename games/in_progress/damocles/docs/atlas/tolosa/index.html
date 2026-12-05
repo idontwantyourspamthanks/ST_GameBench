@@ -1,0 +1,327 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Damocles — TOLOSA Building Contact Card (14)</title>
+<style>
+  :root { --bg:#0e1116; --card:#171c24; --border:#2a3240; --text:#e6edf3; --muted:#94a3b8; --accent:#38bdf8; }
+  * { box-sizing:border-box; }
+  body { margin:0; font-family:system-ui,-apple-system,sans-serif; background:var(--bg); color:var(--text); }
+  header { position:sticky; top:0; z-index:10; background:#12161e; border-bottom:1px solid var(--border); padding:14px 20px; }
+  .head-top { display:flex; justify-content:space-between; align-items:center; flex-wrap:wrap; gap:12px; }
+  h1 { margin:0; font-size:20px; }
+  .stats { color:var(--muted); font-size:13px; margin-top:4px; }
+  .navlinks { display:flex; gap:8px; }
+  .btn { background:#1d4ed8; color:#fff; text-decoration:none; padding:6px 12px; border-radius:6px; font-size:13px; }
+  .controls { display:flex; flex-wrap:wrap; gap:8px; margin-top:12px; align-items:center; }
+  input[type=search] { background:#0b0e13; color:var(--text); border:1px solid var(--border); border-radius:6px; padding:7px 11px; min-width:250px; font-size:13px; }
+  .fbtn { background:#1e2633; color:var(--text); border:1px solid var(--border); border-radius:6px; padding:6px 10px; cursor:pointer; font-size:12px; }
+  .fbtn.active { background:#0369a1; border-color:var(--accent); }
+  main { padding:18px 20px 48px; display:grid; grid-template-columns:repeat(auto-fill, minmax(330px, 1fr)); gap:16px; }
+  .card { background:var(--card); border:1px solid var(--border); border-radius:8px; overflow:hidden; display:flex; flex-direction:column; }
+  .card img { width:100%; height:auto; display:block; image-rendering:pixelated; background:#000; border-bottom:1px solid var(--border); }
+  .meta { padding:12px 14px; }
+  .title-row { display:flex; justify-content:space-between; align-items:flex-start; gap:8px; margin-bottom:10px; }
+  .title-row h3 { margin:0; font-size:15px; line-height:1.25; }
+  .badges { display:flex; flex-wrap:wrap; gap:4px; justify-content:flex-end; }
+  .badge { font-size:10px; font-weight:700; padding:2px 6px; border-radius:4px; white-space:nowrap; }
+  .badge.lmk { background:#854d0e; color:#fef08a; }
+  .badge.tp { background:#155e75; color:#cffafe; }
+  .badge.ent { background:#1e3a8a; color:#bfdbfe; }
+  .badge.dec { background:#334155; color:#cbd5e1; }
+  dl { margin:0; display:grid; grid-template-columns:1fr 1fr; gap:6px 12px; font-size:12px; }
+  dt { color:var(--muted); font-size:11px; }
+  dd { margin:0; font-family:ui-monospace,monospace; }
+</style>
+</head>
+<body>
+<header>
+  <div class="head-top">
+    <div>
+      <h1>Damocles — TOLOSA Building Contact Card</h1>
+      <div class="stats">14 buildings across 1 island(s) | 0 named landmarks | 14 enterable/special | <span id="visCount">14</span> shown</div>
+    </div>
+    <div class="navlinks">
+      <a class="btn" href="../../maps/tolosa/index.html">Road &amp; Coastline Maps</a>
+      <a class="btn" style="background:#334155;" href="../index.html">All Planets</a>
+    </div>
+  </div>
+  <div class="controls">
+    <input id="q" type="search" placeholder="Search landmark, sector (07-08), mesh (#1C)...">
+    <button class="fbtn active" data-island="all">All (14)</button>
+    <button class="fbtn" data-island="23">ERIS BANK REPOSITORY (14)</button>
+    <button class="fbtn" id="btnLmk">Named Landmarks (0)</button>
+    <button class="fbtn" id="btnEnt">Enterable Only (14)</button>
+  </div>
+</header>
+<main id="grid">
+      <article class="card" data-island="23" data-landmark="0" data-enterable="1" data-search="tolosa eris bank repository structure #8e 04-00 8e">
+        <a href="shots/b_001_iid23_04-00.png" target="_blank">
+          <img loading="lazy" src="shots/b_001_iid23_04-00.png" alt="Structure #8E">
+        </a>
+        <div class="meta">
+          <div class="title-row">
+            <h3>#001 — Structure #8E</h3>
+            <div class="badges"><span class="badge ent">ENTERABLE $01</span></div>
+          </div>
+          <dl>
+            <div><dt>Island</dt><dd>ERIS BANK REPOSITORY (iid=23)</dd></div>
+            <div><dt>Sector</dt><dd>04-00 (sid $04)</dd></div>
+            <div><dt>Global (TOLOSA)</dt><dd>X=2741.5, Z=1571.5</dd></div>
+            <div><dt>Mesh / Extra</dt><dd>#8E / (0, 173, 20)</dd></div>
+          </dl>
+        </div>
+      </article>
+      <article class="card" data-island="23" data-landmark="0" data-enterable="1" data-search="tolosa eris bank repository structure #8e 01-04 8e">
+        <a href="shots/b_002_iid23_01-04.png" target="_blank">
+          <img loading="lazy" src="shots/b_002_iid23_01-04.png" alt="Structure #8E">
+        </a>
+        <div class="meta">
+          <div class="title-row">
+            <h3>#002 — Structure #8E</h3>
+            <div class="badges"><span class="badge ent">ENTERABLE $01</span></div>
+          </div>
+          <dl>
+            <div><dt>Island</dt><dd>ERIS BANK REPOSITORY (iid=23)</dd></div>
+            <div><dt>Sector</dt><dd>01-04 (sid $41)</dd></div>
+            <div><dt>Global (TOLOSA)</dt><dd>X=2738.5, Z=1575.5</dd></div>
+            <div><dt>Mesh / Extra</dt><dd>#8E / (0, 53, 216)</dd></div>
+          </dl>
+        </div>
+      </article>
+      <article class="card" data-island="23" data-landmark="0" data-enterable="1" data-search="tolosa eris bank repository structure #8e 01-00 8e">
+        <a href="shots/b_003_iid23_01-00.png" target="_blank">
+          <img loading="lazy" src="shots/b_003_iid23_01-00.png" alt="Structure #8E">
+        </a>
+        <div class="meta">
+          <div class="title-row">
+            <h3>#003 — Structure #8E</h3>
+            <div class="badges"><span class="badge ent">ENTERABLE $97</span></div>
+          </div>
+          <dl>
+            <div><dt>Island</dt><dd>ERIS BANK REPOSITORY (iid=23)</dd></div>
+            <div><dt>Sector</dt><dd>01-00 (sid $01)</dd></div>
+            <div><dt>Global (TOLOSA)</dt><dd>X=2738.5, Z=1571.5</dd></div>
+            <div><dt>Mesh / Extra</dt><dd>#8E / (0, 213, 20)</dd></div>
+          </dl>
+        </div>
+      </article>
+      <article class="card" data-island="23" data-landmark="0" data-enterable="1" data-search="tolosa eris bank repository structure #66 02-01 66">
+        <a href="shots/b_004_iid23_02-01.png" target="_blank">
+          <img loading="lazy" src="shots/b_004_iid23_02-01.png" alt="Structure #66">
+        </a>
+        <div class="meta">
+          <div class="title-row">
+            <h3>#004 — Structure #66</h3>
+            <div class="badges"><span class="badge ent">ENTERABLE $88</span></div>
+          </div>
+          <dl>
+            <div><dt>Island</dt><dd>ERIS BANK REPOSITORY (iid=23)</dd></div>
+            <div><dt>Sector</dt><dd>02-01 (sid $12)</dd></div>
+            <div><dt>Global (TOLOSA)</dt><dd>X=2739.5, Z=1572.5</dd></div>
+            <div><dt>Mesh / Extra</dt><dd>#66 / (16, 120, 100)</dd></div>
+          </dl>
+        </div>
+      </article>
+      <article class="card" data-island="23" data-landmark="0" data-enterable="1" data-search="tolosa eris bank repository structure #49 03-01 49">
+        <a href="shots/b_005_iid23_03-01.png" target="_blank">
+          <img loading="lazy" src="shots/b_005_iid23_03-01.png" alt="Structure #49">
+        </a>
+        <div class="meta">
+          <div class="title-row">
+            <h3>#005 — Structure #49</h3>
+            <div class="badges"><span class="badge ent">ENTERABLE $89</span></div>
+          </div>
+          <dl>
+            <div><dt>Island</dt><dd>ERIS BANK REPOSITORY (iid=23)</dd></div>
+            <div><dt>Sector</dt><dd>03-01 (sid $13)</dd></div>
+            <div><dt>Global (TOLOSA)</dt><dd>X=2740.5, Z=1572.5</dd></div>
+            <div><dt>Mesh / Extra</dt><dd>#49 / (0, 0, 156)</dd></div>
+          </dl>
+        </div>
+      </article>
+      <article class="card" data-island="23" data-landmark="0" data-enterable="1" data-search="tolosa eris bank repository structure #49 03-00 49">
+        <a href="shots/b_006_iid23_03-00.png" target="_blank">
+          <img loading="lazy" src="shots/b_006_iid23_03-00.png" alt="Structure #49">
+        </a>
+        <div class="meta">
+          <div class="title-row">
+            <h3>#006 — Structure #49</h3>
+            <div class="badges"><span class="badge ent">ENTERABLE $E9</span></div>
+          </div>
+          <dl>
+            <div><dt>Island</dt><dd>ERIS BANK REPOSITORY (iid=23)</dd></div>
+            <div><dt>Sector</dt><dd>03-00 (sid $03)</dd></div>
+            <div><dt>Global (TOLOSA)</dt><dd>X=2740.5, Z=1571.5</dd></div>
+            <div><dt>Mesh / Extra</dt><dd>#49 / (0, 0, 100)</dd></div>
+          </dl>
+        </div>
+      </article>
+      <article class="card" data-island="23" data-landmark="0" data-enterable="1" data-search="tolosa eris bank repository structure #49 01-02 49">
+        <a href="shots/b_007_iid23_01-02.png" target="_blank">
+          <img loading="lazy" src="shots/b_007_iid23_01-02.png" alt="Structure #49">
+        </a>
+        <div class="meta">
+          <div class="title-row">
+            <h3>#007 — Structure #49</h3>
+            <div class="badges"><span class="badge ent">ENTERABLE $E9</span></div>
+          </div>
+          <dl>
+            <div><dt>Island</dt><dd>ERIS BANK REPOSITORY (iid=23)</dd></div>
+            <div><dt>Sector</dt><dd>01-02 (sid $21)</dd></div>
+            <div><dt>Global (TOLOSA)</dt><dd>X=2738.5, Z=1573.5</dd></div>
+            <div><dt>Mesh / Extra</dt><dd>#49 / (0, 100, 0)</dd></div>
+          </dl>
+        </div>
+      </article>
+      <article class="card" data-island="23" data-landmark="0" data-enterable="1" data-search="tolosa eris bank repository structure #49 02-02 49">
+        <a href="shots/b_008_iid23_02-02.png" target="_blank">
+          <img loading="lazy" src="shots/b_008_iid23_02-02.png" alt="Structure #49">
+        </a>
+        <div class="meta">
+          <div class="title-row">
+            <h3>#008 — Structure #49</h3>
+            <div class="badges"><span class="badge ent">ENTERABLE $E9</span></div>
+          </div>
+          <dl>
+            <div><dt>Island</dt><dd>ERIS BANK REPOSITORY (iid=23)</dd></div>
+            <div><dt>Sector</dt><dd>02-02 (sid $22)</dd></div>
+            <div><dt>Global (TOLOSA)</dt><dd>X=2739.5, Z=1573.5</dd></div>
+            <div><dt>Mesh / Extra</dt><dd>#49 / (0, 156, 0)</dd></div>
+          </dl>
+        </div>
+      </article>
+      <article class="card" data-island="23" data-landmark="0" data-enterable="1" data-search="tolosa eris bank repository structure #66 02-04 66">
+        <a href="shots/b_009_iid23_02-04.png" target="_blank">
+          <img loading="lazy" src="shots/b_009_iid23_02-04.png" alt="Structure #66">
+        </a>
+        <div class="meta">
+          <div class="title-row">
+            <h3>#009 — Structure #66</h3>
+            <div class="badges"><span class="badge ent">ENTERABLE $E8</span></div>
+          </div>
+          <dl>
+            <div><dt>Island</dt><dd>ERIS BANK REPOSITORY (iid=23)</dd></div>
+            <div><dt>Sector</dt><dd>02-04 (sid $42)</dd></div>
+            <div><dt>Global (TOLOSA)</dt><dd>X=2739.5, Z=1575.5</dd></div>
+            <div><dt>Mesh / Extra</dt><dd>#66 / (0, 246, 10)</dd></div>
+          </dl>
+        </div>
+      </article>
+      <article class="card" data-island="23" data-landmark="0" data-enterable="1" data-search="tolosa eris bank repository structure #66 04-01 66">
+        <a href="shots/b_010_iid23_04-01.png" target="_blank">
+          <img loading="lazy" src="shots/b_010_iid23_04-01.png" alt="Structure #66">
+        </a>
+        <div class="meta">
+          <div class="title-row">
+            <h3>#010 — Structure #66</h3>
+            <div class="badges"><span class="badge ent">ENTERABLE $E8</span></div>
+          </div>
+          <dl>
+            <div><dt>Island</dt><dd>ERIS BANK REPOSITORY (iid=23)</dd></div>
+            <div><dt>Sector</dt><dd>04-01 (sid $14)</dd></div>
+            <div><dt>Global (TOLOSA)</dt><dd>X=2741.5, Z=1572.5</dd></div>
+            <div><dt>Mesh / Extra</dt><dd>#66 / (0, 246, 10)</dd></div>
+          </dl>
+        </div>
+      </article>
+      <article class="card" data-island="23" data-landmark="0" data-enterable="1" data-search="tolosa eris bank repository structure #49 01-01 49">
+        <a href="shots/b_011_iid23_01-01.png" target="_blank">
+          <img loading="lazy" src="shots/b_011_iid23_01-01.png" alt="Structure #49">
+        </a>
+        <div class="meta">
+          <div class="title-row">
+            <h3>#011 — Structure #49</h3>
+            <div class="badges"><span class="badge ent">ENTERABLE $20</span></div>
+          </div>
+          <dl>
+            <div><dt>Island</dt><dd>ERIS BANK REPOSITORY (iid=23)</dd></div>
+            <div><dt>Sector</dt><dd>01-01 (sid $11)</dd></div>
+            <div><dt>Global (TOLOSA)</dt><dd>X=2738.5, Z=1572.5</dd></div>
+            <div><dt>Mesh / Extra</dt><dd>#49 / (0, 0, 0)</dd></div>
+          </dl>
+        </div>
+      </article>
+      <article class="card" data-island="23" data-landmark="0" data-enterable="1" data-search="tolosa eris bank repository structure #49 01-03 49">
+        <a href="shots/b_012_iid23_01-03.png" target="_blank">
+          <img loading="lazy" src="shots/b_012_iid23_01-03.png" alt="Structure #49">
+        </a>
+        <div class="meta">
+          <div class="title-row">
+            <h3>#012 — Structure #49</h3>
+            <div class="badges"><span class="badge ent">ENTERABLE $20</span></div>
+          </div>
+          <dl>
+            <div><dt>Island</dt><dd>ERIS BANK REPOSITORY (iid=23)</dd></div>
+            <div><dt>Sector</dt><dd>01-03 (sid $31)</dd></div>
+            <div><dt>Global (TOLOSA)</dt><dd>X=2738.5, Z=1574.5</dd></div>
+            <div><dt>Mesh / Extra</dt><dd>#49 / (0, 0, 0)</dd></div>
+          </dl>
+        </div>
+      </article>
+      <article class="card" data-island="23" data-landmark="0" data-enterable="1" data-search="tolosa eris bank repository structure #49 02-03 49">
+        <a href="shots/b_013_iid23_02-03.png" target="_blank">
+          <img loading="lazy" src="shots/b_013_iid23_02-03.png" alt="Structure #49">
+        </a>
+        <div class="meta">
+          <div class="title-row">
+            <h3>#013 — Structure #49</h3>
+            <div class="badges"><span class="badge ent">ENTERABLE $20</span></div>
+          </div>
+          <dl>
+            <div><dt>Island</dt><dd>ERIS BANK REPOSITORY (iid=23)</dd></div>
+            <div><dt>Sector</dt><dd>02-03 (sid $32)</dd></div>
+            <div><dt>Global (TOLOSA)</dt><dd>X=2739.5, Z=1574.5</dd></div>
+            <div><dt>Mesh / Extra</dt><dd>#49 / (0, 0, 0)</dd></div>
+          </dl>
+        </div>
+      </article>
+      <article class="card" data-island="23" data-landmark="0" data-enterable="1" data-search="tolosa eris bank repository structure #49 02-00 49">
+        <a href="shots/b_014_iid23_02-00.png" target="_blank">
+          <img loading="lazy" src="shots/b_014_iid23_02-00.png" alt="Structure #49">
+        </a>
+        <div class="meta">
+          <div class="title-row">
+            <h3>#014 — Structure #49</h3>
+            <div class="badges"><span class="badge ent">ENTERABLE $86</span></div>
+          </div>
+          <dl>
+            <div><dt>Island</dt><dd>ERIS BANK REPOSITORY (iid=23)</dd></div>
+            <div><dt>Sector</dt><dd>02-00 (sid $02)</dd></div>
+            <div><dt>Global (TOLOSA)</dt><dd>X=2739.5, Z=1571.5</dd></div>
+            <div><dt>Mesh / Extra</dt><dd>#49 / (0, 0, 206)</dd></div>
+          </dl>
+        </div>
+      </article></main>
+<script>
+const cards = [...document.querySelectorAll('.card')];
+const qEl = document.getElementById('q');
+const visEl = document.getElementById('visCount');
+const btnLmk = document.getElementById('btnLmk');
+const btnEnt = document.getElementById('btnEnt');
+let curIsl = 'all', onlyLmk = false, onlyEnt = false;
+function apply() {
+  const q = qEl.value.trim().toLowerCase();
+  let shown = 0;
+  for (const c of cards) {
+    const ok = (curIsl === 'all' || c.dataset.island === curIsl)
+      && (!onlyLmk || c.dataset.landmark === '1')
+      && (!onlyEnt || c.dataset.enterable === '1')
+      && (!q || c.dataset.search.includes(q));
+    c.style.display = ok ? '' : 'none';
+    if (ok) shown++;
+  }
+  visEl.textContent = shown;
+}
+document.querySelectorAll('.fbtn[data-island]').forEach(b => b.addEventListener('click', () => {
+  document.querySelectorAll('.fbtn[data-island]').forEach(x => x.classList.remove('active'));
+  b.classList.add('active');
+  curIsl = b.dataset.island;
+  apply();
+}));
+btnLmk.addEventListener('click', () => { onlyLmk = !onlyLmk; btnLmk.classList.toggle('active', onlyLmk); apply(); });
+btnEnt.addEventListener('click', () => { onlyEnt = !onlyEnt; btnEnt.classList.toggle('active', onlyEnt); apply(); });
+qEl.addEventListener('input', apply);
+</script>
+</body>
+</html>

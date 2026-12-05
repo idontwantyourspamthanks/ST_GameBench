@@ -25,7 +25,7 @@ from PIL import Image, ImageDraw, ImageFont
 
 GAME_DIR = Path(__file__).resolve().parents[1]
 RAM_DUMP = GAME_DIR / "work" / "ram_1mb.bin"
-OUT_DIR = GAME_DIR / "work" / "object_atlas"
+OUT_DIR = GAME_DIR / "docs" / "object_atlas"
 RENDERS_DIR = OUT_DIR / "renders"
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))

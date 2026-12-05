@@ -1,0 +1,412 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Damocles — BACCHUS Building Contact Card (19)</title>
+<style>
+  :root { --bg:#0e1116; --card:#171c24; --border:#2a3240; --text:#e6edf3; --muted:#94a3b8; --accent:#38bdf8; }
+  * { box-sizing:border-box; }
+  body { margin:0; font-family:system-ui,-apple-system,sans-serif; background:var(--bg); color:var(--text); }
+  header { position:sticky; top:0; z-index:10; background:#12161e; border-bottom:1px solid var(--border); padding:14px 20px; }
+  .head-top { display:flex; justify-content:space-between; align-items:center; flex-wrap:wrap; gap:12px; }
+  h1 { margin:0; font-size:20px; }
+  .stats { color:var(--muted); font-size:13px; margin-top:4px; }
+  .navlinks { display:flex; gap:8px; }
+  .btn { background:#1d4ed8; color:#fff; text-decoration:none; padding:6px 12px; border-radius:6px; font-size:13px; }
+  .controls { display:flex; flex-wrap:wrap; gap:8px; margin-top:12px; align-items:center; }
+  input[type=search] { background:#0b0e13; color:var(--text); border:1px solid var(--border); border-radius:6px; padding:7px 11px; min-width:250px; font-size:13px; }
+  .fbtn { background:#1e2633; color:var(--text); border:1px solid var(--border); border-radius:6px; padding:6px 10px; cursor:pointer; font-size:12px; }
+  .fbtn.active { background:#0369a1; border-color:var(--accent); }
+  main { padding:18px 20px 48px; display:grid; grid-template-columns:repeat(auto-fill, minmax(330px, 1fr)); gap:16px; }
+  .card { background:var(--card); border:1px solid var(--border); border-radius:8px; overflow:hidden; display:flex; flex-direction:column; }
+  .card img { width:100%; height:auto; display:block; image-rendering:pixelated; background:#000; border-bottom:1px solid var(--border); }
+  .meta { padding:12px 14px; }
+  .title-row { display:flex; justify-content:space-between; align-items:flex-start; gap:8px; margin-bottom:10px; }
+  .title-row h3 { margin:0; font-size:15px; line-height:1.25; }
+  .badges { display:flex; flex-wrap:wrap; gap:4px; justify-content:flex-end; }
+  .badge { font-size:10px; font-weight:700; padding:2px 6px; border-radius:4px; white-space:nowrap; }
+  .badge.lmk { background:#854d0e; color:#fef08a; }
+  .badge.tp { background:#155e75; color:#cffafe; }
+  .badge.ent { background:#1e3a8a; color:#bfdbfe; }
+  .badge.dec { background:#334155; color:#cbd5e1; }
+  dl { margin:0; display:grid; grid-template-columns:1fr 1fr; gap:6px 12px; font-size:12px; }
+  dt { color:var(--muted); font-size:11px; }
+  dd { margin:0; font-family:ui-monospace,monospace; }
+</style>
+</head>
+<body>
+<header>
+  <div class="head-top">
+    <div>
+      <h1>Damocles — BACCHUS Building Contact Card</h1>
+      <div class="stats">19 buildings across 1 island(s) | 4 named landmarks | 19 enterable/special | <span id="visCount">19</span> shown</div>
+    </div>
+    <div class="navlinks">
+      <a class="btn" href="../../maps/bacchus/index.html">Road &amp; Coastline Maps</a>
+      <a class="btn" style="background:#334155;" href="../index.html">All Planets</a>
+    </div>
+  </div>
+  <div class="controls">
+    <input id="q" type="search" placeholder="Search landmark, sector (07-08), mesh (#1C)...">
+    <button class="fbtn active" data-island="all">All (19)</button>
+    <button class="fbtn" data-island="24">BACCHUS WAYSTATION (19)</button>
+    <button class="fbtn" id="btnLmk">Named Landmarks (4)</button>
+    <button class="fbtn" id="btnEnt">Enterable Only (19)</button>
+  </div>
+</header>
+<main id="grid">
+      <article class="card" data-island="24" data-landmark="0" data-enterable="1" data-search="bacchus bacchus waystation structure #9b 01-08 9b">
+        <a href="shots/b_001_iid24_01-08.png" target="_blank">
+          <img loading="lazy" src="shots/b_001_iid24_01-08.png" alt="Structure #9B">
+        </a>
+        <div class="meta">
+          <div class="title-row">
+            <h3>#001 — Structure #9B</h3>
+            <div class="badges"><span class="badge ent">ENTERABLE $EE</span></div>
+          </div>
+          <dl>
+            <div><dt>Island</dt><dd>BACCHUS WAYSTATION (iid=24)</dd></div>
+            <div><dt>Sector</dt><dd>01-08 (sid $81)</dd></div>
+            <div><dt>Global (BACCHUS)</dt><dd>X=1662.5, Z=1594.5</dd></div>
+            <div><dt>Mesh / Extra</dt><dd>#9B / (0, 221, 206)</dd></div>
+          </dl>
+        </div>
+      </article>
+      <article class="card" data-island="24" data-landmark="0" data-enterable="1" data-search="bacchus bacchus waystation structure #9b 02-08 9b">
+        <a href="shots/b_002_iid24_02-08.png" target="_blank">
+          <img loading="lazy" src="shots/b_002_iid24_02-08.png" alt="Structure #9B">
+        </a>
+        <div class="meta">
+          <div class="title-row">
+            <h3>#002 — Structure #9B</h3>
+            <div class="badges"><span class="badge ent">ENTERABLE $EE</span></div>
+          </div>
+          <dl>
+            <div><dt>Island</dt><dd>BACCHUS WAYSTATION (iid=24)</dd></div>
+            <div><dt>Sector</dt><dd>02-08 (sid $82)</dd></div>
+            <div><dt>Global (BACCHUS)</dt><dd>X=1663.5, Z=1594.5</dd></div>
+            <div><dt>Mesh / Extra</dt><dd>#9B / (0, 221, 206)</dd></div>
+          </dl>
+        </div>
+      </article>
+      <article class="card" data-island="24" data-landmark="0" data-enterable="1" data-search="bacchus bacchus waystation structure #99 01-07 99">
+        <a href="shots/b_003_iid24_01-07.png" target="_blank">
+          <img loading="lazy" src="shots/b_003_iid24_01-07.png" alt="Structure #99">
+        </a>
+        <div class="meta">
+          <div class="title-row">
+            <h3>#003 — Structure #99</h3>
+            <div class="badges"><span class="badge ent">ENTERABLE $CE</span></div>
+          </div>
+          <dl>
+            <div><dt>Island</dt><dd>BACCHUS WAYSTATION (iid=24)</dd></div>
+            <div><dt>Sector</dt><dd>01-07 (sid $71)</dd></div>
+            <div><dt>Global (BACCHUS)</dt><dd>X=1662.5, Z=1593.5</dd></div>
+            <div><dt>Mesh / Extra</dt><dd>#99 / (0, 206, 249)</dd></div>
+          </dl>
+        </div>
+      </article>
+      <article class="card" data-island="24" data-landmark="0" data-enterable="1" data-search="bacchus bacchus waystation structure #99 01-06 99">
+        <a href="shots/b_004_iid24_01-06.png" target="_blank">
+          <img loading="lazy" src="shots/b_004_iid24_01-06.png" alt="Structure #99">
+        </a>
+        <div class="meta">
+          <div class="title-row">
+            <h3>#004 — Structure #99</h3>
+            <div class="badges"><span class="badge ent">ENTERABLE $ED</span></div>
+          </div>
+          <dl>
+            <div><dt>Island</dt><dd>BACCHUS WAYSTATION (iid=24)</dd></div>
+            <div><dt>Sector</dt><dd>01-06 (sid $61)</dd></div>
+            <div><dt>Global (BACCHUS)</dt><dd>X=1662.5, Z=1592.5</dd></div>
+            <div><dt>Mesh / Extra</dt><dd>#99 / (0, 211, 0)</dd></div>
+          </dl>
+        </div>
+      </article>
+      <article class="card" data-island="24" data-landmark="0" data-enterable="1" data-search="bacchus bacchus waystation structure #99 01-05 99">
+        <a href="shots/b_005_iid24_01-05.png" target="_blank">
+          <img loading="lazy" src="shots/b_005_iid24_01-05.png" alt="Structure #99">
+        </a>
+        <div class="meta">
+          <div class="title-row">
+            <h3>#005 — Structure #99</h3>
+            <div class="badges"><span class="badge ent">ENTERABLE $ED</span></div>
+          </div>
+          <dl>
+            <div><dt>Island</dt><dd>BACCHUS WAYSTATION (iid=24)</dd></div>
+            <div><dt>Sector</dt><dd>01-05 (sid $51)</dd></div>
+            <div><dt>Global (BACCHUS)</dt><dd>X=1662.5, Z=1591.5</dd></div>
+            <div><dt>Mesh / Extra</dt><dd>#99 / (0, 211, 0)</dd></div>
+          </dl>
+        </div>
+      </article>
+      <article class="card" data-island="24" data-landmark="0" data-enterable="1" data-search="bacchus bacchus waystation structure #99 01-04 99">
+        <a href="shots/b_006_iid24_01-04.png" target="_blank">
+          <img loading="lazy" src="shots/b_006_iid24_01-04.png" alt="Structure #99">
+        </a>
+        <div class="meta">
+          <div class="title-row">
+            <h3>#006 — Structure #99</h3>
+            <div class="badges"><span class="badge ent">ENTERABLE $ED</span></div>
+          </div>
+          <dl>
+            <div><dt>Island</dt><dd>BACCHUS WAYSTATION (iid=24)</dd></div>
+            <div><dt>Sector</dt><dd>01-04 (sid $41)</dd></div>
+            <div><dt>Global (BACCHUS)</dt><dd>X=1662.5, Z=1590.5</dd></div>
+            <div><dt>Mesh / Extra</dt><dd>#99 / (0, 211, 0)</dd></div>
+          </dl>
+        </div>
+      </article>
+      <article class="card" data-island="24" data-landmark="0" data-enterable="1" data-search="bacchus bacchus waystation structure #99 02-07 99">
+        <a href="shots/b_007_iid24_02-07.png" target="_blank">
+          <img loading="lazy" src="shots/b_007_iid24_02-07.png" alt="Structure #99">
+        </a>
+        <div class="meta">
+          <div class="title-row">
+            <h3>#007 — Structure #99</h3>
+            <div class="badges"><span class="badge ent">ENTERABLE $CE</span></div>
+          </div>
+          <dl>
+            <div><dt>Island</dt><dd>BACCHUS WAYSTATION (iid=24)</dd></div>
+            <div><dt>Sector</dt><dd>02-07 (sid $72)</dd></div>
+            <div><dt>Global (BACCHUS)</dt><dd>X=1663.5, Z=1593.5</dd></div>
+            <div><dt>Mesh / Extra</dt><dd>#99 / (0, 206, 249)</dd></div>
+          </dl>
+        </div>
+      </article>
+      <article class="card" data-island="24" data-landmark="0" data-enterable="1" data-search="bacchus bacchus waystation structure #99 02-06 99">
+        <a href="shots/b_008_iid24_02-06.png" target="_blank">
+          <img loading="lazy" src="shots/b_008_iid24_02-06.png" alt="Structure #99">
+        </a>
+        <div class="meta">
+          <div class="title-row">
+            <h3>#008 — Structure #99</h3>
+            <div class="badges"><span class="badge ent">ENTERABLE $ED</span></div>
+          </div>
+          <dl>
+            <div><dt>Island</dt><dd>BACCHUS WAYSTATION (iid=24)</dd></div>
+            <div><dt>Sector</dt><dd>02-06 (sid $62)</dd></div>
+            <div><dt>Global (BACCHUS)</dt><dd>X=1663.5, Z=1592.5</dd></div>
+            <div><dt>Mesh / Extra</dt><dd>#99 / (0, 211, 0)</dd></div>
+          </dl>
+        </div>
+      </article>
+      <article class="card" data-island="24" data-landmark="0" data-enterable="1" data-search="bacchus bacchus waystation structure #99 02-05 99">
+        <a href="shots/b_009_iid24_02-05.png" target="_blank">
+          <img loading="lazy" src="shots/b_009_iid24_02-05.png" alt="Structure #99">
+        </a>
+        <div class="meta">
+          <div class="title-row">
+            <h3>#009 — Structure #99</h3>
+            <div class="badges"><span class="badge ent">ENTERABLE $ED</span></div>
+          </div>
+          <dl>
+            <div><dt>Island</dt><dd>BACCHUS WAYSTATION (iid=24)</dd></div>
+            <div><dt>Sector</dt><dd>02-05 (sid $52)</dd></div>
+            <div><dt>Global (BACCHUS)</dt><dd>X=1663.5, Z=1591.5</dd></div>
+            <div><dt>Mesh / Extra</dt><dd>#99 / (0, 211, 0)</dd></div>
+          </dl>
+        </div>
+      </article>
+      <article class="card" data-island="24" data-landmark="0" data-enterable="1" data-search="bacchus bacchus waystation structure #99 02-04 99">
+        <a href="shots/b_010_iid24_02-04.png" target="_blank">
+          <img loading="lazy" src="shots/b_010_iid24_02-04.png" alt="Structure #99">
+        </a>
+        <div class="meta">
+          <div class="title-row">
+            <h3>#010 — Structure #99</h3>
+            <div class="badges"><span class="badge ent">ENTERABLE $ED</span></div>
+          </div>
+          <dl>
+            <div><dt>Island</dt><dd>BACCHUS WAYSTATION (iid=24)</dd></div>
+            <div><dt>Sector</dt><dd>02-04 (sid $42)</dd></div>
+            <div><dt>Global (BACCHUS)</dt><dd>X=1663.5, Z=1590.5</dd></div>
+            <div><dt>Mesh / Extra</dt><dd>#99 / (0, 211, 0)</dd></div>
+          </dl>
+        </div>
+      </article>
+      <article class="card" data-island="24" data-landmark="0" data-enterable="1" data-search="bacchus bacchus waystation structure #99 02-03 99">
+        <a href="shots/b_011_iid24_02-03.png" target="_blank">
+          <img loading="lazy" src="shots/b_011_iid24_02-03.png" alt="Structure #99">
+        </a>
+        <div class="meta">
+          <div class="title-row">
+            <h3>#011 — Structure #99</h3>
+            <div class="badges"><span class="badge ent">ENTERABLE $ED</span></div>
+          </div>
+          <dl>
+            <div><dt>Island</dt><dd>BACCHUS WAYSTATION (iid=24)</dd></div>
+            <div><dt>Sector</dt><dd>02-03 (sid $32)</dd></div>
+            <div><dt>Global (BACCHUS)</dt><dd>X=1663.5, Z=1589.5</dd></div>
+            <div><dt>Mesh / Extra</dt><dd>#99 / (0, 211, 0)</dd></div>
+          </dl>
+        </div>
+      </article>
+      <article class="card" data-island="24" data-landmark="0" data-enterable="1" data-search="bacchus bacchus waystation structure #99 02-02 99">
+        <a href="shots/b_012_iid24_02-02.png" target="_blank">
+          <img loading="lazy" src="shots/b_012_iid24_02-02.png" alt="Structure #99">
+        </a>
+        <div class="meta">
+          <div class="title-row">
+            <h3>#012 — Structure #99</h3>
+            <div class="badges"><span class="badge ent">ENTERABLE $CE</span></div>
+          </div>
+          <dl>
+            <div><dt>Island</dt><dd>BACCHUS WAYSTATION (iid=24)</dd></div>
+            <div><dt>Sector</dt><dd>02-02 (sid $22)</dd></div>
+            <div><dt>Global (BACCHUS)</dt><dd>X=1663.5, Z=1588.5</dd></div>
+            <div><dt>Mesh / Extra</dt><dd>#99 / (0, 206, 249)</dd></div>
+          </dl>
+        </div>
+      </article>
+      <article class="card" data-island="24" data-landmark="0" data-enterable="1" data-search="bacchus bacchus waystation structure #99 01-01 99">
+        <a href="shots/b_013_iid24_01-01.png" target="_blank">
+          <img loading="lazy" src="shots/b_013_iid24_01-01.png" alt="Structure #99">
+        </a>
+        <div class="meta">
+          <div class="title-row">
+            <h3>#013 — Structure #99</h3>
+            <div class="badges"><span class="badge ent">ENTERABLE $CE</span></div>
+          </div>
+          <dl>
+            <div><dt>Island</dt><dd>BACCHUS WAYSTATION (iid=24)</dd></div>
+            <div><dt>Sector</dt><dd>01-01 (sid $11)</dd></div>
+            <div><dt>Global (BACCHUS)</dt><dd>X=1662.5, Z=1587.5</dd></div>
+            <div><dt>Mesh / Extra</dt><dd>#99 / (0, 249, 206)</dd></div>
+          </dl>
+        </div>
+      </article>
+      <article class="card" data-island="24" data-landmark="0" data-enterable="1" data-search="bacchus bacchus waystation structure #99 00-02 99">
+        <a href="shots/b_014_iid24_00-02.png" target="_blank">
+          <img loading="lazy" src="shots/b_014_iid24_00-02.png" alt="Structure #99">
+        </a>
+        <div class="meta">
+          <div class="title-row">
+            <h3>#014 — Structure #99</h3>
+            <div class="badges"><span class="badge ent">ENTERABLE $CE</span></div>
+          </div>
+          <dl>
+            <div><dt>Island</dt><dd>BACCHUS WAYSTATION (iid=24)</dd></div>
+            <div><dt>Sector</dt><dd>00-02 (sid $20)</dd></div>
+            <div><dt>Global (BACCHUS)</dt><dd>X=1661.5, Z=1588.5</dd></div>
+            <div><dt>Mesh / Extra</dt><dd>#99 / (0, 206, 249)</dd></div>
+          </dl>
+        </div>
+      </article>
+      <article class="card" data-island="24" data-landmark="0" data-enterable="1" data-search="bacchus bacchus waystation structure #97 01-02 97">
+        <a href="shots/b_015_iid24_01-02.png" target="_blank">
+          <img loading="lazy" src="shots/b_015_iid24_01-02.png" alt="Structure #97">
+        </a>
+        <div class="meta">
+          <div class="title-row">
+            <h3>#015 — Structure #97</h3>
+            <div class="badges"><span class="badge ent">ENTERABLE $C6</span></div>
+          </div>
+          <dl>
+            <div><dt>Island</dt><dd>BACCHUS WAYSTATION (iid=24)</dd></div>
+            <div><dt>Sector</dt><dd>01-02 (sid $21)</dd></div>
+            <div><dt>Global (BACCHUS)</dt><dd>X=1662.5, Z=1588.5</dd></div>
+            <div><dt>Mesh / Extra</dt><dd>#97 / (0, 0, 221)</dd></div>
+          </dl>
+        </div>
+      </article>
+      <article class="card" data-island="24" data-landmark="1" data-enterable="1" data-search="bacchus bacchus waystation boshers bar 00-03 98">
+        <a href="shots/b_016_iid24_00-03.png" target="_blank">
+          <img loading="lazy" src="shots/b_016_iid24_00-03.png" alt="BOSHERS BAR">
+        </a>
+        <div class="meta">
+          <div class="title-row">
+            <h3>#016 — BOSHERS BAR</h3>
+            <div class="badges"><span class="badge lmk">LANDMARK</span><span class="badge ent">ENTERABLE $EB</span></div>
+          </div>
+          <dl>
+            <div><dt>Island</dt><dd>BACCHUS WAYSTATION (iid=24)</dd></div>
+            <div><dt>Sector</dt><dd>00-03 (sid $30)</dd></div>
+            <div><dt>Global (BACCHUS)</dt><dd>X=1661.5, Z=1589.5</dd></div>
+            <div><dt>Mesh / Extra</dt><dd>#98 / (160, 70, 186)</dd></div>
+          </dl>
+        </div>
+      </article>
+      <article class="card" data-island="24" data-landmark="1" data-enterable="1" data-search="bacchus bacchus waystation gabriels place 00-01 98">
+        <a href="shots/b_017_iid24_00-01.png" target="_blank">
+          <img loading="lazy" src="shots/b_017_iid24_00-01.png" alt="GABRIELS PLACE">
+        </a>
+        <div class="meta">
+          <div class="title-row">
+            <h3>#017 — GABRIELS PLACE</h3>
+            <div class="badges"><span class="badge lmk">LANDMARK</span><span class="badge ent">ENTERABLE $EA</span></div>
+          </div>
+          <dl>
+            <div><dt>Island</dt><dd>BACCHUS WAYSTATION (iid=24)</dd></div>
+            <div><dt>Sector</dt><dd>00-01 (sid $10)</dd></div>
+            <div><dt>Global (BACCHUS)</dt><dd>X=1661.5, Z=1587.5</dd></div>
+            <div><dt>Mesh / Extra</dt><dd>#98 / (160, 70, 70)</dd></div>
+          </dl>
+        </div>
+      </article>
+      <article class="card" data-island="24" data-landmark="1" data-enterable="1" data-search="bacchus bacchus waystation mother mercurys 02-01 98">
+        <a href="shots/b_018_iid24_02-01.png" target="_blank">
+          <img loading="lazy" src="shots/b_018_iid24_02-01.png" alt="MOTHER MERCURYS">
+        </a>
+        <div class="meta">
+          <div class="title-row">
+            <h3>#018 — MOTHER MERCURYS</h3>
+            <div class="badges"><span class="badge lmk">LANDMARK</span><span class="badge ent">ENTERABLE $EA</span></div>
+          </div>
+          <dl>
+            <div><dt>Island</dt><dd>BACCHUS WAYSTATION (iid=24)</dd></div>
+            <div><dt>Sector</dt><dd>02-01 (sid $12)</dd></div>
+            <div><dt>Global (BACCHUS)</dt><dd>X=1663.5, Z=1587.5</dd></div>
+            <div><dt>Mesh / Extra</dt><dd>#98 / (160, 186, 70)</dd></div>
+          </dl>
+        </div>
+      </article>
+      <article class="card" data-island="24" data-landmark="1" data-enterable="1" data-search="bacchus bacchus waystation uncles casino 01-03 9a">
+        <a href="shots/b_019_iid24_01-03.png" target="_blank">
+          <img loading="lazy" src="shots/b_019_iid24_01-03.png" alt="UNCLES CASINO">
+        </a>
+        <div class="meta">
+          <div class="title-row">
+            <h3>#019 — UNCLES CASINO</h3>
+            <div class="badges"><span class="badge lmk">LANDMARK</span><span class="badge ent">ENTERABLE $EC</span></div>
+          </div>
+          <dl>
+            <div><dt>Island</dt><dd>BACCHUS WAYSTATION (iid=24)</dd></div>
+            <div><dt>Sector</dt><dd>01-03 (sid $31)</dd></div>
+            <div><dt>Global (BACCHUS)</dt><dd>X=1662.5, Z=1589.5</dd></div>
+            <div><dt>Mesh / Extra</dt><dd>#9A / (168, 70, 0)</dd></div>
+          </dl>
+        </div>
+      </article></main>
+<script>
+const cards = [...document.querySelectorAll('.card')];
+const qEl = document.getElementById('q');
+const visEl = document.getElementById('visCount');
+const btnLmk = document.getElementById('btnLmk');
+const btnEnt = document.getElementById('btnEnt');
+let curIsl = 'all', onlyLmk = false, onlyEnt = false;
+function apply() {
+  const q = qEl.value.trim().toLowerCase();
+  let shown = 0;
+  for (const c of cards) {
+    const ok = (curIsl === 'all' || c.dataset.island === curIsl)
+      && (!onlyLmk || c.dataset.landmark === '1')
+      && (!onlyEnt || c.dataset.enterable === '1')
+      && (!q || c.dataset.search.includes(q));
+    c.style.display = ok ? '' : 'none';
+    if (ok) shown++;
+  }
+  visEl.textContent = shown;
+}
+document.querySelectorAll('.fbtn[data-island]').forEach(b => b.addEventListener('click', () => {
+  document.querySelectorAll('.fbtn[data-island]').forEach(x => x.classList.remove('active'));
+  b.classList.add('active');
+  curIsl = b.dataset.island;
+  apply();
+}));
+btnLmk.addEventListener('click', () => { onlyLmk = !onlyLmk; btnLmk.classList.toggle('active', onlyLmk); apply(); });
+btnEnt.addEventListener('click', () => { onlyEnt = !onlyEnt; btnEnt.classList.toggle('active', onlyEnt); apply(); });
+qEl.addEventListener('input', apply);
+</script>
+</body>
+</html>

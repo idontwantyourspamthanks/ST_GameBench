@@ -1,0 +1,310 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Damocles — THALIA Building Contact Card (13)</title>
+<style>
+  :root { --bg:#0e1116; --card:#171c24; --border:#2a3240; --text:#e6edf3; --muted:#94a3b8; --accent:#38bdf8; }
+  * { box-sizing:border-box; }
+  body { margin:0; font-family:system-ui,-apple-system,sans-serif; background:var(--bg); color:var(--text); }
+  header { position:sticky; top:0; z-index:10; background:#12161e; border-bottom:1px solid var(--border); padding:14px 20px; }
+  .head-top { display:flex; justify-content:space-between; align-items:center; flex-wrap:wrap; gap:12px; }
+  h1 { margin:0; font-size:20px; }
+  .stats { color:var(--muted); font-size:13px; margin-top:4px; }
+  .navlinks { display:flex; gap:8px; }
+  .btn { background:#1d4ed8; color:#fff; text-decoration:none; padding:6px 12px; border-radius:6px; font-size:13px; }
+  .controls { display:flex; flex-wrap:wrap; gap:8px; margin-top:12px; align-items:center; }
+  input[type=search] { background:#0b0e13; color:var(--text); border:1px solid var(--border); border-radius:6px; padding:7px 11px; min-width:250px; font-size:13px; }
+  .fbtn { background:#1e2633; color:var(--text); border:1px solid var(--border); border-radius:6px; padding:6px 10px; cursor:pointer; font-size:12px; }
+  .fbtn.active { background:#0369a1; border-color:var(--accent); }
+  main { padding:18px 20px 48px; display:grid; grid-template-columns:repeat(auto-fill, minmax(330px, 1fr)); gap:16px; }
+  .card { background:var(--card); border:1px solid var(--border); border-radius:8px; overflow:hidden; display:flex; flex-direction:column; }
+  .card img { width:100%; height:auto; display:block; image-rendering:pixelated; background:#000; border-bottom:1px solid var(--border); }
+  .meta { padding:12px 14px; }
+  .title-row { display:flex; justify-content:space-between; align-items:flex-start; gap:8px; margin-bottom:10px; }
+  .title-row h3 { margin:0; font-size:15px; line-height:1.25; }
+  .badges { display:flex; flex-wrap:wrap; gap:4px; justify-content:flex-end; }
+  .badge { font-size:10px; font-weight:700; padding:2px 6px; border-radius:4px; white-space:nowrap; }
+  .badge.lmk { background:#854d0e; color:#fef08a; }
+  .badge.tp { background:#155e75; color:#cffafe; }
+  .badge.ent { background:#1e3a8a; color:#bfdbfe; }
+  .badge.dec { background:#334155; color:#cbd5e1; }
+  dl { margin:0; display:grid; grid-template-columns:1fr 1fr; gap:6px 12px; font-size:12px; }
+  dt { color:var(--muted); font-size:11px; }
+  dd { margin:0; font-family:ui-monospace,monospace; }
+</style>
+</head>
+<body>
+<header>
+  <div class="head-top">
+    <div>
+      <h1>Damocles — THALIA Building Contact Card</h1>
+      <div class="stats">13 buildings across 1 island(s) | 0 named landmarks | 10 enterable/special | <span id="visCount">13</span> shown</div>
+    </div>
+    <div class="navlinks">
+      <a class="btn" href="../../maps/thalia/index.html">Road &amp; Coastline Maps</a>
+      <a class="btn" style="background:#334155;" href="../index.html">All Planets</a>
+    </div>
+  </div>
+  <div class="controls">
+    <input id="q" type="search" placeholder="Search landmark, sector (07-08), mesh (#1C)...">
+    <button class="fbtn active" data-island="all">All (13)</button>
+    <button class="fbtn" data-island="11">THALIA BASE CAMP (13)</button>
+    <button class="fbtn" id="btnLmk">Named Landmarks (0)</button>
+    <button class="fbtn" id="btnEnt">Enterable Only (10)</button>
+  </div>
+</header>
+<main id="grid">
+      <article class="card" data-island="11" data-landmark="0" data-enterable="0" data-search="thalia thalia base camp structure #27 01-00 27">
+        <a href="shots/b_001_iid11_01-00.png" target="_blank">
+          <img loading="lazy" src="shots/b_001_iid11_01-00.png" alt="Structure #27">
+        </a>
+        <div class="meta">
+          <div class="title-row">
+            <h3>#001 — Structure #27</h3>
+            <div class="badges"><span class="badge dec">SCENERY</span></div>
+          </div>
+          <dl>
+            <div><dt>Island</dt><dd>THALIA BASE CAMP (iid=11)</dd></div>
+            <div><dt>Sector</dt><dd>01-00 (sid $01)</dd></div>
+            <div><dt>Global (THALIA)</dt><dd>X=2000.5, Z=3256.5</dd></div>
+            <div><dt>Mesh / Extra</dt><dd>#27 / (0, 0, 0)</dd></div>
+          </dl>
+        </div>
+      </article>
+      <article class="card" data-island="11" data-landmark="0" data-enterable="0" data-search="thalia thalia base camp structure #27 05-00 27">
+        <a href="shots/b_002_iid11_05-00.png" target="_blank">
+          <img loading="lazy" src="shots/b_002_iid11_05-00.png" alt="Structure #27">
+        </a>
+        <div class="meta">
+          <div class="title-row">
+            <h3>#002 — Structure #27</h3>
+            <div class="badges"><span class="badge dec">SCENERY</span></div>
+          </div>
+          <dl>
+            <div><dt>Island</dt><dd>THALIA BASE CAMP (iid=11)</dd></div>
+            <div><dt>Sector</dt><dd>05-00 (sid $05)</dd></div>
+            <div><dt>Global (THALIA)</dt><dd>X=2004.5, Z=3256.5</dd></div>
+            <div><dt>Mesh / Extra</dt><dd>#27 / (0, 0, 0)</dd></div>
+          </dl>
+        </div>
+      </article>
+      <article class="card" data-island="11" data-landmark="0" data-enterable="0" data-search="thalia thalia base camp structure #28 06-03 28">
+        <a href="shots/b_003_iid11_06-03.png" target="_blank">
+          <img loading="lazy" src="shots/b_003_iid11_06-03.png" alt="Structure #28">
+        </a>
+        <div class="meta">
+          <div class="title-row">
+            <h3>#003 — Structure #28</h3>
+            <div class="badges"><span class="badge dec">SCENERY</span></div>
+          </div>
+          <dl>
+            <div><dt>Island</dt><dd>THALIA BASE CAMP (iid=11)</dd></div>
+            <div><dt>Sector</dt><dd>06-03 (sid $36)</dd></div>
+            <div><dt>Global (THALIA)</dt><dd>X=2005.5, Z=3259.5</dd></div>
+            <div><dt>Mesh / Extra</dt><dd>#28 / (0, 0, 0)</dd></div>
+          </dl>
+        </div>
+      </article>
+      <article class="card" data-island="11" data-landmark="0" data-enterable="1" data-search="thalia thalia base camp structure #38 04-04 38">
+        <a href="shots/b_004_iid11_04-04.png" target="_blank">
+          <img loading="lazy" src="shots/b_004_iid11_04-04.png" alt="Structure #38">
+        </a>
+        <div class="meta">
+          <div class="title-row">
+            <h3>#004 — Structure #38</h3>
+            <div class="badges"><span class="badge ent">ENTERABLE $5E</span></div>
+          </div>
+          <dl>
+            <div><dt>Island</dt><dd>THALIA BASE CAMP (iid=11)</dd></div>
+            <div><dt>Sector</dt><dd>04-04 (sid $44)</dd></div>
+            <div><dt>Global (THALIA)</dt><dd>X=2003.5, Z=3260.5</dd></div>
+            <div><dt>Mesh / Extra</dt><dd>#38 / (0, 0, 166)</dd></div>
+          </dl>
+        </div>
+      </article>
+      <article class="card" data-island="11" data-landmark="0" data-enterable="1" data-search="thalia thalia base camp structure #38 04-02 38">
+        <a href="shots/b_005_iid11_04-02.png" target="_blank">
+          <img loading="lazy" src="shots/b_005_iid11_04-02.png" alt="Structure #38">
+        </a>
+        <div class="meta">
+          <div class="title-row">
+            <h3>#005 — Structure #38</h3>
+            <div class="badges"><span class="badge ent">ENTERABLE $5E</span></div>
+          </div>
+          <dl>
+            <div><dt>Island</dt><dd>THALIA BASE CAMP (iid=11)</dd></div>
+            <div><dt>Sector</dt><dd>04-02 (sid $24)</dd></div>
+            <div><dt>Global (THALIA)</dt><dd>X=2003.5, Z=3258.5</dd></div>
+            <div><dt>Mesh / Extra</dt><dd>#38 / (0, 0, 30)</dd></div>
+          </dl>
+        </div>
+      </article>
+      <article class="card" data-island="11" data-landmark="0" data-enterable="1" data-search="thalia thalia base camp structure #38 03-02 38">
+        <a href="shots/b_006_iid11_03-02.png" target="_blank">
+          <img loading="lazy" src="shots/b_006_iid11_03-02.png" alt="Structure #38">
+        </a>
+        <div class="meta">
+          <div class="title-row">
+            <h3>#006 — Structure #38</h3>
+            <div class="badges"><span class="badge ent">ENTERABLE $5E</span></div>
+          </div>
+          <dl>
+            <div><dt>Island</dt><dd>THALIA BASE CAMP (iid=11)</dd></div>
+            <div><dt>Sector</dt><dd>03-02 (sid $23)</dd></div>
+            <div><dt>Global (THALIA)</dt><dd>X=2002.5, Z=3258.5</dd></div>
+            <div><dt>Mesh / Extra</dt><dd>#38 / (0, 0, 166)</dd></div>
+          </dl>
+        </div>
+      </article>
+      <article class="card" data-island="11" data-landmark="0" data-enterable="1" data-search="thalia thalia base camp structure #38 03-01 38">
+        <a href="shots/b_007_iid11_03-01.png" target="_blank">
+          <img loading="lazy" src="shots/b_007_iid11_03-01.png" alt="Structure #38">
+        </a>
+        <div class="meta">
+          <div class="title-row">
+            <h3>#007 — Structure #38</h3>
+            <div class="badges"><span class="badge ent">ENTERABLE $5E</span></div>
+          </div>
+          <dl>
+            <div><dt>Island</dt><dd>THALIA BASE CAMP (iid=11)</dd></div>
+            <div><dt>Sector</dt><dd>03-01 (sid $13)</dd></div>
+            <div><dt>Global (THALIA)</dt><dd>X=2002.5, Z=3257.5</dd></div>
+            <div><dt>Mesh / Extra</dt><dd>#38 / (0, 0, 30)</dd></div>
+          </dl>
+        </div>
+      </article>
+      <article class="card" data-island="11" data-landmark="0" data-enterable="1" data-search="thalia thalia base camp structure #48 01-01 48">
+        <a href="shots/b_008_iid11_01-01.png" target="_blank">
+          <img loading="lazy" src="shots/b_008_iid11_01-01.png" alt="Structure #48">
+        </a>
+        <div class="meta">
+          <div class="title-row">
+            <h3>#008 — Structure #48</h3>
+            <div class="badges"><span class="badge ent">ENTERABLE $DC</span></div>
+          </div>
+          <dl>
+            <div><dt>Island</dt><dd>THALIA BASE CAMP (iid=11)</dd></div>
+            <div><dt>Sector</dt><dd>01-01 (sid $11)</dd></div>
+            <div><dt>Global (THALIA)</dt><dd>X=2000.5, Z=3257.5</dd></div>
+            <div><dt>Mesh / Extra</dt><dd>#48 / (0, 20, 236)</dd></div>
+          </dl>
+        </div>
+      </article>
+      <article class="card" data-island="11" data-landmark="0" data-enterable="1" data-search="thalia thalia base camp structure #48 05-01 48">
+        <a href="shots/b_009_iid11_05-01.png" target="_blank">
+          <img loading="lazy" src="shots/b_009_iid11_05-01.png" alt="Structure #48">
+        </a>
+        <div class="meta">
+          <div class="title-row">
+            <h3>#009 — Structure #48</h3>
+            <div class="badges"><span class="badge ent">ENTERABLE $DC</span></div>
+          </div>
+          <dl>
+            <div><dt>Island</dt><dd>THALIA BASE CAMP (iid=11)</dd></div>
+            <div><dt>Sector</dt><dd>05-01 (sid $15)</dd></div>
+            <div><dt>Global (THALIA)</dt><dd>X=2004.5, Z=3257.5</dd></div>
+            <div><dt>Mesh / Extra</dt><dd>#48 / (0, 236, 236)</dd></div>
+          </dl>
+        </div>
+      </article>
+      <article class="card" data-island="11" data-landmark="0" data-enterable="1" data-search="thalia thalia base camp structure #48 05-04 48">
+        <a href="shots/b_010_iid11_05-04.png" target="_blank">
+          <img loading="lazy" src="shots/b_010_iid11_05-04.png" alt="Structure #48">
+        </a>
+        <div class="meta">
+          <div class="title-row">
+            <h3>#010 — Structure #48</h3>
+            <div class="badges"><span class="badge ent">ENTERABLE $DC</span></div>
+          </div>
+          <dl>
+            <div><dt>Island</dt><dd>THALIA BASE CAMP (iid=11)</dd></div>
+            <div><dt>Sector</dt><dd>05-04 (sid $45)</dd></div>
+            <div><dt>Global (THALIA)</dt><dd>X=2004.5, Z=3260.5</dd></div>
+            <div><dt>Mesh / Extra</dt><dd>#48 / (0, 236, 236)</dd></div>
+          </dl>
+        </div>
+      </article>
+      <article class="card" data-island="11" data-landmark="0" data-enterable="1" data-search="thalia thalia base camp structure #48 05-02 48">
+        <a href="shots/b_011_iid11_05-02.png" target="_blank">
+          <img loading="lazy" src="shots/b_011_iid11_05-02.png" alt="Structure #48">
+        </a>
+        <div class="meta">
+          <div class="title-row">
+            <h3>#011 — Structure #48</h3>
+            <div class="badges"><span class="badge ent">ENTERABLE $DD</span></div>
+          </div>
+          <dl>
+            <div><dt>Island</dt><dd>THALIA BASE CAMP (iid=11)</dd></div>
+            <div><dt>Sector</dt><dd>05-02 (sid $25)</dd></div>
+            <div><dt>Global (THALIA)</dt><dd>X=2004.5, Z=3258.5</dd></div>
+            <div><dt>Mesh / Extra</dt><dd>#48 / (0, 236, 20)</dd></div>
+          </dl>
+        </div>
+      </article>
+      <article class="card" data-island="11" data-landmark="0" data-enterable="1" data-search="thalia thalia base camp structure #48 02-04 48">
+        <a href="shots/b_012_iid11_02-04.png" target="_blank">
+          <img loading="lazy" src="shots/b_012_iid11_02-04.png" alt="Structure #48">
+        </a>
+        <div class="meta">
+          <div class="title-row">
+            <h3>#012 — Structure #48</h3>
+            <div class="badges"><span class="badge ent">ENTERABLE $DE</span></div>
+          </div>
+          <dl>
+            <div><dt>Island</dt><dd>THALIA BASE CAMP (iid=11)</dd></div>
+            <div><dt>Sector</dt><dd>02-04 (sid $42)</dd></div>
+            <div><dt>Global (THALIA)</dt><dd>X=2001.5, Z=3260.5</dd></div>
+            <div><dt>Mesh / Extra</dt><dd>#48 / (0, 60, 213)</dd></div>
+          </dl>
+        </div>
+      </article>
+      <article class="card" data-island="11" data-landmark="0" data-enterable="1" data-search="thalia thalia base camp structure #48 02-02 48">
+        <a href="shots/b_013_iid11_02-02.png" target="_blank">
+          <img loading="lazy" src="shots/b_013_iid11_02-02.png" alt="Structure #48">
+        </a>
+        <div class="meta">
+          <div class="title-row">
+            <h3>#013 — Structure #48</h3>
+            <div class="badges"><span class="badge ent">ENTERABLE $DF</span></div>
+          </div>
+          <dl>
+            <div><dt>Island</dt><dd>THALIA BASE CAMP (iid=11)</dd></div>
+            <div><dt>Sector</dt><dd>02-02 (sid $22)</dd></div>
+            <div><dt>Global (THALIA)</dt><dd>X=2001.5, Z=3258.5</dd></div>
+            <div><dt>Mesh / Extra</dt><dd>#48 / (0, 60, 43)</dd></div>
+          </dl>
+        </div>
+      </article></main>
+<script>
+const cards = [...document.querySelectorAll('.card')];
+const qEl = document.getElementById('q');
+const visEl = document.getElementById('visCount');
+const btnLmk = document.getElementById('btnLmk');
+const btnEnt = document.getElementById('btnEnt');
+let curIsl = 'all', onlyLmk = false, onlyEnt = false;
+function apply() {
+  const q = qEl.value.trim().toLowerCase();
+  let shown = 0;
+  for (const c of cards) {
+    const ok = (curIsl === 'all' || c.dataset.island === curIsl)
+      && (!onlyLmk || c.dataset.landmark === '1')
+      && (!onlyEnt || c.dataset.enterable === '1')
+      && (!q || c.dataset.search.includes(q));
+    c.style.display = ok ? '' : 'none';
+    if (ok) shown++;
+  }
+  visEl.textContent = shown;
+}
+document.querySelectorAll('.fbtn[data-island]').forEach(b => b.addEventListener('click', () => {
+  document.querySelectorAll('.fbtn[data-island]').forEach(x => x.classList.remove('active'));
+  b.classList.add('active');
+  curIsl = b.dataset.island;
+  apply();
+}));
+btnLmk.addEventListener('click', () => { onlyLmk = !onlyLmk; btnLmk.classList.toggle('active', onlyLmk); apply(); });
+btnEnt.addEventListener('click', () => { onlyEnt = !onlyEnt; btnEnt.classList.toggle('active', onlyEnt); apply(); });
+qEl.addEventListener('input', apply);
+</script>
+</body>
+</html>

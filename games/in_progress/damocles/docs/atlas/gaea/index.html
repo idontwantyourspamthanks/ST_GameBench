@@ -1,0 +1,2879 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Damocles — GAEA Building Contact Card (164)</title>
+<style>
+  :root { --bg:#0e1116; --card:#171c24; --border:#2a3240; --text:#e6edf3; --muted:#94a3b8; --accent:#38bdf8; }
+  * { box-sizing:border-box; }
+  body { margin:0; font-family:system-ui,-apple-system,sans-serif; background:var(--bg); color:var(--text); }
+  header { position:sticky; top:0; z-index:10; background:#12161e; border-bottom:1px solid var(--border); padding:14px 20px; }
+  .head-top { display:flex; justify-content:space-between; align-items:center; flex-wrap:wrap; gap:12px; }
+  h1 { margin:0; font-size:20px; }
+  .stats { color:var(--muted); font-size:13px; margin-top:4px; }
+  .navlinks { display:flex; gap:8px; }
+  .btn { background:#1d4ed8; color:#fff; text-decoration:none; padding:6px 12px; border-radius:6px; font-size:13px; }
+  .controls { display:flex; flex-wrap:wrap; gap:8px; margin-top:12px; align-items:center; }
+  input[type=search] { background:#0b0e13; color:var(--text); border:1px solid var(--border); border-radius:6px; padding:7px 11px; min-width:250px; font-size:13px; }
+  .fbtn { background:#1e2633; color:var(--text); border:1px solid var(--border); border-radius:6px; padding:6px 10px; cursor:pointer; font-size:12px; }
+  .fbtn.active { background:#0369a1; border-color:var(--accent); }
+  main { padding:18px 20px 48px; display:grid; grid-template-columns:repeat(auto-fill, minmax(330px, 1fr)); gap:16px; }
+  .card { background:var(--card); border:1px solid var(--border); border-radius:8px; overflow:hidden; display:flex; flex-direction:column; }
+  .card img { width:100%; height:auto; display:block; image-rendering:pixelated; background:#000; border-bottom:1px solid var(--border); }
+  .meta { padding:12px 14px; }
+  .title-row { display:flex; justify-content:space-between; align-items:flex-start; gap:8px; margin-bottom:10px; }
+  .title-row h3 { margin:0; font-size:15px; line-height:1.25; }
+  .badges { display:flex; flex-wrap:wrap; gap:4px; justify-content:flex-end; }
+  .badge { font-size:10px; font-weight:700; padding:2px 6px; border-radius:4px; white-space:nowrap; }
+  .badge.lmk { background:#854d0e; color:#fef08a; }
+  .badge.tp { background:#155e75; color:#cffafe; }
+  .badge.ent { background:#1e3a8a; color:#bfdbfe; }
+  .badge.dec { background:#334155; color:#cbd5e1; }
+  dl { margin:0; display:grid; grid-template-columns:1fr 1fr; gap:6px 12px; font-size:12px; }
+  dt { color:var(--muted); font-size:11px; }
+  dd { margin:0; font-family:ui-monospace,monospace; }
+</style>
+</head>
+<body>
+<header>
+  <div class="head-top">
+    <div>
+      <h1>Damocles — GAEA Building Contact Card</h1>
+      <div class="stats">164 buildings across 3 island(s) | 9 named landmarks | 123 enterable/special | <span id="visCount">164</span> shown</div>
+    </div>
+    <div class="navlinks">
+      <a class="btn" href="../../maps/gaea/index.html">Road &amp; Coastline Maps</a>
+      <a class="btn" style="background:#334155;" href="../index.html">All Planets</a>
+    </div>
+  </div>
+  <div class="controls">
+    <input id="q" type="search" placeholder="Search landmark, sector (07-08), mesh (#1C)...">
+    <button class="fbtn active" data-island="all">All (164)</button>
+    <button class="fbtn" data-island="7">UR CITY (38)</button>
+        <button class="fbtn" data-island="14">VULCAN ISLAND (1)</button>
+        <button class="fbtn" data-island="15">CHALDEA METROPOLIS (125)</button>
+    <button class="fbtn" id="btnLmk">Named Landmarks (9)</button>
+    <button class="fbtn" id="btnEnt">Enterable Only (123)</button>
+  </div>
+</header>
+<main id="grid">
+      <article class="card" data-island="7" data-landmark="0" data-enterable="1" data-search="gaea ur city structure #0d 06-01 0d">
+        <a href="shots/b_001_iid7_06-01.png" target="_blank">
+          <img loading="lazy" src="shots/b_001_iid7_06-01.png" alt="Structure #0D">
+        </a>
+        <div class="meta">
+          <div class="title-row">
+            <h3>#001 — Structure #0D</h3>
+            <div class="badges"><span class="badge ent">ENTERABLE $AE</span></div>
+          </div>
+          <dl>
+            <div><dt>Island</dt><dd>UR CITY (iid=7)</dd></div>
+            <div><dt>Sector</dt><dd>06-01 (sid $16)</dd></div>
+            <div><dt>Global (GAEA)</dt><dd>X=518.5, Z=1793.5</dd></div>
+            <div><dt>Mesh / Extra</dt><dd>#0D / (0, 174, 245)</dd></div>
+          </dl>
+        </div>
+      </article>
+      <article class="card" data-island="7" data-landmark="0" data-enterable="1" data-search="gaea ur city structure #0f 06-02 0f">
+        <a href="shots/b_002_iid7_06-02.png" target="_blank">
+          <img loading="lazy" src="shots/b_002_iid7_06-02.png" alt="Structure #0F">
+        </a>
+        <div class="meta">
+          <div class="title-row">
+            <h3>#002 — Structure #0F</h3>
+            <div class="badges"><span class="badge ent">ENTERABLE $AE</span></div>
+          </div>
+          <dl>
+            <div><dt>Island</dt><dd>UR CITY (iid=7)</dd></div>
+            <div><dt>Sector</dt><dd>06-02 (sid $26)</dd></div>
+            <div><dt>Global (GAEA)</dt><dd>X=518.5, Z=1794.5</dd></div>
+            <div><dt>Mesh / Extra</dt><dd>#0F / (0, 245, 82)</dd></div>
+          </dl>
+        </div>
+      </article>
+      <article class="card" data-island="7" data-landmark="0" data-enterable="1" data-search="gaea ur city structure #0e 07-02 0e">
+        <a href="shots/b_003_iid7_07-02.png" target="_blank">
+          <img loading="lazy" src="shots/b_003_iid7_07-02.png" alt="Structure #0E">
+        </a>
+        <div class="meta">
+          <div class="title-row">
+            <h3>#003 — Structure #0E</h3>
+            <div class="badges"><span class="badge ent">ENTERABLE $AE</span></div>
+          </div>
+          <dl>
+            <div><dt>Island</dt><dd>UR CITY (iid=7)</dd></div>
+            <div><dt>Sector</dt><dd>07-02 (sid $27)</dd></div>
+            <div><dt>Global (GAEA)</dt><dd>X=519.5, Z=1794.5</dd></div>
+            <div><dt>Mesh / Extra</dt><dd>#0E / (0, 245, 82)</dd></div>
+          </dl>
+        </div>
+      </article>
+      <article class="card" data-island="7" data-landmark="0" data-enterable="1" data-search="gaea ur city structure #0d 08-02 0d">
+        <a href="shots/b_004_iid7_08-02.png" target="_blank">
+          <img loading="lazy" src="shots/b_004_iid7_08-02.png" alt="Structure #0D">
+        </a>
+        <div class="meta">
+          <div class="title-row">
+            <h3>#004 — Structure #0D</h3>
+            <div class="badges"><span class="badge ent">ENTERABLE $AD</span></div>
+          </div>
+          <dl>
+            <div><dt>Island</dt><dd>UR CITY (iid=7)</dd></div>
+            <div><dt>Sector</dt><dd>08-02 (sid $28)</dd></div>
+            <div><dt>Global (GAEA)</dt><dd>X=520.5, Z=1794.5</dd></div>
+            <div><dt>Mesh / Extra</dt><dd>#0D / (0, 11, 174)</dd></div>
+          </dl>
+        </div>
+      </article>
+      <article class="card" data-island="7" data-landmark="1" data-enterable="1" data-search="gaea ur city industrialco-op hse2 05-02 12">
+        <a href="shots/b_005_iid7_05-02.png" target="_blank">
+          <img loading="lazy" src="shots/b_005_iid7_05-02.png" alt="INDUSTRIALCO-OP HSE2">
+        </a>
+        <div class="meta">
+          <div class="title-row">
+            <h3>#005 — INDUSTRIALCO-OP HSE2</h3>
+            <div class="badges"><span class="badge lmk">LANDMARK</span><span class="badge ent">ENTERABLE $AF</span></div>
+          </div>
+          <dl>
+            <div><dt>Island</dt><dd>UR CITY (iid=7)</dd></div>
+            <div><dt>Sector</dt><dd>05-02 (sid $25)</dd></div>
+            <div><dt>Global (GAEA)</dt><dd>X=517.5, Z=1794.5</dd></div>
+            <div><dt>Mesh / Extra</dt><dd>#12 / (0, 171, 247)</dd></div>
+          </dl>
+        </div>
+      </article>
+      <article class="card" data-island="7" data-landmark="0" data-enterable="1" data-search="gaea ur city structure #0f 04-01 0f">
+        <a href="shots/b_006_iid7_04-01.png" target="_blank">
+          <img loading="lazy" src="shots/b_006_iid7_04-01.png" alt="Structure #0F">
+        </a>
+        <div class="meta">
+          <div class="title-row">
+            <h3>#006 — Structure #0F</h3>
+            <div class="badges"><span class="badge ent">ENTERABLE $AE</span></div>
+          </div>
+          <dl>
+            <div><dt>Island</dt><dd>UR CITY (iid=7)</dd></div>
+            <div><dt>Sector</dt><dd>04-01 (sid $14)</dd></div>
+            <div><dt>Global (GAEA)</dt><dd>X=516.5, Z=1793.5</dd></div>
+            <div><dt>Mesh / Extra</dt><dd>#0F / (0, 174, 245)</dd></div>
+          </dl>
+        </div>
+      </article>
+      <article class="card" data-island="7" data-landmark="0" data-enterable="1" data-search="gaea ur city structure #0f 05-01 0f">
+        <a href="shots/b_007_iid7_05-01.png" target="_blank">
+          <img loading="lazy" src="shots/b_007_iid7_05-01.png" alt="Structure #0F">
+        </a>
+        <div class="meta">
+          <div class="title-row">
+            <h3>#007 — Structure #0F</h3>
+            <div class="badges"><span class="badge ent">ENTERABLE $AD</span></div>
+          </div>
+          <dl>
+            <div><dt>Island</dt><dd>UR CITY (iid=7)</dd></div>
+            <div><dt>Sector</dt><dd>05-01 (sid $15)</dd></div>
+            <div><dt>Global (GAEA)</dt><dd>X=517.5, Z=1793.5</dd></div>
+            <div><dt>Mesh / Extra</dt><dd>#0F / (0, 82, 11)</dd></div>
+          </dl>
+        </div>
+      </article>
+      <article class="card" data-island="7" data-landmark="0" data-enterable="1" data-search="gaea ur city structure #0f 04-02 0f">
+        <a href="shots/b_008_iid7_04-02.png" target="_blank">
+          <img loading="lazy" src="shots/b_008_iid7_04-02.png" alt="Structure #0F">
+        </a>
+        <div class="meta">
+          <div class="title-row">
+            <h3>#008 — Structure #0F</h3>
+            <div class="badges"><span class="badge ent">ENTERABLE $AE</span></div>
+          </div>
+          <dl>
+            <div><dt>Island</dt><dd>UR CITY (iid=7)</dd></div>
+            <div><dt>Sector</dt><dd>04-02 (sid $24)</dd></div>
+            <div><dt>Global (GAEA)</dt><dd>X=516.5, Z=1794.5</dd></div>
+            <div><dt>Mesh / Extra</dt><dd>#0F / (0, 245, 82)</dd></div>
+          </dl>
+        </div>
+      </article>
+      <article class="card" data-island="7" data-landmark="1" data-enterable="1" data-search="gaea ur city industrialco-op hse1 01-02 12">
+        <a href="shots/b_009_iid7_01-02.png" target="_blank">
+          <img loading="lazy" src="shots/b_009_iid7_01-02.png" alt="INDUSTRIALCO-OP HSE1">
+        </a>
+        <div class="meta">
+          <div class="title-row">
+            <h3>#009 — INDUSTRIALCO-OP HSE1</h3>
+            <div class="badges"><span class="badge lmk">LANDMARK</span><span class="badge ent">ENTERABLE $AF</span></div>
+          </div>
+          <dl>
+            <div><dt>Island</dt><dd>UR CITY (iid=7)</dd></div>
+            <div><dt>Sector</dt><dd>01-02 (sid $21)</dd></div>
+            <div><dt>Global (GAEA)</dt><dd>X=513.5, Z=1794.5</dd></div>
+            <div><dt>Mesh / Extra</dt><dd>#12 / (0, 171, 247)</dd></div>
+          </dl>
+        </div>
+      </article>
+      <article class="card" data-island="7" data-landmark="0" data-enterable="1" data-search="gaea ur city structure #15 00-03 15">
+        <a href="shots/b_010_iid7_00-03.png" target="_blank">
+          <img loading="lazy" src="shots/b_010_iid7_00-03.png" alt="Structure #15">
+        </a>
+        <div class="meta">
+          <div class="title-row">
+            <h3>#010 — Structure #15</h3>
+            <div class="badges"><span class="badge ent">ENTERABLE $59</span></div>
+          </div>
+          <dl>
+            <div><dt>Island</dt><dd>UR CITY (iid=7)</dd></div>
+            <div><dt>Sector</dt><dd>00-03 (sid $30)</dd></div>
+            <div><dt>Global (GAEA)</dt><dd>X=512.5, Z=1795.5</dd></div>
+            <div><dt>Mesh / Extra</dt><dd>#15 / (0, 4, 225)</dd></div>
+          </dl>
+        </div>
+      </article>
+      <article class="card" data-island="7" data-landmark="0" data-enterable="1" data-search="gaea ur city structure #0d 00-02 0d">
+        <a href="shots/b_011_iid7_00-02.png" target="_blank">
+          <img loading="lazy" src="shots/b_011_iid7_00-02.png" alt="Structure #0D">
+        </a>
+        <div class="meta">
+          <div class="title-row">
+            <h3>#011 — Structure #0D</h3>
+            <div class="badges"><span class="badge ent">ENTERABLE $59</span></div>
+          </div>
+          <dl>
+            <div><dt>Island</dt><dd>UR CITY (iid=7)</dd></div>
+            <div><dt>Sector</dt><dd>00-02 (sid $20)</dd></div>
+            <div><dt>Global (GAEA)</dt><dd>X=512.5, Z=1794.5</dd></div>
+            <div><dt>Mesh / Extra</dt><dd>#0D / (0, 216, 235)</dd></div>
+          </dl>
+        </div>
+      </article>
+      <article class="card" data-island="7" data-landmark="0" data-enterable="1" data-search="gaea ur city structure #14 02-03 14">
+        <a href="shots/b_012_iid7_02-03.png" target="_blank">
+          <img loading="lazy" src="shots/b_012_iid7_02-03.png" alt="Structure #14">
+        </a>
+        <div class="meta">
+          <div class="title-row">
+            <h3>#012 — Structure #14</h3>
+            <div class="badges"><span class="badge ent">ENTERABLE $B0</span></div>
+          </div>
+          <dl>
+            <div><dt>Island</dt><dd>UR CITY (iid=7)</dd></div>
+            <div><dt>Sector</dt><dd>02-03 (sid $32)</dd></div>
+            <div><dt>Global (GAEA)</dt><dd>X=514.5, Z=1795.5</dd></div>
+            <div><dt>Mesh / Extra</dt><dd>#14 / (0, 252, 225)</dd></div>
+          </dl>
+        </div>
+      </article>
+      <article class="card" data-island="7" data-landmark="0" data-enterable="1" data-search="gaea ur city structure #0d 02-02 0d">
+        <a href="shots/b_013_iid7_02-02.png" target="_blank">
+          <img loading="lazy" src="shots/b_013_iid7_02-02.png" alt="Structure #0D">
+        </a>
+        <div class="meta">
+          <div class="title-row">
+            <h3>#013 — Structure #0D</h3>
+            <div class="badges"><span class="badge ent">ENTERABLE $B0</span></div>
+          </div>
+          <dl>
+            <div><dt>Island</dt><dd>UR CITY (iid=7)</dd></div>
+            <div><dt>Sector</dt><dd>02-02 (sid $22)</dd></div>
+            <div><dt>Global (GAEA)</dt><dd>X=514.5, Z=1794.5</dd></div>
+            <div><dt>Mesh / Extra</dt><dd>#0D / (0, 239, 154)</dd></div>
+          </dl>
+        </div>
+      </article>
+      <article class="card" data-island="7" data-landmark="1" data-enterable="1" data-search="gaea ur city gum store 01-03 16">
+        <a href="shots/b_014_iid7_01-03.png" target="_blank">
+          <img loading="lazy" src="shots/b_014_iid7_01-03.png" alt="GUM STORE">
+        </a>
+        <div class="meta">
+          <div class="title-row">
+            <h3>#014 — GUM STORE</h3>
+            <div class="badges"><span class="badge lmk">LANDMARK</span><span class="badge ent">ENTERABLE $8A</span></div>
+          </div>
+          <dl>
+            <div><dt>Island</dt><dd>UR CITY (iid=7)</dd></div>
+            <div><dt>Sector</dt><dd>01-03 (sid $31)</dd></div>
+            <div><dt>Global (GAEA)</dt><dd>X=513.5, Z=1795.5</dd></div>
+            <div><dt>Mesh / Extra</dt><dd>#16 / (0, 0, 30)</dd></div>
+          </dl>
+        </div>
+      </article>
+      <article class="card" data-island="7" data-landmark="0" data-enterable="1" data-search="gaea ur city structure #74 00-01 74">
+        <a href="shots/b_015_iid7_00-01.png" target="_blank">
+          <img loading="lazy" src="shots/b_015_iid7_00-01.png" alt="Structure #74">
+        </a>
+        <div class="meta">
+          <div class="title-row">
+            <h3>#015 — Structure #74</h3>
+            <div class="badges"><span class="badge ent">ENTERABLE $B3</span></div>
+          </div>
+          <dl>
+            <div><dt>Island</dt><dd>UR CITY (iid=7)</dd></div>
+            <div><dt>Sector</dt><dd>00-01 (sid $10)</dd></div>
+            <div><dt>Global (GAEA)</dt><dd>X=512.5, Z=1793.5</dd></div>
+            <div><dt>Mesh / Extra</dt><dd>#74 / (0, 181, 47)</dd></div>
+          </dl>
+        </div>
+      </article>
+      <article class="card" data-island="7" data-landmark="1" data-enterable="1" data-search="gaea ur city hantzens new house 07-01 18">
+        <a href="shots/b_016_iid7_07-01.png" target="_blank">
+          <img loading="lazy" src="shots/b_016_iid7_07-01.png" alt="HANTZENS NEW HOUSE">
+        </a>
+        <div class="meta">
+          <div class="title-row">
+            <h3>#016 — HANTZENS NEW HOUSE</h3>
+            <div class="badges"><span class="badge lmk">LANDMARK</span><span class="badge tp">TRANSPORTER #0</span><span class="badge ent">ENTERABLE $B4</span></div>
+          </div>
+          <dl>
+            <div><dt>Island</dt><dd>UR CITY (iid=7)</dd></div>
+            <div><dt>Sector</dt><dd>07-01 (sid $17)</dd></div>
+            <div><dt>Global (GAEA)</dt><dd>X=519.5, Z=1793.5</dd></div>
+            <div><dt>Mesh / Extra</dt><dd>#18 / (4, 28, 182)</dd></div>
+          </dl>
+        </div>
+      </article>
+      <article class="card" data-island="7" data-landmark="0" data-enterable="0" data-search="gaea ur city structure #75 04-03 75">
+        <a href="shots/b_017_iid7_04-03.png" target="_blank">
+          <img loading="lazy" src="shots/b_017_iid7_04-03.png" alt="Structure #75">
+        </a>
+        <div class="meta">
+          <div class="title-row">
+            <h3>#017 — Structure #75</h3>
+            <div class="badges"><span class="badge dec">SCENERY</span></div>
+          </div>
+          <dl>
+            <div><dt>Island</dt><dd>UR CITY (iid=7)</dd></div>
+            <div><dt>Sector</dt><dd>04-03 (sid $34)</dd></div>
+            <div><dt>Global (GAEA)</dt><dd>X=516.5, Z=1795.5</dd></div>
+            <div><dt>Mesh / Extra</dt><dd>#75 / (0, 0, 0)</dd></div>
+          </dl>
+        </div>
+      </article>
+      <article class="card" data-island="7" data-landmark="0" data-enterable="0" data-search="gaea ur city structure #75 06-03 75">
+        <a href="shots/b_018_iid7_06-03.png" target="_blank">
+          <img loading="lazy" src="shots/b_018_iid7_06-03.png" alt="Structure #75">
+        </a>
+        <div class="meta">
+          <div class="title-row">
+            <h3>#018 — Structure #75</h3>
+            <div class="badges"><span class="badge dec">SCENERY</span></div>
+          </div>
+          <dl>
+            <div><dt>Island</dt><dd>UR CITY (iid=7)</dd></div>
+            <div><dt>Sector</dt><dd>06-03 (sid $36)</dd></div>
+            <div><dt>Global (GAEA)</dt><dd>X=518.5, Z=1795.5</dd></div>
+            <div><dt>Mesh / Extra</dt><dd>#75 / (0, 0, 0)</dd></div>
+          </dl>
+        </div>
+      </article>
+      <article class="card" data-island="7" data-landmark="0" data-enterable="0" data-search="gaea ur city structure #75 07-03 75">
+        <a href="shots/b_019_iid7_07-03.png" target="_blank">
+          <img loading="lazy" src="shots/b_019_iid7_07-03.png" alt="Structure #75">
+        </a>
+        <div class="meta">
+          <div class="title-row">
+            <h3>#019 — Structure #75</h3>
+            <div class="badges"><span class="badge dec">SCENERY</span></div>
+          </div>
+          <dl>
+            <div><dt>Island</dt><dd>UR CITY (iid=7)</dd></div>
+            <div><dt>Sector</dt><dd>07-03 (sid $37)</dd></div>
+            <div><dt>Global (GAEA)</dt><dd>X=519.5, Z=1795.5</dd></div>
+            <div><dt>Mesh / Extra</dt><dd>#75 / (0, 0, 0)</dd></div>
+          </dl>
+        </div>
+      </article>
+      <article class="card" data-island="7" data-landmark="0" data-enterable="0" data-search="gaea ur city structure #76 01-01 76">
+        <a href="shots/b_020_iid7_01-01.png" target="_blank">
+          <img loading="lazy" src="shots/b_020_iid7_01-01.png" alt="Structure #76">
+        </a>
+        <div class="meta">
+          <div class="title-row">
+            <h3>#020 — Structure #76</h3>
+            <div class="badges"><span class="badge dec">SCENERY</span></div>
+          </div>
+          <dl>
+            <div><dt>Island</dt><dd>UR CITY (iid=7)</dd></div>
+            <div><dt>Sector</dt><dd>01-01 (sid $11)</dd></div>
+            <div><dt>Global (GAEA)</dt><dd>X=513.5, Z=1793.5</dd></div>
+            <div><dt>Mesh / Extra</dt><dd>#76 / (0, 0, 0)</dd></div>
+          </dl>
+        </div>
+      </article>
+      <article class="card" data-island="7" data-landmark="0" data-enterable="0" data-search="gaea ur city structure #77 02-01 77">
+        <a href="shots/b_021_iid7_02-01.png" target="_blank">
+          <img loading="lazy" src="shots/b_021_iid7_02-01.png" alt="Structure #77">
+        </a>
+        <div class="meta">
+          <div class="title-row">
+            <h3>#021 — Structure #77</h3>
+            <div class="badges"><span class="badge dec">SCENERY</span></div>
+          </div>
+          <dl>
+            <div><dt>Island</dt><dd>UR CITY (iid=7)</dd></div>
+            <div><dt>Sector</dt><dd>02-01 (sid $12)</dd></div>
+            <div><dt>Global (GAEA)</dt><dd>X=514.5, Z=1793.5</dd></div>
+            <div><dt>Mesh / Extra</dt><dd>#77 / (0, 0, 0)</dd></div>
+          </dl>
+        </div>
+      </article>
+      <article class="card" data-island="7" data-landmark="0" data-enterable="0" data-search="gaea ur city structure #77 05-03 77">
+        <a href="shots/b_022_iid7_05-03.png" target="_blank">
+          <img loading="lazy" src="shots/b_022_iid7_05-03.png" alt="Structure #77">
+        </a>
+        <div class="meta">
+          <div class="title-row">
+            <h3>#022 — Structure #77</h3>
+            <div class="badges"><span class="badge dec">SCENERY</span></div>
+          </div>
+          <dl>
+            <div><dt>Island</dt><dd>UR CITY (iid=7)</dd></div>
+            <div><dt>Sector</dt><dd>05-03 (sid $35)</dd></div>
+            <div><dt>Global (GAEA)</dt><dd>X=517.5, Z=1795.5</dd></div>
+            <div><dt>Mesh / Extra</dt><dd>#77 / (0, 0, 0)</dd></div>
+          </dl>
+        </div>
+      </article>
+      <article class="card" data-island="7" data-landmark="0" data-enterable="0" data-search="gaea ur city structure #77 08-03 77">
+        <a href="shots/b_023_iid7_08-03.png" target="_blank">
+          <img loading="lazy" src="shots/b_023_iid7_08-03.png" alt="Structure #77">
+        </a>
+        <div class="meta">
+          <div class="title-row">
+            <h3>#023 — Structure #77</h3>
+            <div class="badges"><span class="badge dec">SCENERY</span></div>
+          </div>
+          <dl>
+            <div><dt>Island</dt><dd>UR CITY (iid=7)</dd></div>
+            <div><dt>Sector</dt><dd>08-03 (sid $38)</dd></div>
+            <div><dt>Global (GAEA)</dt><dd>X=520.5, Z=1795.5</dd></div>
+            <div><dt>Mesh / Extra</dt><dd>#77 / (0, 0, 0)</dd></div>
+          </dl>
+        </div>
+      </article>
+      <article class="card" data-island="7" data-landmark="0" data-enterable="0" data-search="gaea ur city structure #78 03-01 78">
+        <a href="shots/b_024_iid7_03-01.png" target="_blank">
+          <img loading="lazy" src="shots/b_024_iid7_03-01.png" alt="Structure #78">
+        </a>
+        <div class="meta">
+          <div class="title-row">
+            <h3>#024 — Structure #78</h3>
+            <div class="badges"><span class="badge dec">SCENERY</span></div>
+          </div>
+          <dl>
+            <div><dt>Island</dt><dd>UR CITY (iid=7)</dd></div>
+            <div><dt>Sector</dt><dd>03-01 (sid $13)</dd></div>
+            <div><dt>Global (GAEA)</dt><dd>X=515.5, Z=1793.5</dd></div>
+            <div><dt>Mesh / Extra</dt><dd>#78 / (0, 0, 0)</dd></div>
+          </dl>
+        </div>
+      </article>
+      <article class="card" data-island="7" data-landmark="0" data-enterable="0" data-search="gaea ur city structure #79 03-02 79">
+        <a href="shots/b_025_iid7_03-02.png" target="_blank">
+          <img loading="lazy" src="shots/b_025_iid7_03-02.png" alt="Structure #79">
+        </a>
+        <div class="meta">
+          <div class="title-row">
+            <h3>#025 — Structure #79</h3>
+            <div class="badges"><span class="badge dec">SCENERY</span></div>
+          </div>
+          <dl>
+            <div><dt>Island</dt><dd>UR CITY (iid=7)</dd></div>
+            <div><dt>Sector</dt><dd>03-02 (sid $23)</dd></div>
+            <div><dt>Global (GAEA)</dt><dd>X=515.5, Z=1794.5</dd></div>
+            <div><dt>Mesh / Extra</dt><dd>#79 / (0, 0, 0)</dd></div>
+          </dl>
+        </div>
+      </article>
+      <article class="card" data-island="7" data-landmark="0" data-enterable="0" data-search="gaea ur city structure #7a 03-03 7a">
+        <a href="shots/b_026_iid7_03-03.png" target="_blank">
+          <img loading="lazy" src="shots/b_026_iid7_03-03.png" alt="Structure #7A">
+        </a>
+        <div class="meta">
+          <div class="title-row">
+            <h3>#026 — Structure #7A</h3>
+            <div class="badges"><span class="badge dec">SCENERY</span></div>
+          </div>
+          <dl>
+            <div><dt>Island</dt><dd>UR CITY (iid=7)</dd></div>
+            <div><dt>Sector</dt><dd>03-03 (sid $33)</dd></div>
+            <div><dt>Global (GAEA)</dt><dd>X=515.5, Z=1795.5</dd></div>
+            <div><dt>Mesh / Extra</dt><dd>#7A / (0, 0, 0)</dd></div>
+          </dl>
+        </div>
+      </article>
+      <article class="card" data-island="7" data-landmark="0" data-enterable="1" data-search="gaea ur city structure #14 04-00 14">
+        <a href="shots/b_027_iid7_04-00.png" target="_blank">
+          <img loading="lazy" src="shots/b_027_iid7_04-00.png" alt="Structure #14">
+        </a>
+        <div class="meta">
+          <div class="title-row">
+            <h3>#027 — Structure #14</h3>
+            <div class="badges"><span class="badge ent">ENTERABLE $B1</span></div>
+          </div>
+          <dl>
+            <div><dt>Island</dt><dd>UR CITY (iid=7)</dd></div>
+            <div><dt>Sector</dt><dd>04-00 (sid $04)</dd></div>
+            <div><dt>Global (GAEA)</dt><dd>X=516.5, Z=1792.5</dd></div>
+            <div><dt>Mesh / Extra</dt><dd>#14 / (0, 4, 217)</dd></div>
+          </dl>
+        </div>
+      </article>
+      <article class="card" data-island="7" data-landmark="0" data-enterable="1" data-search="gaea ur city structure #15 05-00 15">
+        <a href="shots/b_028_iid7_05-00.png" target="_blank">
+          <img loading="lazy" src="shots/b_028_iid7_05-00.png" alt="Structure #15">
+        </a>
+        <div class="meta">
+          <div class="title-row">
+            <h3>#028 — Structure #15</h3>
+            <div class="badges"><span class="badge ent">ENTERABLE $B2</span></div>
+          </div>
+          <dl>
+            <div><dt>Island</dt><dd>UR CITY (iid=7)</dd></div>
+            <div><dt>Sector</dt><dd>05-00 (sid $05)</dd></div>
+            <div><dt>Global (GAEA)</dt><dd>X=517.5, Z=1792.5</dd></div>
+            <div><dt>Mesh / Extra</dt><dd>#15 / (0, 252, 217)</dd></div>
+          </dl>
+        </div>
+      </article>
+      <article class="card" data-island="7" data-landmark="0" data-enterable="1" data-search="gaea ur city structure #25 03-00 25">
+        <a href="shots/b_029_iid7_03-00.png" target="_blank">
+          <img loading="lazy" src="shots/b_029_iid7_03-00.png" alt="Structure #25">
+        </a>
+        <div class="meta">
+          <div class="title-row">
+            <h3>#029 — Structure #25</h3>
+            <div class="badges"><span class="badge ent">ENTERABLE $9E</span></div>
+          </div>
+          <dl>
+            <div><dt>Island</dt><dd>UR CITY (iid=7)</dd></div>
+            <div><dt>Sector</dt><dd>03-00 (sid $03)</dd></div>
+            <div><dt>Global (GAEA)</dt><dd>X=515.5, Z=1792.5</dd></div>
+            <div><dt>Mesh / Extra</dt><dd>#25 / (0, 0, 236)</dd></div>
+          </dl>
+        </div>
+      </article>
+      <article class="card" data-island="7" data-landmark="0" data-enterable="1" data-search="gaea ur city structure #54 09-02 54">
+        <a href="shots/b_030_iid7_09-02.png" target="_blank">
+          <img loading="lazy" src="shots/b_030_iid7_09-02.png" alt="Structure #54">
+        </a>
+        <div class="meta">
+          <div class="title-row">
+            <h3>#030 — Structure #54</h3>
+            <div class="badges"><span class="badge ent">ENTERABLE $9E</span></div>
+          </div>
+          <dl>
+            <div><dt>Island</dt><dd>UR CITY (iid=7)</dd></div>
+            <div><dt>Sector</dt><dd>09-02 (sid $29)</dd></div>
+            <div><dt>Global (GAEA)</dt><dd>X=521.5, Z=1794.5</dd></div>
+            <div><dt>Mesh / Extra</dt><dd>#54 / (0, 0, 0)</dd></div>
+          </dl>
+        </div>
+      </article>
+      <article class="card" data-island="7" data-landmark="0" data-enterable="1" data-search="gaea ur city structure #15 02-00 15">
+        <a href="shots/b_031_iid7_02-00.png" target="_blank">
+          <img loading="lazy" src="shots/b_031_iid7_02-00.png" alt="Structure #15">
+        </a>
+        <div class="meta">
+          <div class="title-row">
+            <h3>#031 — Structure #15</h3>
+            <div class="badges"><span class="badge ent">ENTERABLE $B2</span></div>
+          </div>
+          <dl>
+            <div><dt>Island</dt><dd>UR CITY (iid=7)</dd></div>
+            <div><dt>Sector</dt><dd>02-00 (sid $02)</dd></div>
+            <div><dt>Global (GAEA)</dt><dd>X=514.5, Z=1792.5</dd></div>
+            <div><dt>Mesh / Extra</dt><dd>#15 / (0, 252, 217)</dd></div>
+          </dl>
+        </div>
+      </article>
+      <article class="card" data-island="7" data-landmark="0" data-enterable="1" data-search="gaea ur city structure #22 09-03 22">
+        <a href="shots/b_032_iid7_09-03.png" target="_blank">
+          <img loading="lazy" src="shots/b_032_iid7_09-03.png" alt="Structure #22">
+        </a>
+        <div class="meta">
+          <div class="title-row">
+            <h3>#032 — Structure #22</h3>
+            <div class="badges"><span class="badge ent">ENTERABLE $52</span></div>
+          </div>
+          <dl>
+            <div><dt>Island</dt><dd>UR CITY (iid=7)</dd></div>
+            <div><dt>Sector</dt><dd>09-03 (sid $39)</dd></div>
+            <div><dt>Global (GAEA)</dt><dd>X=521.5, Z=1795.5</dd></div>
+            <div><dt>Mesh / Extra</dt><dd>#22 / (68, 158, 239)</dd></div>
+          </dl>
+        </div>
+      </article>
+      <article class="card" data-island="7" data-landmark="0" data-enterable="0" data-search="gaea ur city structure #7b 06-00 7b">
+        <a href="shots/b_033_iid7_06-00.png" target="_blank">
+          <img loading="lazy" src="shots/b_033_iid7_06-00.png" alt="Structure #7B">
+        </a>
+        <div class="meta">
+          <div class="title-row">
+            <h3>#033 — Structure #7B</h3>
+            <div class="badges"><span class="badge dec">SCENERY</span></div>
+          </div>
+          <dl>
+            <div><dt>Island</dt><dd>UR CITY (iid=7)</dd></div>
+            <div><dt>Sector</dt><dd>06-00 (sid $06)</dd></div>
+            <div><dt>Global (GAEA)</dt><dd>X=518.5, Z=1792.5</dd></div>
+            <div><dt>Mesh / Extra</dt><dd>#7B / (0, 0, 0)</dd></div>
+          </dl>
+        </div>
+      </article>
+      <article class="card" data-island="7" data-landmark="0" data-enterable="0" data-search="gaea ur city structure #7b 07-00 7b">
+        <a href="shots/b_034_iid7_07-00.png" target="_blank">
+          <img loading="lazy" src="shots/b_034_iid7_07-00.png" alt="Structure #7B">
+        </a>
+        <div class="meta">
+          <div class="title-row">
+            <h3>#034 — Structure #7B</h3>
+            <div class="badges"><span class="badge dec">SCENERY</span></div>
+          </div>
+          <dl>
+            <div><dt>Island</dt><dd>UR CITY (iid=7)</dd></div>
+            <div><dt>Sector</dt><dd>07-00 (sid $07)</dd></div>
+            <div><dt>Global (GAEA)</dt><dd>X=519.5, Z=1792.5</dd></div>
+            <div><dt>Mesh / Extra</dt><dd>#7B / (0, 0, 0)</dd></div>
+          </dl>
+        </div>
+      </article>
+      <article class="card" data-island="7" data-landmark="0" data-enterable="0" data-search="gaea ur city structure #7b 08-00 7b">
+        <a href="shots/b_035_iid7_08-00.png" target="_blank">
+          <img loading="lazy" src="shots/b_035_iid7_08-00.png" alt="Structure #7B">
+        </a>
+        <div class="meta">
+          <div class="title-row">
+            <h3>#035 — Structure #7B</h3>
+            <div class="badges"><span class="badge dec">SCENERY</span></div>
+          </div>
+          <dl>
+            <div><dt>Island</dt><dd>UR CITY (iid=7)</dd></div>
+            <div><dt>Sector</dt><dd>08-00 (sid $08)</dd></div>
+            <div><dt>Global (GAEA)</dt><dd>X=520.5, Z=1792.5</dd></div>
+            <div><dt>Mesh / Extra</dt><dd>#7B / (0, 0, 0)</dd></div>
+          </dl>
+        </div>
+      </article>
+      <article class="card" data-island="7" data-landmark="0" data-enterable="0" data-search="gaea ur city structure #7b 09-00 7b">
+        <a href="shots/b_036_iid7_09-00.png" target="_blank">
+          <img loading="lazy" src="shots/b_036_iid7_09-00.png" alt="Structure #7B">
+        </a>
+        <div class="meta">
+          <div class="title-row">
+            <h3>#036 — Structure #7B</h3>
+            <div class="badges"><span class="badge dec">SCENERY</span></div>
+          </div>
+          <dl>
+            <div><dt>Island</dt><dd>UR CITY (iid=7)</dd></div>
+            <div><dt>Sector</dt><dd>09-00 (sid $09)</dd></div>
+            <div><dt>Global (GAEA)</dt><dd>X=521.5, Z=1792.5</dd></div>
+            <div><dt>Mesh / Extra</dt><dd>#7B / (0, 0, 0)</dd></div>
+          </dl>
+        </div>
+      </article>
+      <article class="card" data-island="7" data-landmark="0" data-enterable="0" data-search="gaea ur city structure #7b 08-01 7b">
+        <a href="shots/b_037_iid7_08-01.png" target="_blank">
+          <img loading="lazy" src="shots/b_037_iid7_08-01.png" alt="Structure #7B">
+        </a>
+        <div class="meta">
+          <div class="title-row">
+            <h3>#037 — Structure #7B</h3>
+            <div class="badges"><span class="badge dec">SCENERY</span></div>
+          </div>
+          <dl>
+            <div><dt>Island</dt><dd>UR CITY (iid=7)</dd></div>
+            <div><dt>Sector</dt><dd>08-01 (sid $18)</dd></div>
+            <div><dt>Global (GAEA)</dt><dd>X=520.5, Z=1793.5</dd></div>
+            <div><dt>Mesh / Extra</dt><dd>#7B / (0, 0, 0)</dd></div>
+          </dl>
+        </div>
+      </article>
+      <article class="card" data-island="7" data-landmark="0" data-enterable="0" data-search="gaea ur city structure #7b 09-01 7b">
+        <a href="shots/b_038_iid7_09-01.png" target="_blank">
+          <img loading="lazy" src="shots/b_038_iid7_09-01.png" alt="Structure #7B">
+        </a>
+        <div class="meta">
+          <div class="title-row">
+            <h3>#038 — Structure #7B</h3>
+            <div class="badges"><span class="badge dec">SCENERY</span></div>
+          </div>
+          <dl>
+            <div><dt>Island</dt><dd>UR CITY (iid=7)</dd></div>
+            <div><dt>Sector</dt><dd>09-01 (sid $19)</dd></div>
+            <div><dt>Global (GAEA)</dt><dd>X=521.5, Z=1793.5</dd></div>
+            <div><dt>Mesh / Extra</dt><dd>#7B / (0, 0, 0)</dd></div>
+          </dl>
+        </div>
+      </article>
+      <article class="card" data-island="14" data-landmark="0" data-enterable="1" data-search="gaea vulcan island structure #00 08-08 00">
+        <a href="shots/b_039_iid14_08-08.png" target="_blank">
+          <img loading="lazy" src="shots/b_039_iid14_08-08.png" alt="Structure #00">
+        </a>
+        <div class="meta">
+          <div class="title-row">
+            <h3>#039 — Structure #00</h3>
+            <div class="badges"><span class="badge ent">ENTERABLE $2E</span></div>
+          </div>
+          <dl>
+            <div><dt>Island</dt><dd>VULCAN ISLAND (iid=14)</dd></div>
+            <div><dt>Sector</dt><dd>08-08 (sid $88)</dd></div>
+            <div><dt>Global (GAEA)</dt><dd>X=3080.5, Z=264.5</dd></div>
+            <div><dt>Mesh / Extra</dt><dd>#00 / (0, 0, 0)</dd></div>
+          </dl>
+        </div>
+      </article>
+      <article class="card" data-island="15" data-landmark="0" data-enterable="0" data-search="gaea chaldea metropolis structure #19 07-07 19">
+        <a href="shots/b_040_iid15_07-07.png" target="_blank">
+          <img loading="lazy" src="shots/b_040_iid15_07-07.png" alt="Structure #19">
+        </a>
+        <div class="meta">
+          <div class="title-row">
+            <h3>#040 — Structure #19</h3>
+            <div class="badges"><span class="badge dec">SCENERY</span></div>
+          </div>
+          <dl>
+            <div><dt>Island</dt><dd>CHALDEA METROPOLIS (iid=15)</dd></div>
+            <div><dt>Sector</dt><dd>07-07 (sid $77)</dd></div>
+            <div><dt>Global (GAEA)</dt><dd>X=263.5, Z=775.5</dd></div>
+            <div><dt>Mesh / Extra</dt><dd>#19 / (0, 0, 0)</dd></div>
+          </dl>
+        </div>
+      </article>
+      <article class="card" data-island="15" data-landmark="0" data-enterable="0" data-search="gaea chaldea metropolis structure #2c 07-01 2c">
+        <a href="shots/b_041_iid15_07-01.png" target="_blank">
+          <img loading="lazy" src="shots/b_041_iid15_07-01.png" alt="Structure #2C">
+        </a>
+        <div class="meta">
+          <div class="title-row">
+            <h3>#041 — Structure #2C</h3>
+            <div class="badges"><span class="badge dec">SCENERY</span></div>
+          </div>
+          <dl>
+            <div><dt>Island</dt><dd>CHALDEA METROPOLIS (iid=15)</dd></div>
+            <div><dt>Sector</dt><dd>07-01 (sid $17)</dd></div>
+            <div><dt>Global (GAEA)</dt><dd>X=263.5, Z=769.5</dd></div>
+            <div><dt>Mesh / Extra</dt><dd>#2C / (0, 0, 0)</dd></div>
+          </dl>
+        </div>
+      </article>
+      <article class="card" data-island="15" data-landmark="0" data-enterable="0" data-search="gaea chaldea metropolis structure #2c 07-02 2c">
+        <a href="shots/b_042_iid15_07-02.png" target="_blank">
+          <img loading="lazy" src="shots/b_042_iid15_07-02.png" alt="Structure #2C">
+        </a>
+        <div class="meta">
+          <div class="title-row">
+            <h3>#042 — Structure #2C</h3>
+            <div class="badges"><span class="badge dec">SCENERY</span></div>
+          </div>
+          <dl>
+            <div><dt>Island</dt><dd>CHALDEA METROPOLIS (iid=15)</dd></div>
+            <div><dt>Sector</dt><dd>07-02 (sid $27)</dd></div>
+            <div><dt>Global (GAEA)</dt><dd>X=263.5, Z=770.5</dd></div>
+            <div><dt>Mesh / Extra</dt><dd>#2C / (0, 0, 0)</dd></div>
+          </dl>
+        </div>
+      </article>
+      <article class="card" data-island="15" data-landmark="0" data-enterable="0" data-search="gaea chaldea metropolis structure #2c 07-03 2c">
+        <a href="shots/b_043_iid15_07-03.png" target="_blank">
+          <img loading="lazy" src="shots/b_043_iid15_07-03.png" alt="Structure #2C">
+        </a>
+        <div class="meta">
+          <div class="title-row">
+            <h3>#043 — Structure #2C</h3>
+            <div class="badges"><span class="badge dec">SCENERY</span></div>
+          </div>
+          <dl>
+            <div><dt>Island</dt><dd>CHALDEA METROPOLIS (iid=15)</dd></div>
+            <div><dt>Sector</dt><dd>07-03 (sid $37)</dd></div>
+            <div><dt>Global (GAEA)</dt><dd>X=263.5, Z=771.5</dd></div>
+            <div><dt>Mesh / Extra</dt><dd>#2C / (0, 0, 0)</dd></div>
+          </dl>
+        </div>
+      </article>
+      <article class="card" data-island="15" data-landmark="0" data-enterable="0" data-search="gaea chaldea metropolis structure #2c 07-04 2c">
+        <a href="shots/b_044_iid15_07-04.png" target="_blank">
+          <img loading="lazy" src="shots/b_044_iid15_07-04.png" alt="Structure #2C">
+        </a>
+        <div class="meta">
+          <div class="title-row">
+            <h3>#044 — Structure #2C</h3>
+            <div class="badges"><span class="badge dec">SCENERY</span></div>
+          </div>
+          <dl>
+            <div><dt>Island</dt><dd>CHALDEA METROPOLIS (iid=15)</dd></div>
+            <div><dt>Sector</dt><dd>07-04 (sid $47)</dd></div>
+            <div><dt>Global (GAEA)</dt><dd>X=263.5, Z=772.5</dd></div>
+            <div><dt>Mesh / Extra</dt><dd>#2C / (0, 0, 0)</dd></div>
+          </dl>
+        </div>
+      </article>
+      <article class="card" data-island="15" data-landmark="0" data-enterable="0" data-search="gaea chaldea metropolis structure #2c 07-05 2c">
+        <a href="shots/b_045_iid15_07-05.png" target="_blank">
+          <img loading="lazy" src="shots/b_045_iid15_07-05.png" alt="Structure #2C">
+        </a>
+        <div class="meta">
+          <div class="title-row">
+            <h3>#045 — Structure #2C</h3>
+            <div class="badges"><span class="badge dec">SCENERY</span></div>
+          </div>
+          <dl>
+            <div><dt>Island</dt><dd>CHALDEA METROPOLIS (iid=15)</dd></div>
+            <div><dt>Sector</dt><dd>07-05 (sid $57)</dd></div>
+            <div><dt>Global (GAEA)</dt><dd>X=263.5, Z=773.5</dd></div>
+            <div><dt>Mesh / Extra</dt><dd>#2C / (0, 0, 0)</dd></div>
+          </dl>
+        </div>
+      </article>
+      <article class="card" data-island="15" data-landmark="0" data-enterable="0" data-search="gaea chaldea metropolis structure #2c 07-06 2c">
+        <a href="shots/b_046_iid15_07-06.png" target="_blank">
+          <img loading="lazy" src="shots/b_046_iid15_07-06.png" alt="Structure #2C">
+        </a>
+        <div class="meta">
+          <div class="title-row">
+            <h3>#046 — Structure #2C</h3>
+            <div class="badges"><span class="badge dec">SCENERY</span></div>
+          </div>
+          <dl>
+            <div><dt>Island</dt><dd>CHALDEA METROPOLIS (iid=15)</dd></div>
+            <div><dt>Sector</dt><dd>07-06 (sid $67)</dd></div>
+            <div><dt>Global (GAEA)</dt><dd>X=263.5, Z=774.5</dd></div>
+            <div><dt>Mesh / Extra</dt><dd>#2C / (0, 0, 0)</dd></div>
+          </dl>
+        </div>
+      </article>
+      <article class="card" data-island="15" data-landmark="0" data-enterable="0" data-search="gaea chaldea metropolis structure #2c 07-08 2c">
+        <a href="shots/b_047_iid15_07-08.png" target="_blank">
+          <img loading="lazy" src="shots/b_047_iid15_07-08.png" alt="Structure #2C">
+        </a>
+        <div class="meta">
+          <div class="title-row">
+            <h3>#047 — Structure #2C</h3>
+            <div class="badges"><span class="badge dec">SCENERY</span></div>
+          </div>
+          <dl>
+            <div><dt>Island</dt><dd>CHALDEA METROPOLIS (iid=15)</dd></div>
+            <div><dt>Sector</dt><dd>07-08 (sid $87)</dd></div>
+            <div><dt>Global (GAEA)</dt><dd>X=263.5, Z=776.5</dd></div>
+            <div><dt>Mesh / Extra</dt><dd>#2C / (0, 0, 0)</dd></div>
+          </dl>
+        </div>
+      </article>
+      <article class="card" data-island="15" data-landmark="0" data-enterable="0" data-search="gaea chaldea metropolis structure #2c 07-09 2c">
+        <a href="shots/b_048_iid15_07-09.png" target="_blank">
+          <img loading="lazy" src="shots/b_048_iid15_07-09.png" alt="Structure #2C">
+        </a>
+        <div class="meta">
+          <div class="title-row">
+            <h3>#048 — Structure #2C</h3>
+            <div class="badges"><span class="badge dec">SCENERY</span></div>
+          </div>
+          <dl>
+            <div><dt>Island</dt><dd>CHALDEA METROPOLIS (iid=15)</dd></div>
+            <div><dt>Sector</dt><dd>07-09 (sid $97)</dd></div>
+            <div><dt>Global (GAEA)</dt><dd>X=263.5, Z=777.5</dd></div>
+            <div><dt>Mesh / Extra</dt><dd>#2C / (0, 0, 0)</dd></div>
+          </dl>
+        </div>
+      </article>
+      <article class="card" data-island="15" data-landmark="0" data-enterable="0" data-search="gaea chaldea metropolis structure #2c 07-10 2c">
+        <a href="shots/b_049_iid15_07-10.png" target="_blank">
+          <img loading="lazy" src="shots/b_049_iid15_07-10.png" alt="Structure #2C">
+        </a>
+        <div class="meta">
+          <div class="title-row">
+            <h3>#049 — Structure #2C</h3>
+            <div class="badges"><span class="badge dec">SCENERY</span></div>
+          </div>
+          <dl>
+            <div><dt>Island</dt><dd>CHALDEA METROPOLIS (iid=15)</dd></div>
+            <div><dt>Sector</dt><dd>07-10 (sid $A7)</dd></div>
+            <div><dt>Global (GAEA)</dt><dd>X=263.5, Z=778.5</dd></div>
+            <div><dt>Mesh / Extra</dt><dd>#2C / (0, 0, 0)</dd></div>
+          </dl>
+        </div>
+      </article>
+      <article class="card" data-island="15" data-landmark="0" data-enterable="0" data-search="gaea chaldea metropolis structure #2c 07-11 2c">
+        <a href="shots/b_050_iid15_07-11.png" target="_blank">
+          <img loading="lazy" src="shots/b_050_iid15_07-11.png" alt="Structure #2C">
+        </a>
+        <div class="meta">
+          <div class="title-row">
+            <h3>#050 — Structure #2C</h3>
+            <div class="badges"><span class="badge dec">SCENERY</span></div>
+          </div>
+          <dl>
+            <div><dt>Island</dt><dd>CHALDEA METROPOLIS (iid=15)</dd></div>
+            <div><dt>Sector</dt><dd>07-11 (sid $B7)</dd></div>
+            <div><dt>Global (GAEA)</dt><dd>X=263.5, Z=779.5</dd></div>
+            <div><dt>Mesh / Extra</dt><dd>#2C / (0, 0, 0)</dd></div>
+          </dl>
+        </div>
+      </article>
+      <article class="card" data-island="15" data-landmark="0" data-enterable="0" data-search="gaea chaldea metropolis structure #2c 07-12 2c">
+        <a href="shots/b_051_iid15_07-12.png" target="_blank">
+          <img loading="lazy" src="shots/b_051_iid15_07-12.png" alt="Structure #2C">
+        </a>
+        <div class="meta">
+          <div class="title-row">
+            <h3>#051 — Structure #2C</h3>
+            <div class="badges"><span class="badge dec">SCENERY</span></div>
+          </div>
+          <dl>
+            <div><dt>Island</dt><dd>CHALDEA METROPOLIS (iid=15)</dd></div>
+            <div><dt>Sector</dt><dd>07-12 (sid $C7)</dd></div>
+            <div><dt>Global (GAEA)</dt><dd>X=263.5, Z=780.5</dd></div>
+            <div><dt>Mesh / Extra</dt><dd>#2C / (0, 0, 0)</dd></div>
+          </dl>
+        </div>
+      </article>
+      <article class="card" data-island="15" data-landmark="0" data-enterable="0" data-search="gaea chaldea metropolis structure #2c 07-13 2c">
+        <a href="shots/b_052_iid15_07-13.png" target="_blank">
+          <img loading="lazy" src="shots/b_052_iid15_07-13.png" alt="Structure #2C">
+        </a>
+        <div class="meta">
+          <div class="title-row">
+            <h3>#052 — Structure #2C</h3>
+            <div class="badges"><span class="badge dec">SCENERY</span></div>
+          </div>
+          <dl>
+            <div><dt>Island</dt><dd>CHALDEA METROPOLIS (iid=15)</dd></div>
+            <div><dt>Sector</dt><dd>07-13 (sid $D7)</dd></div>
+            <div><dt>Global (GAEA)</dt><dd>X=263.5, Z=781.5</dd></div>
+            <div><dt>Mesh / Extra</dt><dd>#2C / (0, 0, 0)</dd></div>
+          </dl>
+        </div>
+      </article>
+      <article class="card" data-island="15" data-landmark="0" data-enterable="0" data-search="gaea chaldea metropolis structure #2e 01-07 2e">
+        <a href="shots/b_053_iid15_01-07.png" target="_blank">
+          <img loading="lazy" src="shots/b_053_iid15_01-07.png" alt="Structure #2E">
+        </a>
+        <div class="meta">
+          <div class="title-row">
+            <h3>#053 — Structure #2E</h3>
+            <div class="badges"><span class="badge dec">SCENERY</span></div>
+          </div>
+          <dl>
+            <div><dt>Island</dt><dd>CHALDEA METROPOLIS (iid=15)</dd></div>
+            <div><dt>Sector</dt><dd>01-07 (sid $71)</dd></div>
+            <div><dt>Global (GAEA)</dt><dd>X=257.5, Z=775.5</dd></div>
+            <div><dt>Mesh / Extra</dt><dd>#2E / (0, 0, 0)</dd></div>
+          </dl>
+        </div>
+      </article>
+      <article class="card" data-island="15" data-landmark="0" data-enterable="0" data-search="gaea chaldea metropolis structure #2e 02-07 2e">
+        <a href="shots/b_054_iid15_02-07.png" target="_blank">
+          <img loading="lazy" src="shots/b_054_iid15_02-07.png" alt="Structure #2E">
+        </a>
+        <div class="meta">
+          <div class="title-row">
+            <h3>#054 — Structure #2E</h3>
+            <div class="badges"><span class="badge dec">SCENERY</span></div>
+          </div>
+          <dl>
+            <div><dt>Island</dt><dd>CHALDEA METROPOLIS (iid=15)</dd></div>
+            <div><dt>Sector</dt><dd>02-07 (sid $72)</dd></div>
+            <div><dt>Global (GAEA)</dt><dd>X=258.5, Z=775.5</dd></div>
+            <div><dt>Mesh / Extra</dt><dd>#2E / (0, 0, 0)</dd></div>
+          </dl>
+        </div>
+      </article>
+      <article class="card" data-island="15" data-landmark="0" data-enterable="0" data-search="gaea chaldea metropolis structure #2e 03-07 2e">
+        <a href="shots/b_055_iid15_03-07.png" target="_blank">
+          <img loading="lazy" src="shots/b_055_iid15_03-07.png" alt="Structure #2E">
+        </a>
+        <div class="meta">
+          <div class="title-row">
+            <h3>#055 — Structure #2E</h3>
+            <div class="badges"><span class="badge dec">SCENERY</span></div>
+          </div>
+          <dl>
+            <div><dt>Island</dt><dd>CHALDEA METROPOLIS (iid=15)</dd></div>
+            <div><dt>Sector</dt><dd>03-07 (sid $73)</dd></div>
+            <div><dt>Global (GAEA)</dt><dd>X=259.5, Z=775.5</dd></div>
+            <div><dt>Mesh / Extra</dt><dd>#2E / (0, 0, 0)</dd></div>
+          </dl>
+        </div>
+      </article>
+      <article class="card" data-island="15" data-landmark="0" data-enterable="0" data-search="gaea chaldea metropolis structure #2e 04-07 2e">
+        <a href="shots/b_056_iid15_04-07.png" target="_blank">
+          <img loading="lazy" src="shots/b_056_iid15_04-07.png" alt="Structure #2E">
+        </a>
+        <div class="meta">
+          <div class="title-row">
+            <h3>#056 — Structure #2E</h3>
+            <div class="badges"><span class="badge dec">SCENERY</span></div>
+          </div>
+          <dl>
+            <div><dt>Island</dt><dd>CHALDEA METROPOLIS (iid=15)</dd></div>
+            <div><dt>Sector</dt><dd>04-07 (sid $74)</dd></div>
+            <div><dt>Global (GAEA)</dt><dd>X=260.5, Z=775.5</dd></div>
+            <div><dt>Mesh / Extra</dt><dd>#2E / (0, 0, 0)</dd></div>
+          </dl>
+        </div>
+      </article>
+      <article class="card" data-island="15" data-landmark="0" data-enterable="0" data-search="gaea chaldea metropolis structure #2e 05-07 2e">
+        <a href="shots/b_057_iid15_05-07.png" target="_blank">
+          <img loading="lazy" src="shots/b_057_iid15_05-07.png" alt="Structure #2E">
+        </a>
+        <div class="meta">
+          <div class="title-row">
+            <h3>#057 — Structure #2E</h3>
+            <div class="badges"><span class="badge dec">SCENERY</span></div>
+          </div>
+          <dl>
+            <div><dt>Island</dt><dd>CHALDEA METROPOLIS (iid=15)</dd></div>
+            <div><dt>Sector</dt><dd>05-07 (sid $75)</dd></div>
+            <div><dt>Global (GAEA)</dt><dd>X=261.5, Z=775.5</dd></div>
+            <div><dt>Mesh / Extra</dt><dd>#2E / (0, 0, 0)</dd></div>
+          </dl>
+        </div>
+      </article>
+      <article class="card" data-island="15" data-landmark="0" data-enterable="0" data-search="gaea chaldea metropolis structure #2e 06-07 2e">
+        <a href="shots/b_058_iid15_06-07.png" target="_blank">
+          <img loading="lazy" src="shots/b_058_iid15_06-07.png" alt="Structure #2E">
+        </a>
+        <div class="meta">
+          <div class="title-row">
+            <h3>#058 — Structure #2E</h3>
+            <div class="badges"><span class="badge dec">SCENERY</span></div>
+          </div>
+          <dl>
+            <div><dt>Island</dt><dd>CHALDEA METROPOLIS (iid=15)</dd></div>
+            <div><dt>Sector</dt><dd>06-07 (sid $76)</dd></div>
+            <div><dt>Global (GAEA)</dt><dd>X=262.5, Z=775.5</dd></div>
+            <div><dt>Mesh / Extra</dt><dd>#2E / (0, 0, 0)</dd></div>
+          </dl>
+        </div>
+      </article>
+      <article class="card" data-island="15" data-landmark="0" data-enterable="0" data-search="gaea chaldea metropolis structure #2e 08-07 2e">
+        <a href="shots/b_059_iid15_08-07.png" target="_blank">
+          <img loading="lazy" src="shots/b_059_iid15_08-07.png" alt="Structure #2E">
+        </a>
+        <div class="meta">
+          <div class="title-row">
+            <h3>#059 — Structure #2E</h3>
+            <div class="badges"><span class="badge dec">SCENERY</span></div>
+          </div>
+          <dl>
+            <div><dt>Island</dt><dd>CHALDEA METROPOLIS (iid=15)</dd></div>
+            <div><dt>Sector</dt><dd>08-07 (sid $78)</dd></div>
+            <div><dt>Global (GAEA)</dt><dd>X=264.5, Z=775.5</dd></div>
+            <div><dt>Mesh / Extra</dt><dd>#2E / (0, 0, 0)</dd></div>
+          </dl>
+        </div>
+      </article>
+      <article class="card" data-island="15" data-landmark="0" data-enterable="0" data-search="gaea chaldea metropolis structure #2e 09-07 2e">
+        <a href="shots/b_060_iid15_09-07.png" target="_blank">
+          <img loading="lazy" src="shots/b_060_iid15_09-07.png" alt="Structure #2E">
+        </a>
+        <div class="meta">
+          <div class="title-row">
+            <h3>#060 — Structure #2E</h3>
+            <div class="badges"><span class="badge dec">SCENERY</span></div>
+          </div>
+          <dl>
+            <div><dt>Island</dt><dd>CHALDEA METROPOLIS (iid=15)</dd></div>
+            <div><dt>Sector</dt><dd>09-07 (sid $79)</dd></div>
+            <div><dt>Global (GAEA)</dt><dd>X=265.5, Z=775.5</dd></div>
+            <div><dt>Mesh / Extra</dt><dd>#2E / (0, 0, 0)</dd></div>
+          </dl>
+        </div>
+      </article>
+      <article class="card" data-island="15" data-landmark="0" data-enterable="0" data-search="gaea chaldea metropolis structure #2e 10-07 2e">
+        <a href="shots/b_061_iid15_10-07.png" target="_blank">
+          <img loading="lazy" src="shots/b_061_iid15_10-07.png" alt="Structure #2E">
+        </a>
+        <div class="meta">
+          <div class="title-row">
+            <h3>#061 — Structure #2E</h3>
+            <div class="badges"><span class="badge dec">SCENERY</span></div>
+          </div>
+          <dl>
+            <div><dt>Island</dt><dd>CHALDEA METROPOLIS (iid=15)</dd></div>
+            <div><dt>Sector</dt><dd>10-07 (sid $7A)</dd></div>
+            <div><dt>Global (GAEA)</dt><dd>X=266.5, Z=775.5</dd></div>
+            <div><dt>Mesh / Extra</dt><dd>#2E / (0, 0, 0)</dd></div>
+          </dl>
+        </div>
+      </article>
+      <article class="card" data-island="15" data-landmark="0" data-enterable="0" data-search="gaea chaldea metropolis structure #2e 11-07 2e">
+        <a href="shots/b_062_iid15_11-07.png" target="_blank">
+          <img loading="lazy" src="shots/b_062_iid15_11-07.png" alt="Structure #2E">
+        </a>
+        <div class="meta">
+          <div class="title-row">
+            <h3>#062 — Structure #2E</h3>
+            <div class="badges"><span class="badge dec">SCENERY</span></div>
+          </div>
+          <dl>
+            <div><dt>Island</dt><dd>CHALDEA METROPOLIS (iid=15)</dd></div>
+            <div><dt>Sector</dt><dd>11-07 (sid $7B)</dd></div>
+            <div><dt>Global (GAEA)</dt><dd>X=267.5, Z=775.5</dd></div>
+            <div><dt>Mesh / Extra</dt><dd>#2E / (0, 0, 0)</dd></div>
+          </dl>
+        </div>
+      </article>
+      <article class="card" data-island="15" data-landmark="0" data-enterable="0" data-search="gaea chaldea metropolis structure #2e 12-07 2e">
+        <a href="shots/b_063_iid15_12-07.png" target="_blank">
+          <img loading="lazy" src="shots/b_063_iid15_12-07.png" alt="Structure #2E">
+        </a>
+        <div class="meta">
+          <div class="title-row">
+            <h3>#063 — Structure #2E</h3>
+            <div class="badges"><span class="badge dec">SCENERY</span></div>
+          </div>
+          <dl>
+            <div><dt>Island</dt><dd>CHALDEA METROPOLIS (iid=15)</dd></div>
+            <div><dt>Sector</dt><dd>12-07 (sid $7C)</dd></div>
+            <div><dt>Global (GAEA)</dt><dd>X=268.5, Z=775.5</dd></div>
+            <div><dt>Mesh / Extra</dt><dd>#2E / (0, 0, 0)</dd></div>
+          </dl>
+        </div>
+      </article>
+      <article class="card" data-island="15" data-landmark="0" data-enterable="0" data-search="gaea chaldea metropolis structure #2e 13-07 2e">
+        <a href="shots/b_064_iid15_13-07.png" target="_blank">
+          <img loading="lazy" src="shots/b_064_iid15_13-07.png" alt="Structure #2E">
+        </a>
+        <div class="meta">
+          <div class="title-row">
+            <h3>#064 — Structure #2E</h3>
+            <div class="badges"><span class="badge dec">SCENERY</span></div>
+          </div>
+          <dl>
+            <div><dt>Island</dt><dd>CHALDEA METROPOLIS (iid=15)</dd></div>
+            <div><dt>Sector</dt><dd>13-07 (sid $7D)</dd></div>
+            <div><dt>Global (GAEA)</dt><dd>X=269.5, Z=775.5</dd></div>
+            <div><dt>Mesh / Extra</dt><dd>#2E / (0, 0, 0)</dd></div>
+          </dl>
+        </div>
+      </article>
+      <article class="card" data-island="15" data-landmark="0" data-enterable="1" data-search="gaea chaldea metropolis structure #31 00-07 31">
+        <a href="shots/b_065_iid15_00-07.png" target="_blank">
+          <img loading="lazy" src="shots/b_065_iid15_00-07.png" alt="Structure #31">
+        </a>
+        <div class="meta">
+          <div class="title-row">
+            <h3>#065 — Structure #31</h3>
+            <div class="badges"><span class="badge ent">ENTERABLE $0E</span></div>
+          </div>
+          <dl>
+            <div><dt>Island</dt><dd>CHALDEA METROPOLIS (iid=15)</dd></div>
+            <div><dt>Sector</dt><dd>00-07 (sid $70)</dd></div>
+            <div><dt>Global (GAEA)</dt><dd>X=256.5, Z=775.5</dd></div>
+            <div><dt>Mesh / Extra</dt><dd>#31 / (1, 151, 62)</dd></div>
+          </dl>
+        </div>
+      </article>
+      <article class="card" data-island="15" data-landmark="0" data-enterable="1" data-search="gaea chaldea metropolis structure #31 07-00 31">
+        <a href="shots/b_066_iid15_07-00.png" target="_blank">
+          <img loading="lazy" src="shots/b_066_iid15_07-00.png" alt="Structure #31">
+        </a>
+        <div class="meta">
+          <div class="title-row">
+            <h3>#066 — Structure #31</h3>
+            <div class="badges"><span class="badge ent">ENTERABLE $B3</span></div>
+          </div>
+          <dl>
+            <div><dt>Island</dt><dd>CHALDEA METROPOLIS (iid=15)</dd></div>
+            <div><dt>Sector</dt><dd>07-00 (sid $07)</dd></div>
+            <div><dt>Global (GAEA)</dt><dd>X=263.5, Z=768.5</dd></div>
+            <div><dt>Mesh / Extra</dt><dd>#31 / (0, 136, 12)</dd></div>
+          </dl>
+        </div>
+      </article>
+      <article class="card" data-island="15" data-landmark="0" data-enterable="1" data-search="gaea chaldea metropolis structure #31 07-14 31">
+        <a href="shots/b_067_iid15_07-14.png" target="_blank">
+          <img loading="lazy" src="shots/b_067_iid15_07-14.png" alt="Structure #31">
+        </a>
+        <div class="meta">
+          <div class="title-row">
+            <h3>#067 — Structure #31</h3>
+            <div class="badges"><span class="badge ent">ENTERABLE $0D</span></div>
+          </div>
+          <dl>
+            <div><dt>Island</dt><dd>CHALDEA METROPOLIS (iid=15)</dd></div>
+            <div><dt>Sector</dt><dd>07-14 (sid $E7)</dd></div>
+            <div><dt>Global (GAEA)</dt><dd>X=263.5, Z=782.5</dd></div>
+            <div><dt>Mesh / Extra</dt><dd>#31 / (1, 216, 244)</dd></div>
+          </dl>
+        </div>
+      </article>
+      <article class="card" data-island="15" data-landmark="0" data-enterable="1" data-search="gaea chaldea metropolis structure #31 14-07 31">
+        <a href="shots/b_068_iid15_14-07.png" target="_blank">
+          <img loading="lazy" src="shots/b_068_iid15_14-07.png" alt="Structure #31">
+        </a>
+        <div class="meta">
+          <div class="title-row">
+            <h3>#068 — Structure #31</h3>
+            <div class="badges"><span class="badge ent">ENTERABLE $EE</span></div>
+          </div>
+          <dl>
+            <div><dt>Island</dt><dd>CHALDEA METROPOLIS (iid=15)</dd></div>
+            <div><dt>Sector</dt><dd>14-07 (sid $7E)</dd></div>
+            <div><dt>Global (GAEA)</dt><dd>X=270.5, Z=775.5</dd></div>
+            <div><dt>Mesh / Extra</dt><dd>#31 / (0, 135, 194)</dd></div>
+          </dl>
+        </div>
+      </article>
+      <article class="card" data-island="15" data-landmark="0" data-enterable="1" data-search="gaea chaldea metropolis structure #23 01-08 23">
+        <a href="shots/b_069_iid15_01-08.png" target="_blank">
+          <img loading="lazy" src="shots/b_069_iid15_01-08.png" alt="Structure #23">
+        </a>
+        <div class="meta">
+          <div class="title-row">
+            <h3>#069 — Structure #23</h3>
+            <div class="badges"><span class="badge ent">ENTERABLE $0F</span></div>
+          </div>
+          <dl>
+            <div><dt>Island</dt><dd>CHALDEA METROPOLIS (iid=15)</dd></div>
+            <div><dt>Sector</dt><dd>01-08 (sid $81)</dd></div>
+            <div><dt>Global (GAEA)</dt><dd>X=257.5, Z=776.5</dd></div>
+            <div><dt>Mesh / Extra</dt><dd>#23 / (53, 182, 20)</dd></div>
+          </dl>
+        </div>
+      </article>
+      <article class="card" data-island="15" data-landmark="0" data-enterable="1" data-search="gaea chaldea metropolis structure #23 02-08 23">
+        <a href="shots/b_070_iid15_02-08.png" target="_blank">
+          <img loading="lazy" src="shots/b_070_iid15_02-08.png" alt="Structure #23">
+        </a>
+        <div class="meta">
+          <div class="title-row">
+            <h3>#070 — Structure #23</h3>
+            <div class="badges"><span class="badge ent">ENTERABLE $0F</span></div>
+          </div>
+          <dl>
+            <div><dt>Island</dt><dd>CHALDEA METROPOLIS (iid=15)</dd></div>
+            <div><dt>Sector</dt><dd>02-08 (sid $82)</dd></div>
+            <div><dt>Global (GAEA)</dt><dd>X=258.5, Z=776.5</dd></div>
+            <div><dt>Mesh / Extra</dt><dd>#23 / (53, 182, 20)</dd></div>
+          </dl>
+        </div>
+      </article>
+      <article class="card" data-island="15" data-landmark="0" data-enterable="1" data-search="gaea chaldea metropolis structure #23 03-08 23">
+        <a href="shots/b_071_iid15_03-08.png" target="_blank">
+          <img loading="lazy" src="shots/b_071_iid15_03-08.png" alt="Structure #23">
+        </a>
+        <div class="meta">
+          <div class="title-row">
+            <h3>#071 — Structure #23</h3>
+            <div class="badges"><span class="badge ent">ENTERABLE $0F</span></div>
+          </div>
+          <dl>
+            <div><dt>Island</dt><dd>CHALDEA METROPOLIS (iid=15)</dd></div>
+            <div><dt>Sector</dt><dd>03-08 (sid $83)</dd></div>
+            <div><dt>Global (GAEA)</dt><dd>X=259.5, Z=776.5</dd></div>
+            <div><dt>Mesh / Extra</dt><dd>#23 / (55, 182, 20)</dd></div>
+          </dl>
+        </div>
+      </article>
+      <article class="card" data-island="15" data-landmark="0" data-enterable="1" data-search="gaea chaldea metropolis structure #23 04-08 23">
+        <a href="shots/b_072_iid15_04-08.png" target="_blank">
+          <img loading="lazy" src="shots/b_072_iid15_04-08.png" alt="Structure #23">
+        </a>
+        <div class="meta">
+          <div class="title-row">
+            <h3>#072 — Structure #23</h3>
+            <div class="badges"><span class="badge ent">ENTERABLE $0F</span></div>
+          </div>
+          <dl>
+            <div><dt>Island</dt><dd>CHALDEA METROPOLIS (iid=15)</dd></div>
+            <div><dt>Sector</dt><dd>04-08 (sid $84)</dd></div>
+            <div><dt>Global (GAEA)</dt><dd>X=260.5, Z=776.5</dd></div>
+            <div><dt>Mesh / Extra</dt><dd>#23 / (55, 182, 20)</dd></div>
+          </dl>
+        </div>
+      </article>
+      <article class="card" data-island="15" data-landmark="0" data-enterable="1" data-search="gaea chaldea metropolis structure #23 05-08 23">
+        <a href="shots/b_073_iid15_05-08.png" target="_blank">
+          <img loading="lazy" src="shots/b_073_iid15_05-08.png" alt="Structure #23">
+        </a>
+        <div class="meta">
+          <div class="title-row">
+            <h3>#073 — Structure #23</h3>
+            <div class="badges"><span class="badge ent">ENTERABLE $0F</span></div>
+          </div>
+          <dl>
+            <div><dt>Island</dt><dd>CHALDEA METROPOLIS (iid=15)</dd></div>
+            <div><dt>Sector</dt><dd>05-08 (sid $85)</dd></div>
+            <div><dt>Global (GAEA)</dt><dd>X=261.5, Z=776.5</dd></div>
+            <div><dt>Mesh / Extra</dt><dd>#23 / (57, 182, 20)</dd></div>
+          </dl>
+        </div>
+      </article>
+      <article class="card" data-island="15" data-landmark="0" data-enterable="1" data-search="gaea chaldea metropolis structure #23 01-06 23">
+        <a href="shots/b_074_iid15_01-06.png" target="_blank">
+          <img loading="lazy" src="shots/b_074_iid15_01-06.png" alt="Structure #23">
+        </a>
+        <div class="meta">
+          <div class="title-row">
+            <h3>#074 — Structure #23</h3>
+            <div class="badges"><span class="badge ent">ENTERABLE $10</span></div>
+          </div>
+          <dl>
+            <div><dt>Island</dt><dd>CHALDEA METROPOLIS (iid=15)</dd></div>
+            <div><dt>Sector</dt><dd>01-06 (sid $61)</dd></div>
+            <div><dt>Global (GAEA)</dt><dd>X=257.5, Z=774.5</dd></div>
+            <div><dt>Mesh / Extra</dt><dd>#23 / (53, 183, 236)</dd></div>
+          </dl>
+        </div>
+      </article>
+      <article class="card" data-island="15" data-landmark="0" data-enterable="1" data-search="gaea chaldea metropolis structure #23 02-06 23">
+        <a href="shots/b_075_iid15_02-06.png" target="_blank">
+          <img loading="lazy" src="shots/b_075_iid15_02-06.png" alt="Structure #23">
+        </a>
+        <div class="meta">
+          <div class="title-row">
+            <h3>#075 — Structure #23</h3>
+            <div class="badges"><span class="badge ent">ENTERABLE $10</span></div>
+          </div>
+          <dl>
+            <div><dt>Island</dt><dd>CHALDEA METROPOLIS (iid=15)</dd></div>
+            <div><dt>Sector</dt><dd>02-06 (sid $62)</dd></div>
+            <div><dt>Global (GAEA)</dt><dd>X=258.5, Z=774.5</dd></div>
+            <div><dt>Mesh / Extra</dt><dd>#23 / (53, 183, 236)</dd></div>
+          </dl>
+        </div>
+      </article>
+      <article class="card" data-island="15" data-landmark="0" data-enterable="1" data-search="gaea chaldea metropolis structure #23 03-06 23">
+        <a href="shots/b_076_iid15_03-06.png" target="_blank">
+          <img loading="lazy" src="shots/b_076_iid15_03-06.png" alt="Structure #23">
+        </a>
+        <div class="meta">
+          <div class="title-row">
+            <h3>#076 — Structure #23</h3>
+            <div class="badges"><span class="badge ent">ENTERABLE $10</span></div>
+          </div>
+          <dl>
+            <div><dt>Island</dt><dd>CHALDEA METROPOLIS (iid=15)</dd></div>
+            <div><dt>Sector</dt><dd>03-06 (sid $63)</dd></div>
+            <div><dt>Global (GAEA)</dt><dd>X=259.5, Z=774.5</dd></div>
+            <div><dt>Mesh / Extra</dt><dd>#23 / (55, 183, 236)</dd></div>
+          </dl>
+        </div>
+      </article>
+      <article class="card" data-island="15" data-landmark="0" data-enterable="1" data-search="gaea chaldea metropolis structure #23 04-06 23">
+        <a href="shots/b_077_iid15_04-06.png" target="_blank">
+          <img loading="lazy" src="shots/b_077_iid15_04-06.png" alt="Structure #23">
+        </a>
+        <div class="meta">
+          <div class="title-row">
+            <h3>#077 — Structure #23</h3>
+            <div class="badges"><span class="badge ent">ENTERABLE $10</span></div>
+          </div>
+          <dl>
+            <div><dt>Island</dt><dd>CHALDEA METROPOLIS (iid=15)</dd></div>
+            <div><dt>Sector</dt><dd>04-06 (sid $64)</dd></div>
+            <div><dt>Global (GAEA)</dt><dd>X=260.5, Z=774.5</dd></div>
+            <div><dt>Mesh / Extra</dt><dd>#23 / (55, 183, 236)</dd></div>
+          </dl>
+        </div>
+      </article>
+      <article class="card" data-island="15" data-landmark="1" data-enterable="1" data-search="gaea chaldea metropolis mega trading 05-06 23">
+        <a href="shots/b_078_iid15_05-06.png" target="_blank">
+          <img loading="lazy" src="shots/b_078_iid15_05-06.png" alt="MEGA TRADING">
+        </a>
+        <div class="meta">
+          <div class="title-row">
+            <h3>#078 — MEGA TRADING</h3>
+            <div class="badges"><span class="badge lmk">LANDMARK</span><span class="badge ent">ENTERABLE $10</span></div>
+          </div>
+          <dl>
+            <div><dt>Island</dt><dd>CHALDEA METROPOLIS (iid=15)</dd></div>
+            <div><dt>Sector</dt><dd>05-06 (sid $65)</dd></div>
+            <div><dt>Global (GAEA)</dt><dd>X=261.5, Z=774.5</dd></div>
+            <div><dt>Mesh / Extra</dt><dd>#23 / (63, 183, 236)</dd></div>
+          </dl>
+        </div>
+      </article>
+      <article class="card" data-island="15" data-landmark="0" data-enterable="1" data-search="gaea chaldea metropolis structure #23 09-08 23">
+        <a href="shots/b_079_iid15_09-08.png" target="_blank">
+          <img loading="lazy" src="shots/b_079_iid15_09-08.png" alt="Structure #23">
+        </a>
+        <div class="meta">
+          <div class="title-row">
+            <h3>#079 — Structure #23</h3>
+            <div class="badges"><span class="badge ent">ENTERABLE $11</span></div>
+          </div>
+          <dl>
+            <div><dt>Island</dt><dd>CHALDEA METROPOLIS (iid=15)</dd></div>
+            <div><dt>Sector</dt><dd>09-08 (sid $89)</dd></div>
+            <div><dt>Global (GAEA)</dt><dd>X=265.5, Z=776.5</dd></div>
+            <div><dt>Mesh / Extra</dt><dd>#23 / (57, 73, 20)</dd></div>
+          </dl>
+        </div>
+      </article>
+      <article class="card" data-island="15" data-landmark="0" data-enterable="1" data-search="gaea chaldea metropolis structure #23 10-08 23">
+        <a href="shots/b_080_iid15_10-08.png" target="_blank">
+          <img loading="lazy" src="shots/b_080_iid15_10-08.png" alt="Structure #23">
+        </a>
+        <div class="meta">
+          <div class="title-row">
+            <h3>#080 — Structure #23</h3>
+            <div class="badges"><span class="badge ent">ENTERABLE $11</span></div>
+          </div>
+          <dl>
+            <div><dt>Island</dt><dd>CHALDEA METROPOLIS (iid=15)</dd></div>
+            <div><dt>Sector</dt><dd>10-08 (sid $8A)</dd></div>
+            <div><dt>Global (GAEA)</dt><dd>X=266.5, Z=776.5</dd></div>
+            <div><dt>Mesh / Extra</dt><dd>#23 / (55, 73, 20)</dd></div>
+          </dl>
+        </div>
+      </article>
+      <article class="card" data-island="15" data-landmark="0" data-enterable="1" data-search="gaea chaldea metropolis structure #23 11-08 23">
+        <a href="shots/b_081_iid15_11-08.png" target="_blank">
+          <img loading="lazy" src="shots/b_081_iid15_11-08.png" alt="Structure #23">
+        </a>
+        <div class="meta">
+          <div class="title-row">
+            <h3>#081 — Structure #23</h3>
+            <div class="badges"><span class="badge ent">ENTERABLE $11</span></div>
+          </div>
+          <dl>
+            <div><dt>Island</dt><dd>CHALDEA METROPOLIS (iid=15)</dd></div>
+            <div><dt>Sector</dt><dd>11-08 (sid $8B)</dd></div>
+            <div><dt>Global (GAEA)</dt><dd>X=267.5, Z=776.5</dd></div>
+            <div><dt>Mesh / Extra</dt><dd>#23 / (55, 73, 20)</dd></div>
+          </dl>
+        </div>
+      </article>
+      <article class="card" data-island="15" data-landmark="0" data-enterable="1" data-search="gaea chaldea metropolis structure #23 12-08 23">
+        <a href="shots/b_082_iid15_12-08.png" target="_blank">
+          <img loading="lazy" src="shots/b_082_iid15_12-08.png" alt="Structure #23">
+        </a>
+        <div class="meta">
+          <div class="title-row">
+            <h3>#082 — Structure #23</h3>
+            <div class="badges"><span class="badge ent">ENTERABLE $11</span></div>
+          </div>
+          <dl>
+            <div><dt>Island</dt><dd>CHALDEA METROPOLIS (iid=15)</dd></div>
+            <div><dt>Sector</dt><dd>12-08 (sid $8C)</dd></div>
+            <div><dt>Global (GAEA)</dt><dd>X=268.5, Z=776.5</dd></div>
+            <div><dt>Mesh / Extra</dt><dd>#23 / (53, 73, 20)</dd></div>
+          </dl>
+        </div>
+      </article>
+      <article class="card" data-island="15" data-landmark="0" data-enterable="1" data-search="gaea chaldea metropolis structure #23 13-08 23">
+        <a href="shots/b_083_iid15_13-08.png" target="_blank">
+          <img loading="lazy" src="shots/b_083_iid15_13-08.png" alt="Structure #23">
+        </a>
+        <div class="meta">
+          <div class="title-row">
+            <h3>#083 — Structure #23</h3>
+            <div class="badges"><span class="badge ent">ENTERABLE $11</span></div>
+          </div>
+          <dl>
+            <div><dt>Island</dt><dd>CHALDEA METROPOLIS (iid=15)</dd></div>
+            <div><dt>Sector</dt><dd>13-08 (sid $8D)</dd></div>
+            <div><dt>Global (GAEA)</dt><dd>X=269.5, Z=776.5</dd></div>
+            <div><dt>Mesh / Extra</dt><dd>#23 / (53, 73, 20)</dd></div>
+          </dl>
+        </div>
+      </article>
+      <article class="card" data-island="15" data-landmark="0" data-enterable="1" data-search="gaea chaldea metropolis structure #23 09-06 23">
+        <a href="shots/b_084_iid15_09-06.png" target="_blank">
+          <img loading="lazy" src="shots/b_084_iid15_09-06.png" alt="Structure #23">
+        </a>
+        <div class="meta">
+          <div class="title-row">
+            <h3>#084 — Structure #23</h3>
+            <div class="badges"><span class="badge ent">ENTERABLE $12</span></div>
+          </div>
+          <dl>
+            <div><dt>Island</dt><dd>CHALDEA METROPOLIS (iid=15)</dd></div>
+            <div><dt>Sector</dt><dd>09-06 (sid $69)</dd></div>
+            <div><dt>Global (GAEA)</dt><dd>X=265.5, Z=774.5</dd></div>
+            <div><dt>Mesh / Extra</dt><dd>#23 / (57, 74, 236)</dd></div>
+          </dl>
+        </div>
+      </article>
+      <article class="card" data-island="15" data-landmark="0" data-enterable="1" data-search="gaea chaldea metropolis structure #23 10-06 23">
+        <a href="shots/b_085_iid15_10-06.png" target="_blank">
+          <img loading="lazy" src="shots/b_085_iid15_10-06.png" alt="Structure #23">
+        </a>
+        <div class="meta">
+          <div class="title-row">
+            <h3>#085 — Structure #23</h3>
+            <div class="badges"><span class="badge ent">ENTERABLE $12</span></div>
+          </div>
+          <dl>
+            <div><dt>Island</dt><dd>CHALDEA METROPOLIS (iid=15)</dd></div>
+            <div><dt>Sector</dt><dd>10-06 (sid $6A)</dd></div>
+            <div><dt>Global (GAEA)</dt><dd>X=266.5, Z=774.5</dd></div>
+            <div><dt>Mesh / Extra</dt><dd>#23 / (55, 74, 236)</dd></div>
+          </dl>
+        </div>
+      </article>
+      <article class="card" data-island="15" data-landmark="0" data-enterable="1" data-search="gaea chaldea metropolis structure #23 11-06 23">
+        <a href="shots/b_086_iid15_11-06.png" target="_blank">
+          <img loading="lazy" src="shots/b_086_iid15_11-06.png" alt="Structure #23">
+        </a>
+        <div class="meta">
+          <div class="title-row">
+            <h3>#086 — Structure #23</h3>
+            <div class="badges"><span class="badge ent">ENTERABLE $12</span></div>
+          </div>
+          <dl>
+            <div><dt>Island</dt><dd>CHALDEA METROPOLIS (iid=15)</dd></div>
+            <div><dt>Sector</dt><dd>11-06 (sid $6B)</dd></div>
+            <div><dt>Global (GAEA)</dt><dd>X=267.5, Z=774.5</dd></div>
+            <div><dt>Mesh / Extra</dt><dd>#23 / (55, 74, 236)</dd></div>
+          </dl>
+        </div>
+      </article>
+      <article class="card" data-island="15" data-landmark="0" data-enterable="1" data-search="gaea chaldea metropolis structure #23 12-06 23">
+        <a href="shots/b_087_iid15_12-06.png" target="_blank">
+          <img loading="lazy" src="shots/b_087_iid15_12-06.png" alt="Structure #23">
+        </a>
+        <div class="meta">
+          <div class="title-row">
+            <h3>#087 — Structure #23</h3>
+            <div class="badges"><span class="badge ent">ENTERABLE $12</span></div>
+          </div>
+          <dl>
+            <div><dt>Island</dt><dd>CHALDEA METROPOLIS (iid=15)</dd></div>
+            <div><dt>Sector</dt><dd>12-06 (sid $6C)</dd></div>
+            <div><dt>Global (GAEA)</dt><dd>X=268.5, Z=774.5</dd></div>
+            <div><dt>Mesh / Extra</dt><dd>#23 / (53, 74, 236)</dd></div>
+          </dl>
+        </div>
+      </article>
+      <article class="card" data-island="15" data-landmark="0" data-enterable="1" data-search="gaea chaldea metropolis structure #23 13-06 23">
+        <a href="shots/b_088_iid15_13-06.png" target="_blank">
+          <img loading="lazy" src="shots/b_088_iid15_13-06.png" alt="Structure #23">
+        </a>
+        <div class="meta">
+          <div class="title-row">
+            <h3>#088 — Structure #23</h3>
+            <div class="badges"><span class="badge ent">ENTERABLE $12</span></div>
+          </div>
+          <dl>
+            <div><dt>Island</dt><dd>CHALDEA METROPOLIS (iid=15)</dd></div>
+            <div><dt>Sector</dt><dd>13-06 (sid $6D)</dd></div>
+            <div><dt>Global (GAEA)</dt><dd>X=269.5, Z=774.5</dd></div>
+            <div><dt>Mesh / Extra</dt><dd>#23 / (53, 74, 236)</dd></div>
+          </dl>
+        </div>
+      </article>
+      <article class="card" data-island="15" data-landmark="0" data-enterable="1" data-search="gaea chaldea metropolis structure #32 06-02 32">
+        <a href="shots/b_089_iid15_06-02.png" target="_blank">
+          <img loading="lazy" src="shots/b_089_iid15_06-02.png" alt="Structure #32">
+        </a>
+        <div class="meta">
+          <div class="title-row">
+            <h3>#089 — Structure #32</h3>
+            <div class="badges"><span class="badge ent">ENTERABLE $10</span></div>
+          </div>
+          <dl>
+            <div><dt>Island</dt><dd>CHALDEA METROPOLIS (iid=15)</dd></div>
+            <div><dt>Sector</dt><dd>06-02 (sid $26)</dd></div>
+            <div><dt>Global (GAEA)</dt><dd>X=262.5, Z=770.5</dd></div>
+            <div><dt>Mesh / Extra</dt><dd>#32 / (57, 213, 243)</dd></div>
+          </dl>
+        </div>
+      </article>
+      <article class="card" data-island="15" data-landmark="0" data-enterable="1" data-search="gaea chaldea metropolis structure #32 06-03 32">
+        <a href="shots/b_090_iid15_06-03.png" target="_blank">
+          <img loading="lazy" src="shots/b_090_iid15_06-03.png" alt="Structure #32">
+        </a>
+        <div class="meta">
+          <div class="title-row">
+            <h3>#090 — Structure #32</h3>
+            <div class="badges"><span class="badge ent">ENTERABLE $10</span></div>
+          </div>
+          <dl>
+            <div><dt>Island</dt><dd>CHALDEA METROPOLIS (iid=15)</dd></div>
+            <div><dt>Sector</dt><dd>06-03 (sid $36)</dd></div>
+            <div><dt>Global (GAEA)</dt><dd>X=262.5, Z=771.5</dd></div>
+            <div><dt>Mesh / Extra</dt><dd>#32 / (55, 213, 243)</dd></div>
+          </dl>
+        </div>
+      </article>
+      <article class="card" data-island="15" data-landmark="0" data-enterable="1" data-search="gaea chaldea metropolis structure #32 06-05 32">
+        <a href="shots/b_091_iid15_06-05.png" target="_blank">
+          <img loading="lazy" src="shots/b_091_iid15_06-05.png" alt="Structure #32">
+        </a>
+        <div class="meta">
+          <div class="title-row">
+            <h3>#091 — Structure #32</h3>
+            <div class="badges"><span class="badge ent">ENTERABLE $10</span></div>
+          </div>
+          <dl>
+            <div><dt>Island</dt><dd>CHALDEA METROPOLIS (iid=15)</dd></div>
+            <div><dt>Sector</dt><dd>06-05 (sid $56)</dd></div>
+            <div><dt>Global (GAEA)</dt><dd>X=262.5, Z=773.5</dd></div>
+            <div><dt>Mesh / Extra</dt><dd>#32 / (53, 213, 243)</dd></div>
+          </dl>
+        </div>
+      </article>
+      <article class="card" data-island="15" data-landmark="0" data-enterable="1" data-search="gaea chaldea metropolis structure #32 08-09 32">
+        <a href="shots/b_092_iid15_08-09.png" target="_blank">
+          <img loading="lazy" src="shots/b_092_iid15_08-09.png" alt="Structure #32">
+        </a>
+        <div class="meta">
+          <div class="title-row">
+            <h3>#092 — Structure #32</h3>
+            <div class="badges"><span class="badge ent">ENTERABLE $11</span></div>
+          </div>
+          <dl>
+            <div><dt>Island</dt><dd>CHALDEA METROPOLIS (iid=15)</dd></div>
+            <div><dt>Sector</dt><dd>08-09 (sid $98)</dd></div>
+            <div><dt>Global (GAEA)</dt><dd>X=264.5, Z=777.5</dd></div>
+            <div><dt>Mesh / Extra</dt><dd>#32 / (57, 43, 13)</dd></div>
+          </dl>
+        </div>
+      </article>
+      <article class="card" data-island="15" data-landmark="0" data-enterable="1" data-search="gaea chaldea metropolis structure #32 08-11 32">
+        <a href="shots/b_093_iid15_08-11.png" target="_blank">
+          <img loading="lazy" src="shots/b_093_iid15_08-11.png" alt="Structure #32">
+        </a>
+        <div class="meta">
+          <div class="title-row">
+            <h3>#093 — Structure #32</h3>
+            <div class="badges"><span class="badge ent">ENTERABLE $11</span></div>
+          </div>
+          <dl>
+            <div><dt>Island</dt><dd>CHALDEA METROPOLIS (iid=15)</dd></div>
+            <div><dt>Sector</dt><dd>08-11 (sid $B8)</dd></div>
+            <div><dt>Global (GAEA)</dt><dd>X=264.5, Z=779.5</dd></div>
+            <div><dt>Mesh / Extra</dt><dd>#32 / (53, 43, 13)</dd></div>
+          </dl>
+        </div>
+      </article>
+      <article class="card" data-island="15" data-landmark="0" data-enterable="1" data-search="gaea chaldea metropolis structure #32 08-12 32">
+        <a href="shots/b_094_iid15_08-12.png" target="_blank">
+          <img loading="lazy" src="shots/b_094_iid15_08-12.png" alt="Structure #32">
+        </a>
+        <div class="meta">
+          <div class="title-row">
+            <h3>#094 — Structure #32</h3>
+            <div class="badges"><span class="badge ent">ENTERABLE $11</span></div>
+          </div>
+          <dl>
+            <div><dt>Island</dt><dd>CHALDEA METROPOLIS (iid=15)</dd></div>
+            <div><dt>Sector</dt><dd>08-12 (sid $C8)</dd></div>
+            <div><dt>Global (GAEA)</dt><dd>X=264.5, Z=780.5</dd></div>
+            <div><dt>Mesh / Extra</dt><dd>#32 / (55, 43, 13)</dd></div>
+          </dl>
+        </div>
+      </article>
+      <article class="card" data-island="15" data-landmark="0" data-enterable="1" data-search="gaea chaldea metropolis structure #34 06-09 34">
+        <a href="shots/b_095_iid15_06-09.png" target="_blank">
+          <img loading="lazy" src="shots/b_095_iid15_06-09.png" alt="Structure #34">
+        </a>
+        <div class="meta">
+          <div class="title-row">
+            <h3>#095 — Structure #34</h3>
+            <div class="badges"><span class="badge ent">ENTERABLE $0F</span></div>
+          </div>
+          <dl>
+            <div><dt>Island</dt><dd>CHALDEA METROPOLIS (iid=15)</dd></div>
+            <div><dt>Sector</dt><dd>06-09 (sid $96)</dd></div>
+            <div><dt>Global (GAEA)</dt><dd>X=262.5, Z=777.5</dd></div>
+            <div><dt>Mesh / Extra</dt><dd>#34 / (57, 213, 13)</dd></div>
+          </dl>
+        </div>
+      </article>
+      <article class="card" data-island="15" data-landmark="0" data-enterable="1" data-search="gaea chaldea metropolis structure #34 06-11 34">
+        <a href="shots/b_096_iid15_06-11.png" target="_blank">
+          <img loading="lazy" src="shots/b_096_iid15_06-11.png" alt="Structure #34">
+        </a>
+        <div class="meta">
+          <div class="title-row">
+            <h3>#096 — Structure #34</h3>
+            <div class="badges"><span class="badge ent">ENTERABLE $0F</span></div>
+          </div>
+          <dl>
+            <div><dt>Island</dt><dd>CHALDEA METROPOLIS (iid=15)</dd></div>
+            <div><dt>Sector</dt><dd>06-11 (sid $B6)</dd></div>
+            <div><dt>Global (GAEA)</dt><dd>X=262.5, Z=779.5</dd></div>
+            <div><dt>Mesh / Extra</dt><dd>#34 / (55, 213, 13)</dd></div>
+          </dl>
+        </div>
+      </article>
+      <article class="card" data-island="15" data-landmark="0" data-enterable="1" data-search="gaea chaldea metropolis structure #34 06-12 34">
+        <a href="shots/b_097_iid15_06-12.png" target="_blank">
+          <img loading="lazy" src="shots/b_097_iid15_06-12.png" alt="Structure #34">
+        </a>
+        <div class="meta">
+          <div class="title-row">
+            <h3>#097 — Structure #34</h3>
+            <div class="badges"><span class="badge ent">ENTERABLE $0F</span></div>
+          </div>
+          <dl>
+            <div><dt>Island</dt><dd>CHALDEA METROPOLIS (iid=15)</dd></div>
+            <div><dt>Sector</dt><dd>06-12 (sid $C6)</dd></div>
+            <div><dt>Global (GAEA)</dt><dd>X=262.5, Z=780.5</dd></div>
+            <div><dt>Mesh / Extra</dt><dd>#34 / (53, 213, 13)</dd></div>
+          </dl>
+        </div>
+      </article>
+      <article class="card" data-island="15" data-landmark="0" data-enterable="1" data-search="gaea chaldea metropolis structure #34 08-02 34">
+        <a href="shots/b_098_iid15_08-02.png" target="_blank">
+          <img loading="lazy" src="shots/b_098_iid15_08-02.png" alt="Structure #34">
+        </a>
+        <div class="meta">
+          <div class="title-row">
+            <h3>#098 — Structure #34</h3>
+            <div class="badges"><span class="badge ent">ENTERABLE $12</span></div>
+          </div>
+          <dl>
+            <div><dt>Island</dt><dd>CHALDEA METROPOLIS (iid=15)</dd></div>
+            <div><dt>Sector</dt><dd>08-02 (sid $28)</dd></div>
+            <div><dt>Global (GAEA)</dt><dd>X=264.5, Z=770.5</dd></div>
+            <div><dt>Mesh / Extra</dt><dd>#34 / (53, 43, 243)</dd></div>
+          </dl>
+        </div>
+      </article>
+      <article class="card" data-island="15" data-landmark="0" data-enterable="1" data-search="gaea chaldea metropolis structure #34 08-03 34">
+        <a href="shots/b_099_iid15_08-03.png" target="_blank">
+          <img loading="lazy" src="shots/b_099_iid15_08-03.png" alt="Structure #34">
+        </a>
+        <div class="meta">
+          <div class="title-row">
+            <h3>#099 — Structure #34</h3>
+            <div class="badges"><span class="badge ent">ENTERABLE $12</span></div>
+          </div>
+          <dl>
+            <div><dt>Island</dt><dd>CHALDEA METROPOLIS (iid=15)</dd></div>
+            <div><dt>Sector</dt><dd>08-03 (sid $38)</dd></div>
+            <div><dt>Global (GAEA)</dt><dd>X=264.5, Z=771.5</dd></div>
+            <div><dt>Mesh / Extra</dt><dd>#34 / (55, 43, 243)</dd></div>
+          </dl>
+        </div>
+      </article>
+      <article class="card" data-island="15" data-landmark="0" data-enterable="1" data-search="gaea chaldea metropolis structure #34 08-05 34">
+        <a href="shots/b_100_iid15_08-05.png" target="_blank">
+          <img loading="lazy" src="shots/b_100_iid15_08-05.png" alt="Structure #34">
+        </a>
+        <div class="meta">
+          <div class="title-row">
+            <h3>#100 — Structure #34</h3>
+            <div class="badges"><span class="badge ent">ENTERABLE $12</span></div>
+          </div>
+          <dl>
+            <div><dt>Island</dt><dd>CHALDEA METROPOLIS (iid=15)</dd></div>
+            <div><dt>Sector</dt><dd>08-05 (sid $58)</dd></div>
+            <div><dt>Global (GAEA)</dt><dd>X=264.5, Z=773.5</dd></div>
+            <div><dt>Mesh / Extra</dt><dd>#34 / (57, 43, 243)</dd></div>
+          </dl>
+        </div>
+      </article>
+      <article class="card" data-island="15" data-landmark="0" data-enterable="1" data-search="gaea chaldea metropolis structure #23 03-11 23">
+        <a href="shots/b_101_iid15_03-11.png" target="_blank">
+          <img loading="lazy" src="shots/b_101_iid15_03-11.png" alt="Structure #23">
+        </a>
+        <div class="meta">
+          <div class="title-row">
+            <h3>#101 — Structure #23</h3>
+            <div class="badges"><span class="badge ent">ENTERABLE $8A</span></div>
+          </div>
+          <dl>
+            <div><dt>Island</dt><dd>CHALDEA METROPOLIS (iid=15)</dd></div>
+            <div><dt>Sector</dt><dd>03-11 (sid $B3)</dd></div>
+            <div><dt>Global (GAEA)</dt><dd>X=259.5, Z=779.5</dd></div>
+            <div><dt>Mesh / Extra</dt><dd>#23 / (0, 0, 45)</dd></div>
+          </dl>
+        </div>
+      </article>
+      <article class="card" data-island="15" data-landmark="0" data-enterable="1" data-search="gaea chaldea metropolis structure #23 03-05 23">
+        <a href="shots/b_102_iid15_03-05.png" target="_blank">
+          <img loading="lazy" src="shots/b_102_iid15_03-05.png" alt="Structure #23">
+        </a>
+        <div class="meta">
+          <div class="title-row">
+            <h3>#102 — Structure #23</h3>
+            <div class="badges"><span class="badge ent">ENTERABLE $8A</span></div>
+          </div>
+          <dl>
+            <div><dt>Island</dt><dd>CHALDEA METROPOLIS (iid=15)</dd></div>
+            <div><dt>Sector</dt><dd>03-05 (sid $53)</dd></div>
+            <div><dt>Global (GAEA)</dt><dd>X=259.5, Z=773.5</dd></div>
+            <div><dt>Mesh / Extra</dt><dd>#23 / (0, 0, 45)</dd></div>
+          </dl>
+        </div>
+      </article>
+      <article class="card" data-island="15" data-landmark="0" data-enterable="1" data-search="gaea chaldea metropolis structure #23 11-11 23">
+        <a href="shots/b_103_iid15_11-11.png" target="_blank">
+          <img loading="lazy" src="shots/b_103_iid15_11-11.png" alt="Structure #23">
+        </a>
+        <div class="meta">
+          <div class="title-row">
+            <h3>#103 — Structure #23</h3>
+            <div class="badges"><span class="badge ent">ENTERABLE $8A</span></div>
+          </div>
+          <dl>
+            <div><dt>Island</dt><dd>CHALDEA METROPOLIS (iid=15)</dd></div>
+            <div><dt>Sector</dt><dd>11-11 (sid $BB)</dd></div>
+            <div><dt>Global (GAEA)</dt><dd>X=267.5, Z=779.5</dd></div>
+            <div><dt>Mesh / Extra</dt><dd>#23 / (0, 0, 45)</dd></div>
+          </dl>
+        </div>
+      </article>
+      <article class="card" data-island="15" data-landmark="0" data-enterable="1" data-search="gaea chaldea metropolis structure #23 11-05 23">
+        <a href="shots/b_104_iid15_11-05.png" target="_blank">
+          <img loading="lazy" src="shots/b_104_iid15_11-05.png" alt="Structure #23">
+        </a>
+        <div class="meta">
+          <div class="title-row">
+            <h3>#104 — Structure #23</h3>
+            <div class="badges"><span class="badge ent">ENTERABLE $8A</span></div>
+          </div>
+          <dl>
+            <div><dt>Island</dt><dd>CHALDEA METROPOLIS (iid=15)</dd></div>
+            <div><dt>Sector</dt><dd>11-05 (sid $5B)</dd></div>
+            <div><dt>Global (GAEA)</dt><dd>X=267.5, Z=773.5</dd></div>
+            <div><dt>Mesh / Extra</dt><dd>#23 / (0, 0, 45)</dd></div>
+          </dl>
+        </div>
+      </article>
+      <article class="card" data-island="15" data-landmark="0" data-enterable="1" data-search="gaea chaldea metropolis structure #23 03-09 23">
+        <a href="shots/b_105_iid15_03-09.png" target="_blank">
+          <img loading="lazy" src="shots/b_105_iid15_03-09.png" alt="Structure #23">
+        </a>
+        <div class="meta">
+          <div class="title-row">
+            <h3>#105 — Structure #23</h3>
+            <div class="badges"><span class="badge ent">ENTERABLE $CC</span></div>
+          </div>
+          <dl>
+            <div><dt>Island</dt><dd>CHALDEA METROPOLIS (iid=15)</dd></div>
+            <div><dt>Sector</dt><dd>03-09 (sid $93)</dd></div>
+            <div><dt>Global (GAEA)</dt><dd>X=259.5, Z=777.5</dd></div>
+            <div><dt>Mesh / Extra</dt><dd>#23 / (0, 0, 211)</dd></div>
+          </dl>
+        </div>
+      </article>
+      <article class="card" data-island="15" data-landmark="0" data-enterable="1" data-search="gaea chaldea metropolis structure #23 03-03 23">
+        <a href="shots/b_106_iid15_03-03.png" target="_blank">
+          <img loading="lazy" src="shots/b_106_iid15_03-03.png" alt="Structure #23">
+        </a>
+        <div class="meta">
+          <div class="title-row">
+            <h3>#106 — Structure #23</h3>
+            <div class="badges"><span class="badge ent">ENTERABLE $CC</span></div>
+          </div>
+          <dl>
+            <div><dt>Island</dt><dd>CHALDEA METROPOLIS (iid=15)</dd></div>
+            <div><dt>Sector</dt><dd>03-03 (sid $33)</dd></div>
+            <div><dt>Global (GAEA)</dt><dd>X=259.5, Z=771.5</dd></div>
+            <div><dt>Mesh / Extra</dt><dd>#23 / (0, 0, 211)</dd></div>
+          </dl>
+        </div>
+      </article>
+      <article class="card" data-island="15" data-landmark="0" data-enterable="1" data-search="gaea chaldea metropolis structure #23 11-09 23">
+        <a href="shots/b_107_iid15_11-09.png" target="_blank">
+          <img loading="lazy" src="shots/b_107_iid15_11-09.png" alt="Structure #23">
+        </a>
+        <div class="meta">
+          <div class="title-row">
+            <h3>#107 — Structure #23</h3>
+            <div class="badges"><span class="badge ent">ENTERABLE $CC</span></div>
+          </div>
+          <dl>
+            <div><dt>Island</dt><dd>CHALDEA METROPOLIS (iid=15)</dd></div>
+            <div><dt>Sector</dt><dd>11-09 (sid $9B)</dd></div>
+            <div><dt>Global (GAEA)</dt><dd>X=267.5, Z=777.5</dd></div>
+            <div><dt>Mesh / Extra</dt><dd>#23 / (0, 0, 211)</dd></div>
+          </dl>
+        </div>
+      </article>
+      <article class="card" data-island="15" data-landmark="0" data-enterable="1" data-search="gaea chaldea metropolis structure #23 11-03 23">
+        <a href="shots/b_108_iid15_11-03.png" target="_blank">
+          <img loading="lazy" src="shots/b_108_iid15_11-03.png" alt="Structure #23">
+        </a>
+        <div class="meta">
+          <div class="title-row">
+            <h3>#108 — Structure #23</h3>
+            <div class="badges"><span class="badge ent">ENTERABLE $CC</span></div>
+          </div>
+          <dl>
+            <div><dt>Island</dt><dd>CHALDEA METROPOLIS (iid=15)</dd></div>
+            <div><dt>Sector</dt><dd>11-03 (sid $3B)</dd></div>
+            <div><dt>Global (GAEA)</dt><dd>X=267.5, Z=771.5</dd></div>
+            <div><dt>Mesh / Extra</dt><dd>#23 / (0, 0, 211)</dd></div>
+          </dl>
+        </div>
+      </article>
+      <article class="card" data-island="15" data-landmark="0" data-enterable="1" data-search="gaea chaldea metropolis structure #0f 03-10 0f">
+        <a href="shots/b_109_iid15_03-10.png" target="_blank">
+          <img loading="lazy" src="shots/b_109_iid15_03-10.png" alt="Structure #0F">
+        </a>
+        <div class="meta">
+          <div class="title-row">
+            <h3>#109 — Structure #0F</h3>
+            <div class="badges"><span class="badge ent">ENTERABLE $AE</span></div>
+          </div>
+          <dl>
+            <div><dt>Island</dt><dd>CHALDEA METROPOLIS (iid=15)</dd></div>
+            <div><dt>Sector</dt><dd>03-10 (sid $A3)</dd></div>
+            <div><dt>Global (GAEA)</dt><dd>X=259.5, Z=778.5</dd></div>
+            <div><dt>Mesh / Extra</dt><dd>#0F / (0, 174, 245)</dd></div>
+          </dl>
+        </div>
+      </article>
+      <article class="card" data-island="15" data-landmark="0" data-enterable="1" data-search="gaea chaldea metropolis structure #0f 03-04 0f">
+        <a href="shots/b_110_iid15_03-04.png" target="_blank">
+          <img loading="lazy" src="shots/b_110_iid15_03-04.png" alt="Structure #0F">
+        </a>
+        <div class="meta">
+          <div class="title-row">
+            <h3>#110 — Structure #0F</h3>
+            <div class="badges"><span class="badge ent">ENTERABLE $AE</span></div>
+          </div>
+          <dl>
+            <div><dt>Island</dt><dd>CHALDEA METROPOLIS (iid=15)</dd></div>
+            <div><dt>Sector</dt><dd>03-04 (sid $43)</dd></div>
+            <div><dt>Global (GAEA)</dt><dd>X=259.5, Z=772.5</dd></div>
+            <div><dt>Mesh / Extra</dt><dd>#0F / (0, 174, 245)</dd></div>
+          </dl>
+        </div>
+      </article>
+      <article class="card" data-island="15" data-landmark="0" data-enterable="1" data-search="gaea chaldea metropolis structure #0f 11-10 0f">
+        <a href="shots/b_111_iid15_11-10.png" target="_blank">
+          <img loading="lazy" src="shots/b_111_iid15_11-10.png" alt="Structure #0F">
+        </a>
+        <div class="meta">
+          <div class="title-row">
+            <h3>#111 — Structure #0F</h3>
+            <div class="badges"><span class="badge ent">ENTERABLE $AD</span></div>
+          </div>
+          <dl>
+            <div><dt>Island</dt><dd>CHALDEA METROPOLIS (iid=15)</dd></div>
+            <div><dt>Sector</dt><dd>11-10 (sid $AB)</dd></div>
+            <div><dt>Global (GAEA)</dt><dd>X=267.5, Z=778.5</dd></div>
+            <div><dt>Mesh / Extra</dt><dd>#0F / (0, 82, 11)</dd></div>
+          </dl>
+        </div>
+      </article>
+      <article class="card" data-island="15" data-landmark="0" data-enterable="1" data-search="gaea chaldea metropolis structure #0f 11-04 0f">
+        <a href="shots/b_112_iid15_11-04.png" target="_blank">
+          <img loading="lazy" src="shots/b_112_iid15_11-04.png" alt="Structure #0F">
+        </a>
+        <div class="meta">
+          <div class="title-row">
+            <h3>#112 — Structure #0F</h3>
+            <div class="badges"><span class="badge ent">ENTERABLE $AD</span></div>
+          </div>
+          <dl>
+            <div><dt>Island</dt><dd>CHALDEA METROPOLIS (iid=15)</dd></div>
+            <div><dt>Sector</dt><dd>11-04 (sid $4B)</dd></div>
+            <div><dt>Global (GAEA)</dt><dd>X=267.5, Z=772.5</dd></div>
+            <div><dt>Mesh / Extra</dt><dd>#0F / (0, 82, 11)</dd></div>
+          </dl>
+        </div>
+      </article>
+      <article class="card" data-island="15" data-landmark="0" data-enterable="1" data-search="gaea chaldea metropolis structure #03 04-04 03">
+        <a href="shots/b_113_iid15_04-04.png" target="_blank">
+          <img loading="lazy" src="shots/b_113_iid15_04-04.png" alt="Structure #03">
+        </a>
+        <div class="meta">
+          <div class="title-row">
+            <h3>#113 — Structure #03</h3>
+            <div class="badges"><span class="badge ent">ENTERABLE $13</span></div>
+          </div>
+          <dl>
+            <div><dt>Island</dt><dd>CHALDEA METROPOLIS (iid=15)</dd></div>
+            <div><dt>Sector</dt><dd>04-04 (sid $44)</dd></div>
+            <div><dt>Global (GAEA)</dt><dd>X=260.5, Z=772.5</dd></div>
+            <div><dt>Mesh / Extra</dt><dd>#03 / (1, 0, 0)</dd></div>
+          </dl>
+        </div>
+      </article>
+      <article class="card" data-island="15" data-landmark="0" data-enterable="1" data-search="gaea chaldea metropolis structure #03 05-04 03">
+        <a href="shots/b_114_iid15_05-04.png" target="_blank">
+          <img loading="lazy" src="shots/b_114_iid15_05-04.png" alt="Structure #03">
+        </a>
+        <div class="meta">
+          <div class="title-row">
+            <h3>#114 — Structure #03</h3>
+            <div class="badges"><span class="badge ent">ENTERABLE $13</span></div>
+          </div>
+          <dl>
+            <div><dt>Island</dt><dd>CHALDEA METROPOLIS (iid=15)</dd></div>
+            <div><dt>Sector</dt><dd>05-04 (sid $45)</dd></div>
+            <div><dt>Global (GAEA)</dt><dd>X=261.5, Z=772.5</dd></div>
+            <div><dt>Mesh / Extra</dt><dd>#03 / (1, 0, 0)</dd></div>
+          </dl>
+        </div>
+      </article>
+      <article class="card" data-island="15" data-landmark="0" data-enterable="1" data-search="gaea chaldea metropolis structure #03 06-04 03">
+        <a href="shots/b_115_iid15_06-04.png" target="_blank">
+          <img loading="lazy" src="shots/b_115_iid15_06-04.png" alt="Structure #03">
+        </a>
+        <div class="meta">
+          <div class="title-row">
+            <h3>#115 — Structure #03</h3>
+            <div class="badges"><span class="badge ent">ENTERABLE $13</span></div>
+          </div>
+          <dl>
+            <div><dt>Island</dt><dd>CHALDEA METROPOLIS (iid=15)</dd></div>
+            <div><dt>Sector</dt><dd>06-04 (sid $46)</dd></div>
+            <div><dt>Global (GAEA)</dt><dd>X=262.5, Z=772.5</dd></div>
+            <div><dt>Mesh / Extra</dt><dd>#03 / (1, 0, 0)</dd></div>
+          </dl>
+        </div>
+      </article>
+      <article class="card" data-island="15" data-landmark="0" data-enterable="1" data-search="gaea chaldea metropolis structure #03 04-10 03">
+        <a href="shots/b_116_iid15_04-10.png" target="_blank">
+          <img loading="lazy" src="shots/b_116_iid15_04-10.png" alt="Structure #03">
+        </a>
+        <div class="meta">
+          <div class="title-row">
+            <h3>#116 — Structure #03</h3>
+            <div class="badges"><span class="badge ent">ENTERABLE $13</span></div>
+          </div>
+          <dl>
+            <div><dt>Island</dt><dd>CHALDEA METROPOLIS (iid=15)</dd></div>
+            <div><dt>Sector</dt><dd>04-10 (sid $A4)</dd></div>
+            <div><dt>Global (GAEA)</dt><dd>X=260.5, Z=778.5</dd></div>
+            <div><dt>Mesh / Extra</dt><dd>#03 / (1, 0, 0)</dd></div>
+          </dl>
+        </div>
+      </article>
+      <article class="card" data-island="15" data-landmark="0" data-enterable="1" data-search="gaea chaldea metropolis structure #03 05-10 03">
+        <a href="shots/b_117_iid15_05-10.png" target="_blank">
+          <img loading="lazy" src="shots/b_117_iid15_05-10.png" alt="Structure #03">
+        </a>
+        <div class="meta">
+          <div class="title-row">
+            <h3>#117 — Structure #03</h3>
+            <div class="badges"><span class="badge ent">ENTERABLE $13</span></div>
+          </div>
+          <dl>
+            <div><dt>Island</dt><dd>CHALDEA METROPOLIS (iid=15)</dd></div>
+            <div><dt>Sector</dt><dd>05-10 (sid $A5)</dd></div>
+            <div><dt>Global (GAEA)</dt><dd>X=261.5, Z=778.5</dd></div>
+            <div><dt>Mesh / Extra</dt><dd>#03 / (1, 0, 0)</dd></div>
+          </dl>
+        </div>
+      </article>
+      <article class="card" data-island="15" data-landmark="0" data-enterable="1" data-search="gaea chaldea metropolis structure #03 06-10 03">
+        <a href="shots/b_118_iid15_06-10.png" target="_blank">
+          <img loading="lazy" src="shots/b_118_iid15_06-10.png" alt="Structure #03">
+        </a>
+        <div class="meta">
+          <div class="title-row">
+            <h3>#118 — Structure #03</h3>
+            <div class="badges"><span class="badge ent">ENTERABLE $13</span></div>
+          </div>
+          <dl>
+            <div><dt>Island</dt><dd>CHALDEA METROPOLIS (iid=15)</dd></div>
+            <div><dt>Sector</dt><dd>06-10 (sid $A6)</dd></div>
+            <div><dt>Global (GAEA)</dt><dd>X=262.5, Z=778.5</dd></div>
+            <div><dt>Mesh / Extra</dt><dd>#03 / (1, 0, 0)</dd></div>
+          </dl>
+        </div>
+      </article>
+      <article class="card" data-island="15" data-landmark="0" data-enterable="1" data-search="gaea chaldea metropolis structure #03 08-04 03">
+        <a href="shots/b_119_iid15_08-04.png" target="_blank">
+          <img loading="lazy" src="shots/b_119_iid15_08-04.png" alt="Structure #03">
+        </a>
+        <div class="meta">
+          <div class="title-row">
+            <h3>#119 — Structure #03</h3>
+            <div class="badges"><span class="badge ent">ENTERABLE $14</span></div>
+          </div>
+          <dl>
+            <div><dt>Island</dt><dd>CHALDEA METROPOLIS (iid=15)</dd></div>
+            <div><dt>Sector</dt><dd>08-04 (sid $48)</dd></div>
+            <div><dt>Global (GAEA)</dt><dd>X=264.5, Z=772.5</dd></div>
+            <div><dt>Mesh / Extra</dt><dd>#03 / (1, 17, 0)</dd></div>
+          </dl>
+        </div>
+      </article>
+      <article class="card" data-island="15" data-landmark="0" data-enterable="1" data-search="gaea chaldea metropolis structure #03 09-04 03">
+        <a href="shots/b_120_iid15_09-04.png" target="_blank">
+          <img loading="lazy" src="shots/b_120_iid15_09-04.png" alt="Structure #03">
+        </a>
+        <div class="meta">
+          <div class="title-row">
+            <h3>#120 — Structure #03</h3>
+            <div class="badges"><span class="badge ent">ENTERABLE $14</span></div>
+          </div>
+          <dl>
+            <div><dt>Island</dt><dd>CHALDEA METROPOLIS (iid=15)</dd></div>
+            <div><dt>Sector</dt><dd>09-04 (sid $49)</dd></div>
+            <div><dt>Global (GAEA)</dt><dd>X=265.5, Z=772.5</dd></div>
+            <div><dt>Mesh / Extra</dt><dd>#03 / (1, 17, 0)</dd></div>
+          </dl>
+        </div>
+      </article>
+      <article class="card" data-island="15" data-landmark="0" data-enterable="1" data-search="gaea chaldea metropolis structure #03 10-04 03">
+        <a href="shots/b_121_iid15_10-04.png" target="_blank">
+          <img loading="lazy" src="shots/b_121_iid15_10-04.png" alt="Structure #03">
+        </a>
+        <div class="meta">
+          <div class="title-row">
+            <h3>#121 — Structure #03</h3>
+            <div class="badges"><span class="badge ent">ENTERABLE $14</span></div>
+          </div>
+          <dl>
+            <div><dt>Island</dt><dd>CHALDEA METROPOLIS (iid=15)</dd></div>
+            <div><dt>Sector</dt><dd>10-04 (sid $4A)</dd></div>
+            <div><dt>Global (GAEA)</dt><dd>X=266.5, Z=772.5</dd></div>
+            <div><dt>Mesh / Extra</dt><dd>#03 / (1, 17, 0)</dd></div>
+          </dl>
+        </div>
+      </article>
+      <article class="card" data-island="15" data-landmark="0" data-enterable="1" data-search="gaea chaldea metropolis structure #03 08-10 03">
+        <a href="shots/b_122_iid15_08-10.png" target="_blank">
+          <img loading="lazy" src="shots/b_122_iid15_08-10.png" alt="Structure #03">
+        </a>
+        <div class="meta">
+          <div class="title-row">
+            <h3>#122 — Structure #03</h3>
+            <div class="badges"><span class="badge ent">ENTERABLE $14</span></div>
+          </div>
+          <dl>
+            <div><dt>Island</dt><dd>CHALDEA METROPOLIS (iid=15)</dd></div>
+            <div><dt>Sector</dt><dd>08-10 (sid $A8)</dd></div>
+            <div><dt>Global (GAEA)</dt><dd>X=264.5, Z=778.5</dd></div>
+            <div><dt>Mesh / Extra</dt><dd>#03 / (1, 17, 0)</dd></div>
+          </dl>
+        </div>
+      </article>
+      <article class="card" data-island="15" data-landmark="0" data-enterable="1" data-search="gaea chaldea metropolis structure #03 09-10 03">
+        <a href="shots/b_123_iid15_09-10.png" target="_blank">
+          <img loading="lazy" src="shots/b_123_iid15_09-10.png" alt="Structure #03">
+        </a>
+        <div class="meta">
+          <div class="title-row">
+            <h3>#123 — Structure #03</h3>
+            <div class="badges"><span class="badge ent">ENTERABLE $14</span></div>
+          </div>
+          <dl>
+            <div><dt>Island</dt><dd>CHALDEA METROPOLIS (iid=15)</dd></div>
+            <div><dt>Sector</dt><dd>09-10 (sid $A9)</dd></div>
+            <div><dt>Global (GAEA)</dt><dd>X=265.5, Z=778.5</dd></div>
+            <div><dt>Mesh / Extra</dt><dd>#03 / (1, 17, 0)</dd></div>
+          </dl>
+        </div>
+      </article>
+      <article class="card" data-island="15" data-landmark="0" data-enterable="1" data-search="gaea chaldea metropolis structure #03 10-10 03">
+        <a href="shots/b_124_iid15_10-10.png" target="_blank">
+          <img loading="lazy" src="shots/b_124_iid15_10-10.png" alt="Structure #03">
+        </a>
+        <div class="meta">
+          <div class="title-row">
+            <h3>#124 — Structure #03</h3>
+            <div class="badges"><span class="badge ent">ENTERABLE $14</span></div>
+          </div>
+          <dl>
+            <div><dt>Island</dt><dd>CHALDEA METROPOLIS (iid=15)</dd></div>
+            <div><dt>Sector</dt><dd>10-10 (sid $AA)</dd></div>
+            <div><dt>Global (GAEA)</dt><dd>X=266.5, Z=778.5</dd></div>
+            <div><dt>Mesh / Extra</dt><dd>#03 / (1, 17, 0)</dd></div>
+          </dl>
+        </div>
+      </article>
+      <article class="card" data-island="15" data-landmark="0" data-enterable="1" data-search="gaea chaldea metropolis structure #65 01-01 65">
+        <a href="shots/b_125_iid15_01-01.png" target="_blank">
+          <img loading="lazy" src="shots/b_125_iid15_01-01.png" alt="Structure #65">
+        </a>
+        <div class="meta">
+          <div class="title-row">
+            <h3>#125 — Structure #65</h3>
+            <div class="badges"><span class="badge ent">ENTERABLE $F7</span></div>
+          </div>
+          <dl>
+            <div><dt>Island</dt><dd>CHALDEA METROPOLIS (iid=15)</dd></div>
+            <div><dt>Sector</dt><dd>01-01 (sid $11)</dd></div>
+            <div><dt>Global (GAEA)</dt><dd>X=257.5, Z=769.5</dd></div>
+            <div><dt>Mesh / Extra</dt><dd>#65 / (0, 190, 216)</dd></div>
+          </dl>
+        </div>
+      </article>
+      <article class="card" data-island="15" data-landmark="0" data-enterable="1" data-search="gaea chaldea metropolis structure #65 01-13 65">
+        <a href="shots/b_126_iid15_01-13.png" target="_blank">
+          <img loading="lazy" src="shots/b_126_iid15_01-13.png" alt="Structure #65">
+        </a>
+        <div class="meta">
+          <div class="title-row">
+            <h3>#126 — Structure #65</h3>
+            <div class="badges"><span class="badge ent">ENTERABLE $F7</span></div>
+          </div>
+          <dl>
+            <div><dt>Island</dt><dd>CHALDEA METROPOLIS (iid=15)</dd></div>
+            <div><dt>Sector</dt><dd>01-13 (sid $D1)</dd></div>
+            <div><dt>Global (GAEA)</dt><dd>X=257.5, Z=781.5</dd></div>
+            <div><dt>Mesh / Extra</dt><dd>#65 / (0, 223, 13)</dd></div>
+          </dl>
+        </div>
+      </article>
+      <article class="card" data-island="15" data-landmark="0" data-enterable="1" data-search="gaea chaldea metropolis structure #65 13-13 65">
+        <a href="shots/b_127_iid15_13-13.png" target="_blank">
+          <img loading="lazy" src="shots/b_127_iid15_13-13.png" alt="Structure #65">
+        </a>
+        <div class="meta">
+          <div class="title-row">
+            <h3>#127 — Structure #65</h3>
+            <div class="badges"><span class="badge ent">ENTERABLE $F9</span></div>
+          </div>
+          <dl>
+            <div><dt>Island</dt><dd>CHALDEA METROPOLIS (iid=15)</dd></div>
+            <div><dt>Sector</dt><dd>13-13 (sid $DD)</dd></div>
+            <div><dt>Global (GAEA)</dt><dd>X=269.5, Z=781.5</dd></div>
+            <div><dt>Mesh / Extra</dt><dd>#65 / (0, 66, 236)</dd></div>
+          </dl>
+        </div>
+      </article>
+      <article class="card" data-island="15" data-landmark="0" data-enterable="1" data-search="gaea chaldea metropolis structure #65 13-01 65">
+        <a href="shots/b_128_iid15_13-01.png" target="_blank">
+          <img loading="lazy" src="shots/b_128_iid15_13-01.png" alt="Structure #65">
+        </a>
+        <div class="meta">
+          <div class="title-row">
+            <h3>#128 — Structure #65</h3>
+            <div class="badges"><span class="badge ent">ENTERABLE $F9</span></div>
+          </div>
+          <dl>
+            <div><dt>Island</dt><dd>CHALDEA METROPOLIS (iid=15)</dd></div>
+            <div><dt>Sector</dt><dd>13-01 (sid $1D)</dd></div>
+            <div><dt>Global (GAEA)</dt><dd>X=269.5, Z=769.5</dd></div>
+            <div><dt>Mesh / Extra</dt><dd>#65 / (0, 33, 182)</dd></div>
+          </dl>
+        </div>
+      </article>
+      <article class="card" data-island="15" data-landmark="0" data-enterable="1" data-search="gaea chaldea metropolis structure #15 01-04 15">
+        <a href="shots/b_129_iid15_01-04.png" target="_blank">
+          <img loading="lazy" src="shots/b_129_iid15_01-04.png" alt="Structure #15">
+        </a>
+        <div class="meta">
+          <div class="title-row">
+            <h3>#129 — Structure #15</h3>
+            <div class="badges"><span class="badge ent">ENTERABLE $F7</span></div>
+          </div>
+          <dl>
+            <div><dt>Island</dt><dd>CHALDEA METROPOLIS (iid=15)</dd></div>
+            <div><dt>Sector</dt><dd>01-04 (sid $41)</dd></div>
+            <div><dt>Global (GAEA)</dt><dd>X=257.5, Z=772.5</dd></div>
+            <div><dt>Mesh / Extra</dt><dd>#15 / (0, 4, 225)</dd></div>
+          </dl>
+        </div>
+      </article>
+      <article class="card" data-island="15" data-landmark="0" data-enterable="1" data-search="gaea chaldea metropolis structure #14 13-04 14">
+        <a href="shots/b_130_iid15_13-04.png" target="_blank">
+          <img loading="lazy" src="shots/b_130_iid15_13-04.png" alt="Structure #14">
+        </a>
+        <div class="meta">
+          <div class="title-row">
+            <h3>#130 — Structure #14</h3>
+            <div class="badges"><span class="badge ent">ENTERABLE $F9</span></div>
+          </div>
+          <dl>
+            <div><dt>Island</dt><dd>CHALDEA METROPOLIS (iid=15)</dd></div>
+            <div><dt>Sector</dt><dd>13-04 (sid $4D)</dd></div>
+            <div><dt>Global (GAEA)</dt><dd>X=269.5, Z=772.5</dd></div>
+            <div><dt>Mesh / Extra</dt><dd>#14 / (0, 252, 225)</dd></div>
+          </dl>
+        </div>
+      </article>
+      <article class="card" data-island="15" data-landmark="0" data-enterable="1" data-search="gaea chaldea metropolis structure #14 01-10 14">
+        <a href="shots/b_131_iid15_01-10.png" target="_blank">
+          <img loading="lazy" src="shots/b_131_iid15_01-10.png" alt="Structure #14">
+        </a>
+        <div class="meta">
+          <div class="title-row">
+            <h3>#131 — Structure #14</h3>
+            <div class="badges"><span class="badge ent">ENTERABLE $F7</span></div>
+          </div>
+          <dl>
+            <div><dt>Island</dt><dd>CHALDEA METROPOLIS (iid=15)</dd></div>
+            <div><dt>Sector</dt><dd>01-10 (sid $A1)</dd></div>
+            <div><dt>Global (GAEA)</dt><dd>X=257.5, Z=778.5</dd></div>
+            <div><dt>Mesh / Extra</dt><dd>#14 / (0, 4, 217)</dd></div>
+          </dl>
+        </div>
+      </article>
+      <article class="card" data-island="15" data-landmark="0" data-enterable="1" data-search="gaea chaldea metropolis structure #15 13-10 15">
+        <a href="shots/b_132_iid15_13-10.png" target="_blank">
+          <img loading="lazy" src="shots/b_132_iid15_13-10.png" alt="Structure #15">
+        </a>
+        <div class="meta">
+          <div class="title-row">
+            <h3>#132 — Structure #15</h3>
+            <div class="badges"><span class="badge ent">ENTERABLE $F9</span></div>
+          </div>
+          <dl>
+            <div><dt>Island</dt><dd>CHALDEA METROPOLIS (iid=15)</dd></div>
+            <div><dt>Sector</dt><dd>13-10 (sid $AD)</dd></div>
+            <div><dt>Global (GAEA)</dt><dd>X=269.5, Z=778.5</dd></div>
+            <div><dt>Mesh / Extra</dt><dd>#15 / (0, 252, 217)</dd></div>
+          </dl>
+        </div>
+      </article>
+      <article class="card" data-island="15" data-landmark="0" data-enterable="1" data-search="gaea chaldea metropolis structure #0e 02-01 0e">
+        <a href="shots/b_133_iid15_02-01.png" target="_blank">
+          <img loading="lazy" src="shots/b_133_iid15_02-01.png" alt="Structure #0E">
+        </a>
+        <div class="meta">
+          <div class="title-row">
+            <h3>#133 — Structure #0E</h3>
+            <div class="badges"><span class="badge ent">ENTERABLE $F7</span></div>
+          </div>
+          <dl>
+            <div><dt>Island</dt><dd>CHALDEA METROPOLIS (iid=15)</dd></div>
+            <div><dt>Sector</dt><dd>02-01 (sid $12)</dd></div>
+            <div><dt>Global (GAEA)</dt><dd>X=258.5, Z=769.5</dd></div>
+            <div><dt>Mesh / Extra</dt><dd>#0E / (0, 20, 68)</dd></div>
+          </dl>
+        </div>
+      </article>
+      <article class="card" data-island="15" data-landmark="0" data-enterable="1" data-search="gaea chaldea metropolis structure #0e 03-01 0e">
+        <a href="shots/b_134_iid15_03-01.png" target="_blank">
+          <img loading="lazy" src="shots/b_134_iid15_03-01.png" alt="Structure #0E">
+        </a>
+        <div class="meta">
+          <div class="title-row">
+            <h3>#134 — Structure #0E</h3>
+            <div class="badges"><span class="badge ent">ENTERABLE $F7</span></div>
+          </div>
+          <dl>
+            <div><dt>Island</dt><dd>CHALDEA METROPOLIS (iid=15)</dd></div>
+            <div><dt>Sector</dt><dd>03-01 (sid $13)</dd></div>
+            <div><dt>Global (GAEA)</dt><dd>X=259.5, Z=769.5</dd></div>
+            <div><dt>Mesh / Extra</dt><dd>#0E / (0, 20, 68)</dd></div>
+          </dl>
+        </div>
+      </article>
+      <article class="card" data-island="15" data-landmark="1" data-enterable="1" data-search="gaea chaldea metropolis marillion apartments 04-01 0e">
+        <a href="shots/b_135_iid15_04-01.png" target="_blank">
+          <img loading="lazy" src="shots/b_135_iid15_04-01.png" alt="MARILLION APARTMENTS">
+        </a>
+        <div class="meta">
+          <div class="title-row">
+            <h3>#135 — MARILLION APARTMENTS</h3>
+            <div class="badges"><span class="badge lmk">LANDMARK</span><span class="badge ent">ENTERABLE $06</span></div>
+          </div>
+          <dl>
+            <div><dt>Island</dt><dd>CHALDEA METROPOLIS (iid=15)</dd></div>
+            <div><dt>Sector</dt><dd>04-01 (sid $14)</dd></div>
+            <div><dt>Global (GAEA)</dt><dd>X=260.5, Z=769.5</dd></div>
+            <div><dt>Mesh / Extra</dt><dd>#0E / (1, 20, 68)</dd></div>
+          </dl>
+        </div>
+      </article>
+      <article class="card" data-island="15" data-landmark="0" data-enterable="1" data-search="gaea chaldea metropolis structure #0e 05-01 0e">
+        <a href="shots/b_136_iid15_05-01.png" target="_blank">
+          <img loading="lazy" src="shots/b_136_iid15_05-01.png" alt="Structure #0E">
+        </a>
+        <div class="meta">
+          <div class="title-row">
+            <h3>#136 — Structure #0E</h3>
+            <div class="badges"><span class="badge ent">ENTERABLE $F7</span></div>
+          </div>
+          <dl>
+            <div><dt>Island</dt><dd>CHALDEA METROPOLIS (iid=15)</dd></div>
+            <div><dt>Sector</dt><dd>05-01 (sid $15)</dd></div>
+            <div><dt>Global (GAEA)</dt><dd>X=261.5, Z=769.5</dd></div>
+            <div><dt>Mesh / Extra</dt><dd>#0E / (0, 20, 68)</dd></div>
+          </dl>
+        </div>
+      </article>
+      <article class="card" data-island="15" data-landmark="0" data-enterable="1" data-search="gaea chaldea metropolis structure #0e 06-01 0e">
+        <a href="shots/b_137_iid15_06-01.png" target="_blank">
+          <img loading="lazy" src="shots/b_137_iid15_06-01.png" alt="Structure #0E">
+        </a>
+        <div class="meta">
+          <div class="title-row">
+            <h3>#137 — Structure #0E</h3>
+            <div class="badges"><span class="badge ent">ENTERABLE $F7</span></div>
+          </div>
+          <dl>
+            <div><dt>Island</dt><dd>CHALDEA METROPOLIS (iid=15)</dd></div>
+            <div><dt>Sector</dt><dd>06-01 (sid $16)</dd></div>
+            <div><dt>Global (GAEA)</dt><dd>X=262.5, Z=769.5</dd></div>
+            <div><dt>Mesh / Extra</dt><dd>#0E / (0, 20, 68)</dd></div>
+          </dl>
+        </div>
+      </article>
+      <article class="card" data-island="15" data-landmark="0" data-enterable="1" data-search="gaea chaldea metropolis structure #0e 08-01 0e">
+        <a href="shots/b_138_iid15_08-01.png" target="_blank">
+          <img loading="lazy" src="shots/b_138_iid15_08-01.png" alt="Structure #0E">
+        </a>
+        <div class="meta">
+          <div class="title-row">
+            <h3>#138 — Structure #0E</h3>
+            <div class="badges"><span class="badge ent">ENTERABLE $F7</span></div>
+          </div>
+          <dl>
+            <div><dt>Island</dt><dd>CHALDEA METROPOLIS (iid=15)</dd></div>
+            <div><dt>Sector</dt><dd>08-01 (sid $18)</dd></div>
+            <div><dt>Global (GAEA)</dt><dd>X=264.5, Z=769.5</dd></div>
+            <div><dt>Mesh / Extra</dt><dd>#0E / (0, 20, 68)</dd></div>
+          </dl>
+        </div>
+      </article>
+      <article class="card" data-island="15" data-landmark="0" data-enterable="1" data-search="gaea chaldea metropolis structure #0e 09-01 0e">
+        <a href="shots/b_139_iid15_09-01.png" target="_blank">
+          <img loading="lazy" src="shots/b_139_iid15_09-01.png" alt="Structure #0E">
+        </a>
+        <div class="meta">
+          <div class="title-row">
+            <h3>#139 — Structure #0E</h3>
+            <div class="badges"><span class="badge ent">ENTERABLE $F7</span></div>
+          </div>
+          <dl>
+            <div><dt>Island</dt><dd>CHALDEA METROPOLIS (iid=15)</dd></div>
+            <div><dt>Sector</dt><dd>09-01 (sid $19)</dd></div>
+            <div><dt>Global (GAEA)</dt><dd>X=265.5, Z=769.5</dd></div>
+            <div><dt>Mesh / Extra</dt><dd>#0E / (0, 20, 68)</dd></div>
+          </dl>
+        </div>
+      </article>
+      <article class="card" data-island="15" data-landmark="0" data-enterable="1" data-search="gaea chaldea metropolis structure #0e 10-01 0e">
+        <a href="shots/b_140_iid15_10-01.png" target="_blank">
+          <img loading="lazy" src="shots/b_140_iid15_10-01.png" alt="Structure #0E">
+        </a>
+        <div class="meta">
+          <div class="title-row">
+            <h3>#140 — Structure #0E</h3>
+            <div class="badges"><span class="badge ent">ENTERABLE $F7</span></div>
+          </div>
+          <dl>
+            <div><dt>Island</dt><dd>CHALDEA METROPOLIS (iid=15)</dd></div>
+            <div><dt>Sector</dt><dd>10-01 (sid $1A)</dd></div>
+            <div><dt>Global (GAEA)</dt><dd>X=266.5, Z=769.5</dd></div>
+            <div><dt>Mesh / Extra</dt><dd>#0E / (0, 20, 68)</dd></div>
+          </dl>
+        </div>
+      </article>
+      <article class="card" data-island="15" data-landmark="0" data-enterable="1" data-search="gaea chaldea metropolis structure #0e 11-01 0e">
+        <a href="shots/b_141_iid15_11-01.png" target="_blank">
+          <img loading="lazy" src="shots/b_141_iid15_11-01.png" alt="Structure #0E">
+        </a>
+        <div class="meta">
+          <div class="title-row">
+            <h3>#141 — Structure #0E</h3>
+            <div class="badges"><span class="badge ent">ENTERABLE $F7</span></div>
+          </div>
+          <dl>
+            <div><dt>Island</dt><dd>CHALDEA METROPOLIS (iid=15)</dd></div>
+            <div><dt>Sector</dt><dd>11-01 (sid $1B)</dd></div>
+            <div><dt>Global (GAEA)</dt><dd>X=267.5, Z=769.5</dd></div>
+            <div><dt>Mesh / Extra</dt><dd>#0E / (0, 20, 68)</dd></div>
+          </dl>
+        </div>
+      </article>
+      <article class="card" data-island="15" data-landmark="0" data-enterable="1" data-search="gaea chaldea metropolis structure #0e 12-01 0e">
+        <a href="shots/b_142_iid15_12-01.png" target="_blank">
+          <img loading="lazy" src="shots/b_142_iid15_12-01.png" alt="Structure #0E">
+        </a>
+        <div class="meta">
+          <div class="title-row">
+            <h3>#142 — Structure #0E</h3>
+            <div class="badges"><span class="badge ent">ENTERABLE $F7</span></div>
+          </div>
+          <dl>
+            <div><dt>Island</dt><dd>CHALDEA METROPOLIS (iid=15)</dd></div>
+            <div><dt>Sector</dt><dd>12-01 (sid $1C)</dd></div>
+            <div><dt>Global (GAEA)</dt><dd>X=268.5, Z=769.5</dd></div>
+            <div><dt>Mesh / Extra</dt><dd>#0E / (0, 20, 68)</dd></div>
+          </dl>
+        </div>
+      </article>
+      <article class="card" data-island="15" data-landmark="0" data-enterable="1" data-search="gaea chaldea metropolis structure #0e 02-13 0e">
+        <a href="shots/b_143_iid15_02-13.png" target="_blank">
+          <img loading="lazy" src="shots/b_143_iid15_02-13.png" alt="Structure #0E">
+        </a>
+        <div class="meta">
+          <div class="title-row">
+            <h3>#143 — Structure #0E</h3>
+            <div class="badges"><span class="badge ent">ENTERABLE $F7</span></div>
+          </div>
+          <dl>
+            <div><dt>Island</dt><dd>CHALDEA METROPOLIS (iid=15)</dd></div>
+            <div><dt>Sector</dt><dd>02-13 (sid $D2)</dd></div>
+            <div><dt>Global (GAEA)</dt><dd>X=258.5, Z=781.5</dd></div>
+            <div><dt>Mesh / Extra</dt><dd>#0E / (0, 20, 68)</dd></div>
+          </dl>
+        </div>
+      </article>
+      <article class="card" data-island="15" data-landmark="0" data-enterable="1" data-search="gaea chaldea metropolis structure #0e 03-13 0e">
+        <a href="shots/b_144_iid15_03-13.png" target="_blank">
+          <img loading="lazy" src="shots/b_144_iid15_03-13.png" alt="Structure #0E">
+        </a>
+        <div class="meta">
+          <div class="title-row">
+            <h3>#144 — Structure #0E</h3>
+            <div class="badges"><span class="badge ent">ENTERABLE $F7</span></div>
+          </div>
+          <dl>
+            <div><dt>Island</dt><dd>CHALDEA METROPOLIS (iid=15)</dd></div>
+            <div><dt>Sector</dt><dd>03-13 (sid $D3)</dd></div>
+            <div><dt>Global (GAEA)</dt><dd>X=259.5, Z=781.5</dd></div>
+            <div><dt>Mesh / Extra</dt><dd>#0E / (0, 20, 68)</dd></div>
+          </dl>
+        </div>
+      </article>
+      <article class="card" data-island="15" data-landmark="0" data-enterable="1" data-search="gaea chaldea metropolis structure #0e 04-13 0e">
+        <a href="shots/b_145_iid15_04-13.png" target="_blank">
+          <img loading="lazy" src="shots/b_145_iid15_04-13.png" alt="Structure #0E">
+        </a>
+        <div class="meta">
+          <div class="title-row">
+            <h3>#145 — Structure #0E</h3>
+            <div class="badges"><span class="badge ent">ENTERABLE $F7</span></div>
+          </div>
+          <dl>
+            <div><dt>Island</dt><dd>CHALDEA METROPOLIS (iid=15)</dd></div>
+            <div><dt>Sector</dt><dd>04-13 (sid $D4)</dd></div>
+            <div><dt>Global (GAEA)</dt><dd>X=260.5, Z=781.5</dd></div>
+            <div><dt>Mesh / Extra</dt><dd>#0E / (0, 20, 68)</dd></div>
+          </dl>
+        </div>
+      </article>
+      <article class="card" data-island="15" data-landmark="0" data-enterable="1" data-search="gaea chaldea metropolis structure #0e 05-13 0e">
+        <a href="shots/b_146_iid15_05-13.png" target="_blank">
+          <img loading="lazy" src="shots/b_146_iid15_05-13.png" alt="Structure #0E">
+        </a>
+        <div class="meta">
+          <div class="title-row">
+            <h3>#146 — Structure #0E</h3>
+            <div class="badges"><span class="badge ent">ENTERABLE $F7</span></div>
+          </div>
+          <dl>
+            <div><dt>Island</dt><dd>CHALDEA METROPOLIS (iid=15)</dd></div>
+            <div><dt>Sector</dt><dd>05-13 (sid $D5)</dd></div>
+            <div><dt>Global (GAEA)</dt><dd>X=261.5, Z=781.5</dd></div>
+            <div><dt>Mesh / Extra</dt><dd>#0E / (0, 20, 68)</dd></div>
+          </dl>
+        </div>
+      </article>
+      <article class="card" data-island="15" data-landmark="0" data-enterable="1" data-search="gaea chaldea metropolis structure #0e 06-13 0e">
+        <a href="shots/b_147_iid15_06-13.png" target="_blank">
+          <img loading="lazy" src="shots/b_147_iid15_06-13.png" alt="Structure #0E">
+        </a>
+        <div class="meta">
+          <div class="title-row">
+            <h3>#147 — Structure #0E</h3>
+            <div class="badges"><span class="badge ent">ENTERABLE $F7</span></div>
+          </div>
+          <dl>
+            <div><dt>Island</dt><dd>CHALDEA METROPOLIS (iid=15)</dd></div>
+            <div><dt>Sector</dt><dd>06-13 (sid $D6)</dd></div>
+            <div><dt>Global (GAEA)</dt><dd>X=262.5, Z=781.5</dd></div>
+            <div><dt>Mesh / Extra</dt><dd>#0E / (0, 20, 68)</dd></div>
+          </dl>
+        </div>
+      </article>
+      <article class="card" data-island="15" data-landmark="0" data-enterable="1" data-search="gaea chaldea metropolis structure #0e 08-13 0e">
+        <a href="shots/b_148_iid15_08-13.png" target="_blank">
+          <img loading="lazy" src="shots/b_148_iid15_08-13.png" alt="Structure #0E">
+        </a>
+        <div class="meta">
+          <div class="title-row">
+            <h3>#148 — Structure #0E</h3>
+            <div class="badges"><span class="badge ent">ENTERABLE $F7</span></div>
+          </div>
+          <dl>
+            <div><dt>Island</dt><dd>CHALDEA METROPOLIS (iid=15)</dd></div>
+            <div><dt>Sector</dt><dd>08-13 (sid $D8)</dd></div>
+            <div><dt>Global (GAEA)</dt><dd>X=264.5, Z=781.5</dd></div>
+            <div><dt>Mesh / Extra</dt><dd>#0E / (0, 20, 68)</dd></div>
+          </dl>
+        </div>
+      </article>
+      <article class="card" data-island="15" data-landmark="0" data-enterable="1" data-search="gaea chaldea metropolis structure #0e 09-13 0e">
+        <a href="shots/b_149_iid15_09-13.png" target="_blank">
+          <img loading="lazy" src="shots/b_149_iid15_09-13.png" alt="Structure #0E">
+        </a>
+        <div class="meta">
+          <div class="title-row">
+            <h3>#149 — Structure #0E</h3>
+            <div class="badges"><span class="badge ent">ENTERABLE $F7</span></div>
+          </div>
+          <dl>
+            <div><dt>Island</dt><dd>CHALDEA METROPOLIS (iid=15)</dd></div>
+            <div><dt>Sector</dt><dd>09-13 (sid $D9)</dd></div>
+            <div><dt>Global (GAEA)</dt><dd>X=265.5, Z=781.5</dd></div>
+            <div><dt>Mesh / Extra</dt><dd>#0E / (0, 20, 68)</dd></div>
+          </dl>
+        </div>
+      </article>
+      <article class="card" data-island="15" data-landmark="0" data-enterable="1" data-search="gaea chaldea metropolis structure #0e 10-13 0e">
+        <a href="shots/b_150_iid15_10-13.png" target="_blank">
+          <img loading="lazy" src="shots/b_150_iid15_10-13.png" alt="Structure #0E">
+        </a>
+        <div class="meta">
+          <div class="title-row">
+            <h3>#150 — Structure #0E</h3>
+            <div class="badges"><span class="badge ent">ENTERABLE $F7</span></div>
+          </div>
+          <dl>
+            <div><dt>Island</dt><dd>CHALDEA METROPOLIS (iid=15)</dd></div>
+            <div><dt>Sector</dt><dd>10-13 (sid $DA)</dd></div>
+            <div><dt>Global (GAEA)</dt><dd>X=266.5, Z=781.5</dd></div>
+            <div><dt>Mesh / Extra</dt><dd>#0E / (0, 20, 68)</dd></div>
+          </dl>
+        </div>
+      </article>
+      <article class="card" data-island="15" data-landmark="0" data-enterable="1" data-search="gaea chaldea metropolis structure #0e 11-13 0e">
+        <a href="shots/b_151_iid15_11-13.png" target="_blank">
+          <img loading="lazy" src="shots/b_151_iid15_11-13.png" alt="Structure #0E">
+        </a>
+        <div class="meta">
+          <div class="title-row">
+            <h3>#151 — Structure #0E</h3>
+            <div class="badges"><span class="badge ent">ENTERABLE $F7</span></div>
+          </div>
+          <dl>
+            <div><dt>Island</dt><dd>CHALDEA METROPOLIS (iid=15)</dd></div>
+            <div><dt>Sector</dt><dd>11-13 (sid $DB)</dd></div>
+            <div><dt>Global (GAEA)</dt><dd>X=267.5, Z=781.5</dd></div>
+            <div><dt>Mesh / Extra</dt><dd>#0E / (0, 20, 68)</dd></div>
+          </dl>
+        </div>
+      </article>
+      <article class="card" data-island="15" data-landmark="0" data-enterable="1" data-search="gaea chaldea metropolis structure #0e 12-13 0e">
+        <a href="shots/b_152_iid15_12-13.png" target="_blank">
+          <img loading="lazy" src="shots/b_152_iid15_12-13.png" alt="Structure #0E">
+        </a>
+        <div class="meta">
+          <div class="title-row">
+            <h3>#152 — Structure #0E</h3>
+            <div class="badges"><span class="badge ent">ENTERABLE $F7</span></div>
+          </div>
+          <dl>
+            <div><dt>Island</dt><dd>CHALDEA METROPOLIS (iid=15)</dd></div>
+            <div><dt>Sector</dt><dd>12-13 (sid $DC)</dd></div>
+            <div><dt>Global (GAEA)</dt><dd>X=268.5, Z=781.5</dd></div>
+            <div><dt>Mesh / Extra</dt><dd>#0E / (0, 20, 68)</dd></div>
+          </dl>
+        </div>
+      </article>
+      <article class="card" data-island="15" data-landmark="0" data-enterable="1" data-search="gaea chaldea metropolis structure #0e 01-02 0e">
+        <a href="shots/b_153_iid15_01-02.png" target="_blank">
+          <img loading="lazy" src="shots/b_153_iid15_01-02.png" alt="Structure #0E">
+        </a>
+        <div class="meta">
+          <div class="title-row">
+            <h3>#153 — Structure #0E</h3>
+            <div class="badges"><span class="badge ent">ENTERABLE $F9</span></div>
+          </div>
+          <dl>
+            <div><dt>Island</dt><dd>CHALDEA METROPOLIS (iid=15)</dd></div>
+            <div><dt>Sector</dt><dd>01-02 (sid $21)</dd></div>
+            <div><dt>Global (GAEA)</dt><dd>X=257.5, Z=770.5</dd></div>
+            <div><dt>Mesh / Extra</dt><dd>#0E / (0, 35, 10)</dd></div>
+          </dl>
+        </div>
+      </article>
+      <article class="card" data-island="15" data-landmark="0" data-enterable="1" data-search="gaea chaldea metropolis structure #0e 01-03 0e">
+        <a href="shots/b_154_iid15_01-03.png" target="_blank">
+          <img loading="lazy" src="shots/b_154_iid15_01-03.png" alt="Structure #0E">
+        </a>
+        <div class="meta">
+          <div class="title-row">
+            <h3>#154 — Structure #0E</h3>
+            <div class="badges"><span class="badge ent">ENTERABLE $F9</span></div>
+          </div>
+          <dl>
+            <div><dt>Island</dt><dd>CHALDEA METROPOLIS (iid=15)</dd></div>
+            <div><dt>Sector</dt><dd>01-03 (sid $31)</dd></div>
+            <div><dt>Global (GAEA)</dt><dd>X=257.5, Z=771.5</dd></div>
+            <div><dt>Mesh / Extra</dt><dd>#0E / (0, 35, 10)</dd></div>
+          </dl>
+        </div>
+      </article>
+      <article class="card" data-island="15" data-landmark="0" data-enterable="1" data-search="gaea chaldea metropolis structure #0e 01-11 0e">
+        <a href="shots/b_155_iid15_01-11.png" target="_blank">
+          <img loading="lazy" src="shots/b_155_iid15_01-11.png" alt="Structure #0E">
+        </a>
+        <div class="meta">
+          <div class="title-row">
+            <h3>#155 — Structure #0E</h3>
+            <div class="badges"><span class="badge ent">ENTERABLE $F9</span></div>
+          </div>
+          <dl>
+            <div><dt>Island</dt><dd>CHALDEA METROPOLIS (iid=15)</dd></div>
+            <div><dt>Sector</dt><dd>01-11 (sid $B1)</dd></div>
+            <div><dt>Global (GAEA)</dt><dd>X=257.5, Z=779.5</dd></div>
+            <div><dt>Mesh / Extra</dt><dd>#0E / (0, 35, 10)</dd></div>
+          </dl>
+        </div>
+      </article>
+      <article class="card" data-island="15" data-landmark="0" data-enterable="1" data-search="gaea chaldea metropolis structure #0e 01-12 0e">
+        <a href="shots/b_156_iid15_01-12.png" target="_blank">
+          <img loading="lazy" src="shots/b_156_iid15_01-12.png" alt="Structure #0E">
+        </a>
+        <div class="meta">
+          <div class="title-row">
+            <h3>#156 — Structure #0E</h3>
+            <div class="badges"><span class="badge ent">ENTERABLE $F9</span></div>
+          </div>
+          <dl>
+            <div><dt>Island</dt><dd>CHALDEA METROPOLIS (iid=15)</dd></div>
+            <div><dt>Sector</dt><dd>01-12 (sid $C1)</dd></div>
+            <div><dt>Global (GAEA)</dt><dd>X=257.5, Z=780.5</dd></div>
+            <div><dt>Mesh / Extra</dt><dd>#0E / (0, 35, 10)</dd></div>
+          </dl>
+        </div>
+      </article>
+      <article class="card" data-island="15" data-landmark="0" data-enterable="1" data-search="gaea chaldea metropolis structure #0e 13-02 0e">
+        <a href="shots/b_157_iid15_13-02.png" target="_blank">
+          <img loading="lazy" src="shots/b_157_iid15_13-02.png" alt="Structure #0E">
+        </a>
+        <div class="meta">
+          <div class="title-row">
+            <h3>#157 — Structure #0E</h3>
+            <div class="badges"><span class="badge ent">ENTERABLE $F9</span></div>
+          </div>
+          <dl>
+            <div><dt>Island</dt><dd>CHALDEA METROPOLIS (iid=15)</dd></div>
+            <div><dt>Sector</dt><dd>13-02 (sid $2D)</dd></div>
+            <div><dt>Global (GAEA)</dt><dd>X=269.5, Z=770.5</dd></div>
+            <div><dt>Mesh / Extra</dt><dd>#0E / (0, 35, 10)</dd></div>
+          </dl>
+        </div>
+      </article>
+      <article class="card" data-island="15" data-landmark="0" data-enterable="1" data-search="gaea chaldea metropolis structure #0e 13-03 0e">
+        <a href="shots/b_158_iid15_13-03.png" target="_blank">
+          <img loading="lazy" src="shots/b_158_iid15_13-03.png" alt="Structure #0E">
+        </a>
+        <div class="meta">
+          <div class="title-row">
+            <h3>#158 — Structure #0E</h3>
+            <div class="badges"><span class="badge ent">ENTERABLE $F9</span></div>
+          </div>
+          <dl>
+            <div><dt>Island</dt><dd>CHALDEA METROPOLIS (iid=15)</dd></div>
+            <div><dt>Sector</dt><dd>13-03 (sid $3D)</dd></div>
+            <div><dt>Global (GAEA)</dt><dd>X=269.5, Z=771.5</dd></div>
+            <div><dt>Mesh / Extra</dt><dd>#0E / (0, 35, 10)</dd></div>
+          </dl>
+        </div>
+      </article>
+      <article class="card" data-island="15" data-landmark="0" data-enterable="1" data-search="gaea chaldea metropolis structure #0e 13-11 0e">
+        <a href="shots/b_159_iid15_13-11.png" target="_blank">
+          <img loading="lazy" src="shots/b_159_iid15_13-11.png" alt="Structure #0E">
+        </a>
+        <div class="meta">
+          <div class="title-row">
+            <h3>#159 — Structure #0E</h3>
+            <div class="badges"><span class="badge ent">ENTERABLE $F9</span></div>
+          </div>
+          <dl>
+            <div><dt>Island</dt><dd>CHALDEA METROPOLIS (iid=15)</dd></div>
+            <div><dt>Sector</dt><dd>13-11 (sid $BD)</dd></div>
+            <div><dt>Global (GAEA)</dt><dd>X=269.5, Z=779.5</dd></div>
+            <div><dt>Mesh / Extra</dt><dd>#0E / (0, 35, 10)</dd></div>
+          </dl>
+        </div>
+      </article>
+      <article class="card" data-island="15" data-landmark="0" data-enterable="1" data-search="gaea chaldea metropolis structure #0e 13-12 0e">
+        <a href="shots/b_160_iid15_13-12.png" target="_blank">
+          <img loading="lazy" src="shots/b_160_iid15_13-12.png" alt="Structure #0E">
+        </a>
+        <div class="meta">
+          <div class="title-row">
+            <h3>#160 — Structure #0E</h3>
+            <div class="badges"><span class="badge ent">ENTERABLE $F9</span></div>
+          </div>
+          <dl>
+            <div><dt>Island</dt><dd>CHALDEA METROPOLIS (iid=15)</dd></div>
+            <div><dt>Sector</dt><dd>13-12 (sid $CD)</dd></div>
+            <div><dt>Global (GAEA)</dt><dd>X=269.5, Z=780.5</dd></div>
+            <div><dt>Mesh / Extra</dt><dd>#0E / (0, 35, 10)</dd></div>
+          </dl>
+        </div>
+      </article>
+      <article class="card" data-island="15" data-landmark="1" data-enterable="1" data-search="gaea chaldea metropolis trade commission 08-08 37">
+        <a href="shots/b_161_iid15_08-08.png" target="_blank">
+          <img loading="lazy" src="shots/b_161_iid15_08-08.png" alt="TRADE COMMISSION">
+        </a>
+        <div class="meta">
+          <div class="title-row">
+            <h3>#161 — TRADE COMMISSION</h3>
+            <div class="badges"><span class="badge lmk">LANDMARK</span><span class="badge tp">TRANSPORTER #6</span><span class="badge ent">ENTERABLE $9B</span></div>
+          </div>
+          <dl>
+            <div><dt>Island</dt><dd>CHALDEA METROPOLIS (iid=15)</dd></div>
+            <div><dt>Sector</dt><dd>08-08 (sid $88)</dd></div>
+            <div><dt>Global (GAEA)</dt><dd>X=264.5, Z=776.5</dd></div>
+            <div><dt>Mesh / Extra</dt><dd>#37 / (0, 23, 26)</dd></div>
+          </dl>
+        </div>
+      </article>
+      <article class="card" data-island="15" data-landmark="1" data-enterable="1" data-search="gaea chaldea metropolis estate agents 06-08 37">
+        <a href="shots/b_162_iid15_06-08.png" target="_blank">
+          <img loading="lazy" src="shots/b_162_iid15_06-08.png" alt="ESTATE AGENTS">
+        </a>
+        <div class="meta">
+          <div class="title-row">
+            <h3>#162 — ESTATE AGENTS</h3>
+            <div class="badges"><span class="badge lmk">LANDMARK</span><span class="badge ent">ENTERABLE $9B</span></div>
+          </div>
+          <dl>
+            <div><dt>Island</dt><dd>CHALDEA METROPOLIS (iid=15)</dd></div>
+            <div><dt>Sector</dt><dd>06-08 (sid $86)</dd></div>
+            <div><dt>Global (GAEA)</dt><dd>X=262.5, Z=776.5</dd></div>
+            <div><dt>Mesh / Extra</dt><dd>#37 / (0, 5, 26)</dd></div>
+          </dl>
+        </div>
+      </article>
+      <article class="card" data-island="15" data-landmark="0" data-enterable="1" data-search="gaea chaldea metropolis structure #37 08-06 37">
+        <a href="shots/b_163_iid15_08-06.png" target="_blank">
+          <img loading="lazy" src="shots/b_163_iid15_08-06.png" alt="Structure #37">
+        </a>
+        <div class="meta">
+          <div class="title-row">
+            <h3>#163 — Structure #37</h3>
+            <div class="badges"><span class="badge ent">ENTERABLE $9A</span></div>
+          </div>
+          <dl>
+            <div><dt>Island</dt><dd>CHALDEA METROPOLIS (iid=15)</dd></div>
+            <div><dt>Sector</dt><dd>08-06 (sid $68)</dd></div>
+            <div><dt>Global (GAEA)</dt><dd>X=264.5, Z=774.5</dd></div>
+            <div><dt>Mesh / Extra</dt><dd>#37 / (0, 5, 231)</dd></div>
+          </dl>
+        </div>
+      </article>
+      <article class="card" data-island="15" data-landmark="1" data-enterable="1" data-search="gaea chaldea metropolis bank of gaea hq 06-06 37">
+        <a href="shots/b_164_iid15_06-06.png" target="_blank">
+          <img loading="lazy" src="shots/b_164_iid15_06-06.png" alt="BANK OF GAEA HQ">
+        </a>
+        <div class="meta">
+          <div class="title-row">
+            <h3>#164 — BANK OF GAEA HQ</h3>
+            <div class="badges"><span class="badge lmk">LANDMARK</span><span class="badge ent">ENTERABLE $1F</span></div>
+          </div>
+          <dl>
+            <div><dt>Island</dt><dd>CHALDEA METROPOLIS (iid=15)</dd></div>
+            <div><dt>Sector</dt><dd>06-06 (sid $66)</dd></div>
+            <div><dt>Global (GAEA)</dt><dd>X=262.5, Z=774.5</dd></div>
+            <div><dt>Mesh / Extra</dt><dd>#37 / (0, 205, 206)</dd></div>
+          </dl>
+        </div>
+      </article></main>
+<script>
+const cards = [...document.querySelectorAll('.card')];
+const qEl = document.getElementById('q');
+const visEl = document.getElementById('visCount');
+const btnLmk = document.getElementById('btnLmk');
+const btnEnt = document.getElementById('btnEnt');
+let curIsl = 'all', onlyLmk = false, onlyEnt = false;
+function apply() {
+  const q = qEl.value.trim().toLowerCase();
+  let shown = 0;
+  for (const c of cards) {
+    const ok = (curIsl === 'all' || c.dataset.island === curIsl)
+      && (!onlyLmk || c.dataset.landmark === '1')
+      && (!onlyEnt || c.dataset.enterable === '1')
+      && (!q || c.dataset.search.includes(q));
+    c.style.display = ok ? '' : 'none';
+    if (ok) shown++;
+  }
+  visEl.textContent = shown;
+}
+document.querySelectorAll('.fbtn[data-island]').forEach(b => b.addEventListener('click', () => {
+  document.querySelectorAll('.fbtn[data-island]').forEach(x => x.classList.remove('active'));
+  b.classList.add('active');
+  curIsl = b.dataset.island;
+  apply();
+}));
+btnLmk.addEventListener('click', () => { onlyLmk = !onlyLmk; btnLmk.classList.toggle('active', onlyLmk); apply(); });
+btnEnt.addEventListener('click', () => { onlyEnt = !onlyEnt; btnEnt.classList.toggle('active', onlyEnt); apply(); });
+qEl.addEventListener('input', apply);
+</script>
+</body>
+</html>

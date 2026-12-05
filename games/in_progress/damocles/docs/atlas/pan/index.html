@@ -1,0 +1,276 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Damocles — PAN Building Contact Card (11)</title>
+<style>
+  :root { --bg:#0e1116; --card:#171c24; --border:#2a3240; --text:#e6edf3; --muted:#94a3b8; --accent:#38bdf8; }
+  * { box-sizing:border-box; }
+  body { margin:0; font-family:system-ui,-apple-system,sans-serif; background:var(--bg); color:var(--text); }
+  header { position:sticky; top:0; z-index:10; background:#12161e; border-bottom:1px solid var(--border); padding:14px 20px; }
+  .head-top { display:flex; justify-content:space-between; align-items:center; flex-wrap:wrap; gap:12px; }
+  h1 { margin:0; font-size:20px; }
+  .stats { color:var(--muted); font-size:13px; margin-top:4px; }
+  .navlinks { display:flex; gap:8px; }
+  .btn { background:#1d4ed8; color:#fff; text-decoration:none; padding:6px 12px; border-radius:6px; font-size:13px; }
+  .controls { display:flex; flex-wrap:wrap; gap:8px; margin-top:12px; align-items:center; }
+  input[type=search] { background:#0b0e13; color:var(--text); border:1px solid var(--border); border-radius:6px; padding:7px 11px; min-width:250px; font-size:13px; }
+  .fbtn { background:#1e2633; color:var(--text); border:1px solid var(--border); border-radius:6px; padding:6px 10px; cursor:pointer; font-size:12px; }
+  .fbtn.active { background:#0369a1; border-color:var(--accent); }
+  main { padding:18px 20px 48px; display:grid; grid-template-columns:repeat(auto-fill, minmax(330px, 1fr)); gap:16px; }
+  .card { background:var(--card); border:1px solid var(--border); border-radius:8px; overflow:hidden; display:flex; flex-direction:column; }
+  .card img { width:100%; height:auto; display:block; image-rendering:pixelated; background:#000; border-bottom:1px solid var(--border); }
+  .meta { padding:12px 14px; }
+  .title-row { display:flex; justify-content:space-between; align-items:flex-start; gap:8px; margin-bottom:10px; }
+  .title-row h3 { margin:0; font-size:15px; line-height:1.25; }
+  .badges { display:flex; flex-wrap:wrap; gap:4px; justify-content:flex-end; }
+  .badge { font-size:10px; font-weight:700; padding:2px 6px; border-radius:4px; white-space:nowrap; }
+  .badge.lmk { background:#854d0e; color:#fef08a; }
+  .badge.tp { background:#155e75; color:#cffafe; }
+  .badge.ent { background:#1e3a8a; color:#bfdbfe; }
+  .badge.dec { background:#334155; color:#cbd5e1; }
+  dl { margin:0; display:grid; grid-template-columns:1fr 1fr; gap:6px 12px; font-size:12px; }
+  dt { color:var(--muted); font-size:11px; }
+  dd { margin:0; font-family:ui-monospace,monospace; }
+</style>
+</head>
+<body>
+<header>
+  <div class="head-top">
+    <div>
+      <h1>Damocles — PAN Building Contact Card</h1>
+      <div class="stats">11 buildings across 1 island(s) | 1 named landmarks | 10 enterable/special | <span id="visCount">11</span> shown</div>
+    </div>
+    <div class="navlinks">
+      <a class="btn" href="../../maps/pan/index.html">Road &amp; Coastline Maps</a>
+      <a class="btn" style="background:#334155;" href="../index.html">All Planets</a>
+    </div>
+  </div>
+  <div class="controls">
+    <input id="q" type="search" placeholder="Search landmark, sector (07-08), mesh (#1C)...">
+    <button class="fbtn active" data-island="all">All (11)</button>
+    <button class="fbtn" data-island="12">PAN HADES LABOURCAMP (11)</button>
+    <button class="fbtn" id="btnLmk">Named Landmarks (1)</button>
+    <button class="fbtn" id="btnEnt">Enterable Only (10)</button>
+  </div>
+</header>
+<main id="grid">
+      <article class="card" data-island="12" data-landmark="0" data-enterable="1" data-search="pan pan hades labourcamp structure #6e 01-04 6e">
+        <a href="shots/b_001_iid12_01-04.png" target="_blank">
+          <img loading="lazy" src="shots/b_001_iid12_01-04.png" alt="Structure #6E">
+        </a>
+        <div class="meta">
+          <div class="title-row">
+            <h3>#001 — Structure #6E</h3>
+            <div class="badges"><span class="badge ent">ENTERABLE $CD</span></div>
+          </div>
+          <dl>
+            <div><dt>Island</dt><dd>PAN HADES LABOURCAMP (iid=12)</dd></div>
+            <div><dt>Sector</dt><dd>01-04 (sid $41)</dd></div>
+            <div><dt>Global (PAN)</dt><dd>X=422.5, Z=1803.5</dd></div>
+            <div><dt>Mesh / Extra</dt><dd>#6E / (0, 0, 246)</dd></div>
+          </dl>
+        </div>
+      </article>
+      <article class="card" data-island="12" data-landmark="0" data-enterable="1" data-search="pan pan hades labourcamp structure #6e 02-04 6e">
+        <a href="shots/b_002_iid12_02-04.png" target="_blank">
+          <img loading="lazy" src="shots/b_002_iid12_02-04.png" alt="Structure #6E">
+        </a>
+        <div class="meta">
+          <div class="title-row">
+            <h3>#002 — Structure #6E</h3>
+            <div class="badges"><span class="badge ent">ENTERABLE $CD</span></div>
+          </div>
+          <dl>
+            <div><dt>Island</dt><dd>PAN HADES LABOURCAMP (iid=12)</dd></div>
+            <div><dt>Sector</dt><dd>02-04 (sid $42)</dd></div>
+            <div><dt>Global (PAN)</dt><dd>X=423.5, Z=1803.5</dd></div>
+            <div><dt>Mesh / Extra</dt><dd>#6E / (0, 0, 246)</dd></div>
+          </dl>
+        </div>
+      </article>
+      <article class="card" data-island="12" data-landmark="0" data-enterable="1" data-search="pan pan hades labourcamp structure #6e 03-04 6e">
+        <a href="shots/b_003_iid12_03-04.png" target="_blank">
+          <img loading="lazy" src="shots/b_003_iid12_03-04.png" alt="Structure #6E">
+        </a>
+        <div class="meta">
+          <div class="title-row">
+            <h3>#003 — Structure #6E</h3>
+            <div class="badges"><span class="badge ent">ENTERABLE $CD</span></div>
+          </div>
+          <dl>
+            <div><dt>Island</dt><dd>PAN HADES LABOURCAMP (iid=12)</dd></div>
+            <div><dt>Sector</dt><dd>03-04 (sid $43)</dd></div>
+            <div><dt>Global (PAN)</dt><dd>X=424.5, Z=1803.5</dd></div>
+            <div><dt>Mesh / Extra</dt><dd>#6E / (0, 0, 246)</dd></div>
+          </dl>
+        </div>
+      </article>
+      <article class="card" data-island="12" data-landmark="0" data-enterable="1" data-search="pan pan hades labourcamp structure #4a 00-02 4a">
+        <a href="shots/b_004_iid12_00-02.png" target="_blank">
+          <img loading="lazy" src="shots/b_004_iid12_00-02.png" alt="Structure #4A">
+        </a>
+        <div class="meta">
+          <div class="title-row">
+            <h3>#004 — Structure #4A</h3>
+            <div class="badges"><span class="badge ent">ENTERABLE $86</span></div>
+          </div>
+          <dl>
+            <div><dt>Island</dt><dd>PAN HADES LABOURCAMP (iid=12)</dd></div>
+            <div><dt>Sector</dt><dd>00-02 (sid $20)</dd></div>
+            <div><dt>Global (PAN)</dt><dd>X=421.5, Z=1801.5</dd></div>
+            <div><dt>Mesh / Extra</dt><dd>#4A / (0, 30, 216)</dd></div>
+          </dl>
+        </div>
+      </article>
+      <article class="card" data-island="12" data-landmark="0" data-enterable="1" data-search="pan pan hades labourcamp structure #48 00-01 48">
+        <a href="shots/b_005_iid12_00-01.png" target="_blank">
+          <img loading="lazy" src="shots/b_005_iid12_00-01.png" alt="Structure #48">
+        </a>
+        <div class="meta">
+          <div class="title-row">
+            <h3>#005 — Structure #48</h3>
+            <div class="badges"><span class="badge ent">ENTERABLE $DA</span></div>
+          </div>
+          <dl>
+            <div><dt>Island</dt><dd>PAN HADES LABOURCAMP (iid=12)</dd></div>
+            <div><dt>Sector</dt><dd>00-01 (sid $10)</dd></div>
+            <div><dt>Global (PAN)</dt><dd>X=421.5, Z=1800.5</dd></div>
+            <div><dt>Mesh / Extra</dt><dd>#48 / (0, 30, 40)</dd></div>
+          </dl>
+        </div>
+      </article>
+      <article class="card" data-island="12" data-landmark="0" data-enterable="1" data-search="pan pan hades labourcamp structure #4a 01-02 4a">
+        <a href="shots/b_006_iid12_01-02.png" target="_blank">
+          <img loading="lazy" src="shots/b_006_iid12_01-02.png" alt="Structure #4A">
+        </a>
+        <div class="meta">
+          <div class="title-row">
+            <h3>#006 — Structure #4A</h3>
+            <div class="badges"><span class="badge ent">ENTERABLE $DA</span></div>
+          </div>
+          <dl>
+            <div><dt>Island</dt><dd>PAN HADES LABOURCAMP (iid=12)</dd></div>
+            <div><dt>Sector</dt><dd>01-02 (sid $21)</dd></div>
+            <div><dt>Global (PAN)</dt><dd>X=422.5, Z=1801.5</dd></div>
+            <div><dt>Mesh / Extra</dt><dd>#4A / (0, 0, 40)</dd></div>
+          </dl>
+        </div>
+      </article>
+      <article class="card" data-island="12" data-landmark="0" data-enterable="1" data-search="pan pan hades labourcamp structure #4a 01-01 4a">
+        <a href="shots/b_007_iid12_01-01.png" target="_blank">
+          <img loading="lazy" src="shots/b_007_iid12_01-01.png" alt="Structure #4A">
+        </a>
+        <div class="meta">
+          <div class="title-row">
+            <h3>#007 — Structure #4A</h3>
+            <div class="badges"><span class="badge ent">ENTERABLE $86</span></div>
+          </div>
+          <dl>
+            <div><dt>Island</dt><dd>PAN HADES LABOURCAMP (iid=12)</dd></div>
+            <div><dt>Sector</dt><dd>01-01 (sid $11)</dd></div>
+            <div><dt>Global (PAN)</dt><dd>X=422.5, Z=1800.5</dd></div>
+            <div><dt>Mesh / Extra</dt><dd>#4A / (0, 0, 216)</dd></div>
+          </dl>
+        </div>
+      </article>
+      <article class="card" data-island="12" data-landmark="0" data-enterable="1" data-search="pan pan hades labourcamp structure #48 02-02 48">
+        <a href="shots/b_008_iid12_02-02.png" target="_blank">
+          <img loading="lazy" src="shots/b_008_iid12_02-02.png" alt="Structure #48">
+        </a>
+        <div class="meta">
+          <div class="title-row">
+            <h3>#008 — Structure #48</h3>
+            <div class="badges"><span class="badge ent">ENTERABLE $86</span></div>
+          </div>
+          <dl>
+            <div><dt>Island</dt><dd>PAN HADES LABOURCAMP (iid=12)</dd></div>
+            <div><dt>Sector</dt><dd>02-02 (sid $22)</dd></div>
+            <div><dt>Global (PAN)</dt><dd>X=423.5, Z=1801.5</dd></div>
+            <div><dt>Mesh / Extra</dt><dd>#48 / (0, 226, 216)</dd></div>
+          </dl>
+        </div>
+      </article>
+      <article class="card" data-island="12" data-landmark="0" data-enterable="1" data-search="pan pan hades labourcamp structure #4a 02-01 4a">
+        <a href="shots/b_009_iid12_02-01.png" target="_blank">
+          <img loading="lazy" src="shots/b_009_iid12_02-01.png" alt="Structure #4A">
+        </a>
+        <div class="meta">
+          <div class="title-row">
+            <h3>#009 — Structure #4A</h3>
+            <div class="badges"><span class="badge ent">ENTERABLE $DA</span></div>
+          </div>
+          <dl>
+            <div><dt>Island</dt><dd>PAN HADES LABOURCAMP (iid=12)</dd></div>
+            <div><dt>Sector</dt><dd>02-01 (sid $12)</dd></div>
+            <div><dt>Global (PAN)</dt><dd>X=423.5, Z=1800.5</dd></div>
+            <div><dt>Mesh / Extra</dt><dd>#4A / (0, 226, 40)</dd></div>
+          </dl>
+        </div>
+      </article>
+      <article class="card" data-island="12" data-landmark="0" data-enterable="0" data-search="pan pan hades labourcamp structure #27 04-00 27">
+        <a href="shots/b_010_iid12_04-00.png" target="_blank">
+          <img loading="lazy" src="shots/b_010_iid12_04-00.png" alt="Structure #27">
+        </a>
+        <div class="meta">
+          <div class="title-row">
+            <h3>#010 — Structure #27</h3>
+            <div class="badges"><span class="badge dec">SCENERY</span></div>
+          </div>
+          <dl>
+            <div><dt>Island</dt><dd>PAN HADES LABOURCAMP (iid=12)</dd></div>
+            <div><dt>Sector</dt><dd>04-00 (sid $04)</dd></div>
+            <div><dt>Global (PAN)</dt><dd>X=425.5, Z=1799.5</dd></div>
+            <div><dt>Mesh / Extra</dt><dd>#27 / (0, 0, 0)</dd></div>
+          </dl>
+        </div>
+      </article>
+      <article class="card" data-island="12" data-landmark="1" data-enterable="1" data-search="pan pan hades labourcamp pan hades admin dept 04-01 2b">
+        <a href="shots/b_011_iid12_04-01.png" target="_blank">
+          <img loading="lazy" src="shots/b_011_iid12_04-01.png" alt="PAN HADES ADMIN DEPT">
+        </a>
+        <div class="meta">
+          <div class="title-row">
+            <h3>#011 — PAN HADES ADMIN DEPT</h3>
+            <div class="badges"><span class="badge lmk">LANDMARK</span><span class="badge ent">ENTERABLE $35</span></div>
+          </div>
+          <dl>
+            <div><dt>Island</dt><dd>PAN HADES LABOURCAMP (iid=12)</dd></div>
+            <div><dt>Sector</dt><dd>04-01 (sid $14)</dd></div>
+            <div><dt>Global (PAN)</dt><dd>X=425.5, Z=1800.5</dd></div>
+            <div><dt>Mesh / Extra</dt><dd>#2B / (0, 17, 0)</dd></div>
+          </dl>
+        </div>
+      </article></main>
+<script>
+const cards = [...document.querySelectorAll('.card')];
+const qEl = document.getElementById('q');
+const visEl = document.getElementById('visCount');
+const btnLmk = document.getElementById('btnLmk');
+const btnEnt = document.getElementById('btnEnt');
+let curIsl = 'all', onlyLmk = false, onlyEnt = false;
+function apply() {
+  const q = qEl.value.trim().toLowerCase();
+  let shown = 0;
+  for (const c of cards) {
+    const ok = (curIsl === 'all' || c.dataset.island === curIsl)
+      && (!onlyLmk || c.dataset.landmark === '1')
+      && (!onlyEnt || c.dataset.enterable === '1')
+      && (!q || c.dataset.search.includes(q));
+    c.style.display = ok ? '' : 'none';
+    if (ok) shown++;
+  }
+  visEl.textContent = shown;
+}
+document.querySelectorAll('.fbtn[data-island]').forEach(b => b.addEventListener('click', () => {
+  document.querySelectorAll('.fbtn[data-island]').forEach(x => x.classList.remove('active'));
+  b.classList.add('active');
+  curIsl = b.dataset.island;
+  apply();
+}));
+btnLmk.addEventListener('click', () => { onlyLmk = !onlyLmk; btnLmk.classList.toggle('active', onlyLmk); apply(); });
+btnEnt.addEventListener('click', () => { onlyEnt = !onlyEnt; btnEnt.classList.toggle('active', onlyEnt); apply(); });
+qEl.addEventListener('input', apply);
+</script>
+</body>
+</html>

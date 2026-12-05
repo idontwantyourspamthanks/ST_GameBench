@@ -1,0 +1,531 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Damocles — METIS Building Contact Card (26)</title>
+<style>
+  :root { --bg:#0e1116; --card:#171c24; --border:#2a3240; --text:#e6edf3; --muted:#94a3b8; --accent:#38bdf8; }
+  * { box-sizing:border-box; }
+  body { margin:0; font-family:system-ui,-apple-system,sans-serif; background:var(--bg); color:var(--text); }
+  header { position:sticky; top:0; z-index:10; background:#12161e; border-bottom:1px solid var(--border); padding:14px 20px; }
+  .head-top { display:flex; justify-content:space-between; align-items:center; flex-wrap:wrap; gap:12px; }
+  h1 { margin:0; font-size:20px; }
+  .stats { color:var(--muted); font-size:13px; margin-top:4px; }
+  .navlinks { display:flex; gap:8px; }
+  .btn { background:#1d4ed8; color:#fff; text-decoration:none; padding:6px 12px; border-radius:6px; font-size:13px; }
+  .controls { display:flex; flex-wrap:wrap; gap:8px; margin-top:12px; align-items:center; }
+  input[type=search] { background:#0b0e13; color:var(--text); border:1px solid var(--border); border-radius:6px; padding:7px 11px; min-width:250px; font-size:13px; }
+  .fbtn { background:#1e2633; color:var(--text); border:1px solid var(--border); border-radius:6px; padding:6px 10px; cursor:pointer; font-size:12px; }
+  .fbtn.active { background:#0369a1; border-color:var(--accent); }
+  main { padding:18px 20px 48px; display:grid; grid-template-columns:repeat(auto-fill, minmax(330px, 1fr)); gap:16px; }
+  .card { background:var(--card); border:1px solid var(--border); border-radius:8px; overflow:hidden; display:flex; flex-direction:column; }
+  .card img { width:100%; height:auto; display:block; image-rendering:pixelated; background:#000; border-bottom:1px solid var(--border); }
+  .meta { padding:12px 14px; }
+  .title-row { display:flex; justify-content:space-between; align-items:flex-start; gap:8px; margin-bottom:10px; }
+  .title-row h3 { margin:0; font-size:15px; line-height:1.25; }
+  .badges { display:flex; flex-wrap:wrap; gap:4px; justify-content:flex-end; }
+  .badge { font-size:10px; font-weight:700; padding:2px 6px; border-radius:4px; white-space:nowrap; }
+  .badge.lmk { background:#854d0e; color:#fef08a; }
+  .badge.tp { background:#155e75; color:#cffafe; }
+  .badge.ent { background:#1e3a8a; color:#bfdbfe; }
+  .badge.dec { background:#334155; color:#cbd5e1; }
+  dl { margin:0; display:grid; grid-template-columns:1fr 1fr; gap:6px 12px; font-size:12px; }
+  dt { color:var(--muted); font-size:11px; }
+  dd { margin:0; font-family:ui-monospace,monospace; }
+</style>
+</head>
+<body>
+<header>
+  <div class="head-top">
+    <div>
+      <h1>Damocles — METIS Building Contact Card</h1>
+      <div class="stats">26 buildings across 1 island(s) | 3 named landmarks | 21 enterable/special | <span id="visCount">26</span> shown</div>
+    </div>
+    <div class="navlinks">
+      <a class="btn" href="../../maps/metis/index.html">Road &amp; Coastline Maps</a>
+      <a class="btn" style="background:#334155;" href="../index.html">All Planets</a>
+    </div>
+  </div>
+  <div class="controls">
+    <input id="q" type="search" placeholder="Search landmark, sector (07-08), mesh (#1C)...">
+    <button class="fbtn active" data-island="all">All (26)</button>
+    <button class="fbtn" data-island="3">METIS MOONBASE (26)</button>
+    <button class="fbtn" id="btnLmk">Named Landmarks (3)</button>
+    <button class="fbtn" id="btnEnt">Enterable Only (21)</button>
+  </div>
+</header>
+<main id="grid">
+      <article class="card" data-island="3" data-landmark="0" data-enterable="1" data-search="metis metis moonbase structure #65 00-01 65">
+        <a href="shots/b_001_iid3_00-01.png" target="_blank">
+          <img loading="lazy" src="shots/b_001_iid3_00-01.png" alt="Structure #65">
+        </a>
+        <div class="meta">
+          <div class="title-row">
+            <h3>#001 — Structure #65</h3>
+            <div class="badges"><span class="badge ent">ENTERABLE $9A</span></div>
+          </div>
+          <dl>
+            <div><dt>Island</dt><dd>METIS MOONBASE (iid=3)</dd></div>
+            <div><dt>Sector</dt><dd>00-01 (sid $10)</dd></div>
+            <div><dt>Global (METIS)</dt><dd>X=2527.5, Z=1067.5</dd></div>
+            <div><dt>Mesh / Extra</dt><dd>#65 / (0, 243, 230)</dd></div>
+          </dl>
+        </div>
+      </article>
+      <article class="card" data-island="3" data-landmark="0" data-enterable="1" data-search="metis metis moonbase structure #67 00-02 67">
+        <a href="shots/b_002_iid3_00-02.png" target="_blank">
+          <img loading="lazy" src="shots/b_002_iid3_00-02.png" alt="Structure #67">
+        </a>
+        <div class="meta">
+          <div class="title-row">
+            <h3>#002 — Structure #67</h3>
+            <div class="badges"><span class="badge ent">ENTERABLE $9B</span></div>
+          </div>
+          <dl>
+            <div><dt>Island</dt><dd>METIS MOONBASE (iid=3)</dd></div>
+            <div><dt>Sector</dt><dd>00-02 (sid $20)</dd></div>
+            <div><dt>Global (METIS)</dt><dd>X=2527.5, Z=1068.5</dd></div>
+            <div><dt>Mesh / Extra</dt><dd>#67 / (0, 67, 26)</dd></div>
+          </dl>
+        </div>
+      </article>
+      <article class="card" data-island="3" data-landmark="0" data-enterable="1" data-search="metis metis moonbase structure #67 00-03 67">
+        <a href="shots/b_003_iid3_00-03.png" target="_blank">
+          <img loading="lazy" src="shots/b_003_iid3_00-03.png" alt="Structure #67">
+        </a>
+        <div class="meta">
+          <div class="title-row">
+            <h3>#003 — Structure #67</h3>
+            <div class="badges"><span class="badge ent">ENTERABLE $9B</span></div>
+          </div>
+          <dl>
+            <div><dt>Island</dt><dd>METIS MOONBASE (iid=3)</dd></div>
+            <div><dt>Sector</dt><dd>00-03 (sid $30)</dd></div>
+            <div><dt>Global (METIS)</dt><dd>X=2527.5, Z=1069.5</dd></div>
+            <div><dt>Mesh / Extra</dt><dd>#67 / (0, 67, 26)</dd></div>
+          </dl>
+        </div>
+      </article>
+      <article class="card" data-island="3" data-landmark="0" data-enterable="1" data-search="metis metis moonbase structure #67 00-04 67">
+        <a href="shots/b_004_iid3_00-04.png" target="_blank">
+          <img loading="lazy" src="shots/b_004_iid3_00-04.png" alt="Structure #67">
+        </a>
+        <div class="meta">
+          <div class="title-row">
+            <h3>#004 — Structure #67</h3>
+            <div class="badges"><span class="badge ent">ENTERABLE $9B</span></div>
+          </div>
+          <dl>
+            <div><dt>Island</dt><dd>METIS MOONBASE (iid=3)</dd></div>
+            <div><dt>Sector</dt><dd>00-04 (sid $40)</dd></div>
+            <div><dt>Global (METIS)</dt><dd>X=2527.5, Z=1070.5</dd></div>
+            <div><dt>Mesh / Extra</dt><dd>#67 / (0, 67, 26)</dd></div>
+          </dl>
+        </div>
+      </article>
+      <article class="card" data-island="3" data-landmark="0" data-enterable="1" data-search="metis metis moonbase structure #67 00-05 67">
+        <a href="shots/b_005_iid3_00-05.png" target="_blank">
+          <img loading="lazy" src="shots/b_005_iid3_00-05.png" alt="Structure #67">
+        </a>
+        <div class="meta">
+          <div class="title-row">
+            <h3>#005 — Structure #67</h3>
+            <div class="badges"><span class="badge ent">ENTERABLE $9B</span></div>
+          </div>
+          <dl>
+            <div><dt>Island</dt><dd>METIS MOONBASE (iid=3)</dd></div>
+            <div><dt>Sector</dt><dd>00-05 (sid $50)</dd></div>
+            <div><dt>Global (METIS)</dt><dd>X=2527.5, Z=1071.5</dd></div>
+            <div><dt>Mesh / Extra</dt><dd>#67 / (0, 67, 26)</dd></div>
+          </dl>
+        </div>
+      </article>
+      <article class="card" data-island="3" data-landmark="1" data-enterable="1" data-search="metis metis moonbase dooberrys solicitors 00-06 65">
+        <a href="shots/b_006_iid3_00-06.png" target="_blank">
+          <img loading="lazy" src="shots/b_006_iid3_00-06.png" alt="DOOBERRYS SOLICITORS">
+        </a>
+        <div class="meta">
+          <div class="title-row">
+            <h3>#006 — DOOBERRYS SOLICITORS</h3>
+            <div class="badges"><span class="badge lmk">LANDMARK</span><span class="badge ent">ENTERABLE $9B</span></div>
+          </div>
+          <dl>
+            <div><dt>Island</dt><dd>METIS MOONBASE (iid=3)</dd></div>
+            <div><dt>Sector</dt><dd>00-06 (sid $60)</dd></div>
+            <div><dt>Global (METIS)</dt><dd>X=2527.5, Z=1072.5</dd></div>
+            <div><dt>Mesh / Extra</dt><dd>#65 / (0, 5, 26)</dd></div>
+          </dl>
+        </div>
+      </article>
+      <article class="card" data-island="3" data-landmark="0" data-enterable="0" data-search="metis metis moonbase structure #69 01-06 69">
+        <a href="shots/b_007_iid3_01-06.png" target="_blank">
+          <img loading="lazy" src="shots/b_007_iid3_01-06.png" alt="Structure #69">
+        </a>
+        <div class="meta">
+          <div class="title-row">
+            <h3>#007 — Structure #69</h3>
+            <div class="badges"><span class="badge dec">SCENERY</span></div>
+          </div>
+          <dl>
+            <div><dt>Island</dt><dd>METIS MOONBASE (iid=3)</dd></div>
+            <div><dt>Sector</dt><dd>01-06 (sid $61)</dd></div>
+            <div><dt>Global (METIS)</dt><dd>X=2528.5, Z=1072.5</dd></div>
+            <div><dt>Mesh / Extra</dt><dd>#69 / (0, 0, 0)</dd></div>
+          </dl>
+        </div>
+      </article>
+      <article class="card" data-island="3" data-landmark="1" data-enterable="1" data-search="metis metis moonbase timewarp prison 02-06 2f">
+        <a href="shots/b_008_iid3_02-06.png" target="_blank">
+          <img loading="lazy" src="shots/b_008_iid3_02-06.png" alt="TIMEWARP PRISON">
+        </a>
+        <div class="meta">
+          <div class="title-row">
+            <h3>#008 — TIMEWARP PRISON</h3>
+            <div class="badges"><span class="badge lmk">LANDMARK</span><span class="badge ent">ENTERABLE $DA</span></div>
+          </div>
+          <dl>
+            <div><dt>Island</dt><dd>METIS MOONBASE (iid=3)</dd></div>
+            <div><dt>Sector</dt><dd>02-06 (sid $62)</dd></div>
+            <div><dt>Global (METIS)</dt><dd>X=2529.5, Z=1072.5</dd></div>
+            <div><dt>Mesh / Extra</dt><dd>#2F / (0, 0, 70)</dd></div>
+          </dl>
+        </div>
+      </article>
+      <article class="card" data-island="3" data-landmark="0" data-enterable="1" data-search="metis metis moonbase structure #28 02-00 28">
+        <a href="shots/b_009_iid3_02-00.png" target="_blank">
+          <img loading="lazy" src="shots/b_009_iid3_02-00.png" alt="Structure #28">
+        </a>
+        <div class="meta">
+          <div class="title-row">
+            <h3>#009 — Structure #28</h3>
+            <div class="badges"><span class="badge ent">ENTERABLE $96</span></div>
+          </div>
+          <dl>
+            <div><dt>Island</dt><dd>METIS MOONBASE (iid=3)</dd></div>
+            <div><dt>Sector</dt><dd>02-00 (sid $02)</dd></div>
+            <div><dt>Global (METIS)</dt><dd>X=2529.5, Z=1066.5</dd></div>
+            <div><dt>Mesh / Extra</dt><dd>#28 / (0, 158, 67)</dd></div>
+          </dl>
+        </div>
+      </article>
+      <article class="card" data-island="3" data-landmark="0" data-enterable="1" data-search="metis metis moonbase structure #68 03-00 68">
+        <a href="shots/b_010_iid3_03-00.png" target="_blank">
+          <img loading="lazy" src="shots/b_010_iid3_03-00.png" alt="Structure #68">
+        </a>
+        <div class="meta">
+          <div class="title-row">
+            <h3>#010 — Structure #68</h3>
+            <div class="badges"><span class="badge ent">ENTERABLE $95</span></div>
+          </div>
+          <dl>
+            <div><dt>Island</dt><dd>METIS MOONBASE (iid=3)</dd></div>
+            <div><dt>Sector</dt><dd>03-00 (sid $03)</dd></div>
+            <div><dt>Global (METIS)</dt><dd>X=2530.5, Z=1066.5</dd></div>
+            <div><dt>Mesh / Extra</dt><dd>#68 / (0, 239, 0)</dd></div>
+          </dl>
+        </div>
+      </article>
+      <article class="card" data-island="3" data-landmark="0" data-enterable="1" data-search="metis metis moonbase structure #65 04-00 65">
+        <a href="shots/b_011_iid3_04-00.png" target="_blank">
+          <img loading="lazy" src="shots/b_011_iid3_04-00.png" alt="Structure #65">
+        </a>
+        <div class="meta">
+          <div class="title-row">
+            <h3>#011 — Structure #65</h3>
+            <div class="badges"><span class="badge ent">ENTERABLE $9A</span></div>
+          </div>
+          <dl>
+            <div><dt>Island</dt><dd>METIS MOONBASE (iid=3)</dd></div>
+            <div><dt>Sector</dt><dd>04-00 (sid $04)</dd></div>
+            <div><dt>Global (METIS)</dt><dd>X=2531.5, Z=1066.5</dd></div>
+            <div><dt>Mesh / Extra</dt><dd>#65 / (0, 5, 231)</dd></div>
+          </dl>
+        </div>
+      </article>
+      <article class="card" data-island="3" data-landmark="0" data-enterable="0" data-search="metis metis moonbase structure #69 04-01 69">
+        <a href="shots/b_012_iid3_04-01.png" target="_blank">
+          <img loading="lazy" src="shots/b_012_iid3_04-01.png" alt="Structure #69">
+        </a>
+        <div class="meta">
+          <div class="title-row">
+            <h3>#012 — Structure #69</h3>
+            <div class="badges"><span class="badge dec">SCENERY</span></div>
+          </div>
+          <dl>
+            <div><dt>Island</dt><dd>METIS MOONBASE (iid=3)</dd></div>
+            <div><dt>Sector</dt><dd>04-01 (sid $14)</dd></div>
+            <div><dt>Global (METIS)</dt><dd>X=2531.5, Z=1067.5</dd></div>
+            <div><dt>Mesh / Extra</dt><dd>#69 / (0, 0, 0)</dd></div>
+          </dl>
+        </div>
+      </article>
+      <article class="card" data-island="3" data-landmark="0" data-enterable="0" data-search="metis metis moonbase structure #69 04-02 69">
+        <a href="shots/b_013_iid3_04-02.png" target="_blank">
+          <img loading="lazy" src="shots/b_013_iid3_04-02.png" alt="Structure #69">
+        </a>
+        <div class="meta">
+          <div class="title-row">
+            <h3>#013 — Structure #69</h3>
+            <div class="badges"><span class="badge dec">SCENERY</span></div>
+          </div>
+          <dl>
+            <div><dt>Island</dt><dd>METIS MOONBASE (iid=3)</dd></div>
+            <div><dt>Sector</dt><dd>04-02 (sid $24)</dd></div>
+            <div><dt>Global (METIS)</dt><dd>X=2531.5, Z=1068.5</dd></div>
+            <div><dt>Mesh / Extra</dt><dd>#69 / (0, 0, 0)</dd></div>
+          </dl>
+        </div>
+      </article>
+      <article class="card" data-island="3" data-landmark="0" data-enterable="1" data-search="metis metis moonbase structure #0f 04-03 0f">
+        <a href="shots/b_014_iid3_04-03.png" target="_blank">
+          <img loading="lazy" src="shots/b_014_iid3_04-03.png" alt="Structure #0F">
+        </a>
+        <div class="meta">
+          <div class="title-row">
+            <h3>#014 — Structure #0F</h3>
+            <div class="badges"><span class="badge ent">ENTERABLE $F9</span></div>
+          </div>
+          <dl>
+            <div><dt>Island</dt><dd>METIS MOONBASE (iid=3)</dd></div>
+            <div><dt>Sector</dt><dd>04-03 (sid $34)</dd></div>
+            <div><dt>Global (METIS)</dt><dd>X=2531.5, Z=1069.5</dd></div>
+            <div><dt>Mesh / Extra</dt><dd>#0F / (0, 40, 246)</dd></div>
+          </dl>
+        </div>
+      </article>
+      <article class="card" data-island="3" data-landmark="0" data-enterable="1" data-search="metis metis moonbase structure #65 04-04 65">
+        <a href="shots/b_015_iid3_04-04.png" target="_blank">
+          <img loading="lazy" src="shots/b_015_iid3_04-04.png" alt="Structure #65">
+        </a>
+        <div class="meta">
+          <div class="title-row">
+            <h3>#015 — Structure #65</h3>
+            <div class="badges"><span class="badge ent">ENTERABLE $F9</span></div>
+          </div>
+          <dl>
+            <div><dt>Island</dt><dd>METIS MOONBASE (iid=3)</dd></div>
+            <div><dt>Sector</dt><dd>04-04 (sid $44)</dd></div>
+            <div><dt>Global (METIS)</dt><dd>X=2531.5, Z=1070.5</dd></div>
+            <div><dt>Mesh / Extra</dt><dd>#65 / (0, 66, 236)</dd></div>
+          </dl>
+        </div>
+      </article>
+      <article class="card" data-island="3" data-landmark="0" data-enterable="1" data-search="metis metis moonbase structure #65 02-04 65">
+        <a href="shots/b_016_iid3_02-04.png" target="_blank">
+          <img loading="lazy" src="shots/b_016_iid3_02-04.png" alt="Structure #65">
+        </a>
+        <div class="meta">
+          <div class="title-row">
+            <h3>#016 — Structure #65</h3>
+            <div class="badges"><span class="badge ent">ENTERABLE $F7</span></div>
+          </div>
+          <dl>
+            <div><dt>Island</dt><dd>METIS MOONBASE (iid=3)</dd></div>
+            <div><dt>Sector</dt><dd>02-04 (sid $42)</dd></div>
+            <div><dt>Global (METIS)</dt><dd>X=2529.5, Z=1070.5</dd></div>
+            <div><dt>Mesh / Extra</dt><dd>#65 / (0, 223, 13)</dd></div>
+          </dl>
+        </div>
+      </article>
+      <article class="card" data-island="3" data-landmark="0" data-enterable="1" data-search="metis metis moonbase structure #68 01-01 68">
+        <a href="shots/b_017_iid3_01-01.png" target="_blank">
+          <img loading="lazy" src="shots/b_017_iid3_01-01.png" alt="Structure #68">
+        </a>
+        <div class="meta">
+          <div class="title-row">
+            <h3>#017 — Structure #68</h3>
+            <div class="badges"><span class="badge ent">ENTERABLE $95</span></div>
+          </div>
+          <dl>
+            <div><dt>Island</dt><dd>METIS MOONBASE (iid=3)</dd></div>
+            <div><dt>Sector</dt><dd>01-01 (sid $11)</dd></div>
+            <div><dt>Global (METIS)</dt><dd>X=2528.5, Z=1067.5</dd></div>
+            <div><dt>Mesh / Extra</dt><dd>#68 / (0, 239, 0)</dd></div>
+          </dl>
+        </div>
+      </article>
+      <article class="card" data-island="3" data-landmark="0" data-enterable="1" data-search="metis metis moonbase structure #68 02-01 68">
+        <a href="shots/b_018_iid3_02-01.png" target="_blank">
+          <img loading="lazy" src="shots/b_018_iid3_02-01.png" alt="Structure #68">
+        </a>
+        <div class="meta">
+          <div class="title-row">
+            <h3>#018 — Structure #68</h3>
+            <div class="badges"><span class="badge ent">ENTERABLE $95</span></div>
+          </div>
+          <dl>
+            <div><dt>Island</dt><dd>METIS MOONBASE (iid=3)</dd></div>
+            <div><dt>Sector</dt><dd>02-01 (sid $12)</dd></div>
+            <div><dt>Global (METIS)</dt><dd>X=2529.5, Z=1067.5</dd></div>
+            <div><dt>Mesh / Extra</dt><dd>#68 / (0, 239, 0)</dd></div>
+          </dl>
+        </div>
+      </article>
+      <article class="card" data-island="3" data-landmark="0" data-enterable="1" data-search="metis metis moonbase structure #68 03-01 68">
+        <a href="shots/b_019_iid3_03-01.png" target="_blank">
+          <img loading="lazy" src="shots/b_019_iid3_03-01.png" alt="Structure #68">
+        </a>
+        <div class="meta">
+          <div class="title-row">
+            <h3>#019 — Structure #68</h3>
+            <div class="badges"><span class="badge ent">ENTERABLE $95</span></div>
+          </div>
+          <dl>
+            <div><dt>Island</dt><dd>METIS MOONBASE (iid=3)</dd></div>
+            <div><dt>Sector</dt><dd>03-01 (sid $13)</dd></div>
+            <div><dt>Global (METIS)</dt><dd>X=2530.5, Z=1067.5</dd></div>
+            <div><dt>Mesh / Extra</dt><dd>#68 / (0, 239, 0)</dd></div>
+          </dl>
+        </div>
+      </article>
+      <article class="card" data-island="3" data-landmark="0" data-enterable="1" data-search="metis metis moonbase structure #65 01-03 65">
+        <a href="shots/b_020_iid3_01-03.png" target="_blank">
+          <img loading="lazy" src="shots/b_020_iid3_01-03.png" alt="Structure #65">
+        </a>
+        <div class="meta">
+          <div class="title-row">
+            <h3>#020 — Structure #65</h3>
+            <div class="badges"><span class="badge ent">ENTERABLE $F6</span></div>
+          </div>
+          <dl>
+            <div><dt>Island</dt><dd>METIS MOONBASE (iid=3)</dd></div>
+            <div><dt>Sector</dt><dd>01-03 (sid $31)</dd></div>
+            <div><dt>Global (METIS)</dt><dd>X=2528.5, Z=1069.5</dd></div>
+            <div><dt>Mesh / Extra</dt><dd>#65 / (0, 205, 206)</dd></div>
+          </dl>
+        </div>
+      </article>
+      <article class="card" data-island="3" data-landmark="0" data-enterable="0" data-search="metis metis moonbase structure #6c 03-03 6c">
+        <a href="shots/b_021_iid3_03-03.png" target="_blank">
+          <img loading="lazy" src="shots/b_021_iid3_03-03.png" alt="Structure #6C">
+        </a>
+        <div class="meta">
+          <div class="title-row">
+            <h3>#021 — Structure #6C</h3>
+            <div class="badges"><span class="badge dec">SCENERY</span></div>
+          </div>
+          <dl>
+            <div><dt>Island</dt><dd>METIS MOONBASE (iid=3)</dd></div>
+            <div><dt>Sector</dt><dd>03-03 (sid $33)</dd></div>
+            <div><dt>Global (METIS)</dt><dd>X=2530.5, Z=1069.5</dd></div>
+            <div><dt>Mesh / Extra</dt><dd>#6C / (0, 0, 0)</dd></div>
+          </dl>
+        </div>
+      </article>
+      <article class="card" data-island="3" data-landmark="0" data-enterable="0" data-search="metis metis moonbase structure #6c 02-03 6c">
+        <a href="shots/b_022_iid3_02-03.png" target="_blank">
+          <img loading="lazy" src="shots/b_022_iid3_02-03.png" alt="Structure #6C">
+        </a>
+        <div class="meta">
+          <div class="title-row">
+            <h3>#022 — Structure #6C</h3>
+            <div class="badges"><span class="badge dec">SCENERY</span></div>
+          </div>
+          <dl>
+            <div><dt>Island</dt><dd>METIS MOONBASE (iid=3)</dd></div>
+            <div><dt>Sector</dt><dd>02-03 (sid $32)</dd></div>
+            <div><dt>Global (METIS)</dt><dd>X=2529.5, Z=1069.5</dd></div>
+            <div><dt>Mesh / Extra</dt><dd>#6C / (0, 0, 0)</dd></div>
+          </dl>
+        </div>
+      </article>
+      <article class="card" data-island="3" data-landmark="0" data-enterable="1" data-search="metis metis moonbase structure #0f 03-02 0f">
+        <a href="shots/b_023_iid3_03-02.png" target="_blank">
+          <img loading="lazy" src="shots/b_023_iid3_03-02.png" alt="Structure #0F">
+        </a>
+        <div class="meta">
+          <div class="title-row">
+            <h3>#023 — Structure #0F</h3>
+            <div class="badges"><span class="badge ent">ENTERABLE $F7</span></div>
+          </div>
+          <dl>
+            <div><dt>Island</dt><dd>METIS MOONBASE (iid=3)</dd></div>
+            <div><dt>Sector</dt><dd>03-02 (sid $23)</dd></div>
+            <div><dt>Global (METIS)</dt><dd>X=2530.5, Z=1068.5</dd></div>
+            <div><dt>Mesh / Extra</dt><dd>#0F / (0, 50, 156)</dd></div>
+          </dl>
+        </div>
+      </article>
+      <article class="card" data-island="3" data-landmark="0" data-enterable="1" data-search="metis metis moonbase structure #0f 03-04 0f">
+        <a href="shots/b_024_iid3_03-04.png" target="_blank">
+          <img loading="lazy" src="shots/b_024_iid3_03-04.png" alt="Structure #0F">
+        </a>
+        <div class="meta">
+          <div class="title-row">
+            <h3>#024 — Structure #0F</h3>
+            <div class="badges"><span class="badge ent">ENTERABLE $F8</span></div>
+          </div>
+          <dl>
+            <div><dt>Island</dt><dd>METIS MOONBASE (iid=3)</dd></div>
+            <div><dt>Sector</dt><dd>03-04 (sid $43)</dd></div>
+            <div><dt>Global (METIS)</dt><dd>X=2530.5, Z=1070.5</dd></div>
+            <div><dt>Mesh / Extra</dt><dd>#0F / (0, 206, 100)</dd></div>
+          </dl>
+        </div>
+      </article>
+      <article class="card" data-island="3" data-landmark="0" data-enterable="1" data-search="metis metis moonbase structure #65 02-02 65">
+        <a href="shots/b_025_iid3_02-02.png" target="_blank">
+          <img loading="lazy" src="shots/b_025_iid3_02-02.png" alt="Structure #65">
+        </a>
+        <div class="meta">
+          <div class="title-row">
+            <h3>#025 — Structure #65</h3>
+            <div class="badges"><span class="badge ent">ENTERABLE $F7</span></div>
+          </div>
+          <dl>
+            <div><dt>Island</dt><dd>METIS MOONBASE (iid=3)</dd></div>
+            <div><dt>Sector</dt><dd>02-02 (sid $22)</dd></div>
+            <div><dt>Global (METIS)</dt><dd>X=2529.5, Z=1068.5</dd></div>
+            <div><dt>Mesh / Extra</dt><dd>#65 / (0, 190, 216)</dd></div>
+          </dl>
+        </div>
+      </article>
+      <article class="card" data-island="3" data-landmark="1" data-enterable="1" data-search="metis metis moonbase nixon intrcourt 05-06 a0">
+        <a href="shots/b_026_iid3_05-06.png" target="_blank">
+          <img loading="lazy" src="shots/b_026_iid3_05-06.png" alt="NIXON INTRCOURT">
+        </a>
+        <div class="meta">
+          <div class="title-row">
+            <h3>#026 — NIXON INTRCOURT</h3>
+            <div class="badges"><span class="badge lmk">LANDMARK</span><span class="badge ent">ENTERABLE $07</span></div>
+          </div>
+          <dl>
+            <div><dt>Island</dt><dd>METIS MOONBASE (iid=3)</dd></div>
+            <div><dt>Sector</dt><dd>05-06 (sid $65)</dd></div>
+            <div><dt>Global (METIS)</dt><dd>X=2532.5, Z=1072.5</dd></div>
+            <div><dt>Mesh / Extra</dt><dd>#A0 / (0, 172, 120)</dd></div>
+          </dl>
+        </div>
+      </article></main>
+<script>
+const cards = [...document.querySelectorAll('.card')];
+const qEl = document.getElementById('q');
+const visEl = document.getElementById('visCount');
+const btnLmk = document.getElementById('btnLmk');
+const btnEnt = document.getElementById('btnEnt');
+let curIsl = 'all', onlyLmk = false, onlyEnt = false;
+function apply() {
+  const q = qEl.value.trim().toLowerCase();
+  let shown = 0;
+  for (const c of cards) {
+    const ok = (curIsl === 'all' || c.dataset.island === curIsl)
+      && (!onlyLmk || c.dataset.landmark === '1')
+      && (!onlyEnt || c.dataset.enterable === '1')
+      && (!q || c.dataset.search.includes(q));
+    c.style.display = ok ? '' : 'none';
+    if (ok) shown++;
+  }
+  visEl.textContent = shown;
+}
+document.querySelectorAll('.fbtn[data-island]').forEach(b => b.addEventListener('click', () => {
+  document.querySelectorAll('.fbtn[data-island]').forEach(x => x.classList.remove('active'));
+  b.classList.add('active');
+  curIsl = b.dataset.island;
+  apply();
+}));
+btnLmk.addEventListener('click', () => { onlyLmk = !onlyLmk; btnLmk.classList.toggle('active', onlyLmk); apply(); });
+btnEnt.addEventListener('click', () => { onlyEnt = !onlyEnt; btnEnt.classList.toggle('active', onlyEnt); apply(); });
+qEl.addEventListener('input', apply);
+</script>
+</body>
+</html>
