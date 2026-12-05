@@ -34,10 +34,12 @@ games/*/*/extracted/
 **/work/manual*
 **/work/guide*
 **/work/**/*.png
+!games/**/docs/**/*.png
 **/work/**/*.bin
 **/work/**/*.sav
 **/work/**/*.st
 **/*.png
+!games/**/docs/**/*.png
 **/*.sav
 # Build outputs contain patched game files
 **/build/
