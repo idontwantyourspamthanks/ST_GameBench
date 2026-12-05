@@ -1545,12 +1545,20 @@
       }
     ],
     "interaction": {
-      "panel_type": "computer_terminal",
+      "oid": 56,
+      "ptype": 5,
+      "sub_idx": "0x00",
+      "panel_type": "directory_browser",
+      "color_dark": "0x036",
+      "color_light": "0x257",
+      "css_dark": "#006dda",
+      "css_light": "#48b6ff",
       "controls": [
-        "KEYBOARD / COMMAND PROMPT",
-        "DIRECTORY / FILES"
+        "+ / - BROWSE",
+        "READ ENTRY"
       ],
-      "summary": "Interactive A-to-Z information terminal."
+      "summary": "A-to-Z Directory Browser ($4d506 -> $4d572).",
+      "notes": "Interactive A-to-Z information terminal."
     },
     "render_file": "renders/o_056_a_to_z_computer.png"
   },
@@ -2085,7 +2093,7 @@
     "hdr_type": "raw_verts",
     "hdr_val": "0xffce",
     "price_ecu": 0,
-    "category": "Furniture",
+    "category": "Interactive / Panel",
     "vertices": 32,
     "faces": 13,
     "bbox": {
@@ -2112,7 +2120,20 @@
         "flags": "0x0504"
       }
     ],
-    "interaction": null,
+    "interaction": {
+      "oid": 84,
+      "ptype": 6,
+      "sub_idx": "0x06",
+      "panel_type": "appliance_panel",
+      "color_dark": "0x600",
+      "color_light": "0x755",
+      "css_dark": "#da0000",
+      "css_light": "#ffb6b6",
+      "controls": [
+        "ACTIVATE / TOGGLE"
+      ],
+      "summary": "Interactive Appliance / Toggle Panel."
+    },
     "render_file": "renders/o_084_sideboard.png"
   },
   {
@@ -2124,7 +2145,7 @@
     "hdr_type": "raw_verts",
     "hdr_val": "0xffec",
     "price_ecu": 0,
-    "category": "Furniture",
+    "category": "Interactive / Panel",
     "vertices": 24,
     "faces": 9,
     "bbox": {
@@ -2151,7 +2172,20 @@
         "flags": "0x0504"
       }
     ],
-    "interaction": null,
+    "interaction": {
+      "oid": 85,
+      "ptype": 6,
+      "sub_idx": "0x08",
+      "panel_type": "appliance_panel",
+      "color_dark": "0x600",
+      "color_light": "0x755",
+      "css_dark": "#da0000",
+      "css_light": "#ffb6b6",
+      "controls": [
+        "ACTIVATE / TOGGLE"
+      ],
+      "summary": "Interactive Appliance / Toggle Panel."
+    },
     "render_file": "renders/o_085_cupboard.png"
   },
   {
@@ -2163,7 +2197,7 @@
     "hdr_type": "raw_verts",
     "hdr_val": "0xffec",
     "price_ecu": 0,
-    "category": "Item / Fixture",
+    "category": "Interactive / Panel",
     "vertices": 52,
     "faces": 15,
     "bbox": {
@@ -2190,7 +2224,20 @@
         "flags": "0x0d04"
       }
     ],
-    "interaction": null,
+    "interaction": {
+      "oid": 86,
+      "ptype": 6,
+      "sub_idx": "0x0a",
+      "panel_type": "appliance_panel",
+      "color_dark": "0x600",
+      "color_light": "0x755",
+      "css_dark": "#da0000",
+      "css_light": "#ffb6b6",
+      "controls": [
+        "ACTIVATE / TOGGLE"
+      ],
+      "summary": "Interactive Appliance / Toggle Panel."
+    },
     "render_file": "renders/o_086_hi_fi.png"
   },
   {
@@ -2202,7 +2249,7 @@
     "hdr_type": "raw_verts",
     "hdr_val": "0x0000",
     "price_ecu": 0,
-    "category": "Item / Fixture",
+    "category": "Interactive / Panel",
     "vertices": 18,
     "faces": 11,
     "bbox": {
@@ -2229,7 +2276,20 @@
         "flags": "0x0404"
       }
     ],
-    "interaction": null,
+    "interaction": {
+      "oid": 87,
+      "ptype": 6,
+      "sub_idx": "0x0c",
+      "panel_type": "appliance_panel",
+      "color_dark": "0x600",
+      "color_light": "0x755",
+      "css_dark": "#da0000",
+      "css_light": "#ffb6b6",
+      "controls": [
+        "ACTIVATE / TOGGLE"
+      ],
+      "summary": "Interactive Appliance / Toggle Panel."
+    },
     "render_file": "renders/o_087_washbasin.png"
   },
   {
@@ -2464,11 +2524,19 @@
       }
     ],
     "interaction": {
-      "panel_type": "remote_control",
+      "oid": 93,
+      "ptype": 6,
+      "sub_idx": "0x00",
+      "panel_type": "appliance_panel",
+      "color_dark": "0x044",
+      "color_light": "0x377",
+      "css_dark": "#009191",
+      "css_light": "#6dffff",
       "controls": [
-        "CHANNEL SWITCH"
+        "ACTIVATE / TOGGLE"
       ],
-      "summary": "Remote control for Television sets."
+      "summary": "Interactive Appliance / Toggle Panel.",
+      "notes": "Remote control for Television sets."
     },
     "render_file": "renders/o_093_tv_control.png"
   },
@@ -2691,12 +2759,21 @@
       }
     ],
     "interaction": {
-      "panel_type": "computer_terminal",
+      "oid": 101,
+      "ptype": 4,
+      "sub_idx": "0x00",
+      "panel_type": "authors_console",
+      "color_dark": "0x666",
+      "color_light": "0x444",
+      "css_dark": "#dadada",
+      "css_light": "#919191",
       "controls": [
-        "KEYBOARD / SYSTEM CONSOLE",
-        "DESTRUCTIBLE"
+        "+ / - SCROLL",
+        "ENTER (EXECUTE)"
       ],
-      "summary": "Author's personal computer in Author's House; triggers security/president messages if removed or destroyed."
+      "summary": "Author's Control Console ($4d4d0 -> $4c8d2): toggles live system flags.",
+      "precondition": "Requires boarding AUTHOR'S CHAIR (oid=14, $7a90 == $0e); fires message #$2a.",
+      "notes": "Author's personal computer in Author's House; triggers security/president messages if removed or destroyed."
     },
     "render_file": "renders/o_101_authors_computer.png"
   },
@@ -2737,13 +2814,43 @@
       }
     ],
     "interaction": {
-      "panel_type": "keypad_panel",
+      "oid": 102,
+      "ptype": 2,
+      "sub_idx": "0x0a",
+      "panel_type": "document_reader",
+      "color_dark": "0x603",
+      "color_light": "0x725",
+      "css_dark": "#da006d",
+      "css_light": "#ff48b6",
       "controls": [
-        "0-9 KEYPAD",
-        "ENTER (OPEN)",
-        "* (RESET/CLEAR)"
+        "PAGE UP / DOWN",
+        "READ PAGES"
       ],
-      "summary": "Wall/floor safe with numeric keypad panel (hdr=0x8009). Prompts 'ENTER' to open and '*' to reset."
+      "summary": "Document / Page Reader ($4db9e -> $73500).",
+      "precondition": "Requires NOVAGEN SAFE unlocked ($7a60 != 0) via keypad.",
+      "pages": [
+        {
+          "tab": "AC",
+          "text": "PAUL - ON YOUR IDEA TO USE THE AC FOR TESTING - NO THANKS - I FIND IT POSITIVELY TERRIFYING -BJ"
+        },
+        {
+          "tab": "TIMESAVE",
+          "text": "BJ- THE MOBILE TRANSPORTER ROUTINE IS NOW IN -PW"
+        },
+        {
+          "tab": "YOU WISH",
+          "text": "PAUL - WHAT'S THIS ABOUT A WISHES SOLUTION? - BJ"
+        },
+        {
+          "tab": "MILLIONS",
+          "text": "PAUL - MO HAS DONE SOME SPECTACULAR GRAPHICS FORTHE ACHERON TRANSLATION OF THE MIDAS PUZZLE - BJ"
+        },
+        {
+          "tab": "LLOYDS",
+          "text": "BJ - I CONFIRM THAT THE DISPOSABLE PLANET DOES CREATE A DIVERSION IF CRACKED WITHIN 1:30 HR -PW"
+        }
+      ],
+      "notes": "Wall/floor safe with numeric keypad panel (hdr=0x8009). Prompts 'ENTER' to open and '*' to reset."
     },
     "render_file": "renders/o_102_novagen_safe.png"
   },
@@ -2756,7 +2863,7 @@
     "hdr_type": "raw_verts",
     "hdr_val": "0xfff6",
     "price_ecu": 10000,
-    "category": "Item / Fixture",
+    "category": "Interactive / Panel",
     "vertices": 19,
     "faces": 7,
     "bbox": {
@@ -2783,7 +2890,27 @@
         "flags": "0x0504"
       }
     ],
-    "interaction": null,
+    "interaction": {
+      "oid": 103,
+      "ptype": 2,
+      "sub_idx": "0x24",
+      "panel_type": "document_reader",
+      "color_dark": "0x431",
+      "color_light": "0x741",
+      "css_dark": "#916d24",
+      "css_light": "#ff9124",
+      "controls": [
+        "PAGE UP / DOWN",
+        "READ PAGES"
+      ],
+      "summary": "Document / Page Reader ($4db9e -> $73500).",
+      "pages": [
+        {
+          "tab": "TIME",
+          "text": "ANY ATTEMPT TO DIVERT THE COMET ORBIT MUST BE DONE WITHIN 1 HR 30 MIN OF YOUR ARRIVAL"
+        }
+      ]
+    },
     "render_file": "renders/o_103_wallclock.png"
   },
   {
@@ -2901,11 +3028,30 @@
       }
     ],
     "interaction": {
-      "panel_type": "comms_panel",
+      "oid": 106,
+      "ptype": 2,
+      "sub_idx": "0x22",
+      "panel_type": "document_reader",
+      "color_dark": "0x303",
+      "color_light": "0x707",
+      "css_dark": "#6d006d",
+      "css_light": "#ff00ff",
       "controls": [
-        "PICK UP / CALL"
+        "PAGE UP / DOWN",
+        "READ PAGES"
       ],
-      "summary": "Interactive wall-mounted telephone."
+      "summary": "Document / Page Reader ($4db9e -> $73500).",
+      "pages": [
+        {
+          "tab": "MESSAGE",
+          "text": "FROM THE STATE PRESIDENTS TEMPORARY OFFICE: I FORGOT TO TELL YOU THAT THE A-Z COMPUTER IN ERIS POST OFFICE AT 14-11 COULD BE MOST USEFUL"
+        },
+        {
+          "tab": "ALSO",
+          "text": "SOME IDIOT LEFT THE KEY TO THE NOVAGEN OFFICE IN THE PUB ON DION EAST"
+        }
+      ],
+      "notes": "Interactive wall-mounted telephone."
     },
     "render_file": "renders/o_106_wall_phone.png"
   },
@@ -2996,7 +3142,7 @@
     "hdr_type": "raw_verts",
     "hdr_val": "0xfff9",
     "price_ecu": 650,
-    "category": "Item / Fixture",
+    "category": "Interactive / Panel",
     "vertices": 16,
     "faces": 11,
     "bbox": {
@@ -3023,7 +3169,47 @@
         "flags": "0x0504"
       }
     ],
-    "interaction": null,
+    "interaction": {
+      "oid": 109,
+      "ptype": 2,
+      "sub_idx": "0x02",
+      "panel_type": "document_reader",
+      "color_dark": "0x433",
+      "color_light": "0x644",
+      "css_dark": "#916d6d",
+      "css_light": "#da9191",
+      "controls": [
+        "PAGE UP / DOWN",
+        "READ PAGES"
+      ],
+      "summary": "Document / Page Reader ($4db9e -> $73500).",
+      "pages": [
+        {
+          "tab": "DATE 1",
+          "text": "DAMOCLES RELEASE DATE - EASTER 89"
+        },
+        {
+          "tab": "DATE 2",
+          "text": "DAMOCLES RELEASE DATE - PC SHOW 89"
+        },
+        {
+          "tab": "DATE 3",
+          "text": "DAMOCLES RELEASE DATE - CHRISMAS 89"
+        },
+        {
+          "tab": "DATE 4",
+          "text": "DAMOCLES RELEASE DATE - MARCH 90"
+        },
+        {
+          "tab": "DATE 5",
+          "text": "DAMOCLES RELEASE DATE - APRIL 90"
+        },
+        {
+          "tab": "ITEM",
+          "text": "A SPECTRUM 48K COMPUTER"
+        }
+      ]
+    },
     "render_file": "renders/o_109_rubbish_bin.png"
   },
   {
@@ -3074,7 +3260,7 @@
     "hdr_type": "raw_verts",
     "hdr_val": "0x0014",
     "price_ecu": 14200,
-    "category": "Item / Fixture",
+    "category": "Interactive / Panel",
     "vertices": 32,
     "faces": 20,
     "bbox": {
@@ -3101,7 +3287,71 @@
         "flags": "0x0504"
       }
     ],
-    "interaction": null,
+    "interaction": {
+      "oid": 111,
+      "ptype": 2,
+      "sub_idx": "0x00",
+      "panel_type": "document_reader",
+      "color_dark": "0x333",
+      "color_light": "0x555",
+      "css_dark": "#6d6d6d",
+      "css_light": "#b6b6b6",
+      "controls": [
+        "PAGE UP / DOWN",
+        "READ PAGES"
+      ],
+      "summary": "Document / Page Reader ($4db9e -> $73500).",
+      "pages": [
+        {
+          "tab": "ACTIVE",
+          "text": "MEMO 24-12-89 TO ROBERT REGRET WE SHALL NOTNOT NOW MAKE CHRISTMAS RELEASE DATE - BRUCE"
+        },
+        {
+          "tab": "BENSON",
+          "text": "REFER TO CONFIDENTIAL FILE IN SAFE"
+        },
+        {
+          "tab": "BOSHER",
+          "text": "FILE NOTE: CHECK BAR ARRANGEMENTS OK WITH TIM"
+        },
+        {
+          "tab": "CREDITS",
+          "text": "WITH MEGA THANKS TO MO WARDEN FOR CREATING AND PRODUCING SOME INSPIRED DAMOCLES DATA DESIGNS AND TO NEIL TOLOUSE FOR HIS MAJOR CONTIBUTION - - - - - MANY THANKS TO JACK MOORBY FOR PRINTED GRAPHICS AND TO MARTIN AS EVER FOR CONSTRUCTIVE CRITICISM"
+        },
+        {
+          "tab": "DAMOCLES",
+          "text": "FILE OPENED 20 MAR 1986 - PAUL'S NAME FOR MERC2"
+        },
+        {
+          "tab": "HACKERS",
+          "text": "PLEASE WRITE YOUR NAME HERE - - - AND (CONT P94)"
+        },
+        {
+          "tab": "JOKES",
+          "text": "CONTAINS A LIST OF PROJECTED RELEASE DATES ONLY!"
+        },
+        {
+          "tab": "LEO",
+          "text": "FILE NOTE: STARSIGN - HAS A GOOD EYE FOR A CLUE"
+        },
+        {
+          "tab": "PLAYTEST",
+          "text": "TA TO JASON MARTIN - MARK BEDFORD - EDDIE FISHER"
+        },
+        {
+          "tab": "QUEST",
+          "text": "STOP LOOKING IN OUR FILES AND GET ON WITH IT!"
+        },
+        {
+          "tab": "TOP TEN",
+          "text": "GREETINGS TO TEN 'OUT OF THE HAT' OF THOSE WHOSECALLS ON DAMOCLES PROGRESS MAKE IT SO WORTHWHILE STANDBY ALASTAIR HOOPER - STUART GILL - ALEX GRAHAM STEVE HARDING - JOHN MILFORD - IAN ROBSON DAVE ROFFEY - STEVE SEARGENT - ROB WILLIAMS AND RUSS LANIER WHO'S FLYING IN TO BUY LUNCH! AND ALSO REGARDS TO HARRODS' ANONYMOUS V I P"
+        },
+        {
+          "tab": "UNIVERSE",
+          "text": "MEMO TO TIM: CHECK PAUL'S AMBITION TO HAVE MORE THAN ONE SOLAR SYSTEM NEXT TIME - AND I DO MEAN CHECK IT AS IN STOP IT - PLEASE! - BJ"
+        }
+      ]
+    },
     "render_file": "renders/o_111_novagen_cabinet.png"
   },
   {
@@ -3113,7 +3363,7 @@
     "hdr_type": "raw_verts",
     "hdr_val": "0x0000",
     "price_ecu": 750,
-    "category": "Item / Fixture",
+    "category": "Interactive / Panel",
     "vertices": 25,
     "faces": 24,
     "bbox": {
@@ -3140,7 +3390,47 @@
         "flags": "0x0500"
       }
     ],
-    "interaction": null,
+    "interaction": {
+      "oid": 112,
+      "ptype": 2,
+      "sub_idx": "0x0c",
+      "panel_type": "document_reader",
+      "color_dark": "0x004",
+      "color_light": "0x227",
+      "css_dark": "#000091",
+      "css_light": "#4848ff",
+      "controls": [
+        "PAGE UP / DOWN",
+        "READ PAGES"
+      ],
+      "summary": "Document / Page Reader ($4db9e -> $73500).",
+      "pages": [
+        {
+          "tab": "01-01",
+          "text": "A MECHANOID - THIS MODEL NOW DISABLED CONSIDERABLY INCONVENIENCED THE PALYARS ON TARG"
+        },
+        {
+          "tab": "01-03",
+          "text": "A CASPER HANLEY EAGLE 8 SE - 'CHEESE'"
+        },
+        {
+          "tab": "03-01",
+          "text": "THE DART - FIRST MASS PRODUCED PERSONAL AIRCRAFT"
+        },
+        {
+          "tab": "03-03",
+          "text": "LANDING OF FIRST GAEAN PERSONNED SPACE FLIGHT"
+        },
+        {
+          "tab": "03-05",
+          "text": "A HEXAPOD - FORERUNNER OF BEST CUPAND SAUCER"
+        },
+        {
+          "tab": "05-05",
+          "text": "A SPRINTCAR - HOLDS LAND SPEED RECORD OF 3775"
+        }
+      ]
+    },
     "render_file": "renders/o_112_museum_guide.png"
   },
   {
@@ -3488,7 +3778,7 @@
     "hdr_type": "raw_verts",
     "hdr_val": "0xffe2",
     "price_ecu": 12990,
-    "category": "Item / Fixture",
+    "category": "Interactive / Panel",
     "vertices": 41,
     "faces": 12,
     "bbox": {
@@ -3515,7 +3805,20 @@
         "flags": "0x0404"
       }
     ],
-    "interaction": null,
+    "interaction": {
+      "oid": 121,
+      "ptype": 6,
+      "sub_idx": "0x02",
+      "panel_type": "appliance_panel",
+      "color_dark": "0x404",
+      "color_light": "0x737",
+      "css_dark": "#910091",
+      "css_light": "#ff6dff",
+      "controls": [
+        "ACTIVATE / TOGGLE"
+      ],
+      "summary": "Interactive Appliance / Toggle Panel."
+    },
     "render_file": "renders/o_121_ghettoblaster.png"
   },
   {
@@ -3644,7 +3947,7 @@
     "hdr_type": "raw_verts",
     "hdr_val": "0x0006",
     "price_ecu": 10,
-    "category": "Item / Fixture",
+    "category": "Interactive / Panel",
     "vertices": 14,
     "faces": 6,
     "bbox": {
@@ -3671,7 +3974,31 @@
         "flags": "0x0404"
       }
     ],
-    "interaction": null,
+    "interaction": {
+      "oid": 125,
+      "ptype": 2,
+      "sub_idx": "0x08",
+      "panel_type": "document_reader",
+      "color_dark": "0x432",
+      "color_light": "0x763",
+      "css_dark": "#916d48",
+      "css_light": "#ffda6d",
+      "controls": [
+        "PAGE UP / DOWN",
+        "READ PAGES"
+      ],
+      "summary": "Document / Page Reader ($4db9e -> $73500).",
+      "pages": [
+        {
+          "tab": "ACKNOL",
+          "text": "TO PROFESSOR RALPH HANTZEN I ACKNOWLEDGE RECEIPT OF THE ITEM SENT WHICH I TAKE TO BE A SOMEWHAT UNUSUAL MEANS OF CLEARING YOUR LONG OUTSTANDING PERSONAL ACCOUNT OVERDRAFT - - - - - I HAVE TRADED THIS LOCALLY FOR SUFFICIENT FUNDS"
+        },
+        {
+          "tab": "RECEIPT",
+          "text": "FROM GAEA BANK TO MEGA TRADING POST 05-06 GAEA RECEIVED 30,000 IGC'S FOR HOUSEHOLD ITEM"
+        }
+      ]
+    },
     "render_file": "renders/o_125_receipt.png"
   },
   {
@@ -3845,7 +4172,7 @@
     "hdr_type": "raw_verts",
     "hdr_val": "0xfff6",
     "price_ecu": 0,
-    "category": "Item / Fixture",
+    "category": "Interactive / Panel",
     "vertices": 24,
     "faces": 17,
     "bbox": {
@@ -3861,7 +4188,59 @@
       ]
     },
     "placements": [],
-    "interaction": null,
+    "interaction": {
+      "oid": 131,
+      "ptype": 2,
+      "sub_idx": "0x04",
+      "panel_type": "document_reader",
+      "color_dark": "0x434",
+      "color_light": "0x646",
+      "css_dark": "#916d91",
+      "css_light": "#da91da",
+      "controls": [
+        "PAGE UP / DOWN",
+        "READ PAGES"
+      ],
+      "summary": "Document / Page Reader ($4db9e -> $73500).",
+      "pages": [
+        {
+          "tab": "TITLE",
+          "text": "WISHFUL THINKING OF A MERCENARY"
+        },
+        {
+          "tab": "PAGE 1",
+          "text": "I WISH I HAD A CHEESE SANDWICH"
+        },
+        {
+          "tab": "PAGE 2",
+          "text": "I WISH THAT I COULD RECEIVE ONE MILLION CREDITS"
+        },
+        {
+          "tab": "PAGE 3",
+          "text": "I WISH THAT I COULD SAVE ERIS FROM DAMOCLES"
+        },
+        {
+          "tab": "PAGE 4",
+          "text": "I WISH THAT I HAD MORE TIME"
+        },
+        {
+          "tab": "PAGE 5",
+          "text": "I WISH I COULD SAVE BOTH ERIS AND DAMOCLES"
+        },
+        {
+          "tab": "PAGE 6",
+          "text": "I WISH THAT THE UNIVERSE WAS MORE COLOURFUL"
+        },
+        {
+          "tab": "PAGE 7",
+          "text": "I WISH TO KNOW HOW TO USE THE AUTHOR'S COMPUTER"
+        },
+        {
+          "tab": "PAGE 8",
+          "text": "I WISH I HAD MERCENARY III NOW"
+        }
+      ]
+    },
     "render_file": "renders/o_131_book.png"
   },
   {
@@ -3901,7 +4280,7 @@
     "hdr_type": "raw_verts",
     "hdr_val": "0xfff6",
     "price_ecu": 550,
-    "category": "Item / Fixture",
+    "category": "Interactive / Panel",
     "vertices": 33,
     "faces": 14,
     "bbox": {
@@ -3917,7 +4296,47 @@
       ]
     },
     "placements": [],
-    "interaction": null,
+    "interaction": {
+      "oid": 133,
+      "ptype": 2,
+      "sub_idx": "0x06",
+      "panel_type": "document_reader",
+      "color_dark": "0x334",
+      "color_light": "0x446",
+      "css_dark": "#6d6d91",
+      "css_light": "#9191da",
+      "controls": [
+        "PAGE UP / DOWN",
+        "READ PAGES"
+      ],
+      "summary": "Document / Page Reader ($4db9e -> $73500).",
+      "pages": [
+        {
+          "tab": "ACTION",
+          "text": "SAVE ERIS FROM DAMOCLES IN A FEW HOURS"
+        },
+        {
+          "tab": "ANNIV",
+          "text": "MERCENARY 1 FIFTH BIRTHDAY PARTY NOVAGEN OFFICE"
+        },
+        {
+          "tab": "CLUES",
+          "text": "NO ENTRY"
+        },
+        {
+          "tab": "INVEST",
+          "text": "UNLESS CONFIDENCE RETURNS - GET OUT OF ECU'S"
+        },
+        {
+          "tab": "LUNCH",
+          "text": "AT HATHAWAYS WINE BAR ON SNOW ISLAND"
+        },
+        {
+          "tab": "PHONE",
+          "text": "NO POINT"
+        }
+      ]
+    },
     "render_file": "renders/o_133_filofax.png"
   },
   {
@@ -4133,7 +4552,7 @@
     "hdr_type": "raw_verts",
     "hdr_val": "0x0028",
     "price_ecu": 79900,
-    "category": "Item / Fixture",
+    "category": "Interactive / Panel",
     "vertices": 24,
     "faces": 10,
     "bbox": {
@@ -4149,7 +4568,31 @@
       ]
     },
     "placements": [],
-    "interaction": null,
+    "interaction": {
+      "oid": 141,
+      "ptype": 2,
+      "sub_idx": "0x20",
+      "panel_type": "document_reader",
+      "color_dark": "0x330",
+      "color_light": "0x770",
+      "css_dark": "#6d6d00",
+      "css_light": "#ffff00",
+      "controls": [
+        "PAGE UP / DOWN",
+        "READ PAGES"
+      ],
+      "summary": "Document / Page Reader ($4db9e -> $73500).",
+      "pages": [
+        {
+          "tab": "SHIPPERS",
+          "text": "AMONG MY EFFECTS REMOVED INTO YOUR 09-02 STORAGEIS A VERY VALUABLE PIANO- PLEASE TAKE EXTRA CARE"
+        },
+        {
+          "tab": "LAB NOTE",
+          "text": "ON YOUR REQUEST FOR FURTHER INFO ON THE NOVABOMBIT'S POWER EQUIVALENT IS EIGHT MAXSET EXPLOSIVES"
+        }
+      ]
+    },
     "render_file": "renders/o_141_fax.png"
   },
   {
@@ -4161,7 +4604,7 @@
     "hdr_type": "raw_verts",
     "hdr_val": "0x003c",
     "price_ecu": 49900,
-    "category": "Item / Fixture",
+    "category": "Interactive / Panel",
     "vertices": 24,
     "faces": 12,
     "bbox": {
@@ -4177,7 +4620,27 @@
       ]
     },
     "placements": [],
-    "interaction": null,
+    "interaction": {
+      "oid": 142,
+      "ptype": 2,
+      "sub_idx": "0x1e",
+      "panel_type": "document_reader",
+      "color_dark": "0x033",
+      "color_light": "0x077",
+      "css_dark": "#006d6d",
+      "css_light": "#00ffff",
+      "controls": [
+        "PAGE UP / DOWN",
+        "READ PAGES"
+      ],
+      "summary": "Document / Page Reader ($4db9e -> $73500).",
+      "pages": [
+        {
+          "tab": "COPY",
+          "text": "WE NOTE THE ADDITIONAL FLY-THROUGH FACILITY IN YOUR MK5 ACME TRANSPORTERS AND ALTHOUGH PRESENT REQUIREMENTS ARE FOR INTERNAL USE WE APPRECIATE THIS ADDITIONAL FEATURE - PLEASE INSTALL A MK5"
+        }
+      ]
+    },
     "render_file": "renders/o_142_photocopier.png"
   },
   {
@@ -4189,7 +4652,7 @@
     "hdr_type": "raw_verts",
     "hdr_val": "0x0006",
     "price_ecu": 420,
-    "category": "Item / Fixture",
+    "category": "Interactive / Panel",
     "vertices": 14,
     "faces": 6,
     "bbox": {
@@ -4205,7 +4668,47 @@
       ]
     },
     "placements": [],
-    "interaction": null,
+    "interaction": {
+      "oid": 143,
+      "ptype": 2,
+      "sub_idx": "0x14",
+      "panel_type": "document_reader",
+      "color_dark": "0x630",
+      "color_light": "0x752",
+      "css_dark": "#da6d00",
+      "css_light": "#ffb648",
+      "controls": [
+        "PAGE UP / DOWN",
+        "READ PAGES"
+      ],
+      "summary": "Document / Page Reader ($4db9e -> $73500).",
+      "pages": [
+        {
+          "tab": "ADMIN HQ",
+          "text": "FROM ERIS POST OFFICE HQ 12-14 CAPITAL CITY TO BRANCH SORTING OFFICER 00-03 SNOW ISLAND DEAR BILL - YOU SEEM TO HAVE LOST FOUR PARCELS PLEASE SEND ME COPIES OF YOUR LOSS REPORT FORMS"
+        },
+        {
+          "tab": "REPLY",
+          "text": "TO ERIS POST OFFICE TEMPORARY HQ 00-10 BI DION DEAR SID - ENCLOSED ARE COPY LOSS REPORT FORMS SEE YOU TOMORROW TO WATCH THE COMET ON TV - BILL"
+        },
+        {
+          "tab": "LOST 1",
+          "text": "ADDRESSED ERIS STATE PRESIDENT- VESTA PARLIAMENT REFUSED DELIVERY AND ORDERED RETURN TO SENDER THE PROFS NEW LAB ADDRESS TRACED - COPY ENCLOSED"
+        },
+        {
+          "tab": "LOST 2",
+          "text": "SENT COMMISSIONER OF POLICE SELLERS ERIS CAPITALRETURNED TODAY MARKED 'GONE AWAY' AND HELD HERE"
+        },
+        {
+          "tab": "LOST 3",
+          "text": "TO WILBERFORCE K DODD - GOVENOR - BANK OF GAEA WILL WRITE TO THE LOCAL POSTMAN FOR REPORT"
+        },
+        {
+          "tab": "LOST 4",
+          "text": "SENT TO LORD CHIEF JUSTICE PICKLES - NIC - METIS WILL WRITE TO THE LOCAL POSTMAN FOR REPORT"
+        }
+      ]
+    },
     "render_file": "renders/o_143_clipboard.png"
   },
   {
@@ -4217,7 +4720,7 @@
     "hdr_type": "raw_verts",
     "hdr_val": "0xffec",
     "price_ecu": 0,
-    "category": "Item / Fixture",
+    "category": "Interactive / Panel",
     "vertices": 24,
     "faces": 15,
     "bbox": {
@@ -4233,7 +4736,21 @@
       ]
     },
     "placements": [],
-    "interaction": null,
+    "interaction": {
+      "oid": 145,
+      "ptype": 3,
+      "sub_idx": "0x00",
+      "panel_type": "detonator_timer",
+      "color_dark": "0x600",
+      "color_light": "0x755",
+      "css_dark": "#da0000",
+      "css_light": "#ffb6b6",
+      "controls": [
+        "+ / - TIMER",
+        "ENTER (ARM)"
+      ],
+      "summary": "Countdown Arming Panel ($4d6a0): arms Explosive (oids 75..83)."
+    },
     "render_file": "renders/o_145_timed_detonator.png"
   },
   {
@@ -4245,7 +4762,7 @@
     "hdr_type": "raw_verts",
     "hdr_val": "0x0014",
     "price_ecu": 50,
-    "category": "Item / Fixture",
+    "category": "Interactive / Panel",
     "vertices": 12,
     "faces": 5,
     "bbox": {
@@ -4261,7 +4778,51 @@
       ]
     },
     "placements": [],
-    "interaction": null,
+    "interaction": {
+      "oid": 146,
+      "ptype": 2,
+      "sub_idx": "0x10",
+      "panel_type": "document_reader",
+      "color_dark": "0x306",
+      "color_light": "0x527",
+      "css_dark": "#6d00da",
+      "css_light": "#b648ff",
+      "controls": [
+        "PAGE UP / DOWN",
+        "READ PAGES"
+      ],
+      "summary": "Document / Page Reader ($4db9e -> $73500).",
+      "pages": [
+        {
+          "tab": "THU 12TH",
+          "text": "MONIQUE - LAST NIGHT I FIXED YOUR WORD PROCESSOR"
+        },
+        {
+          "tab": "FRI 13TH",
+          "text": "MONIQUE - LETTER TO NOVAGEN AS FOLLOWS: PAUL - I KNOW THERE'S EVERY REASON TO BE LATE BUT I MUST HAVE THE FOUR DETONATORS COMPLETED AND READY FOR ME TO PRIME BY THE 18TH LATEST PARAGRAPH DAMOCLES IS DUE IN 2 WEEKS! - REGARDS - RALPH"
+        },
+        {
+          "tab": "TUE 17TH",
+          "text": "MONIQUE - LETTER TO STATE PRESIDENT AS FOLLOWS MY DEAR MARGARET - THANK YOU FOR YOUR LETTER PARAGRAPH I DO KNOW THAT THERE ARE ONLY TEN DAYS TO GO ON THE PROJECT FOR THE DESTRUCTION OF DAMOCLES PARAGRAPH THE BOMB IS COMPLETE AND ALTHOUGH NOVAGEN IS BEHIND SCHEDULE - THE DETONATORS WILL BE POSTED TO YOU AND THE THREE OTHER TRUSTEES IN GOOD TIME PARAGRAPH I DO LOOK FORWARD TO OUR CHESS GAME NEXT WEEK YOURS AFFECTIONATELY - RALPH"
+        },
+        {
+          "tab": "WED 18TH",
+          "text": "MONIQUE - DESPATCH DETONATORS TO TRUSTEES TODAY"
+        },
+        {
+          "tab": "FRI 20TH",
+          "text": "MONIQUE - NONE OF THE DETONATORS HAVE ARRIVED! PLEASE CHECK URGENTLY WITH ERIS POST OFFICE I'M OFF TO THE COUNTRY HOUSE FOR THE WEEKEND"
+        },
+        {
+          "tab": "TUE 24TH",
+          "text": "MONIQUE - IT JUST WILL NOT DO TO KNOW THAT ALL FOUR PARCELS HAVE BEEN TEMPORARILY LOST BY THE POST OFFICE SORTING BRANCH ON SNOW ISLAND - - - - - THERE IS NO TIME TO MAKE ANY MORE DETONATORS! I WANT POSITIVE RESULTS BY TOMORROW - RALPH - - - - - PS I'M WITH THE STATE PRESIDENT THIS EVENING"
+        },
+        {
+          "tab": "WED 25TH",
+          "text": "MONIQUE - IF THAT */-#! PHONES - TELL HER I HAVEGONE ON HOLIDAY - AND NOT TO ERIS EITHER - RALPH"
+        }
+      ]
+    },
     "render_file": "renders/o_146_memo_pad.png"
   },
   {
@@ -4273,7 +4834,7 @@
     "hdr_type": "raw_verts",
     "hdr_val": "0x0000",
     "price_ecu": 4900,
-    "category": "Item / Fixture",
+    "category": "Interactive / Panel",
     "vertices": 24,
     "faces": 17,
     "bbox": {
@@ -4289,7 +4850,27 @@
       ]
     },
     "placements": [],
-    "interaction": null,
+    "interaction": {
+      "oid": 147,
+      "ptype": 2,
+      "sub_idx": "0x1a",
+      "panel_type": "document_reader",
+      "color_dark": "0x112",
+      "color_light": "0x556",
+      "css_dark": "#242448",
+      "css_light": "#b6b6da",
+      "controls": [
+        "PAGE UP / DOWN",
+        "READ PAGES"
+      ],
+      "summary": "Document / Page Reader ($4db9e -> $73500).",
+      "pages": [
+        {
+          "tab": "MESSAGE",
+          "text": "CALLER SAID WHY ARE YOU IN THE BACCHUS FLESHPOTS WHEN YOU ARE SUPPOSED TO BE WORKING"
+        }
+      ]
+    },
     "render_file": "renders/o_147_phone_message.png"
   },
   {
@@ -4301,7 +4882,7 @@
     "hdr_type": "raw_verts",
     "hdr_val": "0x0000",
     "price_ecu": 24000,
-    "category": "Item / Fixture",
+    "category": "Interactive / Panel",
     "vertices": 32,
     "faces": 10,
     "bbox": {
@@ -4317,7 +4898,27 @@
       ]
     },
     "placements": [],
-    "interaction": null,
+    "interaction": {
+      "oid": 148,
+      "ptype": 2,
+      "sub_idx": "0x1c",
+      "panel_type": "document_reader",
+      "color_dark": "0x030",
+      "color_light": "0x060",
+      "css_dark": "#006d00",
+      "css_light": "#00da00",
+      "controls": [
+        "PAGE UP / DOWN",
+        "READ PAGES"
+      ],
+      "summary": "Document / Page Reader ($4db9e -> $73500).",
+      "pages": [
+        {
+          "tab": "ANSWER",
+          "text": "HELLO - THIS IS NOVAGEN SOFTWARE DAMOCLES IS FINISHED AND WE ARE AWAY ON HOLIDAY CAN WE SUGGEST YOU BUY A BLUE BEACON LOCATOR AT MENTOR 02-01 - TO KEEP YOU BUSY UNTIL OUR RETURN"
+        }
+      ]
+    },
     "render_file": "renders/o_148_ansafone.png"
   },
   {
@@ -4329,7 +4930,7 @@
     "hdr_type": "raw_verts",
     "hdr_val": "0x0000",
     "price_ecu": 99900,
-    "category": "Item / Fixture",
+    "category": "Interactive / Panel",
     "vertices": 38,
     "faces": 22,
     "bbox": {
@@ -4345,7 +4946,20 @@
       ]
     },
     "placements": [],
-    "interaction": null,
+    "interaction": {
+      "oid": 149,
+      "ptype": 6,
+      "sub_idx": "0x0e",
+      "panel_type": "appliance_panel",
+      "color_dark": "0x640",
+      "color_light": "0x760",
+      "css_dark": "#da9100",
+      "css_light": "#ffda00",
+      "controls": [
+        "ACTIVATE / TOGGLE"
+      ],
+      "summary": "Interactive Appliance / Toggle Panel."
+    },
     "render_file": "renders/o_149_geiger_counter.png"
   },
   {
@@ -4357,7 +4971,7 @@
     "hdr_type": "raw_verts",
     "hdr_val": "0x0028",
     "price_ecu": 750,
-    "category": "Item / Fixture",
+    "category": "Interactive / Panel",
     "vertices": 16,
     "faces": 10,
     "bbox": {
@@ -4373,7 +4987,63 @@
       ]
     },
     "placements": [],
-    "interaction": null,
+    "interaction": {
+      "oid": 150,
+      "ptype": 2,
+      "sub_idx": "0x12",
+      "panel_type": "document_reader",
+      "color_dark": "0x140",
+      "color_light": "0x461",
+      "css_dark": "#249100",
+      "css_light": "#91da24",
+      "controls": [
+        "PAGE UP / DOWN",
+        "READ PAGES"
+      ],
+      "summary": "Document / Page Reader ($4db9e -> $73500).",
+      "pages": [
+        {
+          "tab": "SECRET",
+          "text": "THIS INFO CLASSIFIED UNDER OFFICIAL SECRETS ACT THIS FILE IS CLASSIFIED AS TOP SECRET AND SHOULD BE KEPT SECURE IN A LOCKED SAFE AT ALL TIMES"
+        },
+        {
+          "tab": "PENALTY",
+          "text": "THE PENALTY FOR LEAKING ANY CONTENT OF THIS FILEIS 15 YEARS MINIMUM AT THE PAN HADES LABOUR CAMP"
+        },
+        {
+          "tab": "POWER",
+          "text": "THE NOVABOMB OPERATES BEYOND PREVIOUS KNOWN LAWSOF PHYSICS - IS INSTANTANEOUS IN EFFECT - AND IS CAPABLE OF DESTROYING THE LARGEST OF PLANETS!"
+        },
+        {
+          "tab": "PURPOSE",
+          "text": "THE DESTRUCTION OF THE COMET DAMOCLES"
+        },
+        {
+          "tab": "LOCATION",
+          "text": "KNOWN ONLY TO THE PROF FOR DELIVERY ON THE DAY"
+        },
+        {
+          "tab": "METHOD",
+          "text": "PLACE ON SURFACE OF COMET - REMOTE DETONATION!"
+        },
+        {
+          "tab": "SAFETY",
+          "text": "THE BOMB REQUIRES NO SPECIAL CONDITIONS IN STOREOR TRANSIT - IT EMITS A DETECTABLE LOW LEVEL OF RADIATION AT LEVELS OK FOR 1 HOUR OF EXPOSURE!"
+        },
+        {
+          "tab": "DETONATE",
+          "text": "FOUR INDIVIDUALLY CODED DETONATORS ARE NECESSARY EACH SWITCHED ON AND TRANSMITTING TO DETONATE"
+        },
+        {
+          "tab": "DISGUISE",
+          "text": "FOR ADDITIONAL SECURITY THE DETONATORS ARE DISGUISED AS ORDINARY HOUSEHOLD ITEMS"
+        },
+        {
+          "tab": "SECURITY",
+          "text": "THE INTEGRITY OF FOUR PROMINENT PEOPLE HOLDING DETONATORS AND A RELIABLE FIFTH HOLDING THE BOMB MEETS GOVERNMENT SAFETY REGULATIONS"
+        }
+      ]
+    },
     "render_file": "renders/o_150_top_secret_file.png"
   },
   {
@@ -4385,7 +5055,7 @@
     "hdr_type": "raw_verts",
     "hdr_val": "0x0014",
     "price_ecu": 1500,
-    "category": "Item / Fixture",
+    "category": "Interactive / Panel",
     "vertices": 13,
     "faces": 7,
     "bbox": {
@@ -4401,7 +5071,67 @@
       ]
     },
     "placements": [],
-    "interaction": null,
+    "interaction": {
+      "oid": 151,
+      "ptype": 2,
+      "sub_idx": "0x0e",
+      "panel_type": "document_reader",
+      "color_dark": "0x036",
+      "color_light": "0x257",
+      "css_dark": "#006dda",
+      "css_light": "#48b6ff",
+      "controls": [
+        "PAGE UP / DOWN",
+        "READ PAGES"
+      ],
+      "summary": "Document / Page Reader ($4db9e -> $73500).",
+      "pages": [
+        {
+          "tab": "PROBLEM",
+          "text": "THE COMET DAMOCLES IS ON A COLLISION COURSE WITH ERIS - SEE CHART D.1745 FOR TRAJECTORY"
+        },
+        {
+          "tab": "HISTORY",
+          "text": "A PARLIAMENTARY COMMITTEE HAS BEEN SITTING FOR THE LAST THIRTY YEARS TO CONSIDER THE PROBLEM AND HAS PUBLISHED MANY REPORTS - ALL TO NO AVAIL"
+        },
+        {
+          "tab": "SOLUTION",
+          "text": "RUMOUR HAS IT THAT THERE CAN BE AS MANY AS FIVE WAYS TO SOLVE THE PROBLEM - THE ONLY PROGRESS SO FAR WAS REPORTED BY PROFESSOR RALPH HANTZEN IN THE DEVELOPMENT OF AN IMMENSELY POWERFUL BOMB"
+        },
+        {
+          "tab": "SETBACK",
+          "text": "UNFORTUNATELY THE ERIS STATE PRESIDENT AND THE THE PROF HAD A FIERCE ARGUMENT FOLLOWING FROM AGAME OF CHESS - HANTZEN HAS NOT BEEN SEEN SINCE"
+        },
+        {
+          "tab": "HANTZEN",
+          "text": "HEAD OF HANTZEN INDUSTRIES WHICH OPERATES AT THE FOREFRONT OF TECHNOLOGY WITH PRODUCTS RANGING FROM TIN OPENERS TO TIME MACHINES (CRYOGENIC)"
+        },
+        {
+          "tab": "OTHER",
+          "text": "THE MYSTICAL ORDER OF CARPENTERS MAINTAIN THAT A DEVICE GIVING ACCESS TO A PROFITABLE SOLUTION IS IN EXISTANCE - AND THE AUTHOR DOES CONCEED THAT IF SO - SUCH A PROSPECT MAY NOT BE UNIQUE"
+        },
+        {
+          "tab": "POLITICS",
+          "text": "THE DION VERDANT PARTY -DARK GREEN CHAPTER- HAVEMOVED TO PLACE A PRESERVATION ORDER ON DAMOCLES!"
+        },
+        {
+          "tab": "REWARD",
+          "text": "LLOYDS GROUP 4 HAVE OFFERED AN ADDITIONAL REWARD OF 25,000,000 ICG'S FOR THE SALVATION OF ERIS IF ACHIEVED WITHOUT DESTRUCTION OF THE COMET"
+        },
+        {
+          "tab": "REASON",
+          "text": "LLOYDS CONSIDER DAMOCLES WILL BE A VALUABLE TOURIST ATTRACTION ON PROJECTED FUTURE VISITS"
+        },
+        {
+          "tab": "TIME",
+          "text": "YOUR PANEL DISPLAY IS TUNED TO ERIS TIME TO GO BEFORE DAMOCLES HITS - PLEASE NOTE THAT INTERGALACTIC TRAVEL TAKES YOU VERY LITTLE TIME BUT RAPIDLY DECAYS THE 'ERIS TIME' AVAILABLE"
+        },
+        {
+          "tab": "NEXT",
+          "text": "AFTER FULLY READING THIS FILE - PLEASE TAKE THE ELEVATOR TO MY OFFICE IN THIS BUILDING LOCATED AT THE END OF THE CORRIDOR ON THE SECOND FLOOR"
+        }
+      ]
+    },
     "render_file": "renders/o_151_damocles_file.png"
   },
   {
@@ -4441,7 +5171,7 @@
     "hdr_type": "raw_verts",
     "hdr_val": "0x0004",
     "price_ecu": 50000,
-    "category": "Item / Fixture",
+    "category": "Interactive / Panel",
     "vertices": 16,
     "faces": 14,
     "bbox": {
@@ -4457,7 +5187,39 @@
       ]
     },
     "placements": [],
-    "interaction": null,
+    "interaction": {
+      "oid": 153,
+      "ptype": 2,
+      "sub_idx": "0x16",
+      "panel_type": "document_reader",
+      "color_dark": "0x543",
+      "color_light": "0x765",
+      "css_dark": "#b6916d",
+      "css_light": "#ffdab6",
+      "controls": [
+        "PAGE UP / DOWN",
+        "READ PAGES"
+      ],
+      "summary": "Document / Page Reader ($4db9e -> $73500).",
+      "pages": [
+        {
+          "tab": "PROPOSAL",
+          "text": "THE FOLLOWING SUMMARY IS OF PROPOSED LEGISLATION"
+        },
+        {
+          "tab": "PAPER 1",
+          "text": "THE STATE PRESIDENT HAS PROPOSED A NEW TAX IDEA A SIMPLE LEVY ON EVERY MEMBER OF THE COMMUNITY AND BELEIVES THIS WILL BE ELECTORALY POPULAR"
+        },
+        {
+          "tab": "PAPER 2",
+          "text": "AN AMEMDMENT CLAUSE 56 TO LAWS ON PEOPLES RIGHTS CALLING FOR EQUAL OPPORTUNITY AND FREEDOM FOR GREEN HAIRED PURPLE SKINNED QUADRUPEDS PROVIDED THEY SUPPORT THE GAMMA SQUARE BALL TEAM"
+        },
+        {
+          "tab": "PAPER 3",
+          "text": "THE GAMMA TRADE COMMISSION HAVE MOVED FOR AN END TO THE LONG TRADITION OF TRADING POSTS IN DEALING WITH ONLY ONE ITEM AT A TIME STRONGLY OPPOSED BY THE MENTOR CHAMBER OF TRADE"
+        }
+      ]
+    },
     "render_file": "renders/o_153_scroll.png"
   },
   {
@@ -4469,7 +5231,7 @@
     "hdr_type": "raw_verts",
     "hdr_val": "0x0000",
     "price_ecu": 80,
-    "category": "Item / Fixture",
+    "category": "Interactive / Panel",
     "vertices": 16,
     "faces": 5,
     "bbox": {
@@ -4485,7 +5247,27 @@
       ]
     },
     "placements": [],
-    "interaction": null,
+    "interaction": {
+      "oid": 154,
+      "ptype": 2,
+      "sub_idx": "0x18",
+      "panel_type": "document_reader",
+      "color_dark": "0x446",
+      "color_light": "0x335",
+      "css_dark": "#9191da",
+      "css_light": "#6d6db6",
+      "controls": [
+        "PAGE UP / DOWN",
+        "READ PAGES"
+      ],
+      "summary": "Document / Page Reader ($4db9e -> $73500).",
+      "pages": [
+        {
+          "tab": "ENCLOSED",
+          "text": "PROF HANTZENS NEW ADDRESS IS UR CITY 07-01"
+        }
+      ]
+    },
     "render_file": "renders/o_154_note_pad.png"
   },
   {

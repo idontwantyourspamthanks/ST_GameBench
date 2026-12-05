@@ -48,6 +48,79 @@ def _st_rgb(c: int) -> tuple[int, int, int]:
     return (((c >> 8) & 7) * 255 // 7, ((c >> 4) & 7) * 255 // 7, (c & 7) * 255 // 7)
 
 
+def _css_hex(rgb: tuple[int, int, int]) -> str:
+    return f"#{rgb[0]:02x}{rgb[1]:02x}{rgb[2]:02x}"
+
+
+def _parse_documents(ram: bytes) -> dict[int, list[dict[str, str]]]:
+    """Parse all ptype=2 document streams from the $73500 offset table."""
+    base = 0x73500
+    docs: dict[int, list[dict[str, str]]] = {}
+    for sub in range(0, 0x26, 2):
+        off = _u16(ram, base + sub)
+        addr = base + off
+        if addr + 5 >= len(ram):
+            continue
+        length = _u16(ram, addr)
+        raw = ram[addr + 5 : addr + 5 + length]
+        pages: list[dict[str, str]] = []
+        for chunk in raw.split(b"\x00"):
+            txt = "".join(chr(b) if 32 <= b < 127 else " " for b in chunk)
+            if not txt.strip():
+                continue
+            tab = txt[:8].strip() or f"PAGE {len(pages)+1}"
+            body = " ".join(txt[8:].split())
+            if not body:
+                body = " ".join(txt.split())
+            pages.append({"tab": tab, "text": body})
+        docs[sub] = pages
+    return docs
+
+
+def _parse_panel_table(ram: bytes) -> dict[int, dict[str, object]]:
+    """Parse the 29-entry 8-byte interaction panel table at $4d2c4."""
+    docs = _parse_documents(ram)
+    engine_names = {
+        2: ("document_reader", ["PAGE UP / DOWN", "READ PAGES"], "Document / Page Reader ($4db9e -> $73500)."),
+        3: ("detonator_timer", ["+ / - TIMER", "ENTER (ARM)"], "Countdown Arming Panel ($4d6a0): arms Explosive (oids 75..83)."),
+        4: ("authors_console", ["+ / - SCROLL", "ENTER (EXECUTE)"], "Author's Control Console ($4d4d0 -> $4c8d2): toggles live system flags."),
+        5: ("directory_browser", ["+ / - BROWSE", "READ ENTRY"], "A-to-Z Directory Browser ($4d506 -> $4d572)."),
+        6: ("appliance_panel", ["ACTIVATE / TOGGLE"], "Interactive Appliance / Toggle Panel."),
+    }
+    preconditions = {
+        101: "Requires boarding AUTHOR'S CHAIR (oid=14, $7a90 == $0e); fires message #$2a.",
+        102: "Requires NOVAGEN SAFE unlocked ($7a60 != 0) via keypad.",
+    }
+    panels: dict[int, dict[str, object]] = {}
+    q = 0x4D2C4
+    while ram[q] != 0:
+        oid = ram[q]
+        ptype = ram[q + 1]
+        sub_idx = ram[q + 2]
+        c_dark = _u16(ram, q + 4) & 0x0777
+        c_light = _u16(ram, q + 6) & 0x0777
+        pname, ctrls, eng_sum = engine_names.get(ptype, (f"ptype_{ptype}", ["ACTIVATE"], f"Panel engine ptype={ptype}."))
+        rec: dict[str, object] = {
+            "oid": oid,
+            "ptype": ptype,
+            "sub_idx": f"0x{sub_idx:02x}",
+            "panel_type": pname,
+            "color_dark": f"0x{c_dark:03x}",
+            "color_light": f"0x{c_light:03x}",
+            "css_dark": _css_hex(_st_rgb(c_dark)),
+            "css_light": _css_hex(_st_rgb(c_light)),
+            "controls": list(ctrls),
+            "summary": eng_sum,
+        }
+        if oid in preconditions:
+            rec["precondition"] = preconditions[oid]
+        if ptype == 2 and sub_idx in docs:
+            rec["pages"] = docs[sub_idx]
+        panels[oid] = rec
+        q += 8
+    return panels
+
+
 def _bcd_price(w: int) -> int:
     # 4-nibble BCD * 1000 or direct BCD digits? In Damocles $0250 -> 250 or 2500 ECU
     val = 0
@@ -326,6 +399,7 @@ def parse_objects(ram: bytes) -> list[ObjectDef]:
         price = _bcd_price(_u16(ram, addr - 18))
         by_addr.setdefault(addr, []).append((oid, nm, price))
 
+    panel_table = _parse_panel_table(ram)
     objs: list[ObjectDef] = []
     for idx, (addr, items) in enumerate(sorted(by_addr.items(), key=lambda kv: kv[1][0][0]), start=1):
         oids = [x[0] for x in items]
@@ -333,6 +407,14 @@ def parse_objects(ram: bytes) -> list[ObjectDef]:
         price = items[0][2]
         hdr_type, hdr_val, verts, faces = _decode_mesh(ram, addr)
         cat, inter = _classify(nm, oids, hdr_type)
+        for oid in oids:
+            if oid in panel_table:
+                cat = "Interactive / Panel"
+                merged = dict(panel_table[oid])
+                if inter and "summary" in inter:
+                    merged["notes"] = inter["summary"]
+                inter = merged
+                break
         places = []
         for oid in oids:
             places.extend(slot_places.get(oid, []))
@@ -459,9 +541,38 @@ def write_outputs(objs: list[ObjectDef]) -> tuple[Path, Path]:
         inter_html = ""
         if o.interaction:
             ctrls = ", ".join(str(x) for x in o.interaction["controls"])  # type: ignore[index]
+            swatches = ""
+            if "css_dark" in o.interaction:
+                cd = str(o.interaction["css_dark"])
+                cl = str(o.interaction["css_light"])
+                pt = o.interaction["ptype"]
+                si = o.interaction["sub_idx"]
+                swatches = (
+                    f'<div class="panel-bar">'
+                    f'<span class="swatch" style="background:{cd}" title="Dark {o.interaction["color_dark"]}"></span>'
+                    f'<span class="swatch" style="background:{cl}" title="Light {o.interaction["color_light"]}"></span>'
+                    f'<code>ptype={pt} sub={si}</code>'
+                    f'</div>'
+                )
+            pre_html = ""
+            if "precondition" in o.interaction:
+                pre_html = f'<div class="precond"><strong>Precondition:</strong> {html.escape(str(o.interaction["precondition"]))}</div>'
+            pages_html = ""
+            if "pages" in o.interaction and o.interaction["pages"]:
+                pages = o.interaction["pages"]  # type: ignore[assignment]
+                pg_items = "".join(
+                    f'<div class="pg"><span class="pg-tab">{html.escape(p["tab"])}</span> {html.escape(p["text"])}</div>'
+                    for p in pages
+                )
+                pages_html = (
+                    f'<details class="docbox"><summary>Read Document ({len(pages)} page(s))</summary>'
+                    f'<div class="doc-pages" style="border-left:3px solid {o.interaction.get("css_light", "#38bdf8")};">{pg_items}</div></details>'
+                )
             inter_html = (
-                f'<div class="inter"><strong>Panel / Controls:</strong> {html.escape(ctrls)}<br>'
-                f'<span class="muted">{html.escape(str(o.interaction["summary"]))}</span></div>'
+                f'<div class="inter">{swatches}'
+                f'<strong>Panel / Controls:</strong> {html.escape(ctrls)}<br>'
+                f'<span class="muted">{html.escape(str(o.interaction["summary"]))}</span>'
+                f'{pre_html}{pages_html}</div>'
             )
 
         sblob = f"{o.name} {o.category} {oid_str} {place_str} {o.hdr_type}".lower()
@@ -538,6 +649,14 @@ def write_outputs(objs: list[ObjectDef]) -> tuple[Path, Path]:
   dt {{ color:var(--muted); font-size:11px; }}
   dd {{ margin:0; font-family:ui-monospace,monospace; }}
   .inter {{ margin-top:10px; padding:8px 10px; background:#0f172a; border:1px solid #1e3a5f; border-radius:6px; font-size:12px; line-height:1.35; }}
+  .panel-bar {{ display:flex; align-items:center; gap:6px; margin-bottom:6px; font-size:11px; color:#cbd5e1; }}
+  .swatch {{ display:inline-block; width:14px; height:14px; border-radius:3px; border:1px solid #475569; }}
+  .precond {{ margin-top:6px; color:#fbbf24; font-size:11px; }}
+  .docbox {{ margin-top:8px; }}
+  .docbox summary {{ cursor:pointer; color:#38bdf8; font-weight:600; font-size:12px; }}
+  .doc-pages {{ margin-top:6px; padding-left:8px; display:flex; flex-direction:column; gap:6px; max-height:220px; overflow:auto; }}
+  .pg {{ font-family:ui-monospace,monospace; font-size:11px; color:#e2e8f0; background:#090d16; padding:5px 7px; border-radius:4px; }}
+  .pg-tab {{ color:#fbbf24; font-weight:700; margin-right:6px; }}
   .muted {{ color:var(--muted); }}
 </style>
 </head>

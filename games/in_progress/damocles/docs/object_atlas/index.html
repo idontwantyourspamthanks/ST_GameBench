@@ -28,22 +28,30 @@
   dt { color:var(--muted); font-size:11px; }
   dd { margin:0; font-family:ui-monospace,monospace; }
   .inter { margin-top:10px; padding:8px 10px; background:#0f172a; border:1px solid #1e3a5f; border-radius:6px; font-size:12px; line-height:1.35; }
+  .panel-bar { display:flex; align-items:center; gap:6px; margin-bottom:6px; font-size:11px; color:#cbd5e1; }
+  .swatch { display:inline-block; width:14px; height:14px; border-radius:3px; border:1px solid #475569; }
+  .precond { margin-top:6px; color:#fbbf24; font-size:11px; }
+  .docbox { margin-top:8px; }
+  .docbox summary { cursor:pointer; color:#38bdf8; font-weight:600; font-size:12px; }
+  .doc-pages { margin-top:6px; padding-left:8px; display:flex; flex-direction:column; gap:6px; max-height:220px; overflow:auto; }
+  .pg { font-family:ui-monospace,monospace; font-size:11px; color:#e2e8f0; background:#090d16; padding:5px 7px; border-radius:4px; }
+  .pg-tab { color:#fbbf24; font-weight:700; margin-right:6px; }
   .muted { color:var(--muted); }
 </style>
 </head>
 <body>
 <header>
   <h1>Damocles — 3D Object &amp; Interaction Panel Contact Card</h1>
-  <div class="stats">177 unique named objects from $4bd10 | 26 interactive / panel-bearing | <span id="visCount">177</span> shown | <a style="color:#38bdf8;" href="../atlas/index.html">Gamma Building Atlas</a></div>
+  <div class="stats">177 unique named objects from $4bd10 | 50 interactive / panel-bearing | <span id="visCount">177</span> shown | <a style="color:#38bdf8;" href="../atlas/index.html">Gamma Building Atlas</a></div>
   <div class="controls">
     <input id="q" type="search" placeholder="Search object name, OID, planet, panel...">
     <button class="fbtn active" data-cat="all">All (177)</button>
-    <button class="fbtn" data-cat="Furniture">Furniture (30)</button>
-        <button class="fbtn" data-cat="Interactive / Panel">Interactive / Panel (15)</button>
-        <button class="fbtn" data-cat="Item / Fixture">Item / Fixture (104)</button>
+    <button class="fbtn" data-cat="Furniture">Furniture (28)</button>
+        <button class="fbtn" data-cat="Interactive / Panel">Interactive / Panel (39)</button>
+        <button class="fbtn" data-cat="Item / Fixture">Item / Fixture (82)</button>
         <button class="fbtn" data-cat="Key / Access">Key / Access (17)</button>
         <button class="fbtn" data-cat="Vehicle / Boardable">Vehicle / Boardable (11)</button>
-    <button class="fbtn" id="btnPanel">Has Interaction Panel (26)</button>
+    <button class="fbtn" id="btnPanel">Has Interaction Panel (50)</button>
   </div>
 </header>
 <main id="grid">
@@ -648,7 +656,7 @@
         <div class="meta">
           <div class="title-row">
             <h3>A TO Z COMPUTER</h3>
-            <div class="badges"><span class="badge cat">Interactive / Panel</span><span class="badge pan">COMPUTER_TERMINAL</span></div>
+            <div class="badges"><span class="badge cat">Interactive / Panel</span><span class="badge pan">DIRECTORY_BROWSER</span></div>
           </div>
           <dl>
             <div><dt>OID(s)</dt><dd>#56</dd></div>
@@ -656,7 +664,7 @@
             <div><dt>Geometry</dt><dd>44v / 7f</dd></div>
             <div><dt>World Slot</dt><dd>ERIS / CAPITAL CITY 12-14</dd></div>
           </dl>
-          <div class="inter"><strong>Panel / Controls:</strong> KEYBOARD / COMMAND PROMPT, DIRECTORY / FILES<br><span class="muted">Interactive A-to-Z information terminal.</span></div>
+          <div class="inter"><div class="panel-bar"><span class="swatch" style="background:#006dda" title="Dark 0x036"></span><span class="swatch" style="background:#48b6ff" title="Light 0x257"></span><code>ptype=5 sub=0x00</code></div><strong>Panel / Controls:</strong> + / - BROWSE, READ ENTRY<br><span class="muted">A-to-Z Directory Browser ($4d506 -&gt; $4d572).</span></div>
         </div>
       </article>
       <article class="card" data-cat="Item / Fixture" data-panel="0" data-search="sights item / fixture #57..#298 (2) eris / capital city 01-14 raw_verts">
@@ -803,14 +811,14 @@
           <div class="inter"><strong>Panel / Controls:</strong> SELECT IN INVENTORY -&gt; ARM, DROP / TIMER<br><span class="muted">Timed explosive armed from the inventory window.</span></div>
         </div>
       </article>
-      <article class="card" data-cat="Furniture" data-panel="0" data-search="sideboard furniture #84 gaea / ur city 07-01 raw_verts">
+      <article class="card" data-cat="Interactive / Panel" data-panel="1" data-search="sideboard interactive / panel #84 gaea / ur city 07-01 raw_verts">
         <a href="renders/o_084_sideboard.png" target="_blank">
           <img loading="lazy" src="renders/o_084_sideboard.png" alt="SIDEBOARD">
         </a>
         <div class="meta">
           <div class="title-row">
             <h3>SIDEBOARD</h3>
-            <div class="badges"><span class="badge cat">Furniture</span></div>
+            <div class="badges"><span class="badge cat">Interactive / Panel</span><span class="badge pan">APPLIANCE_PANEL</span></div>
           </div>
           <dl>
             <div><dt>OID(s)</dt><dd>#84</dd></div>
@@ -818,17 +826,17 @@
             <div><dt>Geometry</dt><dd>32v / 13f</dd></div>
             <div><dt>World Slot</dt><dd>GAEA / UR CITY 07-01</dd></div>
           </dl>
-          
+          <div class="inter"><div class="panel-bar"><span class="swatch" style="background:#da0000" title="Dark 0x600"></span><span class="swatch" style="background:#ffb6b6" title="Light 0x755"></span><code>ptype=6 sub=0x06</code></div><strong>Panel / Controls:</strong> ACTIVATE / TOGGLE<br><span class="muted">Interactive Appliance / Toggle Panel.</span></div>
         </div>
       </article>
-      <article class="card" data-cat="Furniture" data-panel="0" data-search="cupboard furniture #85 eris / snow island 03-00 raw_verts">
+      <article class="card" data-cat="Interactive / Panel" data-panel="1" data-search="cupboard interactive / panel #85 eris / snow island 03-00 raw_verts">
         <a href="renders/o_085_cupboard.png" target="_blank">
           <img loading="lazy" src="renders/o_085_cupboard.png" alt="CUPBOARD">
         </a>
         <div class="meta">
           <div class="title-row">
             <h3>CUPBOARD</h3>
-            <div class="badges"><span class="badge cat">Furniture</span></div>
+            <div class="badges"><span class="badge cat">Interactive / Panel</span><span class="badge pan">APPLIANCE_PANEL</span></div>
           </div>
           <dl>
             <div><dt>OID(s)</dt><dd>#85</dd></div>
@@ -836,17 +844,17 @@
             <div><dt>Geometry</dt><dd>24v / 9f</dd></div>
             <div><dt>World Slot</dt><dd>ERIS / SNOW ISLAND 03-00</dd></div>
           </dl>
-          
+          <div class="inter"><div class="panel-bar"><span class="swatch" style="background:#da0000" title="Dark 0x600"></span><span class="swatch" style="background:#ffb6b6" title="Light 0x755"></span><code>ptype=6 sub=0x08</code></div><strong>Panel / Controls:</strong> ACTIVATE / TOGGLE<br><span class="muted">Interactive Appliance / Toggle Panel.</span></div>
         </div>
       </article>
-      <article class="card" data-cat="Item / Fixture" data-panel="0" data-search="hi-fi item / fixture #86 gaea / chaldea metropolis 05-06 raw_verts">
+      <article class="card" data-cat="Interactive / Panel" data-panel="1" data-search="hi-fi interactive / panel #86 gaea / chaldea metropolis 05-06 raw_verts">
         <a href="renders/o_086_hi_fi.png" target="_blank">
           <img loading="lazy" src="renders/o_086_hi_fi.png" alt="HI-FI">
         </a>
         <div class="meta">
           <div class="title-row">
             <h3>HI-FI</h3>
-            <div class="badges"><span class="badge cat">Item / Fixture</span></div>
+            <div class="badges"><span class="badge cat">Interactive / Panel</span><span class="badge pan">APPLIANCE_PANEL</span></div>
           </div>
           <dl>
             <div><dt>OID(s)</dt><dd>#86</dd></div>
@@ -854,17 +862,17 @@
             <div><dt>Geometry</dt><dd>52v / 15f</dd></div>
             <div><dt>World Slot</dt><dd>GAEA / CHALDEA METROPOLIS 05-06</dd></div>
           </dl>
-          
+          <div class="inter"><div class="panel-bar"><span class="swatch" style="background:#da0000" title="Dark 0x600"></span><span class="swatch" style="background:#ffb6b6" title="Light 0x755"></span><code>ptype=6 sub=0x0a</code></div><strong>Panel / Controls:</strong> ACTIVATE / TOGGLE<br><span class="muted">Interactive Appliance / Toggle Panel.</span></div>
         </div>
       </article>
-      <article class="card" data-cat="Item / Fixture" data-panel="0" data-search="washbasin item / fixture #87 metis / metis moonbase 05-06 raw_verts">
+      <article class="card" data-cat="Interactive / Panel" data-panel="1" data-search="washbasin interactive / panel #87 metis / metis moonbase 05-06 raw_verts">
         <a href="renders/o_087_washbasin.png" target="_blank">
           <img loading="lazy" src="renders/o_087_washbasin.png" alt="WASHBASIN">
         </a>
         <div class="meta">
           <div class="title-row">
             <h3>WASHBASIN</h3>
-            <div class="badges"><span class="badge cat">Item / Fixture</span></div>
+            <div class="badges"><span class="badge cat">Interactive / Panel</span><span class="badge pan">APPLIANCE_PANEL</span></div>
           </div>
           <dl>
             <div><dt>OID(s)</dt><dd>#87</dd></div>
@@ -872,7 +880,7 @@
             <div><dt>Geometry</dt><dd>18v / 11f</dd></div>
             <div><dt>World Slot</dt><dd>METIS / METIS MOONBASE 05-06</dd></div>
           </dl>
-          
+          <div class="inter"><div class="panel-bar"><span class="swatch" style="background:#da0000" title="Dark 0x600"></span><span class="swatch" style="background:#ffb6b6" title="Light 0x755"></span><code>ptype=6 sub=0x0c</code></div><strong>Panel / Controls:</strong> ACTIVATE / TOGGLE<br><span class="muted">Interactive Appliance / Toggle Panel.</span></div>
         </div>
       </article>
       <article class="card" data-cat="Furniture" data-panel="0" data-search="bookcase furniture #88 solon / solon base 01-01 raw_verts">
@@ -972,7 +980,7 @@
         <div class="meta">
           <div class="title-row">
             <h3>TV CONTROL</h3>
-            <div class="badges"><span class="badge cat">Interactive / Panel</span><span class="badge pan">REMOTE_CONTROL</span></div>
+            <div class="badges"><span class="badge cat">Interactive / Panel</span><span class="badge pan">APPLIANCE_PANEL</span></div>
           </div>
           <dl>
             <div><dt>OID(s)</dt><dd>#93</dd></div>
@@ -980,7 +988,7 @@
             <div><dt>Geometry</dt><dd>20v / 12f</dd></div>
             <div><dt>World Slot</dt><dd>ERIS / VELOS CITY 03-07</dd></div>
           </dl>
-          <div class="inter"><strong>Panel / Controls:</strong> CHANNEL SWITCH<br><span class="muted">Remote control for Television sets.</span></div>
+          <div class="inter"><div class="panel-bar"><span class="swatch" style="background:#009191" title="Dark 0x044"></span><span class="swatch" style="background:#6dffff" title="Light 0x377"></span><code>ptype=6 sub=0x00</code></div><strong>Panel / Controls:</strong> ACTIVATE / TOGGLE<br><span class="muted">Interactive Appliance / Toggle Panel.</span></div>
         </div>
       </article>
       <article class="card" data-cat="Interactive / Panel" data-panel="1" data-search="cash register interactive / panel #94 vesta / politburo city 03-07 raw_verts">
@@ -1062,7 +1070,7 @@
         <div class="meta">
           <div class="title-row">
             <h3>AUTHORS COMPUTER</h3>
-            <div class="badges"><span class="badge cat">Interactive / Panel</span><span class="badge pan">COMPUTER_TERMINAL</span></div>
+            <div class="badges"><span class="badge cat">Interactive / Panel</span><span class="badge pan">AUTHORS_CONSOLE</span></div>
           </div>
           <dl>
             <div><dt>OID(s)</dt><dd>#101</dd></div>
@@ -1070,7 +1078,7 @@
             <div><dt>Geometry</dt><dd>26v / 16f</dd></div>
             <div><dt>World Slot</dt><dd>DION / BIRMINGHAMISLAND 14-13</dd></div>
           </dl>
-          <div class="inter"><strong>Panel / Controls:</strong> KEYBOARD / SYSTEM CONSOLE, DESTRUCTIBLE<br><span class="muted">Author&#x27;s personal computer in Author&#x27;s House; triggers security/president messages if removed or destroyed.</span></div>
+          <div class="inter"><div class="panel-bar"><span class="swatch" style="background:#dadada" title="Dark 0x666"></span><span class="swatch" style="background:#919191" title="Light 0x444"></span><code>ptype=4 sub=0x00</code></div><strong>Panel / Controls:</strong> + / - SCROLL, ENTER (EXECUTE)<br><span class="muted">Author&#x27;s Control Console ($4d4d0 -&gt; $4c8d2): toggles live system flags.</span><div class="precond"><strong>Precondition:</strong> Requires boarding AUTHOR&#x27;S CHAIR (oid=14, $7a90 == $0e); fires message #$2a.</div></div>
         </div>
       </article>
       <article class="card" data-cat="Interactive / Panel" data-panel="1" data-search="novagen safe interactive / panel #102 dion / birminghamisland 02-11 0x8009">
@@ -1080,7 +1088,7 @@
         <div class="meta">
           <div class="title-row">
             <h3>NOVAGEN SAFE</h3>
-            <div class="badges"><span class="badge cat">Interactive / Panel</span><span class="badge pan">KEYPAD_PANEL</span></div>
+            <div class="badges"><span class="badge cat">Interactive / Panel</span><span class="badge pan">DOCUMENT_READER</span></div>
           </div>
           <dl>
             <div><dt>OID(s)</dt><dd>#102</dd></div>
@@ -1088,17 +1096,17 @@
             <div><dt>Geometry</dt><dd>32v / 16f</dd></div>
             <div><dt>World Slot</dt><dd>DION / BIRMINGHAMISLAND 02-11</dd></div>
           </dl>
-          <div class="inter"><strong>Panel / Controls:</strong> 0-9 KEYPAD, ENTER (OPEN), * (RESET/CLEAR)<br><span class="muted">Wall/floor safe with numeric keypad panel (hdr=0x8009). Prompts &#x27;ENTER&#x27; to open and &#x27;*&#x27; to reset.</span></div>
+          <div class="inter"><div class="panel-bar"><span class="swatch" style="background:#da006d" title="Dark 0x603"></span><span class="swatch" style="background:#ff48b6" title="Light 0x725"></span><code>ptype=2 sub=0x0a</code></div><strong>Panel / Controls:</strong> PAGE UP / DOWN, READ PAGES<br><span class="muted">Document / Page Reader ($4db9e -&gt; $73500).</span><div class="precond"><strong>Precondition:</strong> Requires NOVAGEN SAFE unlocked ($7a60 != 0) via keypad.</div><details class="docbox"><summary>Read Document (5 page(s))</summary><div class="doc-pages" style="border-left:3px solid #ff48b6;"><div class="pg"><span class="pg-tab">AC</span> PAUL - ON YOUR IDEA TO USE THE AC FOR TESTING - NO THANKS - I FIND IT POSITIVELY TERRIFYING -BJ</div><div class="pg"><span class="pg-tab">TIMESAVE</span> BJ- THE MOBILE TRANSPORTER ROUTINE IS NOW IN -PW</div><div class="pg"><span class="pg-tab">YOU WISH</span> PAUL - WHAT&#x27;S THIS ABOUT A WISHES SOLUTION? - BJ</div><div class="pg"><span class="pg-tab">MILLIONS</span> PAUL - MO HAS DONE SOME SPECTACULAR GRAPHICS FORTHE ACHERON TRANSLATION OF THE MIDAS PUZZLE - BJ</div><div class="pg"><span class="pg-tab">LLOYDS</span> BJ - I CONFIRM THAT THE DISPOSABLE PLANET DOES CREATE A DIVERSION IF CRACKED WITHIN 1:30 HR -PW</div></div></details></div>
         </div>
       </article>
-      <article class="card" data-cat="Item / Fixture" data-panel="0" data-search="wallclock item / fixture #103 gaea / chaldea metropolis 04-01 raw_verts">
+      <article class="card" data-cat="Interactive / Panel" data-panel="1" data-search="wallclock interactive / panel #103 gaea / chaldea metropolis 04-01 raw_verts">
         <a href="renders/o_103_wallclock.png" target="_blank">
           <img loading="lazy" src="renders/o_103_wallclock.png" alt="WALLCLOCK">
         </a>
         <div class="meta">
           <div class="title-row">
             <h3>WALLCLOCK</h3>
-            <div class="badges"><span class="badge cat">Item / Fixture</span></div>
+            <div class="badges"><span class="badge cat">Interactive / Panel</span><span class="badge pan">DOCUMENT_READER</span></div>
           </div>
           <dl>
             <div><dt>OID(s)</dt><dd>#103</dd></div>
@@ -1106,7 +1114,7 @@
             <div><dt>Geometry</dt><dd>19v / 7f</dd></div>
             <div><dt>World Slot</dt><dd>GAEA / CHALDEA METROPOLIS 04-01</dd></div>
           </dl>
-          
+          <div class="inter"><div class="panel-bar"><span class="swatch" style="background:#916d24" title="Dark 0x431"></span><span class="swatch" style="background:#ff9124" title="Light 0x741"></span><code>ptype=2 sub=0x24</code></div><strong>Panel / Controls:</strong> PAGE UP / DOWN, READ PAGES<br><span class="muted">Document / Page Reader ($4db9e -&gt; $73500).</span><details class="docbox"><summary>Read Document (1 page(s))</summary><div class="doc-pages" style="border-left:3px solid #ff9124;"><div class="pg"><span class="pg-tab">TIME</span> ANY ATTEMPT TO DIVERT THE COMET ORBIT MUST BE DONE WITHIN 1 HR 30 MIN OF YOUR ARRIVAL</div></div></details></div>
         </div>
       </article>
       <article class="card" data-cat="Item / Fixture" data-panel="0" data-search="g&#x27;house effect item / fixture #104 dion / dion east 00-03 raw_verts">
@@ -1152,7 +1160,7 @@
         <div class="meta">
           <div class="title-row">
             <h3>WALL PHONE</h3>
-            <div class="badges"><span class="badge cat">Interactive / Panel</span><span class="badge pan">COMMS_PANEL</span></div>
+            <div class="badges"><span class="badge cat">Interactive / Panel</span><span class="badge pan">DOCUMENT_READER</span></div>
           </div>
           <dl>
             <div><dt>OID(s)</dt><dd>#106</dd></div>
@@ -1160,7 +1168,7 @@
             <div><dt>Geometry</dt><dd>32v / 15f</dd></div>
             <div><dt>World Slot</dt><dd>METIS / METIS MOONBASE 05-06</dd></div>
           </dl>
-          <div class="inter"><strong>Panel / Controls:</strong> PICK UP / CALL<br><span class="muted">Interactive wall-mounted telephone.</span></div>
+          <div class="inter"><div class="panel-bar"><span class="swatch" style="background:#6d006d" title="Dark 0x303"></span><span class="swatch" style="background:#ff00ff" title="Light 0x707"></span><code>ptype=2 sub=0x22</code></div><strong>Panel / Controls:</strong> PAGE UP / DOWN, READ PAGES<br><span class="muted">Document / Page Reader ($4db9e -&gt; $73500).</span><details class="docbox"><summary>Read Document (2 page(s))</summary><div class="doc-pages" style="border-left:3px solid #ff00ff;"><div class="pg"><span class="pg-tab">MESSAGE</span> FROM THE STATE PRESIDENTS TEMPORARY OFFICE: I FORGOT TO TELL YOU THAT THE A-Z COMPUTER IN ERIS POST OFFICE AT 14-11 COULD BE MOST USEFUL</div><div class="pg"><span class="pg-tab">ALSO</span> SOME IDIOT LEFT THE KEY TO THE NOVAGEN OFFICE IN THE PUB ON DION EAST</div></div></details></div>
         </div>
       </article>
       <article class="card" data-cat="Item / Fixture" data-panel="0" data-search="battery item / fixture #107 perseus / alkane base 05-02 raw_verts">
@@ -1199,14 +1207,14 @@
           
         </div>
       </article>
-      <article class="card" data-cat="Item / Fixture" data-panel="0" data-search="rubbish bin item / fixture #109 dion / birminghamisland 02-11 raw_verts">
+      <article class="card" data-cat="Interactive / Panel" data-panel="1" data-search="rubbish bin interactive / panel #109 dion / birminghamisland 02-11 raw_verts">
         <a href="renders/o_109_rubbish_bin.png" target="_blank">
           <img loading="lazy" src="renders/o_109_rubbish_bin.png" alt="RUBBISH BIN">
         </a>
         <div class="meta">
           <div class="title-row">
             <h3>RUBBISH BIN</h3>
-            <div class="badges"><span class="badge cat">Item / Fixture</span></div>
+            <div class="badges"><span class="badge cat">Interactive / Panel</span><span class="badge pan">DOCUMENT_READER</span></div>
           </div>
           <dl>
             <div><dt>OID(s)</dt><dd>#109</dd></div>
@@ -1214,7 +1222,7 @@
             <div><dt>Geometry</dt><dd>16v / 11f</dd></div>
             <div><dt>World Slot</dt><dd>DION / BIRMINGHAMISLAND 02-11</dd></div>
           </dl>
-          
+          <div class="inter"><div class="panel-bar"><span class="swatch" style="background:#916d6d" title="Dark 0x433"></span><span class="swatch" style="background:#da9191" title="Light 0x644"></span><code>ptype=2 sub=0x02</code></div><strong>Panel / Controls:</strong> PAGE UP / DOWN, READ PAGES<br><span class="muted">Document / Page Reader ($4db9e -&gt; $73500).</span><details class="docbox"><summary>Read Document (6 page(s))</summary><div class="doc-pages" style="border-left:3px solid #da9191;"><div class="pg"><span class="pg-tab">DATE 1</span> DAMOCLES RELEASE DATE - EASTER 89</div><div class="pg"><span class="pg-tab">DATE 2</span> DAMOCLES RELEASE DATE - PC SHOW 89</div><div class="pg"><span class="pg-tab">DATE 3</span> DAMOCLES RELEASE DATE - CHRISMAS 89</div><div class="pg"><span class="pg-tab">DATE 4</span> DAMOCLES RELEASE DATE - MARCH 90</div><div class="pg"><span class="pg-tab">DATE 5</span> DAMOCLES RELEASE DATE - APRIL 90</div><div class="pg"><span class="pg-tab">ITEM</span> A SPECTRUM 48K COMPUTER</div></div></details></div>
         </div>
       </article>
       <article class="card" data-cat="Item / Fixture" data-panel="0" data-search="air conditioner item / fixture #110 eris / capital city 09-08 raw_verts">
@@ -1235,14 +1243,14 @@
           
         </div>
       </article>
-      <article class="card" data-cat="Item / Fixture" data-panel="0" data-search="novagen cabinet item / fixture #111 dion / birminghamisland 02-11 raw_verts">
+      <article class="card" data-cat="Interactive / Panel" data-panel="1" data-search="novagen cabinet interactive / panel #111 dion / birminghamisland 02-11 raw_verts">
         <a href="renders/o_111_novagen_cabinet.png" target="_blank">
           <img loading="lazy" src="renders/o_111_novagen_cabinet.png" alt="NOVAGEN CABINET">
         </a>
         <div class="meta">
           <div class="title-row">
             <h3>NOVAGEN CABINET</h3>
-            <div class="badges"><span class="badge cat">Item / Fixture</span></div>
+            <div class="badges"><span class="badge cat">Interactive / Panel</span><span class="badge pan">DOCUMENT_READER</span></div>
           </div>
           <dl>
             <div><dt>OID(s)</dt><dd>#111</dd></div>
@@ -1250,17 +1258,17 @@
             <div><dt>Geometry</dt><dd>32v / 20f</dd></div>
             <div><dt>World Slot</dt><dd>DION / BIRMINGHAMISLAND 02-11</dd></div>
           </dl>
-          
+          <div class="inter"><div class="panel-bar"><span class="swatch" style="background:#6d6d6d" title="Dark 0x333"></span><span class="swatch" style="background:#b6b6b6" title="Light 0x555"></span><code>ptype=2 sub=0x00</code></div><strong>Panel / Controls:</strong> PAGE UP / DOWN, READ PAGES<br><span class="muted">Document / Page Reader ($4db9e -&gt; $73500).</span><details class="docbox"><summary>Read Document (12 page(s))</summary><div class="doc-pages" style="border-left:3px solid #b6b6b6;"><div class="pg"><span class="pg-tab">ACTIVE</span> MEMO 24-12-89 TO ROBERT REGRET WE SHALL NOTNOT NOW MAKE CHRISTMAS RELEASE DATE - BRUCE</div><div class="pg"><span class="pg-tab">BENSON</span> REFER TO CONFIDENTIAL FILE IN SAFE</div><div class="pg"><span class="pg-tab">BOSHER</span> FILE NOTE: CHECK BAR ARRANGEMENTS OK WITH TIM</div><div class="pg"><span class="pg-tab">CREDITS</span> WITH MEGA THANKS TO MO WARDEN FOR CREATING AND PRODUCING SOME INSPIRED DAMOCLES DATA DESIGNS AND TO NEIL TOLOUSE FOR HIS MAJOR CONTIBUTION - - - - - MANY THANKS TO JACK MOORBY FOR PRINTED GRAPHICS AND TO MARTIN AS EVER FOR CONSTRUCTIVE CRITICISM</div><div class="pg"><span class="pg-tab">DAMOCLES</span> FILE OPENED 20 MAR 1986 - PAUL&#x27;S NAME FOR MERC2</div><div class="pg"><span class="pg-tab">HACKERS</span> PLEASE WRITE YOUR NAME HERE - - - AND (CONT P94)</div><div class="pg"><span class="pg-tab">JOKES</span> CONTAINS A LIST OF PROJECTED RELEASE DATES ONLY!</div><div class="pg"><span class="pg-tab">LEO</span> FILE NOTE: STARSIGN - HAS A GOOD EYE FOR A CLUE</div><div class="pg"><span class="pg-tab">PLAYTEST</span> TA TO JASON MARTIN - MARK BEDFORD - EDDIE FISHER</div><div class="pg"><span class="pg-tab">QUEST</span> STOP LOOKING IN OUR FILES AND GET ON WITH IT!</div><div class="pg"><span class="pg-tab">TOP TEN</span> GREETINGS TO TEN &#x27;OUT OF THE HAT&#x27; OF THOSE WHOSECALLS ON DAMOCLES PROGRESS MAKE IT SO WORTHWHILE STANDBY ALASTAIR HOOPER - STUART GILL - ALEX GRAHAM STEVE HARDING - JOHN MILFORD - IAN ROBSON DAVE ROFFEY - STEVE SEARGENT - ROB WILLIAMS AND RUSS LANIER WHO&#x27;S FLYING IN TO BUY LUNCH! AND ALSO REGARDS TO HARRODS&#x27; ANONYMOUS V I P</div><div class="pg"><span class="pg-tab">UNIVERSE</span> MEMO TO TIM: CHECK PAUL&#x27;S AMBITION TO HAVE MORE THAN ONE SOLAR SYSTEM NEXT TIME - AND I DO MEAN CHECK IT AS IN STOP IT - PLEASE! - BJ</div></div></details></div>
         </div>
       </article>
-      <article class="card" data-cat="Item / Fixture" data-panel="0" data-search="museum guide item / fixture #112 cronus / cronus museum 05-05 raw_verts">
+      <article class="card" data-cat="Interactive / Panel" data-panel="1" data-search="museum guide interactive / panel #112 cronus / cronus museum 05-05 raw_verts">
         <a href="renders/o_112_museum_guide.png" target="_blank">
           <img loading="lazy" src="renders/o_112_museum_guide.png" alt="MUSEUM GUIDE">
         </a>
         <div class="meta">
           <div class="title-row">
             <h3>MUSEUM GUIDE</h3>
-            <div class="badges"><span class="badge cat">Item / Fixture</span></div>
+            <div class="badges"><span class="badge cat">Interactive / Panel</span><span class="badge pan">DOCUMENT_READER</span></div>
           </div>
           <dl>
             <div><dt>OID(s)</dt><dd>#112</dd></div>
@@ -1268,7 +1276,7 @@
             <div><dt>Geometry</dt><dd>25v / 24f</dd></div>
             <div><dt>World Slot</dt><dd>CRONUS / CRONUS MUSEUM 05-05</dd></div>
           </dl>
-          
+          <div class="inter"><div class="panel-bar"><span class="swatch" style="background:#000091" title="Dark 0x004"></span><span class="swatch" style="background:#4848ff" title="Light 0x227"></span><code>ptype=2 sub=0x0c</code></div><strong>Panel / Controls:</strong> PAGE UP / DOWN, READ PAGES<br><span class="muted">Document / Page Reader ($4db9e -&gt; $73500).</span><details class="docbox"><summary>Read Document (6 page(s))</summary><div class="doc-pages" style="border-left:3px solid #4848ff;"><div class="pg"><span class="pg-tab">01-01</span> A MECHANOID - THIS MODEL NOW DISABLED CONSIDERABLY INCONVENIENCED THE PALYARS ON TARG</div><div class="pg"><span class="pg-tab">01-03</span> A CASPER HANLEY EAGLE 8 SE - &#x27;CHEESE&#x27;</div><div class="pg"><span class="pg-tab">03-01</span> THE DART - FIRST MASS PRODUCED PERSONAL AIRCRAFT</div><div class="pg"><span class="pg-tab">03-03</span> LANDING OF FIRST GAEAN PERSONNED SPACE FLIGHT</div><div class="pg"><span class="pg-tab">03-05</span> A HEXAPOD - FORERUNNER OF BEST CUPAND SAUCER</div><div class="pg"><span class="pg-tab">05-05</span> A SPRINTCAR - HOLDS LAND SPEED RECORD OF 3775</div></div></details></div>
         </div>
       </article>
       <article class="card" data-cat="Item / Fixture" data-panel="0" data-search="fridge item / fixture #113..#193 (2) eris / snow island 03-04 raw_verts">
@@ -1415,14 +1423,14 @@
           
         </div>
       </article>
-      <article class="card" data-cat="Item / Fixture" data-panel="0" data-search="ghettoblaster item / fixture #121 logos / logos city 06-03 raw_verts">
+      <article class="card" data-cat="Interactive / Panel" data-panel="1" data-search="ghettoblaster interactive / panel #121 logos / logos city 06-03 raw_verts">
         <a href="renders/o_121_ghettoblaster.png" target="_blank">
           <img loading="lazy" src="renders/o_121_ghettoblaster.png" alt="GHETTOBLASTER">
         </a>
         <div class="meta">
           <div class="title-row">
             <h3>GHETTOBLASTER</h3>
-            <div class="badges"><span class="badge cat">Item / Fixture</span></div>
+            <div class="badges"><span class="badge cat">Interactive / Panel</span><span class="badge pan">APPLIANCE_PANEL</span></div>
           </div>
           <dl>
             <div><dt>OID(s)</dt><dd>#121</dd></div>
@@ -1430,7 +1438,7 @@
             <div><dt>Geometry</dt><dd>41v / 12f</dd></div>
             <div><dt>World Slot</dt><dd>LOGOS / LOGOS CITY 06-03</dd></div>
           </dl>
-          
+          <div class="inter"><div class="panel-bar"><span class="swatch" style="background:#910091" title="Dark 0x404"></span><span class="swatch" style="background:#ff6dff" title="Light 0x737"></span><code>ptype=6 sub=0x02</code></div><strong>Panel / Controls:</strong> ACTIVATE / TOGGLE<br><span class="muted">Interactive Appliance / Toggle Panel.</span></div>
         </div>
       </article>
       <article class="card" data-cat="Furniture" data-panel="0" data-search="table lamp furniture #122 clotho / clotho new town 02-01 raw_verts">
@@ -1487,14 +1495,14 @@
           
         </div>
       </article>
-      <article class="card" data-cat="Item / Fixture" data-panel="0" data-search="receipt item / fixture #125 gaea / chaldea metropolis 06-06 raw_verts">
+      <article class="card" data-cat="Interactive / Panel" data-panel="1" data-search="receipt interactive / panel #125 gaea / chaldea metropolis 06-06 raw_verts">
         <a href="renders/o_125_receipt.png" target="_blank">
           <img loading="lazy" src="renders/o_125_receipt.png" alt="RECEIPT">
         </a>
         <div class="meta">
           <div class="title-row">
             <h3>RECEIPT</h3>
-            <div class="badges"><span class="badge cat">Item / Fixture</span></div>
+            <div class="badges"><span class="badge cat">Interactive / Panel</span><span class="badge pan">DOCUMENT_READER</span></div>
           </div>
           <dl>
             <div><dt>OID(s)</dt><dd>#125</dd></div>
@@ -1502,7 +1510,7 @@
             <div><dt>Geometry</dt><dd>14v / 6f</dd></div>
             <div><dt>World Slot</dt><dd>GAEA / CHALDEA METROPOLIS 06-06</dd></div>
           </dl>
-          
+          <div class="inter"><div class="panel-bar"><span class="swatch" style="background:#916d48" title="Dark 0x432"></span><span class="swatch" style="background:#ffda6d" title="Light 0x763"></span><code>ptype=2 sub=0x08</code></div><strong>Panel / Controls:</strong> PAGE UP / DOWN, READ PAGES<br><span class="muted">Document / Page Reader ($4db9e -&gt; $73500).</span><details class="docbox"><summary>Read Document (2 page(s))</summary><div class="doc-pages" style="border-left:3px solid #ffda6d;"><div class="pg"><span class="pg-tab">ACKNOL</span> TO PROFESSOR RALPH HANTZEN I ACKNOWLEDGE RECEIPT OF THE ITEM SENT WHICH I TAKE TO BE A SOMEWHAT UNUSUAL MEANS OF CLEARING YOUR LONG OUTSTANDING PERSONAL ACCOUNT OVERDRAFT - - - - - I HAVE TRADED THIS LOCALLY FOR SUFFICIENT FUNDS</div><div class="pg"><span class="pg-tab">RECEIPT</span> FROM GAEA BANK TO MEGA TRADING POST 05-06 GAEA RECEIVED 30,000 IGC&#x27;S FOR HOUSEHOLD ITEM</div></div></details></div>
         </div>
       </article>
       <article class="card" data-cat="Item / Fixture" data-panel="0" data-search="davyjones locker item / fixture #126 perseus / alkane base 05-02 raw_verts">
@@ -1595,14 +1603,14 @@
           
         </div>
       </article>
-      <article class="card" data-cat="Item / Fixture" data-panel="0" data-search="book item / fixture #131 template / shop / interior raw_verts">
+      <article class="card" data-cat="Interactive / Panel" data-panel="1" data-search="book interactive / panel #131 template / shop / interior raw_verts">
         <a href="renders/o_131_book.png" target="_blank">
           <img loading="lazy" src="renders/o_131_book.png" alt="BOOK">
         </a>
         <div class="meta">
           <div class="title-row">
             <h3>BOOK</h3>
-            <div class="badges"><span class="badge cat">Item / Fixture</span></div>
+            <div class="badges"><span class="badge cat">Interactive / Panel</span><span class="badge pan">DOCUMENT_READER</span></div>
           </div>
           <dl>
             <div><dt>OID(s)</dt><dd>#131</dd></div>
@@ -1610,7 +1618,7 @@
             <div><dt>Geometry</dt><dd>24v / 17f</dd></div>
             <div><dt>World Slot</dt><dd>Template / Shop / Interior</dd></div>
           </dl>
-          
+          <div class="inter"><div class="panel-bar"><span class="swatch" style="background:#916d91" title="Dark 0x434"></span><span class="swatch" style="background:#da91da" title="Light 0x646"></span><code>ptype=2 sub=0x04</code></div><strong>Panel / Controls:</strong> PAGE UP / DOWN, READ PAGES<br><span class="muted">Document / Page Reader ($4db9e -&gt; $73500).</span><details class="docbox"><summary>Read Document (9 page(s))</summary><div class="doc-pages" style="border-left:3px solid #da91da;"><div class="pg"><span class="pg-tab">TITLE</span> WISHFUL THINKING OF A MERCENARY</div><div class="pg"><span class="pg-tab">PAGE 1</span> I WISH I HAD A CHEESE SANDWICH</div><div class="pg"><span class="pg-tab">PAGE 2</span> I WISH THAT I COULD RECEIVE ONE MILLION CREDITS</div><div class="pg"><span class="pg-tab">PAGE 3</span> I WISH THAT I COULD SAVE ERIS FROM DAMOCLES</div><div class="pg"><span class="pg-tab">PAGE 4</span> I WISH THAT I HAD MORE TIME</div><div class="pg"><span class="pg-tab">PAGE 5</span> I WISH I COULD SAVE BOTH ERIS AND DAMOCLES</div><div class="pg"><span class="pg-tab">PAGE 6</span> I WISH THAT THE UNIVERSE WAS MORE COLOURFUL</div><div class="pg"><span class="pg-tab">PAGE 7</span> I WISH TO KNOW HOW TO USE THE AUTHOR&#x27;S COMPUTER</div><div class="pg"><span class="pg-tab">PAGE 8</span> I WISH I HAD MERCENARY III NOW</div></div></details></div>
         </div>
       </article>
       <article class="card" data-cat="Item / Fixture" data-panel="0" data-search="antique sextant item / fixture #132 template / shop / interior raw_verts">
@@ -1631,14 +1639,14 @@
           
         </div>
       </article>
-      <article class="card" data-cat="Item / Fixture" data-panel="0" data-search="filofax item / fixture #133 template / shop / interior raw_verts">
+      <article class="card" data-cat="Interactive / Panel" data-panel="1" data-search="filofax interactive / panel #133 template / shop / interior raw_verts">
         <a href="renders/o_133_filofax.png" target="_blank">
           <img loading="lazy" src="renders/o_133_filofax.png" alt="FILOFAX">
         </a>
         <div class="meta">
           <div class="title-row">
             <h3>FILOFAX</h3>
-            <div class="badges"><span class="badge cat">Item / Fixture</span></div>
+            <div class="badges"><span class="badge cat">Interactive / Panel</span><span class="badge pan">DOCUMENT_READER</span></div>
           </div>
           <dl>
             <div><dt>OID(s)</dt><dd>#133</dd></div>
@@ -1646,7 +1654,7 @@
             <div><dt>Geometry</dt><dd>33v / 14f</dd></div>
             <div><dt>World Slot</dt><dd>Template / Shop / Interior</dd></div>
           </dl>
-          
+          <div class="inter"><div class="panel-bar"><span class="swatch" style="background:#6d6d91" title="Dark 0x334"></span><span class="swatch" style="background:#9191da" title="Light 0x446"></span><code>ptype=2 sub=0x06</code></div><strong>Panel / Controls:</strong> PAGE UP / DOWN, READ PAGES<br><span class="muted">Document / Page Reader ($4db9e -&gt; $73500).</span><details class="docbox"><summary>Read Document (6 page(s))</summary><div class="doc-pages" style="border-left:3px solid #9191da;"><div class="pg"><span class="pg-tab">ACTION</span> SAVE ERIS FROM DAMOCLES IN A FEW HOURS</div><div class="pg"><span class="pg-tab">ANNIV</span> MERCENARY 1 FIFTH BIRTHDAY PARTY NOVAGEN OFFICE</div><div class="pg"><span class="pg-tab">CLUES</span> NO ENTRY</div><div class="pg"><span class="pg-tab">INVEST</span> UNLESS CONFIDENCE RETURNS - GET OUT OF ECU&#x27;S</div><div class="pg"><span class="pg-tab">LUNCH</span> AT HATHAWAYS WINE BAR ON SNOW ISLAND</div><div class="pg"><span class="pg-tab">PHONE</span> NO POINT</div></div></details></div>
         </div>
       </article>
       <article class="card" data-cat="Item / Fixture" data-panel="0" data-search="pressure suit item / fixture #134..#144 (2) template / shop / interior raw_verts">
@@ -1775,14 +1783,14 @@
           
         </div>
       </article>
-      <article class="card" data-cat="Item / Fixture" data-panel="0" data-search="fax item / fixture #141 template / shop / interior raw_verts">
+      <article class="card" data-cat="Interactive / Panel" data-panel="1" data-search="fax interactive / panel #141 template / shop / interior raw_verts">
         <a href="renders/o_141_fax.png" target="_blank">
           <img loading="lazy" src="renders/o_141_fax.png" alt="FAX">
         </a>
         <div class="meta">
           <div class="title-row">
             <h3>FAX</h3>
-            <div class="badges"><span class="badge cat">Item / Fixture</span></div>
+            <div class="badges"><span class="badge cat">Interactive / Panel</span><span class="badge pan">DOCUMENT_READER</span></div>
           </div>
           <dl>
             <div><dt>OID(s)</dt><dd>#141</dd></div>
@@ -1790,17 +1798,17 @@
             <div><dt>Geometry</dt><dd>24v / 10f</dd></div>
             <div><dt>World Slot</dt><dd>Template / Shop / Interior</dd></div>
           </dl>
-          
+          <div class="inter"><div class="panel-bar"><span class="swatch" style="background:#6d6d00" title="Dark 0x330"></span><span class="swatch" style="background:#ffff00" title="Light 0x770"></span><code>ptype=2 sub=0x20</code></div><strong>Panel / Controls:</strong> PAGE UP / DOWN, READ PAGES<br><span class="muted">Document / Page Reader ($4db9e -&gt; $73500).</span><details class="docbox"><summary>Read Document (2 page(s))</summary><div class="doc-pages" style="border-left:3px solid #ffff00;"><div class="pg"><span class="pg-tab">SHIPPERS</span> AMONG MY EFFECTS REMOVED INTO YOUR 09-02 STORAGEIS A VERY VALUABLE PIANO- PLEASE TAKE EXTRA CARE</div><div class="pg"><span class="pg-tab">LAB NOTE</span> ON YOUR REQUEST FOR FURTHER INFO ON THE NOVABOMBIT&#x27;S POWER EQUIVALENT IS EIGHT MAXSET EXPLOSIVES</div></div></details></div>
         </div>
       </article>
-      <article class="card" data-cat="Item / Fixture" data-panel="0" data-search="photocopier item / fixture #142 template / shop / interior raw_verts">
+      <article class="card" data-cat="Interactive / Panel" data-panel="1" data-search="photocopier interactive / panel #142 template / shop / interior raw_verts">
         <a href="renders/o_142_photocopier.png" target="_blank">
           <img loading="lazy" src="renders/o_142_photocopier.png" alt="PHOTOCOPIER">
         </a>
         <div class="meta">
           <div class="title-row">
             <h3>PHOTOCOPIER</h3>
-            <div class="badges"><span class="badge cat">Item / Fixture</span></div>
+            <div class="badges"><span class="badge cat">Interactive / Panel</span><span class="badge pan">DOCUMENT_READER</span></div>
           </div>
           <dl>
             <div><dt>OID(s)</dt><dd>#142</dd></div>
@@ -1808,17 +1816,17 @@
             <div><dt>Geometry</dt><dd>24v / 12f</dd></div>
             <div><dt>World Slot</dt><dd>Template / Shop / Interior</dd></div>
           </dl>
-          
+          <div class="inter"><div class="panel-bar"><span class="swatch" style="background:#006d6d" title="Dark 0x033"></span><span class="swatch" style="background:#00ffff" title="Light 0x077"></span><code>ptype=2 sub=0x1e</code></div><strong>Panel / Controls:</strong> PAGE UP / DOWN, READ PAGES<br><span class="muted">Document / Page Reader ($4db9e -&gt; $73500).</span><details class="docbox"><summary>Read Document (1 page(s))</summary><div class="doc-pages" style="border-left:3px solid #00ffff;"><div class="pg"><span class="pg-tab">COPY</span> WE NOTE THE ADDITIONAL FLY-THROUGH FACILITY IN YOUR MK5 ACME TRANSPORTERS AND ALTHOUGH PRESENT REQUIREMENTS ARE FOR INTERNAL USE WE APPRECIATE THIS ADDITIONAL FEATURE - PLEASE INSTALL A MK5</div></div></details></div>
         </div>
       </article>
-      <article class="card" data-cat="Item / Fixture" data-panel="0" data-search="clipboard item / fixture #143 template / shop / interior raw_verts">
+      <article class="card" data-cat="Interactive / Panel" data-panel="1" data-search="clipboard interactive / panel #143 template / shop / interior raw_verts">
         <a href="renders/o_143_clipboard.png" target="_blank">
           <img loading="lazy" src="renders/o_143_clipboard.png" alt="CLIPBOARD">
         </a>
         <div class="meta">
           <div class="title-row">
             <h3>CLIPBOARD</h3>
-            <div class="badges"><span class="badge cat">Item / Fixture</span></div>
+            <div class="badges"><span class="badge cat">Interactive / Panel</span><span class="badge pan">DOCUMENT_READER</span></div>
           </div>
           <dl>
             <div><dt>OID(s)</dt><dd>#143</dd></div>
@@ -1826,17 +1834,17 @@
             <div><dt>Geometry</dt><dd>14v / 6f</dd></div>
             <div><dt>World Slot</dt><dd>Template / Shop / Interior</dd></div>
           </dl>
-          
+          <div class="inter"><div class="panel-bar"><span class="swatch" style="background:#da6d00" title="Dark 0x630"></span><span class="swatch" style="background:#ffb648" title="Light 0x752"></span><code>ptype=2 sub=0x14</code></div><strong>Panel / Controls:</strong> PAGE UP / DOWN, READ PAGES<br><span class="muted">Document / Page Reader ($4db9e -&gt; $73500).</span><details class="docbox"><summary>Read Document (6 page(s))</summary><div class="doc-pages" style="border-left:3px solid #ffb648;"><div class="pg"><span class="pg-tab">ADMIN HQ</span> FROM ERIS POST OFFICE HQ 12-14 CAPITAL CITY TO BRANCH SORTING OFFICER 00-03 SNOW ISLAND DEAR BILL - YOU SEEM TO HAVE LOST FOUR PARCELS PLEASE SEND ME COPIES OF YOUR LOSS REPORT FORMS</div><div class="pg"><span class="pg-tab">REPLY</span> TO ERIS POST OFFICE TEMPORARY HQ 00-10 BI DION DEAR SID - ENCLOSED ARE COPY LOSS REPORT FORMS SEE YOU TOMORROW TO WATCH THE COMET ON TV - BILL</div><div class="pg"><span class="pg-tab">LOST 1</span> ADDRESSED ERIS STATE PRESIDENT- VESTA PARLIAMENT REFUSED DELIVERY AND ORDERED RETURN TO SENDER THE PROFS NEW LAB ADDRESS TRACED - COPY ENCLOSED</div><div class="pg"><span class="pg-tab">LOST 2</span> SENT COMMISSIONER OF POLICE SELLERS ERIS CAPITALRETURNED TODAY MARKED &#x27;GONE AWAY&#x27; AND HELD HERE</div><div class="pg"><span class="pg-tab">LOST 3</span> TO WILBERFORCE K DODD - GOVENOR - BANK OF GAEA WILL WRITE TO THE LOCAL POSTMAN FOR REPORT</div><div class="pg"><span class="pg-tab">LOST 4</span> SENT TO LORD CHIEF JUSTICE PICKLES - NIC - METIS WILL WRITE TO THE LOCAL POSTMAN FOR REPORT</div></div></details></div>
         </div>
       </article>
-      <article class="card" data-cat="Item / Fixture" data-panel="0" data-search="timed detonator item / fixture #145 template / shop / interior raw_verts">
+      <article class="card" data-cat="Interactive / Panel" data-panel="1" data-search="timed detonator interactive / panel #145 template / shop / interior raw_verts">
         <a href="renders/o_145_timed_detonator.png" target="_blank">
           <img loading="lazy" src="renders/o_145_timed_detonator.png" alt="TIMED DETONATOR">
         </a>
         <div class="meta">
           <div class="title-row">
             <h3>TIMED DETONATOR</h3>
-            <div class="badges"><span class="badge cat">Item / Fixture</span></div>
+            <div class="badges"><span class="badge cat">Interactive / Panel</span><span class="badge pan">DETONATOR_TIMER</span></div>
           </div>
           <dl>
             <div><dt>OID(s)</dt><dd>#145</dd></div>
@@ -1844,17 +1852,17 @@
             <div><dt>Geometry</dt><dd>24v / 15f</dd></div>
             <div><dt>World Slot</dt><dd>Template / Shop / Interior</dd></div>
           </dl>
-          
+          <div class="inter"><div class="panel-bar"><span class="swatch" style="background:#da0000" title="Dark 0x600"></span><span class="swatch" style="background:#ffb6b6" title="Light 0x755"></span><code>ptype=3 sub=0x00</code></div><strong>Panel / Controls:</strong> + / - TIMER, ENTER (ARM)<br><span class="muted">Countdown Arming Panel ($4d6a0): arms Explosive (oids 75..83).</span></div>
         </div>
       </article>
-      <article class="card" data-cat="Item / Fixture" data-panel="0" data-search="memo pad item / fixture #146 template / shop / interior raw_verts">
+      <article class="card" data-cat="Interactive / Panel" data-panel="1" data-search="memo pad interactive / panel #146 template / shop / interior raw_verts">
         <a href="renders/o_146_memo_pad.png" target="_blank">
           <img loading="lazy" src="renders/o_146_memo_pad.png" alt="MEMO PAD">
         </a>
         <div class="meta">
           <div class="title-row">
             <h3>MEMO PAD</h3>
-            <div class="badges"><span class="badge cat">Item / Fixture</span></div>
+            <div class="badges"><span class="badge cat">Interactive / Panel</span><span class="badge pan">DOCUMENT_READER</span></div>
           </div>
           <dl>
             <div><dt>OID(s)</dt><dd>#146</dd></div>
@@ -1862,17 +1870,17 @@
             <div><dt>Geometry</dt><dd>12v / 5f</dd></div>
             <div><dt>World Slot</dt><dd>Template / Shop / Interior</dd></div>
           </dl>
-          
+          <div class="inter"><div class="panel-bar"><span class="swatch" style="background:#6d00da" title="Dark 0x306"></span><span class="swatch" style="background:#b648ff" title="Light 0x527"></span><code>ptype=2 sub=0x10</code></div><strong>Panel / Controls:</strong> PAGE UP / DOWN, READ PAGES<br><span class="muted">Document / Page Reader ($4db9e -&gt; $73500).</span><details class="docbox"><summary>Read Document (7 page(s))</summary><div class="doc-pages" style="border-left:3px solid #b648ff;"><div class="pg"><span class="pg-tab">THU 12TH</span> MONIQUE - LAST NIGHT I FIXED YOUR WORD PROCESSOR</div><div class="pg"><span class="pg-tab">FRI 13TH</span> MONIQUE - LETTER TO NOVAGEN AS FOLLOWS: PAUL - I KNOW THERE&#x27;S EVERY REASON TO BE LATE BUT I MUST HAVE THE FOUR DETONATORS COMPLETED AND READY FOR ME TO PRIME BY THE 18TH LATEST PARAGRAPH DAMOCLES IS DUE IN 2 WEEKS! - REGARDS - RALPH</div><div class="pg"><span class="pg-tab">TUE 17TH</span> MONIQUE - LETTER TO STATE PRESIDENT AS FOLLOWS MY DEAR MARGARET - THANK YOU FOR YOUR LETTER PARAGRAPH I DO KNOW THAT THERE ARE ONLY TEN DAYS TO GO ON THE PROJECT FOR THE DESTRUCTION OF DAMOCLES PARAGRAPH THE BOMB IS COMPLETE AND ALTHOUGH NOVAGEN IS BEHIND SCHEDULE - THE DETONATORS WILL BE POSTED TO YOU AND THE THREE OTHER TRUSTEES IN GOOD TIME PARAGRAPH I DO LOOK FORWARD TO OUR CHESS GAME NEXT WEEK YOURS AFFECTIONATELY - RALPH</div><div class="pg"><span class="pg-tab">WED 18TH</span> MONIQUE - DESPATCH DETONATORS TO TRUSTEES TODAY</div><div class="pg"><span class="pg-tab">FRI 20TH</span> MONIQUE - NONE OF THE DETONATORS HAVE ARRIVED! PLEASE CHECK URGENTLY WITH ERIS POST OFFICE I&#x27;M OFF TO THE COUNTRY HOUSE FOR THE WEEKEND</div><div class="pg"><span class="pg-tab">TUE 24TH</span> MONIQUE - IT JUST WILL NOT DO TO KNOW THAT ALL FOUR PARCELS HAVE BEEN TEMPORARILY LOST BY THE POST OFFICE SORTING BRANCH ON SNOW ISLAND - - - - - THERE IS NO TIME TO MAKE ANY MORE DETONATORS! I WANT POSITIVE RESULTS BY TOMORROW - RALPH - - - - - PS I&#x27;M WITH THE STATE PRESIDENT THIS EVENING</div><div class="pg"><span class="pg-tab">WED 25TH</span> MONIQUE - IF THAT */-#! PHONES - TELL HER I HAVEGONE ON HOLIDAY - AND NOT TO ERIS EITHER - RALPH</div></div></details></div>
         </div>
       </article>
-      <article class="card" data-cat="Item / Fixture" data-panel="0" data-search="phone message item / fixture #147 template / shop / interior raw_verts">
+      <article class="card" data-cat="Interactive / Panel" data-panel="1" data-search="phone message interactive / panel #147 template / shop / interior raw_verts">
         <a href="renders/o_147_phone_message.png" target="_blank">
           <img loading="lazy" src="renders/o_147_phone_message.png" alt="PHONE MESSAGE">
         </a>
         <div class="meta">
           <div class="title-row">
             <h3>PHONE MESSAGE</h3>
-            <div class="badges"><span class="badge cat">Item / Fixture</span></div>
+            <div class="badges"><span class="badge cat">Interactive / Panel</span><span class="badge pan">DOCUMENT_READER</span></div>
           </div>
           <dl>
             <div><dt>OID(s)</dt><dd>#147</dd></div>
@@ -1880,17 +1888,17 @@
             <div><dt>Geometry</dt><dd>24v / 17f</dd></div>
             <div><dt>World Slot</dt><dd>Template / Shop / Interior</dd></div>
           </dl>
-          
+          <div class="inter"><div class="panel-bar"><span class="swatch" style="background:#242448" title="Dark 0x112"></span><span class="swatch" style="background:#b6b6da" title="Light 0x556"></span><code>ptype=2 sub=0x1a</code></div><strong>Panel / Controls:</strong> PAGE UP / DOWN, READ PAGES<br><span class="muted">Document / Page Reader ($4db9e -&gt; $73500).</span><details class="docbox"><summary>Read Document (1 page(s))</summary><div class="doc-pages" style="border-left:3px solid #b6b6da;"><div class="pg"><span class="pg-tab">MESSAGE</span> CALLER SAID WHY ARE YOU IN THE BACCHUS FLESHPOTS WHEN YOU ARE SUPPOSED TO BE WORKING</div></div></details></div>
         </div>
       </article>
-      <article class="card" data-cat="Item / Fixture" data-panel="0" data-search="ansafone item / fixture #148 template / shop / interior raw_verts">
+      <article class="card" data-cat="Interactive / Panel" data-panel="1" data-search="ansafone interactive / panel #148 template / shop / interior raw_verts">
         <a href="renders/o_148_ansafone.png" target="_blank">
           <img loading="lazy" src="renders/o_148_ansafone.png" alt="ANSAFONE">
         </a>
         <div class="meta">
           <div class="title-row">
             <h3>ANSAFONE</h3>
-            <div class="badges"><span class="badge cat">Item / Fixture</span></div>
+            <div class="badges"><span class="badge cat">Interactive / Panel</span><span class="badge pan">DOCUMENT_READER</span></div>
           </div>
           <dl>
             <div><dt>OID(s)</dt><dd>#148</dd></div>
@@ -1898,17 +1906,17 @@
             <div><dt>Geometry</dt><dd>32v / 10f</dd></div>
             <div><dt>World Slot</dt><dd>Template / Shop / Interior</dd></div>
           </dl>
-          
+          <div class="inter"><div class="panel-bar"><span class="swatch" style="background:#006d00" title="Dark 0x030"></span><span class="swatch" style="background:#00da00" title="Light 0x060"></span><code>ptype=2 sub=0x1c</code></div><strong>Panel / Controls:</strong> PAGE UP / DOWN, READ PAGES<br><span class="muted">Document / Page Reader ($4db9e -&gt; $73500).</span><details class="docbox"><summary>Read Document (1 page(s))</summary><div class="doc-pages" style="border-left:3px solid #00da00;"><div class="pg"><span class="pg-tab">ANSWER</span> HELLO - THIS IS NOVAGEN SOFTWARE DAMOCLES IS FINISHED AND WE ARE AWAY ON HOLIDAY CAN WE SUGGEST YOU BUY A BLUE BEACON LOCATOR AT MENTOR 02-01 - TO KEEP YOU BUSY UNTIL OUR RETURN</div></div></details></div>
         </div>
       </article>
-      <article class="card" data-cat="Item / Fixture" data-panel="0" data-search="geiger counter item / fixture #149 template / shop / interior raw_verts">
+      <article class="card" data-cat="Interactive / Panel" data-panel="1" data-search="geiger counter interactive / panel #149 template / shop / interior raw_verts">
         <a href="renders/o_149_geiger_counter.png" target="_blank">
           <img loading="lazy" src="renders/o_149_geiger_counter.png" alt="GEIGER COUNTER">
         </a>
         <div class="meta">
           <div class="title-row">
             <h3>GEIGER COUNTER</h3>
-            <div class="badges"><span class="badge cat">Item / Fixture</span></div>
+            <div class="badges"><span class="badge cat">Interactive / Panel</span><span class="badge pan">APPLIANCE_PANEL</span></div>
           </div>
           <dl>
             <div><dt>OID(s)</dt><dd>#149</dd></div>
@@ -1916,17 +1924,17 @@
             <div><dt>Geometry</dt><dd>38v / 22f</dd></div>
             <div><dt>World Slot</dt><dd>Template / Shop / Interior</dd></div>
           </dl>
-          
+          <div class="inter"><div class="panel-bar"><span class="swatch" style="background:#da9100" title="Dark 0x640"></span><span class="swatch" style="background:#ffda00" title="Light 0x760"></span><code>ptype=6 sub=0x0e</code></div><strong>Panel / Controls:</strong> ACTIVATE / TOGGLE<br><span class="muted">Interactive Appliance / Toggle Panel.</span></div>
         </div>
       </article>
-      <article class="card" data-cat="Item / Fixture" data-panel="0" data-search="top secret file item / fixture #150 template / shop / interior raw_verts">
+      <article class="card" data-cat="Interactive / Panel" data-panel="1" data-search="top secret file interactive / panel #150 template / shop / interior raw_verts">
         <a href="renders/o_150_top_secret_file.png" target="_blank">
           <img loading="lazy" src="renders/o_150_top_secret_file.png" alt="TOP SECRET FILE">
         </a>
         <div class="meta">
           <div class="title-row">
             <h3>TOP SECRET FILE</h3>
-            <div class="badges"><span class="badge cat">Item / Fixture</span></div>
+            <div class="badges"><span class="badge cat">Interactive / Panel</span><span class="badge pan">DOCUMENT_READER</span></div>
           </div>
           <dl>
             <div><dt>OID(s)</dt><dd>#150</dd></div>
@@ -1934,17 +1942,17 @@
             <div><dt>Geometry</dt><dd>16v / 10f</dd></div>
             <div><dt>World Slot</dt><dd>Template / Shop / Interior</dd></div>
           </dl>
-          
+          <div class="inter"><div class="panel-bar"><span class="swatch" style="background:#249100" title="Dark 0x140"></span><span class="swatch" style="background:#91da24" title="Light 0x461"></span><code>ptype=2 sub=0x12</code></div><strong>Panel / Controls:</strong> PAGE UP / DOWN, READ PAGES<br><span class="muted">Document / Page Reader ($4db9e -&gt; $73500).</span><details class="docbox"><summary>Read Document (10 page(s))</summary><div class="doc-pages" style="border-left:3px solid #91da24;"><div class="pg"><span class="pg-tab">SECRET</span> THIS INFO CLASSIFIED UNDER OFFICIAL SECRETS ACT THIS FILE IS CLASSIFIED AS TOP SECRET AND SHOULD BE KEPT SECURE IN A LOCKED SAFE AT ALL TIMES</div><div class="pg"><span class="pg-tab">PENALTY</span> THE PENALTY FOR LEAKING ANY CONTENT OF THIS FILEIS 15 YEARS MINIMUM AT THE PAN HADES LABOUR CAMP</div><div class="pg"><span class="pg-tab">POWER</span> THE NOVABOMB OPERATES BEYOND PREVIOUS KNOWN LAWSOF PHYSICS - IS INSTANTANEOUS IN EFFECT - AND IS CAPABLE OF DESTROYING THE LARGEST OF PLANETS!</div><div class="pg"><span class="pg-tab">PURPOSE</span> THE DESTRUCTION OF THE COMET DAMOCLES</div><div class="pg"><span class="pg-tab">LOCATION</span> KNOWN ONLY TO THE PROF FOR DELIVERY ON THE DAY</div><div class="pg"><span class="pg-tab">METHOD</span> PLACE ON SURFACE OF COMET - REMOTE DETONATION!</div><div class="pg"><span class="pg-tab">SAFETY</span> THE BOMB REQUIRES NO SPECIAL CONDITIONS IN STOREOR TRANSIT - IT EMITS A DETECTABLE LOW LEVEL OF RADIATION AT LEVELS OK FOR 1 HOUR OF EXPOSURE!</div><div class="pg"><span class="pg-tab">DETONATE</span> FOUR INDIVIDUALLY CODED DETONATORS ARE NECESSARY EACH SWITCHED ON AND TRANSMITTING TO DETONATE</div><div class="pg"><span class="pg-tab">DISGUISE</span> FOR ADDITIONAL SECURITY THE DETONATORS ARE DISGUISED AS ORDINARY HOUSEHOLD ITEMS</div><div class="pg"><span class="pg-tab">SECURITY</span> THE INTEGRITY OF FOUR PROMINENT PEOPLE HOLDING DETONATORS AND A RELIABLE FIFTH HOLDING THE BOMB MEETS GOVERNMENT SAFETY REGULATIONS</div></div></details></div>
         </div>
       </article>
-      <article class="card" data-cat="Item / Fixture" data-panel="0" data-search="damocles file item / fixture #151 template / shop / interior raw_verts">
+      <article class="card" data-cat="Interactive / Panel" data-panel="1" data-search="damocles file interactive / panel #151 template / shop / interior raw_verts">
         <a href="renders/o_151_damocles_file.png" target="_blank">
           <img loading="lazy" src="renders/o_151_damocles_file.png" alt="DAMOCLES FILE">
         </a>
         <div class="meta">
           <div class="title-row">
             <h3>DAMOCLES FILE</h3>
-            <div class="badges"><span class="badge cat">Item / Fixture</span></div>
+            <div class="badges"><span class="badge cat">Interactive / Panel</span><span class="badge pan">DOCUMENT_READER</span></div>
           </div>
           <dl>
             <div><dt>OID(s)</dt><dd>#151</dd></div>
@@ -1952,7 +1960,7 @@
             <div><dt>Geometry</dt><dd>13v / 7f</dd></div>
             <div><dt>World Slot</dt><dd>Template / Shop / Interior</dd></div>
           </dl>
-          
+          <div class="inter"><div class="panel-bar"><span class="swatch" style="background:#006dda" title="Dark 0x036"></span><span class="swatch" style="background:#48b6ff" title="Light 0x257"></span><code>ptype=2 sub=0x0e</code></div><strong>Panel / Controls:</strong> PAGE UP / DOWN, READ PAGES<br><span class="muted">Document / Page Reader ($4db9e -&gt; $73500).</span><details class="docbox"><summary>Read Document (11 page(s))</summary><div class="doc-pages" style="border-left:3px solid #48b6ff;"><div class="pg"><span class="pg-tab">PROBLEM</span> THE COMET DAMOCLES IS ON A COLLISION COURSE WITH ERIS - SEE CHART D.1745 FOR TRAJECTORY</div><div class="pg"><span class="pg-tab">HISTORY</span> A PARLIAMENTARY COMMITTEE HAS BEEN SITTING FOR THE LAST THIRTY YEARS TO CONSIDER THE PROBLEM AND HAS PUBLISHED MANY REPORTS - ALL TO NO AVAIL</div><div class="pg"><span class="pg-tab">SOLUTION</span> RUMOUR HAS IT THAT THERE CAN BE AS MANY AS FIVE WAYS TO SOLVE THE PROBLEM - THE ONLY PROGRESS SO FAR WAS REPORTED BY PROFESSOR RALPH HANTZEN IN THE DEVELOPMENT OF AN IMMENSELY POWERFUL BOMB</div><div class="pg"><span class="pg-tab">SETBACK</span> UNFORTUNATELY THE ERIS STATE PRESIDENT AND THE THE PROF HAD A FIERCE ARGUMENT FOLLOWING FROM AGAME OF CHESS - HANTZEN HAS NOT BEEN SEEN SINCE</div><div class="pg"><span class="pg-tab">HANTZEN</span> HEAD OF HANTZEN INDUSTRIES WHICH OPERATES AT THE FOREFRONT OF TECHNOLOGY WITH PRODUCTS RANGING FROM TIN OPENERS TO TIME MACHINES (CRYOGENIC)</div><div class="pg"><span class="pg-tab">OTHER</span> THE MYSTICAL ORDER OF CARPENTERS MAINTAIN THAT A DEVICE GIVING ACCESS TO A PROFITABLE SOLUTION IS IN EXISTANCE - AND THE AUTHOR DOES CONCEED THAT IF SO - SUCH A PROSPECT MAY NOT BE UNIQUE</div><div class="pg"><span class="pg-tab">POLITICS</span> THE DION VERDANT PARTY -DARK GREEN CHAPTER- HAVEMOVED TO PLACE A PRESERVATION ORDER ON DAMOCLES!</div><div class="pg"><span class="pg-tab">REWARD</span> LLOYDS GROUP 4 HAVE OFFERED AN ADDITIONAL REWARD OF 25,000,000 ICG&#x27;S FOR THE SALVATION OF ERIS IF ACHIEVED WITHOUT DESTRUCTION OF THE COMET</div><div class="pg"><span class="pg-tab">REASON</span> LLOYDS CONSIDER DAMOCLES WILL BE A VALUABLE TOURIST ATTRACTION ON PROJECTED FUTURE VISITS</div><div class="pg"><span class="pg-tab">TIME</span> YOUR PANEL DISPLAY IS TUNED TO ERIS TIME TO GO BEFORE DAMOCLES HITS - PLEASE NOTE THAT INTERGALACTIC TRAVEL TAKES YOU VERY LITTLE TIME BUT RAPIDLY DECAYS THE &#x27;ERIS TIME&#x27; AVAILABLE</div><div class="pg"><span class="pg-tab">NEXT</span> AFTER FULLY READING THIS FILE - PLEASE TAKE THE ELEVATOR TO MY OFFICE IN THIS BUILDING LOCATED AT THE END OF THE CORRIDOR ON THE SECOND FLOOR</div></div></details></div>
         </div>
       </article>
       <article class="card" data-cat="Item / Fixture" data-panel="0" data-search="piano item / fixture #152 template / shop / interior raw_verts">
@@ -1973,14 +1981,14 @@
           
         </div>
       </article>
-      <article class="card" data-cat="Item / Fixture" data-panel="0" data-search="scroll item / fixture #153 template / shop / interior raw_verts">
+      <article class="card" data-cat="Interactive / Panel" data-panel="1" data-search="scroll interactive / panel #153 template / shop / interior raw_verts">
         <a href="renders/o_153_scroll.png" target="_blank">
           <img loading="lazy" src="renders/o_153_scroll.png" alt="SCROLL">
         </a>
         <div class="meta">
           <div class="title-row">
             <h3>SCROLL</h3>
-            <div class="badges"><span class="badge cat">Item / Fixture</span></div>
+            <div class="badges"><span class="badge cat">Interactive / Panel</span><span class="badge pan">DOCUMENT_READER</span></div>
           </div>
           <dl>
             <div><dt>OID(s)</dt><dd>#153</dd></div>
@@ -1988,17 +1996,17 @@
             <div><dt>Geometry</dt><dd>16v / 14f</dd></div>
             <div><dt>World Slot</dt><dd>Template / Shop / Interior</dd></div>
           </dl>
-          
+          <div class="inter"><div class="panel-bar"><span class="swatch" style="background:#b6916d" title="Dark 0x543"></span><span class="swatch" style="background:#ffdab6" title="Light 0x765"></span><code>ptype=2 sub=0x16</code></div><strong>Panel / Controls:</strong> PAGE UP / DOWN, READ PAGES<br><span class="muted">Document / Page Reader ($4db9e -&gt; $73500).</span><details class="docbox"><summary>Read Document (4 page(s))</summary><div class="doc-pages" style="border-left:3px solid #ffdab6;"><div class="pg"><span class="pg-tab">PROPOSAL</span> THE FOLLOWING SUMMARY IS OF PROPOSED LEGISLATION</div><div class="pg"><span class="pg-tab">PAPER 1</span> THE STATE PRESIDENT HAS PROPOSED A NEW TAX IDEA A SIMPLE LEVY ON EVERY MEMBER OF THE COMMUNITY AND BELEIVES THIS WILL BE ELECTORALY POPULAR</div><div class="pg"><span class="pg-tab">PAPER 2</span> AN AMEMDMENT CLAUSE 56 TO LAWS ON PEOPLES RIGHTS CALLING FOR EQUAL OPPORTUNITY AND FREEDOM FOR GREEN HAIRED PURPLE SKINNED QUADRUPEDS PROVIDED THEY SUPPORT THE GAMMA SQUARE BALL TEAM</div><div class="pg"><span class="pg-tab">PAPER 3</span> THE GAMMA TRADE COMMISSION HAVE MOVED FOR AN END TO THE LONG TRADITION OF TRADING POSTS IN DEALING WITH ONLY ONE ITEM AT A TIME STRONGLY OPPOSED BY THE MENTOR CHAMBER OF TRADE</div></div></details></div>
         </div>
       </article>
-      <article class="card" data-cat="Item / Fixture" data-panel="0" data-search="note pad item / fixture #154 template / shop / interior raw_verts">
+      <article class="card" data-cat="Interactive / Panel" data-panel="1" data-search="note pad interactive / panel #154 template / shop / interior raw_verts">
         <a href="renders/o_154_note_pad.png" target="_blank">
           <img loading="lazy" src="renders/o_154_note_pad.png" alt="NOTE PAD">
         </a>
         <div class="meta">
           <div class="title-row">
             <h3>NOTE PAD</h3>
-            <div class="badges"><span class="badge cat">Item / Fixture</span></div>
+            <div class="badges"><span class="badge cat">Interactive / Panel</span><span class="badge pan">DOCUMENT_READER</span></div>
           </div>
           <dl>
             <div><dt>OID(s)</dt><dd>#154</dd></div>
@@ -2006,7 +2014,7 @@
             <div><dt>Geometry</dt><dd>16v / 5f</dd></div>
             <div><dt>World Slot</dt><dd>Template / Shop / Interior</dd></div>
           </dl>
-          
+          <div class="inter"><div class="panel-bar"><span class="swatch" style="background:#9191da" title="Dark 0x446"></span><span class="swatch" style="background:#6d6db6" title="Light 0x335"></span><code>ptype=2 sub=0x18</code></div><strong>Panel / Controls:</strong> PAGE UP / DOWN, READ PAGES<br><span class="muted">Document / Page Reader ($4db9e -&gt; $73500).</span><details class="docbox"><summary>Read Document (1 page(s))</summary><div class="doc-pages" style="border-left:3px solid #6d6db6;"><div class="pg"><span class="pg-tab">ENCLOSED</span> PROF HANTZENS NEW ADDRESS IS UR CITY 07-01</div></div></details></div>
         </div>
       </article>
       <article class="card" data-cat="Item / Fixture" data-panel="0" data-search="antigrav item / fixture #157..#285 (3) template / shop / interior 0x8001">
