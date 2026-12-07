@@ -1,2 +1,0 @@
-savebin /home/ryan/Code/AtariST/gamebench/games/in_progress/populous-2/work/scratch/save/B.bin $39630 56690
-r

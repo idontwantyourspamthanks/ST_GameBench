@@ -20,7 +20,7 @@ games/*/*/*.ST
 games/*/*/*.st
 games/*/*/*.zip
 # Third-party game not part of this project
-games/queue/steve-outrun-local/
+games/1-queue/steve-outrun-local/
 
 # Floppy images and files extracted from them (per-game intake)
 games/*/*/disks/

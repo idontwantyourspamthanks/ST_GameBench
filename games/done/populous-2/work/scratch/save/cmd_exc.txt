@@ -1,3 +1,0 @@
-r
-m a7 96
-savebin /tmp/p2_ram.bin $0 $200000
