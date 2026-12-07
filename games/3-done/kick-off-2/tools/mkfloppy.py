@@ -22,7 +22,7 @@ ROOT = Path(__file__).resolve().parent.parent
 BUILD = ROOT / "build" / "game"
 FLOPPY_BUILD = ROOT / "build"
 DIST = ROOT / "dist"
-VER = "1.0.1"
+VER = "1.0.2"
 DATE = os.environ.get("DATE", "2026-12-01")
 
 TRACKS = 80

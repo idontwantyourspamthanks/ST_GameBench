@@ -1,5 +1,5 @@
-Kick Off 2 + World Cup 90 — Atari STE Enhanced (v1.0)
-enhanced by dad_prg v1.0
+Kick Off 2 + World Cup 90 — Atari STE Enhanced (v1.0.2)
+enhanced by dad_prg v1.0.2
 
 What's New (2 MB+ Atari STE / Mega STE)
 - 50/60 FPS Triple-Buffered STE Hardware-Scrolled Amiga Pitch Engine:
