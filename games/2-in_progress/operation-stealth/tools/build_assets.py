@@ -70,43 +70,144 @@ def draw_pi1_text(pi1: bytearray, x0: int, y0: int, text: str, color_idx: int) -
 
 
 def patch_auto00(auto_bytes: bytes) -> bytes:
-    """Auto-solve MASKB.PI1 copy protection with a brief visual beat and no OSTL hook."""
-    auto = bytearray(auto_bytes)
-    nscripts = struct.unpack_from(">H", auto, 0)[0]
-    sizes = list(struct.unpack_from(f">{nscripts}H", auto, 2))
-    s3_off = 2 + nscripts * 2 + sum(sizes[:3])
-    s3 = bytearray(auto[s3_off : s3_off + sizes[3]])
+    """Keep MASKB.PI1 copy protection interactive; export answer row & menu X to globals."""
+    def _patch(scripts: list[bytearray]) -> None:
+        s3 = scripts[3]
+        pos = s3.index(b"\x53\xc8\x00\x00\x63")
+        # local[3] = obj[0xeb].param5 (0..12); global[0xe1] = local[3]
+        # local[3] = obj[0xf0].x;             global[0xe0] = local[3]
+        ins = bytes.fromhex("02eb050353e1010302f0010353e00103")
+        s3[pos:pos] = ins
+        # Disable Delphine's anti-colouring tamper check (scans MASKB.PI1 for colours 1..8, 12..15)
+        scripts[10] = bytearray(b"\x51\x00")
 
-    p1 = s3.index(b"\x54\xc8\x00\x00\x00\x24\x11") + 5
-    p2 = s3.index(b"\x54\xc8\x00\x00\x63\x24\x2e") + 5
-    p_ee = s3.index(b"\x10\xee\x02\x03")
-    p3 = s3.index(b"\x02\xeb\x05\x02")
-    p4 = s3.index(b"\x25\x30", p3)
-    p5 = s3.index(b"\x1e\x13\x33\x02")
+    return patch_prc_scripts(auto_bytes, _patch)
 
-    s3[p1 : p1 + 2] = b"\x00\x00"
-    s3[p2 : p2 + 2] = b"\x00\x00"
-    s3[p_ee : p_ee + 4] = b"\x50\x50\x50\x50"
-    s3[p3 : p3 + 4] = b"\x50\x50\x50\x50"
-    s3[p4 : p4 + 2] = b"\x1f\x30"
-    s3[p5 + 2 : p5 + 60] = b"\x00" * 58
 
-    beat_pos = s3.index(b"\x1e\x2f\x14\xee\x50\x50") + 6
-    extra_beat = b"\x50" * 16
-    s3[beat_pos:beat_pos] = extra_beat
-    sizes[3] = len(s3)
+def colorize_maskb_pi1(pi1_bytes: bytes) -> bytes:
+    """Colour MASKB.PI1 regions using the real box copy-protection card reference."""
+    from PIL import Image
 
-    out = bytearray(struct.pack(">H", nscripts))
-    out.extend(struct.pack(f">{nscripts}H", *sizes))
-    off = 2 + nscripts * 2
-    for i in range(nscripts):
-        if i == 3:
-            out.extend(s3)
-        else:
-            sz = sizes[i]
-            out.extend(auto[off : off + sz])
-        off += sizes[i] if i != 3 else (sizes[i] - len(extra_beat))
-    return bytes(out)
+    ref = Image.open(ROOT / "patches/color_card_ref.png").convert("RGB")
+    ref = ref.rotate(90, expand=True).resize((320, 200), Image.Resampling.LANCZOS)
+    ref_px = ref.load()
+
+    # 13 box-card colours in indices 0..12 + UI colours in 13..15
+    st_pal = [
+        0x000,  # 0: Black
+        0x761,  # 1: Yellow
+        0x741,  # 2: Orange
+        0x421,  # 3: Brown
+        0x444,  # 4: Grey
+        0x734,  # 5: Pink
+        0x314,  # 6: Purple
+        0x357,  # 7: Light Blue
+        0x126,  # 8: Dark Blue
+        0x252,  # 9: Light Green
+        0x611,  # 10: Red
+        0x142,  # 11: Dark Green
+        0x777,  # 12: White
+        0x700,  # 13: Red UI selector
+        0x243,  # 14: Dark Green UI menu
+        0x765,  # 15: White UI text
+    ]
+    pal_rgb = [
+        (40, 40, 45),    # 0: Black
+        (225, 210, 65),  # 1: Yellow
+        (215, 105, 55),  # 2: Orange
+        (125, 75, 55),   # 3: Brown
+        (140, 140, 145), # 4: Grey
+        (205, 75, 110),  # 5: Pink
+        (105, 55, 125),  # 6: Purple
+        (110, 155, 205), # 7: Light Blue
+        (55, 95, 185),   # 8: Dark Blue
+        (115, 165, 95),  # 9: Light Green
+        (200, 45, 50),   # 10: Red
+        (65, 125, 75),   # 11: Dark Green
+        (225, 225, 225), # 12: White
+    ]
+
+    pix = pi1_bytes[34:32034]
+    grid = bytearray(320 * 200)
+    for y in range(200):
+        ro = y * 160
+        for col16 in range(20):
+            p0, p1, p2, p3 = struct.unpack_from(">HHHH", pix, ro + col16 * 8)
+            any_nz = p0 | p1 | p2 | p3
+            if any_nz:
+                bx = col16 * 16
+                for bit in range(16):
+                    if (any_nz >> (15 - bit)) & 1:
+                        grid[y * 320 + bx + bit] = 1
+
+    vis = bytearray(320 * 200)
+    out_grid = bytearray(320 * 200)
+    for y in range(200):
+        for x in range(320):
+            start = y * 320 + x
+            if grid[start] == 0 or vis[start]:
+                continue
+            stack = [start]
+            vis[start] = 1
+            pts = []
+            rs, gs, bs = [], [], []
+            while stack:
+                p = stack.pop()
+                pts.append(p)
+                py, px = divmod(p, 320)
+                r, g, b = ref_px[px, py]
+                rs.append(r)
+                gs.append(g)
+                bs.append(b)
+                if py > 0 and grid[p - 320] and not vis[p - 320]:
+                    vis[p - 320] = 1
+                    stack.append(p - 320)
+                if py < 199 and grid[p + 320] and not vis[p + 320]:
+                    vis[p + 320] = 1
+                    stack.append(p + 320)
+                if px > 0 and grid[p - 1] and not vis[p - 1]:
+                    vis[p - 1] = 1
+                    stack.append(p - 1)
+                if px < 319 and grid[p + 1] and not vis[p + 1]:
+                    vis[p + 1] = 1
+                    stack.append(p + 1)
+            rs.sort()
+            gs.sort()
+            bs.sort()
+            mid = len(pts) // 2
+            mr, mg, mb = rs[mid], gs[mid], bs[mid]
+            best_idx = 0
+            best_d = 1 << 30
+            for idx, (pr, pg, pb) in enumerate(pal_rgb):
+                dr, dg, db = mr - pr, mg - pg, mb - pb
+                d = 2 * dr * dr + 4 * dg * dg + 3 * db * db
+                if d < best_d:
+                    best_d = d
+                    best_idx = idx
+            for p in pts:
+                out_grid[p] = best_idx
+
+    out_hdr = bytearray(pi1_bytes[:34])
+    for idx, col in enumerate(st_pal):
+        struct.pack_into(">H", out_hdr, 2 + idx * 2, col)
+
+    out_pix = bytearray(32000)
+    for y in range(200):
+        ro = y * 160
+        go = y * 320
+        for col16 in range(20):
+            p0 = p1 = p2 = p3 = 0
+            bx = col16 * 16
+            for bit in range(16):
+                c = out_grid[go + bx + bit]
+                if c:
+                    m = 1 << (15 - bit)
+                    if c & 1: p0 |= m
+                    if c & 2: p1 |= m
+                    if c & 4: p2 |= m
+                    if c & 8: p3 |= m
+            struct.pack_into(">HHHH", out_pix, ro + col16 * 8, p0, p1, p2, p3)
+    return bytes(out_hdr) + bytes(out_pix) + pi1_bytes[32034:]
 
 
 def normalize_sample_to_apl(data: bytes) -> bytes:
@@ -137,7 +238,11 @@ def normalize_sample_to_apl(data: bytes) -> bytes:
     # Pad to even length
     if len(raw_pcm) & 1:
         raw_pcm += b"\x00"
-    hdr = b"APL\x00" + struct.pack(">IH", len(raw_pcm), 1) + b"\x00" * 12
+    hdr = (
+        b"APL\x00"
+        + struct.pack(">HH", len(raw_pcm), 1)
+        + b"\x00\x00\x00\x00\x00\x00\x00\x01\x00\x00\x00\x00\x00\x00"
+    )
     return hdr + raw_pcm
 
 
@@ -318,12 +423,19 @@ def erode_ct_pi1(pi1_bytes: bytes, radius: int = 2) -> bytes:
 
 def build_procs0(out_dir: Path) -> None:
     raw = parse_bundle_raw((ROOT / "originals/OPSTEALE/FILES/PROCS0").read_bytes())
+    am_procs0 = parse_bundle(extract_adf_file(ADF_1, "PROCS0"))
     entries = []
     for name, blob, usz in raw:
         unp = blob if len(blob) == usz else cine_unpack(blob)
         if name == "AUTO00.PRC":
-            patched = patch_auto00(unp)
+            patched = patch_auto00(am_procs0["AUTO00.PRC"])
             entries.append((name, patched, len(patched)))
+        elif name == "INTRO3.PRC":
+            am_intro3 = am_procs0["INTRO3.PRC"]
+            entries.append((name, am_intro3, len(am_intro3)))
+        elif name == "MASKG.REL":
+            am_maskg = am_procs0["MASKG.REL"]
+            entries.append((name, am_maskg, len(am_maskg)))
         elif name == "SALLE59.PRC":
             patched = patch_salle59_prc(unp)
             entries.append((name, patched, len(patched)))
@@ -391,6 +503,9 @@ def build_sintro2(out_dir: Path) -> None:
             pi1 = bytearray(cine_unpack(blob))
             draw_pi1_text(pi1, 206, 189, "enhanced by dad_prg v1.0", 14)
             entries.append((name, bytes(pi1), len(pi1)))
+        elif name == "MASKB.PI1":
+            colored = colorize_maskb_pi1(cine_unpack(blob))
+            entries.append((name, colored, len(colored)))
         else:
             entries.append((name, blob, usz))
     (out_dir / "SINTRO2").write_bytes(build_bundle(entries))
@@ -409,8 +524,16 @@ def build_amiga_audio(out_dir: Path) -> None:
         entries = []
         seen = set()
         for name, blob, usz in raw:
-            unp = blob if len(blob) == usz else cine_unpack(blob)
-            norm = normalize_sample_to_apl(unp)
+            if bname == "SAMPLES" and name == "TELEX___.SPL":
+                # Silent 24-byte stub so typing SFX uses 0% CPU and produces no noise
+                norm = (
+                    b"APL\x00"
+                    + struct.pack(">HH", 2, 1)
+                    + b"\x00\x00\x00\x00\x00\x00\x00\x01\x00\x00\x00\x00\x00\x00\x00\x00"
+                )
+            else:
+                unp = blob if len(blob) == usz else cine_unpack(blob)
+                norm = normalize_sample_to_apl(unp)
             entries.append((name, norm, len(norm)))
             seen.add(name)
         # Keep STBY0105.SPL in SAMPLES if absent from Amiga SAMPLES

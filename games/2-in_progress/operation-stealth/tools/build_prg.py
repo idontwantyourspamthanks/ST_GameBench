@@ -74,7 +74,7 @@ def main() -> None:
     data_sec = raw[28 + tlen : 28 + tlen + dlen]
     relocs = decode_relocs(raw[28 + tlen + dlen + slen :])
 
-    # Milestone 1: Remove unused AES/VDI calls
+    # Milestone 1: Remove unused AES/VDI calls (and hook vq_mouse via Line-A below)
     text_sec[0x00FE2 : 0x00FE6] = bytes.fromhex("60000070")
     text_sec[0x01096 : 0x0109A] = bytes.fromhex("a00a4e71")
     text_sec[0x010E4 : 0x010E8] = bytes.fromhex("4e714e71")
@@ -94,10 +94,14 @@ def main() -> None:
     hook_jsr(0x05F80, 0x00, nops=1)  # replaces jsr $b4(a5); jsr $30(a5) (8 bytes)
     hook_jsr(0x0489A, 0x20, nops=0)  # replaces move.w #1,-$28c(a4) (6 bytes) -> ste_load_insts
     hook_jmp(0x0453A, 0x04)          # playSong
-    hook_jmp(0x045A2, 0x08)          # stopSong
-    hook_jmp(0x045B8, 0x0C)          # fadeOutSong
+    hook_jmp(0x045A2, 0x0C)          # fadeOutSong -> ste_fade_song
+    hook_jmp(0x045B8, 0x08)          # stopSong    -> ste_stop_song
     text_sec[0x045F2 : 0x045F4] = b"\x4e\x75"  # rts (per-frame fade poll handled in VBL)
     hook_jmp(0x08626, 0x14)          # playSample
+    hook_jmp(0x03268, 0x2E)          # vq_mouse -> ste_vq_mouse (Line-A)
+    # Allow SFX on all channels and while music is playing (NOP out ST YM2149 gates)
+    patch_bytes(text_sec, 0x0DA5E, bytes.fromhex("6600008e"), bytes.fromhex("4e714e71"))
+    patch_bytes(text_sec, 0x0DAA8, bytes.fromhex("66000032"), bytes.fromhex("4e714e71"))
     # Hook exit at 0x01f4c (appl_exit) -> ste_exit_sound
     text_sec[0x01F4C : 0x01F52] = struct.pack(">HI", 0x4EF9, PATCH_BASE + 0x10)
     relocs.append(0x01F4C + 2)

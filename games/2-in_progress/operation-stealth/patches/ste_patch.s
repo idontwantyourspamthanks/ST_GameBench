@@ -17,11 +17,12 @@ DMA_MODE        equ     $ffff8921
 MW_DATA         equ     $ffff8922
 MW_MASK         equ     $ffff8924
 
-; 12517 Hz / 50 Hz = 250 stereo sample pairs per VBL = 500 bytes per half-buffer
-HALF_SAMPLES    equ     250
-HALF_BYTES      equ     500
-RING_BYTES      equ     1000
-POOL_BYTES      equ     68*1024         ; 64 KB instruments + 4 KB DMA ring/align
+; 12517 Hz stereo 8-bit signed: 1024-sample (2048-byte) continuous DMA ring buffer
+RING_SAMPLES    equ     1024
+RING_BYTES      equ     2048
+MAX_MIX         equ     320
+TARGET_LEAD     equ     320
+POOL_BYTES      equ     72*1024         ; 64 KB insts + 2 KB ring + 4.3 KB vol_lut + align
 
 ; ---------------------------------------------------------------------------
 ; Fixed Jump / Flag Table at PATCH_BASE ($18550)
@@ -46,21 +47,28 @@ has_ste_dma:
         dc.w    0                       ; +$2a: 1 if STe/MegaSTE/Falcon DMA detected
 has_blitter:
         dc.w    0                       ; +$2c: 1 if Blitter detected
+        bra.w   ste_vq_mouse            ; +$2e: hooked at 0x03268 (vq_mouse)
 
 ; ---------------------------------------------------------------------------
 ; Internal State
 ; ---------------------------------------------------------------------------
 saved_a4:       dc.l    0
 saved_a5:       dc.l    0
+linea_ptr:      dc.l    0               ; Line-A base for ste_vq_mouse
+old_mousevec:   dc.l    0
+kbdv_ptr:       dc.l    0
+ste_mbtn:       dc.w    0
 pool_ptr:       dc.l    0               ; 64 KB sample pool
-ring_ptr:       dc.l    0               ; 1000-byte DMA ring (even-aligned)
-ring_half:      dc.w    0               ; 0 or 1: next half to fill
+ring_ptr:       dc.l    0               ; 2048-byte DMA ring (even-aligned)
+vol_lut_ptr:    dc.l    0               ; 17*256 = 4352-byte volume LUT
+dma_wr_idx:     dc.w    300             ; write cursor in stereo samples (0..1023)
+cur_mix_cnt:    dc.w    250             ; stereo samples to mix this VBL
+sfx_play_cnt:   dc.w    0               ; diagnostic: SFX starts
+underrun_cnt:   dc.w    0               ; diagnostic: DMA underruns
 vbl_installed:  dc.w    0
 old_vbl:        dc.l    0
-f6_deb:         dc.b    0
-f7_deb:         dc.b    0
-f8_deb:         dc.b    0
-                even
+kbd_iorec:      dc.l    0
+last_ibuftl:    dc.w    0
 
 ; Music sequencer state
 mus_active:     dc.w    0               ; 1 = playing
@@ -93,9 +101,8 @@ inst_table:     ds.b    15*20
 CH_SIZE         equ     32
 mus_ch:         ds.b    4*CH_SIZE
 
-; 2 SFX channels (same 32-byte layout, simple oneshot/loop)
-sfx_ch:         ds.b    2*CH_SIZE
-sfx_next:       dc.w    0
+; 4 SFX channels (same 32-byte layout; +28.w = 1-pole LPF last_samp)
+sfx_ch:         ds.b    4*CH_SIZE
 
 ; ---------------------------------------------------------------------------
 ; ste_mw_write: Send 11-bit LMC1992 Microwire command in d0.w (bus-error safe)
@@ -162,6 +169,34 @@ ste_init:
         jsr     $b4(a5)
         jsr     $30(a5)
 
+        ; Cache XBIOS Iorec(1) keyboard ring buffer for non-destructive VBL hotkey peek
+        move.w  #1,-(a7)
+        move.w  #$0e,-(a7)
+        trap    #14
+        addq.l  #4,a7
+        lea     kbd_iorec(pc),a0
+        move.l  d0,(a0)
+        movea.l d0,a1
+        lea     last_ibuftl(pc),a0
+        move.w  8(a1),(a0)
+
+        ; Cache Line-A base for ste_vq_mouse (no VDI workstation needed)
+        dc.w    $a000
+        lea     linea_ptr(pc),a1
+        move.l  a0,(a1)
+
+        ; Chain Kbdvbase()->kb_mousevec (+16) to capture VDI button bits into ste_mbtn
+        move.w  #$22,-(a7)
+        trap    #14
+        addq.l  #2,a7
+        lea     kbdv_ptr(pc),a0
+        move.l  d0,(a0)
+        movea.l d0,a0
+        lea     old_mousevec(pc),a1
+        move.l  16(a0),(a1)
+        lea     ste_mousevec(pc),a1
+        move.l  a1,16(a0)
+
         ; Probe STe DMA safely in Supervisor
         pea     .sup_init(pc)
         move.w  #$26,-(a7)
@@ -170,7 +205,7 @@ ste_init:
 
         lea     has_ste_dma(pc),a0
         tst.w   (a0)
-        beq.s   .init_done
+        beq.w   .init_done
 
         ; Malloc 68 KB (65536 inst pool + 1024 ring + slack)
         move.l  #POOL_BYTES,-(a7)
@@ -194,6 +229,32 @@ ste_init:
 .clr_ring:
         clr.l   (a0)+
         dbra    d1,.clr_ring
+        lea     dma_wr_idx(pc),a0
+        move.w  #300,(a0)
+
+        ; Build 17x256 volume LUT at ring_ptr + RING_BYTES: vol_lut[lvl][u8] = ((s8 * lvl) * 168) >> 13 (/48.76, max +-42)
+        move.l  ring_ptr(pc),d0
+        add.l   #RING_BYTES,d0
+        lea     vol_lut_ptr(pc),a0
+        move.l  d0,(a0)
+        movea.l d0,a0
+        moveq   #0,d2                   ; lvl = 0..16
+.lut_lvl:
+        moveq   #0,d3                   ; u8 = 0..255
+.lut_byte:
+        move.b  d3,d4
+        ext.w   d4                      ; signed s8 (-128..127)
+        muls.w  d2,d4                   ; s8 * lvl
+        muls.w  #168,d4
+        asr.l   #8,d4
+        asr.l   #5,d4                   ; /48.76 -> [-42..+42]
+        move.b  d4,(a0)+
+        addq.w  #1,d3
+        cmp.w   #256,d3
+        blt.s   .lut_byte
+        addq.w  #1,d2
+        cmp.w   #17,d2
+        blt.s   .lut_lvl
 
         ; Start DMA loop & install VBL hook in Supervisor
         pea     .sup_start_dma(pc)
@@ -298,6 +359,11 @@ ste_exit_sound:
         movem.l d0-d1/a0,-(a7)
         lea     mus_active(pc),a0
         clr.w   (a0)
+        lea     sfx_ch(pc),a0
+        clr.l   (a0)
+        clr.l   CH_SIZE(a0)
+        clr.l   2*CH_SIZE(a0)
+        clr.l   3*CH_SIZE(a0)
         lea     has_ste_dma(pc),a0
         tst.w   (a0)
         beq.s   .ex_done
@@ -319,6 +385,13 @@ ste_exit_sound:
         clr.w   (a0)
         move.l  old_vbl(pc),$70.w
 .ex_sup_done:
+        move.l  kbdv_ptr(pc),d0
+        beq.s   .ex_no_mv
+        move.l  old_mousevec(pc),d1
+        beq.s   .ex_no_mv
+        movea.l d0,a0
+        move.l  d1,16(a0)
+.ex_no_mv:
         move.w  (a7)+,sr
         rts
 
@@ -333,6 +406,11 @@ ste_load_insts:
         movem.l d0-d7/a0-a6,-(a7)
         lea     mus_active(pc),a0
         clr.w   (a0)
+        lea     sfx_ch(pc),a0
+        clr.l   (a0)
+        clr.l   CH_SIZE(a0)
+        clr.l   2*CH_SIZE(a0)
+        clr.l   3*CH_SIZE(a0)
         move.l  -$288(a4),d0
         beq.w   .li_done
         movea.l d0,a3
@@ -436,6 +514,11 @@ ste_play_song:
         movem.l d0-d7/a0-a6,-(a7)
         lea     mus_active(pc),a0
         clr.w   (a0)
+        lea     sfx_ch(pc),a0
+        clr.l   (a0)
+        clr.l   CH_SIZE(a0)
+        clr.l   2*CH_SIZE(a0)
+        clr.l   3*CH_SIZE(a0)
         lea     mus_fading(pc),a0
         clr.w   (a0)
         lea     mus_fade_vol(pc),a0
@@ -470,10 +553,11 @@ ste_play_song:
         lea     mus_cur_row(pc),a0
         clr.w   (a0)
 
+        moveq   #0,d0
         move.w  4(a3),d0
-        lsr.w   #8,d0
-        lsr.w   #3,d0
-        addq.w  #1,d0
+        add.l   #1200,d0
+        divu.w  #2427,d0
+        and.l   #$ffff,d0
         cmp.w   #2,d0
         bge.s   .spd_ok
         moveq   #2,d0
@@ -497,22 +581,50 @@ ste_play_song:
         rts
 
 ; ---------------------------------------------------------------------------
-; ste_stop_song / ste_fade_song
+; ste_stop_song (0x045b8) / ste_fade_song (0x045a2)
 ; ---------------------------------------------------------------------------
 ste_stop_song:
+        movem.l d0-d2/a0-a2,-(a7)
         lea     mus_active(pc),a0
         clr.w   (a0)
+        lea     sfx_ch(pc),a0
+        clr.l   (a0)
+        clr.l   CH_SIZE(a0)
+        clr.l   2*CH_SIZE(a0)
+        clr.l   3*CH_SIZE(a0)
+        lea     mus_fading(pc),a0
+        clr.w   (a0)
+        lea     mus_ch(pc),a0
+        clr.l   (a0)
+        clr.l   CH_SIZE(a0)
+        clr.l   2*CH_SIZE(a0)
+        clr.l   3*CH_SIZE(a0)
+        clr.w   -$28a(a4)
         clr.w   -$28e(a4)
+        tst.w   -$28c(a4)
+        beq.s   .ss_no_free
+        move.l  -$288(a4),-(a7)
+        jsr     $48(a5)
+        addq.l  #4,a7
+        clr.w   -$28c(a4)
+        clr.b   -$29c(a4)
+.ss_no_free:
+        clr.l   -$282(a4)
+        movem.l (a7)+,d0-d2/a0-a2
         rts
 
 ste_fade_song:
+        tst.w   -$28a(a4)
+        beq.s   .fs_done
+        move.w  #1,-$28e(a4)
         lea     mus_fading(pc),a0
         move.w  #1,(a0)
+.fs_done:
         rts
 
 ; ---------------------------------------------------------------------------
 ; ste_play_sample: Hooked at 0x08626 (playSample).
-; Stack on entry (C cdecl): 4(sp)=ch, 6(sp)=param, 8(sp)=repeat, 10(sp)=ptr, 14(sp)=size
+; Stack on entry (C cdecl): 4(sp)=ch, 6(sp)=freq, 8(sp)=repeat, 10(sp)=ptr, 14(sp)=size
 ; ---------------------------------------------------------------------------
 ste_play_sample:
         movem.l d0-d2/a0-a2,-(a7)
@@ -525,14 +637,16 @@ ste_play_sample:
         cmpi.w  #2,(a0)
         beq.w   .sps_done
 
-        ; Check param: 6(a7) + 24 saved = 30(a7) -> ch=28(sp), param=30(sp), rep=32(sp), ptr=34(sp), size=38(sp)
-        tst.w   30(a7)
+        ; Offsets with 6 saved regs (24B): ch=28(sp), freq=30(sp), rep=32(sp), ptr=34(sp), size=38(sp)
+        move.w  30(a7),d2
         bne.s   .sps_start
-        ; Stop SFX channels
+        ; freq == 0 -> stop ONLY sfx_ch[ch & 3]
+        move.w  28(a7),d2
+        andi.w  #3,d2
+        muls.w  #CH_SIZE,d2
         lea     sfx_ch(pc),a0
-        clr.l   (a0)
-        clr.l   CH_SIZE(a0)
-        bra.s   .sps_done
+        clr.l   (a0,d2.w)
+        bra.w   .sps_done
 
 .sps_start:
         movea.l 34(a7),a1               ; data_ptr
@@ -548,30 +662,43 @@ ste_play_sample:
         lea     22(a1),a1
         sub.l   #22,d1
 .raw_pcm:
-        ; Pick SFX slot 0 or 1 alternating
-        lea     sfx_next(pc),a0
-        move.w  (a0),d0
-        eor.w   #1,(a0)
-        muls.w  #CH_SIZE,d0
+        ; Clamp freq (d2.w) to 1000..25000 and compute step_fp = ((freq * 32768) / 12517) << 1
+        cmp.w   #1000,d2
+        bge.s   .fq_lo_ok
+        move.w  #1000,d2
+.fq_lo_ok:
+        cmp.w   #25000,d2
+        ble.s   .fq_hi_ok
+        move.w  #25000,d2
+.fq_hi_ok:
+        moveq   #0,d0
+        move.w  d2,d0
+        swap    d0
+        lsr.l   #1,d0                   ; freq * 32768
+        divu.w  #12517,d0
+        and.l   #$ffff,d0
+        add.l   d0,d0                   ; 16.16 fixed-point step
+
+        ; Index dedicated SFX channel sfx_ch[ch & 3]
+        move.w  28(a7),d2
+        andi.w  #3,d2
+        muls.w  #CH_SIZE,d2
         lea     sfx_ch(pc),a0
-        adda.w  d0,a0
+        adda.w  d2,a0
 
         move.l  a1,(a0)                 ; sample_ptr
         clr.l   4(a0)                   ; pos_fp = 0
-        ; 11025 Hz / 12517 Hz = 0.8808 -> 57724 in 16.16 fixed point
-        move.l  #57724,8(a0)            ; step_fp
+        move.l  d0,8(a0)                ; step_fp
         lsl.l   #8,d1
         lsl.l   #8,d1                   ; d1 << 16
         move.l  d1,12(a0)               ; end_fp
         clr.l   16(a0)                  ; rep_start_fp
-        tst.w   32(a7)                  ; repeat?
-        beq.s   .sps_noloop
-        move.l  d1,20(a0)               ; rep_len_fp = full len
-        bra.s   .sps_vol
-.sps_noloop:
-        clr.l   20(a0)
-.sps_vol:
+        clr.l   20(a0)                  ; unused for SFX
         move.w  #64,24(a0)
+        move.w  32(a7),26(a0)           ; signed repeat count (0=once, >0=N+1, <0=loop)
+        clr.w   28(a0)                  ; reset 1-pole LPF state
+        lea     sfx_play_cnt(pc),a0
+        addq.w  #1,(a0)
 
 .sps_done:
         movem.l (a7)+,d0-d2/a0-a2
@@ -601,48 +728,32 @@ ste_vbl_handler:
         move.l  old_vbl(pc),-(a7)
         rts
 
-; Poll IKBD data register ($fffffc02) non-destructively for F6 ($40), F7 ($41), F8 ($42)
+; Peek XBIOS Iorec(1) keyboard buffer in RAM (never touch $fffffc02.w!) for F6/F7/F8
 poll_hotkeys:
-        move.b  $fffffc02.w,d0
-        ; F6 ($40) -> maze_skip_req = 1
-        cmp.b   #$40,d0
-        bne.s   .chk_f6_rel
-        lea     f6_deb(pc),a0
-        tst.b   (a0)
+        move.l  kbd_iorec(pc),d0
+        beq.s   .hk_done
+        movea.l d0,a0
+        move.w  8(a0),d1                ; current ibuftl
+        cmp.w   last_ibuftl(pc),d1
+        beq.s   .hk_done
+        lea     last_ibuftl(pc),a1
+        move.w  d1,(a1)
+        movea.l (a0),a1                 ; ibuf ptr
+        move.b  1(a1,d1.w),d0           ; scancode byte
+        cmp.b   #$40,d0                 ; F6 -> maze_skip_req = 1
         bne.s   .chk_f7
-        move.b  #1,(a0)
         lea     maze_skip_req(pc),a0
         move.w  #1,(a0)
-        bra.s   .chk_f7
-.chk_f6_rel:
-        cmp.b   #$c0,d0
-        bne.s   .chk_f7
-        lea     f6_deb(pc),a0
-        clr.b   (a0)
+        rts
 .chk_f7:
-        ; F7 ($41) -> toggle story_mode_flag
-        cmp.b   #$41,d0
-        bne.s   .chk_f7_rel
-        lea     f7_deb(pc),a0
-        tst.b   (a0)
+        cmp.b   #$41,d0                 ; F7 -> toggle story_mode_flag
         bne.s   .chk_f8
-        move.b  #1,(a0)
         lea     story_mode_flag(pc),a0
         eor.w   #1,(a0)
-        bra.s   .chk_f8
-.chk_f7_rel:
-        cmp.b   #$c1,d0
-        bne.s   .chk_f8
-        lea     f7_deb(pc),a0
-        clr.b   (a0)
+        rts
 .chk_f8:
-        ; F8 ($42) -> cycle audio_mode_flag (0 -> 1 -> 2 -> 0)
-        cmp.b   #$42,d0
-        bne.s   .chk_f8_rel
-        lea     f8_deb(pc),a0
-        tst.b   (a0)
+        cmp.b   #$42,d0                 ; F8 -> cycle audio_mode_flag (0->1->2->0)
         bne.s   .hk_done
-        move.b  #1,(a0)
         lea     audio_mode_flag(pc),a0
         move.w  (a0),d1
         addq.w  #1,d1
@@ -651,49 +762,86 @@ poll_hotkeys:
         moveq   #0,d1
 .f8_st:
         move.w  d1,(a0)
-        bra.s   .hk_done
-.chk_f8_rel:
-        cmp.b   #$c2,d0
-        bne.s   .hk_done
-        lea     f8_deb(pc),a0
-        clr.b   (a0)
 .hk_done:
         rts
 
 ; ---------------------------------------------------------------------------
-; mix_dma_frame: Advance SoundFX sequencer + mix 250 stereo pairs into inactive half
+; mix_dma_frame: Advance SoundFX sequencer + mix into 1024-sample continuous ring
 ; ---------------------------------------------------------------------------
 mix_dma_frame:
-        ; Determine which half of ring_ptr DMA is currently playing
+        ; Read current DMA play cursor atomically (guard against MID rollover)
+.read_dma:
         moveq   #0,d0
         move.b  DMA_CUR_HI.w,d0
         lsl.l   #8,d0
         move.b  DMA_CUR_MID.w,d0
+        move.b  d0,d1
         lsl.l   #8,d0
         move.b  DMA_CUR_LO.w,d0
-        move.l  ring_ptr(pc),d1
-        add.l   #HALF_BYTES,d1
-        cmp.l   d1,d0
-        blt.s   .dma_in_first
-        ; DMA is in 2nd half -> fill 1st half (ring_ptr)
-        movea.l ring_ptr(pc),a6
-        bra.s   .got_buf
-.dma_in_first:
-        ; DMA is in 1st half -> fill 2nd half (ring_ptr + HALF_BYTES)
-        movea.l d1,a6
-.got_buf:
+        cmp.b   DMA_CUR_MID.w,d1
+        bne.s   .read_dma
+        sub.l   ring_ptr(pc),d0
+        bmi.s   .read_dma
+        cmp.l   #RING_BYTES,d0
+        bge.s   .read_dma
+        lsr.l   #1,d0
+        andi.w  #RING_SAMPLES-1,d0      ; d0.w = rd_idx
 
-        ; Advance fade if fading
+        move.w  dma_wr_idx(pc),d1
+        sub.w   d0,d1
+        andi.w  #RING_SAMPLES-1,d1      ; d1.w = ahead
+        cmp.w   #600,d1
+        ble.s   .no_underrun
+        ; Underrun -> resync write cursor ahead of read cursor
+        lea     underrun_cnt(pc),a0
+        addq.w  #1,(a0)
+        move.w  d0,d2
+        add.w   #280,d2
+        andi.w  #RING_SAMPLES-1,d2
+        lea     dma_wr_idx(pc),a0
+        move.w  d2,(a0)
+        move.w  #250,d1
+        bra.s   .got_cnt
+.no_underrun:
+        move.w  #TARGET_LEAD,d2
+        sub.w   d1,d2                   ; d2 = TARGET_LEAD - ahead
+        ble.w   .mdf_ret
+        cmp.w   #MAX_MIX,d2
+        ble.s   .cnt_ok
+        move.w  #MAX_MIX,d2
+.cnt_ok:
+        move.w  d2,d1
+.got_cnt:
+        lea     cur_mix_cnt(pc),a0
+        move.w  d1,(a0)
+
+        ; Advance fade if fading (-2 per VBL = ~0.64s fadeout)
         lea     mus_fading(pc),a0
         tst.w   (a0)
         beq.s   .no_fade
         lea     mus_fade_vol(pc),a1
-        subq.w  #1,(a1)
+        subq.w  #2,(a1)
         bgt.s   .no_fade
         clr.w   (a1)
         clr.w   (a0)
         lea     mus_active(pc),a0
         clr.w   (a0)
+        lea     sfx_ch(pc),a0
+        clr.l   (a0)
+        clr.l   CH_SIZE(a0)
+        clr.l   2*CH_SIZE(a0)
+        clr.l   3*CH_SIZE(a0)
+        lea     mus_ch(pc),a0
+        clr.l   (a0)
+        clr.l   CH_SIZE(a0)
+        clr.l   2*CH_SIZE(a0)
+        clr.l   3*CH_SIZE(a0)
+        ; Clear game's -$28a(a4) and -$28e(a4) so loadSong wait loop unblocks!
+        move.l  saved_a4(pc),d0
+        beq.s   .no_fade
+        movea.l d0,a0
+        clr.w   -$28a(a0)
+        clr.w   -$28e(a0)
 .no_fade:
 
         ; Advance SoundFX sequencer if mus_active && audio_mode_flag == 0
@@ -706,7 +854,7 @@ mix_dma_frame:
         bsr.w   step_soundfx_seq
 .skip_seq:
 
-        ; If muted (audio_mode == 2), zero buffer and return
+        ; If muted (audio_mode == 2), zero cur_mix_cnt samples and return
         lea     audio_mode_flag(pc),a0
         cmpi.w  #2,(a0)
         beq.s   .zero_buf
@@ -720,23 +868,35 @@ mix_dma_frame:
         bne.s   .do_mix
         tst.l   CH_SIZE(a0)
         bne.s   .do_mix
+        tst.l   2*CH_SIZE(a0)
+        bne.s   .do_mix
+        tst.l   3*CH_SIZE(a0)
+        bne.s   .do_mix
 .zero_buf:
-        move.w  #(HALF_BYTES/4)-1,d0
+        movea.l ring_ptr(pc),a6
+        move.w  dma_wr_idx(pc),d1
+        move.w  cur_mix_cnt(pc),d0
+        subq.w  #1,d0
 .zloop:
-        clr.l   (a6)+
+        move.w  d1,d2
+        add.w   d2,d2
+        clr.w   (a6,d2.w)
+        addq.w  #1,d1
+        andi.w  #RING_SAMPLES-1,d1
         dbra    d0,.zloop
+        lea     dma_wr_idx(pc),a0
+        move.w  d1,(a0)
+.mdf_ret:
         rts
 
 .do_mix:
-        ; Clear 250 stereo word accumulators? Fast approach: zero output buffer,
-        ; then add each active channel into (a6) with clamping, OR mix 250 samples in stack/pool.
-        ; Using a 500-word (1000-byte) scratch L/R accumulator on stack or static is super fast!
-        ; Even faster: zero the 500-byte output buffer? Wait: 8-bit add can overflow if not clamped.
-        ; Let us use a 1000-byte (250 * 2 words) static scratch buffer `mix_acc`!
-        lea     mix_acc(pc),a0
-        move.w  #(HALF_SAMPLES)-1,d0
+        lea     mix_buf(pc),a0
+        move.w  cur_mix_cnt(pc),d0
+        addq.w  #1,d0
+        lsr.w   #1,d0
+        subq.w  #1,d0
 .clr_acc:
-        clr.l   (a0)+                   ; clears L.w + R.w
+        clr.l   (a0)+                   ; clears 2 stereo byte pairs at a time
         dbra    d0,.clr_acc
 
         ; Mix 4 music channels if audio_mode == 0 and mus_active != 0
@@ -748,62 +908,75 @@ mix_dma_frame:
         beq.s   .mix_sfx
 
         lea     mus_ch(pc),a0
-        ; Ch 0 -> Left (+0), Ch 1 -> Right (+2), Ch 2 -> Right (+2), Ch 3 -> Left (+0)
-        moveq   #0,d7                   ; offset 0 = Left
-        bsr.s   mix_one_channel
+        ; Ch 0 -> Left (+0), Ch 1 -> Right (+1), Ch 2 -> Right (+1), Ch 3 -> Left (+0)
+        moveq   #0,d7
+        bsr.w   mix_one_channel
         lea     mus_ch+CH_SIZE(pc),a0
-        moveq   #2,d7                   ; offset 2 = Right
-        bsr.s   mix_one_channel
+        moveq   #1,d7
+        bsr.w   mix_one_channel
         lea     mus_ch+2*CH_SIZE(pc),a0
-        moveq   #2,d7                   ; offset 2 = Right
-        bsr.s   mix_one_channel
+        moveq   #1,d7
+        bsr.w   mix_one_channel
         lea     mus_ch+3*CH_SIZE(pc),a0
-        moveq   #0,d7                   ; offset 0 = Left
-        bsr.s   mix_one_channel
+        moveq   #0,d7
+        bsr.w   mix_one_channel
 
 .mix_sfx:
+        ; Amiga Paula panning: ch 0,3 -> Left (d7=4), ch 1,2 -> Right (d7=5)
         lea     sfx_ch(pc),a0
-        moveq   #4,d7                   ; 4 = Center (both L and R)
-        bsr.s   mix_one_channel
-        lea     sfx_ch+CH_SIZE(pc),a0
         moveq   #4,d7
-        bsr.s   mix_one_channel
+        bsr.w   mix_one_channel
+        lea     sfx_ch+CH_SIZE(pc),a0
+        moveq   #5,d7
+        bsr.w   mix_one_channel
+        lea     sfx_ch+2*CH_SIZE(pc),a0
+        moveq   #5,d7
+        bsr.w   mix_one_channel
+        lea     sfx_ch+3*CH_SIZE(pc),a0
+        moveq   #4,d7
+        bsr.w   mix_one_channel
 
-        ; Clamp mix_acc (250 L.w, R.w) -> output (a6) bytes
-        lea     mix_acc(pc),a0
-        move.w  #HALF_SAMPLES-1,d0
-        moveq   #127,d3
-        move.w  #-128,d4
-.clamp_loop:
-        move.w  (a0)+,d1                ; Left
-        asr.w   #1,d1                   ; /2 headroom
-        cmp.w   d3,d1
-        ble.s   .l_min
-        move.w  d3,d1
-        bra.s   .l_ok
-.l_min:
-        cmp.w   d4,d1
-        bge.s   .l_ok
-        move.w  d4,d1
-.l_ok:
-        move.b  d1,(a6)+
-
-        move.w  (a0)+,d2                ; Right
-        asr.w   #1,d2
-        cmp.w   d3,d2
-        ble.s   .r_min
-        move.w  d3,d2
-        bra.s   .r_ok
-.r_min:
-        cmp.w   d4,d2
-        bge.s   .r_ok
-        move.w  d4,d2
-.r_ok:
-        move.b  d2,(a6)+
-        dbra    d0,.clamp_loop
+        ; Fast 2-chunk copy mix_buf -> ring_ptr[dma_wr_idx] (no clamping needed!)
+        lea     mix_buf(pc),a0
+        movea.l ring_ptr(pc),a6
+        move.w  dma_wr_idx(pc),d1
+        move.w  d1,d2
+        add.w   d2,d2
+        adda.w  d2,a6                   ; a6 = &ring_ptr[dma_wr_idx]
+        move.w  cur_mix_cnt(pc),d0
+        move.w  #RING_SAMPLES,d2
+        sub.w   d1,d2                   ; d2 = samples until wrap
+        cmp.w   d2,d0
+        ble.s   .copy_nowrap
+        sub.w   d0,d2
+        neg.w   d2                      ; d2 = remainder after wrap
+        move.w  #RING_SAMPLES,d3
+        sub.w   d1,d3
+        subq.w  #1,d3
+.cp_hi:
+        move.w  (a0)+,(a6)+
+        dbra    d3,.cp_hi
+        movea.l ring_ptr(pc),a6
+        move.w  d2,d1                   ; new dma_wr_idx = remainder
+        subq.w  #1,d2
+.cp_lo:
+        move.w  (a0)+,(a6)+
+        dbra    d2,.cp_lo
+        lea     dma_wr_idx(pc),a0
+        move.w  d1,(a0)
+        rts
+.copy_nowrap:
+        add.w   d0,d1
+        andi.w  #RING_SAMPLES-1,d1
+        subq.w  #1,d0
+.cp_one:
+        move.w  (a0)+,(a6)+
+        dbra    d0,.cp_one
+        lea     dma_wr_idx(pc),a0
+        move.w  d1,(a0)
         rts
 
-; Mix one channel (a0) into mix_acc; d7 = 0 (L), 2 (R), 4 (Center)
+; Mix one channel (a0) into mix_buf; d7 = 0 (Mus L), 1 (Mus R), 4 (SFX L), 5 (SFX R)
 mix_one_channel:
         move.l  (a0),d0                 ; sample_ptr
         beq.w   .moc_ret
@@ -813,70 +986,156 @@ mix_one_channel:
         move.l  12(a0),d3               ; end_fp
         move.w  24(a0),d4               ; vol (0..64)
         beq.w   .moc_adv_only           ; volume 0 -> just advance pos
-        lea     mix_acc(pc),a2
+        lea     mix_buf(pc),a2
         cmp.w   #4,d7
-        beq.s   .moc_center
-        adda.w  d7,a2                   ; +0 (L) or +2 (R)
-        move.w  #HALF_SAMPLES-1,d5
-.moc_loop:
-        cmp.l   d3,d1
-        blt.s   .moc_sample
-        ; Reached end: check loop
-        move.l  20(a0),d6               ; rep_len_fp
-        beq.w   .moc_stop
-        move.l  16(a0),d1               ; pos_fp = rep_start_fp
-        add.l   d1,d6
-        move.l  d6,d3                   ; end_fp = rep_start + rep_len
-        move.l  d3,12(a0)
-        cmp.l   d3,d1
-        bge.s   .moc_stop
-.moc_sample:
-        move.l  d1,d0
-        swap    d0                      ; integer index
-        move.b  (a1,d0.w),d6
-        ext.w   d6
-        muls.w  d4,d6                   ; * vol (0..64)
-        asr.w   #6,d6                   ; / 64
-        add.w   d6,(a2)
-        addq.l  #4,a2
-        add.l   d2,d1
-        dbra    d5,.moc_loop
-        move.l  d1,4(a0)
-        rts
+        bge.s   .moc_sfx_setup
+        mulu.w  mus_fade_vol(pc),d4
+        lsr.w   #6,d4
+        addq.w  #2,d4
+        lsr.w   #2,d4                   ; lvl = (eff_vol + 2) >> 2 (0..16)
+        beq.w   .moc_adv_only
+        cmp.w   #16,d4
+        ble.s   .lvl_ok
+        moveq   #16,d4
+.lvl_ok:
+        lsl.w   #8,d4
+        movea.l vol_lut_ptr(pc),a3
+        adda.w  d4,a3                   ; a3 = vol_lut[lvl]
+        adda.w  d7,a2                   ; +0 (L) or +1 (R)
+        bra.s   .moc_chk_fast
 
-.moc_center:
-        move.w  #HALF_SAMPLES-1,d5
-.mocc_loop:
-        cmp.l   d3,d1
-        blt.s   .mocc_sample
-        move.l  20(a0),d6
-        beq.w   .moc_stop
-        move.l  16(a0),d1
-        add.l   d1,d6
-        move.l  d6,d3
-        move.l  d3,12(a0)
-        cmp.l   d3,d1
-        bge.s   .moc_stop
-.mocc_sample:
+.moc_sfx_setup:
+        move.w  d7,d4
+        andi.w  #1,d4
+        adda.w  d4,a2                   ; +0 (L) or +1 (R)
+        movea.l vol_lut_ptr(pc),a3
+        adda.w  #15*256,a3              ; lvl 15 SFX headroom
+
+.moc_chk_fast:
+        ; Check if pos_fp + cur_mix_cnt*step_fp + 2.0 < end_fp -> zero-branch 4x unrolled path!
+        move.l  d2,d0
+        lsr.l   #8,d0
+        mulu.w  cur_mix_cnt(pc),d0
+        lsl.l   #8,d0
+        add.l   #$20000,d0
+        add.l   d1,d0
+        cmp.l   d3,d0
+        bge.s   .moc_slow
+
+        moveq   #0,d6
+        move.w  cur_mix_cnt(pc),d4
+        move.w  d4,d5
+        lsr.w   #2,d5
+        subq.w  #1,d5
+        bmi.s   .mocf_rem
+.mocf_lp:
         move.l  d1,d0
         swap    d0
         move.b  (a1,d0.w),d6
-        ext.w   d6
-        add.w   d6,(a2)+
-        add.w   d6,(a2)+
+        move.b  (a3,d6.w),d0
+        add.b   d0,(a2)
         add.l   d2,d1
-        dbra    d5,.mocc_loop
+
+        move.l  d1,d0
+        swap    d0
+        move.b  (a1,d0.w),d6
+        move.b  (a3,d6.w),d0
+        add.b   d0,2(a2)
+        add.l   d2,d1
+
+        move.l  d1,d0
+        swap    d0
+        move.b  (a1,d0.w),d6
+        move.b  (a3,d6.w),d0
+        add.b   d0,4(a2)
+        add.l   d2,d1
+
+        move.l  d1,d0
+        swap    d0
+        move.b  (a1,d0.w),d6
+        move.b  (a3,d6.w),d0
+        add.b   d0,6(a2)
+        add.l   d2,d1
+
+        addq.l  #8,a2
+        dbra    d5,.mocf_lp
+.mocf_rem:
+        andi.w  #3,d4
+        subq.w  #1,d4
+        bmi.s   .mocf_done
+.mocfr_lp:
+        move.l  d1,d0
+        swap    d0
+        move.b  (a1,d0.w),d6
+        move.b  (a3,d6.w),d0
+        add.b   d0,(a2)
+        addq.l  #2,a2
+        add.l   d2,d1
+        dbra    d4,.mocfr_lp
+.mocf_done:
+        move.l  d1,4(a0)
+        rts
+
+.moc_slow:
+        move.w  cur_mix_cnt(pc),d5
+        subq.w  #1,d5
+        moveq   #0,d6
+        cmp.w   #4,d7
+        bge.s   .mocs_slow
+.mocm_slow:
+        cmp.l   d3,d1
+        blt.s   .mocms_s
+        move.l  20(a0),d4               ; rep_len_fp
+        beq.s   .moc_stop
+        move.l  16(a0),d1               ; pos_fp = rep_start_fp
+        add.l   d1,d4
+        move.l  d4,d3                   ; end_fp = rep_start + rep_len
+        move.l  d3,12(a0)
+        cmp.l   d3,d1
+        bge.s   .moc_stop
+.mocms_s:
+        move.l  d1,d0
+        swap    d0
+        move.b  (a1,d0.w),d6
+        move.b  (a3,d6.w),d0
+        add.b   d0,(a2)
+        addq.l  #2,a2
+        add.l   d2,d1
+        dbra    d5,.mocm_slow
+        move.l  d1,4(a0)
+        rts
+
+.mocs_slow:
+        cmp.l   d3,d1
+        blt.s   .mocss_s
+        move.w  26(a0),d4               ; signed repeat count
+        beq.s   .moc_stop
+        bmi.s   .mocss_inf
+        subq.w  #1,26(a0)
+.mocss_inf:
+        moveq   #0,d1
+.mocss_s:
+        move.l  d1,d0
+        swap    d0
+        move.b  (a1,d0.w),d6
+        move.b  (a3,d6.w),d0
+        add.b   d0,(a2)
+        addq.l  #2,a2
+        add.l   d2,d1
+        dbra    d5,.mocs_slow
         move.l  d1,4(a0)
         rts
 
 .moc_adv_only:
         move.l  d2,d0
-        mulu.w  #HALF_SAMPLES,d0
+        mulu.w  cur_mix_cnt(pc),d0
         add.l   d0,d1
         cmp.l   d3,d1
         blt.s   .moc_save
+        cmp.w   #4,d7
+        bge.s   .moc_stop
         move.l  20(a0),d6
-        beq.w   .moc_stop
+        beq.s   .moc_stop
         move.l  16(a0),d1
 .moc_save:
         move.l  d1,4(a0)
@@ -945,7 +1204,7 @@ step_soundfx_seq:
         lea     inst_table(pc),a4
         adda.w  d3,a4
         move.l  (a4),d4                 ; sample_ptr
-        beq.s   .next_ch
+        beq.w   .next_ch
 
         move.l  d4,(a3)                 ; sample_ptr
         clr.l   4(a3)                   ; pos_fp = 0
@@ -964,10 +1223,11 @@ step_soundfx_seq:
         move.w  16(a4),24(a3)           ; vol
         move.w  d0,26(a3)               ; period
 
-        ; step_fp = 18573222 / period
-        move.l  #18573222,d4
-        divu.w  d0,d4                   ; quotient in low word
+        ; step_fp = ((3546895 / 12517) * 65536 / 4) / period << 2 (safe for period >= 71)
+        move.l  #4643305,d4
+        divu.w  d0,d4
         and.l   #$ffff,d4
+        lsl.l   #2,d4
         move.l  d4,8(a3)
 
 .chk_fx_only:
@@ -1020,6 +1280,7 @@ step_soundfx_seq:
 ; 4(sp) = src, 8(sp) = dst
 ; ---------------------------------------------------------------------------
 ste_blitter_copy32k:
+        bsr.w   draw_card_tick
         lea     has_blitter(pc),a0
         tst.w   (a0)
         beq.w   .cpu_copy32k
@@ -1083,9 +1344,12 @@ ste_blitter_copy32k:
 ste_fade_hook:
         movem.l d1-d5,-(a7)
         move.w  20+4(a7),d0             ; color
+        lea     patch_table-$6150(pc),a0 ; TEXT + $12400
+        cmpa.l  20(a7),a0               ; caller >= TEXT+$12400 (modifyColor)?
+        ble.w   .fade_st
         lea     has_ste_dma(pc),a0
         tst.w   (a0)
-        beq.s   .fade_st
+        beq.w   .fade_st
 
         ; Process 3 nibbles: B (shift 0, delta 20+10), G (shift 4, delta 20+8), R (shift 8, delta 20+6)
         ; B
@@ -1184,4 +1448,145 @@ ste_fade_hook:
 .sc_ret:
         rts
 
-mix_acc:        ds.l    HALF_SAMPLES
+; ---------------------------------------------------------------------------
+; ste_mousevec: Chained on Kbdvbase()+16; captures IKBD button bits into ste_mbtn
+; ---------------------------------------------------------------------------
+ste_mousevec:
+        movem.l d0-d1/a1,-(a7)
+        move.b  (a0),d0                 ; IKBD mouse header ($f8..$fb)
+        moveq   #0,d1
+        btst    #1,d0                   ; IKBD bit 1 = Left
+        beq.s   .smv_no_l
+        or.w    #1,d1                   ; VDI bit 0 = Left
+.smv_no_l:
+        btst    #0,d0                   ; IKBD bit 0 = Right
+        beq.s   .smv_no_r
+        or.w    #2,d1                   ; VDI bit 1 = Right
+.smv_no_r:
+        lea     ste_mbtn(pc),a1
+        move.w  d1,(a1)
+        movem.l (a7)+,d0-d1/a1
+        move.l  old_mousevec(pc),-(a7)
+        rts
+
+; ---------------------------------------------------------------------------
+; ste_vq_mouse: Hooked at 0x03268 (vq_mouse(handle, &btn, &mx, &my))
+; Reads ste_mbtn + Line-A GCURX (-$25a), GCURY (-$258) without VDI.
+; ---------------------------------------------------------------------------
+ste_vq_mouse:
+        movem.l a0-a1,-(a7)
+        move.l  linea_ptr(pc),d0
+        beq.s   .vqm_zero
+        movea.l d0,a0
+        movea.l 8+6(a7),a1              ; &btn
+        move.w  ste_mbtn(pc),(a1)
+        movea.l 8+10(a7),a1             ; &mx
+        move.w  -$25a(a0),(a1)          ; GCURX
+        movea.l 8+14(a7),a1             ; &my
+        move.w  -$258(a0),(a1)          ; GCURY
+        movem.l (a7)+,a0-a1
+        rts
+.vqm_zero:
+        movea.l 8+6(a7),a1
+        clr.w   (a1)
+        movea.l 8+10(a7),a1
+        clr.w   (a1)
+        movea.l 8+14(a7),a1
+        clr.w   (a1)
+        movem.l (a7)+,a0-a1
+        rts
+
+; ---------------------------------------------------------------------------
+; draw_card_tick: Draw a 6x5 colour-15 tick on the copy-protection menu when active
+; 4(sp) on entry is src 32KB screen buffer.
+; ---------------------------------------------------------------------------
+draw_card_tick:
+        movem.l d0-d7/a0-a2,-(a7)
+        move.l  saved_a4(pc),d0
+        beq.w   .dct_ret
+        movea.l d0,a0
+        adda.l  #-$6aaa,a0
+        cmpi.w  #99,$190(a0)            ; global[0xc8] == 99?
+        bne.w   .dct_ret
+        move.w  $1c2(a0),d0             ; row = global[0xe1]
+        bmi.w   .dct_ret
+        cmpi.w  #12,d0
+        bgt.w   .dct_ret
+        move.w  $1c0(a0),d1             ; mx = global[0xe0]
+        cmpi.w  #1,d1
+        blt.w   .dct_ret
+        cmpi.w  #300,d1
+        bgt.w   .dct_ret
+
+        mulu.w  #10,d0
+        add.w   #41,d0                  ; y = 41 + row * 10
+        subq.w  #8,d1                   ; x = mx - 8 (outside left menu border)
+        cmpi.w  #2,d1
+        bge.s   .dct_x_ok
+        moveq   #2,d1
+.dct_x_ok:
+        movea.l 44+8(a7),a1             ; src screen buffer (11 regs=44B + bsr ret=4B + caller ret=4B)
+        move.w  d0,d7
+        subq.w  #1,d7                   ; y - 1
+        mulu.w  #160,d7
+        lea     0(a1,d7.l),a2           ; backing row 0 ptr
+
+        ; Clear 8x7 black backing badge at (x-1, y-1)..(x+6, y+5)
+        moveq   #6,d7                   ; 7 rows
+.dct_bg_row:
+        moveq   #7,d5                   ; 8 cols
+        move.w  d1,d2
+        subq.w  #1,d2                   ; px = x - 1
+.dct_bg_col:
+        move.w  d2,d3
+        lsr.w   #4,d3
+        lsl.w   #3,d3
+        move.w  d2,d4
+        andi.w  #15,d4
+        move.w  #$8000,d6
+        lsr.w   d4,d6
+        not.w   d6
+        and.w   d6,0(a2,d3.w)
+        and.w   d6,2(a2,d3.w)
+        and.w   d6,4(a2,d3.w)
+        and.w   d6,6(a2,d3.w)
+        addq.w  #1,d2
+        dbra    d5,.dct_bg_col
+        adda.w  #160,a2
+        dbra    d7,.dct_bg_row
+
+        mulu.w  #160,d0
+        adda.l  d0,a1                   ; a1 = tick row 0 pointer
+
+        lea     .tick_bmp(pc),a2
+        moveq   #4,d7                   ; 5 rows
+.dct_row:
+        move.b  (a2)+,d6
+        moveq   #5,d5                   ; 6 cols (bit 5..0)
+        move.w  d1,d2                   ; px = x
+.dct_col:
+        btst    d5,d6
+        beq.s   .dct_skip
+        move.w  d2,d3
+        lsr.w   #4,d3
+        lsl.w   #3,d3                   ; word_off = (px >> 4) * 8
+        move.w  d2,d4
+        andi.w  #15,d4
+        move.w  #$8000,d0
+        lsr.w   d4,d0                   ; pixel mask
+        or.w    d0,0(a1,d3.w)
+        or.w    d0,2(a1,d3.w)
+        or.w    d0,4(a1,d3.w)
+        or.w    d0,6(a1,d3.w)
+.dct_skip:
+        addq.w  #1,d2
+        dbra    d5,.dct_col
+        adda.w  #160,a1
+        dbra    d7,.dct_row
+.dct_ret:
+        movem.l (a7)+,d0-d7/a0-a2
+        rts
+.tick_bmp:
+        dc.b    $01,$03,$26,$1c,$18,0
+
+mix_buf:        ds.w    MAX_MIX
