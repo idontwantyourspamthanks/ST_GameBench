@@ -131,11 +131,11 @@ SPECS: tuple[GameSpec, ...] = (
     GameSpec(
         slug="kick-off-2",
         title="Kick Off 2 + World Cup 90",
-        version="1.0.1",
-        hd_zip="KickOff2_Enhanced_v1.0.1_HD.zip",
+        version="1.0.2",
+        hd_zip="KickOff2_Enhanced_v1.0.2_HD.zip",
         zip_root="KICKOFF2",
-        vhd_name="KickOff2_v1.0.1.vhd",
-        out_zip_tmpl="KickOff2_Enhanced_v1.0.1_VHD.zip",
+        vhd_name="KickOff2_v1.0.2.vhd",
+        out_zip_tmpl="KickOff2_Enhanced_v1.0.2_VHD.zip",
         volume="KICKOFF2",
         autorun="C:\\KICKOFF2\\RUNME.TOS",
         notes="2 MB+ Atari STE / Mega STE runs the 50 FPS triple-buffered Amiga pitch & STE DMA audio engine; 1 MB or plain ST auto-falls back to Classic ST mode.",
@@ -347,6 +347,18 @@ SPECS: tuple[GameSpec, ...] = (
         root_install=True,
         notes="2nd Little Computer Person via cooperative coroutines (full AI loop, activities, head expressions, nearest-door deliveries), VBL timer-mirror optimization, FDC protection bypass, auto-booting HD/VHD & 720 KB floppy.",
     ),
+    GameSpec(
+        slug="operation-stealth",
+        title="Operation Stealth",
+        version="1.0",
+        hd_zip="OperationStealth_STe_v1.0_HD.zip",
+        zip_root="OPSTEAL",
+        vhd_name="OperationStealth_STe_v1.0.vhd",
+        out_zip_tmpl="OperationStealth_STe_v1.0_VHD.zip",
+        volume="OPSTEAL",
+        autorun="C:\\OPSTEAL\\OPSTEAL.PRG",
+        notes="1 MB+ Atari STE Enhanced Edition: 12.5 kHz stereo DMA 4-channel Amiga SoundFX music & full Amiga SFX, non-HOG Blitter 32 KB screen copies, 4096-color 16-step smooth fades, auto-coloured copy protection, HD save/load, and toggleable Story Mode minigame fixes (F6=Skip Maze, F7=Story/Full Mode, F8=Audio toggle).",
+    ),
 )
 
 
@@ -416,11 +428,14 @@ For the full patch list and controls, see README.TXT / PATCHES.TXT inside the ga
 
 def build_vhd(spec: GameSpec, date: str, size_kb: int = DEFAULT_SIZE_KB) -> Path:
     folder = spec.dir_slug or spec.slug
-    gdir = DONE / folder
-    if not gdir.is_dir():
-        alt = ROOT / "games" / "in_progress" / folder
-        if alt.is_dir():
-            gdir = alt
+    gdir = None
+    for sub in ("3-done", "4-released", "2-in_progress", "done", "in_progress"):
+        cand = ROOT / "games" / sub / folder
+        if cand.is_dir():
+            gdir = cand
+            break
+    if gdir is None:
+        gdir = DONE / folder
     src_zip = gdir / "dist" / spec.hd_zip.format(date=date)
     if not src_zip.is_file():
         sys.exit(f"missing source HD zip: {src_zip}")
