@@ -17,12 +17,12 @@ DMA_MODE        equ     $ffff8921
 MW_DATA         equ     $ffff8922
 MW_MASK         equ     $ffff8924
 
-; 12517 Hz stereo 8-bit signed: 1024-sample (2048-byte) continuous DMA ring buffer
-RING_SAMPLES    equ     1024
-RING_BYTES      equ     2048
-MAX_MIX         equ     320
-TARGET_LEAD     equ     320
-POOL_BYTES      equ     72*1024         ; 64 KB insts + 2 KB ring + 4.3 KB vol_lut + align
+; 12517 Hz stereo 8-bit signed: 2048-sample (4096-byte) continuous DMA ring buffer
+RING_SAMPLES    equ     2048
+RING_BYTES      equ     4096
+MAX_MIX         equ     512
+TARGET_LEAD     equ     560
+POOL_BYTES      equ     76*1024         ; 64 KB insts + 4 KB ring + 4.3 KB vol_lut + align
 
 ; ---------------------------------------------------------------------------
 ; Fixed Jump / Flag Table at PATCH_BASE ($18550)
@@ -48,6 +48,9 @@ has_ste_dma:
 has_blitter:
         dc.w    0                       ; +$2c: 1 if Blitter detected
         bra.w   ste_vq_mouse            ; +$2e: hooked at 0x03268 (vq_mouse)
+        bra.w   ste_vsc_form            ; +$32: hooked at 0x031f0 (vsc_form)
+        bra.w   ste_v_show_c            ; +$36: hooked at 0x03220 (v_show_c)
+        bra.w   ste_v_hide_c            ; +$3a: hooked at 0x03248 (v_hide_c)
 
 ; ---------------------------------------------------------------------------
 ; Internal State
@@ -58,10 +61,11 @@ linea_ptr:      dc.l    0               ; Line-A base for ste_vq_mouse
 old_mousevec:   dc.l    0
 kbdv_ptr:       dc.l    0
 ste_mbtn:       dc.w    0
+linea_intin_tmp: dc.w   0
 pool_ptr:       dc.l    0               ; 64 KB sample pool
 ring_ptr:       dc.l    0               ; 2048-byte DMA ring (even-aligned)
 vol_lut_ptr:    dc.l    0               ; 17*256 = 4352-byte volume LUT
-dma_wr_idx:     dc.w    300             ; write cursor in stereo samples (0..1023)
+dma_wr_idx:     dc.w    560             ; write cursor in stereo samples (0..2047)
 cur_mix_cnt:    dc.w    250             ; stereo samples to mix this VBL
 sfx_play_cnt:   dc.w    0               ; diagnostic: SFX starts
 underrun_cnt:   dc.w    0               ; diagnostic: DMA underruns
@@ -79,6 +83,8 @@ mus_cur_order:  dc.w    0
 mus_cur_row:    dc.w    0
 mus_speed:      dc.w    6               ; VBLs per row
 mus_tick_cnt:   dc.w    0
+mus_row_samples: dc.w   1071            ; DMA stereo samples per SoundFX row
+mus_row_rem:    dc.w    0               ; remaining DMA samples until next row
 mus_fade_vol:   dc.w    64              ; 0..64 master music volume
 mus_fading:     dc.w    0               ; 1 = fading out
 
@@ -230,9 +236,9 @@ ste_init:
         clr.l   (a0)+
         dbra    d1,.clr_ring
         lea     dma_wr_idx(pc),a0
-        move.w  #300,(a0)
+        move.w  #560,(a0)
 
-        ; Build 17x256 volume LUT at ring_ptr + RING_BYTES: vol_lut[lvl][u8] = ((s8 * lvl) * 168) >> 13 (/48.76, max +-42)
+        ; Build 17x256 volume LUT at ring_ptr + RING_BYTES: vol_lut[lvl][u8] = ((s8 * lvl) * 84) >> 13 (max [-21..+20])
         move.l  ring_ptr(pc),d0
         add.l   #RING_BYTES,d0
         lea     vol_lut_ptr(pc),a0
@@ -245,9 +251,9 @@ ste_init:
         move.b  d3,d4
         ext.w   d4                      ; signed s8 (-128..127)
         muls.w  d2,d4                   ; s8 * lvl
-        muls.w  #168,d4
+        muls.w  #84,d4
         asr.l   #8,d4
-        asr.l   #5,d4                   ; /48.76 -> [-42..+42]
+        asr.l   #5,d4                   ; -> [-21..+20], soft-pan 8ch <= 124 (never wraps)
         move.b  d4,(a0)+
         addq.w  #1,d3
         cmp.w   #256,d3
@@ -555,21 +561,25 @@ ste_play_song:
 
         moveq   #0,d0
         move.w  4(a3),d0
-        add.l   #1200,d0
-        divu.w  #2427,d0
+        bne.s   .dly_ok
+        move.w  #14565,d0
+.dly_ok:
+        ; samples_per_row = (delay * 6 * 12517) / 709379 = (delay * 6938) >> 16
+        mulu.w  #6938,d0
+        swap    d0
         and.l   #$ffff,d0
-        cmp.w   #2,d0
-        bge.s   .spd_ok
-        moveq   #2,d0
-.spd_ok:
-        cmp.w   #16,d0
-        ble.s   .spd_ok2
-        moveq   #16,d0
-.spd_ok2:
-        lea     mus_speed(pc),a0
+        cmp.w   #200,d0
+        bge.s   .rs_lo
+        move.w  #200,d0
+.rs_lo:
+        cmp.w   #4000,d0
+        ble.s   .rs_hi
+        move.w  #4000,d0
+.rs_hi:
+        lea     mus_row_samples(pc),a0
         move.w  d0,(a0)
-        lea     mus_tick_cnt(pc),a0
-        move.w  #1,(a0)
+        lea     mus_row_rem(pc),a0
+        clr.w   (a0)                    ; trigger row 0 immediately on first VBL
 
         lea     mus_active(pc),a0
         move.w  #1,(a0)
@@ -654,7 +664,7 @@ ste_play_sample:
         beq.w   .sps_done
         move.l  38(a7),d1               ; size
         cmp.l   #24,d1
-        ble.s   .sps_done
+        ble.w   .sps_done
 
         ; Check if 22-byte 'APL\0' header is present
         cmpi.l  #$41504c00,(a1)
@@ -662,10 +672,10 @@ ste_play_sample:
         lea     22(a1),a1
         sub.l   #22,d1
 .raw_pcm:
-        ; Clamp freq (d2.w) to 1000..25000 and compute step_fp = ((freq * 32768) / 12517) << 1
-        cmp.w   #1000,d2
+        ; Exact Amiga o2_playSample + $16314: period = (freq / 10) + 50
+        cmp.w   #100,d2
         bge.s   .fq_lo_ok
-        move.w  #1000,d2
+        move.w  #100,d2
 .fq_lo_ok:
         cmp.w   #25000,d2
         ble.s   .fq_hi_ok
@@ -673,11 +683,17 @@ ste_play_sample:
 .fq_hi_ok:
         moveq   #0,d0
         move.w  d2,d0
-        swap    d0
-        lsr.l   #1,d0                   ; freq * 32768
-        divu.w  #12517,d0
+        divu.w  #10,d0
+        add.w   #50,d0                  ; Paula AUDxPER = (freq / 10) + 50
+        cmp.w   #80,d0
+        bge.s   .per_ok
+        move.w  #80,d0
+.per_ok:
+        move.w  d0,d2
+        move.l  #4643305,d0
+        divu.w  d2,d0
         and.l   #$ffff,d0
-        add.l   d0,d0                   ; 16.16 fixed-point step
+        lsl.l   #2,d0                   ; 16.16 fixed-point step
 
         ; Index dedicated SFX channel sfx_ch[ch & 3]
         move.w  28(a7),d2
@@ -694,8 +710,8 @@ ste_play_sample:
         move.l  d1,12(a0)               ; end_fp
         clr.l   16(a0)                  ; rep_start_fp
         clr.l   20(a0)                  ; unused for SFX
-        move.w  #64,24(a0)
-        move.w  32(a7),26(a0)           ; signed repeat count (0=once, >0=N+1, <0=loop)
+        move.w  #64,24(a0)              ; vol = 64 (matches Amiga hardcoded 63)
+        clr.w   26(a0)                  ; repeat = 0 (matches Amiga hardcoded one-shot)
         clr.w   28(a0)                  ; reset 1-pole LPF state
         lea     sfx_play_cnt(pc),a0
         addq.w  #1,(a0)
@@ -790,13 +806,13 @@ mix_dma_frame:
         move.w  dma_wr_idx(pc),d1
         sub.w   d0,d1
         andi.w  #RING_SAMPLES-1,d1      ; d1.w = ahead
-        cmp.w   #600,d1
+        cmp.w   #1200,d1
         ble.s   .no_underrun
         ; Underrun -> resync write cursor ahead of read cursor
         lea     underrun_cnt(pc),a0
         addq.w  #1,(a0)
         move.w  d0,d2
-        add.w   #280,d2
+        add.w   #560,d2
         andi.w  #RING_SAMPLES-1,d2
         lea     dma_wr_idx(pc),a0
         move.w  d2,(a0)
@@ -1001,15 +1017,19 @@ mix_one_channel:
         lsl.w   #8,d4
         movea.l vol_lut_ptr(pc),a3
         adda.w  d4,a3                   ; a3 = vol_lut[lvl]
-        adda.w  d7,a2                   ; +0 (L) or +1 (R)
         bra.s   .moc_chk_fast
 
 .moc_sfx_setup:
-        move.w  d7,d4
-        andi.w  #1,d4
-        adda.w  d4,a2                   ; +0 (L) or +1 (R)
+        addq.w  #2,d4
+        lsr.w   #2,d4                   ; lvl = (vol + 2) >> 2 (0..16)
+        beq.w   .moc_adv_only
+        cmp.w   #16,d4
+        ble.s   .slvl_ok
+        moveq   #16,d4
+.slvl_ok:
+        lsl.w   #8,d4
         movea.l vol_lut_ptr(pc),a3
-        adda.w  #15*256,a3              ; lvl 15 SFX headroom
+        adda.w  d4,a3
 
 .moc_chk_fast:
         ; Check if pos_fp + cur_mix_cnt*step_fp + 2.0 < end_fp -> zero-branch 4x unrolled path!
@@ -1020,20 +1040,26 @@ mix_one_channel:
         add.l   #$20000,d0
         add.l   d1,d0
         cmp.l   d3,d0
-        bge.s   .moc_slow
+        bge.w   .moc_slow
 
         moveq   #0,d6
         move.w  cur_mix_cnt(pc),d4
         move.w  d4,d5
         lsr.w   #2,d5
+        btst    #0,d7                   ; 0 = Left-primary (ch 0,3), 1 = Right-primary (ch 1,2)
+        bne.w   .mocf_r_start
+
+        ; --- Soft-pan Left-primary: L += 100%, R += 50% ---
         subq.w  #1,d5
-        bmi.s   .mocf_rem
-.mocf_lp:
+        bmi.s   .mocf_l_rem
+.mocf_l_lp:
         move.l  d1,d0
         swap    d0
         move.b  (a1,d0.w),d6
         move.b  (a3,d6.w),d0
         add.b   d0,(a2)
+        asr.b   #1,d0
+        add.b   d0,1(a2)
         add.l   d2,d1
 
         move.l  d1,d0
@@ -1041,6 +1067,8 @@ mix_one_channel:
         move.b  (a1,d0.w),d6
         move.b  (a3,d6.w),d0
         add.b   d0,2(a2)
+        asr.b   #1,d0
+        add.b   d0,3(a2)
         add.l   d2,d1
 
         move.l  d1,d0
@@ -1048,6 +1076,8 @@ mix_one_channel:
         move.b  (a1,d0.w),d6
         move.b  (a3,d6.w),d0
         add.b   d0,4(a2)
+        asr.b   #1,d0
+        add.b   d0,5(a2)
         add.l   d2,d1
 
         move.l  d1,d0
@@ -1055,23 +1085,87 @@ mix_one_channel:
         move.b  (a1,d0.w),d6
         move.b  (a3,d6.w),d0
         add.b   d0,6(a2)
+        asr.b   #1,d0
+        add.b   d0,7(a2)
         add.l   d2,d1
 
         addq.l  #8,a2
-        dbra    d5,.mocf_lp
-.mocf_rem:
+        dbra    d5,.mocf_l_lp
+.mocf_l_rem:
         andi.w  #3,d4
         subq.w  #1,d4
-        bmi.s   .mocf_done
-.mocfr_lp:
+        bmi.w   .mocf_done
+.mocfr_l_lp:
         move.l  d1,d0
         swap    d0
         move.b  (a1,d0.w),d6
         move.b  (a3,d6.w),d0
         add.b   d0,(a2)
+        asr.b   #1,d0
+        add.b   d0,1(a2)
         addq.l  #2,a2
         add.l   d2,d1
-        dbra    d4,.mocfr_lp
+        dbra    d4,.mocfr_l_lp
+        bra.w   .mocf_done
+
+        ; --- Soft-pan Right-primary: R += 100%, L += 50% ---
+.mocf_r_start:
+        subq.w  #1,d5
+        bmi.s   .mocf_r_rem
+.mocf_r_lp:
+        move.l  d1,d0
+        swap    d0
+        move.b  (a1,d0.w),d6
+        move.b  (a3,d6.w),d0
+        add.b   d0,1(a2)
+        asr.b   #1,d0
+        add.b   d0,(a2)
+        add.l   d2,d1
+
+        move.l  d1,d0
+        swap    d0
+        move.b  (a1,d0.w),d6
+        move.b  (a3,d6.w),d0
+        add.b   d0,3(a2)
+        asr.b   #1,d0
+        add.b   d0,2(a2)
+        add.l   d2,d1
+
+        move.l  d1,d0
+        swap    d0
+        move.b  (a1,d0.w),d6
+        move.b  (a3,d6.w),d0
+        add.b   d0,5(a2)
+        asr.b   #1,d0
+        add.b   d0,4(a2)
+        add.l   d2,d1
+
+        move.l  d1,d0
+        swap    d0
+        move.b  (a1,d0.w),d6
+        move.b  (a3,d6.w),d0
+        add.b   d0,7(a2)
+        asr.b   #1,d0
+        add.b   d0,6(a2)
+        add.l   d2,d1
+
+        addq.l  #8,a2
+        dbra    d5,.mocf_r_lp
+.mocf_r_rem:
+        andi.w  #3,d4
+        subq.w  #1,d4
+        bmi.s   .mocf_done
+.mocfr_r_lp:
+        move.l  d1,d0
+        swap    d0
+        move.b  (a1,d0.w),d6
+        move.b  (a3,d6.w),d0
+        add.b   d0,1(a2)
+        asr.b   #1,d0
+        add.b   d0,(a2)
+        addq.l  #2,a2
+        add.l   d2,d1
+        dbra    d4,.mocfr_r_lp
 .mocf_done:
         move.l  d1,4(a0)
         rts
@@ -1086,19 +1180,29 @@ mix_one_channel:
         cmp.l   d3,d1
         blt.s   .mocms_s
         move.l  20(a0),d4               ; rep_len_fp
-        beq.s   .moc_stop
+        beq.w   .moc_stop
         move.l  16(a0),d1               ; pos_fp = rep_start_fp
         add.l   d1,d4
         move.l  d4,d3                   ; end_fp = rep_start + rep_len
         move.l  d3,12(a0)
         cmp.l   d3,d1
-        bge.s   .moc_stop
+        bge.w   .moc_stop
 .mocms_s:
         move.l  d1,d0
         swap    d0
         move.b  (a1,d0.w),d6
         move.b  (a3,d6.w),d0
+        btst    #0,d7
+        bne.s   .mocms_r
         add.b   d0,(a2)
+        asr.b   #1,d0
+        add.b   d0,1(a2)
+        bra.s   .mocms_n
+.mocms_r:
+        add.b   d0,1(a2)
+        asr.b   #1,d0
+        add.b   d0,(a2)
+.mocms_n:
         addq.l  #2,a2
         add.l   d2,d1
         dbra    d5,.mocm_slow
@@ -1119,7 +1223,17 @@ mix_one_channel:
         swap    d0
         move.b  (a1,d0.w),d6
         move.b  (a3,d6.w),d0
+        btst    #0,d7
+        bne.s   .mocss_r
         add.b   d0,(a2)
+        asr.b   #1,d0
+        add.b   d0,1(a2)
+        bra.s   .mocss_n
+.mocss_r:
+        add.b   d0,1(a2)
+        asr.b   #1,d0
+        add.b   d0,(a2)
+.mocss_n:
         addq.l  #2,a2
         add.l   d2,d1
         dbra    d5,.mocs_slow
@@ -1150,11 +1264,13 @@ mix_one_channel:
 ; step_soundfx_seq: Advance SoundFX 1.3 pattern/row once per VBL
 ; ---------------------------------------------------------------------------
 step_soundfx_seq:
-        lea     mus_tick_cnt(pc),a0
-        subq.w  #1,(a0)
+        lea     mus_row_rem(pc),a0
+        move.w  cur_mix_cnt(pc),d0
+        sub.w   d0,(a0)
         bgt.w   .seq_effects            ; not a new row yet -> run per-tick effects
 
-        move.w  mus_speed(pc),(a0)      ; reset tick counter
+        move.w  mus_row_samples(pc),d0
+        add.w   d0,(a0)                 ; preserve fractional sample remainder across VBLs
         movea.l mus_song_ptr(pc),a1
         move.w  mus_cur_order(pc),d0
         moveq   #0,d1
@@ -1223,8 +1339,8 @@ step_soundfx_seq:
         move.w  16(a4),24(a3)           ; vol
         move.w  d0,26(a3)               ; period
 
-        ; step_fp = ((3546895 / 12517) * 65536 / 4) / period << 2 (safe for period >= 71)
-        move.l  #4643305,d4
+        ; step_fp = ((1773447 / 12517) * 65536 / 4) / period << 2 (Amiga SoundFX uses period * 2)
+        move.l  #2321652,d4
         divu.w  d0,d4
         and.l   #$ffff,d4
         lsl.l   #2,d4
@@ -1494,6 +1610,51 @@ ste_vq_mouse:
         movea.l 8+14(a7),a1
         clr.w   (a1)
         movem.l (a7)+,a0-a1
+        rts
+
+; ---------------------------------------------------------------------------
+; ste_vsc_form: Hooked at 0x031f0 (vsc_form(handle, pcurform)) -> Line-A $a00b
+; ---------------------------------------------------------------------------
+ste_vsc_form:
+        movem.l d0-d2/a0-a2,-(a7)
+        move.l  linea_ptr(pc),d0
+        beq.s   .vsf_ret
+        movea.l d0,a0
+        move.l  8(a0),-(a7)             ; save INTIN
+        move.l  28+6(a7),8(a0)          ; INTIN = pcurform
+        dc.w    $a00b                   ; Line-A transform mouse
+        movea.l linea_ptr(pc),a0
+        move.l  (a7)+,8(a0)             ; restore INTIN
+.vsf_ret:
+        movem.l (a7)+,d0-d2/a0-a2
+        rts
+
+; ---------------------------------------------------------------------------
+; ste_v_show_c: Hooked at 0x03220 (v_show_c(handle, reset)) -> Line-A $a009
+; ---------------------------------------------------------------------------
+ste_v_show_c:
+        movem.l d0-d2/a0-a2,-(a7)
+        move.l  linea_ptr(pc),d0
+        beq.s   .vsc_ret
+        movea.l d0,a0
+        move.l  8(a0),-(a7)             ; save INTIN
+        lea     linea_intin_tmp(pc),a1
+        move.w  28+6(a7),(a1)           ; reset flag
+        move.l  a1,8(a0)
+        dc.w    $a009                   ; Line-A show mouse
+        movea.l linea_ptr(pc),a0
+        move.l  (a7)+,8(a0)             ; restore INTIN
+.vsc_ret:
+        movem.l (a7)+,d0-d2/a0-a2
+        rts
+
+; ---------------------------------------------------------------------------
+; ste_v_hide_c: Hooked at 0x03248 (v_hide_c(handle)) -> Line-A $a00a
+; ---------------------------------------------------------------------------
+ste_v_hide_c:
+        movem.l d0-d2/a0-a2,-(a7)
+        dc.w    $a00a                   ; Line-A hide mouse
+        movem.l (a7)+,d0-d2/a0-a2
         rts
 
 ; ---------------------------------------------------------------------------

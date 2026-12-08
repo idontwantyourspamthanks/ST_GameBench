@@ -78,7 +78,6 @@ def main() -> None:
     text_sec[0x00FE2 : 0x00FE6] = bytes.fromhex("60000070")
     text_sec[0x01096 : 0x0109A] = bytes.fromhex("a00a4e71")
     text_sec[0x010E4 : 0x010E8] = bytes.fromhex("4e714e71")
-    text_sec[0x017A2 : 0x017A6] = bytes.fromhex("4e714e71")
 
     # Milestone 3: Hook initSound, playSong, stopSong, fadeSong, exitSound, playSample
     def hook_jsr(off: int, target_off: int, nops: int = 0) -> None:
@@ -99,6 +98,9 @@ def main() -> None:
     text_sec[0x045F2 : 0x045F4] = b"\x4e\x75"  # rts (per-frame fade poll handled in VBL)
     hook_jmp(0x08626, 0x14)          # playSample
     hook_jmp(0x03268, 0x2E)          # vq_mouse -> ste_vq_mouse (Line-A)
+    hook_jmp(0x031F0, 0x32)          # vsc_form -> ste_vsc_form (Line-A $a00b)
+    hook_jmp(0x03220, 0x36)          # v_show_c -> ste_v_show_c (Line-A $a009)
+    hook_jmp(0x03248, 0x3A)          # v_hide_c -> ste_v_hide_c (Line-A $a00a)
     # Allow SFX on all channels and while music is playing (NOP out ST YM2149 gates)
     patch_bytes(text_sec, 0x0DA5E, bytes.fromhex("6600008e"), bytes.fromhex("4e714e71"))
     patch_bytes(text_sec, 0x0DAA8, bytes.fromhex("66000032"), bytes.fromhex("4e714e71"))
