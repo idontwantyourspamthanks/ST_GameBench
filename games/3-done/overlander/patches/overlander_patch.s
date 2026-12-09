@@ -100,6 +100,7 @@ ste_sky_cur_ptr:        dc.l    0                       ; active Timer B pointer
 last_ym_vol:            dc.b    $ff
 last_ym_rpm:            dc.b    $ff
 aud_in_tick:            dc.b    0
+aud_half_tick:          dc.b    0                       ; 1-bit divider: tick AM_MUS every 2nd 125-frame slot (50.07 Hz)
                         even
 last_eng_per:           dc.w    520
 ; Three 256-byte 12-bit STE sky raster lists (one per triple-buffered screen)
@@ -1202,6 +1203,8 @@ DMA_END_HI      equ $ffff890f
 DMA_END_MID     equ $ffff8911
 DMA_END_LO      equ $ffff8913
 DMA_MODE        equ $ffff8921
+MW_DATA         equ $ffff8922
+MW_MASK         equ $ffff8924
 DMA_RING_BYTES  equ 2000
 
 ; Virtual Paula channel struct (32 bytes each, 4 channels = 128 bytes)
@@ -1284,7 +1287,7 @@ init_amiga_dma:
     lea     $1800(a0),a3
     move.l  a3,(a1)                     ; vpaula_ptr
 
-    ; Build 16x256 signed volume table: out = (signed_byte * lvl) >> 5 (safe 2-ch sum per ear!)
+    ; Build 16x256 signed volume table: out = (s8 * lvl * 21) >> 10 ([-40..+39], safe for 4ch 100%/50% soft-pan!)
     moveq   #0,d0                       ; lvl = 0..15
 .vt_lvl:
     moveq   #0,d1                       ; raw byte = 0..255
@@ -1292,7 +1295,9 @@ init_amiga_dma:
     move.b  d1,d2
     ext.w   d2                          ; signed -128..+127
     muls.w  d0,d2
-    asr.w   #5,d2                       ; /32 -> max +-60 per ch -> 2 ch sum <= +-120 (no clip!)
+    muls.w  #21,d2
+    asr.l   #8,d2
+    asr.w   #2,d2                       ; /1024 -> [-40..+39]
     move.b  d2,(a0)+
     addq.w  #1,d1
     cmp.w   #256,d1
@@ -1382,6 +1387,21 @@ init_amiga_dma:
     addq.l  #6,sp
     move.l  d0,-(sp)
 
+    ; Init LMC1992 Microwire (master 0dB, L/R 0dB, bass/treble flat, mix DMA+YM) + Falcon crossbar
+    move.w  #$04c0|40,d0                ; Master volume 0 dB
+    bsr.w   ste_mw_write
+    move.w  #$0540|20,d0                ; Left volume 0 dB
+    bsr.w   ste_mw_write
+    move.w  #$0500|20,d0                ; Right volume 0 dB
+    bsr.w   ste_mw_write
+    move.w  #$0480|6,d0                 ; Treble flat
+    bsr.w   ste_mw_write
+    move.w  #$0440|6,d0                 ; Bass flat
+    bsr.w   ste_mw_write
+    move.w  #$0401,d0                   ; Mix: DMA + YM2149
+    bsr.w   ste_mw_write
+    bsr.w   ste_falcon_xbar
+
     move.b  #0,DMA_CTRL.w               ; stop DMA
     move.l  dma_ring_ptr(pc),d0
     move.b  d0,DMA_START_LO.w
@@ -1405,10 +1425,62 @@ init_amiga_dma:
 
     lea     dma_wr_slot(pc),a0
     move.w  #4,(a0)                     ; write 4 slots (40 ms) ahead of cursor 0
+    lea     aud_half_tick(pc),a0
+    clr.b   (a0)
     lea     am_dma_ready(pc),a0
     st      (a0)
 .iad_fail:
     movem.l (sp)+,d0-d7/a0-a6
+    rts
+
+; ============================================================================
+; ste_mw_write — Send 11-bit LMC1992 Microwire command in d0.w (bus-error safe)
+; ============================================================================
+ste_mw_write:
+    movem.l d0-d1/a0-a2,-(sp)
+    movea.l $8.w,a1
+    lea     .mw_berr(pc),a0
+    move.l  a0,$8.w
+    movea.l sp,a2
+    move.w  #$07ff,MW_MASK.w
+    move.w  d0,MW_DATA.w
+    move.w  #128,d1                     ; ~60 us delay (safe on 8 MHz STE & 16 MHz Mega STE)
+.mw_dly:
+    nop
+    dbra    d1,.mw_dly
+    move.w  #512,d1
+.mw_wait:
+    cmpi.w  #$07ff,MW_MASK.w
+    beq.s   .mw_done
+    dbra    d1,.mw_wait
+.mw_berr:
+    movea.l a2,sp
+.mw_done:
+    move.l  a1,$8.w
+    movem.l (sp)+,d0-d1/a0-a2
+    rts
+
+; ============================================================================
+; ste_falcon_xbar — Bus-error-safe Falcon 030 DMA sound crossbar init (TOS 4.x)
+; ============================================================================
+ste_falcon_xbar:
+    movem.l a0-a2,-(sp)
+    movea.l $8.w,a1
+    lea     .fx_berr(pc),a0
+    move.l  a0,$8.w
+    movea.l sp,a2
+    tst.w   $ffff8930.w                 ; probe Falcon crossbar
+    move.w  #$0001,$ffff8930.w          ; DMAPLAY -> DAC, internal 25.175 MHz clock, no handshake
+    clr.w   $ffff8932.w                 ; disconnect other crossbar sources
+    clr.w   $ffff8934.w                 ; prescale = 0 (STE-compatible divider)
+    clr.b   $ffff8936.w                 ; 1 playback track
+    move.b  #$03,$ffff8937.w            ; ADDERIN: DAC receives PSG + Matrix (DMA)
+    clr.w   $ffff893a.w                 ; attenuation = 0 dB
+    clr.b   $ffff8920.w                 ; play track 0
+.fx_berr:
+    movea.l a2,sp
+    move.l  a1,$8.w
+    movem.l (sp)+,a0-a2
     rts
 
 ; ============================================================================
@@ -1690,7 +1762,7 @@ do_aud_mus:
     clr.b   (a2)
     jsr     $18(a1)                     ; stop_engine
     lea     $09ac(a1),a0
-    moveq   #1,d0                       ; Amiga Driving Tune #1
+    moveq   #0,d0                       ; Amiga Main/Driving Tune #0 (looping)
     jsr     $00(a1)
     bra.s   .dmus_done
 .dmus_song:
@@ -1781,7 +1853,7 @@ do_aud_tick:
     jsr     $18(a1)                     ; stop_engine
     move.l  a0,-(sp)
     lea     $09ac(a1),a0
-    moveq   #1,d0                       ; Amiga Driving Tune #1
+    moveq   #0,d0                       ; Amiga Main/Driving Tune #0 (looping)
     jsr     $00(a1)
     movea.l (sp)+,a0
 .no_bgm_tog:
@@ -1851,7 +1923,10 @@ do_aud_tick:
     move.w  d0,-(sp)
     move.w  d6,-(sp)
 
-    ; 1. Always tick Mark Cooksey Amiga player (+$08) so start_engine & play_sfx always trigger!
+    ; 1. Tick Mark Cooksey Amiga player (+$08) at 50.07 Hz (once per 250 stereo frames = every 2nd 125-frame slot)
+    lea     aud_half_tick(pc),a2
+    eor.b   #1,(a2)
+    beq.w   .skip_vbl_tick
     movea.l ptr_am_mus_buf(pc),a1
     jsr     $08(a1)                     ; vbl_tick()
 
@@ -1883,6 +1958,7 @@ do_aud_tick:
     lea     $10(a3),a3
     lea     VCH_SIZE(a1),a1
     dbra    d7,.sync_vp
+.skip_vbl_tick:
 
     ; 3. Mix 125 stereo samples (250 bytes) into current ring slot
     move.w  dma_wr_slot(pc),d1
@@ -1962,35 +2038,50 @@ mix_125_stereo:
 .meo_lp:
     move.b  (a0,d2.w),d4
     move.b  (a2,d4.w),d6
-    lsl.w   #8,d6                       ; high byte = Left engine, low byte = 0 (Right silent!)
+    move.b  d6,d5
+    asr.b   #1,d5
+    lsl.w   #8,d6                       ; high byte = Left engine (100%), low byte = Right (50%)
+    move.b  d5,d6
     move.w  d6,(a3)
     move.w  d6,2(a3)
     add.w   d1,d0
     addx.w  d3,d2
     move.b  (a0,d2.w),d4
     move.b  (a2,d4.w),d6
+    move.b  d6,d5
+    asr.b   #1,d5
     lsl.w   #8,d6
+    move.b  d5,d6
     move.w  d6,4(a3)
     move.w  d6,6(a3)
     add.w   d1,d0
     addx.w  d3,d2
     move.b  (a0,d2.w),d4
     move.b  (a2,d4.w),d6
+    move.b  d6,d5
+    asr.b   #1,d5
     lsl.w   #8,d6
+    move.b  d5,d6
     move.w  d6,8(a3)
     move.w  d6,10(a3)
     add.w   d1,d0
     addx.w  d3,d2
     move.b  (a0,d2.w),d4
     move.b  (a2,d4.w),d6
+    move.b  d6,d5
+    asr.b   #1,d5
     lsl.w   #8,d6
+    move.b  d5,d6
     move.w  d6,12(a3)
     move.w  d6,14(a3)
     add.w   d1,d0
     addx.w  d3,d2
     move.b  (a0,d2.w),d4
     move.b  (a2,d4.w),d6
+    move.b  d6,d5
+    asr.b   #1,d5
     lsl.w   #8,d6
+    move.b  d5,d6
     move.w  d6,16(a3)
     move.w  d6,18(a3)
     add.w   d1,d0
@@ -2000,271 +2091,75 @@ mix_125_stereo:
     ; Final 5 stereo frames (10 bytes)
     move.b  (a0,d2.w),d4
     move.b  (a2,d4.w),d6
+    move.b  d6,d5
+    asr.b   #1,d5
     lsl.w   #8,d6
+    move.b  d5,d6
     move.w  d6,(a3)
     move.w  d6,2(a3)
     add.w   d1,d0
     addx.w  d3,d2
     move.b  (a0,d2.w),d4
     move.b  (a2,d4.w),d6
+    move.b  d6,d5
+    asr.b   #1,d5
     lsl.w   #8,d6
+    move.b  d5,d6
     move.w  d6,4(a3)
     move.w  d6,6(a3)
     add.w   d1,d0
     addx.w  d3,d2
     move.b  (a0,d2.w),d4
     move.b  (a2,d4.w),d6
+    move.b  d6,d5
+    asr.b   #1,d5
     lsl.w   #8,d6
+    move.b  d5,d6
     move.w  d6,8(a3)
     move.w  d0,VCH_POS_FRAC(a1)
     move.w  d2,VCH_POS_INT(a1)
     rts
 
 .m125_full:
-    lea     vch_table(pc),a1            ; Ch 0 -> Left (replace)
+    ; Zero 250-byte stereo slot (62 longs + 1 word) before soft-pan accumulation
     movea.l a4,a3
-    bsr.s   mix_ch_replace
-    lea     vch_table+3*VCH_SIZE(pc),a1 ; Ch 3 -> Left (add)
-    movea.l a4,a3
-    bsr.w   mix_ch_add
-    lea     vch_table+1*VCH_SIZE(pc),a1 ; Ch 1 -> Right (replace)
-    lea     1(a4),a3
-    bsr.s   mix_ch_replace
-    lea     vch_table+2*VCH_SIZE(pc),a1 ; Ch 2 -> Right (add)
-    lea     1(a4),a3
-    bsr.w   mix_ch_add
-    rts
-
-mix_ch_replace:
-    tst.b   VCH_ACTIVE(a1)
-    beq.w   .mcr_zero
-    move.w  VCH_VOL(a1),d0
-    lsr.w   #2,d0
-    beq.w   .mcr_zero
-    cmp.w   #15,d0
-    ble.s   .mcr_vok
-    moveq   #15,d0
-.mcr_vok:
-    lsl.w   #8,d0
-    movea.l vol_tbl_ptr(pc),a2
-    adda.w  d0,a2
-    movea.l VCH_SAMP_PTR(a1),a0
-    move.w  VCH_POS_FRAC(a1),d0
-    move.w  VCH_STEP_FRAC(a1),d1
-    move.w  VCH_POS_INT(a1),d2
-    move.w  VCH_STEP_INT(a1),d3
-    move.l  VCH_SAMP_LEN(a1),d5
-    moveq   #0,d4
-    move.w  d3,d6
-    addq.w  #1,d6
-    mulu.w  #125,d6
-    add.w   d2,d6
-    bcs.w   .mcr_slow
-    cmp.w   d5,d6
-    bhs.w   .mcr_slow
-    ; In Engine-only mode on Ch 0 (low-freq rumble), 2x sample-hold into 12,517 Hz DMA cuts Ch 0 mixing in half!
-    lea     am_engine_on(pc),a5
-    tst.b   (a5)
-    beq.w   .mcr_norm_fast
-    lea     vch_table(pc),a5
-    cmpa.l  a5,a1                       ; Ch 0 only!
-    bne.w   .mcr_norm_fast
-    ; Double step (2x) and write each sample to 2 consecutive Left DMA bytes (62 pairs + 1 = 125)!
-    add.w   d1,d1
-    addx.w  d3,d3
-    moveq   #11,d7                      ; 12 * 5 = 60 pairs (120 bytes)
-.mcr_eng:
-    move.b  (a0,d2.w),d4
-    move.b  (a2,d4.w),d6
-    move.b  d6,(a3)
-    move.b  d6,2(a3)
-    add.w   d1,d0
-    addx.w  d3,d2
-    move.b  (a0,d2.w),d4
-    move.b  (a2,d4.w),d6
-    move.b  d6,4(a3)
-    move.b  d6,6(a3)
-    add.w   d1,d0
-    addx.w  d3,d2
-    move.b  (a0,d2.w),d4
-    move.b  (a2,d4.w),d6
-    move.b  d6,8(a3)
-    move.b  d6,10(a3)
-    add.w   d1,d0
-    addx.w  d3,d2
-    move.b  (a0,d2.w),d4
-    move.b  (a2,d4.w),d6
-    move.b  d6,12(a3)
-    move.b  d6,14(a3)
-    add.w   d1,d0
-    addx.w  d3,d2
-    move.b  (a0,d2.w),d4
-    move.b  (a2,d4.w),d6
-    move.b  d6,16(a3)
-    move.b  d6,18(a3)
-    add.w   d1,d0
-    addx.w  d3,d2
-    lea     20(a3),a3
-    dbra    d7,.mcr_eng
-    ; Final 5 bytes (2 pairs + 1)
-    move.b  (a0,d2.w),d4
-    move.b  (a2,d4.w),d6
-    move.b  d6,(a3)
-    move.b  d6,2(a3)
-    add.w   d1,d0
-    addx.w  d3,d2
-    move.b  (a0,d2.w),d4
-    move.b  (a2,d4.w),d6
-    move.b  d6,4(a3)
-    move.b  d6,6(a3)
-    add.w   d1,d0
-    addx.w  d3,d2
-    move.b  (a0,d2.w),d4
-    move.b  (a2,d4.w),8(a3)
-    move.w  d0,VCH_POS_FRAC(a1)
-    move.w  d2,VCH_POS_INT(a1)
-    rts
-
-.mcr_norm_fast:
-    moveq   #24,d7
-.mcr_fast:
-    move.b  (a0,d2.w),d4
-    move.b  (a2,d4.w),(a3)
-    add.w   d1,d0
-    addx.w  d3,d2
-    move.b  (a0,d2.w),d4
-    move.b  (a2,d4.w),2(a3)
-    add.w   d1,d0
-    addx.w  d3,d2
-    move.b  (a0,d2.w),d4
-    move.b  (a2,d4.w),4(a3)
-    add.w   d1,d0
-    addx.w  d3,d2
-    move.b  (a0,d2.w),d4
-    move.b  (a2,d4.w),6(a3)
-    add.w   d1,d0
-    addx.w  d3,d2
-    move.b  (a0,d2.w),d4
-    move.b  (a2,d4.w),8(a3)
-    add.w   d1,d0
-    addx.w  d3,d2
-    lea     10(a3),a3
-    dbra    d7,.mcr_fast
-    move.w  d0,VCH_POS_FRAC(a1)
-    move.w  d2,VCH_POS_INT(a1)
-    rts
-.mcr_zero:
-    ; Fast 68000 movep.l clear: 4 alternating bytes per instruction (4x faster!)
     moveq   #0,d0
-    moveq   #30,d7                      ; 31 * 4 = 124 bytes
-.mcr_zlp:
-    movep.l d0,0(a3)
-    addq.l  #8,a3
-    dbra    d7,.mcr_zlp
-    clr.b   (a3)                        ; 125th byte
-    rts
-.mcr_slow:
-    ; Fast-path for short looping samples (e.g. Amiga Engine RPM!) where SAMP_LEN == LOOP_LEN > 4
-    move.l  VCH_LOOP_LEN(a1),d6
-    cmp.l   #4,d6
-    ble.w   .mcr_oneshot
-    cmp.l   d5,d6
-    bne.w   .mcr_oneshot
-    cmpa.l  VCH_LOOP_PTR(a1),a0
-    bne.w   .mcr_oneshot
-    ; Tight wrap-only loop: NO memory fetches/stores per wrap, unrolled x5 with indexed offsets!
-    moveq   #24,d7
-.mcr_lfast:
-    cmp.w   d5,d2
-    blo.s   .mlf0
-    sub.w   d5,d2
-.mlf0:
-    move.b  (a0,d2.w),d4
-    move.b  (a2,d4.w),(a3)
-    add.w   d1,d0
-    addx.w  d3,d2
-    cmp.w   d5,d2
-    blo.s   .mlf1
-    sub.w   d5,d2
-.mlf1:
-    move.b  (a0,d2.w),d4
-    move.b  (a2,d4.w),2(a3)
-    add.w   d1,d0
-    addx.w  d3,d2
-    cmp.w   d5,d2
-    blo.s   .mlf2
-    sub.w   d5,d2
-.mlf2:
-    move.b  (a0,d2.w),d4
-    move.b  (a2,d4.w),4(a3)
-    add.w   d1,d0
-    addx.w  d3,d2
-    cmp.w   d5,d2
-    blo.s   .mlf3
-    sub.w   d5,d2
-.mlf3:
-    move.b  (a0,d2.w),d4
-    move.b  (a2,d4.w),6(a3)
-    add.w   d1,d0
-    addx.w  d3,d2
-    cmp.w   d5,d2
-    blo.s   .mlf4
-    sub.w   d5,d2
-.mlf4:
-    move.b  (a0,d2.w),d4
-    move.b  (a2,d4.w),8(a3)
-    add.w   d1,d0
-    addx.w  d3,d2
-    lea     10(a3),a3
-    dbra    d7,.mcr_lfast
-    move.w  d0,VCH_POS_FRAC(a1)
-    move.w  d2,VCH_POS_INT(a1)
+    moveq   #61,d7
+.mf_clr:
+    move.l  d0,(a3)+
+    dbra    d7,.mf_clr
+    move.w  d0,(a3)
+
+    ; Soft-pan 4 channels: Ch 0,3 -> Left (100% L / 50% R), Ch 1,2 -> Right (50% L / 100% R)
+    lea     vch_table(pc),a1            ; Ch 0 -> Left-primary
+    movea.l a4,a3
+    moveq   #0,d7
+    bsr.s   mix_ch_softpan
+    lea     vch_table+3*VCH_SIZE(pc),a1 ; Ch 3 -> Left-primary
+    movea.l a4,a3
+    moveq   #0,d7
+    bsr.s   mix_ch_softpan
+    lea     vch_table+1*VCH_SIZE(pc),a1 ; Ch 1 -> Right-primary
+    movea.l a4,a3
+    moveq   #1,d7
+    bsr.s   mix_ch_softpan
+    lea     vch_table+2*VCH_SIZE(pc),a1 ; Ch 2 -> Right-primary
+    movea.l a4,a3
+    moveq   #1,d7
+    bsr.s   mix_ch_softpan
     rts
 
-.mcr_oneshot:
-    moveq   #124,d7
-.mcr_slp:
-    cmp.w   d5,d2
-    blo.s   .mcr_ok
-    move.l  VCH_LOOP_LEN(a1),d6
-    cmp.l   #4,d6
-    ble.s   .mcr_stop
-    sub.w   d5,d2
-    movea.l VCH_LOOP_PTR(a1),a0
-    move.l  a0,VCH_SAMP_PTR(a1)
-    move.l  d6,d5
-    move.l  d6,VCH_SAMP_LEN(a1)
-    cmp.w   d5,d2
-    blo.s   .mcr_ok
-    moveq   #0,d2
-.mcr_ok:
-    move.b  (a0,d2.w),d4
-    move.b  (a2,d4.w),(a3)
-    addq.l  #2,a3
-    add.w   d1,d0
-    addx.w  d3,d2
-    dbra    d7,.mcr_slp
-    move.w  d0,VCH_POS_FRAC(a1)
-    move.w  d2,VCH_POS_INT(a1)
-    rts
-.mcr_stop:
-    clr.b   VCH_ACTIVE(a1)
-.mcr_rem:
-    clr.b   (a3)
-    addq.l  #2,a3
-    dbra    d7,.mcr_rem
-    rts
-
-mix_ch_add:
+; Mix 125 samples from channel a1 into stereo slot a3 (d7=0: Left-primary, d7=1: Right-primary)
+mix_ch_softpan:
     tst.b   VCH_ACTIVE(a1)
-    beq.w   .mca_ret
+    beq.w   .mcs_ret
     move.w  VCH_VOL(a1),d0
     lsr.w   #2,d0
-    beq.w   .mca_ret
+    beq.w   .mcs_ret
     cmp.w   #15,d0
-    ble.s   .mca_vok
+    ble.s   .mcs_vok
     moveq   #15,d0
-.mca_vok:
+.mcs_vok:
     lsl.w   #8,d0
     movea.l vol_tbl_ptr(pc),a2
     adda.w  d0,a2
@@ -2279,70 +2174,166 @@ mix_ch_add:
     addq.w  #1,d6
     mulu.w  #125,d6
     add.w   d2,d6
-    bcs.s   .mca_slow
+    bcs.w   .mcs_slow
     cmp.w   d5,d6
-    bhs.s   .mca_slow
+    bhs.w   .mcs_slow
+
+    tst.w   d7
+    bne.w   .mcs_fast_r_start
+
+    ; --- Fast path: Left-primary (L += 100%, R += 50%) ---
     moveq   #24,d7
-.mca_fast:
+.mcs_fast_l:
     move.b  (a0,d2.w),d4
     move.b  (a2,d4.w),d6
     add.b   d6,(a3)
+    asr.b   #1,d6
+    add.b   d6,1(a3)
     add.w   d1,d0
     addx.w  d3,d2
     move.b  (a0,d2.w),d4
     move.b  (a2,d4.w),d6
     add.b   d6,2(a3)
+    asr.b   #1,d6
+    add.b   d6,3(a3)
     add.w   d1,d0
     addx.w  d3,d2
     move.b  (a0,d2.w),d4
     move.b  (a2,d4.w),d6
     add.b   d6,4(a3)
+    asr.b   #1,d6
+    add.b   d6,5(a3)
     add.w   d1,d0
     addx.w  d3,d2
     move.b  (a0,d2.w),d4
     move.b  (a2,d4.w),d6
     add.b   d6,6(a3)
+    asr.b   #1,d6
+    add.b   d6,7(a3)
     add.w   d1,d0
     addx.w  d3,d2
     move.b  (a0,d2.w),d4
     move.b  (a2,d4.w),d6
     add.b   d6,8(a3)
+    asr.b   #1,d6
+    add.b   d6,9(a3)
     add.w   d1,d0
     addx.w  d3,d2
     lea     10(a3),a3
-    dbra    d7,.mca_fast
+    dbra    d7,.mcs_fast_l
     move.w  d0,VCH_POS_FRAC(a1)
     move.w  d2,VCH_POS_INT(a1)
-.mca_ret:
+.mcs_ret:
     rts
-.mca_slow:
+
+    ; --- Fast path: Right-primary (R += 100%, L += 50%) ---
+.mcs_fast_r_start:
+    moveq   #24,d7
+.mcs_fast_r:
+    move.b  (a0,d2.w),d4
+    move.b  (a2,d4.w),d6
+    add.b   d6,1(a3)
+    asr.b   #1,d6
+    add.b   d6,(a3)
+    add.w   d1,d0
+    addx.w  d3,d2
+    move.b  (a0,d2.w),d4
+    move.b  (a2,d4.w),d6
+    add.b   d6,3(a3)
+    asr.b   #1,d6
+    add.b   d6,2(a3)
+    add.w   d1,d0
+    addx.w  d3,d2
+    move.b  (a0,d2.w),d4
+    move.b  (a2,d4.w),d6
+    add.b   d6,5(a3)
+    asr.b   #1,d6
+    add.b   d6,4(a3)
+    add.w   d1,d0
+    addx.w  d3,d2
+    move.b  (a0,d2.w),d4
+    move.b  (a2,d4.w),d6
+    add.b   d6,7(a3)
+    asr.b   #1,d6
+    add.b   d6,6(a3)
+    add.w   d1,d0
+    addx.w  d3,d2
+    move.b  (a0,d2.w),d4
+    move.b  (a2,d4.w),d6
+    add.b   d6,9(a3)
+    asr.b   #1,d6
+    add.b   d6,8(a3)
+    add.w   d1,d0
+    addx.w  d3,d2
+    lea     10(a3),a3
+    dbra    d7,.mcs_fast_r
+    move.w  d0,VCH_POS_FRAC(a1)
+    move.w  d2,VCH_POS_INT(a1)
+    rts
+
+    ; --- Slow path (sample wrap / one-shot end) ---
+.mcs_slow:
+    tst.w   d7
+    bne.s   .mcs_slow_r_start
     moveq   #124,d7
-.mca_slp:
+.mcs_slp_l:
     cmp.w   d5,d2
-    blo.s   .mca_ok
+    blo.s   .mcs_ok_l
     move.l  VCH_LOOP_LEN(a1),d6
     cmp.l   #4,d6
-    ble.s   .mca_stop
+    ble.s   .mcs_stop
     sub.w   d5,d2
     movea.l VCH_LOOP_PTR(a1),a0
     move.l  a0,VCH_SAMP_PTR(a1)
     move.l  d6,d5
     move.l  d6,VCH_SAMP_LEN(a1)
     cmp.w   d5,d2
-    blo.s   .mca_ok
+    blo.s   .mcs_ok_l
     moveq   #0,d2
-.mca_ok:
+.mcs_ok_l:
     move.b  (a0,d2.w),d4
     move.b  (a2,d4.w),d6
-    add.b   d6,(a3)
-    addq.l  #2,a3
+    add.b   d6,(a3)+
+    asr.b   #1,d6
+    add.b   d6,(a3)+
     add.w   d1,d0
     addx.w  d3,d2
-    dbra    d7,.mca_slp
+    dbra    d7,.mcs_slp_l
     move.w  d0,VCH_POS_FRAC(a1)
     move.w  d2,VCH_POS_INT(a1)
     rts
-.mca_stop:
+
+.mcs_slow_r_start:
+    moveq   #124,d7
+.mcs_slp_r:
+    cmp.w   d5,d2
+    blo.s   .mcs_ok_r
+    move.l  VCH_LOOP_LEN(a1),d6
+    cmp.l   #4,d6
+    ble.s   .mcs_stop
+    sub.w   d5,d2
+    movea.l VCH_LOOP_PTR(a1),a0
+    move.l  a0,VCH_SAMP_PTR(a1)
+    move.l  d6,d5
+    move.l  d6,VCH_SAMP_LEN(a1)
+    cmp.w   d5,d2
+    blo.s   .mcs_ok_r
+    moveq   #0,d2
+.mcs_ok_r:
+    move.b  (a0,d2.w),d4
+    move.b  (a2,d4.w),d6
+    asr.b   #1,d6
+    add.b   d6,(a3)+
+    move.b  (a2,d4.w),d6
+    add.b   d6,(a3)+
+    add.w   d1,d0
+    addx.w  d3,d2
+    dbra    d7,.mcs_slp_r
+    move.w  d0,VCH_POS_FRAC(a1)
+    move.w  d2,VCH_POS_INT(a1)
+    rts
+
+.mcs_stop:
     clr.b   VCH_ACTIVE(a1)
     rts
 
