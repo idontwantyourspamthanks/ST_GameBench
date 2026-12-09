@@ -59,7 +59,7 @@ def main() -> None:
     out_prg.parent.mkdir(parents=True, exist_ok=True)
 
     subprocess.run(
-        ["vasmm68k_mot", "-Fbin", "-o", str(patch_bin), str(patch_s)],
+        ["vasmm68k_mot", "-Fbin", "-I", str(root / "build"), "-o", str(patch_bin), str(patch_s)],
         check=True,
     )
     patch_data = patch_bin.read_bytes()
@@ -103,6 +103,14 @@ def main() -> None:
         struct.pack(">HI", 0x4EF9, PATCH_BASE + 0x4A) + b"\x4e\x71",
     )
     relocs.append(0x0DE00)
+    # Hook both-mouse-buttons system menu (0x0099F4: pea -$70b2(a4); jsr $34e(a5); adda.w #$c,a7)
+    patch_bytes(
+        text_sec,
+        0x099F4,
+        bytes.fromhex("486c8f4e4ead034edefc000c"),
+        struct.pack(">HI", 0x4EB9, PATCH_BASE + 0x4E) + bytes.fromhex("508f4e714e71"),
+    )
+    relocs.append(0x099F6)
     hook_jmp(0x08626, 0x14)          # playSample
     hook_jmp(0x03268, 0x2E)          # vq_mouse -> ste_vq_mouse (Line-A)
     hook_jmp(0x031F0, 0x32)          # vsc_form -> ste_vsc_form (Line-A $a00b)

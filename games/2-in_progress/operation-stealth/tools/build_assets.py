@@ -616,6 +616,251 @@ def rebuild_vol_cnf(out_dir: Path) -> None:
     (out_dir / "VOL.3").write_bytes(b"PROCS2\r\nSD02\r\nSDSONS3\r\nSAMPLES3\r\nEGOUBASE\r\n")
 
 
+def build_mode_screen(build_dir: Path) -> None:
+    """Build 320x200x16-colour STe spy-dossier mode selection screen (build/mode_screen.rle)."""
+    from PIL import Image
+
+    # 16-colour STe hardware palette (0x0RGB, 3 bits per channel)
+    pal_st = [
+        0x000,  #  0: Black
+        0x012,  #  1: Midnight navy background
+        0x024,  #  2: Card shadow / deep slate
+        0x135,  #  3: Card body
+        0x257,  #  4: Steel border
+        0x479,  #  5: Bevel highlight
+        0x750,  #  6: Spy gold
+        0x762,  #  7: Bright gold highlight
+        0x053,  #  8: Emerald ribbon (Story)
+        0x275,  #  9: Bright mint
+        0x611,  # 10: Crimson ribbon (Normal)
+        0x732,  # 11: Bright red-orange
+        0x445,  # 12: Muted grey
+        0x667,  # 13: Silver
+        0x776,  # 14: Warm ivory
+        0x777,  # 15: Pure white
+    ]
+    pal_rgb = [(((c >> 8) & 7) * 36, ((c >> 4) & 7) * 36, (c & 7) * 36) for c in pal_st]
+
+    # Crisp 5x7 bitmap font (uppercase + digits + punctuation)
+    font5x7 = {
+        "A": [0x0E, 0x11, 0x11, 0x1F, 0x11, 0x11, 0x11],
+        "B": [0x1E, 0x11, 0x11, 0x1E, 0x11, 0x11, 0x1E],
+        "C": [0x0E, 0x11, 0x10, 0x10, 0x10, 0x11, 0x0E],
+        "D": [0x1C, 0x12, 0x11, 0x11, 0x11, 0x12, 0x1C],
+        "E": [0x1F, 0x10, 0x10, 0x1E, 0x10, 0x10, 0x1F],
+        "F": [0x1F, 0x10, 0x10, 0x1E, 0x10, 0x10, 0x10],
+        "G": [0x0E, 0x11, 0x10, 0x17, 0x11, 0x11, 0x0F],
+        "H": [0x11, 0x11, 0x11, 0x1F, 0x11, 0x11, 0x11],
+        "I": [0x0E, 0x04, 0x04, 0x04, 0x04, 0x04, 0x0E],
+        "J": [0x07, 0x02, 0x02, 0x02, 0x02, 0x12, 0x0C],
+        "K": [0x11, 0x12, 0x14, 0x18, 0x14, 0x12, 0x11],
+        "L": [0x10, 0x10, 0x10, 0x10, 0x10, 0x10, 0x1F],
+        "M": [0x11, 0x1B, 0x15, 0x15, 0x11, 0x11, 0x11],
+        "N": [0x11, 0x19, 0x15, 0x13, 0x11, 0x11, 0x11],
+        "O": [0x0E, 0x11, 0x11, 0x11, 0x11, 0x11, 0x0E],
+        "P": [0x1E, 0x11, 0x11, 0x1E, 0x10, 0x10, 0x10],
+        "Q": [0x0E, 0x11, 0x11, 0x11, 0x15, 0x12, 0x0D],
+        "R": [0x1E, 0x11, 0x11, 0x1E, 0x14, 0x12, 0x11],
+        "S": [0x0F, 0x10, 0x10, 0x0E, 0x01, 0x01, 0x1E],
+        "T": [0x1F, 0x04, 0x04, 0x04, 0x04, 0x04, 0x04],
+        "U": [0x11, 0x11, 0x11, 0x11, 0x11, 0x11, 0x0E],
+        "V": [0x11, 0x11, 0x11, 0x11, 0x11, 0x0A, 0x04],
+        "W": [0x11, 0x11, 0x11, 0x15, 0x15, 0x1B, 0x11],
+        "X": [0x11, 0x11, 0x0A, 0x04, 0x0A, 0x11, 0x11],
+        "Y": [0x11, 0x11, 0x0A, 0x04, 0x04, 0x04, 0x04],
+        "Z": [0x1F, 0x01, 0x02, 0x04, 0x08, 0x10, 0x1F],
+        "0": [0x0E, 0x11, 0x13, 0x15, 0x19, 0x11, 0x0E],
+        "1": [0x04, 0x0C, 0x04, 0x04, 0x04, 0x04, 0x0E],
+        "2": [0x0E, 0x11, 0x01, 0x06, 0x08, 0x10, 0x1F],
+        "9": [0x0E, 0x11, 0x11, 0x0F, 0x01, 0x02, 0x0C],
+        "-": [0x00, 0x00, 0x00, 0x1F, 0x00, 0x00, 0x00],
+        ":": [0x00, 0x04, 0x04, 0x00, 0x04, 0x04, 0x00],
+        "/": [0x01, 0x02, 0x02, 0x04, 0x08, 0x08, 0x10],
+        "[": [0x0E, 0x08, 0x08, 0x08, 0x08, 0x08, 0x0E],
+        "]": [0x0E, 0x02, 0x02, 0x02, 0x02, 0x02, 0x0E],
+        ".": [0x00, 0x00, 0x00, 0x00, 0x00, 0x04, 0x04],
+        " ": [0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00],
+        "e": [0x00, 0x00, 0x0E, 0x11, 0x1F, 0x10, 0x0E],
+    }
+
+    pix = bytearray([1] * (320 * 200))
+
+    def put_px(x: int, y: int, c: int) -> None:
+        if 0 <= x < 320 and 0 <= y < 200:
+            pix[y * 320 + x] = c
+
+    def fill_rect(x0: int, y0: int, x1: int, y1: int, c: int) -> None:
+        for yy in range(max(0, y0), min(200, y1 + 1)):
+            row = yy * 320
+            for xx in range(max(0, x0), min(320, x1 + 1)):
+                pix[row + xx] = c
+
+    def draw_rect(x0: int, y0: int, x1: int, y1: int, c: int) -> None:
+        for xx in range(x0, x1 + 1):
+            put_px(xx, y0, c)
+            put_px(xx, y1, c)
+        for yy in range(y0, y1 + 1):
+            put_px(x0, yy, c)
+            put_px(x1, yy, c)
+
+    def draw_str(cx: int, y: int, s: str, c: int, scale: int = 1, shadow: int | None = None, centered: bool = True) -> None:
+        w = len(s) * 6 * scale - scale
+        x0 = cx - w // 2 if centered else cx
+        for idx, ch in enumerate(s):
+            g = font5x7.get(ch, font5x7.get(ch.upper(), font5x7[" "]))
+            gx = x0 + idx * 6 * scale
+            for r in range(7):
+                bits = g[r]
+                for col in range(5):
+                    if (bits >> (4 - col)) & 1:
+                        px = gx + col * scale
+                        py = y + r * scale
+                        if shadow is not None:
+                            fill_rect(px + 1, py + 1, px + scale, py + scale, shadow)
+                        fill_rect(px, py, px + scale - 1, py + scale - 1, c)
+
+    # Subtle dossier scan-grid background
+    for y in range(0, 200, 16):
+        fill_rect(0, y, 319, y, 2)
+
+    # Header banner (y=4..38)
+    fill_rect(8, 4, 311, 38, 2)
+    draw_rect(8, 4, 311, 38, 4)
+    draw_rect(10, 6, 309, 36, 6)
+    # Gold corner brackets
+    for bx, by in [(8, 4), (306, 4), (8, 34), (306, 34)]:
+        fill_rect(bx, by, bx + 5, by + 4, 7)
+    draw_str(160, 9, "OPERATION STEALTH", 15, scale=2, shadow=0)
+    draw_str(160, 26, "ATARI STe ENHANCED - SELECT MODE", 7, scale=1, shadow=0)
+
+    def draw_card(x0: int, y0: int, x1: int, y1: int, hdr_c: int, hdr_hi: int, title: str, tag: str, bullets: list[str], btn_txt: str) -> None:
+        # Drop shadow + body + bevel
+        fill_rect(x0 + 3, y0 + 3, x1 + 3, y1 + 3, 0)
+        fill_rect(x0, y0, x1, y1, 3)
+        draw_rect(x0, y0, x1, y1, 4)
+        draw_rect(x0 + 1, y0 + 1, x1 - 1, y1 - 1, 2)
+        fill_rect(x0 + 2, y0 + 2, x1 - 2, y0 + 2, 5)
+        # Header ribbon
+        fill_rect(x0 + 3, y0 + 3, x1 - 3, y0 + 22, hdr_c)
+        fill_rect(x0 + 3, y0 + 3, x1 - 3, y0 + 4, hdr_hi)
+        cx = (x0 + x1) // 2
+        draw_str(cx, y0 + 6, title, 15, scale=1, shadow=0)
+        draw_str(cx, y0 + 14, tag, 14, scale=1)
+        # Bullet list
+        by = y0 + 62
+        for b in bullets:
+            fill_rect(x0 + 10, by + 2, x0 + 13, by + 5, hdr_hi)
+            draw_str(x0 + 18, by, b, 14, scale=1, centered=False)
+            by += 11
+        # Bottom button
+        fill_rect(x0 + 12, y1 - 19, x1 - 12, y1 - 6, hdr_c)
+        draw_rect(x0 + 12, y1 - 19, x1 - 12, y1 - 6, hdr_hi)
+        draw_str(cx, y1 - 15, btn_txt, 15, scale=1, shadow=0)
+
+    # Left Card: STORY MODE (x=8..151, y=46..171)
+    draw_card(
+        8, 46, 151, 171, 8, 9,
+        "STORY MODE", "RECOMMENDED",
+        ["2X UNDERWATER AIR", "GENEROUS TIMERS", "NO MAZE INSTA-DEATH", "RELAXED ADVENTURE"],
+        "[1] PLAY STORY",
+    )
+    # 24x24 spy shield/star icon on Left Card (cx=80, y=72..95)
+    shield_x, shield_y = 68, 72
+    for dy in range(22):
+        half = 10 if dy < 10 else max(1, 10 - (dy - 9))
+        fill_rect(80 - half, shield_y + dy, 80 + half, shield_y + dy, 8)
+        put_px(80 - half, shield_y + dy, 9)
+        put_px(80 + half, shield_y + dy, 9)
+    fill_rect(70, shield_y, 90, shield_y + 1, 9)
+    # Gold star inside shield
+    fill_rect(79, 77, 81, 87, 7)
+    fill_rect(75, 80, 85, 82, 7)
+    fill_rect(77, 79, 83, 84, 6)
+    put_px(80, 81, 15)
+
+    # Right Card: NORMAL MODE (x=168..311, y=46..171)
+    draw_card(
+        168, 46, 311, 171, 10, 11,
+        "NORMAL MODE", "ORIGINAL 1990",
+        ["ORIGINAL DIFFICULTY", "STANDARD TIMERS", "FULL ARCADE DANGER", "FOR VETERAN AGENTS"],
+        "[2] PLAY NORMAL",
+    )
+    # 24x24 crosshair / bomb icon on Right Card (cx=240, y=72..95)
+    for dy in range(-10, 11):
+        for dx in range(-10, 11):
+            d2 = dx * dx + dy * dy
+            if 64 <= d2 <= 100:
+                put_px(240 + dx, 83 + dy, 11)
+            elif d2 < 36:
+                put_px(240 + dx, 83 + dy, 10)
+    fill_rect(228, 82, 252, 83, 15)
+    fill_rect(239, 71, 240, 95, 15)
+    fill_rect(238, 81, 241, 84, 7)
+
+    # Footer (y=177..197)
+    draw_str(160, 178, "CLICK A CARD OR PRESS 1 / 2", 15, scale=1, shadow=0)
+    draw_str(160, 188, "SWITCH ANYTIME: BOTH MOUSE BUTTONS", 13, scale=1, shadow=0)
+
+    # Save preview PNG
+    img = Image.new("RGB", (320, 200))
+    ipx = img.load()
+    for y in range(200):
+        for x in range(320):
+            ipx[x, y] = pal_rgb[pix[y * 320 + x]]
+    build_dir.mkdir(parents=True, exist_ok=True)
+    img.save(build_dir / "mode_screen_preview.png")
+
+    # Convert to 4 Atari ST bitplanes (8,000 bytes each) and PackBits-RLE compress
+    planes = [bytearray(8000) for _ in range(4)]
+    for y in range(200):
+        for c16 in range(20):
+            w = [0, 0, 0, 0]
+            bx = c16 * 16
+            row = y * 320 + bx
+            for bit in range(16):
+                c = pix[row + bit]
+                m = 1 << (15 - bit)
+                for p in range(4):
+                    if (c >> p) & 1:
+                        w[p] |= m
+            off = y * 40 + c16 * 2
+            for p in range(4):
+                struct.pack_into(">H", planes[p], off, w[p])
+
+    def packbits(data: bytes) -> bytes:
+        out = bytearray()
+        i = 0
+        n = len(data)
+        while i < n:
+            run = 1
+            while i + run < n and run < 128 and data[i + run] == data[i]:
+                run += 1
+            if run >= 3:
+                out.append((1 - run) & 0xFF)
+                out.append(data[i])
+                i += run
+            else:
+                lit_start = i
+                i += 1
+                while i < n and (i - lit_start) < 128:
+                    r2 = 1
+                    while i + r2 < n and r2 < 3 and data[i + r2] == data[i]:
+                        r2 += 1
+                    if r2 >= 3:
+                        break
+                    i += 1
+                lit_len = i - lit_start
+                out.append(lit_len - 1)
+                out.extend(data[lit_start:i])
+        return bytes(out)
+
+    rle_blob = bytearray(struct.pack(">16H", *pal_st))
+    for p in range(4):
+        rle_blob.extend(packbits(bytes(planes[p])))
+    (build_dir / "mode_screen.rle").write_bytes(bytes(rle_blob))
+    print(f"Built mode_screen.rle ({len(rle_blob)} bytes) and mode_screen_preview.png")
+
+
 def main() -> None:
     out_dir = ROOT / "build/hd/OPSTEAL"
     out_dir.mkdir(parents=True, exist_ok=True)
@@ -625,6 +870,7 @@ def main() -> None:
     build_sintro2(out_dir)
     build_amiga_audio(out_dir)
     rebuild_vol_cnf(out_dir)
+    build_mode_screen(ROOT / "build")
     print("Built all assets and VOL.CNF into", out_dir)
 
 

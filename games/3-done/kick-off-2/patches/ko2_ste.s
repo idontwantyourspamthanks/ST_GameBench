@@ -1547,7 +1547,7 @@ ste_bk_draw_hud:
         move.l  a1,14(a0)
         move.w  d4,20(a0)
         move.b  d7,24(a0)
-        ; OR TOTMASK -> P3 (+6), SHAD -> P0 (+0), optional P2_HOME -> P1 (+2), P1_AWAY -> P2 (+4)
+        ; OR TOTMASK -> P3 (+6), SHAD -> P0 (+0), optional P2_HOME -> P2 (+4), P1_AWAY -> P1 (+2)
         move.w  #$0207,22(a0)
         move.l  a5,(a0)
         addq.l  #2,a1                   ; a1 = dst_top + 6 (P3)
@@ -1562,21 +1562,21 @@ ste_bk_draw_hud:
         move.l  a1,14(a0)
         move.w  d4,20(a0)
         move.b  d7,24(a0)
-        adda.l  d0,a5                   ; P2_HOME
+        adda.l  d0,a5                   ; P2_HOME -> Plane 2 (+4, Color 12)
         btst    #0,8(a2)
         beq.s   .bdh_np2
         move.l  a5,(a0)
-        addq.l  #2,a1
+        addq.l  #4,a1
         move.l  a1,14(a0)
-        subq.l  #2,a1
+        subq.l  #4,a1
         move.w  d4,20(a0)
         move.b  d7,24(a0)
 .bdh_np2:
-        adda.l  d0,a5                   ; P1_AWAY
+        adda.l  d0,a5                   ; P1_AWAY -> Plane 1 (+2, Color 10)
         btst    #1,8(a2)
         beq.s   .bdh_nb
         move.l  a5,(a0)
-        addq.l  #4,a1
+        addq.l  #2,a1
         move.l  a1,14(a0)
         move.w  d4,20(a0)
         move.b  d7,24(a0)
@@ -2222,18 +2222,16 @@ ste_bk_draw_dots:
         add.w   d1,d1
         move.w  (a0),d0                 ; col_byte_off
         add.w   0(a3,d1.w),d0           ; + y * 168
-        move.l  12(a0),d2               ; [~m : $ffff]
-        move.l  2(a0),d3                ; [$0000 : m]
+        move.l  8(a0),d2                ; [~m : ~m]
+        move.l  4(a0),d3                ; [m : m]
         lea     0(a1,d0.w),a0
         move.l  a0,(a2)+
         move.l  (a0)+,d0                ; [P0 : P1]
         move.l  (a0),d1                 ; [P2 : P3]
         move.l  d0,(a2)+
         move.l  d1,(a2)+
-        and.l   d2,d0
-        or.l    d3,d0
-        and.l   d2,d1
-        or.l    d3,d1
+        and.l   d2,d0                   ; clear P0 & P1
+        or.l    d3,d1                   ; set P2 & P3 -> Color 12 (Home)!
         move.l  d1,(a0)
         move.l  d0,-(a0)
         addq.w  #1,d7
@@ -2257,16 +2255,18 @@ ste_bk_draw_dots:
         add.w   d1,d1
         move.w  (a0),d0
         add.w   0(a3,d1.w),d0
-        move.l  8(a0),d2                ; [~m : ~m]
-        move.l  4(a0),d3                ; [m : m]
+        move.l  12(a0),d2               ; [~m : $ffff]
+        move.l  2(a0),d3                ; [$0000 : m]
         lea     0(a1,d0.w),a0
         move.l  a0,(a2)+
         move.l  (a0)+,d0
         move.l  (a0),d1
         move.l  d0,(a2)+
         move.l  d1,(a2)+
-        and.l   d2,d0
-        or.l    d3,d1
+        and.l   d2,d0                   ; clear P0
+        or.l    d3,d0                   ; set P1
+        and.l   d2,d1                   ; clear P2
+        or.l    d3,d1                   ; set P3 -> Color 10 (Away)!
         move.l  d1,(a0)
         move.l  d0,-(a0)
         addq.w  #1,d7
@@ -2921,7 +2921,7 @@ ste_title_credit:
 .tf_ok: rts
 
 str_credit:
-        dc.b    "enhanced by dad_prg v1.0.3",0
+        dc.b    "enhanced by dad_prg v1.0.4",0
         even
 
 ; Tiny 3x6 glyphs in high nibble (bits 7..4)
@@ -2943,6 +2943,7 @@ tc_font:
         dc.b    '1',$40,$c0,$40,$40,$40,$e0
         dc.b    '2',$40,$a0,$20,$40,$80,$e0
         dc.b    '3',$e0,$20,$60,$20,$20,$e0
+        dc.b    '4',$a0,$a0,$e0,$20,$20,$20
         dc.b    '.',$00,$00,$00,$00,$00,$40
         dc.b    '0',$40,$a0,$a0,$a0,$a0,$40
         dc.b    0

@@ -1,5 +1,5 @@
 Sections:
-00: "org0001:c8000" (C8000-CA016)
+00: "org0001:c8000" (C8000-CA01E)
 
 
 Source: "/home/ryan/Code/AtariST/gamebench/games/3-done/kick-off-2/patches/ko2_ste.s"
@@ -1643,7 +1643,7 @@ Source: "/home/ryan/Code/AtariST/gamebench/games/3-done/kick-off-2/patches/ko2_s
 00:000C9156 2149000E        	  1547:         move.l  a1,14(a0)
 00:000C915A 31440014        	  1548:         move.w  d4,20(a0)
 00:000C915E 11470018        	  1549:         move.b  d7,24(a0)
-                            	  1550:         ; OR TOTMASK -> P3 (+6), SHAD -> P0 (+0), optional P2_HOME -> P1 (+2), P1_AWAY -> P2 (+4)
+                            	  1550:         ; OR TOTMASK -> P3 (+6), SHAD -> P0 (+0), optional P2_HOME -> P2 (+4), P1_AWAY -> P1 (+2)
 00:000C9162 317C02070016    	  1551:         move.w  #$0207,22(a0)
 00:000C9168 208D            	  1552:         move.l  a5,(a0)
 00:000C916A 5489            	  1553:         addq.l  #2,a1                   ; a1 = dst_top + 6 (P3)
@@ -1658,21 +1658,21 @@ Source: "/home/ryan/Code/AtariST/gamebench/games/3-done/kick-off-2/patches/ko2_s
 00:000C9184 2149000E        	  1562:         move.l  a1,14(a0)
 00:000C9188 31440014        	  1563:         move.w  d4,20(a0)
 00:000C918C 11470018        	  1564:         move.b  d7,24(a0)
-00:000C9190 DBC0            	  1565:         adda.l  d0,a5                   ; P2_HOME
+00:000C9190 DBC0            	  1565:         adda.l  d0,a5                   ; P2_HOME -> Plane 2 (+4, Color 12)
 00:000C9192 082A00000008    	  1566:         btst    #0,8(a2)
 00:000C9198 6712            	  1567:         beq.s   .bdh_np2
 00:000C919A 208D            	  1568:         move.l  a5,(a0)
-00:000C919C 5489            	  1569:         addq.l  #2,a1
+00:000C919C 5889            	  1569:         addq.l  #4,a1
 00:000C919E 2149000E        	  1570:         move.l  a1,14(a0)
-00:000C91A2 5589            	  1571:         subq.l  #2,a1
+00:000C91A2 5989            	  1571:         subq.l  #4,a1
 00:000C91A4 31440014        	  1572:         move.w  d4,20(a0)
 00:000C91A8 11470018        	  1573:         move.b  d7,24(a0)
                             	  1574: .bdh_np2:
-00:000C91AC DBC0            	  1575:         adda.l  d0,a5                   ; P1_AWAY
+00:000C91AC DBC0            	  1575:         adda.l  d0,a5                   ; P1_AWAY -> Plane 1 (+2, Color 10)
 00:000C91AE 082A00010008    	  1576:         btst    #1,8(a2)
 00:000C91B4 6710            	  1577:         beq.s   .bdh_nb
 00:000C91B6 208D            	  1578:         move.l  a5,(a0)
-00:000C91B8 5889            	  1579:         addq.l  #4,a1
+00:000C91B8 5489            	  1579:         addq.l  #2,a1
 00:000C91BA 2149000E        	  1580:         move.l  a1,14(a0)
 00:000C91BE 31440014        	  1581:         move.w  d4,20(a0)
 00:000C91C2 11470018        	  1582:         move.b  d7,24(a0)
@@ -2306,69 +2306,69 @@ Source: "/home/ryan/Code/AtariST/gamebench/games/3-done/kick-off-2/patches/ko2_s
 00:000C97BA 7A0A            	  2210:         moveq   #10,d5
                             	  2211: .bd2_hl:
 00:000C97BC 4A6D000C        	  2212:         tst.w   $0c(a5)
-00:000C97C0 6746            	  2213:         beq.s   .bd2_hn
+00:000C97C0 6742            	  2213:         beq.s   .bd2_hn
 00:000C97C2 302D0020        	  2214:         move.w  $20(a5),d0
 00:000C97C6 0C40013E        	  2215:         cmpi.w  #318,d0
-00:000C97CA 643C            	  2216:         bcc.s   .bd2_hn
+00:000C97CA 6438            	  2216:         bcc.s   .bd2_hn
 00:000C97CC 322D0022        	  2217:         move.w  $22(a5),d1
 00:000C97D0 0C4100C2        	  2218:         cmpi.w  #194,d1
-00:000C97D4 6432            	  2219:         bcc.s   .bd2_hn
+00:000C97D4 642E            	  2219:         bcc.s   .bd2_hn
 00:000C97D6 E948            	  2220:         lsl.w   #4,d0
 00:000C97D8 41F40000        	  2221:         lea     0(a4,d0.w),a0           ; 16B LUT entry for (x + hscr)
 00:000C97DC D241            	  2222:         add.w   d1,d1
 00:000C97DE 3010            	  2223:         move.w  (a0),d0                 ; col_byte_off
 00:000C97E0 D0731000        	  2224:         add.w   0(a3,d1.w),d0           ; + y * 168
-00:000C97E4 2428000C        	  2225:         move.l  12(a0),d2               ; [~m : $ffff]
-00:000C97E8 26280002        	  2226:         move.l  2(a0),d3                ; [$0000 : m]
+00:000C97E4 24280008        	  2225:         move.l  8(a0),d2                ; [~m : ~m]
+00:000C97E8 26280004        	  2226:         move.l  4(a0),d3                ; [m : m]
 00:000C97EC 41F10000        	  2227:         lea     0(a1,d0.w),a0
 00:000C97F0 24C8            	  2228:         move.l  a0,(a2)+
 00:000C97F2 2018            	  2229:         move.l  (a0)+,d0                ; [P0 : P1]
 00:000C97F4 2210            	  2230:         move.l  (a0),d1                 ; [P2 : P3]
 00:000C97F6 24C0            	  2231:         move.l  d0,(a2)+
 00:000C97F8 24C1            	  2232:         move.l  d1,(a2)+
-00:000C97FA C082            	  2233:         and.l   d2,d0
-00:000C97FC 8083            	  2234:         or.l    d3,d0
-00:000C97FE C282            	  2235:         and.l   d2,d1
-00:000C9800 8283            	  2236:         or.l    d3,d1
-00:000C9802 2081            	  2237:         move.l  d1,(a0)
-00:000C9804 2100            	  2238:         move.l  d0,-(a0)
-00:000C9806 5247            	  2239:         addq.w  #1,d7
-                            	  2240: .bd2_hn:
-00:000C9808 4BED0186        	  2241:         lea     $186(a5),a5
-00:000C980C 51CDFFAE        	  2242:         dbra    d5,.bd2_hl
-                            	  2243: 
-00:000C9810 2A5F            	  2244:         movea.l (sp)+,a5                ; Away 11 players ptr
-00:000C9812 7A0A            	  2245:         moveq   #10,d5
-                            	  2246: .bd2_al:
-00:000C9814 4A6D000C        	  2247:         tst.w   $0c(a5)
-00:000C9818 6742            	  2248:         beq.s   .bd2_an
-00:000C981A 302D0020        	  2249:         move.w  $20(a5),d0
-00:000C981E 0C40013E        	  2250:         cmpi.w  #318,d0
-00:000C9822 6438            	  2251:         bcc.s   .bd2_an
-00:000C9824 322D0022        	  2252:         move.w  $22(a5),d1
-00:000C9828 0C4100C2        	  2253:         cmpi.w  #194,d1
-00:000C982C 642E            	  2254:         bcc.s   .bd2_an
-00:000C982E E948            	  2255:         lsl.w   #4,d0
-00:000C9830 41F40000        	  2256:         lea     0(a4,d0.w),a0
-00:000C9834 D241            	  2257:         add.w   d1,d1
-00:000C9836 3010            	  2258:         move.w  (a0),d0
-00:000C9838 D0731000        	  2259:         add.w   0(a3,d1.w),d0
-00:000C983C 24280008        	  2260:         move.l  8(a0),d2                ; [~m : ~m]
-00:000C9840 26280004        	  2261:         move.l  4(a0),d3                ; [m : m]
-00:000C9844 41F10000        	  2262:         lea     0(a1,d0.w),a0
-00:000C9848 24C8            	  2263:         move.l  a0,(a2)+
-00:000C984A 2018            	  2264:         move.l  (a0)+,d0
-00:000C984C 2210            	  2265:         move.l  (a0),d1
-00:000C984E 24C0            	  2266:         move.l  d0,(a2)+
-00:000C9850 24C1            	  2267:         move.l  d1,(a2)+
-00:000C9852 C082            	  2268:         and.l   d2,d0
-00:000C9854 8283            	  2269:         or.l    d3,d1
+00:000C97FA C082            	  2233:         and.l   d2,d0                   ; clear P0 & P1
+00:000C97FC 8283            	  2234:         or.l    d3,d1                   ; set P2 & P3 -> Color 12 (Home)!
+00:000C97FE 2081            	  2235:         move.l  d1,(a0)
+00:000C9800 2100            	  2236:         move.l  d0,-(a0)
+00:000C9802 5247            	  2237:         addq.w  #1,d7
+                            	  2238: .bd2_hn:
+00:000C9804 4BED0186        	  2239:         lea     $186(a5),a5
+00:000C9808 51CDFFB2        	  2240:         dbra    d5,.bd2_hl
+                            	  2241: 
+00:000C980C 2A5F            	  2242:         movea.l (sp)+,a5                ; Away 11 players ptr
+00:000C980E 7A0A            	  2243:         moveq   #10,d5
+                            	  2244: .bd2_al:
+00:000C9810 4A6D000C        	  2245:         tst.w   $0c(a5)
+00:000C9814 6746            	  2246:         beq.s   .bd2_an
+00:000C9816 302D0020        	  2247:         move.w  $20(a5),d0
+00:000C981A 0C40013E        	  2248:         cmpi.w  #318,d0
+00:000C981E 643C            	  2249:         bcc.s   .bd2_an
+00:000C9820 322D0022        	  2250:         move.w  $22(a5),d1
+00:000C9824 0C4100C2        	  2251:         cmpi.w  #194,d1
+00:000C9828 6432            	  2252:         bcc.s   .bd2_an
+00:000C982A E948            	  2253:         lsl.w   #4,d0
+00:000C982C 41F40000        	  2254:         lea     0(a4,d0.w),a0
+00:000C9830 D241            	  2255:         add.w   d1,d1
+00:000C9832 3010            	  2256:         move.w  (a0),d0
+00:000C9834 D0731000        	  2257:         add.w   0(a3,d1.w),d0
+00:000C9838 2428000C        	  2258:         move.l  12(a0),d2               ; [~m : $ffff]
+00:000C983C 26280002        	  2259:         move.l  2(a0),d3                ; [$0000 : m]
+00:000C9840 41F10000        	  2260:         lea     0(a1,d0.w),a0
+00:000C9844 24C8            	  2261:         move.l  a0,(a2)+
+00:000C9846 2018            	  2262:         move.l  (a0)+,d0
+00:000C9848 2210            	  2263:         move.l  (a0),d1
+00:000C984A 24C0            	  2264:         move.l  d0,(a2)+
+00:000C984C 24C1            	  2265:         move.l  d1,(a2)+
+00:000C984E C082            	  2266:         and.l   d2,d0                   ; clear P0
+00:000C9850 8083            	  2267:         or.l    d3,d0                   ; set P1
+00:000C9852 C282            	  2268:         and.l   d2,d1                   ; clear P2
+00:000C9854 8283            	  2269:         or.l    d3,d1                   ; set P3 -> Color 10 (Away)!
 00:000C9856 2081            	  2270:         move.l  d1,(a0)
 00:000C9858 2100            	  2271:         move.l  d0,-(a0)
 00:000C985A 5247            	  2272:         addq.w  #1,d7
                             	  2273: .bd2_an:
 00:000C985C 4BED0186        	  2274:         lea     $186(a5),a5
-00:000C9860 51CDFFB2        	  2275:         dbra    d5,.bd2_al
+00:000C9860 51CDFFAE        	  2275:         dbra    d5,.bd2_al
                             	  2276: 
 00:000C9864 301F            	  2277:         move.w  (sp)+,d0                ; ball_x
 00:000C9866 321F            	  2278:         move.w  (sp)+,d1                ; ball_y
@@ -3019,10 +3019,10 @@ Source: "/home/ryan/Code/AtariST/gamebench/games/3-done/kick-off-2/patches/ko2_s
 00:000C9F72 4E75            	  2921: .tf_ok: rts
                             	  2922: 
                             	  2923: str_credit:
-00:000C9F74 656E68616E636564	  2924:         dc.b    "enhanced by dad_prg v1.0.3",0
+00:000C9F74 656E68616E636564	  2924:         dc.b    "enhanced by dad_prg v1.0.4",0
 00:000C9F7C 206279206461645F
 00:000C9F84 7072672076312E30
-00:000C9F8C 2E33
+00:000C9F8C 2E34
 00:000C9F8E 00
                             	  2925:         even
                             	  2926: 
@@ -3147,24 +3147,31 @@ Source: "/home/ryan/Code/AtariST/gamebench/games/3-done/kick-off-2/patches/ko2_s
 00:000CA004 20
 00:000CA005 20
 00:000CA006 E0
-00:000CA007 2E              	  2946:         dc.b    '.',$00,$00,$00,$00,$00,$40
-00:000CA008 00
-00:000CA009 00
-00:000CA00A 00
-00:000CA00B 00
-00:000CA00C 00
-00:000CA00D 40
-00:000CA00E 30              	  2947:         dc.b    '0',$40,$a0,$a0,$a0,$a0,$40
-00:000CA00F 40
-00:000CA010 A0
-00:000CA011 A0
-00:000CA012 A0
-00:000CA013 A0
+00:000CA007 34              	  2946:         dc.b    '4',$a0,$a0,$e0,$20,$20,$20
+00:000CA008 A0
+00:000CA009 A0
+00:000CA00A E0
+00:000CA00B 20
+00:000CA00C 20
+00:000CA00D 20
+00:000CA00E 2E              	  2947:         dc.b    '.',$00,$00,$00,$00,$00,$40
+00:000CA00F 00
+00:000CA010 00
+00:000CA011 00
+00:000CA012 00
+00:000CA013 00
 00:000CA014 40
-00:000CA015 00              	  2948:         dc.b    0
-                            	  2949:         even
-                            	  2950: 
+00:000CA015 30              	  2948:         dc.b    '0',$40,$a0,$a0,$a0,$a0,$40
+00:000CA016 40
+00:000CA017 A0
+00:000CA018 A0
+00:000CA019 A0
+00:000CA01A A0
+00:000CA01B 40
+00:000CA01C 00              	  2949:         dc.b    0
+                            	  2950:         even
                             	  2951: 
+                            	  2952: 
 
 
 Symbols by name:

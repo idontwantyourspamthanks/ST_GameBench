@@ -15,8 +15,8 @@ sys.path.insert(0, str(ROOT / "tools"))
 from cine_tools import build_vol_cnf, parse_bundle_raw
 
 DISK_LAYOUT = [
-    (1, ["SDSONS", "PROCS0", "SINTRO2", "PROCS2"]),
-    (2, ["SDSONS2", "SDSONS3", "SAMPLES", "SAMPLES2", "PROCS1"]),
+    (1, ["SDSONS", "PROCS0", "SINTRO2"]),
+    (2, ["SDSONS2", "SDSONS3", "SAMPLES", "SAMPLES2", "PROCS1", "PROCS2"]),
     (3, ["SD01A", "SD01B", "SD01C", "SD03"]),
     (4, ["SD02", "SD01D", "SAMPLES3", "LABYBASE", "EGOUBASE"]),
 ]

@@ -1,8 +1,11 @@
-Player Manager v1.5.2 enhanced by dad_prg (patched PP HAGA hard-disk conversion)
+Player Manager v1.5.3 enhanced by dad_prg (patched PP HAGA hard-disk conversion)
 
 Copy the PLAYERME folder to your Atari ST/STE hard disk (or Hatari GEMDOS drive)
 and run RUNME.TOS. Requires 2 MB RAM or more (verified on Hatari and MiSTerFPGA
 across 2 MB & 4 MB Atari STE/ST with real ACSI HDDRIVER .vhd).
+
+What's New in v1.5.3:
+- Fixed swapped Home/Away colours on the transparent radar dots and bottom HUD.
 
 What's New in v1.5.2:
 - Fixed a real-hardware Kick Off 2 match crash (screenwide bombs) triggered in

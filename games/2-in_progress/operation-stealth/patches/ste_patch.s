@@ -55,6 +55,7 @@ has_blitter:
         bra.w   ste_blitter_copylines   ; +$42: hooked at 0x0f34a (copyLines)
         bra.w   ste_blitter_clear32k    ; +$46: hooked at 0x0f3b6 (clear32k)
         bra.w   ste_script_hook         ; +$4a: hooked at 0x0ddfe (executeScript loop)
+        bra.w   ste_sysmenu_hook        ; +$4e: hooked at 0x099f4 (both-mouse-buttons system menu)
 
 ; ---------------------------------------------------------------------------
 ; Internal State
@@ -290,6 +291,7 @@ ste_init:
         lea     has_ste_dma(pc),a0
         clr.w   (a0)
 .init_done:
+        bsr.w   ste_mode_select
         movem.l (a7)+,d0-d7/a0-a6
         rts
 
@@ -2319,3 +2321,453 @@ ste_check_intro_skip:
         even
 
 mix_buf:        ds.w    MAX_MIX
+
+; ---------------------------------------------------------------------------
+; ste_mode_select: Graphical 16-colour STe spy-dossier mode selection at boot
+; ---------------------------------------------------------------------------
+ste_mode_select:
+        movem.l d0-d7/a0-a6,-(a7)
+
+        move.w  #2,-(a7)                ; XBIOS Physbase()
+        trap    #14
+        addq.l  #2,a7
+        movea.l d0,a3                   ; a3 = physbase
+
+        ; Black out palette & clear screen
+        pea     .sms_pal_black(pc)
+        move.w  #$26,-(a7)
+        trap    #14
+        addq.l  #6,a7
+
+        movea.l a3,a0
+        move.w  #7999,d0
+.sms_clr_scr:
+        clr.l   (a0)+
+        dbra    d0,.sms_clr_scr
+
+        ; Unpack 4 PackBits-RLE bitplanes from mode_screen_rle + 32 into physbase (a3)
+        lea     mode_screen_rle+32(pc),a0
+        moveq   #0,d7                   ; plane = 0..3
+.sms_plane_lp:
+        movea.l a3,a1
+        move.w  d7,d0
+        add.w   d0,d0
+        adda.w  d0,a1                   ; a1 = a3 + plane*2
+        moveq   #0,d6                   ; phase = 0 (hi byte) / 1 (lo byte)
+        move.w  #8000,d5                ; bytes remaining in this plane
+.sms_rle_tok:
+        tst.w   d5
+        ble.s   .sms_next_plane
+        move.b  (a0)+,d0
+        ext.w   d0
+        bmi.s   .sms_rle_run
+        ; Literal run of d0 + 1 bytes
+        move.w  d0,d1
+.sms_lit_lp:
+        move.b  (a0)+,d2
+        bsr.s   .sms_put_plane_byte
+        subq.w  #1,d5
+        dbra    d1,.sms_lit_lp
+        bra.s   .sms_rle_tok
+.sms_rle_run:
+        cmp.w   #-128,d0
+        beq.s   .sms_rle_tok
+        neg.w   d0                      ; count - 1 = -d0
+        move.w  d0,d1
+        move.b  (a0)+,d2
+.sms_run_lp:
+        bsr.s   .sms_put_plane_byte
+        subq.w  #1,d5
+        dbra    d1,.sms_run_lp
+        bra.s   .sms_rle_tok
+
+.sms_next_plane:
+        addq.w  #1,d7
+        cmp.w   #4,d7
+        blt.s   .sms_plane_lp
+
+        ; Load 16-colour STe palette from mode_screen_rle
+        pea     .sms_pal_load(pc)
+        move.w  #$26,-(a7)
+        trap    #14
+        addq.l  #6,a7
+        bra.s   .sms_drain
+
+; Write byte d2.b to plane pointer a1 (toggling hi byte / lo byte+8)
+.sms_put_plane_byte:
+        tst.w   d6
+        bne.s   .sms_ppb_lo
+        move.b  d2,(a1)
+        moveq   #1,d6
+        rts
+.sms_ppb_lo:
+        move.b  d2,1(a1)
+        addq.l  #8,a1
+        moveq   #0,d6
+        rts
+
+.sms_drain:
+        move.w  #$0b,-(a7)              ; GEMDOS Cconis
+        trap    #1
+        addq.l  #2,a7
+        tst.w   d0
+        beq.s   .sms_drained
+        move.w  #$07,-(a7)              ; GEMDOS Crawcin
+        trap    #1
+        addq.l  #2,a7
+        bra.s   .sms_drain
+.sms_drained:
+        lea     ste_mbtn_latch(pc),a0
+        clr.w   (a0)
+
+        ; Default d6 = 0 (Story Mode), draw initial borders
+        moveq   #0,d6
+        bsr.w   .sms_draw_borders
+
+        ; Position Line-A cursor over Left Card (80, 110) and show cursor
+        move.l  linea_ptr(pc),d0
+        beq.s   .sms_loop
+        movea.l d0,a0
+        move.w  #80,-602(a0)
+        move.w  #110,-600(a0)
+        clr.w   -(a7)                   ; reset = 0 (force show in Line-A $a009)
+        clr.w   -(a7)
+        bsr.w   ste_v_show_c
+        addq.l  #4,a7
+
+.sms_loop:
+        move.w  #$25,-(a7)              ; XBIOS Vsync
+        trap    #14
+        addq.l  #2,a7
+
+        ; Poll mouse position & left button
+        move.l  linea_ptr(pc),d0
+        beq.s   .sms_poll_kbd
+        movea.l d0,a0
+        move.w  -602(a0),d3             ; x
+        move.w  -600(a0),d4             ; y
+
+        moveq   #0,d5
+        lea     ste_mbtn_latch(pc),a1
+        bclr    #0,1(a1)
+        bne.s   .sms_got_click
+        lea     ste_mbtn(pc),a1
+        btst    #0,1(a1)
+        beq.s   .sms_check_hover
+.sms_got_click:
+        moveq   #1,d5
+
+.sms_check_hover:
+        cmp.w   #46,d4
+        blt.s   .sms_poll_kbd
+        cmp.w   #171,d4
+        bgt.s   .sms_poll_kbd
+
+        moveq   #-1,d2
+        cmp.w   #8,d3
+        blt.s   .sms_hover_right
+        cmp.w   #151,d3
+        bgt.s   .sms_hover_right
+        moveq   #0,d2
+        bra.s   .sms_apply_hover
+.sms_hover_right:
+        cmp.w   #168,d3
+        blt.s   .sms_poll_kbd
+        cmp.w   #311,d3
+        bgt.s   .sms_poll_kbd
+        moveq   #1,d2
+.sms_apply_hover:
+        cmp.w   d2,d6
+        beq.s   .sms_chk_click
+        move.w  d2,d6
+        bsr.w   .sms_redraw_borders_cur
+.sms_chk_click:
+        tst.w   d5
+        bne.s   .sms_confirm
+
+.sms_poll_kbd:
+        move.w  #$0b,-(a7)              ; GEMDOS Cconis
+        trap    #1
+        addq.l  #2,a7
+        tst.w   d0
+        beq.s   .sms_loop
+        move.w  #$07,-(a7)              ; GEMDOS Crawcin
+        trap    #1
+        addq.l  #2,a7
+        cmp.b   #'1',d0
+        beq.s   .sms_pick0
+        cmp.b   #'2',d0
+        beq.s   .sms_pick1
+        cmp.b   #$0d,d0                 ; Enter
+        beq.s   .sms_confirm
+        cmp.b   #' ',d0                 ; Space
+        beq.s   .sms_confirm
+        swap    d0                      ; scancode in low byte
+        cmp.b   #$4b,d0                 ; Left arrow
+        beq.s   .sms_arrow0
+        cmp.b   #$4d,d0                 ; Right arrow
+        beq.s   .sms_arrow1
+        bra.w   .sms_loop
+
+.sms_arrow0:
+        tst.w   d6
+        beq.w   .sms_loop
+        moveq   #0,d6
+        bsr.s   .sms_redraw_borders_cur
+        bra.w   .sms_loop
+
+.sms_arrow1:
+        cmp.w   #1,d6
+        beq.w   .sms_loop
+        moveq   #1,d6
+        bsr.s   .sms_redraw_borders_cur
+        bra.w   .sms_loop
+
+.sms_pick0:
+        moveq   #0,d6
+        bra.s   .sms_confirm
+.sms_pick1:
+        moveq   #1,d6
+
+.sms_confirm:
+        ; Set story_mode_flag = (d6 == 0) ? 1 : 0
+        lea     story_mode_flag(pc),a0
+        move.w  #1,(a0)
+        tst.w   d6
+        beq.s   .sms_hide_cur
+        clr.w   (a0)
+
+.sms_hide_cur:
+        bsr.w   ste_v_hide_c
+
+        ; Wait for mouse button release (50-VBL safety cap)
+        moveq   #49,d7
+.sms_rel_wait:
+        lea     ste_mbtn(pc),a0
+        tst.w   (a0)
+        beq.s   .sms_rel_done
+        move.w  #$25,-(a7)
+        trap    #14
+        addq.l  #2,a7
+        dbra    d7,.sms_rel_wait
+.sms_rel_done:
+        lea     ste_mbtn_latch(pc),a0
+        clr.w   (a0)
+
+        ; Black out palette & clear physbase before AUTO00.PRC
+        pea     .sms_pal_black(pc)
+        move.w  #$26,-(a7)
+        trap    #14
+        addq.l  #6,a7
+
+        movea.l a3,a0
+        move.w  #7999,d0
+.sms_clr_exit:
+        clr.l   (a0)+
+        dbra    d0,.sms_clr_exit
+
+        ; Sync poll_hotkeys keyboard tail so key doesn't leak
+        move.l  kbd_iorec(pc),d0
+        beq.s   .sms_done
+        movea.l d0,a0
+        lea     last_ibuftl(pc),a1
+        move.w  8(a0),(a1)
+
+.sms_done:
+        movem.l (a7)+,d0-d7/a0-a6
+        rts
+
+.sms_redraw_borders_cur:
+        bsr.w   ste_v_hide_c
+        bsr.s   .sms_draw_borders
+        clr.w   -(a7)
+        clr.w   -(a7)
+        bsr.w   ste_v_show_c
+        addq.l  #4,a7
+        rts
+
+; Draw 2px highlight border (colour 7 = bright gold, colour 4 = steel) around both cards
+.sms_draw_borders:
+        ; Card 0: x=8..151, y=46..171
+        moveq   #4,d2
+        tst.w   d6
+        bne.s   .sms_db0
+        moveq   #7,d2
+.sms_db0:
+        move.w  #8,d0
+        move.w  #151,d1
+        bsr.s   .sms_draw_card_box
+        ; Card 1: x=168..311, y=46..171
+        moveq   #4,d2
+        cmp.w   #1,d6
+        bne.s   .sms_db1
+        moveq   #7,d2
+.sms_db1:
+        move.w  #168,d0
+        move.w  #311,d1
+        ; fall through
+
+; Draw 2px box at x0=d0, x1=d1, y=46..171, colour=d2 on a3
+.sms_draw_card_box:
+        movem.l d0-d5,-(a7)
+        move.w  d0,d3                   ; save x0
+        move.w  d1,d4                   ; save x1
+        ; Top (y=46,47) and Bottom (y=170,171)
+        move.w  d3,d0
+.dcb_h:
+        move.w  #46,d1
+        bsr.s   .sms_plot_px
+        move.w  #47,d1
+        bsr.s   .sms_plot_px
+        move.w  #170,d1
+        bsr.s   .sms_plot_px
+        move.w  #171,d1
+        bsr.s   .sms_plot_px
+        addq.w  #1,d0
+        cmp.w   d4,d0
+        ble.s   .dcb_h
+        ; Left (x0, x0+1) and Right (x1-1, x1) for y=48..169
+        move.w  #48,d1
+.dcb_v:
+        move.w  d3,d0
+        bsr.s   .sms_plot_px
+        addq.w  #1,d0
+        bsr.s   .sms_plot_px
+        move.w  d4,d0
+        bsr.s   .sms_plot_px
+        subq.w  #1,d0
+        bsr.s   .sms_plot_px
+        addq.w  #1,d1
+        cmp.w   #169,d1
+        ble.s   .dcb_v
+        movem.l (a7)+,d0-d5
+        rts
+
+; Plot pixel (d0=x, d1=y, d2=colour 0..15) on physbase a3
+.sms_plot_px:
+        movem.l d0-d4/a0,-(a7)
+        mulu.w  #160,d1
+        move.w  d0,d3
+        lsr.w   #4,d3
+        lsl.w   #3,d3
+        add.w   d3,d1
+        lea     0(a3,d1.w),a0
+        and.w   #15,d0
+        moveq   #15,d3
+        sub.w   d0,d3
+        moveq   #1,d4
+        lsl.w   d3,d4                   ; bit mask
+        move.w  d4,d3
+        not.w   d3                      ; clear mask
+        moveq   #3,d0
+.spx_pl:
+        move.w  (a0),d1
+        and.w   d3,d1
+        lsr.w   #1,d2
+        bcc.s   .spx_wr
+        or.w    d4,d1
+.spx_wr:
+        move.w  d1,(a0)+
+        dbra    d0,.spx_pl
+        movem.l (a7)+,d0-d4/a0
+        rts
+
+.sms_pal_black:
+        lea     $ffff8240.w,a0
+        moveq   #7,d0
+.spb_lp:
+        clr.l   (a0)+
+        dbra    d0,.spb_lp
+        rts
+
+.sms_pal_load:
+        lea     mode_screen_rle(pc),a0
+        lea     $ffff8240.w,a1
+        moveq   #7,d0
+.spl_lp:
+        move.l  (a0)+,(a1)+
+        dbra    d0,.spl_lp
+        rts
+
+; ---------------------------------------------------------------------------
+; ste_sysmenu_hook: Hooked at 0x0099f4 (replaces pea -$70b2(a4); jsr $34e(a5); adda.w #$c,a7)
+; Entry stack: 4(sp)=count.w, 6(sp)=mx.w, 8(sp)=my.w, 10(sp)=width.w
+; ---------------------------------------------------------------------------
+ste_sysmenu_hook:
+        movem.l d4-d7/a2-a3,-(a7)       ; +24 bytes -> args at 28..34(sp)
+        move.w  28(a7),d4               ; count (4 or 5)
+        move.w  30(a7),d5               ; mx
+        move.w  32(a7),d6               ; my
+        move.w  34(a7),d7               ; width
+
+        ; Copy count * 20 bytes from -$70b2(a4) into .sysmenu_buf
+        movea.l a4,a0
+        adda.l  #-$70b2,a0
+        lea     .sysmenu_buf(pc),a1
+        move.w  d4,d0
+        mulu.w  #20,d0
+        subq.w  #1,d0
+.ssm_cp:
+        move.b  (a0)+,(a1)+
+        dbra    d0,.ssm_cp
+
+        ; Append "Story Mode: ON" or "Story Mode: OFF"
+        lea     .sm_on_str(pc),a2
+        lea     story_mode_flag(pc),a3
+        tst.w   (a3)
+        bne.s   .ssm_app
+        lea     .sm_off_str(pc),a2
+.ssm_app:
+        moveq   #19,d0
+.ssm_app_lp:
+        move.b  (a2)+,(a1)+
+        dbra    d0,.ssm_app_lp
+
+        ; Call makeSystemMenu(.sysmenu_buf, count+1, mx, my, width) via jsr $34e(a5)
+        move.w  d7,-(a7)
+        move.w  d6,-(a7)
+        move.w  d5,-(a7)
+        move.w  d4,d0
+        addq.w  #1,d0
+        move.w  d0,-(a7)
+        pea     .sysmenu_buf(pc)
+        jsr     $34e(a5)
+        adda.w  #$c,a7
+
+        cmp.w   d4,d0
+        bne.s   .ssm_ret
+
+        ; Selected our extra "Story Mode" entry -> toggle flag & mirror global[0xfe]
+        lea     story_mode_flag(pc),a0
+        eor.w   #1,(a0)
+        move.w  (a0),d1
+        movea.l a4,a1
+        adda.l  #-$6aaa,a1
+        move.w  d1,$1fc(a1)
+
+        lea     .sm_msg_on(pc),a0
+        tst.w   d1
+        bne.s   .ssm_box
+        lea     .sm_msg_off(pc),a0
+.ssm_box:
+        clr.w   -(a7)
+        move.l  a0,-(a7)
+        jsr     $2fa(a5)                ; drawSystemBox
+        addq.l  #6,a7
+        jsr     $3f0(a5)
+        jsr     $3c6(a5)
+        moveq   #-1,d0
+
+.ssm_ret:
+        movem.l (a7)+,d4-d7/a2-a3
+        rts
+
+.sysmenu_buf:   ds.b    120             ; up to 6 entries * 20 bytes
+.sm_on_str:     dc.b    "Story Mode: ON",0,0,0,0,0,0
+.sm_off_str:    dc.b    "Story Mode: OFF",0,0,0,0,0
+.sm_msg_on:     dc.b    "Story Mode enabled.",0
+.sm_msg_off:    dc.b    "Normal Mode enabled.",0
+        even
+mode_screen_rle:
+        incbin  "mode_screen.rle"
+        even

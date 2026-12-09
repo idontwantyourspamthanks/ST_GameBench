@@ -1,0 +1,1796 @@
+#!/usr/bin/env python3
+"""
+Blender 5.0 Python script to procedurally build a high-quality, real-world-scale
+PBR model of the Atari 520STFM (UK QWERTY, clean factory-fresh Atari grey).
+
+Usage:
+  blender --background --python resources/blender/atari-st/scripts/build_atari_520stfm.py
+  blender --background --python resources/blender/atari-st/scripts/build_atari_520stfm.py -- --render-fast
+  blender --background --python resources/blender/atari-st/scripts/build_atari_520stfm.py -- --render-final
+"""
+
+import argparse
+import json
+import math
+import os
+import sys
+from pathlib import Path
+
+import bpy
+import bmesh
+from mathutils import Euler, Matrix, Vector
+
+SCRIPT_DIR = Path(__file__).resolve().parent
+BASE_DIR = SCRIPT_DIR.parent
+TEX_DIR = BASE_DIR / "textures"
+RENDER_DIR = BASE_DIR / "renders"
+BLEND_OUT = BASE_DIR / "atari_520stfm.blend"
+
+# Real-world dimensions (meters)
+W = 0.470
+HALF_W = W * 0.5  # 0.235
+D = 0.240
+Y_FRONT = -0.120
+Y_REAR = 0.120
+
+# Keyboard constants (sleek authentic Atari ST heights)
+U = 0.0188
+KEY_DECK_Y0 = -0.120
+KEY_DECK_Y1 = -0.0105
+KEY_DECK_Z0 = 0.017
+KEY_DECK_Z1 = 0.032
+DECK_SLOPE = math.atan2(KEY_DECK_Z1 - KEY_DECK_Z0, KEY_DECK_Y1 - KEY_DECK_Y0)  # ~7.83 deg
+
+# Key grid origin (top-left of Row 1, Esc)
+K_X0 = -0.2190
+K_Y0 = -0.0170  # top edge of Row 1
+
+
+def deck_z(y: float) -> float:
+    t = (y - KEY_DECK_Y0) / (KEY_DECK_Y1 - KEY_DECK_Y0)
+    return KEY_DECK_Z0 + t * (KEY_DECK_Z1 - KEY_DECK_Z0)
+
+
+def fascia_z(y: float) -> float:
+    # Middle fascia spans Y in [-0.009, +0.0255], Z from 0.0355 to 0.0435
+    t = (y - (-0.009)) / (0.0255 - (-0.009))
+    return 0.0355 + t * (0.0435 - 0.0355)
+
+
+# ---------------------------------------------------------------------------
+# Scene & Collection Helpers
+# ---------------------------------------------------------------------------
+
+def clear_scene():
+    bpy.ops.wm.read_factory_settings(use_empty=True)
+
+
+def get_or_create_collection(name: str, parent=None):
+    if name in bpy.data.collections:
+        col = bpy.data.collections[name]
+    else:
+        col = bpy.data.collections.new(name)
+        if parent is None:
+            bpy.context.scene.collection.children.link(col)
+        else:
+            parent.children.link(col)
+    return col
+
+
+def link_obj(obj, col, parent=None):
+    for c in list(obj.users_collection):
+        c.objects.unlink(obj)
+    col.objects.link(obj)
+    if parent is not None:
+        obj.parent = parent
+    return obj
+
+
+def make_mesh_obj(name: str, bm: bmesh.types.BMesh, col, parent=None, mat=None, bevel=0.0, bevel_segs=2, smooth=False):
+    bmesh.ops.recalc_face_normals(bm, faces=bm.faces)
+    mesh = bpy.data.meshes.new(name)
+    bm.to_mesh(mesh)
+    bm.free()
+
+    obj = bpy.data.objects.new(name, mesh)
+    link_obj(obj, col, parent)
+
+    if mat is not None:
+        obj.data.materials.append(mat)
+
+    if smooth:
+        for p in mesh.polygons:
+            p.use_smooth = True
+
+    if bevel > 0.0:
+        mod = obj.modifiers.new("Bevel", "BEVEL")
+        mod.width = bevel
+        mod.segments = bevel_segs
+        mod.limit_method = "ANGLE"
+        mod.angle_limit = math.radians(30.0)
+        mod.harden_normals = False
+
+    return obj
+
+
+def add_box_bm(bm: bmesh.types.BMesh, x0, x1, y0, y1, z0, z1):
+    verts = [
+        bm.verts.new((x0, y0, z0)),
+        bm.verts.new((x1, y0, z0)),
+        bm.verts.new((x1, y1, z0)),
+        bm.verts.new((x0, y1, z0)),
+        bm.verts.new((x0, y0, z1)),
+        bm.verts.new((x1, y0, z1)),
+        bm.verts.new((x1, y1, z1)),
+        bm.verts.new((x0, y1, z1)),
+    ]
+    faces = [
+        (0, 3, 2, 1),  # bottom
+        (4, 5, 6, 7),  # top
+        (0, 1, 5, 4),  # front
+        (1, 2, 6, 5),  # right
+        (2, 3, 7, 6),  # rear
+        (3, 0, 4, 7),  # left
+    ]
+    for f in faces:
+        bm.faces.new([verts[i] for i in f])
+
+
+# ---------------------------------------------------------------------------
+# PBR Materials (Blender 5.0 Principled BSDF)
+# ---------------------------------------------------------------------------
+
+def load_image(filename: str, colorspace="sRGB"):
+    path = str(TEX_DIR / filename)
+    img = bpy.data.images.load(path, check_existing=True)
+    img.colorspace_settings.name = colorspace
+    return img
+
+
+def setup_materials():
+    mats = {}
+
+    # 1. Chassis ABS: Clean factory-fresh Atari ST cool-warm light grey
+    mat = bpy.data.materials.new("MAT_Chassis_ABS")
+    nt = mat.node_tree
+    nt.nodes.clear()
+
+    out = nt.nodes.new("ShaderNodeOutputMaterial")
+    bsdf = nt.nodes.new("ShaderNodeBsdfPrincipled")
+    # Clean factory-fresh Atari grey (non-yellowed, neutral-warm medium-light grey)
+    bsdf.inputs["Base Color"].default_value = (0.315, 0.312, 0.298, 1.0)
+    bsdf.inputs["Metallic"].default_value = 0.0
+    bsdf.inputs["Roughness"].default_value = 0.44
+    bsdf.inputs["IOR"].default_value = 1.54
+    bsdf.inputs["Specular IOR Level"].default_value = 0.50
+    bsdf.inputs["Coat Weight"].default_value = 0.05
+    bsdf.inputs["Coat Roughness"].default_value = 0.30
+
+    tex_coord = nt.nodes.new("ShaderNodeTexCoord")
+    # Fine molded ABS pebble grain
+    vor = nt.nodes.new("ShaderNodeTexVoronoi")
+    vor.inputs["Scale"].default_value = 1850.0
+    vor.inputs["Randomness"].default_value = 0.85
+
+    noise = nt.nodes.new("ShaderNodeTexNoise")
+    noise.inputs["Scale"].default_value = 600.0
+    noise.inputs["Detail"].default_value = 6.0
+    noise.inputs["Roughness"].default_value = 0.65
+
+    mix_grain = nt.nodes.new("ShaderNodeMix")
+    mix_grain.data_type = "FLOAT"
+    mix_grain.inputs["Factor"].default_value = 0.35
+
+    bump = nt.nodes.new("ShaderNodeBump")
+    bump.inputs["Strength"].default_value = 0.075
+    bump.inputs["Distance"].default_value = 0.00035
+
+    # Subtle roughness variation
+    r_noise = nt.nodes.new("ShaderNodeTexNoise")
+    r_noise.inputs["Scale"].default_value = 45.0
+    r_noise.inputs["Detail"].default_value = 3.0
+    r_map = nt.nodes.new("ShaderNodeMapRange")
+    r_map.inputs["From Min"].default_value = 0.3
+    r_map.inputs["From Max"].default_value = 0.7
+    r_map.inputs["To Min"].default_value = 0.40
+    r_map.inputs["To Max"].default_value = 0.49
+
+    nt.links.new(tex_coord.outputs["Object"], vor.inputs["Vector"])
+    nt.links.new(tex_coord.outputs["Object"], noise.inputs["Vector"])
+    nt.links.new(tex_coord.outputs["Object"], r_noise.inputs["Vector"])
+    nt.links.new(vor.outputs["Distance"], mix_grain.inputs["A"])
+    nt.links.new(noise.outputs["Fac"], mix_grain.inputs["B"])
+    nt.links.new(mix_grain.outputs["Result"], bump.inputs["Height"])
+    nt.links.new(bump.outputs["Normal"], bsdf.inputs["Normal"])
+    nt.links.new(r_noise.outputs["Fac"], r_map.inputs["Value"])
+    nt.links.new(r_map.outputs["Result"], bsdf.inputs["Roughness"])
+    nt.links.new(bsdf.outputs["BSDF"], out.inputs["Surface"])
+    mats["chassis"] = mat
+
+    # 2. Keycap Base ABS (sides/skirts of keycaps - clean off-white)
+    mat_kc_side = bpy.data.materials.new("MAT_Keycap_Side_ABS")
+    nt = mat_kc_side.node_tree
+    bsdf = nt.nodes["Principled BSDF"]
+    bsdf.inputs["Base Color"].default_value = (0.585, 0.585, 0.560, 1.0)
+    bsdf.inputs["Roughness"].default_value = 0.38
+    bsdf.inputs["IOR"].default_value = 1.54
+    bsdf.inputs["Specular IOR Level"].default_value = 0.52
+    tc = nt.nodes.new("ShaderNodeTexCoord")
+    ns = nt.nodes.new("ShaderNodeTexNoise")
+    ns.inputs["Scale"].default_value = 1800.0
+    ns.inputs["Detail"].default_value = 4.0
+    bmp = nt.nodes.new("ShaderNodeBump")
+    bmp.inputs["Strength"].default_value = 0.03
+    bmp.inputs["Distance"].default_value = 0.0002
+    nt.links.new(tc.outputs["Object"], ns.inputs["Vector"])
+    nt.links.new(ns.outputs["Fac"], bmp.inputs["Height"])
+    nt.links.new(bmp.outputs["Normal"], bsdf.inputs["Normal"])
+    mats["keycap_side"] = mat_kc_side
+
+    # 3. Keycap Top (UV mapped to keycaps_atlas.png)
+    mat_kc_top = bpy.data.materials.new("MAT_Keycap_Top_ABS")
+    nt = mat_kc_top.node_tree
+    bsdf = nt.nodes["Principled BSDF"]
+    bsdf.inputs["Roughness"].default_value = 0.35
+    bsdf.inputs["IOR"].default_value = 1.54
+    bsdf.inputs["Specular IOR Level"].default_value = 0.52
+    img_node = nt.nodes.new("ShaderNodeTexImage")
+    img_node.image = load_image("keycaps_atlas.png", "sRGB")
+    img_node.extension = "EXTEND"
+    nt.links.new(img_node.outputs["Color"], bsdf.inputs["Base Color"])
+    tc = nt.nodes.new("ShaderNodeTexCoord")
+    ns = nt.nodes.new("ShaderNodeTexNoise")
+    ns.inputs["Scale"].default_value = 1800.0
+    ns.inputs["Detail"].default_value = 4.0
+    bmp = nt.nodes.new("ShaderNodeBump")
+    bmp.inputs["Strength"].default_value = 0.025
+    bmp.inputs["Distance"].default_value = 0.0002
+    nt.links.new(tc.outputs["Object"], ns.inputs["Vector"])
+    nt.links.new(ns.outputs["Fac"], bmp.inputs["Height"])
+    nt.links.new(bmp.outputs["Normal"], bsdf.inputs["Normal"])
+    mats["keycap_top"] = mat_kc_top
+
+    # 4. F-Key Side ABS (silver-grey)
+    mat_fk_side = bpy.data.materials.new("MAT_FKey_Side_ABS")
+    bsdf = mat_fk_side.node_tree.nodes["Principled BSDF"]
+    bsdf.inputs["Base Color"].default_value = (0.375, 0.385, 0.382, 1.0)
+    bsdf.inputs["Roughness"].default_value = 0.42
+    bsdf.inputs["IOR"].default_value = 1.54
+    mats["fkey_side"] = mat_fk_side
+
+    # 5. F-Key Top (UV mapped to fkeys_atlas.png)
+    mat_fk_top = bpy.data.materials.new("MAT_FKey_Top_ABS")
+    nt = mat_fk_top.node_tree
+    bsdf = nt.nodes["Principled BSDF"]
+    bsdf.inputs["Roughness"].default_value = 0.40
+    bsdf.inputs["IOR"].default_value = 1.54
+    img_fk = nt.nodes.new("ShaderNodeTexImage")
+    img_fk.image = load_image("fkeys_atlas.png", "sRGB")
+    img_fk.extension = "EXTEND"
+    nt.links.new(img_fk.outputs["Color"], bsdf.inputs["Base Color"])
+    mats["fkey_top"] = mat_fk_top
+
+    # 6. Brushed Aluminum Badge with Clear Soft-Plastic Laminate Topcoat
+    mat_badge = bpy.data.materials.new("MAT_Badge_Metal")
+    nt = mat_badge.node_tree
+    bsdf = nt.nodes["Principled BSDF"]
+
+    n_col = nt.nodes.new("ShaderNodeTexImage")
+    n_col.image = load_image("badge_color.png", "sRGB")
+    n_met = nt.nodes.new("ShaderNodeTexImage")
+    n_met.image = load_image("badge_metallic.png", "Non-Color")
+    n_rgh = nt.nodes.new("ShaderNodeTexImage")
+    n_rgh.image = load_image("badge_roughness.png", "Non-Color")
+    n_bmp = nt.nodes.new("ShaderNodeTexImage")
+    n_bmp.image = load_image("badge_bump.png", "Non-Color")
+
+    bmp = nt.nodes.new("ShaderNodeBump")
+    bmp.inputs["Strength"].default_value = 0.16
+    bmp.inputs["Distance"].default_value = 0.0004
+
+    # Glossy clear protective laminate / shrink-wrap feel over the foil
+    bsdf.inputs["Coat Weight"].default_value = 0.85
+    bsdf.inputs["Coat Roughness"].default_value = 0.06
+    bsdf.inputs["Coat IOR"].default_value = 1.52
+
+    tc_coat = nt.nodes.new("ShaderNodeTexCoord")
+    ns_coat = nt.nodes.new("ShaderNodeTexNoise")
+    ns_coat.inputs["Scale"].default_value = 35.0
+    ns_coat.inputs["Detail"].default_value = 2.0
+    bmp_coat = nt.nodes.new("ShaderNodeBump")
+    bmp_coat.inputs["Strength"].default_value = 0.018
+    bmp_coat.inputs["Distance"].default_value = 0.0003
+
+    nt.links.new(n_col.outputs["Color"], bsdf.inputs["Base Color"])
+    nt.links.new(n_met.outputs["Color"], bsdf.inputs["Metallic"])
+    nt.links.new(n_rgh.outputs["Color"], bsdf.inputs["Roughness"])
+    nt.links.new(n_bmp.outputs["Color"], bmp.inputs["Height"])
+    nt.links.new(bmp.outputs["Normal"], bsdf.inputs["Normal"])
+    nt.links.new(tc_coat.outputs["Object"], ns_coat.inputs["Vector"])
+    nt.links.new(ns_coat.outputs["Fac"], bmp_coat.inputs["Height"])
+    nt.links.new(bmp_coat.outputs["Normal"], bsdf.inputs["Coat Normal"])
+    mats["badge"] = mat_badge
+
+    # 7. Dark Interior Switch Plate & Vent Plenum
+    mat_dark = bpy.data.materials.new("MAT_Dark_Interior")
+    bsdf = mat_dark.node_tree.nodes["Principled BSDF"]
+    bsdf.inputs["Base Color"].default_value = (0.045, 0.045, 0.045, 1.0)
+    bsdf.inputs["Roughness"].default_value = 0.72
+    mats["dark_interior"] = mat_dark
+
+    # 8. Matte Black Port Nylon/ABS (charcoal-black so pure-black pin holes read clearly)
+    mat_port = bpy.data.materials.new("MAT_Port_Black_ABS")
+    bsdf = mat_port.node_tree.nodes["Principled BSDF"]
+    bsdf.inputs["Base Color"].default_value = (0.048, 0.048, 0.052, 1.0)
+    bsdf.inputs["Roughness"].default_value = 0.48
+    bsdf.inputs["IOR"].default_value = 1.52
+    mats["port_black"] = mat_port
+
+    # 9. Stamped D-Sub Metal (realistic brushed galvanized steel with crisp highlights)
+    mat_metal = bpy.data.materials.new("MAT_DSub_Metal")
+    nt_m = mat_metal.node_tree
+    bsdf = nt_m.nodes["Principled BSDF"]
+    bsdf.inputs["Base Color"].default_value = (0.70, 0.72, 0.74, 1.0)
+    bsdf.inputs["Metallic"].default_value = 0.98
+    bsdf.inputs["Roughness"].default_value = 0.24
+    tc_m = nt_m.nodes.new("ShaderNodeTexCoord")
+    ns_m = nt_m.nodes.new("ShaderNodeTexNoise")
+    ns_m.inputs["Scale"].default_value = 240.0
+    ns_m.inputs["Detail"].default_value = 4.0
+    bmp_m = nt_m.nodes.new("ShaderNodeBump")
+    bmp_m.inputs["Strength"].default_value = 0.04
+    bmp_m.inputs["Distance"].default_value = 0.0002
+    nt_m.links.new(tc_m.outputs["Object"], ns_m.inputs["Vector"])
+    nt_m.links.new(ns_m.outputs["Fac"], bmp_m.inputs["Height"])
+    nt_m.links.new(bmp_m.outputs["Normal"], bsdf.inputs["Normal"])
+    mats["metal"] = mat_metal
+
+    # 10. Gold/Brass Contact Pins
+    mat_gold = bpy.data.materials.new("MAT_Pin_Gold")
+    bsdf = mat_gold.node_tree.nodes["Principled BSDF"]
+    bsdf.inputs["Base Color"].default_value = (0.85, 0.68, 0.28, 1.0)
+    bsdf.inputs["Metallic"].default_value = 0.98
+    bsdf.inputs["Roughness"].default_value = 0.25
+    mats["gold"] = mat_gold
+
+    # 11. Rubber Feet
+    mat_rubber = bpy.data.materials.new("MAT_Rubber_Foot")
+    bsdf = mat_rubber.node_tree.nodes["Principled BSDF"]
+    bsdf.inputs["Base Color"].default_value = (0.035, 0.035, 0.035, 1.0)
+    bsdf.inputs["Roughness"].default_value = 0.85
+    mats["rubber"] = mat_rubber
+
+    # 12. Off-White Switch / Reset Button
+    mat_sw = bpy.data.materials.new("MAT_Switch_White")
+    bsdf = mat_sw.node_tree.nodes["Principled BSDF"]
+    bsdf.inputs["Base Color"].default_value = (0.62, 0.62, 0.59, 1.0)
+    bsdf.inputs["Roughness"].default_value = 0.36
+    mats["switch_white"] = mat_sw
+
+    # 13. LEDs (glossy dark-tinted translucent acrylic, unlit by default)
+    for key, col in [("led_green", (0.05, 0.32, 0.09, 1.0)), ("led_amber", (0.38, 0.16, 0.02, 1.0))]:
+        m_led = bpy.data.materials.new(f"MAT_{key.upper()}")
+        bsdf = m_led.node_tree.nodes["Principled BSDF"]
+        bsdf.inputs["Base Color"].default_value = col
+        bsdf.inputs["Roughness"].default_value = 0.10
+        bsdf.inputs["IOR"].default_value = 1.49
+        bsdf.inputs["Transmission Weight"].default_value = 0.55
+        bsdf.inputs["Emission Color"].default_value = col
+        bsdf.inputs["Emission Strength"].default_value = 0.0  # Clean unlit studio look
+        mats[key] = m_led
+
+    return mats
+
+
+# ---------------------------------------------------------------------------
+# 1. Chassis & Vents
+# ---------------------------------------------------------------------------
+
+def build_chassis_and_vents(root, cols, mats):
+    c_chas = cols["Chassis"]
+    c_vent = cols["Vents"]
+    c_under = cols["Underside"]
+
+    # --- A. Rubber Feet (Z = 0.000 to 0.0025) ---
+    bm_feet = bmesh.new()
+    for fx in (-0.205, 0.205):
+        for fy in (-0.012, 0.102):
+            bmesh.ops.create_cone(
+                bm_feet,
+                cap_ends=True,
+                cap_tris=False,
+                segments=24,
+                radius1=0.0085,
+                radius2=0.0075,
+                depth=0.0025,
+                matrix=Matrix.Translation((fx, fy, 0.00125)),
+            )
+    make_mesh_obj("Rubber_Feet", bm_feet, c_under, root, mats["rubber"], smooth=True)
+
+    # --- B. Unified Rear Vented & Drive Block (Y in [0.0270, 0.120], Z up to 0.049) ---
+    # ONE vertex-shared U-frame with curved front-top edge, stepped left cartridge bay, and open rear I/O cutouts
+    bm_rear = bmesh.new()
+    y_r0 = 0.0270
+    y_curve = 0.0320
+    y_r1 = Y_REAR
+    z_bot = 0.002
+    z_top_f = 0.0475
+    z_top_m = 0.0480
+    z_top_r = 0.0490
+
+    ux = [-HALF_W, -0.220, 0.220, HALF_W]
+    # Curved front-top arc stations (4-step smooth curve from Z=0.0430 at Y=0.0270 to Z=0.0477 at Y=0.0320)
+    uy_arc = [0.0270, 0.0282, 0.0300, 0.0320]
+    uz_arc = [0.0430, 0.0456, 0.0472, 0.0477]
+
+    # Top U-frame front curved strip (Y: 0.0270..0.0320)
+    arc_v = {}
+    for ix, xv in enumerate(ux):
+        for ia, (yv, zv) in enumerate(zip(uy_arc, uz_arc)):
+            arc_v[(ix, ia)] = bm_rear.verts.new((xv, yv, zv))
+    for ix in range(3):
+        for ia in range(len(uy_arc) - 1):
+            f = bm_rear.faces.new([arc_v[(ix, ia)], arc_v[(ix + 1, ia)], arc_v[(ix + 1, ia + 1)], arc_v[(ix, ia + 1)]])
+            f.smooth = True
+
+    # Rest of top U-frame (Y: 0.0320 -> 0.0420 -> 0.120)
+    uy = [0.0320, 0.0420, y_r1]
+    uz = [0.0477, z_top_m, z_top_r]
+    top_u = {}
+    for ix, xv in enumerate(ux):
+        top_u[(ix, 0)] = arc_v[(ix, len(uy_arc) - 1)]
+        for iy in (1, 2):
+            top_u[(ix, iy)] = bm_rear.verts.new((xv, uy[iy], uz[iy]))
+
+    for ix in range(3):
+        for iy in range(2):
+            if not (ix == 1 and iy == 1):
+                bm_rear.faces.new([top_u[(ix, iy)], top_u[(ix + 1, iy)], top_u[(ix + 1, iy + 1)], top_u[(ix, iy + 1)]])
+
+    # Inner vent bay walls dropping to Z = 0.0365
+    z_plenum = 0.0365
+    vi_11 = bm_rear.verts.new((-0.220, 0.0420, z_plenum))
+    vi_21 = bm_rear.verts.new((0.220, 0.0420, z_plenum))
+    vi_12 = bm_rear.verts.new((-0.220, y_r1, z_plenum))
+    vi_22 = bm_rear.verts.new((0.220, y_r1, z_plenum))
+    bm_rear.faces.new([top_u[(1, 1)], top_u[(2, 1)], vi_21, vi_11])
+    bm_rear.faces.new([top_u[(1, 2)], top_u[(1, 1)], vi_11, vi_12])
+    bm_rear.faces.new([top_u[(2, 1)], top_u[(2, 2)], vi_22, vi_21])
+
+    # Front wall of rear block (Y = 0.0270, Z = 0.011..0.0430)
+    vf_bl = bm_rear.verts.new((-HALF_W, y_r0, 0.011))
+    vf_bm1 = bm_rear.verts.new((-0.220, y_r0, 0.011))
+    vf_bm2 = bm_rear.verts.new((0.220, y_r0, 0.011))
+    vf_br = bm_rear.verts.new((HALF_W, y_r0, 0.011))
+    bm_rear.faces.new([vf_bl, vf_bm1, arc_v[(1, 0)], arc_v[(0, 0)]])
+    bm_rear.faces.new([vf_bm1, vf_bm2, arc_v[(2, 0)], arc_v[(1, 0)]])
+    bm_rear.faces.new([vf_bm2, vf_br, arc_v[(3, 0)], arc_v[(2, 0)]])
+
+    # Left outer wall (X = -0.235) with MIDI/Cartridge bay cutout (Y: 0.038..0.114, Z: 0.002..0.021)
+    # Plus matching rear-left corner leg (Y: 0.114..0.120, Z: 0.002..0.021)
+    vl_01 = bm_rear.verts.new((-HALF_W, 0.038, 0.002))
+    vl_02 = bm_rear.verts.new((-HALF_W, 0.038, 0.021))
+    vl_04 = bm_rear.verts.new((-HALF_W, 0.114, 0.021))
+    vl_r_top = bm_rear.verts.new((-HALF_W, y_r1, 0.021))
+    vl_r_bot = bm_rear.verts.new((-HALF_W, y_r1, 0.002))
+    vl_r_fbot = bm_rear.verts.new((-HALF_W, 0.114, 0.002))
+    vl_f_bot = bm_rear.verts.new((-HALF_W, 0.031, 0.002))
+    bm_rear.faces.new([vl_f_bot, vl_01, vl_02, vf_bl])
+    # Connect left side wall seamlessly up to arc_v[(0, ...)] and top_u[(0, ...)]
+    bm_rear.faces.new([vf_bl, vl_02, arc_v[(0, 3)], arc_v[(0, 2)], arc_v[(0, 1)], arc_v[(0, 0)]])
+    bm_rear.faces.new([vl_02, vl_04, vl_r_top, top_u[(0, 2)], top_u[(0, 1)], arc_v[(0, 3)]])
+    # Rear-left corner leg outer face (Y: 0.114..0.120, Z: 0.002..0.021)
+    bm_rear.faces.new([vl_r_fbot, vl_r_bot, vl_r_top, vl_04])
+
+    # Stepped Left Bay Interior:
+    # - Front pillar inner face at X=-0.229 (Y: 0.038)
+    # - Deep Cartridge alcove (Y: 0.038..0.072, recessed to X=-0.214, Z: 0.002..0.021)
+    # - MIDI port face (Y: 0.072..0.114, at X=-0.229 with REAL OPEN CUTOUTS for both 5-pin MIDI ports!)
+    # - Rear-left corner leg inner/rear faces (Y: 0.114..0.120)
+    x_mid = -0.229
+    x_cart = -0.214
+    vc_f_o = bm_rear.verts.new((x_mid, 0.038, 0.002))
+    vc_f_ot = bm_rear.verts.new((x_mid, 0.038, 0.021))
+    vc_f_i = bm_rear.verts.new((x_cart, 0.038, 0.002))
+    vc_f_it = bm_rear.verts.new((x_cart, 0.038, 0.021))
+    vc_b_i = bm_rear.verts.new((x_cart, 0.072, 0.002))
+    vc_b_it = bm_rear.verts.new((x_cart, 0.072, 0.021))
+    vc_b_o = bm_rear.verts.new((x_mid, 0.072, 0.002))
+    vc_b_ot = bm_rear.verts.new((x_mid, 0.072, 0.021))
+    vc_r_o = bm_rear.verts.new((x_mid, 0.114, 0.002))
+    vc_r_ot = bm_rear.verts.new((x_mid, 0.114, 0.021))
+    vc_r_in = bm_rear.verts.new((-0.220, y_r1, 0.002))
+    vc_r_o_back = bm_rear.verts.new((x_mid, y_r1, 0.002))
+    vc_r_ot_back = bm_rear.verts.new((x_mid, y_r1, 0.021))
+
+    # Front pillar step + ceiling overhang
+    bm_rear.faces.new([vl_01, vc_f_o, vc_f_ot, vl_02])
+    bm_rear.faces.new([vl_02, vc_f_ot, vc_b_ot, vc_r_ot, vl_04])
+    # Deep Cartridge alcove walls (front, back, inner backplate, floor, ceiling)
+    bm_rear.faces.new([vc_f_o, vc_f_i, vc_f_it, vc_f_ot])
+    bm_rear.faces.new([vc_f_i, vc_b_i, vc_b_it, vc_f_it])
+    bm_rear.faces.new([vc_b_i, vc_b_o, vc_b_ot, vc_b_it])
+    bm_rear.faces.new([vc_f_ot, vc_f_it, vc_b_it, vc_b_ot])
+    bm_rear.faces.new([vc_f_o, vc_b_o, vc_b_i, vc_f_i])
+
+    # MIDI section face at X = -0.229 (Y: 0.072..0.114, Z: 0.002..0.021) with REAL OPEN CUTOUTS
+    m_ys = [0.072, 0.0745, 0.0875, 0.0925, 0.1055, 0.114]
+    m_zs = [0.002, 0.0070, 0.0200, 0.021]
+    def is_midi_hole(iy, iz):
+        return (iy in (1, 3)) and (iz == 1)
+    mg = {}
+    for iy, yv in enumerate(m_ys):
+        for iz, zv in enumerate(m_zs):
+            mg[(iy, iz)] = bm_rear.verts.new((x_mid, yv, zv))
+    for iy in range(len(m_ys) - 1):
+        for iz in range(len(m_zs) - 1):
+            if not is_midi_hole(iy, iz):
+                bm_rear.faces.new([mg[(iy, iz)], mg[(iy + 1, iz)], mg[(iy + 1, iz + 1)], mg[(iy, iz + 1)]])
+
+    # Rear-left corner leg (Y: 0.114..0.120, X: -0.235..-0.229) & symmetrical rear-left cap
+    bm_rear.faces.new([vl_r_fbot, vc_r_o, vc_r_ot, vl_04])  # front inner step of rear-left leg
+    bm_rear.faces.new([vc_r_o, vc_r_o_back, vc_r_ot_back, vc_r_ot])  # inner face of leg
+    bm_rear.faces.new([vl_r_bot, vc_r_o_back, vc_r_ot_back, vl_r_top])  # rear face of leg
+    bm_rear.faces.new([vc_r_o_back, vc_r_in, top_u[(1, 2)], top_u[(0, 2)], vc_r_ot_back])  # rear-left cap
+
+    # Right outer wall (X = +0.235) with Floppy Drive opening (Y: 0.036..0.112, Z: 0.014..0.034)
+    r_ys = [y_r0, 0.036, 0.0420, 0.112, y_r1]
+    r_zs = [z_bot, 0.014, 0.034]
+    vr_out = {}
+    for iy, yv in enumerate(r_ys):
+        for iz, zv in enumerate(r_zs):
+            if iy == 0 and iz == 0:
+                vr_out[(iy, iz)] = bm_rear.verts.new((HALF_W, 0.031, z_bot))
+            else:
+                vr_out[(iy, iz)] = bm_rear.verts.new((HALF_W, yv, zv))
+    vr_out[(0, 1)] = vf_br
+    vr_out[(0, 3)] = arc_v[(3, 0)]
+    vr_out[(2, 3)] = top_u[(3, 1)]
+    vr_out[(4, 3)] = top_u[(3, 2)]
+    vr_out[(1, 3)] = bm_rear.verts.new((HALF_W, 0.036, 0.0478))
+    vr_out[(3, 3)] = bm_rear.verts.new((HALF_W, 0.112, 0.0489))
+    r_solid = [(iy, iz) for iy in range(4) for iz in range(3) if not (1 <= iy <= 2 and iz == 1)]
+    for iy, iz in r_solid:
+        if iy == 0 and iz == 2:
+            bm_rear.faces.new([vr_out[(0, 2)], vr_out[(1, 2)], vr_out[(1, 3)], arc_v[(3, 3)], arc_v[(3, 2)], arc_v[(3, 1)], arc_v[(3, 0)]])
+        else:
+            bm_rear.faces.new([vr_out[(iy, iz)], vr_out[(iy + 1, iz)], vr_out[(iy + 1, iz + 1)], vr_out[(iy, iz + 1)]])
+    vr_in = {
+        (1, 1): bm_rear.verts.new((0.220, 0.036, 0.014)),
+        (3, 1): bm_rear.verts.new((0.220, 0.112, 0.014)),
+        (1, 2): bm_rear.verts.new((0.220, 0.036, 0.034)),
+        (3, 2): bm_rear.verts.new((0.220, 0.112, 0.034)),
+    }
+    bm_rear.faces.new([vr_out[(1, 1)], vr_in[(1, 1)], vr_in[(1, 2)], vr_out[(1, 2)]])
+    bm_rear.faces.new([vr_out[(3, 2)], vr_in[(3, 2)], vr_in[(3, 1)], vr_out[(3, 1)]])
+    bm_rear.faces.new([vr_out[(1, 1)], vr_out[(3, 1)], vr_in[(3, 1)], vr_in[(1, 1)]])
+    bm_rear.faces.new([vr_out[(3, 2)], vr_out[(1, 2)], vr_in[(1, 2)], vr_in[(3, 2)]])
+    bm_rear.faces.new([vr_out[(4, 0)], bm_rear.verts.new((0.220, y_r1, z_bot)), top_u[(2, 2)], top_u[(3, 2)]])
+
+    # Recessed Rear I/O Panel (Y = 0.114) as a clean 2D (X, Z) grid with REAL OPEN CUTOUTS!
+    io_xs = [
+        -0.220,
+        -0.217, -0.207,   # Reset
+        -0.192, -0.160,   # IEC C14
+        -0.142, -0.114,   # Power Rocker
+        -0.085, -0.067,   # Monitor DIN
+        -0.041, -0.031,   # RF RCA
+        -0.005, 0.013,    # Floppy DIN
+        0.028, 0.076,     # Hard Disk DB19
+        0.082, 0.142,     # Printer DB25
+        0.145, 0.205,     # Modem DB25
+        0.220,
+    ]
+    io_zs = [0.002, 0.010, 0.011, 0.012, 0.013, 0.015, 0.024, 0.026, 0.027, 0.028, 0.029, 0.038]
+    # Cutout boxes in (x_min, x_max, z_min, z_max)
+    io_holes = [
+        (-0.217, -0.207, 0.015, 0.024),  # Reset
+        (-0.192, -0.160, 0.010, 0.029),  # IEC C14
+        (-0.142, -0.114, 0.013, 0.026),  # Power Rocker
+        (-0.085, -0.067, 0.011, 0.028),  # Monitor DIN
+        (-0.041, -0.031, 0.015, 0.024),  # RF RCA
+        (-0.005, 0.013, 0.011, 0.028),   # Floppy DIN
+        (0.028, 0.076, 0.012, 0.027),    # Hard Disk DB19
+        (0.082, 0.142, 0.012, 0.027),    # Printer DB25
+        (0.145, 0.205, 0.012, 0.027),    # Modem DB25
+    ]
+
+    def is_io_hole(ix, iz):
+        cx = 0.5 * (io_xs[ix] + io_xs[ix + 1])
+        cz = 0.5 * (io_zs[iz] + io_zs[iz + 1])
+        for hx0, hx1, hz0, hz1 in io_holes:
+            if hx0 < cx < hx1 and hz0 < cz < hz1:
+                return True
+        return False
+
+    io_f = {}
+    io_b = {}
+    for ix, xv in enumerate(io_xs):
+        for iz, zv in enumerate(io_zs):
+            io_f[(ix, iz)] = bm_rear.verts.new((xv, 0.114, zv))
+            io_b[(ix, iz)] = bm_rear.verts.new((xv, 0.111, zv))
+
+    for ix in range(len(io_xs) - 1):
+        for iz in range(len(io_zs) - 1):
+            if not is_io_hole(ix, iz):
+                bm_rear.faces.new([io_f[(ix, iz)], io_f[(ix + 1, iz)], io_f[(ix + 1, iz + 1)], io_f[(ix, iz + 1)]])
+                if ix > 0 and is_io_hole(ix - 1, iz):
+                    bm_rear.faces.new([io_b[(ix, iz)], io_f[(ix, iz)], io_f[(ix, iz + 1)], io_b[(ix, iz + 1)]])
+                if ix < len(io_xs) - 2 and is_io_hole(ix + 1, iz):
+                    bm_rear.faces.new([io_f[(ix + 1, iz)], io_b[(ix + 1, iz)], io_b[(ix + 1, iz + 1)], io_f[(ix + 1, iz + 1)]])
+                if iz > 0 and is_io_hole(ix, iz - 1):
+                    bm_rear.faces.new([io_b[(ix, iz)], io_b[(ix + 1, iz)], io_f[(ix + 1, iz)], io_f[(ix, iz)]])
+                if iz < len(io_zs) - 2 and is_io_hole(ix, iz + 1):
+                    bm_rear.faces.new([io_f[(ix, iz + 1)], io_f[(ix + 1, iz + 1)], io_b[(ix + 1, iz + 1)], io_b[(ix, iz + 1)]])
+
+    make_mesh_obj("Chassis_Rear_Block", bm_rear, c_chas, root, mats["chassis"], bevel=0.0012, bevel_segs=2)
+
+    # Dark vent plenum floor under the fins
+    bm_plenum = bmesh.new()
+    add_box_bm(bm_plenum, -0.2205, 0.2205, 0.0415, 0.114, 0.034, 0.0375)
+    make_mesh_obj("Vent_Plenum_Floor", bm_plenum, c_vent, root, mats["dark_interior"])
+
+    # ~52 Individual 45-degree diagonal cooling fins with smooth rounded rear edge
+    bm_fins = bmesh.new()
+    x_min, x_max = -0.220, 0.220
+    y_min, y_max = 0.0420, 0.120
+    y_curve_start = 0.112
+    pitch = 0.0095
+    fin_half_w = 0.0021
+    s_start = (x_min - y_max) - 0.01
+    s_end = (x_max - y_min) + 0.01
+    n_fins = int((s_end - s_start) / pitch) + 1
+
+    nx = -fin_half_w * math.sqrt(0.5)
+    ny = fin_half_w * math.sqrt(0.5)
+
+    def fin_profile_z(y_val):
+        t = (y_val - y_min) / (y_max - y_min)
+        z_lin = z_top_m + t * (z_top_r - z_top_m)
+        if y_val <= y_curve_start:
+            return z_lin
+        u = min(1.0, (y_val - y_curve_start) / (y_max - y_curve_start))
+        drop = (z_lin - 0.0380) * (1.0 - math.sqrt(max(0.0, 1.0 - u * u)))
+        return z_lin - drop
+
+    for i in range(n_fins):
+        s = s_start + i * pitch
+        ya = max(y_min, x_min - s)
+        yb = min(y_max, x_max - s)
+        if yb - ya < 0.004:
+            continue
+
+        ys_fin = [ya]
+        if yb > y_curve_start and ya < y_curve_start:
+            ys_fin.append(y_curve_start)
+        if yb > y_curve_start:
+            y_arc0 = max(ya, y_curve_start)
+            n_arc = 7
+            for k in range(1, n_arc + 1):
+                ys_fin.append(y_arc0 + (yb - y_arc0) * (k / n_arc))
+        else:
+            ys_fin.append(yb)
+
+        rings = []
+        for yv in ys_fin:
+            xv = yv + s
+            zt = fin_profile_z(yv)
+            zb = 0.0370
+            rings.append([
+                bm_fins.verts.new((xv - nx, yv - ny, zb)),
+                bm_fins.verts.new((xv + nx, yv + ny, zb)),
+                bm_fins.verts.new((xv + nx, yv + ny, zt)),
+                bm_fins.verts.new((xv - nx, yv - ny, zt)),
+            ])
+        bm_fins.faces.new([rings[0][0], rings[0][3], rings[0][2], rings[0][1]])
+        bm_fins.faces.new([rings[-1][0], rings[-1][1], rings[-1][2], rings[-1][3]])
+        for r_idx in range(len(rings) - 1):
+            r0, r1 = rings[r_idx], rings[r_idx + 1]
+            for k in range(4):
+                kn = (k + 1) % 4
+                f = bm_fins.faces.new([r0[k], r1[k], r1[kn], r0[kn]])
+                if k == 2:
+                    f.smooth = True
+
+    make_mesh_obj("Vent_Fins", bm_fins, c_vent, root, mats["chassis"], bevel=0.0004, bevel_segs=1)
+
+    # --- C. Middle Fascia Ridge (Y in [-0.009, +0.0255], tight 1.5mm groove to rear block) ---
+    # Unified vertex-shared mesh with rounded front-top AND bottom-front edges, exact 45-deg F-key trough
+    bm_fas = bmesh.new()
+
+    fk_w = 0.0258
+    fk_gap = 0.0012
+    fk_step = fk_w + fk_gap
+    fk_x0 = -0.211
+    ty0 = -0.0055
+    ty1 = 0.0115
+    x_l_ref = fk_x0 - 0.0012
+    x_r_ref = fk_x0 + 9 * fk_step + fk_w + 0.0012
+
+    y_stations = [-0.009, -0.0080, -0.0055, ty1, 0.0255]
+    nose_z_top = [0.0305, 0.0342, fascia_z(-0.0055), fascia_z(ty1), fascia_z(0.0255)]
+    # Rounded bottom-front edge sloping smoothly up to meet keyboard deck
+    nose_z_bot = [0.0245, 0.0210, 0.0165, 0.0115, 0.0095]
+
+    def col_x(ix, yv):
+        if ix == 0:
+            return -HALF_W
+        if ix == 3:
+            return HALF_W
+        # Exact 45-degree slant (dx / dy = 1.0) clamped to trough Y range
+        y_clamped = max(ty0, min(ty1, yv))
+        if ix == 1:
+            return x_l_ref + (y_clamped - ty0)
+        return x_r_ref + (y_clamped - ty0)
+
+    v_top = {}
+    v_bot = {}
+    for ix in range(4):
+        for iy, yv in enumerate(y_stations):
+            xv = col_x(ix, yv)
+            v_top[(ix, iy)] = bm_fas.verts.new((xv, yv, nose_z_top[iy]))
+            v_bot[(ix, iy)] = bm_fas.verts.new((xv, yv, nose_z_bot[iy]))
+
+    # Trough inner floor verts
+    tf_verts = [
+        bm_fas.verts.new((x_l_ref, ty0, nose_z_top[2] - 0.0055)),
+        bm_fas.verts.new((x_r_ref, ty0, nose_z_top[2] - 0.0055)),
+        bm_fas.verts.new((x_r_ref + (ty1 - ty0), ty1, nose_z_top[3] - 0.0055)),
+        bm_fas.verts.new((x_l_ref + (ty1 - ty0), ty1, nose_z_top[3] - 0.0055)),
+    ]
+
+    for ix in range(3):
+        for iy in range(4):
+            f_b = bm_fas.faces.new([v_bot[(ix, iy)], v_bot[(ix, iy + 1)], v_bot[(ix + 1, iy + 1)], v_bot[(ix + 1, iy)]])
+            if iy <= 1:
+                f_b.smooth = True
+            if ix == 1 and iy == 2:
+                bm_fas.faces.new([tf_verts[0], tf_verts[1], tf_verts[2], tf_verts[3]])
+                bm_fas.faces.new([v_top[(1, 2)], v_top[(2, 2)], tf_verts[1], tf_verts[0]])
+                bm_fas.faces.new([v_top[(2, 2)], v_top[(2, 3)], tf_verts[2], tf_verts[1]])
+                bm_fas.faces.new([v_top[(2, 3)], v_top[(1, 3)], tf_verts[3], tf_verts[2]])
+                bm_fas.faces.new([v_top[(1, 3)], v_top[(1, 2)], tf_verts[0], tf_verts[3]])
+            else:
+                f = bm_fas.faces.new([v_top[(ix, iy)], v_top[(ix + 1, iy)], v_top[(ix + 1, iy + 1)], v_top[(ix, iy + 1)]])
+                if iy <= 1:
+                    f.smooth = True
+
+    for ix in range(3):
+        bm_fas.faces.new([v_bot[(ix, 0)], v_bot[(ix + 1, 0)], v_top[(ix + 1, 0)], v_top[(ix, 0)]])
+        bm_fas.faces.new([v_bot[(ix + 1, 4)], v_bot[(ix, 4)], v_top[(ix, 4)], v_top[(ix + 1, 4)]])
+    for iy in range(4):
+        bm_fas.faces.new([v_bot[(0, iy + 1)], v_bot[(0, iy)], v_top[(0, iy)], v_top[(0, iy + 1)]])
+        bm_fas.faces.new([v_bot[(3, iy)], v_bot[(3, iy + 1)], v_top[(3, iy + 1)], v_top[(3, iy)]])
+
+    make_mesh_obj("Chassis_Middle_Fascia", bm_fas, c_chas, root, mats["chassis"], bevel=0.0010, bevel_segs=2)
+
+    # --- D. Front Keyboard Deck (Y in [-0.120, -0.0105]) & Continuous Flat Lower Wedge ---
+    bm_deck = bmesh.new()
+
+    wx_main0, wx_main1 = -0.2200, 0.0734
+    wx_nav0, wx_nav1 = 0.0790, 0.1373
+    wx_num0, wx_num1 = 0.1430, 0.2200
+    wx_r5_0 = K_X0 + 1.25 * U - 0.0010
+    wx_r5_1 = K_X0 + 13.25 * U + 0.0010
+    wx_r4_1 = K_X0 + 14.50 * U + 0.0010
+
+    xs = [-HALF_W, wx_main0, wx_r5_0, wx_r5_1, wx_r4_1, wx_main1, wx_nav0, wx_nav1, wx_num0, wx_num1, HALF_W]
+    ys = [KEY_DECK_Y0, -0.1117, -0.0927, -0.0739, -0.0163, KEY_DECK_Y1]
+
+    def is_well_cell(ix, iy):
+        if 1 <= ix <= 4 and iy == 3:
+            return True
+        if 1 <= ix <= 3 and iy == 2:
+            return True
+        if ix == 2 and iy == 1:
+            return True
+        if ix == 6 and iy == 3:
+            return True
+        if ix == 8 and 1 <= iy <= 3:
+            return True
+        return False
+
+    nx = len(xs)
+    ny = len(ys)
+    top_v = {}
+    for ix, xv in enumerate(xs):
+        for iy, yv in enumerate(ys):
+            top_v[(ix, iy)] = bm_deck.verts.new((xv, yv, deck_z(yv)))
+
+    for ix in range(nx - 1):
+        for iy in range(ny - 1):
+            if not is_well_cell(ix, iy):
+                bm_deck.faces.new([top_v[(ix, iy)], top_v[(ix + 1, iy)], top_v[(ix + 1, iy + 1)], top_v[(ix, iy + 1)]])
+
+    well_drop = 0.0105
+    bot_well_v = {}
+    def get_well_bot(ix, iy):
+        if (ix, iy) not in bot_well_v:
+            tv = top_v[(ix, iy)]
+            bot_well_v[(ix, iy)] = bm_deck.verts.new((tv.co.x, tv.co.y, tv.co.z - well_drop))
+        return bot_well_v[(ix, iy)]
+
+    for ix in range(nx - 1):
+        for iy in range(ny - 1):
+            if is_well_cell(ix, iy):
+                if iy - 1 < 0 or not is_well_cell(ix, iy - 1):
+                    bm_deck.faces.new([top_v[(ix, iy)], top_v[(ix + 1, iy)], get_well_bot(ix + 1, iy), get_well_bot(ix, iy)])
+                if iy + 1 >= ny - 1 or not is_well_cell(ix, iy + 1):
+                    bm_deck.faces.new([top_v[(ix + 1, iy + 1)], top_v[(ix, iy + 1)], get_well_bot(ix, iy + 1), get_well_bot(ix + 1, iy + 1)])
+                if ix - 1 < 0 or not is_well_cell(ix - 1, iy):
+                    bm_deck.faces.new([top_v[(ix, iy + 1)], top_v[(ix, iy)], get_well_bot(ix, iy), get_well_bot(ix, iy + 1)])
+                if ix + 1 >= nx - 1 or not is_well_cell(ix + 1, iy):
+                    bm_deck.faces.new([top_v[(ix + 1, iy)], top_v[(ix + 1, iy + 1)], get_well_bot(ix + 1, iy + 1), get_well_bot(ix + 1, iy)])
+
+    # Outer perimeter of ~10.5 mm cantilevered keyboard slab with curved front bullnose (matches s-l960a.jpg)
+    def slab_bot_z(yv):
+        return deck_z(yv) - 0.0105
+
+    bot_perim = {}
+    for ix, xv in enumerate(xs):
+        for iy, yv in enumerate(ys):
+            if ix in (0, nx - 1) or iy in (0, ny - 1):
+                bot_perim[(ix, iy)] = bm_deck.verts.new((xv, yv, slab_bot_z(yv)))
+
+    # Smooth 4-segment curved front bullnose from top_v[(ix, 0)] to bot_perim[(ix, 0)]
+    nose_arc = {}
+    for ix in range(nx):
+        z_t = top_v[(ix, 0)].co.z
+        z_b = bot_perim[(ix, 0)].co.z
+        zc = 0.5 * (z_t + z_b)
+        rz = 0.5 * (z_t - z_b)
+        ry = 0.0038
+        nose_arc[(ix, 0)] = top_v[(ix, 0)]
+        for s in (1, 2, 3):
+            ang = math.radians(90.0 - s * 45.0)
+            nose_arc[(ix, s)] = bm_deck.verts.new((xs[ix], KEY_DECK_Y0 - ry * math.cos(ang), zc + rz * math.sin(ang)))
+        nose_arc[(ix, 4)] = bot_perim[(ix, 0)]
+
+    for ix in range(nx - 1):
+        for s in range(4):
+            f_n = bm_deck.faces.new([nose_arc[(ix, s + 1)], nose_arc[(ix + 1, s + 1)], nose_arc[(ix + 1, s)], nose_arc[(ix, s)]])
+            f_n.smooth = True
+        bm_deck.faces.new([bot_perim[(ix + 1, ny - 1)], bot_perim[(ix, ny - 1)], top_v[(ix, ny - 1)], top_v[(ix + 1, ny - 1)]])
+    for iy in range(ny - 1):
+        bm_deck.faces.new([bot_perim[(0, iy + 1)], bot_perim[(0, iy)], top_v[(0, iy)], top_v[(0, iy + 1)]])
+        bm_deck.faces.new([bot_perim[(nx - 1, iy)], bot_perim[(nx - 1, iy + 1)], top_v[(nx - 1, iy + 1)], top_v[(nx - 1, iy)]])
+    # Side caps for the curved front bullnose
+    for s in range(4):
+        bm_deck.faces.new([nose_arc[(0, s)], nose_arc[(0, s + 1)], bot_perim[(0, 0)]]) if s < 3 else None
+        bm_deck.faces.new([nose_arc[(nx - 1, s + 1)], nose_arc[(nx - 1, s)], bot_perim[(nx - 1, 0)]]) if s < 3 else None
+
+    # Bottom face of the cantilevered keyboard slab
+    bm_deck.faces.new([bot_perim[(0, 0)], bot_perim[(0, ny - 1)], bot_perim[(nx - 1, ny - 1)], bot_perim[(nx - 1, 0)]])
+
+    make_mesh_obj("Chassis_Keyboard_Deck", bm_deck, c_chas, root, mats["chassis"], bevel=0.0020, bevel_segs=3)
+
+    # --- E. Inset Lower Body (X in [-0.229, +0.229], aligned with MIDI face!) ---
+    # Runs continuously at Z=0.002 under rear/middle and tapers upward under the cantilevered keyboard slab
+    bm_low = bmesh.new()
+    x_in_l, x_in_r = -0.229, 0.229
+    # Profile stations in Y from front (-0.114) to rear (+0.031)
+    # Z_bot tapers from 0.010 at Y=-0.114 down to 0.002 at Y=-0.025, then flat 0.002 to +0.031
+    low_pts = [
+        (-0.114, 0.010, 0.018),
+        (-0.025, 0.002, 0.026),
+        (0.031, 0.002, 0.022),
+    ]
+    vl_arr = [bm_low.verts.new((x_in_l, yv, zb)) for yv, zb, _ in low_pts]
+    vr_arr = [bm_low.verts.new((x_in_r, yv, zb)) for yv, zb, _ in low_pts]
+    vlt_arr = [bm_low.verts.new((x_in_l, yv, zt)) for yv, _, zt in low_pts]
+    vrt_arr = [bm_low.verts.new((x_in_r, yv, zt)) for yv, _, zt in low_pts]
+    for k in range(2):
+        bm_low.faces.new([vl_arr[k], vl_arr[k + 1], vlt_arr[k + 1], vlt_arr[k]])
+        bm_low.faces.new([vr_arr[k + 1], vr_arr[k], vrt_arr[k], vrt_arr[k + 1]])
+        bm_low.faces.new([vl_arr[k + 1], vl_arr[k], vr_arr[k], vr_arr[k + 1]])
+        bm_low.faces.new([vlt_arr[k], vlt_arr[k + 1], vrt_arr[k + 1], vrt_arr[k]])
+    bm_low.faces.new([vl_arr[0], vlt_arr[0], vrt_arr[0], vr_arr[0]])
+    bm_low.faces.new([vr_arr[2], vrt_arr[2], vlt_arr[2], vl_arr[2]])
+    make_mesh_obj("Chassis_Lower_Body", bm_low, c_chas, root, mats["chassis"], bevel=0.0008, bevel_segs=2)
+
+    # Dark switch plate sitting under all 3 keyboard wells
+    bm_swp = bmesh.new()
+    z_sw_f = KEY_DECK_Z0 - 0.0085
+    z_sw_r = KEY_DECK_Z1 - 0.0085
+    vs = [
+        bm_swp.verts.new((-0.222, KEY_DECK_Y0 + 0.006, 0.011)),
+        bm_swp.verts.new((0.222, KEY_DECK_Y0 + 0.006, 0.011)),
+        bm_swp.verts.new((0.222, KEY_DECK_Y1 - 0.004, 0.014)),
+        bm_swp.verts.new((-0.222, KEY_DECK_Y1 - 0.004, 0.014)),
+        bm_swp.verts.new((-0.222, KEY_DECK_Y0 + 0.006, z_sw_f)),
+        bm_swp.verts.new((0.222, KEY_DECK_Y0 + 0.006, z_sw_f)),
+        bm_swp.verts.new((0.222, KEY_DECK_Y1 - 0.004, z_sw_r)),
+        bm_swp.verts.new((-0.222, KEY_DECK_Y1 - 0.004, z_sw_r)),
+    ]
+    for f in [(0, 3, 2, 1), (4, 5, 6, 7), (0, 1, 5, 4), (1, 2, 6, 5), (2, 3, 7, 6), (3, 0, 4, 7)]:
+        bm_swp.faces.new([vs[k] for k in f])
+    make_mesh_obj("Keyboard_Switch_Plate", bm_swp, c_chas, root, mats["dark_interior"])
+
+
+# ---------------------------------------------------------------------------
+# 2. Keyboard (94 UK QWERTY Keycaps + 10 F-Keys)
+# ---------------------------------------------------------------------------
+
+def create_sculpted_keycap(bm: bmesh.types.BMesh, uv_layer, x0: float, y_top: float, w_u: float, h_u: float, uv_bounds, mat_side_idx=0, mat_top_idx=1, is_space=False):
+    """
+    Create a single tapered, sculpted keycap in local keyboard-deck space (XY plane, Z up).
+    x0, y_top are in keyboard-plane coordinates (y decreases downward).
+    """
+    gap = 0.0008  # 0.8 mm gap between keycap bases
+    w_bot = w_u * U - gap
+    h_bot = h_u * U - gap
+    taper_x = 0.0024  # 2.4 mm taper per side
+    taper_y_top = 0.0020
+    taper_y_bot = 0.0028
+
+    cx = x0 + (w_u * U) * 0.5
+    cy = y_top - (h_u * U) * 0.5
+
+    bx0, bx1 = cx - w_bot * 0.5, cx + w_bot * 0.5
+    by0, by1 = cy - h_bot * 0.5, cy + h_bot * 0.5
+
+    tx0, tx1 = bx0 + taper_x, bx1 - taper_x
+    ty0, ty1 = by0 + taper_y_bot, by1 - taper_y_top
+
+    z0 = 0.0
+    z_top = 0.0086
+    # Cylindrical dish (concave) or convex for spacebar
+    dish = -0.0007 if not is_space else 0.0009
+    nx_segs = 6
+
+    # Build top grid for smooth cylindrical dish
+    top_verts = []
+    for iy in range(2):
+        vy = ty0 if iy == 0 else ty1
+        row_v = []
+        for ix in range(nx_segs + 1):
+            fx = ix / nx_segs
+            vx = tx0 + fx * (tx1 - tx0)
+            # Parabolic dish across X
+            dx = (fx - 0.5) * 2.0
+            vz = z_top + dish * (1.0 - dx * dx)
+            row_v.append(bm.verts.new((vx, vy, vz)))
+        top_verts.append(row_v)
+
+    # Bottom ring (matching subdivisions on front/back for clean quads)
+    bot_verts = []
+    for iy in range(2):
+        vy = by0 if iy == 0 else by1
+        row_v = []
+        for ix in range(nx_segs + 1):
+            fx = ix / nx_segs
+            vx = bx0 + fx * (bx1 - bx0)
+            row_v.append(bm.verts.new((vx, vy, z0)))
+        bot_verts.append(row_v)
+
+    u0, v0, u1, v1 = uv_bounds
+
+    # Top faces (material 1 = UV-mapped legend atlas)
+    for ix in range(nx_segs):
+        f = bm.faces.new([top_verts[0][ix], top_verts[0][ix + 1], top_verts[1][ix + 1], top_verts[1][ix]])
+        f.material_index = mat_top_idx
+        f.smooth = True
+        fx0 = ix / nx_segs
+        fx1 = (ix + 1) / nx_segs
+        uvs = [
+            (u0 + fx0 * (u1 - u0), v0),
+            (u0 + fx1 * (u1 - u0), v0),
+            (u0 + fx1 * (u1 - u0), v1),
+            (u0 + fx0 * (u1 - u0), v1),
+        ]
+        for loop, uv in zip(f.loops, uvs):
+            loop[uv_layer].uv = uv
+
+    # Front & Back side walls
+    for ix in range(nx_segs):
+        # Front (iy = 0)
+        f_fr = bm.faces.new([bot_verts[0][ix], bot_verts[0][ix + 1], top_verts[0][ix + 1], top_verts[0][ix]])
+        f_fr.material_index = mat_side_idx
+        # Back (iy = 1)
+        f_bk = bm.faces.new([top_verts[1][ix], top_verts[1][ix + 1], bot_verts[1][ix + 1], bot_verts[1][ix]])
+        f_bk.material_index = mat_side_idx
+
+    # Left & Right side walls
+    f_l = bm.faces.new([bot_verts[1][0], bot_verts[0][0], top_verts[0][0], top_verts[1][0]])
+    f_l.material_index = mat_side_idx
+    f_r = bm.faces.new([bot_verts[0][nx_segs], bot_verts[1][nx_segs], top_verts[1][nx_segs], top_verts[0][nx_segs]])
+    f_r.material_index = mat_side_idx
+
+
+def create_iso_return_keycap(bm: bmesh.types.BMesh, uv_layer, x_top_left: float, y_top: float, uv_bounds):
+    """
+    Create the inverted-L ISO Return keycap (top arm 1.0u, bottom arm 1.75u extending left).
+    """
+    gap = 0.0008
+    z0 = 0.0
+    z_top = 0.0086
+    t = 0.0023
+
+    # Outer bottom polygon (6 vertices, CCW in XY)
+    # Top arm: [x_top_left, x_top_left + 1.0*U], [y_top - U, y_top]
+    # Bottom arm: [x_top_left - 0.75*U, x_top_left + 1.0*U], [y_top - 2*U, y_top - U]
+    xr = x_top_left + U - gap * 0.5
+    xtl = x_top_left + gap * 0.5
+    xbl = x_top_left - 0.75 * U + gap * 0.5
+    yt = y_top - gap * 0.5
+    ym = y_top - U
+    yb = y_top - 2.0 * U + gap * 0.5
+
+    bot_pts = [
+        (xbl, yb),
+        (xr, yb),
+        (xr, yt),
+        (xtl, yt),
+        (xtl, ym),
+        (xbl, ym),
+    ]
+    top_pts = [
+        (xbl + t, yb + t),
+        (xr - t, yb + t),
+        (xr - t, yt - t),
+        (xtl + t, yt - t),
+        (xtl + t, ym - t),
+        (xbl + t, ym - t),
+    ]
+
+    bv = [bm.verts.new((x, y, z0)) for x, y in bot_pts]
+    tv = [bm.verts.new((x, y, z_top)) for x, y in top_pts]
+
+    # Split L-shape top into 2 clean quads so UVs map cleanly
+    tv_split = bm.verts.new((xtl + t, ym - t, z_top))
+    # Actually top_pts[4] IS (xtl+t, ym-t)! Let's add inner corner on right at (xr-t, ym-t)
+    tv_mr = bm.verts.new((xr - t, ym - t, z_top))
+
+    u0, v0, u1, v1 = uv_bounds
+    vm = (v0 + v1) * 0.5
+    um = u0 + (0.75 / 1.75) * (u1 - u0)
+
+    # Bottom arm quad
+    f1 = bm.faces.new([tv[0], tv[1], tv_mr, tv[5]])
+    f1.material_index = 1
+    for loop, uv in zip(f1.loops, [(u0, v0), (u1, v0), (u1, vm), (u0, vm)]):
+        loop[uv_layer].uv = uv
+
+    # Top arm quad
+    f2 = bm.faces.new([tv[4], tv_mr, tv[2], tv[3]])
+    f2.material_index = 1
+    for loop, uv in zip(f2.loops, [(um, vm), (u1, vm), (u1, v1), (um, v1)]):
+        loop[uv_layer].uv = uv
+
+    # Side walls around 6-gon
+    n = len(bot_pts)
+    for i in range(n):
+        j = (i + 1) % n
+        # Special case for edge 1->2 which passes tv_mr
+        if i == 1:
+            f_a = bm.faces.new([bv[1], bv[2], tv[2], tv_mr])
+            f_b = bm.faces.new([bv[1], tv_mr, tv[1]])
+            f_a.material_index = 0
+            f_b.material_index = 0
+        else:
+            f_s = bm.faces.new([bv[i], bv[j], tv[j], tv[i]])
+            f_s.material_index = 0
+
+
+def build_keyboard(root, cols, mats):
+    c_kbd = cols["Keyboard"]
+    uv_keys = json.loads((TEX_DIR / "keycaps_uv.json").read_text())
+    uv_fkeys = json.loads((TEX_DIR / "fkeys_uv.json").read_text())
+
+    # Build all 85 regular + ISO Return keycaps in local XY plane, then tilt to match deck
+    bm = bmesh.new()
+    uv_layer = bm.loops.layers.uv.new("UVMap")
+
+    def add_row(row_idx: int, x_start_u: float, items):
+        cur_x = K_X0 + x_start_u * U
+        y_top = -(row_idx * U)
+        for kid, w_u, h_u in items:
+            create_sculpted_keycap(
+                bm, uv_layer, cur_x, y_top, w_u, h_u,
+                uv_keys[kid], mat_side_idx=0, mat_top_idx=1,
+                is_space=(kid == "SPACE"),
+            )
+            cur_x += w_u * U
+
+    # Row 1 (Main)
+    r1 = [
+        ("ESC", 1.0, 1.0), ("1", 1.0, 1.0), ("2", 1.0, 1.0), ("3", 1.0, 1.0),
+        ("4", 1.0, 1.0), ("5", 1.0, 1.0), ("6", 1.0, 1.0), ("7", 1.0, 1.0),
+        ("8", 1.0, 1.0), ("9", 1.0, 1.0), ("0", 1.0, 1.0), ("MINUS", 1.0, 1.0),
+        ("EQUAL", 1.0, 1.0), ("GRAVE", 1.0, 1.0), ("BACKSPACE", 1.5, 1.0),
+    ]
+    add_row(0, 0.0, r1)
+
+    # Row 2 (Main, excluding Return)
+    r2_left = [
+        ("TAB", 1.5, 1.0), ("Q", 1.0, 1.0), ("W", 1.0, 1.0), ("E", 1.0, 1.0),
+        ("R", 1.0, 1.0), ("T", 1.0, 1.0), ("Y", 1.0, 1.0), ("U", 1.0, 1.0),
+        ("I", 1.0, 1.0), ("O", 1.0, 1.0), ("P", 1.0, 1.0), ("LBRACKET", 1.0, 1.0),
+        ("RBRACKET", 1.0, 1.0),
+    ]
+    add_row(1, 0.0, r2_left)
+    add_row(1, 14.5, [("DELETE", 1.0, 1.0)])
+
+    # Row 3 (Main, excluding Return)
+    r3_left = [
+        ("CONTROL", 1.75, 1.0), ("A", 1.0, 1.0), ("S", 1.0, 1.0), ("D", 1.0, 1.0),
+        ("F", 1.0, 1.0), ("G", 1.0, 1.0), ("H", 1.0, 1.0), ("J", 1.0, 1.0),
+        ("K", 1.0, 1.0), ("L", 1.0, 1.0), ("SEMICOLON", 1.0, 1.0), ("APOSTROPHE", 1.0, 1.0),
+    ]
+    add_row(2, 0.0, r3_left)
+    add_row(2, 14.5, [("HASH", 1.0, 1.0)])
+
+    # Inverted-L ISO Return
+    create_iso_return_keycap(bm, uv_layer, K_X0 + 13.5 * U, -1.0 * U, uv_keys["RETURN"])
+
+    # Row 4 (Main)
+    r4 = [
+        ("LSHIFT", 1.25, 1.0), ("BACKSLASH", 1.0, 1.0), ("Z", 1.0, 1.0), ("X", 1.0, 1.0),
+        ("C", 1.0, 1.0), ("V", 1.0, 1.0), ("B", 1.0, 1.0), ("N", 1.0, 1.0),
+        ("M", 1.0, 1.0), ("COMMA", 1.0, 1.0), ("PERIOD", 1.0, 1.0), ("SLASH", 1.0, 1.0),
+        ("RSHIFT", 2.25, 1.0),
+    ]
+    add_row(3, 0.0, r4)
+
+    # Row 5 (Main)
+    r5 = [
+        ("ALTERNATE", 1.5, 1.0), ("SPACE", 9.0, 1.0), ("CAPSLOCK", 1.5, 1.0),
+    ]
+    add_row(4, 1.25, r5)
+
+    # Nav Cluster (starts at X = +0.0799)
+    nav_x0_u = (0.0799 - K_X0) / U
+    add_row(0, nav_x0_u, [("HELP", 1.5, 1.0), ("UNDO", 1.5, 1.0)])
+    add_row(1, nav_x0_u, [("INSERT", 1.0, 1.0), ("UP", 1.0, 1.0), ("CLRHOME", 1.0, 1.0)])
+    add_row(2, nav_x0_u, [("LEFT", 1.0, 1.0), ("DOWN", 1.0, 1.0), ("RIGHT", 1.0, 1.0)])
+
+    # Numpad Cluster (starts at X = +0.1438)
+    num_x0_u = (0.1438 - K_X0) / U
+    add_row(0, num_x0_u, [("KP_LPAREN", 1.0, 1.0), ("KP_RPAREN", 1.0, 1.0), ("KP_DIV", 1.0, 1.0), ("KP_MUL", 1.0, 1.0)])
+    add_row(1, num_x0_u, [("KP_7", 1.0, 1.0), ("KP_8", 1.0, 1.0), ("KP_9", 1.0, 1.0), ("KP_MINUS", 1.0, 1.0)])
+    add_row(2, num_x0_u, [("KP_4", 1.0, 1.0), ("KP_5", 1.0, 1.0), ("KP_6", 1.0, 1.0), ("KP_PLUS", 1.0, 1.0)])
+    add_row(3, num_x0_u, [("KP_1", 1.0, 1.0), ("KP_2", 1.0, 1.0), ("KP_3", 1.0, 1.0), ("KP_ENTER", 1.0, 2.0)])
+    add_row(4, num_x0_u, [("KP_0", 2.0, 1.0), ("KP_DOT", 1.0, 1.0)])
+
+    obj_keys = make_mesh_obj("Keyboard_Keycaps", bm, c_kbd, root, mats["keycap_side"], bevel=0.0005, bevel_segs=2)
+    obj_keys.data.materials.append(mats["keycap_top"])
+    # Position at top of Row 1 on the sloped keyboard deck
+    obj_keys.location = (0.0, K_Y0, deck_z(K_Y0) - 0.0062)
+    obj_keys.rotation_euler = (DECK_SLOPE, 0.0, 0.0)
+
+    # --- F1-F10 Parallelogram Keys (exact 45-degree parallel fit in trough) ---
+    bm_fk = bmesh.new()
+    uv_fk = bm_fk.loops.layers.uv.new("UVMap")
+
+    fk_w = 0.0258
+    fk_gap = 0.0012
+    fk_step = fk_w + fk_gap
+    fk_x0 = -0.211
+    ty0 = -0.0055
+    fk_y0 = -0.0045
+    fk_y1 = 0.0105
+
+    for i in range(10):
+        # Exact 45-degree slant referenced to ty0 so edges are 100% parallel to trough walls
+        x_bl = fk_x0 + i * fk_step + (fk_y0 - ty0)
+        x_br = x_bl + fk_w
+        x_tl = fk_x0 + i * fk_step + (fk_y1 - ty0)
+        x_tr = x_tl + fk_w
+
+        z_bot = 0.029
+        z_t0 = fascia_z(fk_y0) + 0.0005
+        z_t1 = fascia_z(fk_y1) + 0.0005
+
+        bv = [
+            bm_fk.verts.new((x_bl, fk_y0, z_bot)),
+            bm_fk.verts.new((x_br, fk_y0, z_bot)),
+            bm_fk.verts.new((x_tr, fk_y1, z_bot)),
+            bm_fk.verts.new((x_tl, fk_y1, z_bot)),
+        ]
+        tv = [
+            bm_fk.verts.new((x_bl + 0.0008, fk_y0 + 0.0006, z_t0)),
+            bm_fk.verts.new((x_br - 0.0008, fk_y0 + 0.0006, z_t0)),
+            bm_fk.verts.new((x_tr - 0.0008, fk_y1 - 0.0006, z_t1)),
+            bm_fk.verts.new((x_tl + 0.0008, fk_y1 - 0.0006, z_t1)),
+        ]
+        f_top = bm_fk.faces.new(tv)
+        f_top.material_index = 1
+        u0, v0, u1, v1 = uv_fkeys[f"F{i + 1}"]
+        for loop, uv in zip(f_top.loops, [(u0, v0), (u1, v0), (u1, v1), (u0, v1)]):
+            loop[uv_fk].uv = uv
+
+        for k in range(4):
+            kn = (k + 1) % 4
+            f_s = bm_fk.faces.new([bv[k], bv[kn], tv[kn], tv[k]])
+            f_s.material_index = 0
+
+    obj_fk = make_mesh_obj("Keyboard_FKeys", bm_fk, c_kbd, root, mats["fkey_side"], bevel=0.0006, bevel_segs=2)
+    obj_fk.data.materials.append(mats["fkey_top"])
+
+
+# ---------------------------------------------------------------------------
+# 3. Badge & LEDs
+# ---------------------------------------------------------------------------
+
+def build_badge_and_leds(root, cols, mats):
+    c_badge = cols["Badge_and_LEDs"]
+
+    # Parallelogram brushed-aluminum badge seated near the rear of middle fascia
+    # Orthogonal UV projection so text is upright (not italic/sheared)!
+    bm_b = bmesh.new()
+    uv_b = bm_b.loops.layers.uv.new("UVMap")
+
+    bx0, bx1 = 0.095, 0.212
+    by0, by1 = 0.0085, 0.0205
+    slant = by1 - by0  # 45 deg '/'
+    u_span = (bx1 + slant) - bx0
+    v_span = by1 - by0
+
+    z0 = fascia_z(by0) + 0.00018
+    z1 = fascia_z(by1) + 0.00018
+    zb0 = z0 - 0.0005
+    zb1 = z1 - 0.0005
+
+    pts_2d = [(bx0, by0), (bx1, by0), (bx1 + slant, by1), (bx0 + slant, by1)]
+    bv = [
+        bm_b.verts.new((pts_2d[0][0], pts_2d[0][1], zb0)),
+        bm_b.verts.new((pts_2d[1][0], pts_2d[1][1], zb0)),
+        bm_b.verts.new((pts_2d[2][0], pts_2d[2][1], zb1)),
+        bm_b.verts.new((pts_2d[3][0], pts_2d[3][1], zb1)),
+    ]
+    tv = [
+        bm_b.verts.new((pts_2d[0][0], pts_2d[0][1], z0)),
+        bm_b.verts.new((pts_2d[1][0], pts_2d[1][1], z0)),
+        bm_b.verts.new((pts_2d[2][0], pts_2d[2][1], z1)),
+        bm_b.verts.new((pts_2d[3][0], pts_2d[3][1], z1)),
+    ]
+    f_top = bm_b.faces.new(tv)
+    for loop, (px, py) in zip(f_top.loops, pts_2d):
+        loop[uv_b].uv = ((px - bx0) / u_span, (py - by0) / v_span)
+    for k in range(4):
+        kn = (k + 1) % 4
+        bm_b.faces.new([bv[k], bv[kn], tv[kn], tv[k]])
+
+    make_mesh_obj("Atari_520STFM_Badge", bm_b, c_badge, root, mats["badge"], bevel=0.0003, bevel_segs=1)
+
+    # Power LED (green, bottom-left of keyboard deck)
+    bm_pg = bmesh.new()
+    px0, px1 = -0.220, -0.207
+    py0, py1 = -0.111, -0.108
+    add_box_bm(bm_pg, px0, px1, py0, py1, deck_z(py0) - 0.0015, deck_z(py1) + 0.0003)
+    make_mesh_obj("LED_Power_Green", bm_pg, c_badge, root, mats["led_green"], bevel=0.0002)
+
+    # Floppy Drive LED (amber, centered below right side of badge on middle fascia)
+    bm_fa = bmesh.new()
+    fx0, fx1 = 0.174, 0.189
+    fy0, fy1 = -0.0015, 0.0012
+    add_box_bm(bm_fa, fx0, fx1, fy0, fy1, fascia_z(fy0) - 0.0015, fascia_z(fy1) + 0.0003)
+    make_mesh_obj("LED_Floppy_Amber", bm_fa, c_badge, root, mats["led_amber"], bevel=0.0002)
+
+
+# ---------------------------------------------------------------------------
+# 4. Right Side 3.5" Floppy Drive
+# ---------------------------------------------------------------------------
+
+def build_floppy_drive(root, cols, mats):
+    c_fd = cols["Floppy_Drive"]
+
+    # Recessed 3.5" floppy faceplate inside right-wall opening (Y: 0.036..0.112, Z: 0.014..0.034)
+    bm_bez = bmesh.new()
+    x_face = HALF_W - 0.0012
+    x_back = HALF_W - 0.0065
+
+    ys = [0.036, 0.041, 0.059, 0.089, 0.091, 0.104, 0.107, 0.112]
+    zs = [0.014, 0.0160, 0.0185, 0.0205, 0.0245, 0.0277, 0.034]
+
+    def is_fd_hole(iy, iz):
+        if 1 <= iy <= 5 and iz == 4:
+            return True
+        if iy == 2 and 2 <= iz <= 3:
+            return True
+        if iy == 4 and 1 <= iz <= 2:
+            return True
+        return False
+
+    grid_f = {}
+    grid_b = {}
+    for iy, yv in enumerate(ys):
+        for iz, zv in enumerate(zs):
+            grid_f[(iy, iz)] = bm_bez.verts.new((x_face, yv, zv))
+            grid_b[(iy, iz)] = bm_bez.verts.new((x_back, yv, zv))
+
+    for iy in range(len(ys) - 1):
+        for iz in range(len(zs) - 1):
+            if not is_fd_hole(iy, iz):
+                bm_bez.faces.new([grid_f[(iy, iz)], grid_f[(iy + 1, iz)], grid_f[(iy + 1, iz + 1)], grid_f[(iy, iz + 1)]])
+                if iy == 0 or is_fd_hole(iy - 1, iz):
+                    bm_bez.faces.new([grid_b[(iy, iz)], grid_f[(iy, iz)], grid_f[(iy, iz + 1)], grid_b[(iy, iz + 1)]])
+                if iy == len(ys) - 2 or is_fd_hole(iy + 1, iz):
+                    bm_bez.faces.new([grid_b[(iy + 1, iz)], grid_b[(iy + 1, iz + 1)], grid_f[(iy + 1, iz + 1)], grid_f[(iy + 1, iz)]])
+                if iz == 0 or is_fd_hole(iy, iz - 1):
+                    bm_bez.faces.new([grid_b[(iy, iz)], grid_b[(iy + 1, iz)], grid_f[(iy + 1, iz)], grid_f[(iy, iz)]])
+                if iz == len(zs) - 2 or is_fd_hole(iy, iz + 1):
+                    bm_bez.faces.new([grid_b[(iy, iz + 1)], grid_f[(iy, iz + 1)], grid_f[(iy + 1, iz + 1)], grid_b[(iy + 1, iz + 1)]])
+
+    make_mesh_obj("Floppy_Faceplate", bm_bez, c_fd, root, mats["chassis"], bevel=0.0004, bevel_segs=2)
+
+    bm_cav = bmesh.new()
+    add_box_bm(bm_cav, HALF_W - 0.014, HALF_W - 0.0055, 0.036, 0.112, 0.014, 0.034)
+    make_mesh_obj("Floppy_Slot_Cavity", bm_cav, c_fd, root, mats["dark_interior"])
+
+    bm_ej = bmesh.new()
+    add_box_bm(bm_ej, HALF_W - 0.0055, HALF_W + 0.0012, 0.0915, 0.1035, 0.0165, 0.0205)
+    make_mesh_obj("Floppy_Eject_Button", bm_ej, c_fd, root, mats["chassis"], bevel=0.0005, bevel_segs=2)
+
+
+# ---------------------------------------------------------------------------
+# 5. Left Side MIDI & Cartridge Ports
+# ---------------------------------------------------------------------------
+
+def build_left_ports(root, cols, mats):
+    c_left = cols["Ports_Left"]
+
+    # Two real recessed 5-pin DIN MIDI sockets on the X = -0.229 face (Out at Y=0.099, In at Y=0.081)
+    bm_din_blk = bmesh.new()
+    bm_din_holes = bmesh.new()
+    bm_din_pins = bmesh.new()
+    z_midi = 0.0135
+    x_face = -0.2290
+    for my in (0.099, 0.081):
+        # Outer charcoal circular bezel collar (r=5.4..6.8 mm, X: -0.2295..-0.2270)
+        for i in range(24):
+            a0 = 2.0 * math.pi * i / 24
+            a1 = 2.0 * math.pi * ((i + 1) % 24) / 24
+            r0, r1 = 0.0054, 0.0068
+            x0, x1 = x_face - 0.0005, x_face + 0.0025
+            pts_o = [(x0, my + r1 * math.cos(a0), z_midi + r1 * math.sin(a0)),
+                     (x0, my + r1 * math.cos(a1), z_midi + r1 * math.sin(a1)),
+                     (x1, my + r1 * math.cos(a1), z_midi + r1 * math.sin(a1)),
+                     (x1, my + r1 * math.cos(a0), z_midi + r1 * math.sin(a0))]
+            pts_i = [(x0, my + r0 * math.cos(a0), z_midi + r0 * math.sin(a0)),
+                     (x0, my + r0 * math.cos(a1), z_midi + r0 * math.sin(a1)),
+                     (x1, my + r0 * math.cos(a1), z_midi + r0 * math.sin(a1)),
+                     (x1, my + r0 * math.cos(a0), z_midi + r0 * math.sin(a0))]
+            vo = [bm_din_blk.verts.new(p) for p in pts_o]
+            vi = [bm_din_blk.verts.new(p) for p in pts_i]
+            bm_din_blk.faces.new([vo[3], vo[2], vo[1], vo[0]])
+            bm_din_blk.faces.new([vi[0], vi[1], vi[2], vi[3]])
+            bm_din_blk.faces.new([vi[0], vo[0], vo[1], vi[1]])
+        # Recessed dark barrel backwall (X = x_face + 0.0025)
+        bmesh.ops.create_cone(
+            bm_din_holes, cap_ends=True, cap_tris=False, segments=24,
+            radius1=0.0056, radius2=0.0056, depth=0.0008,
+            matrix=Matrix.Translation((x_face + 0.0025, my, z_midi)) @ Matrix.Rotation(math.radians(90.0), 4, "Y"),
+        )
+        # Inner charcoal center boss (r=4.2mm, outer face at x_face + 0.0006)
+        bmesh.ops.create_cone(
+            bm_din_blk, cap_ends=True, cap_tris=False, segments=24,
+            radius1=0.0042, radius2=0.0042, depth=0.0014,
+            matrix=Matrix.Translation((x_face + 0.0013, my, z_midi)) @ Matrix.Rotation(math.radians(90.0), 4, "Y"),
+        )
+        # 5 distinct dark pin holes on the front of the center boss + subtle metallic contact inside
+        for deg in (0, 45, 90, 135, 180):
+            rad = math.radians(deg)
+            py = my + 0.0027 * math.cos(rad)
+            pz = z_midi + 0.0027 * math.sin(rad)
+            bmesh.ops.create_cone(
+                bm_din_holes, cap_ends=True, cap_tris=False, segments=10,
+                radius1=0.00055, radius2=0.00055, depth=0.0004,
+                matrix=Matrix.Translation((x_face + 0.0005, py, pz)) @ Matrix.Rotation(math.radians(90.0), 4, "Y"),
+            )
+            bmesh.ops.create_cone(
+                bm_din_pins, cap_ends=True, cap_tris=False, segments=8,
+                radius1=0.00022, radius2=0.00022, depth=0.0002,
+                matrix=Matrix.Translation((x_face + 0.00028, py, pz)) @ Matrix.Rotation(math.radians(90.0), 4, "Y"),
+            )
+
+    make_mesh_obj("Left_MIDI_Ports", bm_din_blk, c_left, root, mats["port_black"], smooth=True)
+    make_mesh_obj("Left_MIDI_Holes", bm_din_holes, c_left, root, mats["dark_interior"])
+    make_mesh_obj("Left_MIDI_Contacts", bm_din_pins, c_left, root, mats["metal"])
+
+    # Deeply recessed 40-Pin Cartridge Port inside X = -0.214 alcove (Y = 0.040..0.070, Z = 0.009..0.018)
+    # Real 3D physical divider ribs + 40 physical 3D metallic spring-contact blades!
+    bm_cart_blk = bmesh.new()
+    bm_cart_mtl = bmesh.new()
+    cy0, cy1 = 0.040, 0.070
+    cz0, cz1 = 0.0095, 0.0175
+    x_cb = -0.2140  # back of alcove
+    x_cf = -0.2195  # front of connector housing (still 15.5 mm recessed inside outer -0.235 skirt!)
+
+    # Stamped sheet-metal RF shield frame lining the recessed cartridge bay opening
+    add_box_bm(bm_cart_mtl, x_cf - 0.0015, x_cb, cy0 - 0.0015, cy1 + 0.0015, cz1, cz1 + 0.0010)
+    add_box_bm(bm_cart_mtl, x_cf - 0.0015, x_cb, cy0 - 0.0015, cy1 + 0.0015, cz0 - 0.0010, cz0)
+    add_box_bm(bm_cart_mtl, x_cf - 0.0015, x_cb, cy0 - 0.0015, cy0, cz0 - 0.0010, cz1 + 0.0010)
+    add_box_bm(bm_cart_mtl, x_cf - 0.0015, x_cb, cy1, cy1 + 0.0015, cz0 - 0.0010, cz1 + 0.0010)
+
+    # Molded black 40-pin card-edge socket: solid top/bottom walls + end cheeks + back wall
+    z_slot0, z_slot1 = 0.0122, 0.0148  # 2.6 mm horizontal card slot
+    add_box_bm(bm_cart_blk, x_cf, x_cb, cy0, cy1, z_slot1 + 0.0012, cz1)
+    add_box_bm(bm_cart_blk, x_cf, x_cb, cy0, cy1, cz0, z_slot0 - 0.0012)
+    add_box_bm(bm_cart_blk, x_cf, x_cb, cy0, cy0 + 0.0018, z_slot0 - 0.0012, z_slot1 + 0.0012)
+    add_box_bm(bm_cart_blk, x_cf, x_cb, cy1 - 0.0018, cy1, z_slot0 - 0.0012, z_slot1 + 0.0012)
+    add_box_bm(bm_cart_blk, x_cb - 0.0012, x_cb, cy0, cy1, cz0, cz1)
+
+    # 21 physical plastic divider ribs along top & bottom edges of the slot + 20 physical 3D metal pins each!
+    y_span_start = cy0 + 0.0022
+    y_span_end = cy1 - 0.0022
+    pitch_y = (y_span_end - y_span_start) / 20.0
+    for r_idx in range(21):
+        ry = y_span_start + r_idx * pitch_y
+        add_box_bm(bm_cart_blk, x_cf, x_cb - 0.0012, ry - 0.00028, ry + 0.00028, z_slot1, z_slot1 + 0.0012)
+        add_box_bm(bm_cart_blk, x_cf, x_cb - 0.0012, ry - 0.00028, ry + 0.00028, z_slot0 - 0.0012, z_slot0)
+
+    for p_idx in range(20):
+        py = y_span_start + (p_idx + 0.5) * pitch_y
+        # Physical 3D metallic spring-contact blades recessed inside each slot
+        add_box_bm(bm_cart_mtl, x_cf + 0.0008, x_cb - 0.0012, py - 0.00022, py + 0.00022, z_slot1 - 0.0004, z_slot1 + 0.0008)
+        add_box_bm(bm_cart_mtl, x_cf + 0.0008, x_cb - 0.0012, py - 0.00022, py + 0.00022, z_slot0 - 0.0008, z_slot0 + 0.0004)
+
+    make_mesh_obj("Left_Cartridge_Housing", bm_cart_blk, c_left, root, mats["port_black"])
+    make_mesh_obj("Left_Cartridge_Pins", bm_cart_mtl, c_left, root, mats["metal"])
+
+
+# ---------------------------------------------------------------------------
+# 6. Rear I/O Panel & Underside Mouse/Joystick Ports
+# ---------------------------------------------------------------------------
+
+def dsub_loop_pts(cx, cz, w_top, w_bot, hh, r_corner=0.0022):
+    """Generate a smooth rounded-corner D-shaped trapezoidal loop in XZ."""
+    pts = []
+    # Top-right, Bottom-right, Bottom-left, Top-left rounded corners (CCW)
+    ht = w_top * 0.5
+    hb = w_bot * 0.5
+    corners = [
+        (cx + ht - r_corner, cz + hh - r_corner, 0.0, math.pi * 0.5),
+        (cx - ht + r_corner, cz + hh - r_corner, math.pi * 0.5, math.pi),
+        (cx - hb + r_corner, cz - hh + r_corner, math.pi, math.pi * 1.5),
+        (cx + hb - r_corner, cz - hh + r_corner, math.pi * 1.5, math.pi * 2.0),
+    ]
+    for ccx, ccz, a0, a1 in corners:
+        for s in range(4):
+            ang = a0 + (a1 - a0) * (s / 3.0)
+            pts.append((ccx + r_corner * math.cos(ang), ccz + r_corner * math.sin(ang)))
+    return pts
+
+
+def add_hollow_hex_standoff(bm_metal, bm_black, x, y_base, z, r_outer=0.0025, r_inner=0.0012, length=0.0040):
+    """Add a true 3D hollow metallic hex jackscrew standoff with dark threaded center hole."""
+    # Base circular washer collar
+    bmesh.ops.create_cone(
+        bm_metal, cap_ends=True, cap_tris=False, segments=16,
+        radius1=r_outer * 1.15, radius2=r_outer * 1.15, depth=0.0008,
+        matrix=Matrix.Translation((x, y_base + 0.0004, z)) @ Matrix.Rotation(math.radians(90.0), 4, "X"),
+    )
+    # Hollow 6-sided hex prism (outer hex + inner circular bore)
+    y0 = y_base + 0.0008
+    y1 = y_base + 0.0008 + length
+    v_o0, v_o1, v_i0, v_i1 = [], [], [], []
+    for k in range(6):
+        ang = 2.0 * math.pi * k / 6.0
+        ca, sa = math.cos(ang), math.sin(ang)
+        v_o0.append(bm_metal.verts.new((x + r_outer * ca, y0, z + r_outer * sa)))
+        v_o1.append(bm_metal.verts.new((x + r_outer * ca, y1, z + r_outer * sa)))
+        v_i0.append(bm_metal.verts.new((x + r_inner * ca, y0, z + r_inner * sa)))
+        v_i1.append(bm_metal.verts.new((x + r_inner * ca, y1, z + r_inner * sa)))
+    for k in range(6):
+        kn = (k + 1) % 6
+        bm_metal.faces.new([v_o0[k], v_o0[kn], v_o1[kn], v_o1[k]])
+        bm_metal.faces.new([v_i0[kn], v_i0[k], v_i1[k], v_i1[kn]])
+        bm_metal.faces.new([v_i1[k], v_o1[k], v_o1[kn], v_i1[kn]])
+    # Dark threaded inner core at bottom of bore
+    bmesh.ops.create_cone(
+        bm_black, cap_ends=True, cap_tris=False, segments=8,
+        radius1=r_inner * 0.98, radius2=r_inner * 0.98, depth=0.0012,
+        matrix=Matrix.Translation((x, y0 + 0.0008, z)) @ Matrix.Rotation(math.radians(90.0), 4, "X"),
+    )
+
+
+def add_curved_dsub_shroud(bm_metal, bm_black, bm_pins, x_center, z_center, width, n_top=13, n_bot=12, is_male=True):
+    """Add a realistic curved D-shaped trapezoidal hollow silver metal D-sub port recessed in cutout."""
+    y_back = 0.1125  # recessed 1.5 mm inside Y=0.114 rear panel
+    y_front = 0.1185
+    wall_t = 0.00085
+    w_top = width * 0.96
+    w_bot = width * 0.84
+    hh = 0.0052
+
+    # Stamped silver mounting flange
+    fw = width * 0.64
+    fh = 0.0070
+    add_box_bm(bm_metal, x_center - fw, x_center + fw, y_back, y_back + 0.0014, z_center - fh, z_center + fh)
+
+    # True curved D-shaped HOLLOW rolled-steel shroud
+    out_pts = dsub_loop_pts(x_center, z_center, w_top, w_bot, hh, r_corner=0.0022)
+    in_pts = dsub_loop_pts(x_center, z_center, w_top - 2 * wall_t, w_bot - 2 * wall_t, hh - wall_t, r_corner=0.0014)
+    n = len(out_pts)
+
+    vo0 = [bm_metal.verts.new((px, y_back + 0.0014, pz)) for px, pz in out_pts]
+    vo1 = [bm_metal.verts.new((px, y_front, pz)) for px, pz in out_pts]
+    vi0 = [bm_metal.verts.new((px, y_back + 0.0014, pz)) for px, pz in in_pts]
+    vi1 = [bm_metal.verts.new((px, y_front, pz)) for px, pz in in_pts]
+
+    for i in range(n):
+        j = (i + 1) % n
+        f_out = bm_metal.faces.new([vo0[i], vo0[j], vo1[j], vo1[i]])
+        f_in = bm_metal.faces.new([vi0[j], vi0[i], vi1[i], vi1[j]])
+        bm_metal.faces.new([vi1[i], vo1[i], vo1[j], vi1[j]])
+        f_out.smooth = True
+        f_in.smooth = True
+
+    # Recessed dark pin/socket insulator block inside the hollow D-shaped shroud
+    y_ins = y_back + 0.0026 if is_male else y_front - 0.0012
+    v_ins0 = [bm_black.verts.new((px, y_back + 0.0012, pz)) for px, pz in in_pts]
+    v_ins1 = [bm_black.verts.new((px, y_ins, pz)) for px, pz in in_pts]
+    bm_black.faces.new(v_ins1)
+    for i in range(n):
+        j = (i + 1) % n
+        bm_black.faces.new([v_ins0[i], v_ins0[j], v_ins1[j], v_ins1[i]])
+
+    # Real 3D hollow metallic hex jackscrew standoffs left & right
+    for sx in (-width * 0.56, width * 0.56):
+        add_hollow_hex_standoff(bm_metal, bm_black, x_center + sx, y_back + 0.0014, z_center)
+
+    # Pins (male) or real dark recessed socket holes (female - NO protruding white dots!)
+    span_x = width * 0.72
+    for row_idx, (count, pz) in enumerate([(n_top, z_center + 0.0014), (n_bot, z_center - 0.0014)]):
+        for c in range(count):
+            frac = c / max(1, count - 1)
+            px = x_center - span_x * 0.5 + frac * span_x
+            if is_male:
+                bmesh.ops.create_cone(
+                    bm_pins,
+                    cap_ends=True,
+                    cap_tris=False,
+                    segments=6,
+                    radius1=0.00042,
+                    radius2=0.00038,
+                    depth=0.0032,
+                    matrix=Matrix.Translation((px, y_ins + 0.0014, pz)) @ Matrix.Rotation(math.radians(90.0), 4, "X"),
+                )
+            else:
+                # Tiny dark recessed socket cavity on female insulator face
+                add_box_bm(bm_black, px - 0.00045, px + 0.00045, y_ins - 0.0002, y_ins + 0.0002, pz - 0.00045, pz + 0.00045)
+
+
+def add_hollow_ring_bm(bm, center, r_outer, r_inner, depth, segments=24):
+    """Add a hollow cylindrical collar/barrel oriented along +Y."""
+    cx, cy, cz = center
+    y0 = cy - depth * 0.5
+    y1 = cy + depth * 0.5
+    v_out0, v_out1, v_in0, v_in1 = [], [], [], []
+    for i in range(segments):
+        ang = 2.0 * math.pi * i / segments
+        ca, sa = math.cos(ang), math.sin(ang)
+        v_out0.append(bm.verts.new((cx + r_outer * ca, y0, cz + r_outer * sa)))
+        v_out1.append(bm.verts.new((cx + r_outer * ca, y1, cz + r_outer * sa)))
+        v_in0.append(bm.verts.new((cx + r_inner * ca, y0, cz + r_inner * sa)))
+        v_in1.append(bm.verts.new((cx + r_inner * ca, y1, cz + r_inner * sa)))
+    for i in range(segments):
+        j = (i + 1) % segments
+        f_out = bm.faces.new([v_out0[i], v_out0[j], v_out1[j], v_out1[i]])
+        f_in = bm.faces.new([v_in0[j], v_in0[i], v_in1[i], v_in1[j]])
+        f_f = bm.faces.new([v_in1[i], v_out1[i], v_out1[j], v_in1[j]])
+        f_b = bm.faces.new([v_out0[i], v_in0[i], v_in0[j], v_out0[j]])
+        f_out.smooth = True
+        f_in.smooth = True
+
+
+def build_rear_ports(root, cols, mats):
+    c_rear = cols["Ports_Rear"]
+    c_under = cols["Underside"]
+
+    bm_metal = bmesh.new()
+    bm_black = bmesh.new()
+    bm_pins = bmesh.new()
+    bm_white = bmesh.new()
+
+    z_p = 0.0195
+
+    # Viewed from rear (+X left, -X right):
+    # Modem DB25 (M), Printer DB25 (F), Hard Disk DB19 (F)
+    add_curved_dsub_shroud(bm_metal, bm_black, bm_pins, 0.175, z_p, 0.044, n_top=13, n_bot=12, is_male=True)
+    add_curved_dsub_shroud(bm_metal, bm_black, bm_pins, 0.112, z_p, 0.044, n_top=13, n_bot=12, is_male=False)
+    add_curved_dsub_shroud(bm_metal, bm_black, bm_pins, 0.052, z_p, 0.036, n_top=10, n_bot=9, is_male=False)
+
+    # Floppy DIN (14-pin, +0.004) & Monitor DIN (13-pin, -0.076): deep recessed sockets inside cutouts
+    for dx in (0.004, -0.076):
+        add_hollow_ring_bm(bm_black, (dx, 0.1110, z_p), 0.0085, 0.0056, 0.0070, segments=24)
+        bmesh.ops.create_cone(
+            bm_black, cap_ends=True, cap_tris=False, segments=20,
+            radius1=0.0056, radius2=0.0056, depth=0.0012,
+            matrix=Matrix.Translation((dx, 0.1072, z_p)) @ Matrix.Rotation(math.radians(90.0), 4, "X"),
+        )
+
+    # Television RF RCA Jack (-0.036): bright silver hollow barrel + white insulator + dark center socket
+    add_hollow_ring_bm(bm_metal, (-0.036, 0.1145, z_p), 0.0048, 0.0033, 0.0065, segments=24)
+    add_hollow_ring_bm(bm_white, (-0.036, 0.1135, z_p), 0.0033, 0.0014, 0.0045, segments=16)
+
+    # Power Rocker Switch (-0.128): recessed black housing + tilted off-white rocker paddle
+    add_box_bm(bm_black, -0.142, -0.114, 0.108, 0.1142, z_p - 0.0065, z_p + 0.0065)
+    r_vs = [
+        bm_white.verts.new((-0.138, 0.110, z_p - 0.0045)),
+        bm_white.verts.new((-0.118, 0.110, z_p - 0.0045)),
+        bm_white.verts.new((-0.118, 0.110, z_p + 0.0045)),
+        bm_white.verts.new((-0.138, 0.110, z_p + 0.0045)),
+        bm_white.verts.new((-0.138, 0.1180, z_p - 0.0045)),
+        bm_white.verts.new((-0.118, 0.1140, z_p - 0.0045)),
+        bm_white.verts.new((-0.118, 0.1140, z_p + 0.0045)),
+        bm_white.verts.new((-0.138, 0.1180, z_p + 0.0045)),
+    ]
+    for f in [(0, 3, 2, 1), (4, 5, 6, 7), (0, 1, 5, 4), (1, 2, 6, 5), (2, 3, 7, 6), (3, 0, 4, 7)]:
+        bm_white.faces.new([r_vs[k] for k in f])
+
+    # IEC C14 Power Inlet (-0.176): DEEP 14 mm hollow cavity so a kettle plug can enter + 3 silver blade prongs!
+    ix0, ix1 = -0.192, -0.160
+    iz0, iz1 = z_p - 0.0095, z_p + 0.0095
+    wt = 0.0022
+    y_iec_b = 0.1000
+    y_iec_f = 0.1145
+    add_box_bm(bm_black, ix0, ix1, y_iec_b, y_iec_f, iz1 - wt, iz1)
+    add_box_bm(bm_black, ix0, ix1, y_iec_b, y_iec_f, iz0, iz0 + wt)
+    add_box_bm(bm_black, ix0, ix0 + wt, y_iec_b, y_iec_f, iz0 + wt, iz1 - wt)
+    add_box_bm(bm_black, ix1 - wt, ix1, y_iec_b, y_iec_f, iz0 + wt, iz1 - wt)
+    add_box_bm(bm_black, ix0 + wt, ix1 - wt, y_iec_b - 0.0015, y_iec_b + 0.0005, iz0 + wt, iz1 - wt)
+    # 3 tall (7.5 mm) silver metallic blade prongs suspended inside the deep hollow socket
+    for px, pz in [(-0.183, z_p - 0.0032), (-0.169, z_p - 0.0032), (-0.176, z_p + 0.0036)]:
+        add_box_bm(bm_metal, px - 0.0009, px + 0.0009, y_iec_b + 0.0002, y_iec_b + 0.0078, pz - 0.0018, pz + 0.0018)
+
+    # Reset Push-Button (-0.212)
+    add_box_bm(bm_black, -0.217, -0.207, 0.109, 0.1142, z_p - 0.0045, z_p + 0.0045)
+    add_box_bm(bm_white, -0.215, -0.209, 0.110, 0.1175, z_p - 0.0030, z_p + 0.0030)
+
+    make_mesh_obj("Rear_Ports_Metal", bm_metal, c_rear, root, mats["metal"])
+    make_mesh_obj("Rear_Ports_Black", bm_black, c_rear, root, mats["port_black"])
+    make_mesh_obj("Rear_Ports_Pins", bm_pins, c_rear, root, mats["gold"])
+    make_mesh_obj("Rear_Switches_White", bm_white, c_rear, root, mats["switch_white"], bevel=0.0004)
+
+    # Underside Mouse & Joystick DE-9 Ports (right-front underside bay, 9 metallic pins each)
+    bm_ub = bmesh.new()
+    bm_up = bmesh.new()
+    for ux in (0.145, 0.180):
+        add_box_bm(bm_ub, ux - 0.011, ux + 0.011, -0.055, -0.044, 0.003, 0.007)
+        for row_cnt, pz in [(5, 0.0058), (4, 0.0042)]:
+            for c in range(row_cnt):
+                px = ux - 0.0055 + (c / max(1, row_cnt - 1)) * 0.011
+                add_box_bm(bm_up, px - 0.0004, px + 0.0004, -0.056, -0.054, pz - 0.0004, pz + 0.0004)
+    make_mesh_obj("Underside_DE9_Black", bm_ub, c_under, root, mats["port_black"])
+    make_mesh_obj("Underside_DE9_Pins", bm_up, c_under, root, mats["metal"])
+
+
+# ---------------------------------------------------------------------------
+# 7. Studio Lighting & Cameras
+# ---------------------------------------------------------------------------
+
+def setup_studio_and_cameras():
+    c_env = get_or_create_collection("Studio_Environment")
+
+    # World neutral light grey studio
+    world = bpy.data.worlds.new("Studio_World")
+    bpy.context.scene.world = world
+    bg = world.node_tree.nodes["Background"]
+    bg.inputs["Color"].default_value = (0.16, 0.165, 0.175, 1.0)
+    bg.inputs["Strength"].default_value = 0.35
+
+    # Studio backdrop floor plane
+    bm_floor = bmesh.new()
+    bmesh.ops.create_grid(bm_floor, x_segments=4, y_segments=4, size=3.0)
+    mat_floor = bpy.data.materials.new("MAT_Studio_Floor")
+    bsdf = mat_floor.node_tree.nodes["Principled BSDF"]
+    bsdf.inputs["Base Color"].default_value = (0.22, 0.225, 0.235, 1.0)
+    bsdf.inputs["Roughness"].default_value = 0.70
+    make_mesh_obj("Studio_Floor", bm_floor, c_env, mat=mat_floor)
+
+    def add_area_light(name, loc, rot_deg, energy, size, color=(1.0, 1.0, 1.0)):
+        ldata = bpy.data.lights.new(name, type="AREA")
+        ldata.energy = energy
+        ldata.size = size
+        ldata.color = color
+        lobj = bpy.data.objects.new(name, ldata)
+        lobj.location = loc
+        lobj.rotation_euler = tuple(math.radians(a) for a in rot_deg)
+        link_obj(lobj, c_env)
+
+    # 3-point soft studio lighting (balanced for AgX)
+    add_area_light("Light_Key", (-0.55, -0.65, 0.85), (42, 0, -35), energy=16.0, size=0.85, color=(1.0, 0.99, 0.97))
+    add_area_light("Light_Fill", (0.75, -0.45, 0.55), (55, 0, 52), energy=7.0, size=1.10, color=(0.94, 0.97, 1.0))
+    add_area_light("Light_Rim", (0.05, 0.70, 0.55), (-48, 0, 0), energy=11.0, size=0.95, color=(1.0, 1.0, 1.0))
+
+    # Target empty for camera aiming
+    target = bpy.data.objects.new("Cam_Target", None)
+    target.location = (0.0, 0.0, 0.030)
+    link_obj(target, c_env)
+
+    def add_cam(name, loc, target_loc=(0.0, 0.0, 0.030), lens=55.0):
+        cdata = bpy.data.cameras.new(name)
+        cdata.lens = lens
+        cdata.clip_start = 0.01
+        cobj = bpy.data.objects.new(name, cdata)
+        cobj.location = loc
+        direction = Vector(target_loc) - Vector(loc)
+        cobj.rotation_euler = direction.to_track_quat("-Z", "Y").to_euler()
+        link_obj(cobj, c_env)
+        return cobj
+
+    cams = {
+        "hero": add_cam("Cam_Hero_34", (0.48, -0.66, 0.36), (0.0, 0.0, 0.022), lens=50.0),
+        "top": add_cam("Cam_Top", (0.0, -0.005, 0.95), (0.0, 0.0, 0.024), lens=55.0),
+        "rear": add_cam("Cam_Rear", (0.0, 0.78, 0.14), (0.0, 0.05, 0.024), lens=50.0),
+        "left": add_cam("Cam_Left", (-0.50, 0.06, 0.075), (-0.18, 0.05, 0.022), lens=55.0),
+        "right": add_cam("Cam_Right", (0.54, -0.05, 0.11), (0.12, 0.02, 0.024), lens=55.0),
+        "closeup": add_cam("Cam_Closeup_Badge_Keys", (0.15, -0.20, 0.16), (0.13, -0.01, 0.032), lens=65.0),
+        "left_closeup": add_cam("Cam_Left_Closeup", (-0.38, 0.07, 0.025), (-0.21, 0.065, 0.014), lens=75.0),
+        "rear_closeup": add_cam("Cam_Rear_Closeup", (0.05, 0.36, 0.05), (0.04, 0.11, 0.020), lens=70.0),
+    }
+    bpy.context.scene.camera = cams["hero"]
+    return cams
+
+
+def configure_cycles(samples=48, res_x=960, res_y=540):
+    scene = bpy.context.scene
+    scene.render.engine = "CYCLES"
+    scene.cycles.device = "CPU"
+    scene.cycles.samples = samples
+    scene.cycles.use_denoising = True
+    scene.render.resolution_x = res_x
+    scene.render.resolution_y = res_y
+    scene.render.resolution_percentage = 100
+    scene.render.image_settings.file_format = "PNG"
+
+    # AgX color management
+    scene.view_settings.view_transform = "AgX"
+    try:
+        scene.view_settings.look = "AgX - Medium High Contrast"
+    except Exception:
+        pass
+    scene.view_settings.exposure = 0.0
+
+
+def main():
+    parser = argparse.ArgumentParser()
+    parser.add_argument("--render-fast", action="store_true")
+    parser.add_argument("--render-final", action="store_true")
+    argv = sys.argv[sys.argv.index("--") + 1:] if "--" in sys.argv else []
+    args = parser.parse_args(argv)
+
+    clear_scene()
+
+    c_root = get_or_create_collection("Atari_520STFM")
+    sub_names = [
+        "Chassis", "Vents", "Keyboard", "Badge_and_LEDs",
+        "Floppy_Drive", "Ports_Left", "Ports_Rear", "Underside",
+    ]
+    cols = {n: get_or_create_collection(n, c_root) for n in sub_names}
+
+    root = bpy.data.objects.new("Atari_520STFM_Root", None)
+    link_obj(root, c_root)
+
+    mats = setup_materials()
+    build_chassis_and_vents(root, cols, mats)
+    build_keyboard(root, cols, mats)
+    build_badge_and_leds(root, cols, mats)
+    build_floppy_drive(root, cols, mats)
+    build_left_ports(root, cols, mats)
+    build_rear_ports(root, cols, mats)
+    cams = setup_studio_and_cameras()
+
+    if args.render_final:
+        configure_cycles(samples=96, res_x=1440, res_y=810)
+    else:
+        configure_cycles(samples=48, res_x=960, res_y=540)
+
+    bpy.ops.file.pack_all()
+    bpy.ops.wm.save_as_mainfile(filepath=str(BLEND_OUT))
+    print(f"Saved {BLEND_OUT}")
+
+    if args.render_fast or args.render_final:
+        RENDER_DIR.mkdir(parents=True, exist_ok=True)
+        for key, cam in cams.items():
+            bpy.context.scene.camera = cam
+            out_path = RENDER_DIR / f"{key}.png"
+            bpy.context.scene.render.filepath = str(out_path)
+            bpy.ops.render.render(write_still=True)
+            print(f"Rendered {out_path}")
+
+
+if __name__ == "__main__":
+    main()

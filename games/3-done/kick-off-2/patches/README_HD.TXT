@@ -1,5 +1,8 @@
-Kick Off 2 + World Cup 90 — Atari STE Enhanced (v1.0.3)
-enhanced by dad_prg v1.0.3
+Kick Off 2 + World Cup 90 — Atari STE Enhanced (v1.0.4)
+enhanced by dad_prg v1.0.4
+
+What's New in v1.0.4:
+- Fixed swapped Home/Away colours on the transparent radar dots and bottom HUD.
 
 What's New (2 MB+ Atari STE / Mega STE)
 - 50/60 FPS Triple-Buffered STE Hardware-Scrolled Amiga Pitch Engine:
