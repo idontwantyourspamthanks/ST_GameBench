@@ -39,7 +39,8 @@ KEY_DECK_Y0 = -0.120
 KEY_DECK_Y1 = -0.0105
 KEY_DECK_Z0 = 0.017
 KEY_DECK_Z1 = 0.032
-DECK_SLOPE = math.atan2(KEY_DECK_Z1 - KEY_DECK_Z0, KEY_DECK_Y1 - KEY_DECK_Y0)  # ~7.83 deg
+DECK_TAN = (KEY_DECK_Z1 - KEY_DECK_Z0) / (KEY_DECK_Y1 - KEY_DECK_Y0)  # ~0.13699 (7.80 deg)
+DECK_SLOPE = math.atan(DECK_TAN)
 
 # Key grid origin (top-left of Row 1, Esc)
 K_X0 = -0.2190
@@ -47,14 +48,12 @@ K_Y0 = -0.0170  # top edge of Row 1
 
 
 def deck_z(y: float) -> float:
-    t = (y - KEY_DECK_Y0) / (KEY_DECK_Y1 - KEY_DECK_Y0)
-    return KEY_DECK_Z0 + t * (KEY_DECK_Z1 - KEY_DECK_Z0)
+    return KEY_DECK_Z0 + (y - KEY_DECK_Y0) * DECK_TAN
 
 
 def fascia_z(y: float) -> float:
-    # Middle fascia spans Y in [-0.009, +0.0255], Z from 0.0355 to 0.0435
-    t = (y - (-0.009)) / (0.0255 - (-0.009))
-    return 0.0355 + t * (0.0435 - 0.0355)
+    # Middle fascia spans Y in [-0.009, +0.0255] at the EXACT same 7.80 deg slope as the keyboard deck!
+    return 0.0355 + (y - (-0.009)) * DECK_TAN
 
 
 # ---------------------------------------------------------------------------
@@ -407,21 +406,19 @@ def build_chassis_and_vents(root, cols, mats):
             )
     make_mesh_obj("Rubber_Feet", bm_feet, c_under, root, mats["rubber"], smooth=True)
 
-    # --- B. Unified Rear Vented & Drive Block (Y in [0.0270, 0.120], Z up to 0.049) ---
-    # ONE vertex-shared U-frame with curved front-top edge, stepped left cartridge bay, and open rear I/O cutouts
+    # --- B. Unified Rear Vented & Drive Block (Y in [0.0270, 0.120], sleek 45 mm height) ---
     bm_rear = bmesh.new()
     y_r0 = 0.0270
     y_curve = 0.0320
     y_r1 = Y_REAR
     z_bot = 0.002
-    z_top_f = 0.0475
-    z_top_m = 0.0480
-    z_top_r = 0.0490
+    z_top_f = 0.0438
+    z_top_m = 0.0442
+    z_top_r = 0.0450
 
     ux = [-HALF_W, -0.220, 0.220, HALF_W]
-    # Curved front-top arc stations (4-step smooth curve from Z=0.0430 at Y=0.0270 to Z=0.0477 at Y=0.0320)
     uy_arc = [0.0270, 0.0282, 0.0300, 0.0320]
-    uz_arc = [0.0430, 0.0456, 0.0472, 0.0477]
+    uz_arc = [0.0392, 0.0418, 0.0433, 0.0439]
 
     # Top U-frame front curved strip (Y: 0.0270..0.0320)
     arc_v = {}
@@ -435,7 +432,7 @@ def build_chassis_and_vents(root, cols, mats):
 
     # Rest of top U-frame (Y: 0.0320 -> 0.0420 -> 0.120)
     uy = [0.0320, 0.0420, y_r1]
-    uz = [0.0477, z_top_m, z_top_r]
+    uz = [0.0439, z_top_m, z_top_r]
     top_u = {}
     for ix, xv in enumerate(ux):
         top_u[(ix, 0)] = arc_v[(ix, len(uy_arc) - 1)]
@@ -447,8 +444,8 @@ def build_chassis_and_vents(root, cols, mats):
             if not (ix == 1 and iy == 1):
                 bm_rear.faces.new([top_u[(ix, iy)], top_u[(ix + 1, iy)], top_u[(ix + 1, iy + 1)], top_u[(ix, iy + 1)]])
 
-    # Inner vent bay walls dropping to Z = 0.0365
-    z_plenum = 0.0365
+    # Inner vent bay walls dropping to Z = 0.0330
+    z_plenum = 0.0330
     vi_11 = bm_rear.verts.new((-0.220, 0.0420, z_plenum))
     vi_21 = bm_rear.verts.new((0.220, 0.0420, z_plenum))
     vi_12 = bm_rear.verts.new((-0.220, y_r1, z_plenum))
@@ -527,15 +524,19 @@ def build_chassis_and_vents(root, cols, mats):
             if not is_midi_hole(iy, iz):
                 bm_rear.faces.new([mg[(iy, iz)], mg[(iy + 1, iz)], mg[(iy + 1, iz + 1)], mg[(iy, iz + 1)]])
 
-    # Rear-left corner leg (Y: 0.114..0.120, X: -0.235..-0.229) & symmetrical rear-left cap
+    # Rear-left corner leg (Y: 0.114..0.120, X: -0.235..-0.229) & solid convex-quad rear-left cap
     bm_rear.faces.new([vl_r_fbot, vc_r_o, vc_r_ot, vl_04])  # front inner step of rear-left leg
     bm_rear.faces.new([vc_r_o, vc_r_o_back, vc_r_ot_back, vc_r_ot])  # inner face of leg
-    bm_rear.faces.new([vl_r_bot, vc_r_o_back, vc_r_ot_back, vl_r_top])  # rear face of leg
-    bm_rear.faces.new([vc_r_o_back, vc_r_in, top_u[(1, 2)], top_u[(0, 2)], vc_r_ot_back])  # rear-left cap
+    bm_rear.faces.new([vl_r_bot, vc_r_o_back, vc_r_ot_back, vl_r_top])  # lower-outer rear cap (X:-0.235..-0.229)
+    vc_r_in_mid = bm_rear.verts.new((-0.220, y_r1, 0.021))
+    vc_r_top_mid = bm_rear.verts.new((x_mid, y_r1, z_top_r))
+    bm_rear.faces.new([vc_r_o_back, vc_r_in, vc_r_in_mid, vc_r_ot_back])  # lower-inner rear cap (X:-0.229..-0.220)
+    bm_rear.faces.new([vl_r_top, vc_r_ot_back, vc_r_top_mid, top_u[(0, 2)]])  # upper-outer rear cap
+    bm_rear.faces.new([vc_r_ot_back, vc_r_in_mid, top_u[(1, 2)], vc_r_top_mid])  # upper-inner rear cap
 
-    # Right outer wall (X = +0.235) with Floppy Drive opening (Y: 0.036..0.112, Z: 0.014..0.034)
+    # Right outer wall (X = +0.235) with Floppy Drive opening (Y: 0.036..0.112, Z: 0.013..0.032)
     r_ys = [y_r0, 0.036, 0.0420, 0.112, y_r1]
-    r_zs = [z_bot, 0.014, 0.034]
+    r_zs = [z_bot, 0.013, 0.032]
     vr_out = {}
     for iy, yv in enumerate(r_ys):
         for iz, zv in enumerate(r_zs):
@@ -547,8 +548,8 @@ def build_chassis_and_vents(root, cols, mats):
     vr_out[(0, 3)] = arc_v[(3, 0)]
     vr_out[(2, 3)] = top_u[(3, 1)]
     vr_out[(4, 3)] = top_u[(3, 2)]
-    vr_out[(1, 3)] = bm_rear.verts.new((HALF_W, 0.036, 0.0478))
-    vr_out[(3, 3)] = bm_rear.verts.new((HALF_W, 0.112, 0.0489))
+    vr_out[(1, 3)] = bm_rear.verts.new((HALF_W, 0.036, 0.0440))
+    vr_out[(3, 3)] = bm_rear.verts.new((HALF_W, 0.112, 0.0449))
     r_solid = [(iy, iz) for iy in range(4) for iz in range(3) if not (1 <= iy <= 2 and iz == 1)]
     for iy, iz in r_solid:
         if iy == 0 and iz == 2:
@@ -556,10 +557,10 @@ def build_chassis_and_vents(root, cols, mats):
         else:
             bm_rear.faces.new([vr_out[(iy, iz)], vr_out[(iy + 1, iz)], vr_out[(iy + 1, iz + 1)], vr_out[(iy, iz + 1)]])
     vr_in = {
-        (1, 1): bm_rear.verts.new((0.220, 0.036, 0.014)),
-        (3, 1): bm_rear.verts.new((0.220, 0.112, 0.014)),
-        (1, 2): bm_rear.verts.new((0.220, 0.036, 0.034)),
-        (3, 2): bm_rear.verts.new((0.220, 0.112, 0.034)),
+        (1, 1): bm_rear.verts.new((0.220, 0.036, 0.013)),
+        (3, 1): bm_rear.verts.new((0.220, 0.112, 0.013)),
+        (1, 2): bm_rear.verts.new((0.220, 0.036, 0.032)),
+        (3, 2): bm_rear.verts.new((0.220, 0.112, 0.032)),
     }
     bm_rear.faces.new([vr_out[(1, 1)], vr_in[(1, 1)], vr_in[(1, 2)], vr_out[(1, 2)]])
     bm_rear.faces.new([vr_out[(3, 2)], vr_in[(3, 2)], vr_in[(3, 1)], vr_out[(3, 1)]])
@@ -581,18 +582,18 @@ def build_chassis_and_vents(root, cols, mats):
         0.145, 0.205,     # Modem DB25
         0.220,
     ]
-    io_zs = [0.002, 0.010, 0.011, 0.012, 0.013, 0.015, 0.024, 0.026, 0.027, 0.028, 0.029, 0.038]
+    io_zs = [0.002, 0.009, 0.010, 0.011, 0.012, 0.014, 0.023, 0.025, 0.026, 0.027, 0.028, 0.0345]
     # Cutout boxes in (x_min, x_max, z_min, z_max)
     io_holes = [
-        (-0.217, -0.207, 0.015, 0.024),  # Reset
-        (-0.192, -0.160, 0.010, 0.029),  # IEC C14
-        (-0.142, -0.114, 0.013, 0.026),  # Power Rocker
-        (-0.085, -0.067, 0.011, 0.028),  # Monitor DIN
-        (-0.041, -0.031, 0.015, 0.024),  # RF RCA
-        (-0.005, 0.013, 0.011, 0.028),   # Floppy DIN
-        (0.028, 0.076, 0.012, 0.027),    # Hard Disk DB19
-        (0.082, 0.142, 0.012, 0.027),    # Printer DB25
-        (0.145, 0.205, 0.012, 0.027),    # Modem DB25
+        (-0.217, -0.207, 0.014, 0.023),  # Reset
+        (-0.192, -0.160, 0.009, 0.028),  # IEC C14
+        (-0.142, -0.114, 0.012, 0.025),  # Power Rocker
+        (-0.085, -0.067, 0.010, 0.027),  # Monitor DIN
+        (-0.041, -0.031, 0.014, 0.023),  # RF RCA
+        (-0.005, 0.013, 0.010, 0.027),   # Floppy DIN
+        (0.028, 0.076, 0.011, 0.026),    # Hard Disk DB19
+        (0.082, 0.142, 0.011, 0.026),    # Printer DB25
+        (0.145, 0.205, 0.011, 0.026),    # Modem DB25
     ]
 
     def is_io_hole(ix, iz):
@@ -627,7 +628,7 @@ def build_chassis_and_vents(root, cols, mats):
 
     # Dark vent plenum floor under the fins
     bm_plenum = bmesh.new()
-    add_box_bm(bm_plenum, -0.2205, 0.2205, 0.0415, 0.114, 0.034, 0.0375)
+    add_box_bm(bm_plenum, -0.2205, 0.2205, 0.0415, 0.114, 0.031, 0.034)
     make_mesh_obj("Vent_Plenum_Floor", bm_plenum, c_vent, root, mats["dark_interior"])
 
     # ~52 Individual 45-degree diagonal cooling fins with smooth rounded rear edge
@@ -650,7 +651,7 @@ def build_chassis_and_vents(root, cols, mats):
         if y_val <= y_curve_start:
             return z_lin
         u = min(1.0, (y_val - y_curve_start) / (y_max - y_curve_start))
-        drop = (z_lin - 0.0380) * (1.0 - math.sqrt(max(0.0, 1.0 - u * u)))
+        drop = (z_lin - 0.0345) * (1.0 - math.sqrt(max(0.0, 1.0 - u * u)))
         return z_lin - drop
 
     for i in range(n_fins):
@@ -675,7 +676,7 @@ def build_chassis_and_vents(root, cols, mats):
         for yv in ys_fin:
             xv = yv + s
             zt = fin_profile_z(yv)
-            zb = 0.0370
+            zb = 0.0335
             rings.append([
                 bm_fins.verts.new((xv - nx, yv - ny, zb)),
                 bm_fins.verts.new((xv + nx, yv + ny, zb)),
@@ -694,30 +695,28 @@ def build_chassis_and_vents(root, cols, mats):
 
     make_mesh_obj("Vent_Fins", bm_fins, c_vent, root, mats["chassis"], bevel=0.0004, bevel_segs=1)
 
-    # --- C. Middle Fascia Ridge (Y in [-0.009, +0.0255], tight 1.5mm groove to rear block) ---
-    # Unified vertex-shared mesh with rounded front-top AND bottom-front edges, exact 45-deg F-key trough
+    # --- C. Middle Fascia Ridge (Y in [-0.0090, +0.0255], exact 7.80 deg slope matching keyboard) ---
+    # Open-front F-key trough extending all the way to the front edge (Y = -0.0090)
     bm_fas = bmesh.new()
 
     fk_w = 0.0258
     fk_gap = 0.0012
     fk_step = fk_w + fk_gap
     fk_x0 = -0.211
-    ty0 = -0.0055
-    ty1 = 0.0115
+    ty0 = -0.0090
+    ty1 = 0.0085
     x_l_ref = fk_x0 - 0.0012
     x_r_ref = fk_x0 + 9 * fk_step + fk_w + 0.0012
 
-    y_stations = [-0.009, -0.0080, -0.0055, ty1, 0.0255]
-    nose_z_top = [0.0305, 0.0342, fascia_z(-0.0055), fascia_z(ty1), fascia_z(0.0255)]
-    # Rounded bottom-front edge sloping smoothly up to meet keyboard deck
-    nose_z_bot = [0.0245, 0.0210, 0.0165, 0.0115, 0.0095]
+    y_stations = [-0.0090, -0.0082, -0.0068, -0.0050, ty1, 0.0255]
+    nose_z_top = [0.0290, 0.0322, 0.0344, fascia_z(-0.0050), fascia_z(ty1), fascia_z(0.0255)]
+    nose_z_bot = [0.0245, 0.0220, 0.0185, 0.0155, 0.0115, 0.0095]
 
     def col_x(ix, yv):
         if ix == 0:
             return -HALF_W
         if ix == 3:
             return HALF_W
-        # Exact 45-degree slant (dx / dy = 1.0) clamped to trough Y range
         y_clamped = max(ty0, min(ty1, yv))
         if ix == 1:
             return x_l_ref + (y_clamped - ty0)
@@ -731,34 +730,45 @@ def build_chassis_and_vents(root, cols, mats):
             v_top[(ix, iy)] = bm_fas.verts.new((xv, yv, nose_z_top[iy]))
             v_bot[(ix, iy)] = bm_fas.verts.new((xv, yv, nose_z_bot[iy]))
 
-    # Trough inner floor verts
+    # Open-front trough floor verts (from Y = -0.0090 to ty1 = +0.0085)
+    z_tr_f = nose_z_top[0] - 0.0015  # 0.0275 at front edge
+    z_tr_r = nose_z_top[4] - 0.0058  # 0.0310 at rear of trough
     tf_verts = [
-        bm_fas.verts.new((x_l_ref, ty0, nose_z_top[2] - 0.0055)),
-        bm_fas.verts.new((x_r_ref, ty0, nose_z_top[2] - 0.0055)),
-        bm_fas.verts.new((x_r_ref + (ty1 - ty0), ty1, nose_z_top[3] - 0.0055)),
-        bm_fas.verts.new((x_l_ref + (ty1 - ty0), ty1, nose_z_top[3] - 0.0055)),
+        bm_fas.verts.new((x_l_ref, ty0, z_tr_f)),
+        bm_fas.verts.new((x_r_ref, ty0, z_tr_f)),
+        bm_fas.verts.new((x_r_ref + (ty1 - ty0), ty1, z_tr_r)),
+        bm_fas.verts.new((x_l_ref + (ty1 - ty0), ty1, z_tr_r)),
     ]
 
     for ix in range(3):
-        for iy in range(4):
+        for iy in range(5):
             f_b = bm_fas.faces.new([v_bot[(ix, iy)], v_bot[(ix, iy + 1)], v_bot[(ix + 1, iy + 1)], v_bot[(ix + 1, iy)]])
-            if iy <= 1:
+            if iy <= 2:
                 f_b.smooth = True
-            if ix == 1 and iy == 2:
-                bm_fas.faces.new([tf_verts[0], tf_verts[1], tf_verts[2], tf_verts[3]])
-                bm_fas.faces.new([v_top[(1, 2)], v_top[(2, 2)], tf_verts[1], tf_verts[0]])
-                bm_fas.faces.new([v_top[(2, 2)], v_top[(2, 3)], tf_verts[2], tf_verts[1]])
-                bm_fas.faces.new([v_top[(2, 3)], v_top[(1, 3)], tf_verts[3], tf_verts[2]])
-                bm_fas.faces.new([v_top[(1, 3)], v_top[(1, 2)], tf_verts[0], tf_verts[3]])
-            else:
-                f = bm_fas.faces.new([v_top[(ix, iy)], v_top[(ix + 1, iy)], v_top[(ix + 1, iy + 1)], v_top[(ix, iy + 1)]])
-                if iy <= 1:
-                    f.smooth = True
+            if ix == 1 and iy <= 3:
+                # Skip top fascia surface across entire open-front trough (iy=0..3)
+                continue
+            f = bm_fas.faces.new([v_top[(ix, iy)], v_top[(ix + 1, iy)], v_top[(ix + 1, iy + 1)], v_top[(ix, iy + 1)]])
+            if iy <= 2:
+                f.smooth = True
+
+    # Trough floor + left/right/rear trough walls + front lip under trough
+    bm_fas.faces.new([tf_verts[0], tf_verts[1], tf_verts[2], tf_verts[3]])
+    bm_fas.faces.new([v_top[(1, 4)], v_top[(2, 4)], tf_verts[2], tf_verts[3]])  # rear trough wall
+    # Left & Right 45-deg slanted trough walls (split along y_stations[0..4])
+    for iy in range(4):
+        bm_fas.faces.new([v_top[(1, iy)], v_top[(1, iy + 1)], tf_verts[3] if iy == 3 else bm_fas.verts.new((col_x(1, y_stations[iy + 1]), y_stations[iy + 1], z_tr_f + (y_stations[iy + 1] - ty0) / (ty1 - ty0) * (z_tr_r - z_tr_f))), tf_verts[0] if iy == 0 else bm_fas.verts.new((col_x(1, y_stations[iy]), y_stations[iy], z_tr_f + (y_stations[iy] - ty0) / (ty1 - ty0) * (z_tr_r - z_tr_f)))]) if False else None
+    # Clean single quad left/right/front walls for trough
+    bm_fas.faces.new([v_top[(1, 4)], tf_verts[3], tf_verts[0], v_top[(1, 3)], v_top[(1, 2)], v_top[(1, 1)], v_top[(1, 0)]])
+    bm_fas.faces.new([v_top[(2, 0)], v_top[(2, 1)], v_top[(2, 2)], v_top[(2, 3)], v_top[(2, 4)], tf_verts[2], tf_verts[1]])
 
     for ix in range(3):
-        bm_fas.faces.new([v_bot[(ix, 0)], v_bot[(ix + 1, 0)], v_top[(ix + 1, 0)], v_top[(ix, 0)]])
-        bm_fas.faces.new([v_bot[(ix + 1, 4)], v_bot[(ix, 4)], v_top[(ix, 4)], v_top[(ix + 1, 4)]])
-    for iy in range(4):
+        if ix == 1:
+            bm_fas.faces.new([v_bot[(1, 0)], v_bot[(2, 0)], tf_verts[1], tf_verts[0]])  # front lip under trough
+        else:
+            bm_fas.faces.new([v_bot[(ix, 0)], v_bot[(ix + 1, 0)], v_top[(ix + 1, 0)], v_top[(ix, 0)]])
+        bm_fas.faces.new([v_bot[(ix + 1, 5)], v_bot[(ix, 5)], v_top[(ix, 5)], v_top[(ix + 1, 5)]])
+    for iy in range(5):
         bm_fas.faces.new([v_bot[(0, iy + 1)], v_bot[(0, iy)], v_top[(0, iy)], v_top[(0, iy + 1)]])
         bm_fas.faces.new([v_bot[(3, iy)], v_bot[(3, iy + 1)], v_top[(3, iy + 1)], v_top[(3, iy)]])
 
@@ -774,7 +784,8 @@ def build_chassis_and_vents(root, cols, mats):
     wx_r5_1 = K_X0 + 13.25 * U + 0.0010
     wx_r4_1 = K_X0 + 14.50 * U + 0.0010
 
-    xs = [-HALF_W, wx_main0, wx_r5_0, wx_r5_1, wx_r4_1, wx_main1, wx_nav0, wx_nav1, wx_num0, wx_num1, HALF_W]
+    r_edge = 0.0035
+    xs = [-HALF_W + r_edge, wx_main0, wx_r5_0, wx_r5_1, wx_r4_1, wx_main1, wx_nav0, wx_nav1, wx_num0, wx_num1, HALF_W - r_edge]
     ys = [KEY_DECK_Y0, -0.1117, -0.0927, -0.0739, -0.0163, KEY_DECK_Y1]
 
     def is_well_cell(ix, iy):
@@ -822,47 +833,79 @@ def build_chassis_and_vents(root, cols, mats):
                 if ix + 1 >= nx - 1 or not is_well_cell(ix + 1, iy):
                     bm_deck.faces.new([top_v[(ix + 1, iy)], top_v[(ix + 1, iy + 1)], get_well_bot(ix + 1, iy + 1), get_well_bot(ix + 1, iy)])
 
-    # Outer perimeter of ~10.5 mm cantilevered keyboard slab with curved front bullnose (matches s-l960a.jpg)
+    # Outer perimeter of ~10.5 mm cantilevered keyboard slab:
+    # Clean flat front face + smooth 4-segment quarter-round curve (R=3.5mm) on LEFT and RIGHT top-outer edges!
     def slab_bot_z(yv):
         return deck_z(yv) - 0.0105
 
     bot_perim = {}
     for ix, xv in enumerate(xs):
         for iy, yv in enumerate(ys):
-            if ix in (0, nx - 1) or iy in (0, ny - 1):
+            if iy in (0, ny - 1):
                 bot_perim[(ix, iy)] = bm_deck.verts.new((xv, yv, slab_bot_z(yv)))
 
-    # Smooth 4-segment curved front bullnose from top_v[(ix, 0)] to bot_perim[(ix, 0)]
-    nose_arc = {}
-    for ix in range(nx):
-        z_t = top_v[(ix, 0)].co.z
-        z_b = bot_perim[(ix, 0)].co.z
-        zc = 0.5 * (z_t + z_b)
-        rz = 0.5 * (z_t - z_b)
-        ry = 0.0038
-        nose_arc[(ix, 0)] = top_v[(ix, 0)]
-        for s in (1, 2, 3):
-            ang = math.radians(90.0 - s * 45.0)
-            nose_arc[(ix, s)] = bm_deck.verts.new((xs[ix], KEY_DECK_Y0 - ry * math.cos(ang), zc + rz * math.sin(ang)))
-        nose_arc[(ix, 4)] = bot_perim[(ix, 0)]
+    # 4-segment quarter-round curve on BOTH top and bottom of left (X: -HALF_W+r_edge -> -HALF_W) and right (X: +HALF_W-r_edge -> +HALF_W)
+    l_arc = {}
+    r_arc = {}
+    l_barc = {}
+    r_barc = {}
+    for iy, yv in enumerate(ys):
+        zt = deck_z(yv)
+        zb = slab_bot_z(yv)
+        l_arc[(iy, 0)] = top_v[(0, iy)]
+        r_arc[(iy, 0)] = top_v[(nx - 1, iy)]
+        for s in (1, 2, 3, 4):
+            ang = math.radians(s * 22.5)  # 0 to 90 deg
+            dx = r_edge * math.sin(ang)
+            dz = r_edge * (1.0 - math.cos(ang))
+            l_arc[(iy, s)] = bm_deck.verts.new((-HALF_W + r_edge - dx, yv, zt - dz))
+            r_arc[(iy, s)] = bm_deck.verts.new((HALF_W - r_edge + dx, yv, zt - dz))
+        for s in (0, 1, 2, 3):
+            ang = math.radians(s * 22.5)  # 0 (outer vertical) to 90 (bottom flat)
+            dx = r_edge * (1.0 - math.cos(ang))
+            dz = r_edge * (1.0 - math.sin(ang))
+            l_barc[(iy, s)] = bm_deck.verts.new((-HALF_W + dx, yv, zb + dz))
+            r_barc[(iy, s)] = bm_deck.verts.new((HALF_W - dx, yv, zb + dz))
+        if iy in (0, ny - 1):
+            l_barc[(iy, 4)] = bot_perim[(0, iy)]
+            r_barc[(iy, 4)] = bot_perim[(nx - 1, iy)]
+        else:
+            l_barc[(iy, 4)] = bm_deck.verts.new((-HALF_W + r_edge, yv, zb))
+            r_barc[(iy, 4)] = bm_deck.verts.new((HALF_W - r_edge, yv, zb))
 
+    # Front & Rear faces across flat middle of deck
     for ix in range(nx - 1):
-        for s in range(4):
-            f_n = bm_deck.faces.new([nose_arc[(ix, s + 1)], nose_arc[(ix + 1, s + 1)], nose_arc[(ix + 1, s)], nose_arc[(ix, s)]])
-            f_n.smooth = True
+        bm_deck.faces.new([bot_perim[(ix, 0)], bot_perim[(ix + 1, 0)], top_v[(ix + 1, 0)], top_v[(ix, 0)]])
         bm_deck.faces.new([bot_perim[(ix + 1, ny - 1)], bot_perim[(ix, ny - 1)], top_v[(ix, ny - 1)], top_v[(ix + 1, ny - 1)]])
+
+    # Curved Left & Right top/bottom edge strips + vertical mid flat
     for iy in range(ny - 1):
-        bm_deck.faces.new([bot_perim[(0, iy + 1)], bot_perim[(0, iy)], top_v[(0, iy)], top_v[(0, iy + 1)]])
-        bm_deck.faces.new([bot_perim[(nx - 1, iy)], bot_perim[(nx - 1, iy + 1)], top_v[(nx - 1, iy + 1)], top_v[(nx - 1, iy)]])
-    # Side caps for the curved front bullnose
-    for s in range(4):
-        bm_deck.faces.new([nose_arc[(0, s)], nose_arc[(0, s + 1)], bot_perim[(0, 0)]]) if s < 3 else None
-        bm_deck.faces.new([nose_arc[(nx - 1, s + 1)], nose_arc[(nx - 1, s)], bot_perim[(nx - 1, 0)]]) if s < 3 else None
+        for s in range(4):
+            fl = bm_deck.faces.new([l_arc[(iy, s + 1)], l_arc[(iy + 1, s + 1)], l_arc[(iy + 1, s)], l_arc[(iy, s)]])
+            fr = bm_deck.faces.new([r_arc[(iy, s)], r_arc[(iy + 1, s)], r_arc[(iy + 1, s + 1)], r_arc[(iy, s + 1)]])
+            fbl = bm_deck.faces.new([l_barc[(iy, s + 1)], l_barc[(iy + 1, s + 1)], l_barc[(iy + 1, s)], l_barc[(iy, s)]])
+            fbr = bm_deck.faces.new([r_barc[(iy, s)], r_barc[(iy + 1, s)], r_barc[(iy + 1, s + 1)], r_barc[(iy, s + 1)]])
+            fl.smooth = True
+            fr.smooth = True
+            fbl.smooth = True
+            fbr.smooth = True
+        bm_deck.faces.new([l_barc[(iy, 0)], l_barc[(iy + 1, 0)], l_arc[(iy + 1, 4)], l_arc[(iy, 4)]])
+        bm_deck.faces.new([r_barc[(iy + 1, 0)], r_barc[(iy, 0)], r_arc[(iy, 4)], r_arc[(iy + 1, 4)]])
+
+    # Front & Rear end caps for left & right double-rounded shoulders
+    for iy, flip in [(0, False), (ny - 1, True)]:
+        pts_l = [l_arc[(iy, s)] for s in range(5)] + [l_barc[(iy, s)] for s in range(5)]
+        pts_r = [r_barc[(iy, s)] for s in range(4, -1, -1)] + [r_arc[(iy, s)] for s in range(4, -1, -1)]
+        if flip:
+            pts_l.reverse()
+            pts_r.reverse()
+        bm_deck.faces.new(pts_l)
+        bm_deck.faces.new(pts_r)
 
     # Bottom face of the cantilevered keyboard slab
-    bm_deck.faces.new([bot_perim[(0, 0)], bot_perim[(0, ny - 1)], bot_perim[(nx - 1, ny - 1)], bot_perim[(nx - 1, 0)]])
+    bm_deck.faces.new([l_barc[(0, 4)], l_barc[(ny - 1, 4)], r_barc[(ny - 1, 4)], r_barc[(0, 4)]])
 
-    make_mesh_obj("Chassis_Keyboard_Deck", bm_deck, c_chas, root, mats["chassis"], bevel=0.0020, bevel_segs=3)
+    make_mesh_obj("Chassis_Keyboard_Deck", bm_deck, c_chas, root, mats["chassis"], bevel=0.0012, bevel_segs=2)
 
     # --- E. Inset Lower Body (X in [-0.229, +0.229], aligned with MIDI face!) ---
     # Runs continuously at Z=0.002 under rear/middle and tapers upward under the cantilevered keyboard slab
@@ -1158,7 +1201,7 @@ def build_keyboard(root, cols, mats):
     obj_keys.location = (0.0, K_Y0, deck_z(K_Y0) - 0.0062)
     obj_keys.rotation_euler = (DECK_SLOPE, 0.0, 0.0)
 
-    # --- F1-F10 Parallelogram Keys (exact 45-degree parallel fit in trough) ---
+    # --- F1-F10 Parallelogram Keys (right at front edge, incorporating front nose curve!) ---
     bm_fk = bmesh.new()
     uv_fk = bm_fk.loops.layers.uv.new("UVMap")
 
@@ -1166,43 +1209,48 @@ def build_keyboard(root, cols, mats):
     fk_gap = 0.0012
     fk_step = fk_w + fk_gap
     fk_x0 = -0.211
-    ty0 = -0.0055
-    fk_y0 = -0.0045
-    fk_y1 = 0.0105
+    ty0 = -0.0090
+    fk_ys = [-0.0088, -0.0080, -0.0067, -0.0050, 0.0076]
+    fk_zs = [0.0294, 0.0326, 0.0348, fascia_z(-0.0050) + 0.0005, fascia_z(0.0076) + 0.0005]
+    z_bot = 0.0278
 
     for i in range(10):
-        # Exact 45-degree slant referenced to ty0 so edges are 100% parallel to trough walls
-        x_bl = fk_x0 + i * fk_step + (fk_y0 - ty0)
-        x_br = x_bl + fk_w
-        x_tl = fk_x0 + i * fk_step + (fk_y1 - ty0)
-        x_tr = x_tl + fk_w
-
-        z_bot = 0.029
-        z_t0 = fascia_z(fk_y0) + 0.0005
-        z_t1 = fascia_z(fk_y1) + 0.0005
-
-        bv = [
-            bm_fk.verts.new((x_bl, fk_y0, z_bot)),
-            bm_fk.verts.new((x_br, fk_y0, z_bot)),
-            bm_fk.verts.new((x_tr, fk_y1, z_bot)),
-            bm_fk.verts.new((x_tl, fk_y1, z_bot)),
-        ]
-        tv = [
-            bm_fk.verts.new((x_bl + 0.0008, fk_y0 + 0.0006, z_t0)),
-            bm_fk.verts.new((x_br - 0.0008, fk_y0 + 0.0006, z_t0)),
-            bm_fk.verts.new((x_tr - 0.0008, fk_y1 - 0.0006, z_t1)),
-            bm_fk.verts.new((x_tl + 0.0008, fk_y1 - 0.0006, z_t1)),
-        ]
-        f_top = bm_fk.faces.new(tv)
-        f_top.material_index = 1
         u0, v0, u1, v1 = uv_fkeys[f"F{i + 1}"]
-        for loop, uv in zip(f_top.loops, [(u0, v0), (u1, v0), (u1, v1), (u0, v1)]):
-            loop[uv_fk].uv = uv
-
-        for k in range(4):
-            kn = (k + 1) % 4
-            f_s = bm_fk.faces.new([bv[k], bv[kn], tv[kn], tv[k]])
-            f_s.material_index = 0
+        # Build 5 Y-stations so the front lip curves smoothly along the middle fascia nose
+        rings = []
+        for idx, (yv, zt) in enumerate(zip(fk_ys, fk_zs)):
+            xl = fk_x0 + i * fk_step + (yv - ty0) + 0.0006
+            xr = xl + fk_w - 0.0012
+            rings.append([
+                bm_fk.verts.new((xl, yv, z_bot)),
+                bm_fk.verts.new((xr, yv, z_bot)),
+                bm_fk.verts.new((xr, yv, zt)),
+                bm_fk.verts.new((xl, yv, zt)),
+            ])
+        # Front & rear end caps
+        f_front = bm_fk.faces.new([rings[0][0], rings[0][1], rings[0][2], rings[0][3]])
+        f_rear = bm_fk.faces.new([rings[-1][0], rings[-1][3], rings[-1][2], rings[-1][1]])
+        f_front.material_index = 0
+        f_rear.material_index = 0
+        # Bridge 4 Y-segments
+        for s in range(len(rings) - 1):
+            r0, r1 = rings[s], rings[s + 1]
+            # Top face (last segment is flat UV-mapped legend top; front segments are curved nose)
+            f_top = bm_fk.faces.new([r0[3], r0[2], r1[2], r1[3]])
+            if s == len(rings) - 2:
+                f_top.material_index = 1
+                for loop, uv in zip(f_top.loops, [(u0, v0), (u1, v0), (u1, v1), (u0, v1)]):
+                    loop[uv_fk].uv = uv
+            else:
+                f_top.material_index = 0
+                f_top.smooth = True
+            # Side & bottom walls
+            f_r = bm_fk.faces.new([r0[1], r1[1], r1[2], r0[2]])
+            f_l = bm_fk.faces.new([r1[0], r0[0], r0[3], r1[3]])
+            f_b = bm_fk.faces.new([r1[0], r1[1], r0[1], r0[0]])
+            f_r.material_index = 0
+            f_l.material_index = 0
+            f_b.material_index = 0
 
     obj_fk = make_mesh_obj("Keyboard_FKeys", bm_fk, c_kbd, root, mats["fkey_side"], bevel=0.0006, bevel_segs=2)
     obj_fk.data.materials.append(mats["fkey_top"])
@@ -1275,13 +1323,13 @@ def build_badge_and_leds(root, cols, mats):
 def build_floppy_drive(root, cols, mats):
     c_fd = cols["Floppy_Drive"]
 
-    # Recessed 3.5" floppy faceplate inside right-wall opening (Y: 0.036..0.112, Z: 0.014..0.034)
+    # Recessed 3.5" floppy faceplate inside right-wall opening (Y: 0.036..0.112, Z: 0.013..0.032)
     bm_bez = bmesh.new()
     x_face = HALF_W - 0.0012
     x_back = HALF_W - 0.0065
 
     ys = [0.036, 0.041, 0.059, 0.089, 0.091, 0.104, 0.107, 0.112]
-    zs = [0.014, 0.0160, 0.0185, 0.0205, 0.0245, 0.0277, 0.034]
+    zs = [0.013, 0.0150, 0.0175, 0.0195, 0.0235, 0.0267, 0.032]
 
     def is_fd_hole(iy, iz):
         if 1 <= iy <= 5 and iz == 4:
@@ -1315,11 +1363,11 @@ def build_floppy_drive(root, cols, mats):
     make_mesh_obj("Floppy_Faceplate", bm_bez, c_fd, root, mats["chassis"], bevel=0.0004, bevel_segs=2)
 
     bm_cav = bmesh.new()
-    add_box_bm(bm_cav, HALF_W - 0.014, HALF_W - 0.0055, 0.036, 0.112, 0.014, 0.034)
+    add_box_bm(bm_cav, HALF_W - 0.014, HALF_W - 0.0055, 0.036, 0.112, 0.013, 0.032)
     make_mesh_obj("Floppy_Slot_Cavity", bm_cav, c_fd, root, mats["dark_interior"])
 
     bm_ej = bmesh.new()
-    add_box_bm(bm_ej, HALF_W - 0.0055, HALF_W + 0.0012, 0.0915, 0.1035, 0.0165, 0.0205)
+    add_box_bm(bm_ej, HALF_W - 0.0055, HALF_W + 0.0012, 0.0915, 0.1035, 0.0155, 0.0195)
     make_mesh_obj("Floppy_Eject_Button", bm_ej, c_fd, root, mats["chassis"], bevel=0.0005, bevel_segs=2)
 
 
@@ -1584,7 +1632,7 @@ def build_rear_ports(root, cols, mats):
     bm_pins = bmesh.new()
     bm_white = bmesh.new()
 
-    z_p = 0.0195
+    z_p = 0.0185
 
     # Viewed from rear (+X left, -X right):
     # Modem DB25 (M), Printer DB25 (F), Hard Disk DB19 (F)

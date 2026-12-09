@@ -29,7 +29,7 @@ from pathlib import Path
 ROOT = Path(__file__).resolve().parent.parent
 BUILD = ROOT / "build" / "game"
 DIST = ROOT / "dist"
-VER = "1.5.3"
+VER = "1.5.4"
 DATE = os.environ.get("DATE", datetime.date.today().isoformat())
 
 # Minimal Atari TOS DESKTOP.INF (TOS 1.x) and NEWDESK.INF (TOS 2.x/3.x) that auto-run A:\RUNME.TOS

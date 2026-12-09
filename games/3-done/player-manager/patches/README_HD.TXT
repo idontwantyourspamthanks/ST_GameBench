@@ -1,8 +1,13 @@
-Player Manager v1.5.3 enhanced by dad_prg (patched PP HAGA hard-disk conversion)
+Player Manager v1.5.4 enhanced by dad_prg (patched PP HAGA hard-disk conversion)
 
 Copy the PLAYERME folder to your Atari ST/STE hard disk (or Hatari GEMDOS drive)
 and run RUNME.TOS. Requires 2 MB RAM or more (verified on Hatari and MiSTerFPGA
 across 2 MB & 4 MB Atari STE/ST with real ACSI HDDRIVER .vhd).
+
+What's New in v1.5.4:
+- Neutralized all 3 remaining hidden Kick Off 2 anti-tamper checksum traps
+  ($014956, $015c62, $019918) in KO2ENG.BIN (both Classic ST and STE modes),
+  and switched the STE Blitter column mirror to shared-bus ($80) + BUSY poll.
 
 What's New in v1.5.3:
 - Fixed swapped Home/Away colours on the transparent radar dots and bottom HUD.

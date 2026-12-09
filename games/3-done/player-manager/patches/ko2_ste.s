@@ -2770,7 +2770,9 @@ cmd9_blit_col:
         addi.l  #RING_BYTES,d5
         move.l  d5,14(a4)
         move.w  #RING_H,20(a4)
-        move.b  d3,24(a4)
+        move.b  #$80,24(a4)
+.c9_wt: btst    #7,24(a4)
+        bne.s   .c9_wt
 .c9_done:
         movem.l (sp)+,d3-d7/a1-a4
         rts

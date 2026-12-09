@@ -282,11 +282,24 @@ ste_install_hooks:
         move.w  d1,$01fca0.l            ; rts (radar ball dot — protects STE_SAV_B @ $078000!)
         move.l  #$60000036,$01f9e0.l    ; bra.w $01fa18 (skip $078000 solid underline!)
 
-        ; Neutralize KO2 goalkeeper anti-tamper checksum trap ($01e95c -> $01e976: bne.w $214b6)
+        ; Neutralize all 4 live KO2 anti-tamper checksum traps
+        move.l  #$4e714e71,d0
         cmpi.l  #$66002b3e,$01e976.l
-        bne.s   .ih_no_at
-        move.l  #$4e714e71,$01e976.l    ; nop ; nop
-.ih_no_at:
+        bne.s   .ih_at2
+        move.l  d0,$01e976.l            ; Trap #1: GK checksum ($01e95c -> bne.w $214b6)
+.ih_at2:
+        cmpi.l  #$4fef0012,$019918.l
+        bne.s   .ih_at3
+        move.l  d0,$019918.l            ; Trap #2: $0198f0 checksum -> lea $12(sp),sp
+.ih_at3:
+        cmpi.l  #$67024ed2,$015c62.l
+        bne.s   .ih_at4
+        move.l  d0,$015c62.l            ; Trap #3: $015c4a checksum -> jmp (a2)
+.ih_at4:
+        cmpi.l  #$66002f64,$014956.l
+        bne.s   .ih_at_done
+        move.l  d0,$014956.l            ; Trap #4: $01493e checksum -> bne.w $0178bc
+.ih_at_done:
 .ih_abort:
         rts
 
@@ -2799,7 +2812,9 @@ cmd9_blit_col:
         addi.l  #RING_BYTES,d5
         move.l  d5,14(a4)
         move.w  #RING_H,20(a4)
-        move.b  d3,24(a4)
+        move.b  #$80,24(a4)
+.c9_wt: btst    #7,24(a4)
+        bne.s   .c9_wt
 .c9_done:
         movem.l (sp)+,d3-d7/a1-a4
         rts
@@ -2921,7 +2936,7 @@ ste_title_credit:
 .tf_ok: rts
 
 str_credit:
-        dc.b    "enhanced by dad_prg v1.0.4",0
+        dc.b    "enhanced by dad_prg v1.0.5",0
         even
 
 ; Tiny 3x6 glyphs in high nibble (bits 7..4)
@@ -2944,6 +2959,7 @@ tc_font:
         dc.b    '2',$40,$a0,$20,$40,$80,$e0
         dc.b    '3',$e0,$20,$60,$20,$20,$e0
         dc.b    '4',$a0,$a0,$e0,$20,$20,$20
+        dc.b    '5',$e0,$80,$e0,$20,$20,$e0
         dc.b    '.',$00,$00,$00,$00,$00,$40
         dc.b    '0',$40,$a0,$a0,$a0,$a0,$40
         dc.b    0

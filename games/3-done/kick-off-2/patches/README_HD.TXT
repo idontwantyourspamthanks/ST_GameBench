@@ -1,5 +1,10 @@
-Kick Off 2 + World Cup 90 — Atari STE Enhanced (v1.0.4)
-enhanced by dad_prg v1.0.4
+Kick Off 2 + World Cup 90 — Atari STE Enhanced (v1.0.5)
+enhanced by dad_prg v1.0.5
+
+What's New in v1.0.5:
+- Neutralized all 3 remaining hidden KO2 anti-tamper checksum traps ($014956,
+  $015c62, $019918) and switched the Blitter column mirror to shared-bus ($80)
+  with BUSY polling.
 
 What's New in v1.0.4:
 - Fixed swapped Home/Away colours on the transparent radar dots and bottom HUD.

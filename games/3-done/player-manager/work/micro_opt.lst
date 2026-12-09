@@ -1071,7 +1071,7 @@ Source: "/home/ryan/Code/AtariST/gamebench/games/3-done/player-manager/patches/m
 00:000B3AA0 4CDF07FF        	  1009:         movem.l (sp)+,d0-d7/a0-a2
 00:000B3AA4 4E75            	  1010:         rts
                             	  1011: 
-00:000B3AA6 56312E352E332045	  1012: cr_txt:  dc.b   "V1.5.3 ENHANCED BY DAD_PRG",0
+00:000B3AA6 56312E352E342045	  1012: cr_txt:  dc.b   "V1.5.4 ENHANCED BY DAD_PRG",0
 00:000B3AAE 4E48414E43454420
 00:000B3AB6 4259204441445F50
 00:000B3ABE 5247

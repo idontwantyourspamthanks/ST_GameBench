@@ -372,10 +372,16 @@ stager:
     pm_ram = WORK / "setup_ram.bin"
     if ko2_orig.exists() and ko2_ram.exists() and pm_ram.exists():
         ram = bytearray(ko2_ram.read_bytes())
-        assert ram[0x1e976:0x1e97a] == bytes.fromhex("66002b3e"), (
-            f"unexpected opcode at $01e976 in ko2_ram.bin: {ram[0x1e976:0x1e97a].hex()}"
-        )
-        ram[0x1e976:0x1e97a] = bytes.fromhex("4e714e71")  # nop ; nop (neutralize GK anti-tamper trap)
+        for addr, orig_hex, label in (
+            (0x1E976, "66002b3e", "Trap #1 (GK checksum)"),
+            (0x19918, "4fef0012", "Trap #2 ($0198f0 stack-smash checksum)"),
+            (0x15C62, "67024ed2", "Trap #3 ($015c4a jmp (a2) checksum)"),
+            (0x14956, "66002f64", "Trap #4 ($01493e bne.w checksum)"),
+        ):
+            assert ram[addr:addr+4] == bytes.fromhex(orig_hex), (
+                f"unexpected opcode at ${addr:06x} ({label}): {ram[addr:addr+4].hex()}"
+            )
+            ram[addr:addr+4] = bytes.fromhex("4e714e71")  # nop ; nop
         (BUILD / "FILES" / "KO2ENG.BIN").write_bytes(ram[0x10000:0x24000])
         (BUILD / "FILES" / "KO2HND.BIN").write_bytes(ram[0x6800:0x7020])
         pm_bytes = pm_ram.read_bytes()

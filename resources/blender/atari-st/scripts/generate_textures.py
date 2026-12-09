@@ -290,13 +290,13 @@ def draw_condensed_text(img: Image.Image, pos, text: str, font, fill, scale_x: f
 
 def generate_badge_textures():
     """
-    2048x512 brushed aluminum badge textures for the Atari 520STFM badge:
+    3225x300 (10.75:1 exact 1:1 physical aspect ratio) brushed aluminum badge textures:
     - badge_color.png
     - badge_metallic.png
     - badge_roughness.png
     - badge_bump.png
     """
-    W, H = 2048, 512
+    W, H = 3225, 300
 
     # Base brushed aluminum
     color = Image.new("RGBA", (W, H), (204, 207, 210, 255))
@@ -311,7 +311,7 @@ def generate_badge_textures():
     b_px = bump.load()
     for y in range(H):
         line_delta = rng.randint(-7, 7)
-        for x in range(0, W, 2):
+        for x in range(0, W - 1, 2):
             v = line_delta + rng.randint(-3, 3)
             c_px[x, y] = (204 + v, 207 + v, 210 + v, 255)
             c_px[x + 1, y] = c_px[x, y]
@@ -325,31 +325,30 @@ def generate_badge_textures():
     d_rgh = ImageDraw.Draw(roughness)
     d_bmp = ImageDraw.Draw(bump)
 
-    # Raised bright silver Atari Fuji logo on the left (clear of '/' left slant)
-    fuji_x, fuji_y, fuji_h = 235, 145, 222
+    # Raised bright silver Atari Fuji logo on the left (clear of '/' left slant at x=300)
+    fuji_x, fuji_y, fuji_h = 325, 58, 185
     draw_atari_fuji(d_col, fuji_x, fuji_y, fuji_h, (242, 245, 248, 255))
     draw_atari_fuji(d_met, fuji_x, fuji_y, fuji_h, 252)
     draw_atari_fuji(d_rgh, fuji_x, fuji_y, fuji_h, 42)
     draw_atari_fuji(d_bmp, fuji_x, fuji_y, fuji_h, 220)
 
-    # Atari blue wordmark (condensed, clean gap after Fuji right prong)
-    f_atari = load_font(FONT_SANS_BOLD, 235)
-    atari_pos = (460, 165)
+    # Atari blue wordmark (tall narrow Atari proportions)
+    f_atari = load_font(FONT_SANS_BOLD, 205)
+    atari_pos = (520, 66)
     ATARI_BLUE = (24, 78, 166, 255)
-    draw_condensed_text(color, atari_pos, "ATARI", f_atari, ATARI_BLUE, scale_x=0.84)
-    # For L-mode masks, draw condensed mask onto a temp and composite where mask > 0
+    draw_condensed_text(color, atari_pos, "ATARI", f_atari, ATARI_BLUE, scale_x=0.78)
     for target_img, val in [(metallic, 25), (roughness, 95), (bump, 140)]:
         m_tmp = Image.new("L", (W, H), 0)
-        draw_condensed_text(m_tmp, atari_pos, "ATARI", f_atari, 255, scale_x=0.84)
+        draw_condensed_text(m_tmp, atari_pos, "ATARI", f_atari, 255, scale_x=0.78)
         target_img.paste(val, (0, 0), m_tmp)
 
     # Raised bright silver "520ST" + superscript "FM"
     f_model = load_font(FONT_SANS_BOLD, 195)
-    f_sup = load_font(FONT_SANS_BOLD, 82)
+    f_sup = load_font(FONT_SANS_BOLD, 80)
     SILVER = (242, 245, 248, 255)
 
-    model_pos = (1165, 152)
-    sup_pos = (1735, 154)
+    model_pos = (1880, 56)
+    sup_pos = (2550, 62)
 
     for pos, txt, fnt in [(model_pos, "520ST", f_model), (sup_pos, "FM", f_sup)]:
         d_col.text(pos, txt, font=fnt, fill=SILVER)
