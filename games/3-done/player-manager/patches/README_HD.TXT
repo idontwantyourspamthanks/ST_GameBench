@@ -1,8 +1,17 @@
-Player Manager v1.5 enhanced by dad_prg (patched PP HAGA hard-disk conversion)
+Player Manager v1.5.2 enhanced by dad_prg (patched PP HAGA hard-disk conversion)
 
 Copy the PLAYERME folder to your Atari ST/STE hard disk (or Hatari GEMDOS drive)
 and run RUNME.TOS. Requires 2 MB RAM or more (verified on Hatari and MiSTerFPGA
 across 2 MB & 4 MB Atari STE/ST with real ACSI HDDRIVER .vhd).
+
+What's New in v1.5.2:
+- Fixed a real-hardware Kick Off 2 match crash (screenwide bombs) triggered in
+  goalkeeper situations when an original KO2 anti-tamper checksum collided with
+  patched engine code (fixed in KO2ENG.BIN for both Classic ST and STE modes).
+- Hardened the Atari STE engine (KO2STE.BIN): eliminated unsafe raw sprite
+  fallback, preserved high-word entity flags, added NULL/odd-pointer & IRQ
+  guards, and switched large Blitter fills/mirrors to shared-bus mode ($80)
+  with BUSY polling for IKBD ACIA safety.
 
 What's New in v1.5 ("Custom Nation Editor Edition"):
 - In-Game Custom Nation Editor (right off the Main Menu - click "CUSTOM NATION

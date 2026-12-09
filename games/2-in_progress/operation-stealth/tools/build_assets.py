@@ -78,6 +78,23 @@ def patch_auto00(auto_bytes: bytes) -> bytes:
         # local[3] = obj[0xf0].x;             global[0xe0] = local[3]
         ins = bytes.fromhex("02eb050353e1010302f0010353e00103")
         s3[pos:pos] = ins
+        # Make any pixel inside the 32x18 "OK" sprite box clickable (set costume 0 -> 15; sprite only uses 0 and 13)
+        ok_old = bytes.fromhex("08e6008800b400c8009701e6060000")
+        ok_new = bytes.fromhex("08e6008800b400c8009701e606000f")
+        assert s3.count(ok_old) == 1, f"Expected 1 OK setup in AUTO00 script[3], found {s3.count(ok_old)}"
+        ok_pos = s3.index(ok_old)
+        s3[ok_pos : ok_pos + len(ok_old)] = ok_new
+        # Make any colour picked on the card succeed on the first try
+        for old_hex, new_hex in [
+            ("0f0101022530", "0f0101012530"),   # cmp local[1], local[1] (always equal)
+            ("0f0f000002241d", "0f0f000001241d"), # 1 pick passes immediately
+            ("54f00000022513", "53f00000021f1c"), # set global[0xf0]=2 (Airport room 02) & PASS
+        ]:
+            old_b = bytes.fromhex(old_hex)
+            new_b = bytes.fromhex(new_hex)
+            assert s3.count(old_b) == 1, f"Expected 1 {old_hex} in AUTO00 script[3], found {s3.count(old_b)}"
+            p = s3.index(old_b)
+            s3[p : p + len(old_b)] = new_b
         # Disable Delphine's anti-colouring tamper check (scans MASKB.PI1 for colours 1..8, 12..15)
         scripts[10] = bytearray(b"\x51\x00")
 
@@ -263,8 +280,9 @@ def patch_prc_scripts(prc_bytes: bytes, fn) -> bytes:
     return bytes(out)
 
 
-def story_wrap_timer(script: bytearray, target_bytes: bytes, story_bytes: bytes, lbl1: int = 0x7D, lbl2: int = 0x7E) -> None:
+def story_wrap_timer(script: bytearray, target_bytes: bytes, story_bytes: bytes, lbl1: int = 0x2E, lbl2: int = 0x2F) -> None:
     """Replace `target_bytes` with: if global[0xfe]==1 { story_bytes } else { target_bytes }."""
+    assert lbl1 < 0x32 and lbl2 < 0x32, f"Cine ScriptInstance only supports labels 0..49, got {lbl1}, {lbl2}"
     idx = script.index(target_bytes)
     rep = (
         bytes([0x54, 0xFE, 0x00, 0x00, 0x01, 0x25, lbl1])
@@ -276,8 +294,9 @@ def story_wrap_timer(script: bytearray, target_bytes: bytes, story_bytes: bytes,
     script[idx : idx + len(target_bytes)] = rep
 
 
-def story_skip_death_at_label(script: bytearray, after_header_needle: bytes, end_lbl: int = 0x7F) -> None:
+def story_skip_death_at_label(script: bytearray, after_header_needle: bytes, end_lbl: int = 0x30) -> None:
     """Insert `if global[0xfe]==1 -> END_SCRIPT` right after `after_header_needle`."""
+    assert end_lbl < 0x32, f"Cine ScriptInstance only supports labels 0..49, got {end_lbl}"
     idx = script.index(after_header_needle) + len(after_header_needle)
     ins = bytes([0x54, 0xFE, 0x00, 0x00, 0x01, 0x25, end_lbl, 0x51, 0x1E, end_lbl])
     script[idx:idx] = ins
@@ -287,30 +306,43 @@ def patch_laby_or_egou(prc_bytes: bytes) -> bytes:
     """Story Mode invincibility + F6 maze skip for LABY.PRC / EGOU.PRC."""
     def _patch(scripts: list[bytearray]) -> None:
         # Script 46 (MORT_JOHN): invincible in Story Mode
-        story_skip_death_at_label(scripts[46], b"MORT_JOHN\x00", 0x7F)
+        story_skip_death_at_label(scripts[46], b"MORT_JOHN\x00", 0x30)
         # Script 2 (DRAW_SCREEN): F6 maze skip (global[0xfd]==1 -> clear 0xfd, set 0xe5=9, run script 9)
         s2 = scripts[2]
         idx = s2.index(b"DRAW_SCREEN\x00") + len(b"DRAW_SCREEN\x00")
         skip_blk = bytes([
-            0x54, 0xFD, 0x00, 0x00, 0x01, 0x25, 0x7E,
+            0x54, 0xFD, 0x00, 0x00, 0x01, 0x25, 0x2F,
             0x53, 0xFD, 0x00, 0x00, 0x00,
             0x53, 0xE5, 0x00, 0x00, 0x09,
             0x32, 0x09, 0x51,
-            0x1E, 0x7E,
+            0x1E, 0x2F,
         ])
         s2[idx:idx] = skip_blk
     return patch_prc_scripts(prc_bytes, _patch)
 
 
 def patch_airport_prc(prc_bytes: bytes) -> bytes:
-    """Story Mode 2x oxygen in underwater caves (AIRPORT.PRC script 46)."""
+    """Story Mode 2x oxygen + reliable surface breathing in underwater caves (AIRPORT.PRC scripts 25 & 46)."""
     def _patch(scripts: list[bytearray]) -> None:
         story_wrap_timer(
             scripts[46],
             bytes.fromhex("04ca010002"),  # oxygen bar drain 2 -> 1
             bytes.fromhex("04ca010001"),
-            0x7D, 0x7E,
+            0x2E, 0x2F,
         )
+        # Fix surface breathing threshold (y <= 78 instead of y <= 70) so surfacing in any air pocket
+        # across Rooms 28, 29, 30 (including Room 29's y=77 pocket) always refills oxygen
+        s46 = scripts[46]
+        surf_old = bytes.fromhex("07010200462303")
+        assert s46.count(surf_old) == 1, f"Expected 1 surface threshold in AIRPORT script[46], found {s46.count(surf_old)}"
+        p46 = s46.index(surf_old)
+        s46[p46 : p46 + len(surf_old)] = bytes.fromhex("070102004e2303")
+
+        s25 = scripts[25]
+        exit_old = bytes.fromhex("0701020046200a")
+        assert s25.count(exit_old) == 1, f"Expected 1 exit surface check in AIRPORT script[25], found {s25.count(exit_old)}"
+        p25 = s25.index(exit_old)
+        s25[p25 : p25 + len(exit_old)] = bytes.fromhex("070102004a200a")
     return patch_prc_scripts(prc_bytes, _patch)
 
 
@@ -318,9 +350,9 @@ def patch_bateau7_prc(prc_bytes: bytes) -> bytes:
     """Story Mode +50% underwater rescue timer (BATEAU7.PRC script 13)."""
     def _patch(scripts: list[bytearray]) -> None:
         s13 = scripts[13]
-        story_wrap_timer(s13, bytes.fromhex("0a0100012c"), bytes.fromhex("0a010001c2"), 0x79, 0x7A)
-        story_wrap_timer(s13, bytes.fromhex("0a010000c8"), bytes.fromhex("0a0100012c"), 0x7B, 0x7C)
-        story_wrap_timer(s13, bytes.fromhex("0a0100001e"), bytes.fromhex("0a0100002d"), 0x7D, 0x7E)
+        story_wrap_timer(s13, bytes.fromhex("0a0100012c"), bytes.fromhex("0a010001c2"), 0x2A, 0x2B)
+        story_wrap_timer(s13, bytes.fromhex("0a010000c8"), bytes.fromhex("0a0100012c"), 0x2C, 0x2D)
+        story_wrap_timer(s13, bytes.fromhex("0a0100001e"), bytes.fromhex("0a0100002d"), 0x2E, 0x2F)
     return patch_prc_scripts(prc_bytes, _patch)
 
 
@@ -349,16 +381,16 @@ def patch_sousmar2_prc(prc_bytes: bytes) -> bytes:
 def patch_salle59_prc(prc_bytes: bytes) -> bytes:
     """Story Mode 3x Otto fight timer (SALLE59.PRC script 19)."""
     def _patch(scripts: list[bytearray]) -> None:
-        story_wrap_timer(scripts[19], bytes.fromhex("0a01000082"), bytes.fromhex("0a01000186"), 0x7D, 0x7E)
+        story_wrap_timer(scripts[19], bytes.fromhex("0a01000082"), bytes.fromhex("0a01000186"), 0x2E, 0x2F)
     return patch_prc_scripts(prc_bytes, _patch)
 
 
 def patch_ile_prc(prc_bytes: bytes) -> bytes:
     """Story Mode 3x helicopter / bomb / lifeboat timers (ILE.PRC scripts 22, 24)."""
     def _patch(scripts: list[bytearray]) -> None:
-        story_wrap_timer(scripts[22], bytes.fromhex("0a01000014"), bytes.fromhex("0a0100003c"), 0x7D, 0x7E)
-        story_wrap_timer(scripts[24], bytes.fromhex("0a020000c8"), bytes.fromhex("0a020001f4"), 0x7B, 0x7C)
-        story_wrap_timer(scripts[24], bytes.fromhex("0a02000032"), bytes.fromhex("0a02000096"), 0x7D, 0x7E)
+        story_wrap_timer(scripts[22], bytes.fromhex("0a01000014"), bytes.fromhex("0a0100003c"), 0x2E, 0x2F)
+        story_wrap_timer(scripts[24], bytes.fromhex("0a020000c8"), bytes.fromhex("0a020001f4"), 0x2B, 0x2C)
+        story_wrap_timer(scripts[24], bytes.fromhex("0a02000032"), bytes.fromhex("0a02000096"), 0x2D, 0x2E)
     return patch_prc_scripts(prc_bytes, _patch)
 
 
@@ -421,6 +453,18 @@ def erode_ct_pi1(pi1_bytes: bytes, radius: int = 2) -> bytes:
     return hdr + bytes(out_pix) + pi1_bytes[32034:]
 
 
+def patch_intro_skip(prc_bytes: bytes, clear_on_airport: bool = False) -> bytes:
+    """Mark intro active (global[0xf4]=1) so Esc brings up the Skip Intro dialog."""
+    def _patch(scripts: list[bytearray]) -> None:
+        scripts[1] = bytearray.fromhex("53f4000001") + scripts[1]
+        if clear_on_airport:
+            target = b"\x42\x00AIRPORT.PRC\x00"
+            pos = scripts[4].index(target)
+            scripts[4][pos:pos] = bytes.fromhex("53f4000000")
+
+    return patch_prc_scripts(prc_bytes, _patch)
+
+
 def build_procs0(out_dir: Path) -> None:
     raw = parse_bundle_raw((ROOT / "originals/OPSTEALE/FILES/PROCS0").read_bytes())
     am_procs0 = parse_bundle(extract_adf_file(ADF_1, "PROCS0"))
@@ -431,8 +475,11 @@ def build_procs0(out_dir: Path) -> None:
             patched = patch_auto00(am_procs0["AUTO00.PRC"])
             entries.append((name, patched, len(patched)))
         elif name == "INTRO3.PRC":
-            am_intro3 = am_procs0["INTRO3.PRC"]
-            entries.append((name, am_intro3, len(am_intro3)))
+            patched = patch_intro_skip(am_procs0["INTRO3.PRC"], clear_on_airport=False)
+            entries.append((name, patched, len(patched)))
+        elif name == "STARTA.PRC":
+            patched = patch_intro_skip(unp, clear_on_airport=True)
+            entries.append((name, patched, len(patched)))
         elif name == "MASKG.REL":
             am_maskg = am_procs0["MASKG.REL"]
             entries.append((name, am_maskg, len(am_maskg)))
@@ -484,15 +531,7 @@ def build_procs1_and_2(out_dir: Path) -> None:
 
 
 def build_sd01c(out_dir: Path) -> None:
-    raw = parse_bundle_raw((ROOT / "originals/OPSTEALE/FILES/SD01C").read_bytes())
-    entries = []
-    for name, blob, usz in raw:
-        if name in ("28_CT.PI1", "29_CT.PI1", "30_CT.PI1"):
-            eroded = erode_ct_pi1(cine_unpack(blob), radius=2)
-            entries.append((name, eroded, len(eroded)))
-        else:
-            entries.append((name, blob, usz))
-    (out_dir / "SD01C").write_bytes(build_bundle(entries))
+    (out_dir / "SD01C").write_bytes((ROOT / "originals/OPSTEALE/FILES/SD01C").read_bytes())
 
 
 def build_sintro2(out_dir: Path) -> None:
@@ -525,12 +564,13 @@ def build_amiga_audio(out_dir: Path) -> None:
         seen = set()
         for name, blob, usz in raw:
             if bname == "SAMPLES" and name == "TELEX___.SPL":
-                # Silent 24-byte stub so typing SFX uses 0% CPU and produces no noise
-                norm = (
-                    b"APL\x00"
-                    + struct.pack(">HH", 2, 1)
-                    + b"\x00\x00\x00\x00\x00\x00\x00\x01\x00\x00\x00\x00\x00\x00\x00\x00"
-                )
+                # Restore Amiga typing SFX at 50% volume
+                unp = blob if len(blob) == usz else cine_unpack(blob)
+                norm_buf = bytearray(normalize_sample_to_apl(unp))
+                for i in range(22, len(norm_buf)):
+                    s = norm_buf[i] - 256 if norm_buf[i] >= 128 else norm_buf[i]
+                    norm_buf[i] = (s >> 1) & 0xFF
+                norm = bytes(norm_buf)
             else:
                 unp = blob if len(blob) == usz else cine_unpack(blob)
                 norm = normalize_sample_to_apl(unp)

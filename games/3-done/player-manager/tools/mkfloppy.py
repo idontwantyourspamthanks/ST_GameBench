@@ -17,6 +17,7 @@ Supports BOTH:
   - Single floppy drive (A:): clean on-screen prompt to swap Disk 1 <-> Disk 2 before/after matches.
   - Dual floppy drives (A: = Disk 1, B: = Disk 2): auto-detects Disk 2 in Drive B: with ZERO swaps!
 """
+import datetime
 import os
 import shutil
 import struct
@@ -28,8 +29,8 @@ from pathlib import Path
 ROOT = Path(__file__).resolve().parent.parent
 BUILD = ROOT / "build" / "game"
 DIST = ROOT / "dist"
-VER = "1.5.1"
-DATE = os.environ.get("DATE", "2026-11-29")
+VER = "1.5.2"
+DATE = os.environ.get("DATE", datetime.date.today().isoformat())
 
 # Minimal Atari TOS DESKTOP.INF (TOS 1.x) and NEWDESK.INF (TOS 2.x/3.x) that auto-run A:\RUNME.TOS
 DESKTOP_INF = (

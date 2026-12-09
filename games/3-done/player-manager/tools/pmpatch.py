@@ -360,15 +360,22 @@ stager:
 
     # Task 2: Copy Kick Off 2 engine binary, resident handler, KRD assets, and PM match segment
     assert 0xb3000 + len(payload) + 1024 <= 0xb7b00, f"payload+BSS overlaps BR_STATE: ${0xb3000 + len(payload) + 1024:x}"
-    ko2_orig = ROOT.parent.parent / "done" / "kick-off-2" / "originals" / "KICKOFF2" / "FILES" / "KRD"
-    if not ko2_orig.exists():
-        ko2_orig = ROOT.parent.parent / "in_progress" / "kick-off-2" / "originals" / "KICKOFF2" / "FILES" / "KRD"
-    if not ko2_orig.exists():
-        ko2_orig = ROOT.parent.parent / "queue" / "kick-off-2" / "originals" / "KICKOFF2" / "FILES" / "KRD"
+    ko2_orig = next(
+        (
+            ROOT.parent.parent / sub / "kick-off-2" / "originals" / "KICKOFF2" / "FILES" / "KRD"
+            for sub in ("3-done", "4-released", "2-in_progress", "done", "in_progress", "queue")
+            if (ROOT.parent.parent / sub / "kick-off-2" / "originals" / "KICKOFF2" / "FILES" / "KRD").exists()
+        ),
+        ROOT.parent.parent / "3-done" / "kick-off-2" / "originals" / "KICKOFF2" / "FILES" / "KRD",
+    )
     ko2_ram = WORK / "ko2_ram.bin"
     pm_ram = WORK / "setup_ram.bin"
     if ko2_orig.exists() and ko2_ram.exists() and pm_ram.exists():
-        ram = ko2_ram.read_bytes()
+        ram = bytearray(ko2_ram.read_bytes())
+        assert ram[0x1e976:0x1e97a] == bytes.fromhex("66002b3e"), (
+            f"unexpected opcode at $01e976 in ko2_ram.bin: {ram[0x1e976:0x1e97a].hex()}"
+        )
+        ram[0x1e976:0x1e97a] = bytes.fromhex("4e714e71")  # nop ; nop (neutralize GK anti-tamper trap)
         (BUILD / "FILES" / "KO2ENG.BIN").write_bytes(ram[0x10000:0x24000])
         (BUILD / "FILES" / "KO2HND.BIN").write_bytes(ram[0x6800:0x7020])
         pm_bytes = pm_ram.read_bytes()

@@ -22,7 +22,7 @@ RING_SAMPLES    equ     2048
 RING_BYTES      equ     4096
 MAX_MIX         equ     512
 TARGET_LEAD     equ     560
-POOL_BYTES      equ     76*1024         ; 64 KB insts + 4 KB ring + 4.3 KB vol_lut + align
+POOL_BYTES      equ     86*1024         ; 64 KB insts + 4 KB ring + 4.3 KB vol_lut + 10 KB dialog bg save + align
 
 ; ---------------------------------------------------------------------------
 ; Fixed Jump / Flag Table at PATCH_BASE ($18550)
@@ -51,6 +51,10 @@ has_blitter:
         bra.w   ste_vsc_form            ; +$32: hooked at 0x031f0 (vsc_form)
         bra.w   ste_v_show_c            ; +$36: hooked at 0x03220 (v_show_c)
         bra.w   ste_v_hide_c            ; +$3a: hooked at 0x03248 (v_hide_c)
+        bra.w   ste_blitter_rect        ; +$3e: hooked at 0x078c8 (rect copy)
+        bra.w   ste_blitter_copylines   ; +$42: hooked at 0x0f34a (copyLines)
+        bra.w   ste_blitter_clear32k    ; +$46: hooked at 0x0f3b6 (clear32k)
+        bra.w   ste_script_hook         ; +$4a: hooked at 0x0ddfe (executeScript loop)
 
 ; ---------------------------------------------------------------------------
 ; Internal State
@@ -61,18 +65,25 @@ linea_ptr:      dc.l    0               ; Line-A base for ste_vq_mouse
 old_mousevec:   dc.l    0
 kbdv_ptr:       dc.l    0
 ste_mbtn:       dc.w    0
+ste_mbtn_latch: dc.w    0               ; latched button presses until polled by ste_vq_mouse
 linea_intin_tmp: dc.w   0
 pool_ptr:       dc.l    0               ; 64 KB sample pool
 ring_ptr:       dc.l    0               ; 2048-byte DMA ring (even-aligned)
 vol_lut_ptr:    dc.l    0               ; 17*256 = 4352-byte volume LUT
 dma_wr_idx:     dc.w    560             ; write cursor in stereo samples (0..2047)
 cur_mix_cnt:    dc.w    250             ; stereo samples to mix this VBL
+cur_mix_dst:    dc.l    0               ; mix destination (ring_ptr+wr*2 or mix_buf)
+cur_mix_wraps:  dc.w    0               ; 1 if this VBL wraps ring_ptr boundary
 sfx_play_cnt:   dc.w    0               ; diagnostic: SFX starts
 underrun_cnt:   dc.w    0               ; diagnostic: DMA underruns
 vbl_installed:  dc.w    0
 old_vbl:        dc.l    0
 kbd_iorec:      dc.l    0
 last_ibuftl:    dc.w    0
+intro_prompt_req:  dc.w 0
+intro_prompt_busy: dc.w 0
+
+dlg_save_ptr:   dc.l    0               ; 10240-byte screen save buffer for intro-skip dialog
 
 ; Music sequencer state
 mus_active:     dc.w    0               ; 1 = playing
@@ -219,7 +230,7 @@ ste_init:
         trap    #1
         addq.l  #6,a7
         tst.l   d0
-        beq.s   .init_fail
+        beq.w   .init_fail
 
         lea     pool_ptr(pc),a0
         move.l  d0,(a0)
@@ -261,6 +272,12 @@ ste_init:
         addq.w  #1,d2
         cmp.w   #17,d2
         blt.s   .lut_lvl
+
+        ; 10240-byte dialog background-save buffer at vol_lut_ptr + 4352 (even-aligned)
+        move.l  vol_lut_ptr(pc),d0
+        add.l   #4352,d0
+        lea     dlg_save_ptr(pc),a0
+        move.l  d0,(a0)
 
         ; Start DMA loop & install VBL hook in Supervisor
         pea     .sup_start_dma(pc)
@@ -756,6 +773,21 @@ poll_hotkeys:
         move.w  d1,(a1)
         movea.l (a0),a1                 ; ibuf ptr
         move.b  1(a1,d1.w),d0           ; scancode byte
+        cmp.b   #$01,d0                 ; Esc -> request Skip-intro dialog if intro active
+        bne.s   .chk_f6
+        lea     intro_prompt_busy(pc),a0
+        tst.w   (a0)
+        bne.s   .hk_done
+        move.l  saved_a4(pc),d0
+        beq.s   .hk_done
+        movea.l d0,a0
+        adda.l  #-$6aaa,a0
+        cmpi.w  #1,$1e8(a0)             ; global[0xf4] == 1?
+        bne.s   .hk_done
+        lea     intro_prompt_req(pc),a0
+        move.w  #1,(a0)
+        rts
+.chk_f6:
         cmp.b   #$40,d0                 ; F6 -> maze_skip_req = 1
         bne.s   .chk_f7
         lea     maze_skip_req(pc),a0
@@ -906,14 +938,47 @@ mix_dma_frame:
         rts
 
 .do_mix:
-        lea     mix_buf(pc),a0
+        ; Mix directly into ring_ptr when non-wrapping; use mix_buf only on wrap (~25% of VBLs)
+        move.w  dma_wr_idx(pc),d1
         move.w  cur_mix_cnt(pc),d0
-        addq.w  #1,d0
-        lsr.w   #1,d0
-        subq.w  #1,d0
+        move.w  d1,d2
+        add.w   d0,d2
+        cmp.w   #RING_SAMPLES,d2
+        bgt.s   .mix_wrap
+        lea     cur_mix_wraps(pc),a0
+        clr.w   (a0)
+        movea.l ring_ptr(pc),a0
+        move.w  d1,d2
+        add.w   d2,d2
+        adda.w  d2,a0
+        bra.s   .set_dst
+.mix_wrap:
+        lea     cur_mix_wraps(pc),a0
+        move.w  #1,(a0)
+        lea     mix_buf(pc),a0
+.set_dst:
+        lea     cur_mix_dst(pc),a1
+        move.l  a0,(a1)
+
+        ; Clear d0 stereo samples (words) at a0 without overrunning ring end
+        move.w  d0,d1
+        lsr.w   #3,d1                   ; 8 words (4 longs) per iteration
+        subq.w  #1,d1
+        bmi.s   .clr_rem
 .clr_acc:
-        clr.l   (a0)+                   ; clears 2 stereo byte pairs at a time
-        dbra    d0,.clr_acc
+        clr.l   (a0)+
+        clr.l   (a0)+
+        clr.l   (a0)+
+        clr.l   (a0)+
+        dbra    d1,.clr_acc
+.clr_rem:
+        andi.w  #7,d0
+        subq.w  #1,d0
+        bmi.s   .clr_done
+.clr_w:
+        clr.w   (a0)+
+        dbra    d0,.clr_w
+.clr_done:
 
         ; Mix 4 music channels if audio_mode == 0 and mus_active != 0
         lea     audio_mode_flag(pc),a0
@@ -952,47 +1017,61 @@ mix_dma_frame:
         moveq   #4,d7
         bsr.w   mix_one_channel
 
-        ; Fast 2-chunk copy mix_buf -> ring_ptr[dma_wr_idx] (no clamping needed!)
-        lea     mix_buf(pc),a0
-        movea.l ring_ptr(pc),a6
+        ; Non-wrapping -> already mixed directly into ring_ptr, just advance dma_wr_idx!
         move.w  dma_wr_idx(pc),d1
-        move.w  d1,d2
-        add.w   d2,d2
-        adda.w  d2,a6                   ; a6 = &ring_ptr[dma_wr_idx]
         move.w  cur_mix_cnt(pc),d0
-        move.w  #RING_SAMPLES,d2
-        sub.w   d1,d2                   ; d2 = samples until wrap
-        cmp.w   d2,d0
-        ble.s   .copy_nowrap
-        sub.w   d0,d2
-        neg.w   d2                      ; d2 = remainder after wrap
-        move.w  #RING_SAMPLES,d3
-        sub.w   d1,d3
-        subq.w  #1,d3
-.cp_hi:
-        move.w  (a0)+,(a6)+
-        dbra    d3,.cp_hi
-        movea.l ring_ptr(pc),a6
-        move.w  d2,d1                   ; new dma_wr_idx = remainder
-        subq.w  #1,d2
-.cp_lo:
-        move.w  (a0)+,(a6)+
-        dbra    d2,.cp_lo
-        lea     dma_wr_idx(pc),a0
-        move.w  d1,(a0)
-        rts
-.copy_nowrap:
+        lea     cur_mix_wraps(pc),a0
+        tst.w   (a0)
+        bne.s   .copy_wrapped
         add.w   d0,d1
         andi.w  #RING_SAMPLES-1,d1
-        subq.w  #1,d0
-.cp_one:
-        move.w  (a0)+,(a6)+
-        dbra    d0,.cp_one
         lea     dma_wr_idx(pc),a0
         move.w  d1,(a0)
         rts
 
-; Mix one channel (a0) into mix_buf; d7 = 0 (Mus L), 1 (Mus R), 4 (SFX L), 5 (SFX R)
+.copy_wrapped:
+        lea     mix_buf(pc),a0
+        movea.l ring_ptr(pc),a6
+        move.w  d1,d2
+        add.w   d2,d2
+        adda.w  d2,a6                   ; a6 = &ring_ptr[dma_wr_idx]
+        move.w  #RING_SAMPLES,d3
+        sub.w   d1,d3                   ; d3 = chunk 1 words until wrap
+        move.w  d0,d2
+        sub.w   d3,d2                   ; d2 = chunk 2 remainder after wrap
+        move.w  d3,d0
+        bsr.s   .fast_copy_words
+        movea.l ring_ptr(pc),a6
+        move.w  d2,d1                   ; new dma_wr_idx = remainder
+        move.w  d2,d0
+        bsr.s   .fast_copy_words
+        lea     dma_wr_idx(pc),a0
+        move.w  d1,(a0)
+        rts
+
+; Copy d0.w words from (a0)+ to (a6)+ (4x unrolled longs + word tail)
+.fast_copy_words:
+        move.w  d0,d4
+        lsr.w   #3,d4
+        subq.w  #1,d4
+        bmi.s   .fcw_rem
+.fcw_lp:
+        move.l  (a0)+,(a6)+
+        move.l  (a0)+,(a6)+
+        move.l  (a0)+,(a6)+
+        move.l  (a0)+,(a6)+
+        dbra    d4,.fcw_lp
+.fcw_rem:
+        andi.w  #7,d0
+        subq.w  #1,d0
+        bmi.s   .fcw_done
+.fcw_w:
+        move.w  (a0)+,(a6)+
+        dbra    d0,.fcw_w
+.fcw_done:
+        rts
+
+; Mix one channel (a0) into cur_mix_dst; d7 = 0 (Mus L), 1 (Mus R), 4 (SFX L), 5 (SFX R)
 mix_one_channel:
         move.l  (a0),d0                 ; sample_ptr
         beq.w   .moc_ret
@@ -1002,7 +1081,7 @@ mix_one_channel:
         move.l  12(a0),d3               ; end_fp
         move.w  24(a0),d4               ; vol (0..64)
         beq.w   .moc_adv_only           ; volume 0 -> just advance pos
-        lea     mix_buf(pc),a2
+        movea.l cur_mix_dst(pc),a2
         cmp.w   #4,d7
         bge.s   .moc_sfx_setup
         mulu.w  mus_fade_vol(pc),d4
@@ -1046,6 +1125,10 @@ mix_one_channel:
         move.w  cur_mix_cnt(pc),d4
         move.w  d4,d5
         lsr.w   #2,d5
+        move.l  d1,d0
+        swap    d0                      ; d0.w = pos_int, d1.w = pos_frac
+        move.l  d2,d3
+        swap    d3                      ; d3.w = step_int, d2.w = step_frac
         btst    #0,d7                   ; 0 = Left-primary (ch 0,3), 1 = Right-primary (ch 1,2)
         bne.w   .mocf_r_start
 
@@ -1053,58 +1136,51 @@ mix_one_channel:
         subq.w  #1,d5
         bmi.s   .mocf_l_rem
 .mocf_l_lp:
-        move.l  d1,d0
-        swap    d0
         move.b  (a1,d0.w),d6
-        move.b  (a3,d6.w),d0
-        add.b   d0,(a2)
-        asr.b   #1,d0
-        add.b   d0,1(a2)
-        add.l   d2,d1
+        move.b  (a3,d6.w),d7
+        add.b   d7,(a2)+
+        asr.b   #1,d7
+        add.b   d7,(a2)+
+        add.w   d2,d1
+        addx.w  d3,d0
 
-        move.l  d1,d0
-        swap    d0
         move.b  (a1,d0.w),d6
-        move.b  (a3,d6.w),d0
-        add.b   d0,2(a2)
-        asr.b   #1,d0
-        add.b   d0,3(a2)
-        add.l   d2,d1
+        move.b  (a3,d6.w),d7
+        add.b   d7,(a2)+
+        asr.b   #1,d7
+        add.b   d7,(a2)+
+        add.w   d2,d1
+        addx.w  d3,d0
 
-        move.l  d1,d0
-        swap    d0
         move.b  (a1,d0.w),d6
-        move.b  (a3,d6.w),d0
-        add.b   d0,4(a2)
-        asr.b   #1,d0
-        add.b   d0,5(a2)
-        add.l   d2,d1
+        move.b  (a3,d6.w),d7
+        add.b   d7,(a2)+
+        asr.b   #1,d7
+        add.b   d7,(a2)+
+        add.w   d2,d1
+        addx.w  d3,d0
 
-        move.l  d1,d0
-        swap    d0
         move.b  (a1,d0.w),d6
-        move.b  (a3,d6.w),d0
-        add.b   d0,6(a2)
-        asr.b   #1,d0
-        add.b   d0,7(a2)
-        add.l   d2,d1
+        move.b  (a3,d6.w),d7
+        add.b   d7,(a2)+
+        asr.b   #1,d7
+        add.b   d7,(a2)+
+        add.w   d2,d1
+        addx.w  d3,d0
 
-        addq.l  #8,a2
         dbra    d5,.mocf_l_lp
 .mocf_l_rem:
         andi.w  #3,d4
         subq.w  #1,d4
         bmi.w   .mocf_done
 .mocfr_l_lp:
-        move.l  d1,d0
-        swap    d0
         move.b  (a1,d0.w),d6
-        move.b  (a3,d6.w),d0
-        add.b   d0,(a2)
-        asr.b   #1,d0
-        add.b   d0,1(a2)
-        addq.l  #2,a2
-        add.l   d2,d1
+        move.b  (a3,d6.w),d7
+        add.b   d7,(a2)+
+        asr.b   #1,d7
+        add.b   d7,(a2)+
+        add.w   d2,d1
+        addx.w  d3,d0
         dbra    d4,.mocfr_l_lp
         bra.w   .mocf_done
 
@@ -1113,41 +1189,37 @@ mix_one_channel:
         subq.w  #1,d5
         bmi.s   .mocf_r_rem
 .mocf_r_lp:
-        move.l  d1,d0
-        swap    d0
         move.b  (a1,d0.w),d6
-        move.b  (a3,d6.w),d0
-        add.b   d0,1(a2)
-        asr.b   #1,d0
-        add.b   d0,(a2)
-        add.l   d2,d1
+        move.b  (a3,d6.w),d7
+        add.b   d7,1(a2)
+        asr.b   #1,d7
+        add.b   d7,(a2)
+        add.w   d2,d1
+        addx.w  d3,d0
 
-        move.l  d1,d0
-        swap    d0
         move.b  (a1,d0.w),d6
-        move.b  (a3,d6.w),d0
-        add.b   d0,3(a2)
-        asr.b   #1,d0
-        add.b   d0,2(a2)
-        add.l   d2,d1
+        move.b  (a3,d6.w),d7
+        add.b   d7,3(a2)
+        asr.b   #1,d7
+        add.b   d7,2(a2)
+        add.w   d2,d1
+        addx.w  d3,d0
 
-        move.l  d1,d0
-        swap    d0
         move.b  (a1,d0.w),d6
-        move.b  (a3,d6.w),d0
-        add.b   d0,5(a2)
-        asr.b   #1,d0
-        add.b   d0,4(a2)
-        add.l   d2,d1
+        move.b  (a3,d6.w),d7
+        add.b   d7,5(a2)
+        asr.b   #1,d7
+        add.b   d7,4(a2)
+        add.w   d2,d1
+        addx.w  d3,d0
 
-        move.l  d1,d0
-        swap    d0
         move.b  (a1,d0.w),d6
-        move.b  (a3,d6.w),d0
-        add.b   d0,7(a2)
-        asr.b   #1,d0
-        add.b   d0,6(a2)
-        add.l   d2,d1
+        move.b  (a3,d6.w),d7
+        add.b   d7,7(a2)
+        asr.b   #1,d7
+        add.b   d7,6(a2)
+        add.w   d2,d1
+        addx.w  d3,d0
 
         addq.l  #8,a2
         dbra    d5,.mocf_r_lp
@@ -1156,18 +1228,19 @@ mix_one_channel:
         subq.w  #1,d4
         bmi.s   .mocf_done
 .mocfr_r_lp:
-        move.l  d1,d0
-        swap    d0
         move.b  (a1,d0.w),d6
-        move.b  (a3,d6.w),d0
-        add.b   d0,1(a2)
-        asr.b   #1,d0
-        add.b   d0,(a2)
+        move.b  (a3,d6.w),d7
+        add.b   d7,1(a2)
+        asr.b   #1,d7
+        add.b   d7,(a2)
         addq.l  #2,a2
-        add.l   d2,d1
+        add.w   d2,d1
+        addx.w  d3,d0
         dbra    d4,.mocfr_r_lp
 .mocf_done:
-        move.l  d1,4(a0)
+        swap    d0
+        move.w  d1,d0
+        move.l  d0,4(a0)
         rts
 
 .moc_slow:
@@ -1396,7 +1469,6 @@ step_soundfx_seq:
 ; 4(sp) = src, 8(sp) = dst
 ; ---------------------------------------------------------------------------
 ste_blitter_copy32k:
-        bsr.w   draw_card_tick
         lea     has_blitter(pc),a0
         tst.w   (a0)
         beq.w   .cpu_copy32k
@@ -1451,6 +1523,219 @@ ste_blitter_copy32k:
         move.l  (a0)+,(a1)+
         move.l  (a0)+,(a1)+
         dbra    d0,.cc_lp
+        rts
+
+; ---------------------------------------------------------------------------
+; ste_blitter_rect: Hooked at 0x078c8 (rect copy: sub_0078e4)
+; 4(sp)=src.l, 8(sp)=dst.l, 12(sp)=off.w, 14(sp)=n_chunks_8b.w,
+; 16(sp)=gap.w, 18(sp)=n_rows.w
+; ---------------------------------------------------------------------------
+ste_blitter_rect:
+        tst.w   14(a7)
+        ble.s   .br_ret
+        tst.w   18(a7)
+        ble.s   .br_ret
+        lea     has_blitter(pc),a0
+        tst.w   (a0)
+        beq.w   .cpu_rect
+        movem.l d0-d2/a0-a2,-(a7)
+        move.w  24+12(a7),d0            ; off.w (signed)
+        ext.l   d0
+        move.l  24+4(a7),d1
+        add.l   d0,d1                   ; src + off
+        move.l  24+8(a7),d2
+        add.l   d0,d2                   ; dst + off
+        lea     .br_src(pc),a0
+        move.l  d1,(a0)+                ; .br_src
+        move.l  d2,(a0)+                ; .br_dst
+        move.w  24+14(a7),d0
+        lsl.w   #2,d0                   ; x_cnt = n_chunks_8b * 4 words
+        move.w  d0,(a0)+                ; .br_xcnt
+        move.w  24+16(a7),d0
+        addq.w  #2,d0                   ; y_inc = gap + 2
+        move.w  d0,(a0)+                ; .br_yinc
+        move.w  24+18(a7),(a0)          ; .br_ycnt = n_rows
+        pea     .sup_blt_rect(pc)
+        move.w  #$26,-(a7)
+        trap    #14
+        addq.l  #6,a7
+        movem.l (a7)+,d0-d2/a0-a2
+.br_ret:
+        rts
+
+.br_src:        dc.l    0
+.br_dst:        dc.l    0
+.br_xcnt:       dc.w    0
+.br_yinc:       dc.w    0
+.br_ycnt:       dc.w    0
+
+.sup_blt_rect:
+        move.w  #2,$ffff8a20.w          ; src x inc = 2
+        move.w  .br_yinc(pc),$ffff8a22.w ; src y inc = gap + 2
+        move.l  .br_src(pc),$ffff8a24.w
+        move.w  #$ffff,$ffff8a28.w      ; endmask 1
+        move.w  #$ffff,$ffff8a2a.w      ; endmask 2
+        move.w  #$ffff,$ffff8a2c.w      ; endmask 3
+        move.w  #2,$ffff8a2e.w          ; dst x inc = 2
+        move.w  .br_yinc(pc),$ffff8a30.w ; dst y inc = gap + 2
+        move.l  .br_dst(pc),$ffff8a32.w
+        move.w  .br_xcnt(pc),$ffff8a36.w
+        move.w  .br_ycnt(pc),$ffff8a38.w
+        move.b  #2,$ffff8a3a.w          ; HOP = source
+        move.b  #3,$ffff8a3b.w          ; OP = source
+        clr.b   $ffff8a3d.w             ; skew = 0
+        move.b  #$80,$ffff8a3c.w        ; busy, non-HOG (never starves IKBD ACIA)
+.br_wait:
+        tas.b   $ffff8a3c.w
+        bmi.s   .br_wait
+        rts
+
+.cpu_rect:
+        movem.l d2-d3,-(a7)
+        movea.l 8+4(a7),a0              ; src
+        movea.l 8+8(a7),a1              ; dst
+        move.w  8+12(a7),d0             ; off.w
+        ext.l   d0
+        adda.l  d0,a0
+        adda.l  d0,a1
+        move.w  8+14(a7),d1             ; n_chunks_8b
+        subq.w  #1,d1
+        move.w  8+16(a7),d2             ; gap.w
+        ext.l   d2
+        move.w  8+18(a7),d0             ; n_rows
+        subq.w  #1,d0
+.cr_row:
+        move.w  d1,d3
+.cr_col:
+        move.l  (a0)+,(a1)+
+        move.l  (a0)+,(a1)+
+        dbra    d3,.cr_col
+        adda.l  d2,a0
+        adda.l  d2,a1
+        dbra    d0,.cr_row
+        movem.l (a7)+,d2-d3
+        rts
+
+; ---------------------------------------------------------------------------
+; ste_blitter_copylines: Hooked at 0x0f34a (copyLines: sub_00f366)
+; 4(sp)=unused.w, 6(sp)=n_lines.w, 8(sp)=src.l, 12(sp)=dst.l
+; Copies n_lines * 160 bytes (80 words/line).
+; ---------------------------------------------------------------------------
+ste_blitter_copylines:
+        tst.w   6(a7)
+        ble.s   .bcl_ret
+        lea     has_blitter(pc),a0
+        tst.w   (a0)
+        beq.w   .cpu_copylines
+        movem.l d0-d2/a0-a2,-(a7)
+        lea     .bcl_src(pc),a0
+        move.l  24+8(a7),(a0)+          ; src
+        move.l  24+12(a7),(a0)+         ; dst
+        move.w  24+6(a7),(a0)           ; n_lines
+        pea     .sup_blt_copylines(pc)
+        move.w  #$26,-(a7)
+        trap    #14
+        addq.l  #6,a7
+        movem.l (a7)+,d0-d2/a0-a2
+.bcl_ret:
+        rts
+
+.bcl_src:       dc.l    0
+.bcl_dst:       dc.l    0
+.bcl_ycnt:      dc.w    0
+
+.sup_blt_copylines:
+        move.w  #2,$ffff8a20.w          ; src x inc = 2
+        move.w  #2,$ffff8a22.w          ; src y inc = 2
+        move.l  .bcl_src(pc),$ffff8a24.w
+        move.w  #$ffff,$ffff8a28.w      ; endmask 1
+        move.w  #$ffff,$ffff8a2a.w      ; endmask 2
+        move.w  #$ffff,$ffff8a2c.w      ; endmask 3
+        move.w  #2,$ffff8a2e.w          ; dst x inc = 2
+        move.w  #2,$ffff8a30.w          ; dst y inc = 2
+        move.l  .bcl_dst(pc),$ffff8a32.w
+        move.w  #80,$ffff8a36.w         ; x_cnt = 80 words (160 bytes)
+        move.w  .bcl_ycnt(pc),$ffff8a38.w
+        move.b  #2,$ffff8a3a.w          ; HOP = source
+        move.b  #3,$ffff8a3b.w          ; OP = source
+        clr.b   $ffff8a3d.w             ; skew = 0
+        move.b  #$80,$ffff8a3c.w        ; busy, non-HOG
+.bcl_wait:
+        tas.b   $ffff8a3c.w
+        bmi.s   .bcl_wait
+        rts
+
+.cpu_copylines:
+        move.w  6(a7),d0
+        subq.w  #1,d0
+        movea.l 8(a7),a0
+        movea.l 12(a7),a1
+.ccl_row:
+        moveq   #4,d1                   ; 5 * 32 bytes = 160 bytes/line
+.ccl_blk:
+        move.l  (a0)+,(a1)+
+        move.l  (a0)+,(a1)+
+        move.l  (a0)+,(a1)+
+        move.l  (a0)+,(a1)+
+        move.l  (a0)+,(a1)+
+        move.l  (a0)+,(a1)+
+        move.l  (a0)+,(a1)+
+        move.l  (a0)+,(a1)+
+        dbra    d1,.ccl_blk
+        dbra    d0,.ccl_row
+        rts
+
+; ---------------------------------------------------------------------------
+; ste_blitter_clear32k: Hooked at 0x0f3b6 (clear32k)
+; 4(sp)=dst.l
+; ---------------------------------------------------------------------------
+ste_blitter_clear32k:
+        lea     has_blitter(pc),a0
+        tst.w   (a0)
+        beq.w   .cpu_clear32k
+        movem.l d0-d2/a0-a2,-(a7)
+        lea     .bclr_dst(pc),a0
+        move.l  24+4(a7),(a0)
+        pea     .sup_blt_clear32k(pc)
+        move.w  #$26,-(a7)
+        trap    #14
+        addq.l  #6,a7
+        movem.l (a7)+,d0-d2/a0-a2
+        rts
+
+.bclr_dst:      dc.l    0
+
+.sup_blt_clear32k:
+        move.w  #$ffff,$ffff8a28.w      ; endmask 1
+        move.w  #$ffff,$ffff8a2a.w      ; endmask 2
+        move.w  #$ffff,$ffff8a2c.w      ; endmask 3
+        move.w  #2,$ffff8a2e.w          ; dst x inc = 2
+        move.w  #2,$ffff8a30.w          ; dst y inc = 2
+        move.l  .bclr_dst(pc),$ffff8a32.w
+        move.w  #160,$ffff8a36.w        ; x_cnt = 160 words
+        move.w  #100,$ffff8a38.w        ; y_cnt = 100 rows (32,000 bytes)
+        clr.b   $ffff8a3a.w             ; HOP = all ones
+        clr.b   $ffff8a3b.w             ; OP = all zeros
+        clr.b   $ffff8a3d.w             ; skew = 0
+        move.b  #$80,$ffff8a3c.w        ; busy, non-HOG
+.bclr_wait:
+        tas.b   $ffff8a3c.w
+        bmi.s   .bclr_wait
+        rts
+
+.cpu_clear32k:
+        movea.l 4(a7),a0
+        move.w  #999,d0
+.cclr_lp:
+        clr.l   (a0)+
+        clr.l   (a0)+
+        clr.l   (a0)+
+        clr.l   (a0)+
+        clr.l   (a0)+
+        clr.l   (a0)+
+        clr.l   (a0)+
+        clr.l   (a0)+
+        dbra    d0,.cclr_lp
         rts
 
 ; ---------------------------------------------------------------------------
@@ -1581,35 +1866,46 @@ ste_mousevec:
 .smv_no_r:
         lea     ste_mbtn(pc),a1
         move.w  d1,(a1)
+        or.w    d1,2(a1)                ; latch button press until polled by ste_vq_mouse
         movem.l (a7)+,d0-d1/a1
         move.l  old_mousevec(pc),-(a7)
         rts
 
 ; ---------------------------------------------------------------------------
 ; ste_vq_mouse: Hooked at 0x03268 (vq_mouse(handle, &btn, &mx, &my))
-; Reads ste_mbtn + Line-A GCURX (-$25a), GCURY (-$258) without VDI.
+; Reads ste_mbtn | ste_mbtn_latch + Line-A GCURX (-$25a), GCURY (-$258) without VDI.
 ; ---------------------------------------------------------------------------
 ste_vq_mouse:
-        movem.l a0-a1,-(a7)
+        movem.l d0/a0-a1,-(a7)
         move.l  linea_ptr(pc),d0
         beq.s   .vqm_zero
         movea.l d0,a0
-        movea.l 8+6(a7),a1              ; &btn
-        move.w  ste_mbtn(pc),(a1)
-        movea.l 8+10(a7),a1             ; &mx
+        lea     ste_mbtn(pc),a1
+        move.w  (a1),d0                 ; live button state
+        bclr    #0,3(a1)                ; atomically consume Left press latch
+        beq.s   .vqm_no_ll
+        or.w    #1,d0
+.vqm_no_ll:
+        bclr    #1,3(a1)                ; atomically consume Right press latch
+        beq.s   .vqm_no_rl
+        or.w    #2,d0
+.vqm_no_rl:
+        movea.l 12+6(a7),a1             ; &btn
+        move.w  d0,(a1)
+        movea.l 12+10(a7),a1            ; &mx
         move.w  -$25a(a0),(a1)          ; GCURX
-        movea.l 8+14(a7),a1             ; &my
+        movea.l 12+14(a7),a1            ; &my
         move.w  -$258(a0),(a1)          ; GCURY
-        movem.l (a7)+,a0-a1
+        movem.l (a7)+,d0/a0-a1
         rts
 .vqm_zero:
-        movea.l 8+6(a7),a1
+        movea.l 12+6(a7),a1
         clr.w   (a1)
-        movea.l 8+10(a7),a1
+        movea.l 12+10(a7),a1
         clr.w   (a1)
-        movea.l 8+14(a7),a1
+        movea.l 12+14(a7),a1
         clr.w   (a1)
-        movem.l (a7)+,a0-a1
+        movem.l (a7)+,d0/a0-a1
         rts
 
 ; ---------------------------------------------------------------------------
@@ -1749,5 +2045,277 @@ draw_card_tick:
         rts
 .tick_bmp:
         dc.b    $01,$03,$26,$1c,$18,0
+
+; ---------------------------------------------------------------------------
+; ste_script_hook: Hooked at 0x0ddfe (replaces move.w -$6(a6),d0; beq.w $b3f0)
+; ---------------------------------------------------------------------------
+ste_script_hook:
+        bsr.s   ste_check_intro_skip
+        move.w  -$6(a6),d0
+        bne.s   .ssh_exit
+        movea.l a5,a0
+        adda.l  #$b3f0,a0
+        jmp     (a0)
+.ssh_exit:
+        movem.l (a7)+,d7/a3
+        unlk    a6
+        rts
+
+; ---------------------------------------------------------------------------
+; ste_check_intro_skip: User-mode handler for Esc -> "Skip intro? (Y/N)"
+; ---------------------------------------------------------------------------
+ste_check_intro_skip:
+        lea     intro_prompt_req(pc),a0
+        tst.w   (a0)
+        beq.w   .cis_ret
+        clr.w   (a0)
+        lea     intro_prompt_busy(pc),a0
+        move.w  #1,(a0)
+        movem.l d0-d7/a0-a5,-(a7)
+        move.l  saved_a4(pc),d0
+        beq.w   .cis_done
+        move.l  saved_a5(pc),d1
+        beq.w   .cis_done
+
+        ; Query physical screen base via XBIOS Physbase()
+        move.w  #2,-(a7)
+        trap    #14
+        addq.l  #2,a7
+        movea.l d0,a3                   ; a3 = physbase
+
+        ; Save 64 scanlines (y=70..133 -> +11200, 10240 bytes) to dlg_save_ptr
+        move.l  dlg_save_ptr(pc),d0
+        beq.s   .cis_drain
+        movea.l a3,a0
+        adda.w  #11200,a0
+        movea.l d0,a1
+        move.w  #2559,d2
+.cis_save_lp:
+        move.l  (a0)+,(a1)+
+        dbra    d2,.cis_save_lp
+
+.cis_drain:
+        move.w  #$0b,-(a7)              ; GEMDOS Cconis
+        trap    #1
+        addq.l  #2,a7
+        tst.w   d0
+        beq.s   .cis_draw_box
+        move.w  #$07,-(a7)              ; GEMDOS Crawcin
+        trap    #1
+        addq.l  #2,a7
+        bra.s   .cis_drain
+
+.cis_draw_box:
+        ; Save palette[0] and palette[15], set black bg + bright white fg
+        pea     .sup_pal_on(pc)
+        move.w  #$26,-(a7)
+        trap    #14
+        addq.l  #6,a7
+
+        ; Clear box area y=84..115 (32 rows), x=64..255 (col16 4..15 = 12 chunks = 96B/row)
+        movea.l a3,a0
+        adda.w  #84*160+32,a0           ; y=84, col16=4
+        moveq   #31,d0
+.cdb_clr_row:
+        moveq   #23,d1                  ; 24 longs = 96 bytes
+.cdb_clr_l:
+        clr.l   (a0)+
+        dbra    d1,.cdb_clr_l
+        adda.w  #64,a0                  ; 160 - 96 = 64
+        dbra    d0,.cdb_clr_row
+
+        ; Draw 1px white border (colour 15 = all 4 planes): top y=85, bottom y=114
+        movea.l a3,a0
+        adda.w  #85*160+32,a0
+        movea.l a3,a1
+        adda.w  #114*160+32,a1
+        moveq   #47,d0                  ; 12 chunks * 4 words = 48 words
+.cdb_hbdr:
+        move.w  #$ffff,(a0)+
+        move.w  #$ffff,(a1)+
+        dbra    d0,.cdb_hbdr
+
+        ; Left (x=64 -> $8000 at +0) and right (x=255 -> $0001 at +88) edges y=86..113
+        movea.l a3,a0
+        adda.w  #86*160+32,a0
+        moveq   #27,d0
+.cdb_vbdr:
+        move.w  #$8000,d1
+        or.w    d1,(a0)
+        or.w    d1,2(a0)
+        or.w    d1,4(a0)
+        or.w    d1,6(a0)
+        moveq   #1,d1
+        or.w    d1,88(a0)
+        or.w    d1,90(a0)
+        or.w    d1,92(a0)
+        or.w    d1,94(a0)
+        adda.w  #160,a0
+        dbra    d0,.cdb_vbdr
+
+        ; Draw "SKIP INTRO? (Y/N)" at y=96, x=88
+        lea     .skip_msg(pc),a0
+        bsr.w   .cdb_draw_str
+
+.cis_poll:
+        move.w  #$0b,-(a7)              ; GEMDOS Cconis
+        trap    #1
+        addq.l  #2,a7
+        tst.w   d0
+        beq.s   .cis_poll
+        move.w  #$07,-(a7)              ; GEMDOS Crawcin
+        trap    #1
+        addq.l  #2,a7
+
+        cmp.b   #'y',d0
+        beq.s   .cis_yes
+        cmp.b   #'Y',d0
+        beq.s   .cis_yes
+        cmp.b   #'n',d0
+        beq.s   .cis_no
+        cmp.b   #'N',d0
+        beq.s   .cis_no
+        cmp.b   #$1b,d0                 ; Esc
+        beq.s   .cis_no
+        bra.s   .cis_poll
+
+.cis_yes:
+        ; Overwrite prompt with "   LOADING...    " and stop heartbeat/music immediately
+        lea     .loading_msg(pc),a0
+        bsr.w   .cdb_draw_str
+        movea.l saved_a4(pc),a4
+        movea.l saved_a5(pc),a5
+        bsr.w   ste_stop_song
+        movea.l saved_a4(pc),a4
+        ; Queue AIRPORT.PRC / AEROPORT.REL / AIRPORT.OBJ / AEROPORT.MSG directly
+        lea     .air_prc(pc),a0
+        lea     -$6808(a4),a1
+        bsr.s   .cis_strcpy
+        lea     .air_rel(pc),a0
+        lea     -$67f4(a4),a1
+        bsr.s   .cis_strcpy
+        lea     .air_obj(pc),a0
+        lea     -$67e0(a4),a1
+        bsr.s   .cis_strcpy
+        lea     .air_msg(pc),a0
+        lea     -$67cc(a4),a1
+        bsr.s   .cis_strcpy
+        move.w  #1,-$680a(a4)           ; trigger part switch at mainLoop ($8ed6)!
+        movea.l a4,a0
+        adda.l  #-$6aaa,a0
+        move.w  #2,$1e0(a0)             ; ensure global[0xf0] = 2 (Airport lobby)
+        clr.w   $1e8(a0)                ; global[0xf4] = 0
+        clr.w   $1ea(a0)                ; global[0xf5] = 0
+        bra.s   .cis_sync_kbd
+
+.cis_strcpy:
+        move.b  (a0)+,(a1)+
+        bne.s   .cis_strcpy
+        rts
+
+.cis_no:
+        bsr.w   .cis_restore_bg
+        pea     .sup_pal_off(pc)
+        move.w  #$26,-(a7)
+        trap    #14
+        addq.l  #6,a7
+
+.cis_sync_kbd:
+        move.l  kbd_iorec(pc),d0
+        beq.s   .cis_done
+        movea.l d0,a0
+        lea     last_ibuftl(pc),a1
+        move.w  8(a0),(a1)
+
+.cis_done:
+        lea     intro_prompt_busy(pc),a0
+        clr.w   (a0)
+        movem.l (a7)+,d0-d7/a0-a5
+.cis_ret:
+        rts
+
+; Draw 0-terminated string a0 at y=96..103, x=88 on physbase a3 using TOS 8x8 ROM font
+.cdb_draw_str:
+        move.l  a0,-(a7)
+        dc.w    $a000
+        movea.l 4(a1),a2                ; 8x8 FONT_HDR
+        movea.l $4c(a2),a1              ; dat_table
+        move.w  $50(a2),d4              ; form_width
+        movea.l (a7)+,a0
+        movea.l a3,a2
+        adda.w  #96*160+(88>>4)*8+1,a2  ; x=88 -> col16=5, low byte (+1)
+        moveq   #1,d5
+.cdb_ch_lp:
+        moveq   #0,d0
+        move.b  (a0)+,d0
+        beq.s   .cdb_str_ret
+        lea     0(a1,d0.w),a4
+        movea.l a2,a5
+        moveq   #7,d1
+.cdb_glyph_row:
+        move.b  (a4),d2
+        move.b  d2,(a5)
+        move.b  d2,2(a5)
+        move.b  d2,4(a5)
+        move.b  d2,6(a5)
+        adda.w  d4,a4
+        adda.w  #160,a5
+        dbra    d1,.cdb_glyph_row
+        cmp.w   #1,d5
+        bne.s   .cdb_even_x
+        addq.l  #7,a2
+        moveq   #0,d5
+        bra.s   .cdb_ch_lp
+.cdb_even_x:
+        addq.l  #1,a2
+        moveq   #1,d5
+        bra.s   .cdb_ch_lp
+.cdb_str_ret:
+        rts
+
+.sup_pal_on:
+        lea     .cis_pal0(pc),a0
+        move.w  $ffff8240.w,(a0)+
+        move.w  $ffff825e.w,(a0)
+        clr.w   $ffff8240.w
+        move.w  #$0777,$ffff825e.w
+        rts
+
+.sup_pal_off:
+        lea     .cis_pal0(pc),a0
+        move.w  (a0)+,$ffff8240.w
+        move.w  (a0),$ffff825e.w
+        rts
+
+.cis_pal0:      dc.w    0
+.cis_pal15:     dc.w    0
+
+.cis_restore_bg:
+        move.l  dlg_save_ptr(pc),d0
+        beq.s   .crb_ret
+        movea.l d0,a0
+        movea.l a3,a1
+        adda.w  #11200,a1
+        move.w  #2559,d2
+.crb_lp:
+        move.l  (a0)+,(a1)+
+        dbra    d2,.crb_lp
+.crb_ret:
+        rts
+
+        even
+.skip_msg:
+        dc.b    "SKIP INTRO? (Y/N)",0
+.loading_msg:
+        dc.b    "   LOADING...    ",0
+.air_prc:
+        dc.b    "AIRPORT.PRC",0
+.air_rel:
+        dc.b    "AEROPORT.REL",0
+.air_obj:
+        dc.b    "AIRPORT.OBJ",0
+.air_msg:
+        dc.b    "AEROPORT.MSG",0
+        even
 
 mix_buf:        ds.w    MAX_MIX

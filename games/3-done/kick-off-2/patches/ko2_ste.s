@@ -281,6 +281,12 @@ ste_install_hooks:
         move.w  d1,$01fc3c.l            ; rts (radar dot erase — protects STE_SAV_B @ $078000!)
         move.w  d1,$01fca0.l            ; rts (radar ball dot — protects STE_SAV_B @ $078000!)
         move.l  #$60000036,$01f9e0.l    ; bra.w $01fa18 (skip $078000 solid underline!)
+
+        ; Neutralize KO2 goalkeeper anti-tamper checksum trap ($01e95c -> $01e976: bne.w $214b6)
+        cmpi.l  #$66002b3e,$01e976.l
+        bne.s   .ih_no_at
+        move.l  #$4e714e71,$01e976.l    ; nop ; nop
+.ih_no_at:
 .ih_abort:
         rts
 
@@ -2915,7 +2921,7 @@ ste_title_credit:
 .tf_ok: rts
 
 str_credit:
-        dc.b    "enhanced by dad_prg v1.0.2",0
+        dc.b    "enhanced by dad_prg v1.0.3",0
         even
 
 ; Tiny 3x6 glyphs in high nibble (bits 7..4)
@@ -2936,7 +2942,9 @@ tc_font:
         dc.b    'v',$00,$00,$a0,$a0,$a0,$40
         dc.b    '1',$40,$c0,$40,$40,$40,$e0
         dc.b    '2',$40,$a0,$20,$40,$80,$e0
+        dc.b    '3',$e0,$20,$60,$20,$20,$e0
         dc.b    '.',$00,$00,$00,$00,$00,$40
         dc.b    '0',$40,$a0,$a0,$a0,$a0,$40
         dc.b    0
         even
+

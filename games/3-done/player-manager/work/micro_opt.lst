@@ -2,7 +2,7 @@ Sections:
 00: "org0001:b3000" (B3000-B72BE)
 
 
-Source: "/home/ryan/Code/AtariST/gamebench/games/done/player-manager/patches/micro_opt.s"
+Source: "/home/ryan/Code/AtariST/gamebench/games/3-done/player-manager/patches/micro_opt.s"
                             	     1: ; Player Manager (PLAYERME) - New Game Setup Micro-Optimisations + Option A Early Rejection
                             	     2: ; Assembled at $b3000 (free RAM above HAGA chunk cache $81000-$b1d40).
                             	     3: ; Entered from PMLA+$01de (replaces jmp $10000.l) after PMLA depacks to $10000
@@ -1071,7 +1071,7 @@ Source: "/home/ryan/Code/AtariST/gamebench/games/done/player-manager/patches/mic
 00:000B3AA0 4CDF07FF        	  1009:         movem.l (sp)+,d0-d7/a0-a2
 00:000B3AA4 4E75            	  1010:         rts
                             	  1011: 
-00:000B3AA6 56312E352E312045	  1012: cr_txt:  dc.b   "V1.5.1 ENHANCED BY DAD_PRG",0
+00:000B3AA6 56312E352E322045	  1012: cr_txt:  dc.b   "V1.5.2 ENHANCED BY DAD_PRG",0
 00:000B3AAE 4E48414E43454420
 00:000B3AB6 4259204441445F50
 00:000B3ABE 5247
@@ -2803,7 +2803,7 @@ Source: "patches/league92.s"
                             	  1378: cup_pool_tmp    equ     $0b7ca0         ; 48-byte Cup shuffle scratch in BR_STATE RAM (+$1a0..+$1cf)
                             	  1379: 
 
-Source: "/home/ryan/Code/AtariST/gamebench/games/done/player-manager/patches/micro_opt.s"
+Source: "/home/ryan/Code/AtariST/gamebench/games/3-done/player-manager/patches/micro_opt.s"
                             	  1073:         include "patches/ko2_bridge.s"
 
 Source: "patches/ko2_bridge.s"
@@ -4816,7 +4816,7 @@ Source: "patches/ko2_bridge.s"
 00:000B606C 4E75            	  1920:         rts
                             	  1921: 
 
-Source: "/home/ryan/Code/AtariST/gamebench/games/done/player-manager/patches/micro_opt.s"
+Source: "/home/ryan/Code/AtariST/gamebench/games/3-done/player-manager/patches/micro_opt.s"
                             	  1074:         include "patches/kit_picker.s"
 
 Source: "patches/kit_picker.s"
@@ -5701,7 +5701,7 @@ Source: "patches/kit_picker.s"
                             	   773:         even
                             	   774: 
 
-Source: "/home/ryan/Code/AtariST/gamebench/games/done/player-manager/patches/micro_opt.s"
+Source: "/home/ryan/Code/AtariST/gamebench/games/3-done/player-manager/patches/micro_opt.s"
                             	  1075:         include "patches/ui_fast.s"
 
 Source: "patches/ui_fast.s"
@@ -6612,7 +6612,7 @@ Source: "patches/ui_fast.s"
                             	   896:                 even
                             	   897: 
 
-Source: "/home/ryan/Code/AtariST/gamebench/games/done/player-manager/patches/micro_opt.s"
+Source: "/home/ryan/Code/AtariST/gamebench/games/3-done/player-manager/patches/micro_opt.s"
                             	  1076:         even
                             	  1077: payload_end:
                             	  1078: tbl_1333        equ     payload_end             ; 512 bytes (256 words)

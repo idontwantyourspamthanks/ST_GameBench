@@ -96,6 +96,13 @@ def main() -> None:
     hook_jmp(0x045A2, 0x0C)          # fadeOutSong -> ste_fade_song
     hook_jmp(0x045B8, 0x08)          # stopSong    -> ste_stop_song
     text_sec[0x045F2 : 0x045F4] = b"\x4e\x75"  # rts (per-frame fade poll handled in VBL)
+    patch_bytes(
+        text_sec,
+        0x0DDFE,
+        bytes.fromhex("302efffa6700d5ec"),
+        struct.pack(">HI", 0x4EF9, PATCH_BASE + 0x4A) + b"\x4e\x71",
+    )
+    relocs.append(0x0DE00)
     hook_jmp(0x08626, 0x14)          # playSample
     hook_jmp(0x03268, 0x2E)          # vq_mouse -> ste_vq_mouse (Line-A)
     hook_jmp(0x031F0, 0x32)          # vsc_form -> ste_vsc_form (Line-A $a00b)
@@ -108,8 +115,14 @@ def main() -> None:
     text_sec[0x01F4C : 0x01F52] = struct.pack(">HI", 0x4EF9, PATCH_BASE + 0x10)
     relocs.append(0x01F4C + 2)
 
-    # Milestone 5: STe Blitter 32KB screen copy & 4096-color 16-step smooth fades
+    # Milestone 5: STe Blitter 32KB screen copy, rect background restore, & 4096-color 16-step smooth fades
     hook_jmp(0x0F322, 0x18)          # ste_blitter_copy32k
+    assert text_sec[0x078C8 : 0x078CE] == bytes.fromhex("4e56000048e7")
+    hook_jmp(0x078C8, 0x3E)          # ste_blitter_rect (sub_0078e4)
+    assert text_sec[0x0F34A : 0x0F350] == bytes.fromhex("4e560000206e")
+    hook_jmp(0x0F34A, 0x42)          # ste_blitter_copylines (sub_00f366)
+    assert text_sec[0x0F3B6 : 0x0F3BC] == bytes.fromhex("4e560000206e")
+    hook_jmp(0x0F3B6, 0x46)          # ste_blitter_clear32k
     hook_jmp(0x12102, 0x1C)          # ste_fade_hook
     # Fade-out: 16 steps (cmpi.w #16, d7) with 1x Vsync
     patch_bytes(text_sec, 0x122A6, bytes.fromhex("0c470008"), bytes.fromhex("0c470010"))

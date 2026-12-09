@@ -719,6 +719,8 @@ ste_vbl_end:
         movea.l STE_SCRIPT_PTR(pc),a0
         move.l  a0,d0
         beq.w   .step_stop
+        btst    #0,d0
+        bne.w   .step_stop
         addq.w  #1,STE_REPEAT_CNT
         blt.s   .keep_ptr
         addq.l  #2,STE_SCRIPT_PTR
@@ -791,30 +793,27 @@ ste_vbl_end:
 ; ---------------------------------------------------------------------------
 ste_draw_id:
         cmpi.w  #640,d3
-        bcc.s   .di_raw
+        bcc.s   .di_skip
         moveq   #0,d2
         move.w  d3,d2
         lsl.l   #8,d2                   ; * 256 (ZERO mulu!)
         lea     STE_SPR_CACHE.l,a1
         adda.l  d2,a1
         bra.s   ste_draw_spr_core
-.di_raw:
-        ext.l   d3
-        add.w   d3,d3
-        movea.l -$11f0(a4),a0
-        move.w  0(a0,d3.w),d3
-        movea.l -$1204(a4),a1
-        adda.l  d3,a1
+.di_skip:
+        clr.l   (a3)
+        movem.l (sp)+,d0-d2/d4/d7/a0-a1/a3
+        rts
 
 ste_draw_spr_core:
         ; Input: d0.w = x_scr, d1.w = y_scr, a1 = sprite slot, a3 = &entity+$b8 (4-byte ptr ONLY!)
-        ; Stores (slot_idx + 1) in (a3).l (1..32 != 0) — NEVER touch 4(a3) ($bc(a5) is live KO2 data!)
+        ; Stores ($00070000 | (slot_idx + 1)) in (a3).l — keeps high word non-zero for KO2 tst.w $b8(a6)!
         add.w   STE_CUR_WX(pc),d0       ; world_x (0..1279)
         add.w   STE_CUR_WY(pc),d1       ; world_y (0..1535)
         lea     STE_SPR_LIST.l,a0
         move.w  STE_SPR_CNT(pc),d4      ; current count (0..32)
-        move.l  (a3),d2                 ; O(1) cached (slot_idx + 1), or 0 if inactive
-        subq.l  #1,d2                   ; d2.w = 0..31 (or $ffff if was 0)
+        move.l  (a3),d2                 ; O(1) cached ($00070000 | (slot_idx + 1)), or 0 if inactive
+        subq.w  #1,d2                   ; d2.w = 0..31 (or $ffff if was 0)
         cmp.w   d4,d2
         bcc.s   .dsc_add
         lsl.w   #4,d2
@@ -827,8 +826,9 @@ ste_draw_spr_core:
         bcc.s   .dsc_ret
         moveq   #0,d2
         move.w  d4,d2
-        addq.l  #1,d2
-        move.l  d2,(a3)                 ; (a3) = slot_idx + 1 (1..32, non-zero!)
+        addq.w  #1,d2
+        ori.l   #$00070000,d2           ; keep high word $b8(a5).w non-zero for KO2 tst.w $b8(a6)!
+        move.l  d2,(a3)                 ; (a3) = $00070000 | (slot_idx + 1)
         move.w  d4,d2
         lsl.w   #4,d2
         adda.w  d2,a0
@@ -837,14 +837,14 @@ ste_draw_spr_core:
         move.w  d4,STE_SPR_CNT          ; publish new count LAST!
         bra.s   .dsc_upd
 .dsc_set1:
-        move.l  #1,(a3)
+        move.l  #$00070001,(a3)
 .dsc_upd:
         move.l  a1,4(a0)
         move.w  d0,8(a0)                ; world_x
         move.w  d1,10(a0)               ; world_y
         bra.s   .dsc_out
 .dsc_ret:
-        move.l  #1,(a3)
+        move.l  #$00070001,(a3)
 .dsc_out:
         movem.l (sp)+,d0-d2/d4/d7/a0-a1/a3
         rts
@@ -853,9 +853,9 @@ ste_erase_spr:
         tst.l   (a3)                    ; fast O(1) skip for inactive/off-screen entities (28 cyc!)
         beq.s   .es_rts
         movem.l d0-d1/a0-a2,-(sp)
-        move.l  (a3),d0                 ; O(1) cached (slot_idx + 1)
+        move.l  (a3),d0                 ; O(1) cached ($00070000 | (slot_idx + 1))
         clr.l   (a3)                    ; mark entity inactive in KO2
-        subq.l  #1,d0                   ; slot_idx (0..31)
+        subq.w  #1,d0                   ; slot_idx (0..31)
         cmp.w   STE_SPR_CNT(pc),d0
         bcc.s   .es_ret
         move.w  d0,d1
@@ -877,8 +877,9 @@ ste_erase_spr:
         beq.s   .es_cp
         moveq   #0,d1
         move.w  d0,d1
-        addq.l  #1,d1
-        move.l  d1,(a2)                 ; update moved entity's (a2) = d0 + 1!
+        addq.w  #1,d1
+        ori.l   #$00070000,d1
+        move.l  d1,(a2)                 ; update moved entity's (a2) = $00070000 | (d0 + 1)!
 .es_cp: move.l  (a1)+,(a0)+
         move.l  (a1)+,(a0)+
         move.l  (a1)+,(a0)+
@@ -1110,6 +1111,7 @@ ste_pu_sup:
         move.w  STE_BK_HSCR(pc),DB_HSCR(a6)
         move.w  STE_BK_IDX(pc),STE_SHOW_IDX
         addq.l  #1,STE_FRM_CNT
+        ori.w   #$0700,sr
         movea.l STE_SAV_ISP(pc),sp
         rte
 
@@ -2299,20 +2301,30 @@ ste_bk_draw_ul:
         lea     -$5012(a4),a0
         tst.l   $12(a0)
         beq.s   .ul_away
-        movea.l $16(a0),a5
+        move.l  $16(a0),d0
+        beq.s   .ul_away
+        btst    #0,d0
+        bne.s   .ul_away
+        movea.l d0,a5
         move.w  #$ffff,d4
         bsr.s   .ul_one
 .ul_away:
         lea     -$4fbc(a4),a0
         tst.l   $12(a0)
         beq.s   .ul_dash
-        movea.l $16(a0),a5
+        move.l  $16(a0),d0
+        beq.s   .ul_dash
+        btst    #0,d0
+        bne.s   .ul_dash
+        movea.l d0,a5
         move.w  #$ffff,d4
         bsr.s   .ul_one
 .ul_dash:
         move.l  STE_UL_DASH(pc),d0
         beq.s   .ul_done
         clr.l   STE_UL_DASH
+        btst    #0,d0
+        bne.s   .ul_done
         movea.l d0,a5
         move.w  #$fc3f,d4
         bsr.s   .ul_one
@@ -2401,7 +2413,8 @@ ste_bk_draw_spr:
         beq.s   .bds_pcp
         moveq   #0,d0
         move.w  d7,d0
-        addq.l  #1,d0
+        addq.w  #1,d0
+        ori.l   #$00070000,d0
         move.l  d0,(a2)
 .bds_pcp:
         movea.l a5,a1
@@ -2628,7 +2641,9 @@ ste_clr_rings:
 .c4_blp:
         move.l  (a0),BLT_DST_ADDR.w
         move.w  #(2*RING_H+3),BLT_YCOUNT.w
-        move.b  #$c0,BLT_LINE.w
+        move.b  #$80,BLT_LINE.w
+.c4_wt: btst    #7,BLT_LINE.w
+        bne.s   .c4_wt
         lea     DB_SIZE(a0),a0
         dbra    d0,.c4_blp
         rts
@@ -2713,7 +2728,9 @@ cmd8_blit_row:
         addi.l  #RING_BYTES,d5
         move.l  d5,14(a4)
         move.w  #16,20(a4)
-        move.b  d3,24(a4)
+        move.b  #$80,24(a4)
+.c8_wt: btst    #7,24(a4)
+        bne.s   .c8_wt
 .c8_done:
         movem.l (sp)+,d3-d7/a1-a4
         rts
