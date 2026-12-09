@@ -617,70 +617,92 @@ def rebuild_vol_cnf(out_dir: Path) -> None:
 
 
 def build_mode_screen(build_dir: Path) -> None:
-    """Build 320x200x16-colour STe spy-dossier mode selection screen (build/mode_screen.rle)."""
+    """Build 320x200x16-colour STe spy-console mode selection screen (build/mode_screen.rle)."""
     from PIL import Image
 
-    # 16-colour STe hardware palette (0x0RGB, 3 bits per channel)
-    pal_st = [
-        0x000,  #  0: Black
-        0x012,  #  1: Midnight navy background
-        0x024,  #  2: Card shadow / deep slate
-        0x135,  #  3: Card body
-        0x257,  #  4: Steel border
-        0x479,  #  5: Bevel highlight
-        0x750,  #  6: Spy gold
-        0x762,  #  7: Bright gold highlight
-        0x053,  #  8: Emerald ribbon (Story)
-        0x275,  #  9: Bright mint
-        0x611,  # 10: Crimson ribbon (Normal)
-        0x732,  # 11: Bright red-orange
-        0x445,  # 12: Muted grey
-        0x667,  # 13: Silver
-        0x776,  # 14: Warm ivory
-        0x777,  # 15: Pure white
-    ]
-    pal_rgb = [(((c >> 8) & 7) * 36, ((c >> 4) & 7) * 36, (c & 7) * 36) for c in pal_st]
+    def ste_col(r4: int, g4: int, b4: int) -> int:
+        return (
+            (((r4 >> 1) | ((r4 & 1) << 3)) << 8)
+            | (((g4 >> 1) | ((g4 & 1) << 3)) << 4)
+            | ((b4 >> 1) | ((b4 & 1) << 3))
+        )
 
-    # Crisp 5x7 bitmap font (uppercase + digits + punctuation)
+    pal_4bit = [
+        (0, 0, 0),     #  0: Black
+        (1, 2, 4),     #  1: Deep navy
+        (2, 4, 6),     #  2: Dark gunmetal
+        (4, 6, 8),     #  3: Mid steel
+        (7, 9, 11),    #  4: Light steel / silver
+        (1, 5, 6),     #  5: Deep teal
+        (3, 9, 10),    #  6: Tropical cyan
+        (9, 13, 13),   #  7: Pale sky / searchlight
+        (2, 6, 2),     #  8: Dark palm green
+        (6, 10, 4),    #  9: Warm palm green
+        (6, 4, 2),     # 10: Dark brown
+        (11, 7, 4),    # 11: Warm tan / skin shadow
+        (14, 11, 8),   # 12: Skin highlight / sand
+        (12, 3, 2),    # 13: Spy crimson
+        (15, 11, 2),   # 14: Spy gold
+        (15, 15, 14),  # 15: Warm white
+    ]
+    pal_st = [ste_col(r, g, b) for r, g, b in pal_4bit]
+    pal_rgb = [(r * 17, g * 17, b * 17) for r, g, b in pal_4bit]
+
     font5x7 = {
         "A": [0x0E, 0x11, 0x11, 0x1F, 0x11, 0x11, 0x11],
-        "B": [0x1E, 0x11, 0x11, 0x1E, 0x11, 0x11, 0x1E],
-        "C": [0x0E, 0x11, 0x10, 0x10, 0x10, 0x11, 0x0E],
-        "D": [0x1C, 0x12, 0x11, 0x11, 0x11, 0x12, 0x1C],
         "E": [0x1F, 0x10, 0x10, 0x1E, 0x10, 0x10, 0x1F],
-        "F": [0x1F, 0x10, 0x10, 0x1E, 0x10, 0x10, 0x10],
-        "G": [0x0E, 0x11, 0x10, 0x17, 0x11, 0x11, 0x0F],
         "H": [0x11, 0x11, 0x11, 0x1F, 0x11, 0x11, 0x11],
         "I": [0x0E, 0x04, 0x04, 0x04, 0x04, 0x04, 0x0E],
-        "J": [0x07, 0x02, 0x02, 0x02, 0x02, 0x12, 0x0C],
-        "K": [0x11, 0x12, 0x14, 0x18, 0x14, 0x12, 0x11],
         "L": [0x10, 0x10, 0x10, 0x10, 0x10, 0x10, 0x1F],
-        "M": [0x11, 0x1B, 0x15, 0x15, 0x11, 0x11, 0x11],
         "N": [0x11, 0x19, 0x15, 0x13, 0x11, 0x11, 0x11],
         "O": [0x0E, 0x11, 0x11, 0x11, 0x11, 0x11, 0x0E],
         "P": [0x1E, 0x11, 0x11, 0x1E, 0x10, 0x10, 0x10],
-        "Q": [0x0E, 0x11, 0x11, 0x11, 0x15, 0x12, 0x0D],
         "R": [0x1E, 0x11, 0x11, 0x1E, 0x14, 0x12, 0x11],
         "S": [0x0F, 0x10, 0x10, 0x0E, 0x01, 0x01, 0x1E],
         "T": [0x1F, 0x04, 0x04, 0x04, 0x04, 0x04, 0x04],
-        "U": [0x11, 0x11, 0x11, 0x11, 0x11, 0x11, 0x0E],
-        "V": [0x11, 0x11, 0x11, 0x11, 0x11, 0x0A, 0x04],
-        "W": [0x11, 0x11, 0x11, 0x15, 0x15, 0x1B, 0x11],
-        "X": [0x11, 0x11, 0x0A, 0x04, 0x0A, 0x11, 0x11],
-        "Y": [0x11, 0x11, 0x0A, 0x04, 0x04, 0x04, 0x04],
-        "Z": [0x1F, 0x01, 0x02, 0x04, 0x08, 0x10, 0x1F],
-        "0": [0x0E, 0x11, 0x13, 0x15, 0x19, 0x11, 0x0E],
-        "1": [0x04, 0x0C, 0x04, 0x04, 0x04, 0x04, 0x0E],
-        "2": [0x0E, 0x11, 0x01, 0x06, 0x08, 0x10, 0x1F],
-        "9": [0x0E, 0x11, 0x11, 0x0F, 0x01, 0x02, 0x0C],
-        "-": [0x00, 0x00, 0x00, 0x1F, 0x00, 0x00, 0x00],
-        ":": [0x00, 0x04, 0x04, 0x00, 0x04, 0x04, 0x00],
-        "/": [0x01, 0x02, 0x02, 0x04, 0x08, 0x08, 0x10],
-        "[": [0x0E, 0x08, 0x08, 0x08, 0x08, 0x08, 0x0E],
-        "]": [0x0E, 0x02, 0x02, 0x02, 0x02, 0x02, 0x0E],
-        ".": [0x00, 0x00, 0x00, 0x00, 0x00, 0x04, 0x04],
         " ": [0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00],
-        "e": [0x00, 0x00, 0x0E, 0x11, 0x1F, 0x10, 0x0E],
+    }
+
+    # Crisp 4x6 pixel font (5px advance) for mission dossier panels & footer
+    font4x6 = {
+        "A": [0x6, 0x9, 0xF, 0x9, 0x9, 0x0],
+        "B": [0xE, 0x9, 0xE, 0x9, 0xE, 0x0],
+        "C": [0x7, 0x8, 0x8, 0x8, 0x7, 0x0],
+        "D": [0xE, 0x9, 0x9, 0x9, 0xE, 0x0],
+        "E": [0xF, 0x8, 0xE, 0x8, 0xF, 0x0],
+        "F": [0xF, 0x8, 0xE, 0x8, 0x8, 0x0],
+        "G": [0x7, 0x8, 0xB, 0x9, 0x7, 0x0],
+        "H": [0x9, 0x9, 0xF, 0x9, 0x9, 0x0],
+        "I": [0xE, 0x4, 0x4, 0x4, 0xE, 0x0],
+        "J": [0x7, 0x2, 0x2, 0xA, 0x4, 0x0],
+        "K": [0x9, 0xA, 0xC, 0xA, 0x9, 0x0],
+        "L": [0x8, 0x8, 0x8, 0x8, 0xF, 0x0],
+        "M": [0x9, 0xF, 0xF, 0x9, 0x9, 0x0],
+        "N": [0x9, 0xD, 0xB, 0x9, 0x9, 0x0],
+        "O": [0x6, 0x9, 0x9, 0x9, 0x6, 0x0],
+        "P": [0xE, 0x9, 0xE, 0x8, 0x8, 0x0],
+        "Q": [0x6, 0x9, 0x9, 0xB, 0x7, 0x0],
+        "R": [0xE, 0x9, 0xE, 0xA, 0x9, 0x0],
+        "S": [0x7, 0x8, 0x6, 0x1, 0xE, 0x0],
+        "T": [0xF, 0x4, 0x4, 0x4, 0x4, 0x0],
+        "U": [0x9, 0x9, 0x9, 0x9, 0x6, 0x0],
+        "V": [0x9, 0x9, 0x9, 0x6, 0x6, 0x0],
+        "W": [0x9, 0x9, 0xF, 0xF, 0x9, 0x0],
+        "X": [0x9, 0x9, 0x6, 0x9, 0x9, 0x0],
+        "Y": [0x9, 0x9, 0x6, 0x4, 0x4, 0x0],
+        "Z": [0xF, 0x2, 0x4, 0x8, 0xF, 0x0],
+        "0": [0x6, 0x9, 0x9, 0x9, 0x6, 0x0],
+        "1": [0x4, 0xC, 0x4, 0x4, 0xE, 0x0],
+        "2": [0xE, 0x1, 0x6, 0x8, 0xF, 0x0],
+        "9": [0x6, 0x9, 0x7, 0x1, 0x6, 0x0],
+        "-": [0x0, 0x0, 0xE, 0x0, 0x0, 0x0],
+        ":": [0x0, 0x4, 0x0, 0x4, 0x0, 0x0],
+        "/": [0x1, 0x2, 0x4, 0x8, 0x0, 0x0],
+        ".": [0x0, 0x0, 0x0, 0x0, 0x4, 0x0],
+        "[": [0xE, 0x8, 0x8, 0x8, 0xE, 0x0],
+        "]": [0xE, 0x2, 0x2, 0x2, 0xE, 0x0],
+        " ": [0x0, 0x0, 0x0, 0x0, 0x0, 0x0],
+        "e": [0x0, 0x6, 0xF, 0x8, 0x7, 0x0],
     }
 
     pix = bytearray([1] * (320 * 200))
@@ -703,11 +725,11 @@ def build_mode_screen(build_dir: Path) -> None:
             put_px(x0, yy, c)
             put_px(x1, yy, c)
 
-    def draw_str(cx: int, y: int, s: str, c: int, scale: int = 1, shadow: int | None = None, centered: bool = True) -> None:
+    def draw_str5x7(cx: int, y: int, s: str, c: int, scale: int = 2, shadow: int = 0) -> None:
         w = len(s) * 6 * scale - scale
-        x0 = cx - w // 2 if centered else cx
+        x0 = cx - w // 2
         for idx, ch in enumerate(s):
-            g = font5x7.get(ch, font5x7.get(ch.upper(), font5x7[" "]))
+            g = font5x7.get(ch, font5x7[" "])
             gx = x0 + idx * 6 * scale
             for r in range(7):
                 bits = g[r]
@@ -715,91 +737,107 @@ def build_mode_screen(build_dir: Path) -> None:
                     if (bits >> (4 - col)) & 1:
                         px = gx + col * scale
                         py = y + r * scale
-                        if shadow is not None:
-                            fill_rect(px + 1, py + 1, px + scale, py + scale, shadow)
+                        fill_rect(px + 1, py + 1, px + scale, py + scale, shadow)
                         fill_rect(px, py, px + scale - 1, py + scale - 1, c)
 
-    # Subtle dossier scan-grid background
-    for y in range(0, 200, 16):
-        fill_rect(0, y, 319, y, 2)
+    def draw_str4x6(x: int, y: int, s: str, c: int, shadow: int | None = None, centered: bool = False) -> None:
+        w = len(s) * 5 - 1
+        x0 = x - w // 2 if centered else x
+        for idx, ch in enumerate(s):
+            g = font4x6.get(ch, font4x6.get(ch.upper(), font4x6[" "]))
+            gx = x0 + idx * 5
+            for r in range(6):
+                bits = g[r]
+                for col in range(4):
+                    if (bits >> (3 - col)) & 1:
+                        if shadow is not None:
+                            put_px(gx + col + 1, y + r + 1, shadow)
+                        put_px(gx + col, y + r, c)
 
-    # Header banner (y=4..38)
-    fill_rect(8, 4, 311, 38, 2)
-    draw_rect(8, 4, 311, 38, 4)
-    draw_rect(10, 6, 309, 36, 6)
-    # Gold corner brackets
-    for bx, by in [(8, 4), (306, 4), (8, 34), (306, 34)]:
-        fill_rect(bx, by, bx + 5, by + 4, 7)
-    draw_str(160, 9, "OPERATION STEALTH", 15, scale=2, shadow=0)
-    draw_str(160, 26, "ATARI STe ENHANCED - SELECT MODE", 7, scale=1, shadow=0)
+    # Quantize & place left-side spy illustrations from work/difficulty-select-idea.webp
+    pal_img = Image.new("P", (16, 16))
+    flat_pal = []
+    for r, g, b in pal_rgb:
+        flat_pal.extend([r, g, b])
+    flat_pal.extend([0, 0, 0] * (256 - 16))
+    pal_img.putpalette(flat_pal)
 
-    def draw_card(x0: int, y0: int, x1: int, y1: int, hdr_c: int, hdr_hi: int, title: str, tag: str, bullets: list[str], btn_txt: str) -> None:
-        # Drop shadow + body + bevel
-        fill_rect(x0 + 3, y0 + 3, x1 + 3, y1 + 3, 0)
-        fill_rect(x0, y0, x1, y1, 3)
+    ref = Image.open(ROOT / "work/difficulty-select-idea.webp").convert("RGB")
+    crops = [
+        ((0, 72, 330, 216), 2, 35),   # Top: tropical harbor + John + speedboat
+        ((0, 232, 330, 376), 2, 114), # Bottom: night searchlight infiltration
+    ]
+    for box, dx, dy in crops:
+        sub = ref.crop(box).resize((158, 72), Image.Resampling.LANCZOS)
+        q = sub.quantize(palette=pal_img, dither=Image.Dither.FLOYDSTEINBERG)
+        qpx = q.load()
+        for yy in range(72):
+            for xx in range(158):
+                pix[(dy + yy) * 320 + (dx + xx)] = qpx[xx, yy]
+
+    # Top metallic spy-console header (y=0..31)
+    fill_rect(0, 0, 319, 31, 2)
+    fill_rect(0, 0, 319, 1, 4)
+    fill_rect(0, 30, 319, 31, 0)
+    fill_rect(2, 2, 317, 29, 1)
+    draw_rect(2, 2, 317, 29, 3)
+    # Chamfered center plaque + side vents
+    fill_rect(42, 3, 277, 28, 2)
+    draw_rect(42, 3, 277, 28, 4)
+    for vx in [10, 16, 22, 28, 290, 296, 302, 308]:
+        fill_rect(vx, 8, vx + 2, 23, 3)
+        fill_rect(vx + 1, 9, vx + 1, 22, 0)
+    draw_str5x7(160, 6, "OPERATION STEALTH", 14, scale=2, shadow=0)
+    draw_str4x6(160, 22, "ATARI STe ENHANCED - SELECT MODE", 15, shadow=0, centered=True)
+
+    # Outer console frame + horizontal divider (y=108..112)
+    draw_rect(0, 33, 319, 187, 3)
+    draw_rect(1, 34, 318, 186, 0)
+    fill_rect(0, 108, 319, 112, 2)
+    fill_rect(0, 108, 319, 108, 4)
+    fill_rect(0, 112, 319, 112, 0)
+    fill_rect(156, 107, 163, 113, 4)
+    fill_rect(158, 109, 161, 111, 14)
+
+    def draw_mission_panel(y0: int, hdr_col: int, title: str, bullets: list[str], prompt: str, key_ch: str) -> None:
+        y1 = y0 + 71
+        x0, x1 = 162, 317
+        fill_rect(x0, y0, x1, y1, 2)
         draw_rect(x0, y0, x1, y1, 4)
-        draw_rect(x0 + 1, y0 + 1, x1 - 1, y1 - 1, 2)
-        fill_rect(x0 + 2, y0 + 2, x1 - 2, y0 + 2, 5)
-        # Header ribbon
-        fill_rect(x0 + 3, y0 + 3, x1 - 3, y0 + 22, hdr_c)
-        fill_rect(x0 + 3, y0 + 3, x1 - 3, y0 + 4, hdr_hi)
-        cx = (x0 + x1) // 2
-        draw_str(cx, y0 + 6, title, 15, scale=1, shadow=0)
-        draw_str(cx, y0 + 14, tag, 14, scale=1)
-        # Bullet list
-        by = y0 + 62
+        draw_rect(x0 + 1, y0 + 1, x1 - 1, y1 - 1, 1)
+        # Chamfered top-right corner accent
+        fill_rect(x1 - 5, y0 + 2, x1 - 2, y0 + 5, 3)
+        # Header & rule
+        draw_str4x6(x0 + 7, y0 + 6, title, hdr_col, shadow=0)
+        fill_rect(x0 + 6, y0 + 14, x1 - 6, y0 + 14, hdr_col)
+        # Bullets
+        by = y0 + 19
         for b in bullets:
-            fill_rect(x0 + 10, by + 2, x0 + 13, by + 5, hdr_hi)
-            draw_str(x0 + 18, by, b, 14, scale=1, centered=False)
-            by += 11
-        # Bottom button
-        fill_rect(x0 + 12, y1 - 19, x1 - 12, y1 - 6, hdr_c)
-        draw_rect(x0 + 12, y1 - 19, x1 - 12, y1 - 6, hdr_hi)
-        draw_str(cx, y1 - 15, btn_txt, 15, scale=1, shadow=0)
+            fill_rect(x0 + 7, by + 1, x0 + 9, by + 3, hdr_col)
+            draw_str4x6(x0 + 13, by, b, 15, shadow=0)
+            by += 10
+        # Bottom prompt
+        fill_rect(x0 + 6, y1 - 12, x1 - 6, y1 - 4, 1)
+        draw_str4x6(x0 + 10, y1 - 10, prompt, 4, shadow=0)
+        draw_str4x6(x0 + 83, y1 - 10, f"[{key_ch}]", hdr_col, shadow=0)
 
-    # Left Card: STORY MODE (x=8..151, y=46..171)
-    draw_card(
-        8, 46, 151, 171, 8, 9,
-        "STORY MODE", "RECOMMENDED",
+    draw_mission_panel(
+        35, 14,
+        "STORY MODE [1] - RECOMMENDED",
         ["2X UNDERWATER AIR", "GENEROUS TIMERS", "NO MAZE INSTA-DEATH", "RELAXED ADVENTURE"],
-        "[1] PLAY STORY",
+        "CLICK OR PRESS", "1",
     )
-    # 24x24 spy shield/star icon on Left Card (cx=80, y=72..95)
-    shield_x, shield_y = 68, 72
-    for dy in range(22):
-        half = 10 if dy < 10 else max(1, 10 - (dy - 9))
-        fill_rect(80 - half, shield_y + dy, 80 + half, shield_y + dy, 8)
-        put_px(80 - half, shield_y + dy, 9)
-        put_px(80 + half, shield_y + dy, 9)
-    fill_rect(70, shield_y, 90, shield_y + 1, 9)
-    # Gold star inside shield
-    fill_rect(79, 77, 81, 87, 7)
-    fill_rect(75, 80, 85, 82, 7)
-    fill_rect(77, 79, 83, 84, 6)
-    put_px(80, 81, 15)
-
-    # Right Card: NORMAL MODE (x=168..311, y=46..171)
-    draw_card(
-        168, 46, 311, 171, 10, 11,
-        "NORMAL MODE", "ORIGINAL 1990",
+    draw_mission_panel(
+        114, 13,
+        "NORMAL MODE [2] - 1990",
         ["ORIGINAL DIFFICULTY", "STANDARD TIMERS", "FULL ARCADE DANGER", "FOR VETERAN AGENTS"],
-        "[2] PLAY NORMAL",
+        "CLICK OR PRESS", "2",
     )
-    # 24x24 crosshair / bomb icon on Right Card (cx=240, y=72..95)
-    for dy in range(-10, 11):
-        for dx in range(-10, 11):
-            d2 = dx * dx + dy * dy
-            if 64 <= d2 <= 100:
-                put_px(240 + dx, 83 + dy, 11)
-            elif d2 < 36:
-                put_px(240 + dx, 83 + dy, 10)
-    fill_rect(228, 82, 252, 83, 15)
-    fill_rect(239, 71, 240, 95, 15)
-    fill_rect(238, 81, 241, 84, 7)
 
-    # Footer (y=177..197)
-    draw_str(160, 178, "CLICK A CARD OR PRESS 1 / 2", 15, scale=1, shadow=0)
-    draw_str(160, 188, "SWITCH ANYTIME: BOTH MOUSE BUTTONS", 13, scale=1, shadow=0)
+    # Bottom footer bar (y=189..199)
+    fill_rect(0, 189, 319, 199, 1)
+    fill_rect(0, 189, 319, 189, 3)
+    draw_str4x6(160, 192, "CLICK MISSION OR PRESS 1/2 - BOTH BTNS: SWITCH", 6, shadow=0, centered=True)
 
     # Save preview PNG
     img = Image.new("RGB", (320, 200))
@@ -859,7 +897,6 @@ def build_mode_screen(build_dir: Path) -> None:
         rle_blob.extend(packbits(bytes(planes[p])))
     (build_dir / "mode_screen.rle").write_bytes(bytes(rle_blob))
     print(f"Built mode_screen.rle ({len(rle_blob)} bytes) and mode_screen_preview.png")
-
 
 def main() -> None:
     out_dir = ROOT / "build/hd/OPSTEAL"

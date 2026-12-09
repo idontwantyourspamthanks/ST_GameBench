@@ -2424,12 +2424,16 @@ ste_mode_select:
         moveq   #0,d6
         bsr.w   .sms_draw_borders
 
-        ; Position Line-A cursor over Left Card (80, 110) and show cursor
+        ; Position Line-A cursor over Top Story Mode banner (235, 70), set arrow shape, show cursor
         move.l  linea_ptr(pc),d0
         beq.s   .sms_loop
         movea.l d0,a0
-        move.w  #80,-602(a0)
-        move.w  #110,-600(a0)
+        move.w  #235,-602(a0)
+        move.w  #70,-600(a0)
+        pea     .sms_arrow_mform(pc)
+        clr.w   -(a7)
+        bsr.w   ste_vsc_form
+        addq.l  #6,a7
         clr.w   -(a7)                   ; reset = 0 (force show in Line-A $a009)
         clr.w   -(a7)
         bsr.w   ste_v_show_c
@@ -2458,24 +2462,24 @@ ste_mode_select:
         moveq   #1,d5
 
 .sms_check_hover:
-        cmp.w   #46,d4
+        cmp.w   #2,d3
         blt.s   .sms_poll_kbd
-        cmp.w   #171,d4
+        cmp.w   #317,d3
         bgt.s   .sms_poll_kbd
 
         moveq   #-1,d2
-        cmp.w   #8,d3
-        blt.s   .sms_hover_right
-        cmp.w   #151,d3
-        bgt.s   .sms_hover_right
-        moveq   #0,d2
-        bra.s   .sms_apply_hover
-.sms_hover_right:
-        cmp.w   #168,d3
+        cmp.w   #35,d4
         blt.s   .sms_poll_kbd
-        cmp.w   #311,d3
+        cmp.w   #106,d4
+        bgt.s   .sms_hover_bottom
+        moveq   #0,d2                   ; Top banner: Story Mode
+        bra.s   .sms_apply_hover
+.sms_hover_bottom:
+        cmp.w   #114,d4
+        blt.s   .sms_poll_kbd
+        cmp.w   #185,d4
         bgt.s   .sms_poll_kbd
-        moveq   #1,d2
+        moveq   #1,d2                   ; Bottom banner: Normal Mode
 .sms_apply_hover:
         cmp.w   d2,d6
         beq.s   .sms_chk_click
@@ -2503,8 +2507,12 @@ ste_mode_select:
         cmp.b   #' ',d0                 ; Space
         beq.s   .sms_confirm
         swap    d0                      ; scancode in low byte
+        cmp.b   #$48,d0                 ; Up arrow
+        beq.s   .sms_arrow0
         cmp.b   #$4b,d0                 ; Left arrow
         beq.s   .sms_arrow0
+        cmp.b   #$50,d0                 ; Down arrow
+        beq.s   .sms_arrow1
         cmp.b   #$4d,d0                 ; Right arrow
         beq.s   .sms_arrow1
         bra.w   .sms_loop
@@ -2586,59 +2594,62 @@ ste_mode_select:
         addq.l  #4,a7
         rts
 
-; Draw 2px highlight border (colour 7 = bright gold, colour 4 = steel) around both cards
+; Draw 2px highlight border (colour 14 = bright gold, colour 4 = steel) around right mission panels
 .sms_draw_borders:
-        ; Card 0: x=8..151, y=46..171
+        ; Top panel (Story Mode): x=162..317, y=35..106
         moveq   #4,d2
         tst.w   d6
         bne.s   .sms_db0
-        moveq   #7,d2
+        moveq   #14,d2
 .sms_db0:
-        move.w  #8,d0
-        move.w  #151,d1
+        move.w  #35,d0
+        move.w  #106,d1
         bsr.s   .sms_draw_card_box
-        ; Card 1: x=168..311, y=46..171
+        ; Bottom panel (Normal Mode): x=162..317, y=114..185
         moveq   #4,d2
         cmp.w   #1,d6
         bne.s   .sms_db1
-        moveq   #7,d2
+        moveq   #14,d2
 .sms_db1:
-        move.w  #168,d0
-        move.w  #311,d1
+        move.w  #114,d0
+        move.w  #185,d1
         ; fall through
 
-; Draw 2px box at x0=d0, x1=d1, y=46..171, colour=d2 on a3
+; Draw 2px box at x=162..317, y0=d0, y1=d1, colour=d2 on a3
 .sms_draw_card_box:
         movem.l d0-d5,-(a7)
-        move.w  d0,d3                   ; save x0
-        move.w  d1,d4                   ; save x1
-        ; Top (y=46,47) and Bottom (y=170,171)
-        move.w  d3,d0
+        move.w  d0,d3                   ; save y0
+        move.w  d1,d4                   ; save y1
+        ; Top (y0, y0+1) and Bottom (y1-1, y1) across x=162..317
+        move.w  #162,d0
 .dcb_h:
-        move.w  #46,d1
-        bsr.s   .sms_plot_px
-        move.w  #47,d1
-        bsr.s   .sms_plot_px
-        move.w  #170,d1
-        bsr.s   .sms_plot_px
-        move.w  #171,d1
-        bsr.s   .sms_plot_px
-        addq.w  #1,d0
-        cmp.w   d4,d0
-        ble.s   .dcb_h
-        ; Left (x0, x0+1) and Right (x1-1, x1) for y=48..169
-        move.w  #48,d1
-.dcb_v:
-        move.w  d3,d0
-        bsr.s   .sms_plot_px
-        addq.w  #1,d0
-        bsr.s   .sms_plot_px
-        move.w  d4,d0
-        bsr.s   .sms_plot_px
-        subq.w  #1,d0
+        move.w  d3,d1
         bsr.s   .sms_plot_px
         addq.w  #1,d1
-        cmp.w   #169,d1
+        bsr.s   .sms_plot_px
+        move.w  d4,d1
+        bsr.s   .sms_plot_px
+        subq.w  #1,d1
+        bsr.s   .sms_plot_px
+        addq.w  #1,d0
+        cmp.w   #317,d0
+        ble.s   .dcb_h
+        ; Left (x=162, 163) and Right (x=316, 317) for y=y0+2..y1-2
+        move.w  d3,d1
+        addq.w  #2,d1
+        move.w  d4,d5
+        subq.w  #2,d5
+.dcb_v:
+        move.w  #162,d0
+        bsr.s   .sms_plot_px
+        move.w  #163,d0
+        bsr.s   .sms_plot_px
+        move.w  #316,d0
+        bsr.s   .sms_plot_px
+        move.w  #317,d0
+        bsr.s   .sms_plot_px
+        addq.w  #1,d1
+        cmp.w   d5,d1
         ble.s   .dcb_v
         movem.l (a7)+,d0-d5
         rts
@@ -2688,6 +2699,16 @@ ste_mode_select:
         move.l  (a0)+,(a1)+
         dbra    d0,.spl_lp
         rts
+
+        even
+.sms_arrow_mform:
+        dc.w    0,0,1,0,15
+        ; 16-word mask (black outline)
+        dc.w    $c000,$e000,$f000,$f800,$fc00,$fe00,$ff00,$ff80
+        dc.w    $fe00,$fe00,$ef00,$cf00,$8780,$0780,$0380,$0000
+        ; 16-word data (white arrow interior)
+        dc.w    $0000,$4000,$6000,$7000,$7800,$7c00,$7e00,$7c00
+        dc.w    $6c00,$4600,$0600,$0300,$0300,$0000,$0000,$0000
 
 ; ---------------------------------------------------------------------------
 ; ste_sysmenu_hook: Hooked at 0x0099f4 (replaces pea -$70b2(a4); jsr $34e(a5); adda.w #$c,a7)
