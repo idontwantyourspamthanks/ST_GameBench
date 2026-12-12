@@ -29,6 +29,7 @@ import argparse
 import datetime
 import hashlib
 import os
+import re
 import shutil
 import struct
 import subprocess
@@ -37,13 +38,13 @@ from pathlib import Path
 
 ROOT = Path(__file__).resolve().parent.parent          # gamebench/
 class _Games:
-    """`GAMES / "midwinter"` finds a game in whichever stage folder it lives (in_progress, done, queue)."""
+    """`GAMES / "midwinter"` finds a game in whichever stage folder it lives."""
     def __truediv__(self, name: str) -> Path:
-        for stage in ("done", "in_progress", "queue"):
+        for stage in ("4-released", "3-done", "2-in_progress", "1-queue", "done", "in_progress", "queue"):
             p = ROOT / "games" / stage / name
             if p.is_dir():
                 return p
-        return ROOT / "games" / "in_progress" / name
+        return ROOT / "games" / "2-in_progress" / name
 
 
 GAMES = _Games()
@@ -51,26 +52,50 @@ HD = ROOT / "hd"
 DIST = ROOT / "dist"
 STAGE = DIST / "_stage"                                 # build outputs of this script (git-ignored with dist/)
 SECTOR = 512
+LOGICAL_SECTOR = 1024
 FIRST_LBA = 2                                           # as HDDRIVER's own formatter and gamebench/games/done/hunter/tools/hunter.py
-MAX_PART_SECTORS = 65535                                # TOS < 2.06 BPB: 16-bit sector count
-DEFAULT_SIZE_KB = 32000                                 # one partition, 64000 sectors (31.25 MiB)
+MAX_PART_KB = 65535                                     # TOS < 2.06 BPB: 16-bit logical sector count (1024B sectors -> 64 MB BGM)
+DEFAULT_SIZE_KB = 48000                                 # one 48 MB BGM partition (bps=1024, spc=2 -> 2 KB clusters, spf < 128)
 VOLUME = "GAMES"
 
 # folder on C: -> game; versions/requirements for README.TXT are taken from the builds where possible (see readme_text)
 FOLDERS = ("MIDWINTR", "MW1ORIG", "MIDWINT2", "MW2ORIG", "MOONSHR", "MOONORIG", "HUNTER", "HUNTORIG", "NEBULUS", "NEBORIG", "POWERMON", "PMWW1",
            "POPULOUS", "POPORIG", "POPS2", "POP2ORIG", "PLAYERME", "PMORIG", "FLOOD", "OVERLAND",
-           "ENTOMBED", "KICKOFF2", "MOUSETRP", "SECONDS", "MERCEN1", "DAMOCLES", "MERCEN3", "AUTO")
-FLOOD_VERSION = "1.1"                                   # the shipped release zip games/done/flood/dist/Flood_hd_v<this>.zip
-OVERLANDER_VERSION = "1.0"                              # games/*/overlander/dist/Overlander_hd_v<this>.zip
-PMWW1_VERSION = "1.0"                                   # games/*/powermonger-ww1/dist/PowermongerWW1_v<this>_patched_hd_<date>.zip (newest)
-PLAYMGR_VERSION = "1.5.1"                               # games/*/player-manager/dist/PlayerManager_v<this>_patched_hd_<date>.zip (newest)
-ENTOMBED_VERSION = "2.7"                                # games/*/entombed/dist/Entombed_Enhanced_v<this>_HD.zip
-KICKOFF2_VERSION = "1.0.1"                              # games/*/kick-off-2/dist/KickOff2_Enhanced_v<this>_HD.zip
-MOUSETRP_VERSION = "1.0"                                # games/*/mouse-trap/dist/MouseTrap_Enhanced_v<this>_HD.zip
-SECONDS_VERSION = "1.4"                                 # games/*/seconds-out/dist/SecondsOut_Enhanced_v<this>_HD.zip
-MERCEN1_VERSION = "1.0"                                 # games/*/mercenary/dist/Mercenary_v<this>_patched_hd_*.zip (newest)
-DAMOCLES_VERSION = "1.0"                                # games/*/damocles/dist/Damocles_v<this>_patched_hd_*.zip (newest)
-MERCEN3_VERSION = "1.0"                                 # games/*/mercenary-3/dist/Mercenary3_v<this>_patched_hd_*.zip (newest)
+           "ENTOMBED", "KICKOFF2", "MOUSETRP", "SECONDS", "MERCEN1", "DAMOCLES", "MERCEN3", "OPSTEAL", "AUTO")
+
+ZIP_SPECS: dict[str, tuple[str, str, str]] = {
+    "FLOOD":    ("flood",             "Flood_hd_v*.zip",                 "FLOOD"),
+    "OVERLAND": ("overlander",        "Overlander_hd_v*.zip",            "OVERLAND"),
+    "PLAYERME": ("player-manager",    "PlayerManager_v*_patched_hd_*.zip", "PLAYERME"),
+    "ENTOMBED": ("entombed",          "Entombed_Enhanced_v*_HD.zip",     "ENTOMBED"),
+    "KICKOFF2": ("kick-off-2",        "KickOff2_Enhanced_v*_HD.zip",     "KICKOFF2"),
+    "MOUSETRP": ("mouse-trap",        "MouseTrap_Enhanced_v*_HD.zip",    "MOUSETRP"),
+    "SECONDS":  ("seconds-out",       "SecondsOut_Enhanced_v*_HD.zip",   "SECONDS"),
+    "MERCEN1":  ("mercenary",         "Mercenary_v*_patched_hd_*.zip",   "MERCEN1"),
+    "DAMOCLES": ("damocles",          "Damocles_v*_patched_hd_*.zip",    "DAMOCLES"),
+    "MERCEN3":  ("mercenary-3",       "Mercenary3_v*_patched_hd_*.zip",  "MERCEN3"),
+    "OPSTEAL":  ("operation-stealth", "OperationStealth_*_HD.zip",       "OPSTEAL"),
+}
+
+
+def zip_version_key(path: Path) -> tuple:
+    """Order semantic versions (v1.10 > v1.2, v1.5.5 > v1.5) and ISO dates properly."""
+    name = path.name
+    m_ver = re.search(r"v(\d+(?:\.\d+)*)", name, re.I)
+    ver = tuple(int(x) for x in m_ver.group(1).split(".")) if m_ver else ()
+    m_date = re.search(r"(\d{4}-\d{2}-\d{2})", name)
+    date = m_date.group(1) if m_date else ""
+    return (ver, date, path.stat().st_mtime, name)
+
+
+def latest_hd_zip(game: str, pattern: str) -> tuple[Path, str]:
+    zips = sorted((GAMES / game / "dist").glob(pattern), key=zip_version_key)
+    if not zips:
+        sys.exit(f"no {pattern} in {game}/dist")
+    latest = zips[-1]
+    m = re.search(r"v(\d+(?:\.\d+)*)", latest.name, re.I)
+    ver = f"v{m.group(1)}" if m else "patched"
+    return latest, ver
 
 
 def run(cmd, cwd=None, quiet=True, env=None):
@@ -193,39 +218,11 @@ def stage_zip_folder(zip_path: Path, member_dir: str, name: str) -> Path:
     return dst
 
 
-def build_flood() -> Path:
-    r"""Flood: the shipped HD release (`dist/Flood_hd_v<FLOOD_VERSION>.zip`, made by its tools/package_flood.py), whose FLOOD\
-    folder is copied as it is: FLO.PRG + the game's files + AM_MUS.BIN / AM_SFX.BIN (Amiga sound) + README.TXT."""
-    return stage_zip_folder(GAMES / "flood" / "dist" / f"Flood_hd_v{FLOOD_VERSION}.zip", "FLOOD", "FLOOD")
-
-
-def build_overlander() -> Path:
-    r"""Overlander: the shipped HD release (`dist/Overlander_hd_v<OVERLANDER_VERSION>.zip`), OVERLAND\ copied as it is
-    (OVERLAND.PRG + G.TOS + LOADSCR.IMG + Amiga sound files + README.TXT)."""
-    return stage_zip_folder(GAMES / "overlander" / "dist" / f"Overlander_hd_v{OVERLANDER_VERSION}.zip", "OVERLAND", "OVERLAND")
-
-
-def build_playermgr() -> Path:
-    r"""Player Manager: newest shipped HD release zip (`dist/PlayerManager_v<PLAYMGR_VERSION>_patched_hd_*.zip`),
-    whose PLAYERME\ folder is copied as it is (RUNME.TOS + HAGA + FILES\ + PATCHED.TXT)."""
-    zips = sorted((GAMES / "player-manager" / "dist").glob(f"PlayerManager_v{PLAYMGR_VERSION}_patched_hd_*.zip"))
-    if not zips:
-        sys.exit(f"no PlayerManager_v{PLAYMGR_VERSION}_patched_hd_*.zip in player-manager/dist")
-    return stage_zip_folder(zips[-1], "PLAYERME", "PLAYERME")
-
-
-def build_playermgr_orig() -> Path:
-    """PP's unpatched Player Manager (originals/PLAYERME), for side-by-side comparison."""
-    return build_orig(GAMES / "player-manager" / "originals" / "PLAYERME", "PMORIG")
-
-
 def build_pmww1() -> Path:
     r"""Powermonger WW1: the newest shipped HD release zip; its POWERMONGER_WW1\ folder becomes C:\PMWW1\ with WW1.PRG moved up
     next to the data files (as POWERMON\WAR.PRG): it must be started from the AUTO phase, by AUTO\PMBOOT.PRG (W)."""
-    zips = sorted((GAMES / "powermonger-ww1" / "dist").glob(f"PowermongerWW1_v{PMWW1_VERSION}_patched_hd_*.zip"))
-    if not zips:
-        sys.exit(f"no PowermongerWW1_v{PMWW1_VERSION}_patched_hd_*.zip in powermonger-ww1/dist")
-    dst = stage_zip_folder(zips[-1], "POWERMONGER_WW1", "PMWW1")
+    latest, _ = latest_hd_zip("powermonger-ww1", "PowermongerWW1_v*_patched_hd_*.zip")
+    dst = stage_zip_folder(latest, "POWERMONGER_WW1", "PMWW1")
     shutil.move(dst / "AUTO" / "WW1.PRG", dst / "WW1.PRG")
     (dst / "AUTO").rmdir()
     note = ("NOTE (all-games hard disk): here the game is C:\\PMWW1\\WW1.PRG next to its data files (not in AUTO\\). At boot,\n"
@@ -342,11 +339,10 @@ def build_populous2() -> Path:
     return dst
 
 
-def stage_newest_hd_zip(game: str, pattern: str, member_dir: str, name: str) -> Path:
-    zips = sorted((GAMES / game / "dist").glob(pattern))
-    if not zips:
-        sys.exit(f"no {pattern} in {game}/dist")
-    return stage_zip_folder(zips[-1], member_dir, name)
+def stage_latest_hd_zip(name: str) -> Path:
+    game, pattern, member_dir = ZIP_SPECS[name]
+    latest, _ = latest_hd_zip(game, pattern)
+    return stage_zip_folder(latest, member_dir, name)
 
 
 BUILDERS = {"MIDWINTR": build_midwinter, "MOONSHR": build_moonshine,
@@ -357,15 +353,9 @@ BUILDERS = {"MIDWINTR": build_midwinter, "MOONSHR": build_moonshine,
             "POWERMON": build_powermonger, "POPULOUS": build_populous,
             "POPORIG": lambda: build_orig(GAMES / "populous" / "originals" / "POPULOUS", "POPORIG"),
             "POPS2": build_populous2, "POP2ORIG": lambda: build_orig(GAMES / "populous-2" / "originals" / "POPUL2", "POP2ORIG"),
-            "PLAYERME": build_playermgr, "PMORIG": build_playermgr_orig,
-            "FLOOD": build_flood, "OVERLAND": build_overlander, "PMWW1": build_pmww1,
-            "ENTOMBED": lambda: stage_zip_folder(GAMES / "entombed" / "dist" / f"Entombed_Enhanced_v{ENTOMBED_VERSION}_HD.zip", "ENTOMBED", "ENTOMBED"),
-            "KICKOFF2": lambda: stage_zip_folder(GAMES / "kick-off-2" / "dist" / f"KickOff2_Enhanced_v{KICKOFF2_VERSION}_HD.zip", "KICKOFF2", "KICKOFF2"),
-            "MOUSETRP": lambda: stage_zip_folder(GAMES / "mouse-trap" / "dist" / f"MouseTrap_Enhanced_v{MOUSETRP_VERSION}_HD.zip", "MOUSETRP", "MOUSETRP"),
-            "SECONDS": lambda: stage_zip_folder(GAMES / "seconds-out" / "dist" / f"SecondsOut_Enhanced_v{SECONDS_VERSION}_HD.zip", "SECONDS", "SECONDS"),
-            "MERCEN1": lambda: stage_newest_hd_zip("mercenary", f"Mercenary_v{MERCEN1_VERSION}_patched_hd_*.zip", "MERCEN1", "MERCEN1"),
-            "DAMOCLES": lambda: stage_newest_hd_zip("damocles", f"Damocles_v{DAMOCLES_VERSION}_patched_hd_*.zip", "DAMOCLES", "DAMOCLES"),
-            "MERCEN3": lambda: stage_newest_hd_zip("mercenary-3", f"Mercenary3_v{MERCEN3_VERSION}_patched_hd_*.zip", "MERCEN3", "MERCEN3"),
+            "PMORIG": lambda: build_orig(GAMES / "player-manager" / "originals" / "PLAYERME", "PMORIG"),
+            "PMWW1": build_pmww1,
+            **{k: (lambda k=k: stage_latest_hd_zip(k)) for k in ZIP_SPECS},
             "AUTO": build_auto}
 
 
@@ -427,22 +417,23 @@ a 3-second question about Powermonger at boot.
   C:\NEBULUS   Nebulus                double-click START.TOS     {vers['NEBULUS']}
   C:\NEBORIG   Nebulus (original)     double-click START.TOS     PP's release, unpatched
   C:\POWERMON  Powermonger            press P at boot (below)    {vers['POWERMON']}
-  C:\PMWW1     Powermonger WW1        press W at boot (below)    v{PMWW1_VERSION}
+  C:\PMWW1     Powermonger WW1        press W at boot (below)    {vers['PMWW1']}
   C:\POPULOUS  Populous               double-click RUNME.TOS     {vers['POPULOUS']}
   C:\POPORIG   Populous (original)    double-click RUNME.TOS     PP's release, unpatched
   C:\POPS2     Populous 2             double-click RUNME.TOS     {vers['POPS2']}
   C:\POP2ORIG  Populous 2 (original)  double-click RUNME.TOS     PP's release, unpatched
-  C:\PLAYERME  Player Manager         double-click RUNME.TOS     v{PLAYMGR_VERSION}
+  C:\PLAYERME  Player Manager         double-click RUNME.TOS     {vers['PLAYERME']}
   C:\PMORIG    Player Manager (orig)  double-click RUNME.TOS     PP's release, unpatched
-  C:\FLOOD     Flood                  double-click FLO.PRG       v{FLOOD_VERSION}
-  C:\OVERLAND  Overlander             double-click OVERLAND.PRG  v{OVERLANDER_VERSION}
-  C:\ENTOMBED  Entombed               double-click ENTOMBED.PRG  v{ENTOMBED_VERSION}
-  C:\KICKOFF2  Kick Off 2             double-click KICKOFF2.PRG  v{KICKOFF2_VERSION}
-  C:\MOUSETRP  Mouse Trap             double-click MOUSETRP.PRG  v{MOUSETRP_VERSION}
-  C:\SECONDS   Seconds Out            double-click SECONDS.PRG   v{SECONDS_VERSION}
-  C:\MERCEN1   Mercenary I            double-click MERC.PRG      v{MERCEN1_VERSION}
-  C:\DAMOCLES  Damocles (Merc II)     double-click START.TOS     v{DAMOCLES_VERSION}
-  C:\MERCEN3   Mercenary III          double-click START.TOS     v{MERCEN3_VERSION}
+  C:\FLOOD     Flood                  double-click FLO.PRG       {vers['FLOOD']}
+  C:\OVERLAND  Overlander             double-click OVERLAND.PRG  {vers['OVERLAND']}
+  C:\ENTOMBED  Entombed               double-click ENTOMBED.PRG  {vers['ENTOMBED']}
+  C:\KICKOFF2  Kick Off 2             double-click RUNME.TOS     {vers['KICKOFF2']}
+  C:\MOUSETRP  Mouse Trap             double-click MOUSETRP.PRG  {vers['MOUSETRP']}
+  C:\SECONDS   Seconds Out            double-click SECONDS.PRG   {vers['SECONDS']}
+  C:\MERCEN1   Mercenary I            double-click MERC.PRG      {vers['MERCEN1']}
+  C:\DAMOCLES  Damocles (Merc II)     double-click START.TOS     {vers['DAMOCLES']}
+  C:\MERCEN3   Mercenary III          double-click START.TOS     {vers['MERCEN3']}
+  C:\OPSTEAL   Operation Stealth      double-click OPSTEAL.PRG   {vers['OPSTEAL']}
 
 Boot: HDDRIVER banner, then "P Powermonger, W WW1, else desktop". Press
 P within 3 seconds for Powermonger, W for Powermonger: World War 1
@@ -504,8 +495,8 @@ Saving
    keypad (/) instead, which writes GS00.TOS... next to the game.
 
 The disk is a raw image: write it to a real disk / SD card (dd, Win32 Disk
-Imager) or use it as is in an HD emulator. The partition is under 32 MB so
-that TOS 1.04 - 1.62 accept it.
+Imager) or use it as is in an HD emulator. Formatted as a 48 MB Atari BGM
+partition (1024-byte logical sectors, 2 KB clusters) for TOS 1.04 - 3.06.
 """
     return t.replace("\n", "\r\n")
 
@@ -521,28 +512,32 @@ def check_83(tree: Path):
 
 
 def tree_kb(tree: Path) -> int:
-    """Disk use with 1 KB clusters."""
+    """Disk use with 2 KB clusters."""
     tot = 0
     for p in tree.rglob("*"):
-        tot += 1 if p.is_dir() else (p.stat().st_size + 1023) // 1024
+        tot += 2 if p.is_dir() else ((p.stat().st_size + 2047) // 2048) * 2
     return tot
 
 
 def build_image(img: Path, folders: dict[str, Path], size_kb: int, date: str, files: dict[str, bytes] | None = None):
     """Write the raw disk `img`: root sector, one BGM partition (HDDRIVER boot sector), HDDRIVER.SYS, README.TXT, folders."""
+    if size_kb > MAX_PART_KB:
+        sys.exit(f"partition of {size_kb} KB is over 64 MB BGM limit")
     psz = size_kb * 2
-    if psz > MAX_PART_SECTORS:
-        sys.exit(f"partition of {size_kb} KB is over 32 MB; TOS 1.04 would not mount it")
     total = FIRST_LBA + psz
     root = bytearray((HD / "hddriver_root.bin").read_bytes()[:SECTOR])
     pboot = (HD / "hddriver_pboot.bin").read_bytes()[:SECTOR]
     with open(img, "wb") as f:
         f.truncate(total * SECTOR)
-    run(["mkfs.fat", "-F", "16", "-s", "2", "-S", "512", "-R", "1", "-f", "2", "-r", "512", "-i", "41544d53", "--offset", FIRST_LBA,
-         "-n", VOLUME, img, psz // 2])
+    run(["mkfs.fat", "-F", "16", "-s", "2", "-S", str(LOGICAL_SECTOR), "-R", "1", "-f", "2", "-r", "512", "-i", "41544d53",
+         "--offset", str(FIRST_LBA // 2), "-n", VOLUME, img, size_kb])
     with open(img, "rb") as f:
         f.seek(FIRST_LBA * SECTOR)
         mk = f.read(SECTOR)
+    bps, spc, _res, _nf, _rde, tot16, _med, spf = struct.unpack("<HBHBHHBH", mk[11:24])
+    assert (bps, spc, tot16) == (LOGICAL_SECTOR, 2, size_kb) and spf < 128, (
+        f"unexpected BPB: bps={bps} spc={spc} tot16={tot16} spf={spf}"
+    )
     # root sector: HDDRIVER boot code $0..$1b5 + our table; hd_siz at $1c2, partition 0 at $1c6 {flag, id[3], start, size}
     root[0x1B6:0x200] = b"\0" * (0x200 - 0x1B6)
     struct.pack_into(">L", root, 0x1C2, total)
@@ -590,23 +585,14 @@ def versions() -> dict[str, str]:
         except SystemExit:
             v[key] = "patched"
     try:
-        import re
         t = (GAMES / "powermonger" / "patches" / "pm_credit.s").read_text()
         m = re.search(r'^TXT:.*"v([^ ]*) enhanced by ', t, re.M)
         v["POWERMON"] = f"v{m.group(1)}" if m else "patched"
     except OSError:
         v["POWERMON"] = "patched"
-    v["FLOOD"] = f"v{FLOOD_VERSION}"
-    v["OVERLAND"] = f"v{OVERLANDER_VERSION}"
-    v["PMWW1"] = f"v{PMWW1_VERSION}"
-    v["PLAYERME"] = f"v{PLAYMGR_VERSION}"
-    v["ENTOMBED"] = f"v{ENTOMBED_VERSION}"
-    v["KICKOFF2"] = f"v{KICKOFF2_VERSION}"
-    v["MOUSETRP"] = f"v{MOUSETRP_VERSION}"
-    v["SECONDS"] = f"v{SECONDS_VERSION}"
-    v["MERCEN1"] = f"v{MERCEN1_VERSION}"
-    v["DAMOCLES"] = f"v{DAMOCLES_VERSION}"
-    v["MERCEN3"] = f"v{MERCEN3_VERSION}"
+    _, v["PMWW1"] = latest_hd_zip("powermonger-ww1", "PowermongerWW1_v*_patched_hd_*.zip")
+    for key, (game, pattern, _) in ZIP_SPECS.items():
+        _, v[key] = latest_hd_zip(game, pattern)
     return v
 
 
@@ -619,8 +605,8 @@ def layout_text(img: Path, tgt: str, total: int, psz: int, folders: dict[str, Pa
          "Sector map",
          f"  LBA 0                 root sector: HDDRIVER boot code + AHDI partition table (checksum $1234)",
          f"  LBA 1                 unused",
-         f"  LBA {FIRST_LBA}..{FIRST_LBA + psz - 1}   partition 0: BGM (FAT16, 1 KB clusters, 512 root entries), flag $81 = bootable, "
-         f"{psz} sectors = {psz // 2} KB (< 32 MB: TOS 1.04 compatible), boot sector = HDDRIVER partition loader",
+         f"  LBA {FIRST_LBA}..{FIRST_LBA + psz - 1}   partition 0: BGM (FAT16, 1024B sectors, 2 KB clusters, 512 root entries), flag $81 = bootable, "
+         f"{psz} phys sectors = {psz // 2} KB (< 64 MB: TOS 1.04-3.06 BGM compatible), boot sector = HDDRIVER partition loader",
          "", "Partition table", f"  #  flag  id   start  sectors  size       drive  volume",
          f"  0  $81   BGM  {FIRST_LBA:<6} {psz:<8} {psz // 2} KB  C:     {VOLUME}", "",
          "Drive C: (root)",
@@ -650,6 +636,7 @@ def layout_text(img: Path, tgt: str, total: int, psz: int, folders: dict[str, Pa
            "MERCEN1": "Mercenary I: Escape From Targ & The Second City (flat-shaded 3D, Blitter clear, 6-tab HUD)",
            "DAMOCLES": "Damocles (Mercenary II) (5-tab HUD, live waypoint bearing/distance, STE/Mega STE/TT/Falcon)",
            "MERCEN3": "Mercenary III: The Dion Crisis (6-tab HUD, bus/taxi route highlight, STE/Mega STE/TT/Falcon)",
+           "OPSTEAL": "Operation Stealth (STE enhanced, shipped HD release)",
            "AUTO": "boot prompt PMBOOT.PRG (tools/hd_pmboot.s): P = Powermonger, W = Powermonger WW1, any other key / 3 s = desktop"}
     for name, src in folders.items():
         n = sum(1 for p in src.rglob("*") if p.is_file())

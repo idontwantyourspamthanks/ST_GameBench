@@ -617,7 +617,7 @@ def rebuild_vol_cnf(out_dir: Path) -> None:
 
 
 def build_mode_screen(build_dir: Path) -> None:
-    """Build 320x200x16-colour STe spy-console mode selection screen (build/mode_screen.rle)."""
+    """Build 320x200x16-colour diagonal 007 mode selection screen with STe palette LUTs."""
     from PIL import Image
 
     def ste_col(r4: int, g4: int, b4: int) -> int:
@@ -627,226 +627,114 @@ def build_mode_screen(build_dir: Path) -> None:
             | ((b4 >> 1) | ((b4 & 1) << 3))
         )
 
-    pal_4bit = [
-        (0, 0, 0),     #  0: Black
-        (1, 2, 4),     #  1: Deep navy
-        (2, 4, 6),     #  2: Dark gunmetal
-        (4, 6, 8),     #  3: Mid steel
-        (7, 9, 11),    #  4: Light steel / silver
-        (1, 5, 6),     #  5: Deep teal
-        (3, 9, 10),    #  6: Tropical cyan
-        (9, 13, 13),   #  7: Pale sky / searchlight
-        (2, 6, 2),     #  8: Dark palm green
-        (6, 10, 4),    #  9: Warm palm green
-        (6, 4, 2),     # 10: Dark brown
-        (11, 7, 4),    # 11: Warm tan / skin shadow
-        (14, 11, 8),   # 12: Skin highlight / sand
-        (12, 3, 2),    # 13: Spy crimson
-        (15, 11, 2),   # 14: Spy gold
-        (15, 15, 14),  # 15: Warm white
-    ]
-    pal_st = [ste_col(r, g, b) for r, g, b in pal_4bit]
-    pal_rgb = [(r * 17, g * 17, b * 17) for r, g, b in pal_4bit]
+    def lerp4(a: tuple[int, int, int], b: tuple[int, int, int], t: int) -> tuple[int, int, int]:
+        return (
+            (a[0] * (15 - t) + b[0] * t + 7) // 15,
+            (a[1] * (15 - t) + b[1] * t + 7) // 15,
+            (a[2] * (15 - t) + b[2] * t + 7) // 15,
+        )
 
-    font5x7 = {
-        "A": [0x0E, 0x11, 0x11, 0x1F, 0x11, 0x11, 0x11],
-        "E": [0x1F, 0x10, 0x10, 0x1E, 0x10, 0x10, 0x1F],
-        "H": [0x11, 0x11, 0x11, 0x1F, 0x11, 0x11, 0x11],
-        "I": [0x0E, 0x04, 0x04, 0x04, 0x04, 0x04, 0x0E],
-        "L": [0x10, 0x10, 0x10, 0x10, 0x10, 0x10, 0x1F],
-        "N": [0x11, 0x19, 0x15, 0x13, 0x11, 0x11, 0x11],
-        "O": [0x0E, 0x11, 0x11, 0x11, 0x11, 0x11, 0x0E],
-        "P": [0x1E, 0x11, 0x11, 0x1E, 0x10, 0x10, 0x10],
-        "R": [0x1E, 0x11, 0x11, 0x1E, 0x14, 0x12, 0x11],
+    ref = Image.open(ROOT / "work/difficulty-v3.jpeg").convert("RGB")
+    r_img = ref.resize((320, 200), Image.Resampling.LANCZOS)
+    px = r_img.load()
+
+    # Paint out baked-in arrow cursor below "STORY" (x=44..66, y=20..36)
+    for yy in range(20, 37):
+        for xx in range(44, 67):
+            px[xx, yy] = (255, 255, 255)
+
+    pix = bytearray(320 * 200)
+    for y in range(200):
+        row = y * 320
+        for x in range(320):
+            r, g, b = px[x, y]
+            lum = (r * 30 + g * 59 + b * 11) // 100
+            d = 5 * x + 8 * y - 1600
+            if d < 0:
+                pix[row + x] = 1 if lum < 128 else 3  # TOP_BLACK / TOP_WHITE (zero grey halo)
+            else:
+                if d <= 10:
+                    pix[row + x] = 5 if lum < 128 else 7  # snap diagonal seam cleanly
+                elif lum < 85:
+                    pix[row + x] = 5  # BOT_BLACK
+                elif lum < 175:
+                    pix[row + x] = 6  # BOT_GREY
+                else:
+                    pix[row + x] = 7  # BOT_WHITE
+
+    # Render razor-sharp 2x "STORY" (x=18..74, y=4..19) and "NORMAL" (x=250..317, y=181..195)
+    glyphs5x7 = {
         "S": [0x0F, 0x10, 0x10, 0x0E, 0x01, 0x01, 0x1E],
         "T": [0x1F, 0x04, 0x04, 0x04, 0x04, 0x04, 0x04],
-        " ": [0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00],
+        "O": [0x0E, 0x11, 0x11, 0x11, 0x11, 0x11, 0x0E],
+        "R": [0x1E, 0x11, 0x11, 0x1E, 0x14, 0x12, 0x11],
+        "Y": [0x11, 0x11, 0x0A, 0x04, 0x04, 0x04, 0x04],
+        "N": [0x11, 0x19, 0x15, 0x13, 0x11, 0x11, 0x11],
+        "M": [0x11, 0x1B, 0x15, 0x15, 0x11, 0x11, 0x11],
+        "A": [0x0E, 0x11, 0x11, 0x1F, 0x11, 0x11, 0x11],
+        "L": [0x10, 0x10, 0x10, 0x10, 0x10, 0x10, 0x1F],
     }
 
-    # Crisp 4x6 pixel font (5px advance) for mission dossier panels & footer
-    font4x6 = {
-        "A": [0x6, 0x9, 0xF, 0x9, 0x9, 0x0],
-        "B": [0xE, 0x9, 0xE, 0x9, 0xE, 0x0],
-        "C": [0x7, 0x8, 0x8, 0x8, 0x7, 0x0],
-        "D": [0xE, 0x9, 0x9, 0x9, 0xE, 0x0],
-        "E": [0xF, 0x8, 0xE, 0x8, 0xF, 0x0],
-        "F": [0xF, 0x8, 0xE, 0x8, 0x8, 0x0],
-        "G": [0x7, 0x8, 0xB, 0x9, 0x7, 0x0],
-        "H": [0x9, 0x9, 0xF, 0x9, 0x9, 0x0],
-        "I": [0xE, 0x4, 0x4, 0x4, 0xE, 0x0],
-        "J": [0x7, 0x2, 0x2, 0xA, 0x4, 0x0],
-        "K": [0x9, 0xA, 0xC, 0xA, 0x9, 0x0],
-        "L": [0x8, 0x8, 0x8, 0x8, 0xF, 0x0],
-        "M": [0x9, 0xF, 0xF, 0x9, 0x9, 0x0],
-        "N": [0x9, 0xD, 0xB, 0x9, 0x9, 0x0],
-        "O": [0x6, 0x9, 0x9, 0x9, 0x6, 0x0],
-        "P": [0xE, 0x9, 0xE, 0x8, 0x8, 0x0],
-        "Q": [0x6, 0x9, 0x9, 0xB, 0x7, 0x0],
-        "R": [0xE, 0x9, 0xE, 0xA, 0x9, 0x0],
-        "S": [0x7, 0x8, 0x6, 0x1, 0xE, 0x0],
-        "T": [0xF, 0x4, 0x4, 0x4, 0x4, 0x0],
-        "U": [0x9, 0x9, 0x9, 0x9, 0x6, 0x0],
-        "V": [0x9, 0x9, 0x9, 0x6, 0x6, 0x0],
-        "W": [0x9, 0x9, 0xF, 0xF, 0x9, 0x0],
-        "X": [0x9, 0x9, 0x6, 0x9, 0x9, 0x0],
-        "Y": [0x9, 0x9, 0x6, 0x4, 0x4, 0x0],
-        "Z": [0xF, 0x2, 0x4, 0x8, 0xF, 0x0],
-        "0": [0x6, 0x9, 0x9, 0x9, 0x6, 0x0],
-        "1": [0x4, 0xC, 0x4, 0x4, 0xE, 0x0],
-        "2": [0xE, 0x1, 0x6, 0x8, 0xF, 0x0],
-        "9": [0x6, 0x9, 0x7, 0x1, 0x6, 0x0],
-        "-": [0x0, 0x0, 0xE, 0x0, 0x0, 0x0],
-        ":": [0x0, 0x4, 0x0, 0x4, 0x0, 0x0],
-        "/": [0x1, 0x2, 0x4, 0x8, 0x0, 0x0],
-        ".": [0x0, 0x0, 0x0, 0x0, 0x4, 0x0],
-        "[": [0xE, 0x8, 0x8, 0x8, 0xE, 0x0],
-        "]": [0xE, 0x2, 0x2, 0x2, 0xE, 0x0],
-        " ": [0x0, 0x0, 0x0, 0x0, 0x0, 0x0],
-        "e": [0x0, 0x6, 0xF, 0x8, 0x7, 0x0],
-    }
-
-    pix = bytearray([1] * (320 * 200))
-
-    def put_px(x: int, y: int, c: int) -> None:
-        if 0 <= x < 320 and 0 <= y < 200:
-            pix[y * 320 + x] = c
-
-    def fill_rect(x0: int, y0: int, x1: int, y1: int, c: int) -> None:
-        for yy in range(max(0, y0), min(200, y1 + 1)):
-            row = yy * 320
-            for xx in range(max(0, x0), min(320, x1 + 1)):
-                pix[row + xx] = c
-
-    def draw_rect(x0: int, y0: int, x1: int, y1: int, c: int) -> None:
-        for xx in range(x0, x1 + 1):
-            put_px(xx, y0, c)
-            put_px(xx, y1, c)
-        for yy in range(y0, y1 + 1):
-            put_px(x0, yy, c)
-            put_px(x1, yy, c)
-
-    def draw_str5x7(cx: int, y: int, s: str, c: int, scale: int = 2, shadow: int = 0) -> None:
-        w = len(s) * 6 * scale - scale
-        x0 = cx - w // 2
-        for idx, ch in enumerate(s):
-            g = font5x7.get(ch, font5x7[" "])
-            gx = x0 + idx * 6 * scale
-            for r in range(7):
-                bits = g[r]
-                for col in range(5):
-                    if (bits >> (4 - col)) & 1:
-                        px = gx + col * scale
-                        py = y + r * scale
-                        fill_rect(px + 1, py + 1, px + scale, py + scale, shadow)
-                        fill_rect(px, py, px + scale - 1, py + scale - 1, c)
-
-    def draw_str4x6(x: int, y: int, s: str, c: int, shadow: int | None = None, centered: bool = False) -> None:
-        w = len(s) * 5 - 1
-        x0 = x - w // 2 if centered else x
-        for idx, ch in enumerate(s):
-            g = font4x6.get(ch, font4x6.get(ch.upper(), font4x6[" "]))
-            gx = x0 + idx * 5
-            for r in range(6):
-                bits = g[r]
-                for col in range(4):
-                    if (bits >> (3 - col)) & 1:
+    def draw_2x_word(x0: int, y0: int, word: str, fg: int, shadow: int | None) -> None:
+        for ci, ch in enumerate(word):
+            g = glyphs5x7[ch]
+            gx = x0 + ci * 11
+            for gr in range(7):
+                bits = g[gr]
+                for gc in range(5):
+                    if (bits >> (4 - gc)) & 1:
+                        px0, py0 = gx + gc * 2, y0 + gr * 2
                         if shadow is not None:
-                            put_px(gx + col + 1, y + r + 1, shadow)
-                        put_px(gx + col, y + r, c)
+                            for sy in range(py0 + 1, py0 + 3):
+                                for sx in range(px0 + 1, px0 + 3):
+                                    pix[sy * 320 + sx] = shadow
+                        for sy in range(py0, py0 + 2):
+                            for sx in range(px0, px0 + 2):
+                                pix[sy * 320 + sx] = fg
 
-    # Quantize & place left-side spy illustrations from work/difficulty-select-idea.webp
-    pal_img = Image.new("P", (16, 16))
-    flat_pal = []
-    for r, g, b in pal_rgb:
-        flat_pal.extend([r, g, b])
-    flat_pal.extend([0, 0, 0] * (256 - 16))
-    pal_img.putpalette(flat_pal)
+    for yy in range(4, 20):
+        for xx in range(18, 75):
+            pix[yy * 320 + xx] = 3  # TOP_WHITE
+    draw_2x_word(19, 5, "STORY", fg=1, shadow=4)
 
-    ref = Image.open(ROOT / "work/difficulty-select-idea.webp").convert("RGB")
-    crops = [
-        ((0, 72, 330, 216), 2, 35),   # Top: tropical harbor + John + speedboat
-        ((0, 232, 330, 376), 2, 114), # Bottom: night searchlight infiltration
-    ]
-    for box, dx, dy in crops:
-        sub = ref.crop(box).resize((158, 72), Image.Resampling.LANCZOS)
-        q = sub.quantize(palette=pal_img, dither=Image.Dither.FLOYDSTEINBERG)
-        qpx = q.load()
-        for yy in range(72):
-            for xx in range(158):
-                pix[(dy + yy) * 320 + (dx + xx)] = qpx[xx, yy]
+    for yy in range(181, 196):
+        for xx in range(250, 318):
+            pix[yy * 320 + xx] = 5  # BOT_BLACK
+    draw_2x_word(251, 182, "NORMAL", fg=7, shadow=None)
 
-    # Top metallic spy-console header (y=0..31)
-    fill_rect(0, 0, 319, 31, 2)
-    fill_rect(0, 0, 319, 1, 4)
-    fill_rect(0, 30, 319, 31, 0)
-    fill_rect(2, 2, 317, 29, 1)
-    draw_rect(2, 2, 317, 29, 3)
-    # Chamfered center plaque + side vents
-    fill_rect(42, 3, 277, 28, 2)
-    draw_rect(42, 3, 277, 28, 4)
-    for vx in [10, 16, 22, 28, 290, 296, 302, 308]:
-        fill_rect(vx, 8, vx + 2, 23, 3)
-        fill_rect(vx + 1, 9, vx + 1, 22, 0)
-    draw_str5x7(160, 6, "OPERATION STEALTH", 14, scale=2, shadow=0)
-    draw_str4x6(160, 22, "ATARI STe ENHANCED - SELECT MODE", 15, shadow=0, centered=True)
+    # Build STe 12-bit palette LUTs (t = 0..15)
+    top_luts = []
+    for t in range(16):
+        c1 = lerp4((0, 0, 0), (15, 15, 15), t)     # TOP_BLACK: Black -> White
+        c2 = lerp4((8, 8, 8), (15, 8, 8), t)       # TOP_GREY:  Grey -> Light Red
+        c3 = lerp4((15, 15, 15), (13, 0, 0), t)    # TOP_WHITE: White -> Bond Crimson
+        c4 = lerp4((13, 0, 0), (0, 0, 0), t)       # TOP_ACCENT: Red -> Black
+        top_luts.append([c1, c2, c3, c4])
 
-    # Outer console frame + horizontal divider (y=108..112)
-    draw_rect(0, 33, 319, 187, 3)
-    draw_rect(1, 34, 318, 186, 0)
-    fill_rect(0, 108, 319, 112, 2)
-    fill_rect(0, 108, 319, 108, 4)
-    fill_rect(0, 112, 319, 112, 0)
-    fill_rect(156, 107, 163, 113, 4)
-    fill_rect(158, 109, 161, 111, 14)
+    bot_luts = []
+    for t in range(16):
+        c5 = lerp4((0, 0, 0), (13, 0, 0), t)       # BOT_BLACK: Black -> Bond Crimson
+        c6 = lerp4((8, 8, 8), (14, 8, 8), t)       # BOT_GREY:  Grey -> Warm Red-Grey
+        c7 = (15, 15, 15)                          # BOT_WHITE: Crisp White
+        bot_luts.append([c5, c6, c7])
 
-    def draw_mission_panel(y0: int, hdr_col: int, title: str, bullets: list[str], prompt: str, key_ch: str) -> None:
-        y1 = y0 + 71
-        x0, x1 = 162, 317
-        fill_rect(x0, y0, x1, y1, 2)
-        draw_rect(x0, y0, x1, y1, 4)
-        draw_rect(x0 + 1, y0 + 1, x1 - 1, y1 - 1, 1)
-        # Chamfered top-right corner accent
-        fill_rect(x1 - 5, y0 + 2, x1 - 2, y0 + 5, 3)
-        # Header & rule
-        draw_str4x6(x0 + 7, y0 + 6, title, hdr_col, shadow=0)
-        fill_rect(x0 + 6, y0 + 14, x1 - 6, y0 + 14, hdr_col)
-        # Bullets
-        by = y0 + 19
-        for b in bullets:
-            fill_rect(x0 + 7, by + 1, x0 + 9, by + 3, hdr_col)
-            draw_str4x6(x0 + 13, by, b, 15, shadow=0)
-            by += 10
-        # Bottom prompt
-        fill_rect(x0 + 6, y1 - 12, x1 - 6, y1 - 4, 1)
-        draw_str4x6(x0 + 10, y1 - 10, prompt, 4, shadow=0)
-        draw_str4x6(x0 + 83, y1 - 10, f"[{key_ch}]", hdr_col, shadow=0)
+    base_4bit = [(0, 0, 0)] + top_luts[0] + bot_luts[0] + [(0, 0, 0)] * 7 + [(15, 15, 15)]
+    base_st = [ste_col(r, g, b) for r, g, b in base_4bit]
 
-    draw_mission_panel(
-        35, 14,
-        "STORY MODE [1] - RECOMMENDED",
-        ["2X UNDERWATER AIR", "GENEROUS TIMERS", "NO MAZE INSTA-DEATH", "RELAXED ADVENTURE"],
-        "CLICK OR PRESS", "1",
-    )
-    draw_mission_panel(
-        114, 13,
-        "NORMAL MODE [2] - 1990",
-        ["ORIGINAL DIFFICULTY", "STANDARD TIMERS", "FULL ARCADE DANGER", "FOR VETERAN AGENTS"],
-        "CLICK OR PRESS", "2",
-    )
+    def save_preview(out_path: Path, pal4: list[tuple[int, int, int]]) -> None:
+        rgb = [(r * 17, g * 17, b * 17) for r, g, b in pal4]
+        im = Image.new("RGB", (320, 200))
+        ipx = im.load()
+        for yy in range(200):
+            ro = yy * 320
+            for xx in range(320):
+                ipx[xx, yy] = rgb[pix[ro + xx]]
+        im.save(out_path)
 
-    # Bottom footer bar (y=189..199)
-    fill_rect(0, 189, 319, 199, 1)
-    fill_rect(0, 189, 319, 189, 3)
-    draw_str4x6(160, 192, "CLICK MISSION OR PRESS 1/2 - BOTH BTNS: SWITCH", 6, shadow=0, centered=True)
-
-    # Save preview PNG
-    img = Image.new("RGB", (320, 200))
-    ipx = img.load()
-    for y in range(200):
-        for x in range(320):
-            ipx[x, y] = pal_rgb[pix[y * 320 + x]]
     build_dir.mkdir(parents=True, exist_ok=True)
-    img.save(build_dir / "mode_screen_preview.png")
+    save_preview(build_dir / "mode_screen_preview.png", base_4bit)
+    save_preview(Path("/tmp/mode_v3_top.png"), [(0, 0, 0)] + top_luts[15] + bot_luts[0] + [(0, 0, 0)] * 7 + [(15, 15, 15)])
+    save_preview(Path("/tmp/mode_v3_bot.png"), [(0, 0, 0)] + top_luts[0] + bot_luts[15] + [(0, 0, 0)] * 7 + [(15, 15, 15)])
 
     # Convert to 4 Atari ST bitplanes (8,000 bytes each) and PackBits-RLE compress
     planes = [bytearray(8000) for _ in range(4)]
@@ -892,11 +780,17 @@ def build_mode_screen(build_dir: Path) -> None:
                 out.extend(data[lit_start:i])
         return bytes(out)
 
-    rle_blob = bytearray(struct.pack(">16H", *pal_st))
+    # Header: 32B base_st + 128B top_pal_lut (16*4W) + 96B bot_pal_lut (16*3W) = 256 bytes
+    rle_blob = bytearray(struct.pack(">16H", *base_st))
+    for cols in top_luts:
+        rle_blob.extend(struct.pack(">4H", *[ste_col(r, g, b) for r, g, b in cols]))
+    for cols in bot_luts:
+        rle_blob.extend(struct.pack(">3H", *[ste_col(r, g, b) for r, g, b in cols]))
+    assert len(rle_blob) == 256
     for p in range(4):
         rle_blob.extend(packbits(bytes(planes[p])))
     (build_dir / "mode_screen.rle").write_bytes(bytes(rle_blob))
-    print(f"Built mode_screen.rle ({len(rle_blob)} bytes) and mode_screen_preview.png")
+    print(f"Built mode_screen.rle ({len(rle_blob)} bytes) and previews")
 
 def main() -> None:
     out_dir = ROOT / "build/hd/OPSTEAL"

@@ -2345,8 +2345,8 @@ ste_mode_select:
         clr.l   (a0)+
         dbra    d0,.sms_clr_scr
 
-        ; Unpack 4 PackBits-RLE bitplanes from mode_screen_rle + 32 into physbase (a3)
-        lea     mode_screen_rle+32(pc),a0
+        ; Unpack 4 PackBits-RLE bitplanes from mode_screen_rle + 256 into physbase (a3)
+        lea     mode_screen_rle+256(pc),a0
         moveq   #0,d7                   ; plane = 0..3
 .sms_plane_lp:
         movea.l a3,a1
@@ -2420,16 +2420,16 @@ ste_mode_select:
         lea     ste_mbtn_latch(pc),a0
         clr.w   (a0)
 
-        ; Default d6 = 0 (Story Mode), draw initial borders
+        ; Default d6 = 0 (Story Mode), d7 = 0 (t_top=0, t_bot=0)
         moveq   #0,d6
-        bsr.w   .sms_draw_borders
+        moveq   #0,d7
 
-        ; Position Line-A cursor over Top Story Mode banner (235, 70), set arrow shape, show cursor
+        ; Position Line-A cursor at exact center (160, 100), set arrow shape, show cursor
         move.l  linea_ptr(pc),d0
         beq.s   .sms_loop
         movea.l d0,a0
-        move.w  #235,-602(a0)
-        move.w  #70,-600(a0)
+        move.w  #160,-602(a0)
+        move.w  #100,-600(a0)
         pea     .sms_arrow_mform(pc)
         clr.w   -(a7)
         bsr.w   ste_vsc_form
@@ -2446,7 +2446,7 @@ ste_mode_select:
 
         ; Poll mouse position & left button
         move.l  linea_ptr(pc),d0
-        beq.s   .sms_poll_kbd
+        beq.w   .sms_poll_kbd
         movea.l d0,a0
         move.w  -602(a0),d3             ; x
         move.w  -600(a0),d4             ; y
@@ -2462,39 +2462,58 @@ ste_mode_select:
         moveq   #1,d5
 
 .sms_check_hover:
-        cmp.w   #2,d3
-        blt.s   .sms_poll_kbd
-        cmp.w   #317,d3
-        bgt.s   .sms_poll_kbd
-
-        moveq   #-1,d2
-        cmp.w   #35,d4
-        blt.s   .sms_poll_kbd
-        cmp.w   #106,d4
-        bgt.s   .sms_hover_bottom
-        moveq   #0,d2                   ; Top banner: Story Mode
-        bra.s   .sms_apply_hover
-.sms_hover_bottom:
-        cmp.w   #114,d4
-        blt.s   .sms_poll_kbd
-        cmp.w   #185,d4
-        bgt.s   .sms_poll_kbd
-        moveq   #1,d2                   ; Bottom banner: Normal Mode
-.sms_apply_hover:
-        cmp.w   d2,d6
+        ; Signed diagonal distance D = 5*x + 8*y - 1600
+        muls.w  #5,d3
+        lsl.w   #3,d4
+        add.w   d4,d3
+        sub.w   #1600,d3
+        moveq   #0,d1                   ; t_top = 0
+        moveq   #0,d2                   ; t_bot = 0
+        tst.w   d3
+        bge.s   .sms_in_bot
+        moveq   #0,d6                   ; Story Mode (top-left)
+        neg.w   d3
+        ext.l   d3
+        divs.w  #72,d3
+        cmp.w   #15,d3
+        ble.s   .sms_top_ok
+        moveq   #15,d3
+.sms_top_ok:
+        move.w  d3,d1
+        bra.s   .sms_chk_morph
+.sms_in_bot:
+        moveq   #1,d6                   ; Normal Mode (bottom-right)
+        ext.l   d3
+        divs.w  #72,d3
+        cmp.w   #15,d3
+        ble.s   .sms_bot_ok
+        moveq   #15,d3
+.sms_bot_ok:
+        move.w  d3,d2
+.sms_chk_morph:
+        move.w  d1,d0
+        lsl.w   #8,d0
+        or.w    d2,d0
+        cmp.w   d7,d0
         beq.s   .sms_chk_click
-        move.w  d2,d6
-        bsr.w   .sms_redraw_borders_cur
+        move.w  d0,d7
+        lea     .sms_cur_t(pc),a1
+        move.w  d1,(a1)+
+        move.w  d2,(a1)
+        pea     .sms_pal_morph(pc)
+        move.w  #$26,-(a7)
+        trap    #14
+        addq.l  #6,a7
 .sms_chk_click:
         tst.w   d5
-        bne.s   .sms_confirm
+        bne.w   .sms_confirm
 
 .sms_poll_kbd:
         move.w  #$0b,-(a7)              ; GEMDOS Cconis
         trap    #1
         addq.l  #2,a7
         tst.w   d0
-        beq.s   .sms_loop
+        beq.w   .sms_loop
         move.w  #$07,-(a7)              ; GEMDOS Crawcin
         trap    #1
         addq.l  #2,a7
@@ -2518,18 +2537,30 @@ ste_mode_select:
         bra.w   .sms_loop
 
 .sms_arrow0:
-        tst.w   d6
-        beq.w   .sms_loop
-        moveq   #0,d6
-        bsr.s   .sms_redraw_borders_cur
+        move.w  #55,d3
+        move.w  #35,d4
+        bsr.s   .sms_move_cur
         bra.w   .sms_loop
 
 .sms_arrow1:
-        cmp.w   #1,d6
-        beq.w   .sms_loop
-        moveq   #1,d6
-        bsr.s   .sms_redraw_borders_cur
+        move.w  #265,d3
+        move.w  #165,d4
+        bsr.s   .sms_move_cur
         bra.w   .sms_loop
+
+.sms_move_cur:
+        move.l  linea_ptr(pc),d0
+        beq.s   .smc_ret
+        bsr.w   ste_v_hide_c
+        movea.l linea_ptr(pc),a0
+        move.w  d3,-602(a0)
+        move.w  d4,-600(a0)
+        clr.w   -(a7)
+        clr.w   -(a7)
+        bsr.w   ste_v_show_c
+        addq.l  #4,a7
+.smc_ret:
+        rts
 
 .sms_pick0:
         moveq   #0,d6
@@ -2585,104 +2616,6 @@ ste_mode_select:
         movem.l (a7)+,d0-d7/a0-a6
         rts
 
-.sms_redraw_borders_cur:
-        bsr.w   ste_v_hide_c
-        bsr.s   .sms_draw_borders
-        clr.w   -(a7)
-        clr.w   -(a7)
-        bsr.w   ste_v_show_c
-        addq.l  #4,a7
-        rts
-
-; Draw 2px highlight border (colour 14 = bright gold, colour 4 = steel) around right mission panels
-.sms_draw_borders:
-        ; Top panel (Story Mode): x=162..317, y=35..106
-        moveq   #4,d2
-        tst.w   d6
-        bne.s   .sms_db0
-        moveq   #14,d2
-.sms_db0:
-        move.w  #35,d0
-        move.w  #106,d1
-        bsr.s   .sms_draw_card_box
-        ; Bottom panel (Normal Mode): x=162..317, y=114..185
-        moveq   #4,d2
-        cmp.w   #1,d6
-        bne.s   .sms_db1
-        moveq   #14,d2
-.sms_db1:
-        move.w  #114,d0
-        move.w  #185,d1
-        ; fall through
-
-; Draw 2px box at x=162..317, y0=d0, y1=d1, colour=d2 on a3
-.sms_draw_card_box:
-        movem.l d0-d5,-(a7)
-        move.w  d0,d3                   ; save y0
-        move.w  d1,d4                   ; save y1
-        ; Top (y0, y0+1) and Bottom (y1-1, y1) across x=162..317
-        move.w  #162,d0
-.dcb_h:
-        move.w  d3,d1
-        bsr.s   .sms_plot_px
-        addq.w  #1,d1
-        bsr.s   .sms_plot_px
-        move.w  d4,d1
-        bsr.s   .sms_plot_px
-        subq.w  #1,d1
-        bsr.s   .sms_plot_px
-        addq.w  #1,d0
-        cmp.w   #317,d0
-        ble.s   .dcb_h
-        ; Left (x=162, 163) and Right (x=316, 317) for y=y0+2..y1-2
-        move.w  d3,d1
-        addq.w  #2,d1
-        move.w  d4,d5
-        subq.w  #2,d5
-.dcb_v:
-        move.w  #162,d0
-        bsr.s   .sms_plot_px
-        move.w  #163,d0
-        bsr.s   .sms_plot_px
-        move.w  #316,d0
-        bsr.s   .sms_plot_px
-        move.w  #317,d0
-        bsr.s   .sms_plot_px
-        addq.w  #1,d1
-        cmp.w   d5,d1
-        ble.s   .dcb_v
-        movem.l (a7)+,d0-d5
-        rts
-
-; Plot pixel (d0=x, d1=y, d2=colour 0..15) on physbase a3
-.sms_plot_px:
-        movem.l d0-d4/a0,-(a7)
-        mulu.w  #160,d1
-        move.w  d0,d3
-        lsr.w   #4,d3
-        lsl.w   #3,d3
-        add.w   d3,d1
-        lea     0(a3,d1.w),a0
-        and.w   #15,d0
-        moveq   #15,d3
-        sub.w   d0,d3
-        moveq   #1,d4
-        lsl.w   d3,d4                   ; bit mask
-        move.w  d4,d3
-        not.w   d3                      ; clear mask
-        moveq   #3,d0
-.spx_pl:
-        move.w  (a0),d1
-        and.w   d3,d1
-        lsr.w   #1,d2
-        bcc.s   .spx_wr
-        or.w    d4,d1
-.spx_wr:
-        move.w  d1,(a0)+
-        dbra    d0,.spx_pl
-        movem.l (a7)+,d0-d4/a0
-        rts
-
 .sms_pal_black:
         lea     $ffff8240.w,a0
         moveq   #7,d0
@@ -2699,6 +2632,24 @@ ste_mode_select:
         move.l  (a0)+,(a1)+
         dbra    d0,.spl_lp
         rts
+
+.sms_pal_morph:
+        move.w  .sms_cur_t(pc),d0       ; t_top (0..15)
+        lsl.w   #3,d0                   ; * 8 bytes (4 words)
+        lea     mode_screen_rle+32(pc),a0
+        adda.w  d0,a0
+        lea     $ffff8242.w,a1
+        move.l  (a0)+,(a1)+             ; indices 1, 2
+        move.l  (a0)+,(a1)+             ; indices 3, 4
+        move.w  .sms_cur_t+2(pc),d0     ; t_bot (0..15)
+        mulu.w  #6,d0                   ; * 6 bytes (3 words)
+        lea     mode_screen_rle+160(pc),a0
+        adda.w  d0,a0
+        move.l  (a0)+,(a1)+             ; indices 5, 6
+        move.w  (a0)+,(a1)+             ; index 7
+        rts
+
+.sms_cur_t:     dc.w    0,0
 
         even
 .sms_arrow_mform:

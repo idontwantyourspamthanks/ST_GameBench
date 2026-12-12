@@ -1,5 +1,26 @@
-Kick Off 2 + World Cup 90 — Atari STE Enhanced (v1.0.5)
-enhanced by dad_prg v1.0.5
+Kick Off 2 + World Cup 90 — Atari STE Enhanced (v1.0.9)
+enhanced by dad_prg v1.0.9
+
+What's New in v1.0.9:
+- Preserved current 50 Hz / 60 Hz refresh rate when entering a match
+  instead of forcing 50 Hz ('H' still toggles 50/60 Hz live in-match).
+- Fixed SELECT CORNER cursor (#636) to XOR planes 0..2 instead of masked
+  overwrite, keeping the selected direction arrow visible.
+- Fixed top-edge sprite clipping (-15 <= scr_y < 0) so corner takers near
+  the top ad hoarding remain visible before and during the run-in.
+
+What's New in v1.0.8:
+- Fixed left-side corner overlay leaving the 96x96 box stamped on the pitch
+  (DB_TX invalidation uses -100 so |d2 - DB_TX| > 3 always triggers full redraw).
+- Fixed title-screen credit line wrapping past x=320 onto the top-left corner.
+
+What's New in v1.0.7:
+- Fixed black screen flash when dismissing the "SELECT CORNER" interface by
+  invalidating only the affected ring buffers instead of clearing all rings.
+
+What's New in v1.0.6:
+- Fixed the missing in-match "SELECT CORNER" interface (CORNSEL1/2.IFF + cursor
+  sprite #636) by rendering it onto the STE triple-buffered pitch ring buffer.
 
 What's New in v1.0.5:
 - Neutralized all 3 remaining hidden KO2 anti-tamper checksum traps ($014956,

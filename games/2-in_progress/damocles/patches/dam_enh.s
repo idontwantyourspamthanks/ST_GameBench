@@ -22,6 +22,24 @@ dam_enh_init:
     clr.b   benson_log_cnt
     clr.l   benson_last_ptr
     clr.w   known_teleports
+    clr.b   ap_active
+    clr.b   ap_target_pid
+    clr.b   ap_cut_req
+    clr.b   mouse_pkt_state
+    clr.b   mouse_btn
+    clr.b   mouse_prev_btn
+    clr.b   cursor_drawn
+    clr.b   shift_held
+    clr.b   qs_req
+    clr.w   qs_toast_end
+    clr.b   qs_toast_msg
+    clr.b   qs_toast_slot
+
+    ; Zero Quick Save slot headers ($0d0000, $0d2800, $0d5000, $0d7800)
+    clr.l   $0d0000
+    clr.l   $0d2800
+    clr.l   $0d5000
+    clr.l   $0d7800
 
     ; Zero per-island fog-of-war buffer ($0c7000, 64 * 32 = 2048 bytes)
     lea     visited_islands,a0
@@ -30,9 +48,9 @@ dam_enh_init:
     clr.l   (a0)+
     dbra    d0,.clr_vi
 
-    ; 1. Install Hook 1: IKBD key store ($055580: move.b d0,$5558c.l = 6 bytes)
-    move.w  #$4eb9,$55580.l
-    move.l  #hook_ikbd_key,$55582.l
+    ; 1. Install Hook 1: IKBD ISR ($055528: move.b $5558d.l,d0 = 6 bytes -> jmp hook_ikbd_isr)
+    move.w  #$4ef9,$55528.l
+    move.l  #hook_ikbd_isr,$5552a.l
 
     ; 2. Install Hook 2: VBL palette load ($051db0: movea.l $7c14.w,a0; move.l (a0)+,(a1)+ = 6 bytes)
     move.w  #$4eb9,$51db0.l
@@ -59,6 +77,14 @@ dam_enh_init:
     move.w  #$4e71,$5999a.l
     move.w  #$4e71,$5999c.l
     move.w  #$4e71,$5999e.l
+
+    ; 7. Install Hook 6: Space Autopilot ($0598aa: jsr $51e88.l = 6 bytes)
+    move.w  #$4eb9,$598aa.l
+    move.l  #hook_space_autopilot,$598ac.l
+
+    ; 8. Install Hook 7: Frame-synced intro Benson script ($051956: 6 bytes)
+    move.w  #$4ef9,$51956.l     ; jmp hook_intro_script
+    move.l  #hook_intro_script,$51958.l
 
     ; Hardware-probe $ffff820d (STE/MegaSTE/TT/Falcon) and $ffff8400 (TT palette RAM)
     clr.b   tt_vbl_div
@@ -150,11 +176,97 @@ build_island_tables:
     rts
 
 ; ---------------------------------------------------------------------------
-; Hook 1: IKBD Key Press ($055580) — d0.b = make scancode (< $80)
+; Hook 1: IKBD ISR ($055528) — Joystick + Relative Mouse + Key Press
 ; ---------------------------------------------------------------------------
+hook_ikbd_isr:
+    move.b  $5558d.l,d0
+    beq.s   .iki_chk_mouse
+    jmp     $0005555c.l         ; existing joy0 ($FE) / joy1 ($FF) payload byte
+.iki_chk_mouse:
+    tst.b   mouse_pkt_state
+    beq.s   .iki_new_byte
+    cmpi.b  #2,mouse_pkt_state
+    bne.s   .iki_mouse_dy
+    move.b  $fffffc02.w,d0      ; relative dx.b
+    ext.w   d0
+    add.w   mouse_x(pc),d0
+    bpl.s   .iki_x_hi
+    moveq   #0,d0
+    bra.s   .iki_x_ok
+.iki_x_hi:
+    cmpi.w  #319,d0
+    ble.s   .iki_x_ok
+    move.w  #319,d0
+.iki_x_ok:
+    move.w  d0,mouse_x
+    move.b  #1,mouse_pkt_state
+    jmp     $00055540.l
+.iki_mouse_dy:
+    move.b  $fffffc02.w,d0      ; relative dy.b
+    ext.w   d0
+    add.w   mouse_y(pc),d0
+    bpl.s   .iki_y_hi
+    moveq   #0,d0
+    bra.s   .iki_y_ok
+.iki_y_hi:
+    cmpi.w  #135,d0
+    ble.s   .iki_y_ok
+    move.w  #135,d0
+.iki_y_ok:
+    move.w  d0,mouse_y
+    clr.b   mouse_pkt_state
+    jmp     $00055540.l
+.iki_new_byte:
+    move.b  $fffffc02.w,d0
+    cmpi.b  #$fe,d0
+    blo.s   .iki_chk_mhdr
+    move.b  d0,$5558d.l         ; joy0/joy1 header
+    jmp     $00055540.l
+.iki_chk_mhdr:
+    cmpi.b  #$f8,d0
+    blo.s   .iki_chk_brk
+    andi.b  #3,d0               ; bit 1 = LMB, bit 0 = RMB
+    move.b  d0,mouse_btn
+    move.b  #2,mouse_pkt_state
+    jmp     $00055540.l
+.iki_chk_brk:
+    tst.b   d0
+    bpl.s   .iki_make
+    cmpi.b  #$aa,d0             ; Left Shift break
+    bne.s   .iki_brk_rs
+    bclr    #0,shift_held
+    jmp     $00055540.l
+.iki_brk_rs:
+    cmpi.b  #$b6,d0             ; Right Shift break
+    bne.s   .iki_brk_done
+    bclr    #1,shift_held
+.iki_brk_done:
+    jmp     $00055540.l         ; key break (>= $80)
+.iki_make:
+    cmpi.b  #$2a,d0             ; Left Shift make
+    bne.s   .iki_mk_rs
+    bset    #0,shift_held
+    jmp     $00055540.l
+.iki_mk_rs:
+    cmpi.b  #$36,d0             ; Right Shift make
+    bne.s   .iki_mk_key
+    bset    #1,shift_held
+    jmp     $00055540.l
+.iki_mk_key:
+    bsr.s   hook_ikbd_key
+    jmp     $00055540.l
+
+; Send command byte d0.b to IKBD ACIA ($fffffc00/$fffffc02)
+ikbd_send:
+    btst.b  #1,$fffffc00.w
+    beq.s   ikbd_send
+    move.b  d0,$fffffc02.w
+    rts
+
+; d0.b = make scancode (< $80)
 hook_ikbd_key:
     tst.b   ovl_active
-    bne.s   .store_key          ; when overlay open, let overlay read $5558c directly
+    bne.w   .store_key          ; when overlay open, let overlay read $5558c directly
     cmpi.b  #$32,d0             ; M -> Map tab
     bne.s   .hk_i
     move.b  #1,ovl_open_req
@@ -175,13 +287,41 @@ hook_ikbd_key:
     move.b  #4,ovl_open_req
     rts
 .hk_k:
-    cmpi.b  #$62,d0             ; HELP -> Controls tab
-    beq.s   .hk_open_k
-    cmpi.b  #$35,d0             ; '/' or '?' -> Controls tab
-    bne.s   .store_key
-.hk_open_k:
+    cmpi.b  #$35,d0             ; '/' or '?' -> Controls tab (HELP $62 left native!)
+    bne.s   .hk_qs_chk
     move.b  #5,ovl_open_req
     rts
+.hk_qs_chk:
+    tst.b   shift_held
+    beq.s   .hk_ap_chk
+    cmpi.b  #$3b,d0
+    blo.s   .hk_ap_chk
+    cmpi.b  #$42,d0             ; Shift+F1..F4 (save) / Shift+F5..F8 (load)
+    bhi.s   .hk_ap_chk
+    subi.b  #$3a,d0             ; 1..4 = save slot 0..3, 5..8 = load slot 0..3
+    move.b  d0,qs_req
+    rts
+.hk_ap_chk:
+    tst.b   ap_active
+    beq.s   .store_key
+    cmpi.b  #$1e,d0             ; A -> cancel autopilot & cut throttle
+    bne.s   .hk_ap_spd
+    clr.b   ap_active
+    move.b  #1,ap_cut_req
+    rts
+.hk_ap_spd:
+    cmpi.b  #$39,d0             ; Space -> cancel autopilot & pass through
+    beq.s   .hk_ap_off
+    cmpi.b  #$02,d0
+    blo.s   .store_key
+    cmpi.b  #$0b,d0             ; 1..9, 0 -> cancel autopilot & pass through
+    bls.s   .hk_ap_off
+    cmpi.b  #$3b,d0
+    blo.s   .store_key
+    cmpi.b  #$44,d0             ; F1..F10 -> cancel autopilot & pass through
+    bhi.s   .store_key
+.hk_ap_off:
+    clr.b   ap_active
 .store_key:
     move.b  d0,$5558c.l
     rts
@@ -232,14 +372,22 @@ hook_vbl_tick:
 
 ; ---------------------------------------------------------------------------
 ; Hook 5: Main Loop Frame Sync ($059992)
-;   Outdoors ($7a8e == 1): 1+ VBL (variable 1..8 VBL physics -> full 50 fps)
-;   Indoors/Space: >= 4 VBLs (~12.5 fps) so movement isn't 4x fast
+;   Intro starfield ($7a0c != 0, $7ae8 < $0259): 1 VBL (50 fps, 12.0s exact)
+;   Intro 3D flight ($7a0c != 0, $7ae8 >= $0259): >= 4 VBLs (smooth 12.5 fps)
+;   Ground/On-Foot/Indoors ($7a8e == 1): 1+ VBL (1..8 VBL physics -> up to 50 fps)
+;   Atmospheric/Space Flight ($7a8e != 1): >= 4 VBLs (12.5 fps, per-frame physics)
 ; ---------------------------------------------------------------------------
 hook_frame_sync:
     move.w  $51d98.l,d0
 .hfs_w1:
     cmp.w   $51d98.l,d0
     beq.s   .hfs_w1
+    tst.w   $7a0c.w             ; intro replay script active?
+    beq.s   .hfs_play
+    cmpi.w  #$0259,$7ae8.w      ; starfield (frames 0..600) -> 50 fps (1 VBL/fr)
+    blo.s   .hfs_done
+    bra.s   .hfs_w4             ; 3D intro flight (frames 601..1810) -> 4 VBLs/fr
+.hfs_play:
     cmpi.w  #1,$7a8e.w
     beq.s   .hfs_done
 .hfs_w4:
@@ -247,9 +395,64 @@ hook_frame_sync:
     sub.w   $51d20.l,d0
     cmpi.w  #4,d0
     blo.s   .hfs_w4
-    move.w  $51d98.l,d0
 .hfs_done:
+    move.w  $51d98.l,d0
     rts
+
+; ---------------------------------------------------------------------------
+; Hook 7: Frame-Synced Intro Benson Script ($051956)
+; Locks Benson's 3D-intro messages ($07019a..$0703ce) to the exact flight
+; replay frames ($7ae8.w) measured on original 8 MHz Atari ST, bypassing the
+; hardcoded VBL CALL waits ($0004) so messages stay synced at any frame rate.
+; ---------------------------------------------------------------------------
+hook_intro_script:
+    movea.l $781e.w,a0
+    move.w  a0,d0
+    cmpi.w  #$019a,d0           ; starfield ($0110..$0199) runs natively at 50 fps
+    blo.s   .his_run
+    cmpi.w  #$03d0,d0           ; past YOU ARE DISEMBARKED ($03ce)?
+    bhi.s   .his_run
+.his_skip_wait:
+    cmpi.w  #4,(a0)             ; opcode $0004 = CALL wait subroutine?
+    bne.s   .his_chk_gate
+    addq.l  #4,a0               ; bypass hardcoded VBL wait during 3D intro
+    bra.s   .his_skip_wait
+.his_chk_gate:
+    move.w  a0,$7820.w
+    move.w  a0,d0
+    lea     intro_msg_gates(pc),a1
+.his_lp:
+    move.w  (a1)+,d1
+    beq.s   .his_run            ; non-gated op (POKE, PRINT_IDX $32) -> run now
+    cmp.w   d1,d0
+    beq.s   .his_gate
+    addq.l  #2,a1
+    bra.s   .his_lp
+.his_gate:
+    move.w  (a1),d1             ; target $7ae8 frame number
+    cmp.w   $7ae8.w,d1
+    bhi.s   .his_wait           ; $7ae8 < target -> hold until ship reaches frame
+.his_run:
+    move.w  (a0)+,d0
+    jmp     $05195c.l
+.his_wait:
+    rts
+
+; (script_pc_lo.w, target_frame_$7ae8.w) pairs from 8 MHz Atari ST ground truth
+intro_msg_gates:
+    dc.w    $019a,607           ; ENTERING THE GAMMA SYSTEM
+    dc.w    $01c2,658           ; ON COURSE FOR GAMMA FIVE - THE PLANET ERIS
+    dc.w    $0202,728           ; ECLIPTIC PLANE LOCK ON
+    dc.w    $022c,819           ; ENTERING ERIS ATMOSPHERE
+    dc.w    $0258,905           ; PROCEEDING UNDER AUTOMATIC PILOT
+    dc.w    $0288,1003          ; ARRIVING 1 MIN 20 SECONDS CAPITAL CITY SPACEPORT
+    dc.w    $02c8,1214          ; MESSAGE RECEIVED FROM STATE PRESIDENTS OFFICE:
+    dc.w    $02fe,1277          ; ON ARRIVAL PLEASE PROCEED BY CAR PROVIDED
+    dc.w    $032e,1305          ; THE KEY IS HELD FOR YOU IN SPACEPORT RECEPTION
+    dc.w    $036c,1619          ; CAPITAL CITY SPACEPORT AHEAD
+    dc.w    $03a6,1773          ; LANDING COMPLETED (touchdown alt=63, sec 07-08)
+    dc.w    $03ce,1810          ; YOU ARE DISEMBARKED ($7a0c->0, mode=1 on foot)
+    dc.w    0
 
 ; ---------------------------------------------------------------------------
 ; Hook 3: Main Loop Screen Flip ($059978)
@@ -320,15 +523,15 @@ hook_main_flip:
     ; --- Passive Transporter Discovery & Per-Island Fog-of-War ---
 .chk_tel_disc:
     tst.w   $7aa8.w             ; negative = in space
-    bmi.s   .chk_ovl_open
+    bmi.s   .chk_qs_req
     cmpi.w  #$78,$7aa8.w        ; VOID?
-    bhs.s   .chk_ovl_open
+    bhs.s   .chk_qs_req
     tst.l   $7894.w             ; no active island?
-    beq.s   .chk_ovl_open
+    beq.s   .chk_qs_req
     move.w  $794e.w,d1          ; current island_id
-    beq.s   .chk_ovl_open
+    beq.s   .chk_qs_req
     cmpi.w  #63,d1
-    bhi.s   .chk_ovl_open
+    bhi.s   .chk_qs_req
 
     ; Mark current sector visited in visited_islands[island_id * 32]
     move.l  $7a2c.w,d0
@@ -362,15 +565,128 @@ hook_main_flip:
     cmpi.w  #10,d2
     blt.s   .td_lp
 
+    ; --- Quick Save / Quick Load Dispatch ($0d0000 + slot * $2800) ---
+.chk_qs_req:
+    moveq   #0,d0
+    move.b  qs_req(pc),d0
+    beq.w   .chk_ovl_open
+    clr.b   qs_req
+    cmpi.b  #4,d0
+    bhi.s   .do_qload
+
+    ; Quick Save: d0 = 1..4 -> slot = d0 - 1
+    subq.w  #1,d0
+    move.w  d0,d1
+    addi.b  #'1',d1
+    move.b  d1,qs_toast_slot
+    mulu.w  #$2800,d0
+    movea.l #$0d0000,a1
+    adda.l  d0,a1
+    move.l  #$51534156,(a1)+    ; "QSAV" magic
+    move.w  known_teleports(pc),(a1)+
+    clr.w   (a1)+
+    lea     $70100.l,a0
+    move.l  (a0)+,(a1)+
+    move.l  (a0)+,(a1)+
+    move.l  (a0)+,(a1)+
+    move.l  (a0)+,(a1)+
+    lea     $6140.w,a0
+    move.w  #($1cd8/4)-1,d1
+.qs_cp1:
+    move.l  (a0)+,(a1)+
+    dbra    d1,.qs_cp1
+    lea     visited_islands,a0
+    move.w  #511,d1
+.qs_cp2:
+    move.l  (a0)+,(a1)+
+    dbra    d1,.qs_cp2
+    move.b  #1,qs_toast_msg
+    move.w  $51d98.l,d0
+    addi.w  #125,d0
+    move.w  d0,qs_toast_end
+    bra.w   .chk_ovl_open
+
+.do_qload:
+    ; Quick Load: d0 = 5..8 -> slot = d0 - 5
+    subq.w  #5,d0
+    move.w  d0,d1
+    addi.b  #'1',d1
+    move.b  d1,qs_toast_slot
+    mulu.w  #$2800,d0
+    movea.l #$0d0000,a0
+    adda.l  d0,a0
+    cmpi.l  #$51534156,(a0)+    ; valid "QSAV" magic?
+    beq.s   .ql_valid
+    move.b  #3,qs_toast_msg
+    move.w  $51d98.l,d0
+    addi.w  #100,d0
+    move.w  d0,qs_toast_end
+    bra.s   .chk_ovl_open
+.ql_valid:
+    move.w  (a0)+,known_teleports
+    addq.l  #2,a0
+    lea     $70100.l,a1
+    move.l  (a0)+,(a1)+
+    move.l  (a0)+,(a1)+
+    move.l  (a0)+,(a1)+
+    move.l  (a0)+,(a1)+
+    lea     $6140.w,a1
+    move.w  #($1cd8/4)-1,d1
+.ql_cp1:
+    move.l  (a0)+,(a1)+
+    dbra    d1,.ql_cp1
+    lea     visited_islands,a1
+    move.w  #511,d1
+.ql_cp2:
+    move.l  (a0)+,(a1)+
+    dbra    d1,.ql_cp2
+    clr.b   ap_active
+    clr.b   ap_cut_req
+    clr.b   ovl_open_req
+    move.b  #2,qs_toast_msg
+    move.w  $51d98.l,d0
+    addi.w  #125,d0
+    move.w  d0,qs_toast_end
+    movem.l (sp)+,d0-d3/a0-a1
+    addq.l  #4,sp               ; drop hook_main_flip return address
+    jsr     $00006144.l
+    jsr     $00058ec8.l
+    jmp     $00058e34.l
+
     ; --- Dispatch Tabbed Overlay if requested ---
 .chk_ovl_open:
     moveq   #0,d0
     move.b  ovl_open_req(pc),d0
-    beq.s   .mf_done
+    beq.s   .chk_ap_hud
     clr.b   ovl_open_req
     subq.b  #1,d0
     move.b  d0,ovl_tab
     bsr.w   run_tabbed_overlay
+    bra.s   .mf_done
+
+    ; --- Autopilot Arrival Cleanup & On-Screen Indicator ($42c00.l back buffer) ---
+.chk_ap_hud:
+    tst.b   ap_active
+    beq.s   .chk_qs_toast
+    cmpi.w  #2,$7a8e.w          ; 2 = in space (1 = outdoors, 0 = indoors)
+    beq.s   .draw_ap_hud
+    ; Arrived in planet atmosphere -> disengage autopilot & hover safely
+    clr.b   ap_active
+    move.l  #$ff001000,$7bac.w
+    clr.w   $7a1c.w
+    bra.s   .chk_qs_toast
+.draw_ap_hud:
+    bsr.w   draw_ap_indicator
+.chk_qs_toast:
+    tst.b   qs_toast_msg
+    beq.s   .mf_done
+    move.w  $51d98.l,d0
+    sub.w   qs_toast_end(pc),d0
+    bmi.s   .draw_qst
+    clr.b   qs_toast_msg
+    bra.s   .mf_done
+.draw_qst:
+    bsr.w   draw_qs_toast
 .mf_done:
     movem.l (sp)+,d0-d3/a0-a1
     ; Execute original instructions at $059978..$059981
@@ -410,8 +726,32 @@ run_tabbed_overlay:
     move.w  d0,map_cy
     clr.b   inv_sel
     move.b  #8,joy_hold_cnt
+    move.w  #160,mouse_x
+    move.w  #50,mouse_y
+    move.w  #160,cursor_x
+    move.w  #50,cursor_y
+    clr.b   mouse_btn
+    clr.b   mouse_prev_btn
+    clr.b   cursor_drawn
+    clr.b   shift_held
+    clr.b   qs_req
+    clr.w   qs_toast_end
+    clr.b   qs_toast_msg
+    clr.b   qs_toast_slot
+
+    ; Zero Quick Save slot headers ($0d0000, $0d2800, $0d5000, $0d7800)
+    clr.l   $0d0000
+    clr.l   $0d2800
+    clr.l   $0d5000
+    clr.l   $0d7800
+    clr.b   mouse_pkt_state
+    bsr.w   is_in_space
+    beq.s   .ovl_redraw
+    moveq   #$08,d0             ; enable IKBD relative mouse reporting in space
+    bsr.w   ikbd_send
 
 .ovl_redraw:
+    bsr.w   cursor_hide
     ; Clear 320x136 viewport to black (color 0)
     movea.l ovl_screen(pc),a0
     move.w  #(136*40)-1,d0
@@ -433,6 +773,9 @@ run_tabbed_overlay:
     bra.s   .ovl_poll
 .rd_map:
     bsr.w   draw_map_tab
+    bsr.w   is_in_space
+    beq.s   .ovl_poll
+    bsr.w   cursor_show
     bra.s   .ovl_poll
 .rd_inv:
     bsr.w   draw_inv_tab
@@ -452,7 +795,7 @@ run_tabbed_overlay:
 
     move.b  $5558c.l,d0
     cmpi.b  #$ff,d0
-    beq.w   .ov_joy
+    beq.w   .ov_mouse
     move.b  #$ff,$5558c.l       ; consume key
 
     cmpi.b  #$01,d0             ; Esc
@@ -493,13 +836,24 @@ run_tabbed_overlay:
     beq.w   .mv_dn
     cmpi.b  #$4b,d0             ; Left
     beq.w   .mv_lt
-    cmpi.b  #$1e,d0             ; A
-    beq.w   .mv_lt
+    cmpi.b  #$1e,d0             ; A -> Autopilot in space, Left on island map
+    beq.w   .key_a
+    cmpi.b  #$22,d0             ; G -> Autopilot in space
+    beq.w   .key_g
     cmpi.b  #$4d,d0             ; Right
     beq.w   .mv_rt
     cmpi.b  #$20,d0             ; D
     beq.w   .mv_rt
-    bra.w   .ov_joy
+    bra.w   .ov_mouse
+
+.key_a:
+    bsr.w   is_in_space
+    bne.w   .sp_autopilot
+    bra.w   .mv_lt
+.key_g:
+    bsr.w   is_in_space
+    bne.w   .sp_autopilot
+    bra.w   .ov_mouse
 
 .inv_keys:
     cmpi.b  #$48,d0             ; Up
@@ -608,6 +962,136 @@ run_tabbed_overlay:
     move.b  #4,ovl_tab
     bra.w   .ovl_redraw
 
+.ov_mouse:
+    tst.b   ovl_tab
+    bne.w   .ov_joy
+    bsr.w   is_in_space
+    beq.w   .ov_joy
+    tst.b   cursor_drawn
+    bne.s   .om_chk_mv
+    bsr.w   cursor_show
+.om_chk_mv:
+    move.w  mouse_x(pc),d2
+    move.w  mouse_y(pc),d3
+    cmp.w   cursor_x(pc),d2
+    bne.s   .om_moved
+    cmp.w   cursor_y(pc),d3
+    beq.s   .om_btn
+.om_moved:
+    bsr.w   cursor_hide
+    move.w  d2,cursor_x
+    move.w  d3,cursor_y
+    bsr.w   space_hit_test
+    tst.w   d0
+    bmi.s   .om_show
+    tst.b   space_mode
+    bne.s   .om_hm
+    cmp.b   space_sel(pc),d0
+    beq.s   .om_show
+    move.w  d0,-(sp)
+    moveq   #0,d4
+    bsr.w   draw_space_sel_box
+    move.w  (sp)+,d0
+    move.b  d0,space_sel
+    moveq   #8,d4
+    bsr.w   draw_space_sel_box
+    bsr.w   draw_space_sel_info
+    bra.s   .om_show
+.om_hm:
+    cmp.b   moon_sel(pc),d0
+    beq.s   .om_show
+    move.w  d0,-(sp)
+    moveq   #0,d4
+    bsr.w   draw_space_sel_box
+    move.w  (sp)+,d0
+    move.b  d0,moon_sel
+    moveq   #8,d4
+    bsr.w   draw_space_sel_box
+    bsr.w   draw_space_sel_info
+.om_show:
+    bsr.w   cursor_show
+.om_btn:
+    move.b  mouse_btn(pc),d0
+    move.b  mouse_prev_btn(pc),d1
+    move.b  d0,mouse_prev_btn
+    eor.b   d0,d1
+    and.b   d0,d1               ; rising edges: bit 1 = LMB, bit 0 = RMB
+    beq.w   .ov_joy
+    btst    #1,d1               ; LMB click?
+    beq.w   .om_rmb
+    bsr.w   space_hit_test
+    tst.w   d0
+    bmi.s   .om_ui_click
+    tst.b   space_mode
+    bne.s   .om_clk_m
+    move.b  d0,space_sel
+    bra.w   .sp_autopilot
+.om_clk_m:
+    move.b  d0,moon_sel
+    bra.w   .sp_autopilot
+.om_ui_click:
+    move.w  cursor_x(pc),d2
+    move.w  cursor_y(pc),d3
+    tst.b   space_mode
+    bne.s   .om_ui_moons
+    ; System view: click AP status at (184..308, 18..28) -> cancel autopilot
+    tst.b   ap_active
+    beq.s   .om_ui_zoom
+    cmpi.w  #184,d2
+    blo.s   .om_ui_zoom
+    cmpi.w  #308,d2
+    bhi.s   .om_ui_zoom
+    cmpi.w  #18,d3
+    blo.s   .om_ui_zoom
+    cmpi.w  #28,d3
+    bhi.s   .om_ui_zoom
+    clr.b   ap_active
+    move.b  #1,ap_cut_req
+    bra.w   .ovl_redraw
+.om_ui_zoom:
+    ; System view: click "MOONS" label at (70..210, 78..90) -> zoom into moons
+    cmpi.w  #70,d2
+    blo.s   .om_rmb_chk
+    cmpi.w  #210,d2
+    bhi.s   .om_rmb_chk
+    cmpi.w  #78,d3
+    blo.s   .om_rmb_chk
+    cmpi.w  #90,d3
+    bhi.s   .om_rmb_chk
+    bra.w   .sp_enter
+.om_ui_moons:
+    ; Moons view: click "[BACK]" at (250..308, 18..28) -> return to system
+    cmpi.w  #250,d2
+    blo.s   .om_ui_map_off
+    cmpi.w  #308,d2
+    bhi.s   .om_ui_map_off
+    cmpi.w  #18,d3
+    blo.s   .om_ui_map_off
+    cmpi.w  #28,d3
+    bhi.s   .om_ui_map_off
+    bra.w   .sp_back
+.om_ui_map_off:
+    tst.b   ap_active
+    beq.s   .om_rmb_chk
+    cmpi.w  #140,d2
+    blo.s   .om_rmb_chk
+    cmpi.w  #248,d2
+    bhi.s   .om_rmb_chk
+    cmpi.w  #18,d3
+    blo.s   .om_rmb_chk
+    cmpi.w  #28,d3
+    bhi.s   .om_rmb_chk
+    clr.b   ap_active
+    move.b  #1,ap_cut_req
+    bra.w   .ovl_redraw
+.om_rmb_chk:
+    btst    #0,d1
+    beq.s   .ov_joy
+.om_rmb:
+    tst.b   space_mode
+    beq.w   .sp_enter
+    bra.w   .sp_back
+
 .ov_joy:
     move.b  $79c2.w,d0          ; Damocles IKBD Joystick 1
     bne.s   .j_act
@@ -667,16 +1151,43 @@ run_tabbed_overlay:
     bsr.w   is_in_space
     beq.w   .ovl_poll
     tst.b   space_mode
-    bne.w   .ovl_poll
+    bne.s   .sp_autopilot
     moveq   #0,d0
     move.b  space_sel(pc),d0
     mulu.w  #12,d0
     lea     sys_bodies(pc),a0
     tst.b   3(a0,d0.w)          ; n_moons > 0?
-    beq.w   .ovl_poll
+    beq.s   .sp_autopilot
     move.b  #1,space_mode
     clr.b   moon_sel
     bra.w   .ovl_redraw
+.sp_autopilot:
+    cmpi.w  #2,$7a8e.w          ; only engage autopilot while actually in space
+    bne.w   .ovl_poll
+    moveq   #0,d0
+    move.b  space_sel(pc),d0
+    mulu.w  #12,d0
+    lea     sys_bodies(pc),a0
+    adda.w  d0,a0
+    tst.b   space_mode
+    beq.s   .spa_parent
+    tst.b   moon_sel
+    beq.s   .spa_parent
+    moveq   #0,d1
+    move.b  4(a0),d1            ; first_moon
+    add.b   moon_sel(pc),d1
+    subq.w  #1,d1
+    lsl.w   #3,d1
+    lea     sys_moons(pc),a1
+    move.b  (a1,d1.w),d0        ; moon planet_id
+    bra.s   .spa_set
+.spa_parent:
+    move.b  5(a0),d0            ; body planet_id
+.spa_set:
+    move.b  d0,ap_target_pid
+    move.b  #1,ap_active
+    clr.b   ap_cut_req
+    bra.w   .ovl_exit
 .sp_back:
     bsr.w   is_in_space
     beq.w   .ovl_poll
@@ -685,6 +1196,7 @@ run_tabbed_overlay:
     clr.b   space_mode
     bra.w   .ovl_redraw
 .sp_lt:
+    bsr.w   cursor_hide
     moveq   #0,d4
     bsr.w   draw_space_sel_box
     tst.b   space_mode
@@ -709,6 +1221,7 @@ run_tabbed_overlay:
     subq.b  #1,moon_sel
     bra.s   .sp_upd
 .sp_rt:
+    bsr.w   cursor_hide
     moveq   #0,d4
     bsr.w   draw_space_sel_box
     tst.b   space_mode
@@ -732,9 +1245,18 @@ run_tabbed_overlay:
     moveq   #8,d4
     bsr.w   draw_space_sel_box
     bsr.w   draw_space_sel_info
+    bsr.w   cursor_show
     bra.w   .ovl_poll
 
 .ovl_exit:
+    bsr.w   cursor_hide
+    bsr.w   is_in_space
+    beq.s   .ov_no_mdis
+    moveq   #$12,d0             ; disable IKBD mouse reporting
+    bsr.w   ikbd_send
+.ov_no_mdis:
+    clr.b   mouse_btn
+    clr.b   mouse_prev_btn
     lea     ovl_save_buf,a0
     movea.l ovl_screen(pc),a1
     move.w  #(136*40)-1,d0
@@ -1399,6 +1921,30 @@ map_in_space:
     moveq   #5,d4
     bsr.w   map_draw_str
 
+    tst.b   ap_active
+    beq.s   .sb_no_ap
+    lea     str_ap_short(pc),a0
+    move.w  #186,d0
+    moveq   #20,d1
+    moveq   #15,d4
+    bsr.w   map_draw_str
+    moveq   #0,d0
+    move.b  ap_target_pid(pc),d0
+    lsl.w   #3,d0
+    lea     $81dc.l,a0
+    adda.w  d0,a0
+    moveq   #8,d2
+    move.w  #204,d0
+    moveq   #20,d1
+    moveq   #14,d4
+    bsr.w   map_draw_fixed
+    lea     str_ap_off(pc),a0
+    move.w  #258,d0
+    moveq   #20,d1
+    moveq   #12,d4
+    bsr.w   map_draw_str
+.sb_no_ap:
+
     lea     sys_bodies(pc),a3
     moveq   #0,d6               ; idx = 0..10
 .sb_lp:
@@ -1428,6 +1974,35 @@ map_in_space:
 
     ; --- Zoomed Planet + Moons View ---
 .sp_moons_view:
+    tst.b   ap_active
+    beq.s   .sm_no_ap
+    lea     str_ap_short(pc),a0
+    move.w  #140,d0
+    moveq   #20,d1
+    moveq   #15,d4
+    bsr.w   map_draw_str
+    moveq   #0,d0
+    move.b  ap_target_pid(pc),d0
+    lsl.w   #3,d0
+    lea     $81dc.l,a0
+    adda.w  d0,a0
+    moveq   #8,d2
+    move.w  #158,d0
+    moveq   #20,d1
+    moveq   #14,d4
+    bsr.w   map_draw_fixed
+    lea     str_ap_off(pc),a0
+    move.w  #210,d0
+    moveq   #20,d1
+    moveq   #12,d4
+    bsr.w   map_draw_str
+.sm_no_ap:
+    lea     str_back_btn(pc),a0
+    move.w  #264,d0
+    moveq   #20,d1
+    moveq   #6,d4
+    bsr.w   map_draw_str
+
     moveq   #0,d0
     move.b  space_sel(pc),d0
     mulu.w  #12,d0
@@ -1467,7 +2042,7 @@ map_in_space:
     blt.s   .sm_lp
 
     moveq   #8,d4
-    bsr.s   draw_space_sel_box
+    bsr.w   draw_space_sel_box
     bsr.w   draw_space_sel_info
 
     lea     str_sp_moon_hint(pc),a0
@@ -1475,6 +2050,691 @@ map_in_space:
     moveq   #120,d1
     moveq   #6,d4
     bsr.w   map_draw_str
+    rts
+
+; ---------------------------------------------------------------------------
+; Space Map Mouse Hit-Testing & Software Cursor
+; ---------------------------------------------------------------------------
+; space_hit_test() -> d0.w = body/moon index (0..N), or -1 if none
+space_hit_test:
+    movem.l d1-d6/a3-a4,-(sp)
+    move.w  cursor_x(pc),d2
+    move.w  cursor_y(pc),d3
+    tst.b   space_mode
+    bne.s   .sht_moons
+
+    ; System view: 11 bodies at (x_half*2, 50)
+    lea     sys_bodies(pc),a3
+    moveq   #0,d6
+.sht_slp:
+    moveq   #0,d0
+    move.b  (a3),d0
+    add.w   d0,d0               ; cx
+    moveq   #0,d1
+    move.b  1(a3),d1            ; r
+    move.w  d1,d4
+    addq.w  #3,d4
+    cmpi.w  #9,d4
+    bge.s   .sht_rx
+    moveq   #9,d4
+.sht_rx:
+    move.w  d2,d5
+    sub.w   d0,d5
+    bpl.s   .sht_ax
+    neg.w   d5
+.sht_ax:
+    cmp.w   d4,d5
+    bgt.s   .sht_snx
+    move.w  d1,d4
+    addq.w  #4,d4
+    cmpi.w  #12,d4
+    bge.s   .sht_ry
+    moveq   #12,d4
+.sht_ry:
+    move.w  d3,d5
+    subi.w  #50,d5
+    bpl.s   .sht_ay
+    neg.w   d5
+.sht_ay:
+    cmp.w   d4,d5
+    bgt.s   .sht_snx
+    move.w  d6,d0
+    bra.w   .sht_done
+.sht_snx:
+    lea     12(a3),a3
+    addq.w  #1,d6
+    cmpi.w  #11,d6
+    blt.s   .sht_slp
+    moveq   #-1,d0
+    bra.w   .sht_done
+
+.sht_moons:
+    ; Parent planet at (44, 50), hit radius 20
+    move.w  d2,d5
+    subi.w  #44,d5
+    bpl.s   .sht_pax
+    neg.w   d5
+.sht_pax:
+    cmpi.w  #20,d5
+    bgt.s   .sht_m_chk
+    move.w  d3,d5
+    subi.w  #50,d5
+    bpl.s   .sht_pay
+    neg.w   d5
+.sht_pay:
+    cmpi.w  #20,d5
+    bgt.s   .sht_m_chk
+    moveq   #0,d0
+    bra.w   .sht_done
+.sht_m_chk:
+    moveq   #0,d0
+    move.b  space_sel(pc),d0
+    mulu.w  #12,d0
+    lea     sys_bodies(pc),a3
+    adda.w  d0,a3
+    moveq   #0,d6
+    move.b  3(a3),d6            ; n_moons
+    beq.s   .sht_none
+    moveq   #0,d0
+    move.b  4(a3),d0            ; first_moon
+    lsl.w   #3,d0
+    lea     sys_moons(pc),a4
+    adda.w  d0,a4
+    moveq   #1,d4               ; moon index 1..n_moons
+    moveq   #104,d0             ; cx = 104 + (d4-1)*44
+.sht_mlp:
+    moveq   #0,d1
+    move.b  1(a4),d1
+    addq.w  #4,d1
+    cmpi.w  #14,d1
+    bge.s   .sht_mr
+    moveq   #14,d1
+.sht_mr:
+    move.w  d2,d5
+    sub.w   d0,d5
+    bpl.s   .sht_max
+    neg.w   d5
+.sht_max:
+    cmp.w   d1,d5
+    bgt.s   .sht_mnx
+    move.w  d3,d5
+    subi.w  #50,d5
+    bpl.s   .sht_may
+    neg.w   d5
+.sht_may:
+    cmp.w   d1,d5
+    bgt.s   .sht_mnx
+    move.w  d4,d0
+    bra.s   .sht_done
+.sht_mnx:
+    addi.w  #44,d0
+    addq.l  #8,a4
+    addq.w  #1,d4
+    cmp.w   d6,d4
+    ble.s   .sht_mlp
+.sht_none:
+    moveq   #-1,d0
+.sht_done:
+    movem.l (sp)+,d1-d6/a3-a4
+    rts
+
+; Save 8x8 word-aligned strip under (cursor_x, cursor_y) and draw 7x7 pointer
+cursor_show:
+    movem.l d0-d6/a0-a2,-(sp)
+    tst.b   cursor_drawn
+    bne.w   .cs_done
+    move.w  cursor_x(pc),d0
+    move.w  cursor_y(pc),d1
+    move.w  d0,d2
+    lsr.w   #4,d2
+    lsl.w   #3,d2               ; word-aligned byte offset (0..152)
+    cmpi.w  #152,d2
+    bls.s   .cs_xok
+    move.w  #152,d2
+.cs_xok:
+    move.w  d1,d3
+    mulu.w  #160,d3
+    add.w   d2,d3
+    movea.l ovl_screen(pc),a0
+    adda.w  d3,a0
+    lea     cursor_bg_buf(pc),a1
+    moveq   #7,d4               ; up to 8 rows
+    move.w  d1,d5
+.cs_save:
+    cmpi.w  #136,d5
+    bhs.s   .cs_draw
+    move.l  (a0),(a1)+
+    move.l  4(a0),(a1)+
+    move.l  8(a0),(a1)+
+    move.l  12(a0),(a1)+
+    lea     160(a0),a0
+    addq.w  #1,d5
+    dbra    d4,.cs_save
+.cs_draw:
+    ; Draw 7x7 pointer: black (0) outline then white (8) interior
+    lea     cursor_mask_bg(pc),a2
+    moveq   #0,d4
+    bsr.s   .cs_blit_mask
+    lea     cursor_mask_fg(pc),a2
+    moveq   #8,d4
+    bsr.s   .cs_blit_mask
+    move.b  #1,cursor_drawn
+.cs_done:
+    movem.l (sp)+,d0-d6/a0-a2
+    rts
+
+.cs_blit_mask:
+    move.w  cursor_x(pc),d5
+    move.w  cursor_y(pc),d6
+    moveq   #6,d3               ; 7 rows
+.cbm_row:
+    cmpi.w  #136,d6
+    bhs.s   .cbm_done
+    move.b  (a2)+,d2
+    moveq   #6,d7               ; 7 cols
+    move.w  d5,d0
+.cbm_col:
+    add.b   d2,d2
+    bcc.s   .cbm_nx
+    cmpi.w  #320,d0
+    bhs.s   .cbm_nx
+    movem.w d2-d3,-(sp)
+    move.w  d6,d1
+    moveq   #1,d2
+    moveq   #1,d3
+    bsr.w   map_fill_rect
+    movem.w (sp)+,d2-d3
+.cbm_nx:
+    addq.w  #1,d0
+    dbra    d7,.cbm_col
+    addq.w  #1,d6
+    dbra    d3,.cbm_row
+.cbm_done:
+    rts
+
+cursor_hide:
+    movem.l d0-d5/a0-a1,-(sp)
+    tst.b   cursor_drawn
+    beq.s   .ch_done
+    move.w  cursor_x(pc),d0
+    move.w  cursor_y(pc),d1
+    move.w  d0,d2
+    lsr.w   #4,d2
+    lsl.w   #3,d2
+    cmpi.w  #152,d2
+    bls.s   .ch_xok
+    move.w  #152,d2
+.ch_xok:
+    move.w  d1,d3
+    mulu.w  #160,d3
+    add.w   d2,d3
+    movea.l ovl_screen(pc),a0
+    adda.w  d3,a0
+    lea     cursor_bg_buf(pc),a1
+    moveq   #7,d4
+    move.w  d1,d5
+.ch_rest:
+    cmpi.w  #136,d5
+    bhs.s   .ch_clr
+    move.l  (a1)+,(a0)
+    move.l  (a1)+,4(a0)
+    move.l  (a1)+,8(a0)
+    move.l  (a1)+,12(a0)
+    lea     160(a0),a0
+    addq.w  #1,d5
+    dbra    d4,.ch_rest
+.ch_clr:
+    clr.b   cursor_drawn
+.ch_done:
+    movem.l (sp)+,d0-d5/a0-a1
+    rts
+
+cursor_mask_bg:
+    dc.b    %11000000
+    dc.b    %11100000
+    dc.b    %11110000
+    dc.b    %11111000
+    dc.b    %11111100
+    dc.b    %11110000
+    dc.b    %10110000
+cursor_mask_fg:
+    dc.b    %10000000
+    dc.b    %11000000
+    dc.b    %11100000
+    dc.b    %11110000
+    dc.b    %11111000
+    dc.b    %11000000
+    dc.b    %00000000
+    even
+
+; ---------------------------------------------------------------------------
+; Hook 6: Space Autopilot Controller ($0598aa, replaces jsr $51e88.l)
+; ---------------------------------------------------------------------------
+hook_space_autopilot:
+    jsr     $00051e88.l         ; call original world/orbit update first
+    tst.b   ap_cut_req
+    beq.s   .hsa_chk
+    clr.b   ap_cut_req
+    move.l  #$ff001000,$7bac.w  ; cut throttle to 0
+    clr.w   $7a1c.w
+.hsa_chk:
+    tst.b   ap_active
+    beq.w   .hsa_ret
+    ; Manual joystick override?
+    move.b  $79c2.w,d0
+    andi.b  #$8f,d0
+    beq.s   .hsa_no_joy
+    clr.b   ap_active
+    rts
+.hsa_no_joy:
+    tst.w   $790e.w             ; escape/crash sequence active?
+    bne.w   .hsa_ret
+    movem.l d0-d7/a0,-(sp)
+    moveq   #0,d0
+    move.b  ap_target_pid(pc),d0
+    lsl.w   #2,d0
+    movea.w d0,a0
+    tst.l   $626a(a0)           ; target destroyed (Y < 0)?
+    bpl.s   .hsa_alive
+    clr.b   ap_active
+    move.l  #$ff001000,$7bac.w
+    clr.w   $7a1c.w
+    bra.w   .hsa_done
+.hsa_alive:
+    move.l  $5f40(a0),d1
+    sub.l   $799a.w,d1          ; dx = planet_X - player_X
+    move.l  $626a(a0),d2
+    sub.l   $799e.w,d2          ; dy = planet_Y - player_Y
+    move.l  $5fc0(a0),d3
+    sub.l   $79a2.w,d3          ; dz = planet_Z - player_Z
+
+    ; Compute max_abs = max(|dx|, |dy|, |dz|)
+    move.l  d1,d4
+    bpl.s   .ha_x
+    neg.l   d4
+.ha_x:
+    move.l  d2,d5
+    bpl.s   .ha_y
+    neg.l   d5
+.ha_y:
+    cmp.l   d4,d5
+    ble.s   .ha_xy
+    move.l  d5,d4
+.ha_xy:
+    move.l  d3,d5
+    bpl.s   .ha_z
+    neg.l   d5
+.ha_z:
+    cmp.l   d4,d5
+    ble.s   .ha_max
+    move.l  d5,d4
+.ha_max:
+    ; Dialis (pid == 0) cannot be entered -> stop at safe solar orbit
+    tst.b   ap_target_pid
+    bne.s   .ha_scale
+    cmpi.l  #36000,d4
+    bge.s   .ha_scale
+    clr.b   ap_active
+    move.l  #$ff001000,$7bac.w
+    clr.w   $7a1c.w
+    bra.w   .hsa_done
+
+    ; Scale dx, dy, dz down until max_abs <= 2047
+.ha_scale:
+    cmpi.l  #2047,d4
+    ble.s   .ha_scaled
+    asr.l   #1,d1
+    asr.l   #1,d2
+    asr.l   #1,d3
+    lsr.l   #1,d4
+    bra.s   .ha_scale
+.ha_scaled:
+    ; target_yaw = atan2_1024(-dx, -dz)
+    move.w  d1,d0
+    neg.w   d0
+    move.w  d3,d4
+    neg.w   d4
+    movem.w d1-d3,-(sp)
+    move.w  d4,d1
+    bsr.w   atan2_1024
+    move.w  d0,d6               ; d6 = target_yaw (0..1023)
+    movem.w (sp)+,d1-d3
+
+    ; horiz = max(|dx|, |dz|) + (min(|dx|, |dz|) >> 1)
+    move.w  d1,d4
+    bpl.s   .hz_ax
+    neg.w   d4
+.hz_ax:
+    move.w  d3,d5
+    bpl.s   .hz_az
+    neg.w   d5
+.hz_az:
+    cmp.w   d5,d4
+    bge.s   .hz_ord
+    exg     d4,d5
+.hz_ord:
+    lsr.w   #1,d5
+    add.w   d5,d4
+    bne.s   .hz_ok
+    moveq   #1,d4
+.hz_ok:
+    ; target_pitch = ($200 - signed_atan2_1024(dy, horiz)) clamped [$140..$2c0]
+    move.w  d2,d0
+    move.w  d4,d1
+    bsr.w   atan2_1024
+    cmpi.w  #512,d0
+    blt.s   .hp_pos
+    subi.w  #1024,d0
+.hp_pos:
+    move.w  #$200,d7
+    sub.w   d0,d7
+    cmpi.w  #$140,d7
+    bge.s   .hp_hi
+    move.w  #$140,d7
+    bra.s   .hp_ok
+.hp_hi:
+    cmpi.w  #$2c0,d7
+    ble.s   .hp_ok
+    move.w  #$2c0,d7
+.hp_ok:
+    ; Slew yaw ($7ac2.w) toward d6 (max +-12/frame)
+    sub.w   $7ac2.w,d6
+    andi.w  #$3ff,d6
+    cmpi.w  #512,d6
+    blt.s   .yw_sg
+    subi.w  #1024,d6
+.yw_sg:
+    move.w  d6,d4               ; save err_yaw
+    cmpi.w  #12,d6
+    ble.s   .yw_lo
+    moveq   #12,d6
+    bra.s   .yw_ap
+.yw_lo:
+    cmpi.w  #-12,d6
+    bge.s   .yw_ap
+    moveq   #-12,d6
+.yw_ap:
+    add.w   $7ac2.w,d6
+    andi.w  #$3ff,d6
+    move.w  d6,$7ac2.w
+
+    ; Slew pitch ($7ac0.w) toward d7 (max +-8/frame)
+    sub.w   $7ac0.w,d7
+    move.w  d7,d5               ; save err_pitch
+    cmpi.w  #8,d7
+    ble.s   .pt_lo
+    moveq   #8,d7
+    bra.s   .pt_ap
+.pt_lo:
+    cmpi.w  #-8,d7
+    bge.s   .pt_ap
+    moveq   #-8,d7
+.pt_ap:
+    add.w   $7ac0.w,d7
+    andi.w  #$3ff,d7
+    move.w  d7,$7ac0.w
+
+    ; Zero angular velocity rates so $587d8 doesn't drift
+    move.l  #$ff001000,$7970.w
+    move.l  #$ff001000,$7974.w
+
+    ; Throttle: rotate in place if misaligned, else max power ($000d1000)
+    tst.w   d4
+    bpl.s   .th_ay
+    neg.w   d4
+.th_ay:
+    cmpi.w  #64,d4
+    bgt.s   .th_wait
+    tst.w   d5
+    bpl.s   .th_ap
+    neg.w   d5
+.th_ap:
+    cmpi.w  #48,d5
+    bgt.s   .th_wait
+    move.l  #$000d1000,$7bac.w
+    bra.s   .th_done
+.th_wait:
+    move.l  #$ff001000,$7bac.w
+.th_done:
+    clr.w   $7a1c.w
+.hsa_done:
+    movem.l (sp)+,d0-d7/a0
+.hsa_ret:
+    rts
+
+; atan2_1024(d0.w = dx, d1.w = dy) -> d0.w in 0..1023
+atan2_1024:
+    movem.l d1-d5/a0,-(sp)
+    move.w  d0,d2               ; signed dx
+    move.w  d1,d3               ; signed dy
+    move.w  d2,d4
+    bpl.s   .at_ax
+    neg.w   d4
+.at_ax:
+    move.w  d3,d5
+    bpl.s   .at_ay
+    neg.w   d5
+.at_ay:
+    move.w  d4,d0
+    or.w    d5,d0
+    beq.s   .at_done
+    cmp.w   d4,d5
+    blo.s   .at_xdom
+    ; ay >= ax: ang = tbl[(ax*16 + ay/2) / ay]
+    move.w  d4,d0
+    lsl.w   #4,d0
+    move.w  d5,d1
+    lsr.w   #1,d1
+    add.w   d1,d0
+    ext.l   d0
+    divu.w  d5,d0
+    cmpi.w  #16,d0
+    bls.s   .at_lk1
+    moveq   #16,d0
+.at_lk1:
+    lea     atan_1024_tbl(pc),a0
+    move.b  (a0,d0.w),d0
+    andi.w  #$ff,d0
+    bra.s   .at_quad
+.at_xdom:
+    ; ax > ay: ang = 256 - tbl[(ay*16 + ax/2) / ax]
+    move.w  d5,d0
+    lsl.w   #4,d0
+    move.w  d4,d1
+    lsr.w   #1,d1
+    add.w   d1,d0
+    ext.l   d0
+    divu.w  d4,d0
+    cmpi.w  #16,d0
+    bls.s   .at_lk2
+    moveq   #16,d0
+.at_lk2:
+    lea     atan_1024_tbl(pc),a0
+    move.b  (a0,d0.w),d0
+    andi.w  #$ff,d0
+    move.w  #256,d1
+    sub.w   d0,d1
+    move.w  d1,d0
+.at_quad:
+    tst.w   d2
+    bmi.s   .at_w
+    tst.w   d3
+    bpl.s   .at_done            ; dx >= 0, dy >= 0 -> ang
+    move.w  #512,d1
+    sub.w   d0,d1               ; dx >= 0, dy < 0 -> 512 - ang
+    move.w  d1,d0
+    bra.s   .at_done
+.at_w:
+    tst.w   d3
+    bmi.s   .at_sw
+    move.w  #1024,d1
+    sub.w   d0,d1               ; dx < 0, dy >= 0 -> (1024 - ang) & $3ff
+    andi.w  #$3ff,d1
+    move.w  d1,d0
+    bra.s   .at_done
+.at_sw:
+    addi.w  #512,d0             ; dx < 0, dy < 0 -> 512 + ang
+.at_done:
+    movem.l (sp)+,d1-d5/a0
+    rts
+
+atan_1024_tbl:
+    dc.b    0,10,20,30,40,49,58,67,75,83,91,98,105,111,117,123,128
+    even
+
+; ---------------------------------------------------------------------------
+; On-Screen Autopilot Indicator (drawn onto $42c00.l back buffer in space)
+; Space viewport palette: 0=black, 13=$432, 14=$411 (red), 15=$777 (white)
+; ---------------------------------------------------------------------------
+draw_ap_indicator:
+    movem.l d0-d4/a0,-(sp)
+    move.l  ovl_screen(pc),-(sp)
+    move.l  $42c00.l,ovl_screen
+
+    ; Black bar (6, 3, 308, 11) + grey/brown border (color 13)
+    moveq   #6,d0
+    moveq   #3,d1
+    move.w  #308,d2
+    moveq   #11,d3
+    moveq   #0,d4
+    bsr.w   map_fill_rect
+
+    ; Top & bottom 1px border
+    moveq   #6,d0
+    moveq   #3,d1
+    move.w  #308,d2
+    moveq   #1,d3
+    moveq   #13,d4
+    bsr.w   map_fill_rect
+    moveq   #6,d0
+    moveq   #13,d1
+    move.w  #308,d2
+    moveq   #1,d3
+    moveq   #13,d4
+    bsr.w   map_fill_rect
+
+    ; Blinking status square (10, 6, 5, 5): color 15 (white) / 14 (red)
+    moveq   #15,d4
+    btst    #4,$51d99.l
+    beq.s   .dai_sq
+    moveq   #14,d4
+.dai_sq:
+    moveq   #10,d0
+    moveq   #6,d1
+    moveq   #5,d2
+    moveq   #5,d3
+    bsr.w   map_fill_rect
+
+    ; "AUTOPILOT: <TARGET>" in bright white (color 15)
+    lea     str_ap_hud(pc),a0
+    moveq   #19,d0
+    moveq   #5,d1
+    moveq   #15,d4
+    bsr.w   map_draw_str
+
+    moveq   #0,d0
+    move.b  ap_target_pid(pc),d0
+    lsl.w   #3,d0
+    lea     $81dc.l,a0
+    adda.w  d0,a0
+    moveq   #8,d2
+    moveq   #85,d0
+    moveq   #5,d1
+    moveq   #15,d4
+    bsr.w   map_draw_fixed
+
+    lea     str_ap_cancel(pc),a0
+    move.w  #244,d0
+    moveq   #5,d1
+    moveq   #13,d4
+    bsr.w   map_draw_str
+
+    move.l  (sp)+,ovl_screen
+    movem.l (sp)+,d0-d4/a0
+    rts
+
+; ---------------------------------------------------------------------------
+; Quick Save / Load Toast Banner (drawn onto $42c00.l back buffer)
+; ---------------------------------------------------------------------------
+draw_qs_toast:
+    movem.l d0-d7/a0-a1,-(sp)
+
+    ; Pick brightest (d4) & darkest (d5) color from live 16-entry palette ($7c14.w)
+    moveq   #15,d4
+    moveq   #0,d5
+    movea.l $7c14.w,a0
+    cmpa.w  #0,a0
+    beq.s   .dqt_pal_ok
+    moveq   #-1,d6              ; best bright
+    move.w  #$7fff,d7           ; best dark
+    moveq   #0,d3
+.dqt_pal:
+    move.w  (a0)+,d0
+    move.w  d0,d1
+    andi.w  #7,d1
+    move.w  d0,d2
+    lsr.w   #4,d2
+    andi.w  #7,d2
+    add.w   d2,d1
+    lsr.w   #8,d0
+    andi.w  #7,d0
+    add.w   d0,d1
+    cmp.w   d6,d1
+    ble.s   .dqt_nb
+    move.w  d1,d6
+    move.w  d3,d4
+.dqt_nb:
+    cmp.w   d7,d1
+    bge.s   .dqt_nd
+    move.w  d1,d7
+    move.w  d3,d5
+.dqt_nd:
+    addq.w  #1,d3
+    cmpi.w  #16,d3
+    blt.s   .dqt_pal
+
+.dqt_pal_ok:
+    move.l  ovl_screen(pc),-(sp)
+    move.l  $42c00.l,ovl_screen
+
+    ; Dark background bar (84, 121, 152, 11)
+    move.w  d4,-(sp)
+    moveq   #84,d0
+    moveq   #121,d1
+    move.w  #152,d2
+    moveq   #11,d3
+    move.w  d5,d4
+    bsr.w   map_fill_rect
+    move.w  (sp)+,d4
+
+    ; Format message into str_buf with slot digit
+    lea     str_qs_saved(pc),a0
+    move.w  #106,d0
+    cmpi.b  #1,qs_toast_msg
+    beq.s   .dqt_cp
+    lea     str_qs_loaded(pc),a0
+    move.w  #103,d0
+    cmpi.b  #2,qs_toast_msg
+    beq.s   .dqt_cp
+    lea     str_qs_empty(pc),a0
+    move.w  #124,d0
+.dqt_cp:
+    lea     str_buf(pc),a1
+.dqt_lp:
+    move.b  (a0)+,d1
+    cmpi.b  #'#',d1
+    bne.s   .dqt_st
+    move.b  qs_toast_slot(pc),d1
+.dqt_st:
+    move.b  d1,(a1)+
+    bne.s   .dqt_lp
+
+    lea     str_buf(pc),a0
+    moveq   #123,d1
+    bsr.w   map_draw_str
+
+    move.l  (sp)+,ovl_screen
+    movem.l (sp)+,d0-d7/a0-a1
     rts
 
 ; Draw or erase (d4.w=color: 8=white, 0=black) selection box in current space_mode
@@ -2573,16 +3833,19 @@ str_key_title:      dc.b    "CONTROLS",0
 str_pos_here:       dc.b    "POS: HERE (PLAYER)",0
 str_brg:            dc.b    "BRG:",0
 str_dst:            dc.b    "DST:",0
-str_credit:         dc.b    "ENHANCED BY DAD_PRG V1.0",0
+str_credit:         dc.b    "ENHANCED BY DAD_PRG V1.1",0
 compass8_tbl:       dc.b    "N ",0,"NE",0,"E ",0,"SE",0,"S ",0,"SW",0,"W ",0,"NW",0
 atan_oct_tbl:       dc.b    0,4,7,11,14,17,21,24,27,29,32,35,37,39,41,43,45
-str_dam_k1:         dc.b    "JOY/MOUSE: MOVE / STEER",0
-str_dam_k2:         dc.b    "0-9: SPEED  FIRE: LASER / USE",0
-str_dam_k3:         dc.b    "SPACE: BOARD / EXIT CRAFT",0
-str_dam_k4:         dc.b    "L/R: INVENTORY  A: AUTOPILOT",0
-str_dam_k5:         dc.b    "F1-F4: SAVE  F5-F8: LOAD  P: PAUSE",0
-str_dam_k6:         dc.b    "M/I/H/T/?: TABS  TAB: NEXT",0
-str_dam_k7:         dc.b    "ESC/SPACE: CLOSE OVERLAY",0
+str_dam_k1:         dc.b    "JOY: MOVE / STEER  FIRE: MISSILE",0
+str_dam_k2:         dc.b    "1-9,0: SPEED  F1-F10: REV  SPC: STOP",0
+str_dam_k3:         dc.b    "B: BOARD  L: LEAVE  R: RUN  ESC: SPACE",0
+str_dam_k4:         dc.b    "ARROWS: INV/USE  RET: PAUSE  HELP: MENU",0
+str_dam_k5:         dc.b    "SHF+F1-F4: QSAVE  SHF+F5-F8: QLOAD",0
+str_dam_k6:         dc.b    "M/I/H/T/?: TABS  TAB: NEXT  A: AP OFF",0
+str_dam_k7:         dc.b    "SPACE MAP: CLICK/A:AP  RCLICK:MOONS",0
+str_qs_saved:       dc.b    "QUICK SAVED SLOT #",0
+str_qs_loaded:      dc.b    "QUICK LOADED SLOT #",0
+str_qs_empty:       dc.b    "SLOT # EMPTY",0
     even
 dam_key_lines:
     dc.l    str_dam_k1,str_dam_k2,str_dam_k3,str_dam_k4,str_dam_k5,str_dam_k6,str_dam_k7,0
@@ -2599,8 +3862,13 @@ str_arrows:         dc.b    "ARROWS: INSPECT",0
 str_close:          dc.b    "TAB:SWITCH ESC:CLOSE",0
 str_gamma_hdr:      dc.b    "GAMMA SOLAR SYSTEM",0
 str_moons_lbl:      dc.b    "MOONS (UP/RET:ZOOM)",0
-str_sp_sys_hint:    dc.b    "L/R:SELECT UP/RET:MOONS ESC:CLOSE",0
-str_sp_moon_hint:   dc.b    "L/R:SELECT DOWN:SYSTEM ESC:CLOSE",0
+str_sp_sys_hint:    dc.b    "CLICK/A:AUTOPILOT RCLICK/UP:MOONS",0
+str_sp_moon_hint:   dc.b    "CLICK/A:AUTOPILOT RCLICK/DN:SYS",0
+str_ap_short:       dc.b    "AP:",0
+str_ap_off:         dc.b    "[OFF]",0
+str_back_btn:       dc.b    "[BACK]",0
+str_ap_hud:         dc.b    "AUTOPILOT:",0
+str_ap_cancel:      dc.b    "[A/SPC:OFF]",0
 str_on_foot:        dc.b    "ON FOOT",0
 str_in_craft:       dc.b    "IN CRAFT",0
 str_top_gt:         dc.b    ">",0
@@ -2734,7 +4002,24 @@ inv_sel:            dc.b    0
 tt_fix_pending:     dc.b    0
 tt_vbl_div:         dc.b    0
 has_vbaselow:       dc.b    0
+ap_active:          dc.b    0
+ap_target_pid:      dc.b    0
+ap_cut_req:         dc.b    0
+mouse_pkt_state:    dc.b    0
+mouse_btn:          dc.b    0
+mouse_prev_btn:     dc.b    0
+cursor_drawn:       dc.b    0
+shift_held:         dc.b    0
+qs_req:             dc.b    0
+qs_toast_msg:       dc.b    0
+qs_toast_slot:      dc.b    0
     even
+qs_toast_end:       dc.w    0
+mouse_x:            dc.w    160
+mouse_y:            dc.w    50
+cursor_x:           dc.w    160
+cursor_y:           dc.w    50
+cursor_bg_buf:      ds.l    32
 dec_buf:            ds.b    4
 str_buf:            ds.b    20
 e4_str_buf:         ds.b    52

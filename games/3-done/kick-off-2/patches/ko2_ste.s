@@ -152,6 +152,10 @@ STE_HUD_CCNT:   dc.w    0               ; cached non-empty HUD box count (0..4)
 STE_HUD_HVALID: dc.w    0               ; 16-bit mask of valid hscr slots in STE_HUD_CACHE
 STE_HUD_HASH:   dc.l    -1              ; rolling dirty hash of STE_HUD_SRC
 STE_STATS_DIRTY: dc.w   0               ; 1 = returning from Half-Time/Stats ($078000 dirty)
+STE_CORNER_PTR: dc.l    0               ; active CORNSEL1/2.IFF ptr (0 = inactive)
+STE_CORNER_CX:  dc.w    0               ; corner cursor sprite #636 screen X
+STE_CORNER_CY:  dc.w    0               ; corner cursor sprite #636 screen Y
+STE_CORNER_DIRTY: dc.w  0               ; bitmask (bits 0..2) of rings needing corner tile redraw
 STE_ORIG_TB:    dc.l    0               ; saved KO2 original Timer B vector ($120.w)
 STE_ORIG_VBL:   dc.l    0               ; saved TOS original VBL vector ($70.w)
 STE_KBD_IOREC:  dc.l    0               ; XBIOS Iorec(1) ptr for 44-cycle Cconis check!
@@ -247,9 +251,9 @@ ste_install_hooks:
         addi.w  #RING_STRIDE,d0
         dbra    d1,.y168
 
-        ; Apply all 20 6-byte jmp hooks into KO2 ($010000..$0204ac) via compact table
+        ; Apply all 21 6-byte jmp hooks into KO2 ($010000..$0204ac) via compact table
         lea     ste_hook_tbl(pc),a0
-        moveq   #19,d0
+        moveq   #(ste_hook_end-ste_hook_tbl)/8-1,d0
 .ih_lp: movea.l (a0)+,a1
         move.w  #$4ef9,(a1)+
         move.l  (a0)+,(a1)
@@ -314,6 +318,7 @@ ste_hook_tbl:
         dc.l    $01a32c,ste_draw_id     ; intercept spr_id (0..639) -> 256B pre-baked cache!
         dc.l    $01a3a0,ste_draw_id
         dc.l    $01a3f6,ste_draw_id
+        dc.l    $01a346,ste_draw2_clip
         dc.l    $01a426,ste_draw_spr_core
         dc.l    $01a83e,ste_erase_spr
         dc.l    $01a376,$01a39c         ; bypass KO2 Classic ST Timer B raster wait 1
@@ -324,6 +329,8 @@ ste_hook_tbl:
         dc.l    $01b63e,ste_key_hook    ; in-match 'H' = live 50 Hz <-> 60 Hz toggle!
         dc.l    $01afe6,ste_after_kit_load ; load selected Amiga pitch + prebake STE caches
         dc.l    $0101d6,ste_title_credit   ; draw discreet credit on title screen
+        dc.l    $018f70,ste_corner_select  ; modal SELECT CORNER overlay on STE ring buffer
+ste_hook_end:
 
 ; ---------------------------------------------------------------------------
 ; Fast KO2 Per-Frame Helpers: Underline, Sqrt, Radar Div, Iorec Cconis, 'H' Key
@@ -540,6 +547,8 @@ ste_cleanup:
         move.b  #$80,$ffff8203.w
         clr.b   $ffff820d.w
         clr.w   STE_PITCH_OK
+        clr.l   STE_CORNER_PTR
+        clr.w   STE_CORNER_DIRTY
         clr.l   STE_SCRIPT_PTR
         clr.b   STE_SND_PEND
         clr.b   STE_SND_STOP
@@ -567,6 +576,8 @@ ste_load_pitch:
         clr.w   STE_WALKOUT
         clr.l   STE_UL_DASH
         clr.w   STE_STATS_DIRTY
+        clr.l   STE_CORNER_PTR
+        clr.w   STE_CORNER_DIRTY
         bsr.s   ste_reset_bufs
         moveq   #4,d0                   ; cmd 4 = clear all 3 linear rings
         trap    #8
@@ -824,6 +835,17 @@ ste_vbl_end:
 ; O(1) Direct-Indexed Sprite List Hooks ($01a32c/$01a3a0/$01a3f6/$01a426/$01a83e)
 ; Stores slot_idx (0..31) directly in 4(a3) of KO2's unused Classic-ST save struct!
 ; ---------------------------------------------------------------------------
+ste_draw2_clip:
+        cmpi.w  #$12f,d0
+        bcc.s   .d2c_off
+        cmpi.w  #-15,d1
+        blt.s   .d2c_off
+        cmpi.w  #$c8,d1
+        bge.s   .d2c_off
+        jmp     $01a352.l
+.d2c_off:
+        jmp     $01a3b4.l
+
 ste_draw_id:
         cmpi.w  #640,d3
         bcc.s   .di_skip
@@ -1053,6 +1075,34 @@ ste_pu_sup:
         bsr.w   ste_bk_erase_spr
         bsr.w   ste_bk_erase_rad
 
+        tst.l   STE_CORNER_PTR
+        bne.s   .pu_no_cclr
+        move.w  STE_BK_IDX(pc),d0
+        move.w  STE_CORNER_DIRTY(pc),d1
+        btst    d0,d1
+        beq.s   .pu_no_cclr
+        bclr    d0,d1
+        move.w  d1,STE_CORNER_DIRTY
+        move.w  #-100,DB_TX(a6)         ; force full tile redraw on THIS invisible backbuffer only!
+        ; Zero Plane 3 across DB_RING (both halves) since c89_setup copies 3bpp (XCOUNT=3)
+        moveq   #-1,d0
+        move.l  d0,BLT_ENDMASK1.w
+        move.w  d0,BLT_ENDMASK3.w
+        move.w  #8,BLT_DST_XINC.w
+        move.w  #8,BLT_DST_YINC.w
+        clr.w   BLT_HOP.w
+        clr.b   BLT_SKEW.w
+        move.w  #21,BLT_XCOUNT.w
+        move.l  DB_RING(a6),d0
+        addq.l  #6,d0
+        move.l  d0,BLT_DST_ADDR.w
+        move.w  #(2*RING_H),BLT_YCOUNT.w
+        move.b  #$80,BLT_LINE.w
+.pu_cwt:
+        btst    #7,BLT_LINE.w
+        bne.s   .pu_cwt
+.pu_no_cclr:
+
         ; === STEP B: Update Backbuffer's Dirty Edge Tiles (14 rows x 21 cols + mirror) ===
         move.w  d2,d5
         sub.w   DB_TX(a6),d5            ; dtx
@@ -1139,6 +1189,7 @@ ste_pu_sup:
         ; === STEP D: Batched Sprites + 3-Blit Pre-Interleaved Transparent Bottom HUD ===
         bsr.w   ste_bk_draw_spr
         bsr.w   ste_bk_draw_hud
+        bsr.w   ste_bk_draw_corner
 
         ; === STEP E: Atomic 1-Instruction Front <-> Back Publish + RTE to User Mode ===
         move.w  STE_BK_HSCR(pc),DB_HSCR(a6)
@@ -2459,20 +2510,31 @@ ste_bk_draw_spr:
 .bds_alive:
         move.w  10(a5),d1               ; world_y
         sub.w   STE_CUR_WY(pc),d1       ; scr_y
-        blt.s   .bds_nxt
+        cmpi.w  #-15,d1
+        blt.w   .bds_nxt
         cmpi.w  #PITCH_VIS_H,d1
-        bge.s   .bds_nxt
+        bge.w   .bds_nxt
         movea.l 4(a5),a2                ; pre-baked 256B sprite slot
         move.w  2(a2),d3                ; pre-baked trimmed_h (0..16)
-        beq.s   .bds_nxt
+        beq.w   .bds_nxt
         add.w   (a2),d1                 ; scr_y += pre-baked y_skip
         cmpi.w  #PITCH_VIS_H,d1
-        bge.s   .bds_nxt
-        move.w  #PITCH_VIS_H,d4
-        sub.w   d1,d4
-        cmp.w   d3,d4
+        bge.w   .bds_nxt
+        moveq   #0,d4                   ; top-clip byte offset into sprite rows
+        tst.w   d1
+        bge.s   .bds_ytop
+        add.w   d1,d3
+        ble.w   .bds_nxt
+        move.w  d1,d4
+        neg.w   d4
+        lsl.w   #3,d4                   ; (-scr_y) * 8 bytes per row
+        moveq   #0,d1
+.bds_ytop:
+        move.w  #PITCH_VIS_H,d0
+        sub.w   d1,d0
+        cmp.w   d3,d0
         bge.s   .bds_hok
-        move.w  d4,d3
+        move.w  d0,d3
 .bds_hok:
         move.w  8(a5),d0                ; world_x
         move.w  d0,d2
@@ -2498,9 +2560,9 @@ ste_bk_draw_spr:
         move.w  d0,d1
         movea.l DB_START(a6),a0
         adda.l  d1,a0                   ; a0 = dst_top (inlined, ZERO bsr!)
-        ; Push 16B record: [+0: dst.l, +4: 0.l, +8: h.b, +9: is_4w.b, +10: skew.w, +12: slot.l]
+        ; Push 16B record: [+0: dst.l, +4: top_off.l, +8: h.b, +9: is_4w.b, +10: skew.w, +12: slot.l]
         move.l  a0,(a3)+
-        clr.l   (a3)+
+        move.l  d4,(a3)+
         move.b  d3,(a3)+
         move.b  d5,(a3)+
         move.w  d2,(a3)+
@@ -2530,6 +2592,7 @@ ste_bk_draw_spr:
         move.b  8(a6),d4                ; trimmed h (1..16)
         move.w  4(a1),d2                ; flags: bit0=P0, bit1=P1, bit2=P2
         addq.l  #8,a1                   ; a1 -> [P0, P1, P2, MASK] rows
+        adda.l  4(a6),a1                ; apply top-clip row offset
         lea     6(a1),a3                ; a3 -> MASK[0]
 
         ; Common Save-Under setup (ENDMASK1/3=$ffff, SKEW=0, SRC/DST_XINC=2, DST_YINC=2)
@@ -2684,15 +2747,6 @@ ste_clr_rings:
 cmd4_clr:
         movem.l d0/a0,-(sp)
         bsr.s   ste_clr_rings
-        tst.w   STE_CUR_60HZ
-        bne.s   .c4_done
-        move.b  $ffff8260.w,d0
-        andi.b  #3,d0
-        cmpi.b  #2,d0                   ; skip on 71 Hz monochrome
-        beq.s   .c4_done
-        bset    #1,$ffff820a.w          ; 50 Hz PAL for smooth match scrolling
-        move.w  #1,$448.w
-.c4_done:
         movem.l (sp)+,d0/a0
         rte
 
@@ -2886,7 +2940,7 @@ ste_title_credit:
         trap    #14
         addq.l  #2,sp
         movea.l d0,a3
-        adda.l  #(2*160+112),a3         ; y=2, x=224 (top-right corner, clear of logos)
+        adda.l  #(2*160+104),a3         ; y=2, x=208 (top-right corner, 26*4=104px -> ends at x=312 < 320)
         lea     str_credit(pc),a0
         moveq   #0,d6                   ; pixel x offset within current 16px word (0,4,8,12)
 .tc_ch:
@@ -2936,7 +2990,7 @@ ste_title_credit:
 .tf_ok: rts
 
 str_credit:
-        dc.b    "enhanced by dad_prg v1.0.5",0
+        dc.b    "enhanced by dad_prg v1.0.9",0
         even
 
 ; Tiny 3x6 glyphs in high nibble (bits 7..4)
@@ -2960,8 +3014,239 @@ tc_font:
         dc.b    '3',$e0,$20,$60,$20,$20,$e0
         dc.b    '4',$a0,$a0,$e0,$20,$20,$20
         dc.b    '5',$e0,$80,$e0,$20,$20,$e0
+        dc.b    '6',$60,$80,$e0,$a0,$a0,$60
+        dc.b    '7',$e0,$20,$40,$40,$80,$80
+        dc.b    '8',$e0,$a0,$e0,$a0,$a0,$e0
+        dc.b    '9',$e0,$a0,$e0,$20,$20,$e0
         dc.b    '.',$00,$00,$00,$00,$00,$40
         dc.b    '0',$40,$a0,$a0,$a0,$a0,$40
         dc.b    0
         even
+
+; ---------------------------------------------------------------------------
+; ste_corner_select ($018f70): Modal SELECT CORNER overlay on STE ring buffer
+; ---------------------------------------------------------------------------
+ste_corner_select:
+        movem.l d1-d4/a1-a3,-(sp)
+        movea.l -$1318(a4),a1           ; CORNSEL1.IFF
+        cmpi.w  #$01c8,-$16d4(a4)
+        blt.s   .cs_l
+        cmpi.w  #$02b8,-$16d0(a4)
+        bgt.s   .cs_got
+        movea.l -$1314(a4),a1           ; CORNSEL2.IFF
+        bra.s   .cs_got
+.cs_l:  cmpi.w  #$02b8,-$16d0(a4)
+        blt.s   .cs_got
+        movea.l -$1314(a4),a1
+.cs_got:
+        move.l  a1,STE_CORNER_PTR
+        jsr     -$7fce(a4)              ; sync/flush input
+        moveq   #-1,d4                  ; previous direction
+.cs_lp:
+        movea.l $12(a0),a2
+        move.w  (a2),d2
+        addq.w  #1,d2
+        cmp.w   d2,d4
+        beq.s   .cs_fire
+        move.w  d2,d4
+        moveq   #$70,d0
+        moveq   #$35,d1
+        lsl.w   #2,d2
+        lea     -$5306(a4),a3
+        add.w   0(a3,d2.w),d0
+        add.w   2(a3,d2.w),d1
+        move.w  d0,STE_CORNER_CX
+        move.w  d1,STE_CORNER_CY
+        movem.l d0-d7/a0-a6,-(sp)
+        moveq   #0,d0
+        trap    #8
+        movem.l (sp)+,d0-d7/a0-a6
+.cs_fire:
+        tst.w   2(a2)
+        bpl.s   .cs_lp
+        clr.l   STE_CORNER_PTR
+        movem.l d0-d7/a0-a6,-(sp)
+        moveq   #0,d0
+        trap    #8
+        movem.l (sp)+,d0-d7/a0-a6
+        move.w  (a2),d0
+        addq.w  #1,d0
+        move.w  d0,-(sp)
+        jsr     -$7fd4(a4)
+        move.w  (sp)+,d0
+        movem.l (sp)+,d1-d4/a1-a3
+        rts
+
+; ---------------------------------------------------------------------------
+; ste_bk_draw_corner: Draw 96x96 CORNSEL1/2.IFF + cursor #636 onto backbuffer
+; ---------------------------------------------------------------------------
+ste_bk_draw_corner:
+        move.l  STE_CORNER_PTR(pc),d0
+        beq.w   .cd_rts
+        btst    #0,d0
+        bne.w   .cd_rts
+        movem.l d0-d7/a0-a5,-(sp)
+        move.w  STE_BK_IDX(pc),d0
+        move.w  STE_CORNER_DIRTY(pc),d1
+        bset    d0,d1
+        move.w  d1,STE_CORNER_DIRTY
+        movea.l STE_CORNER_PTR(pc),a0   ; CORNSEL1/2.IFF (96 rows x 36B)
+        movea.l DB_START(a6),a1
+        adda.l  #(52*168+56),a1         ; y=52, x=112
+        move.w  STE_BK_HSCR(pc),d7
+        bne.s   .cd_sh
+        moveq   #95,d6
+.cd_ay: moveq   #5,d5
+.cd_ax: move.w  (a0),d0
+        move.w  12(a0),d1
+        move.w  24(a0),d2
+        addq.l  #2,a0
+        move.w  d0,d3
+        or.w    d1,d3
+        or.w    d2,d3
+        move.w  d0,(a1)+
+        move.w  d1,(a1)+
+        move.w  d2,(a1)+
+        move.w  d3,(a1)+
+        dbra    d5,.cd_ax
+        lea     24(a0),a0
+        lea     120(a1),a1
+        dbra    d6,.cd_ay
+        bra.w   .cd_spr
+.cd_sh:
+        moveq   #-1,d0
+        lsr.w   d7,d0
+        not.w   d0                      ; m_left (high d7 bits set)
+        movea.w d0,a4
+        moveq   #95,d0
+        movea.w d0,a2                   ; row_cnt
+.cd_sy:
+        moveq   #0,d3                   ; prev0
+        moveq   #0,d4                   ; prev1
+        moveq   #0,d5                   ; prev2
+        moveq   #0,d0
+        movea.w d0,a3                   ; col = 0..6
+.cd_sx:
+        cmpa.w  #6,a3
+        beq.s   .cd_s6
+        move.w  (a0),d0
+        move.w  12(a0),d1
+        move.w  24(a0),d2
+        addq.l  #2,a0
+        bra.s   .cd_sg
+.cd_s6:
+        moveq   #0,d0
+        moveq   #0,d1
+        moveq   #0,d2
+.cd_sg:
+        swap    d3
+        move.w  d0,d3
+        lsr.l   d7,d3                   ; out0
+        swap    d4
+        move.w  d1,d4
+        lsr.l   d7,d4                   ; out1
+        swap    d5
+        move.w  d2,d5
+        lsr.l   d7,d5                   ; out2
+        cmpa.w  #0,a3
+        bne.s   .cd_n0
+        move.w  a4,d6                   ; m_left
+        and.w   d6,(a1)
+        or.w    d3,(a1)+
+        and.w   d6,(a1)
+        or.w    d4,(a1)+
+        and.w   d6,(a1)
+        or.w    d5,(a1)+
+        or.w    d4,d3
+        or.w    d5,d3
+        and.w   d6,(a1)
+        or.w    d3,(a1)+
+        bra.s   .cd_snx
+.cd_n0:
+        cmpa.w  #6,a3
+        beq.s   .cd_n6
+        move.w  d3,(a1)+
+        move.w  d4,(a1)+
+        move.w  d5,(a1)+
+        or.w    d4,d3
+        or.w    d5,d3
+        move.w  d3,(a1)+
+        bra.s   .cd_snx
+.cd_n6:
+        move.w  a4,d6
+        not.w   d6                      ; m_right
+        and.w   d6,(a1)
+        or.w    d3,(a1)+
+        and.w   d6,(a1)
+        or.w    d4,(a1)+
+        and.w   d6,(a1)
+        or.w    d5,(a1)+
+        or.w    d4,d3
+        or.w    d5,d3
+        and.w   d6,(a1)
+        or.w    d3,(a1)+
+.cd_snx:
+        move.w  d0,d3
+        move.w  d1,d4
+        move.w  d2,d5
+        addq.w  #1,a3
+        cmpa.w  #7,a3
+        blt.w   .cd_sx
+        lea     24(a0),a0
+        lea     112(a1),a1
+        subq.w  #1,a2
+        cmpa.w  #0,a2
+        bge.w   .cd_sy
+.cd_spr:
+        ; Draw cursor sprite #636 at (STE_CORNER_CX + STE_BK_HSCR, STE_CORNER_CY)
+        lea     (STE_SPR_CACHE+636*256).l,a2
+        move.w  2(a2),d6                ; trimmed_h
+        beq.w   .cd_out
+        move.w  STE_CORNER_CX(pc),d0
+        add.w   d7,d0
+        move.w  STE_CORNER_CY(pc),d1
+        add.w   (a2),d1                 ; + y_skip
+        move.w  d0,d7
+        andi.w  #15,d7
+        lsr.w   #4,d0
+        lsl.w   #3,d0
+        add.w   d1,d1
+        lea     STE_Y168_TBL.l,a3
+        add.w   0(a3,d1.w),d0
+        movea.l DB_START(a6),a1
+        adda.w  d0,a1
+        addq.l  #8,a2
+        subq.w  #1,d6
+.cd_slp:
+        move.w  (a2)+,d0
+        swap    d0
+        clr.w   d0
+        lsr.l   d7,d0
+        move.w  (a2)+,d1
+        swap    d1
+        clr.w   d1
+        lsr.l   d7,d1
+        move.w  (a2)+,d2
+        swap    d2
+        clr.w   d2
+        lsr.l   d7,d2
+        addq.l  #2,a2                   ; skip mask word
+        tst.w   d7
+        beq.s   .cd_s1w
+        eor.w   d0,8(a1)
+        eor.w   d1,10(a1)
+        eor.w   d2,12(a1)
+.cd_s1w:
+        swap    d0
+        swap    d1
+        swap    d2
+        eor.w   d0,(a1)
+        eor.w   d1,2(a1)
+        eor.w   d2,4(a1)
+        adda.w  #168,a1
+        dbra    d6,.cd_slp
+.cd_out:
+        movem.l (sp)+,d0-d7/a0-a5
+.cd_rts:
+        rts
 

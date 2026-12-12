@@ -68,6 +68,7 @@ has_dma:                dc.b    0
 is_tt:                  dc.b    0
 is_falcon:              dc.b    0
 has_ste_joy:            dc.b    0                       ; 1 only if real STE JagPad detected on Port A
+has_ste_pal:            dc.b    0                       ; 1 on STE / Mega STE / Falcon (12-bit palette)
 tb_sync_flag:           dc.b    0
 saved_rez:              dc.b    0
                         even
@@ -231,6 +232,7 @@ detect_hardware:
     movem.l d0-d3/a0-a2,-(sp)
     lea     has_blitter(pc),a2
     clr.l   (a2)                        ; clear has_blitter, has_dma, is_tt, is_falcon
+    clr.w   4(a2)                       ; clear has_ste_joy, has_ste_pal
 
     ; Read cookie jar ($5a0.w)
     move.l  $5a0.w,d0
@@ -241,7 +243,7 @@ detect_hardware:
     beq.s   .no_jar
     move.l  (a0)+,d2
     cmp.l   #'_MCH',d1
-    bne.s   .chk_snd
+    bne.s   .chk_vdo
     swap    d2
     cmp.w   #2,d2
     bne.s   .chk_falc
@@ -252,11 +254,20 @@ detect_hardware:
     bne.s   .jar_loop
     move.b  #1,3(a2)                    ; is_falcon = 1
     bra.s   .jar_loop
-.chk_snd:
+.chk_vdo:
+    cmp.l   #'_VDO',d1
+    bne.s   .jar_loop
+    swap    d2
+    cmp.w   #1,d2                       ; STE / Mega STE Shifter (12-bit palette)
+    beq.s   .ste_pal
+    cmp.w   #3,d2                       ; Falcon VIDEL (12-bit ST-compat palette)
+    bne.s   .jar_loop
+.ste_pal:
+    move.b  #1,5(a2)                    ; has_ste_pal = 1
     bra.s   .jar_loop
 .no_jar:
 
-    ; Safe Blitter probe ($ffff8a3c.w) with bus-error trap
+    ; Safe Blitter, STE DMA, and JagPad probes with bus-error trap (IRQs masked)
     move.w  sr,-(sp)
     ori.w   #$0700,sr
     move.l  $8.w,a1                     ; save Bus Error vector
@@ -275,26 +286,34 @@ detect_hardware:
     move.b  #1,1(a2)                    ; succeeded -> has_dma = 1
 .dma_done:
     movea.l a0,sp
-    move.l  a1,$8.w
-    move.w  (sp)+,sr
     ; Detect if a real STE Jaguar PowerPad is connected on Port A ($ffff9202):
+    ; Bus-error guarded for Mega ST / Mega STE (which have Blitter but no $ff9202)!
     ; Unplugged port reads $0000; connected idle JagPad reads $0f00 (active-low high!)
-    clr.b   4(a2)                       ; has_ste_joy = 0
-    tst.b   (a2)                        ; has_blitter (STE / Mega STE / Falcon)?
-    beq.s   .no_jag
+    tst.b   1(a2)                       ; has_dma?
+    beq.s   .jag_done
+    tst.b   2(a2)                       ; is_tt?
+    bne.s   .jag_done
+    lea     .jag_berr(pc),a0
+    move.l  a0,$8.w
+    movea.l sp,a0                       ; save SP
     move.w  #$ffee,$ffff9202.w
     move.w  $ffff9202.w,d0
     andi.w  #$0f00,d0
     cmp.w   #$0f00,d0
-    bne.s   .no_jag
+    bne.s   .jag_done
     move.b  #1,4(a2)                    ; real JagPad detected!
-.no_jag:
+.jag_done:
+    movea.l a0,sp
+    move.l  a1,$8.w
+    move.w  (sp)+,sr
     movem.l (sp)+,d0-d3/a0-a2
     rts
 .blt_berr:
     bra.s   .blt_done
 .dma_berr:
     bra.s   .dma_done
+.jag_berr:
+    bra.s   .jag_done
 
 ; ============================================================================
 ; do_tb_wait / do_tb_wake — 68030 I-cache-safe replacement for $b822/$b834/$b840
@@ -1387,7 +1406,10 @@ init_amiga_dma:
     addq.l  #6,sp
     move.l  d0,-(sp)
 
-    ; Init LMC1992 Microwire (master 0dB, L/R 0dB, bass/treble flat, mix DMA+YM) + Falcon crossbar
+    ; Init LMC1992 Microwire on STE/Mega STE/TT (skip on Falcon), or Falcon crossbar on Falcon
+    lea     is_falcon(pc),a0
+    tst.b   (a0)
+    bne.s   .iad_falcon
     move.w  #$04c0|40,d0                ; Master volume 0 dB
     bsr.w   ste_mw_write
     move.w  #$0540|20,d0                ; Left volume 0 dB
@@ -1400,7 +1422,10 @@ init_amiga_dma:
     bsr.w   ste_mw_write
     move.w  #$0401,d0                   ; Mix: DMA + YM2149
     bsr.w   ste_mw_write
+    bra.s   .iad_mix_done
+.iad_falcon:
     bsr.w   ste_falcon_xbar
+.iad_mix_done:
 
     move.b  #0,DMA_CTRL.w               ; stop DMA
     move.l  dma_ring_ptr(pc),d0
@@ -1438,6 +1463,8 @@ init_amiga_dma:
 ; ============================================================================
 ste_mw_write:
     movem.l d0-d1/a0-a2,-(sp)
+    move.w  sr,-(sp)
+    ori.w   #$0700,sr
     movea.l $8.w,a1
     lea     .mw_berr(pc),a0
     move.l  a0,$8.w
@@ -1457,6 +1484,7 @@ ste_mw_write:
     movea.l a2,sp
 .mw_done:
     move.l  a1,$8.w
+    move.w  (sp)+,sr
     movem.l (sp)+,d0-d1/a0-a2
     rts
 
@@ -1465,6 +1493,8 @@ ste_mw_write:
 ; ============================================================================
 ste_falcon_xbar:
     movem.l a0-a2,-(sp)
+    move.w  sr,-(sp)
+    ori.w   #$0700,sr
     movea.l $8.w,a1
     lea     .fx_berr(pc),a0
     move.l  a0,$8.w
@@ -1480,6 +1510,7 @@ ste_falcon_xbar:
 .fx_berr:
     movea.l a2,sp
     move.l  a1,$8.w
+    move.w  (sp)+,sr
     movem.l (sp)+,a0-a2
     rts
 
@@ -1535,18 +1566,17 @@ vpaula_stop_mask:
 vpaula_stop_all:
     movem.l d0/a1,-(sp)
     lea     vch_table(pc),a1
-    moveq   #3,d0
+    moveq   #(4*VCH_SIZE/4)-1,d0
 .vsa_l:
-    clr.w   VCH_VOL(a1)
-    clr.b   VCH_ACTIVE(a1)
-    lea     VCH_SIZE(a1),a1
+    clr.l   (a1)+
     dbra    d0,.vsa_l
     movem.l (sp)+,d0/a1
     rts
 
 ; Channel trigger ON from $22fc6 / $23292: a5 = vpaula + $a0 + ch*$10, d4 = $8000 | mask
+; Must preserve a0 (caller holds vpaula_ptr in a0 across this call)!
 vpaula_trig_on:
-    movem.l d0-d2/a1,-(sp)
+    movem.l d0-d2/a0-a1,-(sp)
     move.l  a5,d0
     sub.l   vpaula_ptr(pc),d0
     sub.w   #$a0,d0
@@ -1604,7 +1634,7 @@ vpaula_trig_on:
 .vto_off:
     clr.b   VCH_ACTIVE(a1)
 .vto_done:
-    movem.l (sp)+,d0-d2/a1
+    movem.l (sp)+,d0-d2/a0-a1
     rts
 
 ; Convert Paula period in d1.w -> 16.16 step @ 12,517 Hz into a1 (cached!)
@@ -2404,7 +2434,7 @@ pack_ste_rgb:
 ; Hook at +0x058a ($00b024): init Timer B for road sky gradient
 do_ste_sky_init:
     movem.l d0/a0-a1,-(sp)
-    lea     has_blitter(pc),a0
+    lea     has_ste_pal(pc),a0
     tst.b   (a0)
     beq.s   .ssi_orig
 
@@ -2470,7 +2500,7 @@ do_ste_sky_tb:
 ; Hook at +0x0658 ($00b0f2): build smooth 12-bit STE sky raster list
 ; Temp coarse buffer on stack: up to 16 entries * 4 bytes (dy.w, st_col.w)
 do_ste_sky_build:
-    lea     has_blitter(pc),a0
+    lea     has_ste_pal(pc),a0
     tst.b   (a0)
     bne.s   .ssb_ste
     ; Plain ST / TT: run original $00b0f2

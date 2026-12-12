@@ -1,8 +1,26 @@
-Player Manager v1.5.4 enhanced by dad_prg (patched PP HAGA hard-disk conversion)
+Player Manager v1.5.8 enhanced by dad_prg (patched PP HAGA hard-disk conversion)
 
 Copy the PLAYERME folder to your Atari ST/STE hard disk (or Hatari GEMDOS drive)
 and run RUNME.TOS. Requires 2 MB RAM or more (verified on Hatari and MiSTerFPGA
 across 2 MB & 4 MB Atari STE/ST with real ACSI HDDRIVER .vhd).
+
+What's New in v1.5.8:
+- Fixed SELECT CORNER cursor (#636) to XOR planes 0..2 instead of masked
+  overwrite, keeping the selected direction arrow visible.
+- Fixed top-edge sprite clipping (-15 <= scr_y < 0) so corner takers near
+  the top ad hoarding remain visible before and during the run-in.
+
+What's New in v1.5.7:
+- Fixed left-side corner overlay leaving the 96x96 box stamped on the pitch
+  (DB_TX invalidation uses -100 so |d2 - DB_TX| > 3 always triggers full redraw).
+
+What's New in v1.5.6:
+- Fixed black screen flash when dismissing the "SELECT CORNER" interface by
+  invalidating only the affected ring buffers instead of clearing all rings.
+
+What's New in v1.5.5:
+- Fixed the missing in-match "SELECT CORNER" interface (CORNSEL1/2.IFF + cursor
+  sprite #636) by rendering it onto the STE triple-buffered pitch ring buffer.
 
 What's New in v1.5.4:
 - Neutralized all 3 remaining hidden Kick Off 2 anti-tamper checksum traps

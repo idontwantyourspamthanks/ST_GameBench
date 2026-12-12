@@ -1,0 +1,669 @@
+
+                                        games/2-in_progress/damocles/jaguar/src/tom_rast.s Page 1       9:25:06 am 12-Dec-2026        RMAC 2.2.37 (Linux/OSX)
+
+
+    1                                   ; ===========================================================================
+    2                                   ; tom_rast.s ^"^À^Ô Tom GPU + Blitter 2D Clipped Polygon Rasterizer ($F03200)
+    3                                   ; Reads P2C_PARAMS ($180000):
+    4                                   ;   +$04: dst_ptr   (320x200 8bpp chunky framebuffer)
+    5                                   ;   +$08: horizon_y (0..136)
+    6                                   ;   +$0C: done_flag (set to 1 when complete)
+    7                                   ; Reads polygon command list at POLY_LIST_BUF ($140000):
+    8                                   ;   Each polygon:
+    9                                   ;     long 0: (color.w << 16) | count.w   ($FFFFxxxx = end of list)
+   10                                   ;     long 1..count: (x.w << 16) | y.w    (signed 16-bit, clipped to 0..319, 0..135)
+   11                                   ; Uses Tom Blitter in 8bpp PIXEL8 mode for horizontal span fills.
+   12                                   ; ===========================================================================
+   13                                   
+cannot open: "jaguar.inc"
+   14                                  E    .include "jaguar.inc"
+   15                                   
+   16           =00180000               P2C_PARAMS      .equ    $180000
+   17           =00140000               POLY_LIST_BUF   .equ    $140000
+   18                                   
+   19                                       .gpu
+   20                                       .org    $F03200
+   21                                   
+   22                                   rast_entry:
+   23  00000000  981400040018               movei   #P2C_PARAMS+4, r20
+   24  00000006  A695                       load    (r20), r21              ; r21 = dst_ptr
+   25  00000008  0C94                       addqt   #4, r20
+   26  0000000A  A696                       load    (r20), r22              ; r22 = horizon_y
+   27  0000000C  0C94                       addqt   #4, r20                 ; r20 = &done_flag
+   28                                   
+   29                                       ; One-time Blitter setup for 320x200 8bpp destination
+   30  0000000E  9817xxxxxxxx               movei   #B_CMD, r23             ; r23 = &B_CMD
+   31                                   .wb_init:
+   32  00000014  A6E0                       load    (r23), r0
+   33  00000016  3400                       btst    #0, r0
+   34  00000018  D7A2                       jr      z, .wb_init
+   35  0000001A  E400                       nop
+   36                                   
+   37  0000001C  9800xxxxxxxx               movei   #A1_BASE, r0
+   38  00000022  BC15                       store   r21, (r0)
+   39  00000024  9800xxxxxxxx               movei   #A1_FLAGS, r0
+   40  0000002A  9801xxxxxxxx               movei   #(PITCH1|PIXEL8|WID320|XADDPIX), r1
+   41  00000030  BC01                       store   r1, (r0)
+   42  00000032  9800xxxxxxxx               movei   #A1_CLIP, r0
+   43  00000038  8C01                       moveq   #0, r1
+   44  0000003A  BC01                       store   r1, (r0)
+   45  0000003C  9800xxxxxxxx               movei   #A1_INC, r0
+   46  00000042  BC01                       store   r1, (r0)
+   47  00000044  9800xxxxxxxx               movei   #A1_FINC, r0
+   48  0000004A  BC01                       store   r1, (r0)
+   49  0000004C  9800xxxxxxxx               movei   #A1_STEP, r0
+   50  00000052  BC01                       store   r1, (r0)
+   51  00000054  9800xxxxxxxx               movei   #A1_FSTEP, r0
+   52  0000005A  BC01                       store   r1, (r0)
+   53                                   
+   54                                       ; Set GPU divider to integer mode (G_DIVCTRL = 0)
+   55  0000005C  9800xxxxxxxx               movei   #G_DIVCTRL, r0
+
+
+                                        games/2-in_progress/damocles/jaguar/src/tom_rast.s Page 2       9:25:06 am 12-Dec-2026        RMAC 2.2.37 (Linux/OSX)
+
+
+   56  00000062  BC01                       store   r1, (r0)
+   57                                   
+   58  00000064  981800000014               movei   #POLY_LIST_BUF, r24     ; r24 = command list read pointer
+   59  0000006A  9819xxxxxxxx               movei   #span_min, r25          ; r25 = &span_min[0]
+   60  00000070  981Axxxxxxxx               movei   #span_max, r26          ; r26 = &span_max[0]
+   61  00000076  981BFFFF0000               movei   #$FFFF, r27             ; r27 = $FFFF mask
+   62  0000007C  981Cxxxxxxxx               movei   #rast_poly_loop, r28    ; r28 = outer polygon loop
+   63                                   
+   64                                   ; ---------------------------------------------------------------------------
+   65                                   ; Outer polygon loop
+   66                                   ; ---------------------------------------------------------------------------
+   67                                   rast_poly_loop:
+   68  00000082  A700                       load    (r24), r0               ; (color << 16) | count
+   69  00000084  0C98                       addqt   #4, r24
+   70  00000086  8801                       move    r0, r1
+   71  00000088  6601                       shrq    #16, r1                 ; r1 = color (0..15 or $FFFF)
+   72  0000008A  7B61                       cmp     r27, r1                 ; end of list ($FFFF)?
+   73  0000008C  xxxx                       jr      ne, .have_poly
+   74  0000008E  E400                       nop
+   75  00000090  9800xxxxxxxx               movei   #rast_done, r0
+   76  00000096  D000                       jump    (r0)
+   77  00000098  E400                       nop
+   78                                   
+   79                                   .have_poly:
+   80  0000009A  2760                       and     r27, r0                 ; r0 = N (vertex count)
+   81  0000009C  8B02                       move    r24, r2                 ; r2 = &verts[0]
+   82  0000009E  8803                       move    r0, r3
+   83  000000A0  63C3                       shlq    #2, r3
+   84  000000A2  0078                       add     r3, r24                 ; advance r24 past this polygon's vertices
+   85                                   
+   86                                       ; --- Pass 1: find ymin (r4) and ymax (r5) ---
+   87  000000A4  980400870000               movei   #135, r4                ; ymin = 135
+   88  000000AA  8C05                       moveq   #0, r5                  ; ymax = 0
+   89  000000AC  8846                       move    r2, r6                  ; vptr
+   90  000000AE  8807                       move    r0, r7                  ; cnt
+   91                                   .mm_lp:
+   92  000000B0  A4C8                       load    (r6), r8                ; (x<<16) | y
+   93  000000B2  0C86                       addqt   #4, r6
+   94  000000B4  6208                       shlq    #16, r8
+   95  000000B6  6E08                       sharq   #16, r8                 ; sign-extended y
+   96  000000B8  7888                       cmp     r4, r8                  ; y < ymin?
+   97  000000BA  xxxx                       jr      pl, .mm_no_min
+   98  000000BC  E400                       nop
+   99  000000BE  8904                       move    r8, r4
+  100                                   .mm_no_min:
+  101  000000C0  78A8                       cmp     r5, r8                  ; y > ymax?
+  102  000000C2  xxxx                       jr      mi, .mm_no_max
+  103  000000C4  E400                       nop
+  104  000000C6  8905                       move    r8, r5
+  105                                   .mm_no_max:
+  106  000000C8  1827                       subq    #1, r7
+  107  000000CA  D641                       jr      nz, .mm_lp
+  108  000000CC  E400                       nop
+  109                                   
+  110                                       ; Clamp ymin >= 0, ymax <= 135; skip if ymin > ymax
+  111  000000CE  7C04                       cmpq    #0, r4
+
+
+                                        games/2-in_progress/damocles/jaguar/src/tom_rast.s Page 3       9:25:06 am 12-Dec-2026        RMAC 2.2.37 (Linux/OSX)
+
+
+  112  000000D0  xxxx                       jr      pl, .ymn_ok
+  113  000000D2  E400                       nop
+  114  000000D4  8C04                       moveq   #0, r4
+  115                                   .ymn_ok:
+  116  000000D6  980600870000               movei   #135, r6
+  117  000000DC  78C5                       cmp     r6, r5
+  118  000000DE  xxxx                       jr      mi, .ymx_ok
+  119  000000E0  E400                       nop
+  120  000000E2  88C5                       move    r6, r5
+  121                                   .ymx_ok:
+  122  000000E4  7885                       cmp     r4, r5                  ; ymax < ymin?
+  123  000000E6  D398                       jump    mi, (r28)               ; next poly
+  124  000000E8  E400                       nop
+  125                                   
+  126                                       ; --- Clear span_min[ymin..ymax] = 320, span_max[ymin..ymax] = -1 ---
+  127  000000EA  8886                       move    r4, r6
+  128  000000EC  63C6                       shlq    #2, r6
+  129  000000EE  8B27                       move    r25, r7
+  130  000000F0  00C7                       add     r6, r7                  ; &span_min[ymin]
+  131  000000F2  8B48                       move    r26, r8
+  132  000000F4  00C8                       add     r6, r8                  ; &span_max[ymin]
+  133  000000F6  88A9                       move    r5, r9
+  134  000000F8  1089                       sub     r4, r9
+  135  000000FA  0C29                       addqt   #1, r9                  ; count = ymax - ymin + 1
+  136  000000FC  980A01400000               movei   #320, r10
+  137  00000102  8C0B                       moveq   #0, r11
+  138  00000104  182B                       subq    #1, r11                 ; -1
+  139                                   .clr_sp:
+  140  00000106  BCEA                       store   r10, (r7)
+  141  00000108  0C87                       addqt   #4, r7
+  142  0000010A  BD0B                       store   r11, (r8)
+  143  0000010C  0C88                       addqt   #4, r8
+  144  0000010E  1829                       subq    #1, r9
+  145  00000110  D741                       jr      nz, .clr_sp
+  146  00000112  E400                       nop
+  147                                   
+  148                                       ; --- Pass 2: scan-convert all N edges ---
+  149                                       ; r0 = N, r1 = color, r2 = &verts[0], r4 = ymin, r5 = ymax
+  150  00000114  8812                       move    r0, r18                 ; edge counter i = N
+  151  00000116  8853                       move    r2, r19                 ; ptr to v0
+  152                                       ; Last vertex pointer for wraparound
+  153  00000118  8803                       move    r0, r3
+  154  0000011A  1823                       subq    #1, r3
+  155  0000011C  63C3                       shlq    #2, r3
+  156  0000011E  0043                       add     r2, r3                  ; r3 = &verts[N-1]
+  157                                   
+  158  00000120  981Dxxxxxxxx               movei   #edge_loop, r29
+  159                                   edge_loop:
+  160  00000126  A666                       load    (r19), r6               ; v0 = (x0<<16)|y0
+  161  00000128  7873                       cmp     r3, r19                 ; last vertex?
+  162  0000012A  xxxx                       jr      ne, .e_not_last
+  163  0000012C  E400                       nop
+  164  0000012E  A447                       load    (r2), r7                ; v1 = verts[0]
+  165  00000130  xxxx                       jr      .e_got_v1
+  166  00000132  E400                       nop
+  167                                   .e_not_last:
+
+
+                                        games/2-in_progress/damocles/jaguar/src/tom_rast.s Page 4       9:25:06 am 12-Dec-2026        RMAC 2.2.37 (Linux/OSX)
+
+
+  168  00000134  8A68                       move    r19, r8
+  169  00000136  0C88                       addqt   #4, r8
+  170  00000138  A507                       load    (r8), r7                ; v1 = verts[i+1]
+  171                                   .e_got_v1:
+  172  0000013A  0C93                       addqt   #4, r19
+  173                                   
+  174                                       ; Unpack signed x0(r8), y0(r9), x1(r10), y1(r11)
+  175  0000013C  88C8                       move    r6, r8
+  176  0000013E  6E08                       sharq   #16, r8                 ; x0
+  177  00000140  88C9                       move    r6, r9
+  178  00000142  6209                       shlq    #16, r9
+  179  00000144  6E09                       sharq   #16, r9                 ; y0
+  180  00000146  88EA                       move    r7, r10
+  181  00000148  6E0A                       sharq   #16, r10                ; x1
+  182  0000014A  88EB                       move    r7, r11
+  183  0000014C  620B                       shlq    #16, r11
+  184  0000014E  6E0B                       sharq   #16, r11                ; y1
+  185                                   
+  186                                       ; Ensure y0 <= y1
+  187  00000150  792B                       cmp     r9, r11                 ; y1 - y0
+  188  00000152  xxxx                       jr      pl, .e_ord
+  189  00000154  E400                       nop
+  190  00000156  890C                       move    r8, r12
+  191  00000158  8948                       move    r10, r8
+  192  0000015A  898A                       move    r12, r10
+  193  0000015C  892C                       move    r9, r12
+  194  0000015E  8969                       move    r11, r9
+  195  00000160  898B                       move    r12, r11
+  196                                   .e_ord:
+  197                                       ; Horizontal edge? (y0 == y1)
+  198  00000162  896C                       move    r11, r12
+  199  00000164  112C                       sub     r9, r12                 ; dy = y1 - y0
+  200  00000166  xxxx                       jr      z, .e_horiz
+  201  00000168  E400                       nop
+  202  0000016A  980Dxxxxxxxx               movei   #.e_sloped, r13
+  203  00000170  D1A0                       jump    (r13)
+  204  00000172  E400                       nop
+  205                                   .e_horiz:
+  206                                       ; Horizontal edge at y0: update span_min/max with x0 and x1
+  207  00000174  980Cxxxxxxxx               movei   #edge_next, r12
+  208  0000017A  7C09                       cmpq    #0, r9
+  209  0000017C  D198                       jump    mi, (r12)
+  210  0000017E  E400                       nop
+  211  00000180  980D00870000               movei   #135, r13
+  212  00000186  79A9                       cmp     r13, r9
+  213  00000188  xxxx                       jr      mi, .e_h_ok
+  214  0000018A  E400                       nop
+  215  0000018C  79A9                       cmp     r13, r9
+  216  0000018E  D181                       jump    ne, (r12)
+  217  00000190  E400                       nop
+  218                                   .e_h_ok:
+  219  00000192  892D                       move    r9, r13
+  220  00000194  63CD                       shlq    #2, r13
+  221  00000196  8B2E                       move    r25, r14
+  222  00000198  01AE                       add     r13, r14                ; &span_min[y0]
+  223  0000019A  8B4F                       move    r26, r15
+
+
+                                        games/2-in_progress/damocles/jaguar/src/tom_rast.s Page 5       9:25:06 am 12-Dec-2026        RMAC 2.2.37 (Linux/OSX)
+
+
+  224  0000019C  01AF                       add     r13, r15                ; &span_max[y0]
+  225                                       ; Ensure x0 <= x1
+  226  0000019E  790A                       cmp     r8, r10
+  227  000001A0  xxxx                       jr      pl, .eh_ord
+  228  000001A2  E400                       nop
+  229  000001A4  890D                       move    r8, r13
+  230  000001A6  8948                       move    r10, r8
+  231  000001A8  89AA                       move    r13, r10
+  232                                   .eh_ord:
+  233  000001AA  A5CD                       load    (r14), r13
+  234  000001AC  79A8                       cmp     r13, r8
+  235  000001AE  xxxx                       jr      pl, .eh_nmn
+  236  000001B0  E400                       nop
+  237  000001B2  BDC8                       store   r8, (r14)
+  238                                   .eh_nmn:
+  239  000001B4  A5ED                       load    (r15), r13
+  240  000001B6  79AA                       cmp     r13, r10
+  241  000001B8  D198                       jump    mi, (r12)
+  242  000001BA  E400                       nop
+  243  000001BC  BDEA                       store   r10, (r15)
+  244  000001BE  D180                       jump    (r12)
+  245  000001C0  E400                       nop
+  246                                   
+  247                                   .e_sloped:
+  248                                       ; Compute 16.16 fixed-point slope dx_dy (r13) = ((x1 - x0) << 16) / dy
+  249  000001C2  894D                       move    r10, r13
+  250  000001C4  110D                       sub     r8, r13                 ; dx = x1 - x0
+  251  000001C6  8C0E                       moveq   #0, r14                 ; sign flag = 0
+  252  000001C8  7C0D                       cmpq    #0, r13
+  253  000001CA  xxxx                       jr      pl, .dx_pos
+  254  000001CC  E400                       nop
+  255  000001CE  200D                       neg     r13
+  256  000001D0  8C2E                       moveq   #1, r14                 ; negative
+  257                                   .dx_pos:
+  258  000001D2  620D                       shlq    #16, r13                ; |dx| << 16
+  259  000001D4  558D                       div     r12, r13                ; r13 = (|dx| << 16) / dy
+  260  000001D6  7C0E                       cmpq    #0, r14
+  261  000001D8  xxxx                       jr      z, .slope_ok
+  262  000001DA  E400                       nop
+  263  000001DC  200D                       neg     r13
+  264                                   .slope_ok:
+  265                                       ; Walk y from r9 (y0) to r11 (y1) inclusive
+  266  000001DE  890E                       move    r8, r14
+  267  000001E0  620E                       shlq    #16, r14
+  268  000001E2  980F80000000               movei   #$8000, r15
+  269  000001E8  01EE                       add     r15, r14                ; r14 = x_fp = (x0 << 16) + 0.5
+  270  000001EA  981000870000               movei   #135, r16               ; max Y = 135
+  271  000001F0  9811xxxxxxxx               movei   #edge_walk, r17
+  272                                   
+  273                                   edge_walk:
+  274  000001F6  980Cxxxxxxxx               movei   #.ew_step, r12
+  275  000001FC  7C09                       cmpq    #0, r9
+  276  000001FE  D198                       jump    mi, (r12)
+  277  00000200  E400                       nop
+  278  00000202  7A09                       cmp     r16, r9                 ; y > 135?
+  279  00000204  xxxx                       jr      mi, .ew_in
+
+
+                                        games/2-in_progress/damocles/jaguar/src/tom_rast.s Page 6       9:25:06 am 12-Dec-2026        RMAC 2.2.37 (Linux/OSX)
+
+
+  280  00000206  E400                       nop
+  281  00000208  7A09                       cmp     r16, r9
+  282  0000020A  D181                       jump    ne, (r12)
+  283  0000020C  E400                       nop
+  284                                   .ew_in:
+  285  0000020E  89C8                       move    r14, r8
+  286  00000210  6E08                       sharq   #16, r8                 ; xi = x_fp >> 16
+  287  00000212  892A                       move    r9, r10
+  288  00000214  63CA                       shlq    #2, r10
+  289  00000216  8B2F                       move    r25, r15
+  290  00000218  014F                       add     r10, r15                ; &span_min[y]
+  291  0000021A  A5EC                       load    (r15), r12
+  292  0000021C  7988                       cmp     r12, r8
+  293  0000021E  xxxx                       jr      pl, .ew_nmn
+  294  00000220  E400                       nop
+  295  00000222  BDE8                       store   r8, (r15)
+  296                                   .ew_nmn:
+  297  00000224  8B4F                       move    r26, r15
+  298  00000226  014F                       add     r10, r15                ; &span_max[y]
+  299  00000228  A5EC                       load    (r15), r12
+  300  0000022A  7988                       cmp     r12, r8
+  301  0000022C  xxxx                       jr      mi, .ew_step
+  302  0000022E  E400                       nop
+  303  00000230  BDE8                       store   r8, (r15)
+  304                                   .ew_step:
+  305  00000232  01AE                       add     r13, r14                ; x_fp += dx_dy
+  306  00000234  0C29                       addqt   #1, r9
+  307  00000236  7969                       cmp     r11, r9                 ; y <= y1?
+  308  00000238  D238                       jump    mi, (r17)
+  309  0000023A  E400                       nop
+  310  0000023C  7969                       cmp     r11, r9
+  311  0000023E  D222                       jump    eq, (r17)
+  312  00000240  E400                       nop
+  313                                   
+  314                                   edge_next:
+  315  00000242  1832                       subq    #1, r18
+  316  00000244  D3A1                       jump    nz, (r29)               ; edge_loop
+  317  00000246  E400                       nop
+  318                                   
+  319                                       ; --- Pass 3: Blit horizontal spans y = ymin (r4) .. ymax (r5) ---
+  320                                       ; r1 = color (0..15), r4 = ymin, r5 = ymax, r22 = horizon_y, r23 = &B_CMD
+  321  00000248  9810xxxxxxxx               movei   #A1_PIXEL, r16
+  322  0000024E  9811xxxxxxxx               movei   #B_COUNT, r17
+  323  00000254  9812xxxxxxxx               movei   #B_PATD, r18
+  324  0000025A  9813xxxxxxxx               movei   #PATDSEL, r19
+  325  00000260  980C013F0000               movei   #319, r12
+  326  00000266  981Dxxxxxxxx               movei   #span_loop, r29
+  327                                   
+  328                                   span_loop:
+  329  0000026C  8886                       move    r4, r6
+  330  0000026E  63C6                       shlq    #2, r6
+  331  00000270  8B27                       move    r25, r7
+  332  00000272  00C7                       add     r6, r7
+  333  00000274  A4E8                       load    (r7), r8                ; xl = span_min[y]
+  334  00000276  8B47                       move    r26, r7
+  335  00000278  00C7                       add     r6, r7
+
+
+                                        games/2-in_progress/damocles/jaguar/src/tom_rast.s Page 7       9:25:06 am 12-Dec-2026        RMAC 2.2.37 (Linux/OSX)
+
+
+  336  0000027A  A4E9                       load    (r7), r9                ; xr = span_max[y]
+  337                                   
+  338                                       ; Clamp xl >= 0, xr <= 319
+  339  0000027C  7C08                       cmpq    #0, r8
+  340  0000027E  xxxx                       jr      pl, .xl_ok
+  341  00000280  E400                       nop
+  342  00000282  8C08                       moveq   #0, r8
+  343                                   .xl_ok:
+  344  00000284  7989                       cmp     r12, r9                 ; xr <= 319?
+  345  00000286  xxxx                       jr      mi, .xr_ok
+  346  00000288  E400                       nop
+  347  0000028A  8989                       move    r12, r9
+  348                                   .xr_ok:
+  349  0000028C  1109                       sub     r8, r9                  ; width - 1 = xr - xl
+  350  0000028E  xxxx                       jr      pl, .sp_draw
+  351  00000290  E400                       nop
+  352  00000292  980Bxxxxxxxx               movei   #.sp_next, r11
+  353  00000298  D160                       jump    (r11)
+  354  0000029A  E400                       nop
+  355                                   .sp_draw:
+  356  0000029C  0C29                       addqt   #1, r9                  ; width = xr - xl + 1
+  357                                   
+  358                                       ; Compute 8bpp pixel color with horizon bank (0 or $10)
+  359  0000029E  882A                       move    r1, r10
+  360  000002A0  7AC4                       cmp     r22, r4                 ; y >= horizon_y?
+  361  000002A2  xxxx                       jr      mi, .c_bank_ok
+  362  000002A4  E400                       nop
+  363  000002A6  8E0B                       moveq   #$10, r11
+  364  000002A8  296A                       or      r11, r10
+  365                                   .c_bank_ok:
+  366                                       ; Replicate byte across 32-bit word: c * $01010101
+  367  000002AA  894B                       move    r10, r11
+  368  000002AC  630B                       shlq    #8, r11
+  369  000002AE  296A                       or      r11, r10
+  370  000002B0  894B                       move    r10, r11
+  371  000002B2  620B                       shlq    #16, r11
+  372  000002B4  296A                       or      r11, r10
+  373                                   
+  374                                       ; Wait for Blitter idle
+  375                                   .wb_span:
+  376  000002B6  A6EB                       load    (r23), r11
+  377  000002B8  340B                       btst    #0, r11
+  378  000002BA  D7A2                       jr      z, .wb_span
+  379  000002BC  E400                       nop
+  380                                   
+  381                                       ; Program B_PATD (64-bit), A1_PIXEL, B_COUNT, B_CMD
+  382  000002BE  BE4A                       store   r10, (r18)
+  383  000002C0  8A4B                       move    r18, r11
+  384  000002C2  0C8B                       addqt   #4, r11
+  385  000002C4  BD6A                       store   r10, (r11)
+  386                                   
+  387  000002C6  888B                       move    r4, r11
+  388  000002C8  620B                       shlq    #16, r11
+  389  000002CA  290B                       or      r8, r11                 ; (y << 16) | xl
+  390  000002CC  BE0B                       store   r11, (r16)              ; A1_PIXEL
+  391                                   
+
+
+                                        games/2-in_progress/damocles/jaguar/src/tom_rast.s Page 8       9:25:06 am 12-Dec-2026        RMAC 2.2.37 (Linux/OSX)
+
+
+  392  000002CE  8C2B                       moveq   #1, r11
+  393  000002D0  620B                       shlq    #16, r11
+  394  000002D2  292B                       or      r9, r11                 ; (1 << 16) | width
+  395  000002D4  BE2B                       store   r11, (r17)              ; B_COUNT
+  396                                   
+  397  000002D6  BEF3                       store   r19, (r23)              ; B_CMD = PATDSEL
+  398                                   
+  399                                   .sp_next:
+  400  000002D8  0C24                       addqt   #1, r4
+  401  000002DA  78A4                       cmp     r5, r4
+  402  000002DC  D3B8                       jump    mi, (r29)               ; y < ymax
+  403  000002DE  E400                       nop
+  404  000002E0  78A4                       cmp     r5, r4
+  405  000002E2  D3A2                       jump    eq, (r29)               ; y == ymax
+  406  000002E4  E400                       nop
+  407                                   
+  408  000002E6  D380                       jump    (r28)                   ; next polygon
+  409  000002E8  E400                       nop
+  410                                   
+  411                                   ; ---------------------------------------------------------------------------
+  412                                   ; Done ^"^À^Ô wait for final Blitter op, signal 68000, halt GPU
+  413                                   ; ---------------------------------------------------------------------------
+  414                                   rast_done:
+  415  000002EA  A6E0                       load    (r23), r0
+  416  000002EC  3400                       btst    #0, r0
+  417  000002EE  D7A2                       jr      z, rast_done
+  418  000002F0  E400                       nop
+  419                                   
+  420  000002F2  8C20                       moveq   #1, r0
+  421  000002F4  BE80                       store   r0, (r20)               ; done_flag = 1
+  422  000002F6  8C00                       moveq   #0, r0
+  423  000002F8  9801xxxxxxxx               movei   #G_CTRL, r1
+  424  000002FE  BC20                       store   r0, (r1)
+  425  00000300  E400                       nop
+  426  00000302  E400                       nop
+  427                                   
+  428                                       .long
+  429                                   span_min:
+  430  00000304  00000000000000000000       .ds.l   136
+       0000030E  00000000000000000000   
+       00000318  00000000000000000000   
+       00000322  00000000000000000000   
+       0000032C  00000000000000000000   
+       00000336  00000000000000000000   
+       00000340  00000000000000000000   
+       0000034A  00000000000000000000   
+       00000354  00000000000000000000   
+       0000035E  00000000000000000000   
+       00000368  00000000000000000000   
+       00000372  00000000000000000000   
+       0000037C  00000000000000000000   
+       00000386  00000000000000000000   
+       00000390  00000000000000000000   
+       0000039A  00000000000000000000   
+       000003A4  00000000000000000000   
+       000003AE  00000000000000000000   
+
+
+                                        games/2-in_progress/damocles/jaguar/src/tom_rast.s Page 9       9:25:06 am 12-Dec-2026        RMAC 2.2.37 (Linux/OSX)
+
+
+       000003B8  00000000000000000000   
+       000003C2  00000000000000000000   
+       000003CC  00000000000000000000   
+       000003D6  00000000000000000000   
+       000003E0  00000000000000000000   
+       000003EA  00000000000000000000   
+       000003F4  00000000000000000000   
+       000003FE  00000000000000000000   
+       00000408  00000000000000000000   
+       00000412  00000000000000000000   
+       0000041C  00000000000000000000   
+       00000426  00000000000000000000   
+       00000430  00000000000000000000   
+       0000043A  00000000000000000000   
+       00000444  00000000000000000000   
+       0000044E  00000000000000000000   
+       00000458  00000000000000000000   
+       00000462  00000000000000000000   
+       0000046C  00000000000000000000   
+       00000476  00000000000000000000   
+       00000480  00000000000000000000   
+       0000048A  00000000000000000000   
+       00000494  00000000000000000000   
+       0000049E  00000000000000000000   
+       000004A8  00000000000000000000   
+       000004B2  00000000000000000000   
+       000004BC  00000000000000000000   
+       000004C6  00000000000000000000   
+       000004D0  00000000000000000000   
+       000004DA  00000000000000000000   
+       000004E4  00000000000000000000   
+       000004EE  00000000000000000000   
+       000004F8  00000000000000000000   
+       00000502  00000000000000000000   
+       0000050C  00000000000000000000   
+       00000516  00000000000000000000   
+       00000520  00000000               
+  431                                   span_max:
+  432  00000524  00000000000000000000       .ds.l   136
+       0000052E  00000000000000000000   
+       00000538  00000000000000000000   
+       00000542  00000000000000000000   
+       0000054C  00000000000000000000   
+       00000556  00000000000000000000   
+       00000560  00000000000000000000   
+       0000056A  00000000000000000000   
+       00000574  00000000000000000000   
+       0000057E  00000000000000000000   
+       00000588  00000000000000000000   
+       00000592  00000000000000000000   
+       0000059C  00000000000000000000   
+       000005A6  00000000000000000000   
+       000005B0  00000000000000000000   
+       000005BA  00000000000000000000   
+       000005C4  00000000000000000000   
+       000005CE  00000000000000000000   
+
+
+                                        games/2-in_progress/damocles/jaguar/src/tom_rast.s Page 10      9:25:06 am 12-Dec-2026        RMAC 2.2.37 (Linux/OSX)
+
+
+       000005D8  00000000000000000000   
+       000005E2  00000000000000000000   
+       000005EC  00000000000000000000   
+       000005F6  00000000000000000000   
+       00000600  00000000000000000000   
+       0000060A  00000000000000000000   
+       00000614  00000000000000000000   
+       0000061E  00000000000000000000   
+       00000628  00000000000000000000   
+       00000632  00000000000000000000   
+       0000063C  00000000000000000000   
+       00000646  00000000000000000000   
+       00000650  00000000000000000000   
+       0000065A  00000000000000000000   
+       00000664  00000000000000000000   
+       0000066E  00000000000000000000   
+       00000678  00000000000000000000   
+       00000682  00000000000000000000   
+       0000068C  00000000000000000000   
+       00000696  00000000000000000000   
+       000006A0  00000000000000000000   
+       000006AA  00000000000000000000   
+       000006B4  00000000000000000000   
+       000006BE  00000000000000000000   
+       000006C8  00000000000000000000   
+       000006D2  00000000000000000000   
+       000006DC  00000000000000000000   
+       000006E6  00000000000000000000   
+       000006F0  00000000000000000000   
+       000006FA  00000000000000000000   
+       00000704  00000000000000000000   
+       0000070E  00000000000000000000   
+       00000718  00000000000000000000   
+       00000722  00000000000000000000   
+       0000072C  00000000000000000000   
+       00000736  00000000000000000000   
+       00000740  00000000               
+  433                                   
+  434                                       .68000
+undefined expression
+undefined expression
+undefined expression
+undefined expression
+undefined expression
+undefined expression
+undefined expression
+undefined expression
+undefined expression
+undefined expression
+undefined expression
+undefined expression
+undefined expression
+undefined expression
+undefined expression
+
+
+                                        games/2-in_progress/damocles/jaguar/src/tom_rast.s Page 11      9:25:06 am 12-Dec-2026        RMAC 2.2.37 (Linux/OSX)
+Symbol Table
+
+        .c_bank_ok 0000000000F034AA  a 
+           .clr_sp 0000000000F03306  a 
+           .dx_pos 0000000000F033D2  a 
+         .e_got_v1 0000000000F0333A  a 
+           .e_h_ok 0000000000F03392  a 
+          .e_horiz 0000000000F03374  a 
+       .e_not_last 0000000000F03334  a 
+            .e_ord 0000000000F03362  a 
+         .e_sloped 0000000000F033C2  a 
+           .eh_nmn 0000000000F033B4  a 
+           .eh_ord 0000000000F033AA  a 
+            .ew_in 0000000000F0340E  a 
+           .ew_nmn 0000000000F03424  a 
+          .ew_step 0000000000F03432  a 
+        .have_poly 0000000000F0329A  a 
+            .mm_lp 0000000000F032B0  a 
+        .mm_no_max 0000000000F032C8  a 
+        .mm_no_min 0000000000F032C0  a 
+         .slope_ok 0000000000F033DE  a 
+          .sp_draw 0000000000F0349C  a 
+          .sp_next 0000000000F034D8  a 
+          .wb_init 0000000000F03214  a 
+          .wb_span 0000000000F034B6  a 
+            .xl_ok 0000000000F03484  a 
+            .xr_ok 0000000000F0348C  a 
+           .ymn_ok 0000000000F032D6  a 
+           .ymx_ok 0000000000F032E4  a 
+           A1_BASE 0000000000000000  a 
+           A1_CLIP 0000000000000000  a 
+           A1_FINC 0000000000000000  a 
+          A1_FLAGS 0000000000000000  a 
+          A1_FSTEP 0000000000000000  a 
+            A1_INC 0000000000000000  a 
+          A1_PIXEL 0000000000000000  a 
+           A1_STEP 0000000000000000  a 
+             B_CMD 0000000000000000  a 
+           B_COUNT 0000000000000000  a 
+            B_PATD 0000000000000000  a 
+            G_CTRL 0000000000000000  a 
+         G_DIVCTRL 0000000000000000  a 
+        P2C_PARAMS 0000000000180000  a 
+           PATDSEL 0000000000000000  a 
+            PITCH1 0000000000000000  a 
+            PIXEL8 0000000000000000  a 
+     POLY_LIST_BUF 0000000000140000  a 
+            WID320 0000000000000000  a 
+           XADDPIX 0000000000000000  a 
+         edge_loop 0000000000F03326  a 
+         edge_next 0000000000F03442  a 
+         edge_walk 0000000000F033F6  a 
+         rast_done 0000000000F034EA  a 
+        rast_entry 0000000000F03200  a 
+    rast_poly_loop 0000000000F03282  a 
+         span_loop 0000000000F0346C  a 
+          span_max 0000000000F03724  a 
+          span_min 0000000000F03504  a 
+

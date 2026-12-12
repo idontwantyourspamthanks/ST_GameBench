@@ -1,7 +1,7 @@
-# Overlander (v1.0 / v1.1 WIP)
+# Overlander (v1.0.1)
 
 **Original game:** Darren Pegg, Gary Tonge, Peter Tattersal, Jas. C. Brooke / Elite Systems International Ltd. (1988; Amiga audio by Mark Cooksey)  
-**Status:** In progress (v1.0 packaged & verified across all 5 machines; v1.1 STE sky gradients & Jaguar Pad in progress; `.msa` + `.vhd` packaging pending)  
+**Status:** v1.0.1 packaged & verified across all 5 machines (HD, `.st`/`.msa` floppy, and standalone `.vhd`)  
 **Source:** Original Elite STX floppy (`originals/overlander_elite.zip`) + Amiga ADF (`alt/amiga/`) for Mark Cooksey's music & SFX  
 **Requirements:** 1 MB RAM minimum (ST, STE, Mega STE, TT, Falcon; ~558 KB footprint)
 
@@ -42,13 +42,13 @@
 
 ```sh
 python3 games/in_progress/overlander/tools/build_overlander.py
-python3 games/in_progress/overlander/tools/package_overlander.py --version v1.0
+python3 games/3-done/overlander/tools/package_overlander.py --version v1.0.1
 games/in_progress/overlander/tools/play.sh          # patched release, STE
 games/in_progress/overlander/tools/play.sh --original  # unpatched original STX, plain ST
 games/in_progress/overlander/tools/run_ste.sh      # or run_megaste.sh, run_tt.sh, run_falcon.sh, run_st.sh, run_floppy.sh
 ```
 
-Current outputs in `dist/`: `Overlander_hd_v1.0.zip`, `Overlander_floppy_v1.0.zip`.
+Current outputs in `dist/`: `Overlander_hd_v1.0.1.zip`, `Overlander_floppy_v1.0.1.zip`, `Overlander_vhd_v1.0.1.zip`.
 
 ## Compatibility & Notes
 

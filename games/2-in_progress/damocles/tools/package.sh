@@ -7,7 +7,7 @@ REPO="$(cd "$ROOT/../../.." && pwd -P)"
 cd "$ROOT"
 
 DATE="${DATE:-$(date +%F)}"
-VER="1.0"
+VER="1.1"
 NAME="Damocles"
 FOLDER="DAMOCLES"
 ST_NAME="${NAME}_v${VER}.st"
@@ -22,19 +22,20 @@ rm -rf build/dist_stage && mkdir -p "build/dist_stage/hd/$FOLDER" build/dist_sta
 # --- 1. Stage HD folder ---
 for f in build/*; do [[ -f "$f" ]] && cp "$f" "build/dist_stage/hd/$FOLDER/"; done
 cat <<'EOF' | sed 's/$/\r/' > "build/dist_stage/hd/$FOLDER/README.TXT"
-Damocles (Mercenary II) — Enhanced Edition v1.0 (dad_prg)
+Damocles (Mercenary II) — Enhanced Edition v1.1 (dad_prg)
 
 LAUNCHING (Hard Disk / Desktop / VHD):
   Double-click START.TOS (auto-boots on standalone VHD).
 
 ENHANCEMENTS:
   - Multi-tab HUD overlay:
-      [M] Map (with live Waypoint Bearing & Distance)
+      [M] Map (Waypoints + Space Map Click-to-Autopilot & HUD indicator)
       [I] Inventory
       [H] Benson Log
       [T] Teleports
       [?] Controls Quick-Reference
-  - ST / STE / Mega STE (16 MHz + cache) / TT (50 Hz world-tick) / Falcon
+  - 4-slot Quick Save / Quick Load (Shift+F1..F4 save, Shift+F5..F8 load)
+  - Native HELP menu preserved; ST / STE / Mega STE / TT (50 Hz) / Falcon
 EOF
 
 rm -f "$HDZIP"

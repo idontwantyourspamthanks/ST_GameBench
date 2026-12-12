@@ -502,6 +502,11 @@ def main():
     struct.pack_into(">HIHH", text, 0xB7BC, 0x4EB9, patch_off + 0x00AC, 0x4E71, 0x4E71)
     relocs.add(0xB7BE)
 
+    # 23. Remove 50 Hz PAL-only busy-wait at +0xae64 (`btst.b #1, $ffff820a.w; beq.b $ae64`)
+    #     On 60 Hz NTSC machines (e.g. TOS 1.62 US), bit 1 of $ff820a is 0 -> infinite hang on enemy spawn!
+    assert text[0xAE64:0xAE6C] == bytes.fromhex("08380001820a67f8")
+    text[0xAE64:0xAE6C] = b"\x4e\x71" * 4  # 4x nop
+
     # Extract Amiga AM_MUS.BIN (45,600 B) and AM_SFX.BIN (15,720 B) from alt/amiga/*.adf
     amiga_adfs = sorted((GAME_DIR / "alt" / "amiga").glob("*.adf"))
     assert amiga_adfs, "Missing Amiga ADF in alt/amiga/"
