@@ -2664,43 +2664,7 @@ jag_obj_cull:
 .joc_dist_ok:
     jsr     $0541ba.l               ; original distance box test (C=0 -> near, C=1 -> far)
     bcs.s   .joc_far
-    ; Near 3D object: if on planet ($7a8e==1), outdoor ($7b34.w < 0), and static ($05342a == 0),
-    ; cull if strictly behind camera or far off-screen; never cull/skip floats on door/rotated objects or indoors!
     clr.b   jag_obj_far_z
-    cmpi.w  #1, $7a8e.w
-    bne.s   .joc_near_ok
-    tst.w   $7b34.w
-    bpl.s   .joc_near_ok            ; indoors ($7b34.w >= 0) -> never cull!
-    tst.b   $05342a.l
-    bne.s   .joc_near_ok            ; hinged-door / rotated building -> never cull or skip floats!
-    move.l  a1, d2
-    move.l  a3, d3
-    asr.l   #4, d2                  ; dx >> 4 (fits in 16-bit for |dx| < 524K)
-    asr.l   #4, d3                  ; dz >> 4
-    move.w  d2, d4
-    move.w  d3, d5
-    muls.w  jag_cos_q14, d2
-    muls.w  jag_sin_q14, d3
-    add.l   d3, d2
-    neg.l   d2                      ; z_cam * 1024
-    cmpi.l  #-$00400000, d2         ; z_cam < -4096?
-    blt.w   .joc_skip
-    tst.l   d2
-    ble.s   .joc_near_ok            ; only frustum-cull x when z_cam > 0
-    muls.w  jag_sin_q14, d4
-    muls.w  jag_cos_q14, d5
-    sub.l   d5, d4                  ; x_cam * 1024
-    bpl.s   .joc_nxabs
-    neg.l   d4
-.joc_nxabs:
-    move.l  d2, d5
-    addi.l  #$00400000, d5          ; z_cam + 4096 conservative margin for large buildings
-    cmp.l   d5, d4                  ; |x_cam| > z_cam + 4096?
-    bgt.w   .joc_skip
-    cmpi.l  #$00400000, d2          ; z_cam > +4096 -> far enough to never near-plane clip!
-    ble.s   .joc_near_ok
-    move.b  #1, jag_obj_far_z
-.joc_near_ok:
     jmp     $0536da.l
 .joc_far:
     ; Far dot object: if on planet ($7a8e==1), cull if behind camera or |x| > z!

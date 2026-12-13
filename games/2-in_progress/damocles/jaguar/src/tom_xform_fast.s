@@ -554,7 +554,7 @@ xform_entry:
     jump    (r1)
     nop
 .xm_zero:
-    ; All zero -> store 0 floats ($FF001000) & project (160, 68)
+    ; All zero -> store 0 floats ($FF001000) & mark z <= 0 ($80 outcode) for near-plane clip
     movei   #$FF001000, r0
     movei   #$340, r1
     add     r19, r1
@@ -563,11 +563,8 @@ xform_entry:
     store   r0, (r1)
     add     r10, r1
     store   r0, (r1)
-    moveq   #0, r5
-    moveq   #0, r6
-    moveq   #0, r7
-    movei   #.xf_proj_zero, r1
-    jump    (r1)
+    movei   #.xm_negz, r2
+    jump    (r2)
     nop
 .xm_nz:
     normi   r0, r8                  ; r8 = msb - 23
@@ -686,10 +683,11 @@ xform_entry:
     add     r19, r1
     store   r0, (r1)                ; z_cam float
 
-    ; Near-clip: if z_cam < 0, store $80 at $1240(r19)
-    cmpq    #0, r15
+    ; Near-clip: if z_cam <= 0, store $80 at $1240(r19)
+    cmpq    #1, r15
     jr      pl, .xf_proj
     nop
+.xm_negz:
     add     r10, r1                 ; $ac0
     add     r10, r1                 ; $d40
     add     r10, r1                 ; $fc0
@@ -1040,16 +1038,7 @@ xform_entry:
     sub     r1, r0
     move    r0, r12                 ; r12 = x_q14
 
-    ; Only store $3a40/$3640 floats when z < 0 or z_cam < 2048 (can participate in near-plane clip)
-    cmpq    #0, r7
-    jr      mi, .m5_st_f
-    nop
-    movei   #$02000000, r1          ; 2048 << 14
-    cmp     r1, r7                  ; z_cam >= 2048?
-    movei   #.m5_proj, r1
-    jump    pl, (r1)                ; far -> skip unused $3a40/$3640 floats!
-    nop
-.m5_st_f:
+    ; Always store $3a40/$3640 floats (required by $05b120 and long walls/floors crossing z<0)
     move    r7, r0
     sharq   #14, r0
     move    pc, r30
@@ -1069,8 +1058,13 @@ xform_entry:
     add     r19, r1
     store   r0, (r1)
     cmpq    #0, r7
+    jr      mi, .m5_negz
+    nop
+    movei   #$400, r1
+    cmp     r1, r7                  ; z_s = r7 >> 10 >= 1?
     jr      pl, .m5_proj
     nop
+.m5_negz:
     movei   #$80808080, r0
     movei   #$5a40, r1
     add     r19, r1

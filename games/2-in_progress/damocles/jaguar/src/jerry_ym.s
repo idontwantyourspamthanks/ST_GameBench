@@ -100,7 +100,7 @@ i2s_isr:
     jump    (r20)
     nop
 .ym_reload:
-    movei   #400, r0
+    movei   #32, r0
     store   r0, (r15+12)
     movei   #YM_SHADOW, r20
     load    (r20), r1               ; [r0, r1, r2, r3]
@@ -167,6 +167,15 @@ i2s_isr:
     nop
     moveq   #1, r5
 .pa_ok:
+    moveq   #13, r8
+    cmp     r8, r5
+    jr      pl, .pa_aud
+    nop
+    bset    #3, r22                 ; ultrasonic tone A -> mute aliasing
+    jr      .pa_dn_st
+    nop
+.pa_aud:
+    bclr    #3, r22
     load    (r15), r7               ; tone_cnt A (offset 0)
     addqt   #12, r7
 .pa_lp:
@@ -180,6 +189,7 @@ i2s_isr:
     nop
 .pa_dn:
     store   r7, (r15)
+.pa_dn_st:
 
     ; Tone B: period = ((r1>>8)&$FF) | ((r1&$F)<<8)
     move    r1, r5
@@ -194,6 +204,15 @@ i2s_isr:
     nop
     moveq   #1, r5
 .pb_ok:
+    moveq   #13, r8
+    cmp     r8, r5
+    jr      pl, .pb_aud
+    nop
+    bset    #4, r22                 ; ultrasonic tone B -> mute aliasing
+    jr      .pb_dn_st
+    nop
+.pb_aud:
+    bclr    #4, r22
     load    (r15+1), r7             ; tone_cnt B
     addqt   #12, r7
 .pb_lp:
@@ -207,6 +226,7 @@ i2s_isr:
     nop
 .pb_dn:
     store   r7, (r15+1)
+.pb_dn_st:
 
     ; Tone C: period = ((r2>>24)&$FF) | (((r2>>16)&$F)<<8)
     move    r2, r5
@@ -221,6 +241,15 @@ i2s_isr:
     nop
     moveq   #1, r5
 .pc_ok:
+    moveq   #13, r8
+    cmp     r8, r5
+    jr      pl, .pc_aud
+    nop
+    bset    #5, r22                 ; ultrasonic tone C -> mute aliasing
+    jr      .pc_dn_st
+    nop
+.pc_aud:
+    bclr    #5, r22
     load    (r15+2), r7             ; tone_cnt C
     addqt   #12, r7
 .pc_lp:
@@ -234,9 +263,10 @@ i2s_isr:
     nop
 .pc_dn:
     store   r7, (r15+2)
+.pc_dn_st:
     store   r22, (r15+3)            ; save tone_out
 
-    ; --- Step Noise (true xorshift32 white noise + 1-pole LPF, no LFSR sawtooth!) ---
+    ; --- Step Noise (authentic YM2149 17-bit LFSR @ 125 kHz / noise_period) ---
     move    r2, r5
     shrq    #8, r5
     and     r26, r5                 ; r5 = r6 & $1F (noise period)
@@ -245,45 +275,29 @@ i2s_isr:
     nop
     moveq   #1, r5
 .pn_ok:
-    load    (r15+5), r8             ; 32-bit xorshift32 state (non-zero)
+    load    (r15+4), r7             ; noise_cnt
+    load    (r15+5), r8             ; 17-bit LFSR
+    addqt   #6, r7
+.pn_lp:
+    cmp     r5, r7
+    jr      mi, .pn_dn
+    nop
+    sub     r5, r7
     move    r8, r9
-    shlq    #13, r9
-    xor     r9, r8
-    move    r8, r9
-    shrq    #17, r9
-    xor     r9, r8
-    move    r8, r9
-    shlq    #5, r9
-    xor     r9, r8
-    store   r8, (r15+5)
-    ; 1-pole low-pass filtered signed white noise in r18 (-128..+127)
-    move    r8, r14
-    shrq    #24, r14                ; uncorrelated 0..255 white noise!
-    movei   #128, r10
-    sub     r10, r14                ; raw = -128..+127
-    load    (r15+11), r18           ; noise_filt
-    sub     r18, r14                ; diff = raw - noise_filt
-    cmpq    #7, r5
-    jr      pl, .pn_f2
-    nop
-    sharq   #1, r14                 ; r5 <= 6: crisp smooth jet hiss
-    jr      .pn_f_ok
-    nop
-.pn_f2:
-    moveq   #17, r10
-    cmp     r10, r5
-    jr      pl, .pn_f3
-    nop
-    sharq   #2, r14                 ; 7 <= r5 <= 16: medium whoosh
-    jr      .pn_f_ok
-    nop
-.pn_f3:
-    sharq   #3, r14                 ; r5 > 16: deep warm thruster rumble
-.pn_f_ok:
-    add     r14, r18
-    store   r18, (r15+11)
+    shrq    #3, r9
+    xor     r8, r9
     moveq   #1, r10
-    and     r10, r8                 ; r8 = noise_out (0 or 1 for mixed tone+noise)
+    and     r10, r9
+    shlq    #16, r9
+    shrq    #1, r8
+    or      r9, r8
+    jr      .pn_lp
+    nop
+.pn_dn:
+    store   r7, (r15+4)
+    store   r8, (r15+5)
+    moveq   #1, r10
+    and     r10, r8                 ; r8 = noise_out (0 or 1)
 
     ; --- Envelope Generator ---
     move    r4, r5
@@ -428,25 +442,29 @@ i2s_isr:
     move    r2, r16
     shrq    #3, r16
     and     r21, r16                ; mixer bit 3 (1 = noise A disabled)
+.ga_mix:
     cmpq    #0, r15
-    jr      z, .ga_mix              ; tone enabled -> standard mix
+    jr      nz, .ga_std
+    nop
+    btst    #3, r22
+    jr      z, .ga_std
     nop
     cmpq    #0, r16
-    jr      nz, .ga_mix             ; noise disabled -> standard mix
+    movei   #.ch_b, r14
+    jump    nz, (r14)               ; ultrasonic tone A + no noise -> 0
     nop
-    move    r18, r14                ; pure noise channel: smooth filtered noise!
-    imult   r17, r14
-    sharq   #7, r14
-    add     r14, r24
-    jr      .ch_b
+    move    r8, r14                 ; ultrasonic tone A + noise -> noise only
+    jr      .ga_out
     nop
-.ga_mix:
+.ga_std:
     move    r22, r14
     and     r21, r14                ; tone A
     or      r15, r14
     move    r8, r15                 ; noise
     or      r16, r15
     and     r15, r14
+.ga_out:
+    cmpq    #0, r14
     jr      z, .ga_neg
     nop
     add     r17, r24
@@ -476,19 +494,21 @@ i2s_isr:
     move    r2, r16
     shrq    #4, r16
     and     r21, r16                ; mixer bit 4 (1 = noise B disabled)
+.gb_mix:
     cmpq    #0, r15
-    jr      z, .gb_mix
+    jr      nz, .gb_std
+    nop
+    btst    #4, r22
+    jr      z, .gb_std
     nop
     cmpq    #0, r16
-    jr      nz, .gb_mix
+    movei   #.ch_c, r14
+    jump    nz, (r14)               ; ultrasonic tone B + no noise -> 0
     nop
-    move    r18, r14                ; pure noise channel: smooth filtered noise!
-    imult   r17, r14
-    sharq   #7, r14
-    add     r14, r24
-    jr      .ch_c
+    move    r8, r14                 ; ultrasonic tone B + noise -> noise only
+    jr      .gb_out
     nop
-.gb_mix:
+.gb_std:
     move    r22, r14
     shrq    #1, r14
     and     r21, r14                ; tone B
@@ -496,6 +516,8 @@ i2s_isr:
     move    r8, r15
     or      r16, r15
     and     r15, r14
+.gb_out:
+    cmpq    #0, r14
     jr      z, .gb_neg
     nop
     add     r17, r24
@@ -525,19 +547,21 @@ i2s_isr:
     move    r2, r16
     shrq    #5, r16
     and     r21, r16                ; mixer bit 5 (1 = noise C disabled)
+.gc_mix:
     cmpq    #0, r15
-    jr      z, .gc_mix
+    jr      nz, .gc_std
+    nop
+    btst    #5, r22
+    jr      z, .gc_std
     nop
     cmpq    #0, r16
-    jr      nz, .gc_mix
+    movei   #.mix_out, r14
+    jump    nz, (r14)               ; ultrasonic tone C + no noise -> 0
     nop
-    move    r18, r14                ; pure noise channel: smooth filtered noise!
-    imult   r17, r14
-    sharq   #7, r14
-    add     r14, r24
-    jr      .mix_out
+    move    r8, r14                 ; ultrasonic tone C + noise -> noise only
+    jr      .gc_out
     nop
-.gc_mix:
+.gc_std:
     move    r22, r14
     shrq    #2, r14
     and     r21, r14                ; tone C
@@ -545,6 +569,8 @@ i2s_isr:
     move    r8, r15
     or      r16, r15
     and     r15, r14
+.gc_out:
+    cmpq    #0, r14
     jr      z, .gc_neg
     nop
     add     r17, r24
@@ -554,6 +580,16 @@ i2s_isr:
     sub     r17, r24
 
 .mix_out:
+    ; 1-pole DC blocker: dc_avg += (r24 - dc_avg) >> 7; out = r24 - dc_avg
+    movei   #ym_state, r15
+    load    (r15+11), r14           ; dc_avg
+    move    r24, r16
+    sub     r14, r16                ; x - dc_avg
+    move    r16, r17
+    sharq   #7, r17
+    add     r17, r14
+    store   r14, (r15+11)
+    move    r16, r24
     ; Write stereo 16-bit PCM sample to LTXD ($F1A148) / RTXD ($F1A14C)
     movei   #LTXD, r14
     store   r24, (r14)
