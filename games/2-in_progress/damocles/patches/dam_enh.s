@@ -19,6 +19,12 @@ dam_enh_init:
     clr.b   tables_ready
     clr.b   ovl_active
     clr.b   ovl_open_req
+    move.b  #$ff,ovl_key
+    clr.b   ovl_joy
+    clr.b   ovl_dirty
+    clr.b   ovl_in_space
+    clr.b   mouse_enabled
+    clr.b   mouse_click_latch
     clr.b   benson_log_cnt
     clr.l   benson_last_ptr
     clr.w   known_teleports
@@ -181,6 +187,15 @@ build_island_tables:
 hook_ikbd_isr:
     move.b  $5558d.l,d0
     beq.s   .iki_chk_mouse
+    tst.b   ovl_active
+    beq.s   .iki_orig_joy
+    cmpi.b  #$ff,d0             ; Joystick 1 ($FF) payload?
+    bne.s   .iki_orig_joy
+    move.b  $fffffc02.w,ovl_joy
+    clr.b   $79c2.w             ; isolate overlay joystick from ship/autopilot
+    clr.b   $5558d.l
+    jmp     $00055540.l
+.iki_orig_joy:
     jmp     $0005555c.l         ; existing joy0 ($FE) / joy1 ($FF) payload byte
 .iki_chk_mouse:
     tst.b   mouse_pkt_state
@@ -227,6 +242,7 @@ hook_ikbd_isr:
     blo.s   .iki_chk_brk
     andi.b  #3,d0               ; bit 1 = LMB, bit 0 = RMB
     move.b  d0,mouse_btn
+    or.b    d0,mouse_click_latch
     move.b  #2,mouse_pkt_state
     jmp     $00055540.l
 .iki_chk_brk:
@@ -266,7 +282,10 @@ ikbd_send:
 ; d0.b = make scancode (< $80)
 hook_ikbd_key:
     tst.b   ovl_active
-    bne.w   .store_key          ; when overlay open, let overlay read $5558c directly
+    beq.s   .hk_closed
+    move.b  d0,ovl_key          ; route key to live overlay without leaking to game
+    rts
+.hk_closed:
     cmpi.b  #$32,d0             ; M -> Map tab
     bne.s   .hk_i
     move.b  #1,ovl_open_req
@@ -567,9 +586,11 @@ hook_main_flip:
 
     ; --- Quick Save / Quick Load Dispatch ($0d0000 + slot * $2800) ---
 .chk_qs_req:
+    tst.b   ovl_active
+    bne.w   .chk_ap_cleanup
     moveq   #0,d0
     move.b  qs_req(pc),d0
-    beq.w   .chk_ovl_open
+    beq.w   .chk_ap_cleanup
     clr.b   qs_req
     cmpi.b  #4,d0
     bhi.s   .do_qload
@@ -604,7 +625,7 @@ hook_main_flip:
     move.w  $51d98.l,d0
     addi.w  #125,d0
     move.w  d0,qs_toast_end
-    bra.w   .chk_ovl_open
+    bra.w   .chk_ap_cleanup
 
 .do_qload:
     ; Quick Load: d0 = 5..8 -> slot = d0 - 5
@@ -621,7 +642,7 @@ hook_main_flip:
     move.w  $51d98.l,d0
     addi.w  #100,d0
     move.w  d0,qs_toast_end
-    bra.s   .chk_ovl_open
+    bra.s   .chk_ap_cleanup
 .ql_valid:
     move.w  (a0)+,known_teleports
     addq.l  #2,a0
@@ -643,6 +664,7 @@ hook_main_flip:
     clr.b   ap_active
     clr.b   ap_cut_req
     clr.b   ovl_open_req
+    clr.b   ovl_active
     move.b  #2,qs_toast_msg
     move.w  $51d98.l,d0
     addi.w  #125,d0
@@ -653,29 +675,40 @@ hook_main_flip:
     jsr     $00058ec8.l
     jmp     $00058e34.l
 
-    ; --- Dispatch Tabbed Overlay if requested ---
+    ; --- Autopilot Arrival Cleanup (always active, even with overlay open) ---
+.chk_ap_cleanup:
+    tst.b   ap_active
+    beq.s   .chk_ovl_open
+    cmpi.w  #2,$7a8e.w          ; 2 = in space (1 = outdoors, 0 = indoors)
+    beq.s   .chk_ovl_open
+    clr.b   ap_active
+    move.l  #$ff001000,$7bac.w
+    clr.w   $7a1c.w
+
+    ; --- Non-Blocking Tabbed Overlay Open / Step / Blit ---
 .chk_ovl_open:
+    tst.b   ovl_active
+    bne.s   .run_ovl
     moveq   #0,d0
     move.b  ovl_open_req(pc),d0
     beq.s   .chk_ap_hud
     clr.b   ovl_open_req
     subq.b  #1,d0
     move.b  d0,ovl_tab
-    bsr.w   run_tabbed_overlay
+    bsr.w   ovl_open
+.run_ovl:
+    tst.b   ovl_active
+    beq.s   .chk_ap_hud
+    bsr.w   ovl_step
+    tst.b   ovl_active
+    beq.s   .chk_ap_hud
+    bsr.w   ovl_blit_to_back
     bra.s   .mf_done
 
-    ; --- Autopilot Arrival Cleanup & On-Screen Indicator ($42c00.l back buffer) ---
+    ; --- Autopilot On-Screen Indicator ($42c00.l back buffer) ---
 .chk_ap_hud:
     tst.b   ap_active
     beq.s   .chk_qs_toast
-    cmpi.w  #2,$7a8e.w          ; 2 = in space (1 = outdoors, 0 = indoors)
-    beq.s   .draw_ap_hud
-    ; Arrived in planet atmosphere -> disengage autopilot & hover safely
-    clr.b   ap_active
-    move.l  #$ff001000,$7bac.w
-    clr.w   $7a1c.w
-    bra.s   .chk_qs_toast
-.draw_ap_hud:
     bsr.w   draw_ap_indicator
 .chk_qs_toast:
     tst.b   qs_toast_msg
@@ -695,25 +728,18 @@ hook_main_flip:
     rts
 
 ; ---------------------------------------------------------------------------
-; Unified 4-Tab Overlay (M = Map, I = Inventory, H = Log, T = Teleports)
+; Non-Blocking Unified 5-Tab Overlay (M=Map, I=Inv, H=Log, T=Tel, ?=Keys)
+; Renders into ovl_save_buf ($0c8000, 21760 bytes) and blits to $42c00.l
+; each frame so the game continues running live underneath.
 ; ---------------------------------------------------------------------------
-run_tabbed_overlay:
-    movem.l d0-d7/a0-a6,-(sp)
+ovl_open:
+    movem.l d0-d1,-(sp)
     move.b  #1,ovl_active
-    move.b  #$ff,$5558c.l       ; clear any pending key
-
-    ; Currently visible front buffer = $42c00.l ^ $10000
-    move.l  $42c00.l,d0
-    eori.l  #$10000,d0
-    move.l  d0,ovl_screen
-
-    ; Save 320x136 viewport (136 * 40 longs = 21,760 bytes)
-    movea.l d0,a0
-    lea     ovl_save_buf,a1
-    move.w  #(136*40)-1,d0
-.ov_save:
-    move.l  (a0)+,(a1)+
-    dbra    d0,.ov_save
+    move.l  #ovl_save_buf,ovl_screen
+    move.b  #$ff,ovl_key
+    clr.b   ovl_joy
+    clr.b   $79c2.w             ; clear live joystick while overlay opens
+    clr.b   inv_sel
 
     ; Init map cursor to current player local sector (from $7a2c.l, $7a34.l)
     move.l  $7a2c.w,d0
@@ -724,79 +750,94 @@ run_tabbed_overlay:
     swap    d0
     andi.w  #15,d0
     move.w  d0,map_cy
-    clr.b   inv_sel
-    move.b  #8,joy_hold_cnt
+
     move.w  #160,mouse_x
     move.w  #50,mouse_y
     move.w  #160,cursor_x
     move.w  #50,cursor_y
     clr.b   mouse_btn
     clr.b   mouse_prev_btn
+    clr.b   mouse_click_latch
     clr.b   cursor_drawn
-    clr.b   shift_held
-    clr.b   qs_req
-    clr.w   qs_toast_end
-    clr.b   qs_toast_msg
-    clr.b   qs_toast_slot
-
-    ; Zero Quick Save slot headers ($0d0000, $0d2800, $0d5000, $0d7800)
-    clr.l   $0d0000
-    clr.l   $0d2800
-    clr.l   $0d5000
-    clr.l   $0d7800
     clr.b   mouse_pkt_state
+    clr.b   mouse_enabled
+    move.w  $51d98.l,d0
+    addq.w  #8,d0
+    move.w  d0,joy_next_vbl
+
     bsr.w   is_in_space
-    beq.s   .ovl_redraw
+    sne     d0
+    andi.b  #1,d0
+    move.b  d0,ovl_in_space
+    beq.s   .oo_done
     moveq   #$08,d0             ; enable IKBD relative mouse reporting in space
     bsr.w   ikbd_send
+    move.b  #1,mouse_enabled
+.oo_done:
+    move.b  #1,ovl_dirty
+    movem.l (sp)+,d0-d1
+    rts
 
-.ovl_redraw:
+ovl_close:
+    movem.l d0,-(sp)
     bsr.w   cursor_hide
-    ; Clear 320x136 viewport to black (color 0)
-    movea.l ovl_screen(pc),a0
-    move.w  #(136*40)-1,d0
-    moveq   #0,d1
-.ov_cls:
-    move.l  d1,(a0)+
-    dbra    d0,.ov_cls
+    tst.b   mouse_enabled
+    beq.s   .oc_no_m
+    moveq   #$12,d0             ; disable IKBD mouse reporting
+    bsr.w   ikbd_send
+    clr.b   mouse_enabled
+.oc_no_m:
+    clr.b   mouse_btn
+    clr.b   mouse_prev_btn
+    clr.b   mouse_click_latch
+    clr.b   ovl_joy
+    move.b  #$ff,ovl_key
+    clr.b   ovl_active
+    movem.l (sp)+,d0
+    rts
 
-    moveq   #0,d0
-    move.b  ovl_tab(pc),d0
-    beq.s   .rd_map
-    cmpi.b  #1,d0
-    beq.s   .rd_inv
-    cmpi.b  #2,d0
-    beq.s   .rd_log
-    cmpi.b  #3,d0
-    beq.s   .rd_tel
-    bsr.w   draw_keys_tab
-    bra.s   .ovl_poll
-.rd_map:
-    bsr.w   draw_map_tab
+ovl_step:
+    movem.l d0-d7/a0-a6,-(sp)
+
+    ; Detect live space <-> island transitions while overlay is open
     bsr.w   is_in_space
-    beq.s   .ovl_poll
-    bsr.w   cursor_show
-    bra.s   .ovl_poll
-.rd_inv:
-    bsr.w   draw_inv_tab
-    bra.s   .ovl_poll
-.rd_log:
-    bsr.w   draw_log_tab
-    bra.s   .ovl_poll
-.rd_tel:
-    bsr.w   draw_tel_tab
+    sne     d0
+    andi.b  #1,d0
+    cmp.b   ovl_in_space(pc),d0
+    beq.s   .os_chk_key
+    move.b  d0,ovl_in_space
+    beq.s   .os_to_isl
+    tst.b   mouse_enabled
+    bne.s   .os_sp_dirt
+    moveq   #$08,d0
+    bsr.w   ikbd_send
+    move.b  #1,mouse_enabled
+.os_sp_dirt:
+    move.b  #1,ovl_dirty
+    bra.s   .os_chk_key
+.os_to_isl:
+    bsr.w   cursor_hide
+    tst.b   mouse_enabled
+    beq.s   .os_isl_pos
+    moveq   #$12,d0
+    bsr.w   ikbd_send
+    clr.b   mouse_enabled
+.os_isl_pos:
+    move.l  $7a2c.w,d0
+    swap    d0
+    andi.w  #15,d0
+    move.w  d0,map_cx
+    move.l  $7a34.w,d0
+    swap    d0
+    andi.w  #15,d0
+    move.w  d0,map_cy
+    move.b  #1,ovl_dirty
 
-; --- VBL-paced non-blocking poll via Damocles IKBD ($5558c.b & $79c2.b) ---
-.ovl_poll:
-    move.w  $51d98.l,d0
-.ov_vbl:
-    cmp.w   $51d98.l,d0
-    beq.s   .ov_vbl
-
-    move.b  $5558c.l,d0
+.os_chk_key:
+    move.b  ovl_key(pc),d0
     cmpi.b  #$ff,d0
     beq.w   .ov_mouse
-    move.b  #$ff,$5558c.l       ; consume key
+    move.b  #$ff,ovl_key        ; consume key
 
     cmpi.b  #$01,d0             ; Esc
     beq.w   .ovl_exit
@@ -1012,8 +1053,10 @@ run_tabbed_overlay:
     bsr.w   cursor_show
 .om_btn:
     move.b  mouse_btn(pc),d0
+    or.b    mouse_click_latch(pc),d0
+    clr.b   mouse_click_latch
     move.b  mouse_prev_btn(pc),d1
-    move.b  d0,mouse_prev_btn
+    move.b  mouse_btn(pc),mouse_prev_btn
     eor.b   d0,d1
     and.b   d0,d1               ; rising edges: bit 1 = LMB, bit 0 = RMB
     beq.w   .ov_joy
@@ -1093,17 +1136,17 @@ run_tabbed_overlay:
     bra.w   .sp_back
 
 .ov_joy:
-    move.b  $79c2.w,d0          ; Damocles IKBD Joystick 1
+    move.b  ovl_joy(pc),d0
     bne.s   .j_act
-    clr.b   joy_hold_cnt
-    bra.w   .ovl_poll
+    move.w  $51d98.l,joy_next_vbl
+    bra.w   .os_chk_live
 .j_act:
-    tst.b   joy_hold_cnt
-    beq.s   .j_fire
-    subq.b  #1,joy_hold_cnt
-    bra.w   .ovl_poll
-.j_fire:
-    move.b  #6,joy_hold_cnt
+    move.w  $51d98.l,d1
+    sub.w   joy_next_vbl(pc),d1
+    bmi.w   .os_chk_live
+    move.w  $51d98.l,d1
+    addq.w  #6,d1
+    move.w  d1,joy_next_vbl
     btst    #7,d0
     bne.w   .ovl_exit
     tst.b   ovl_tab
@@ -1184,7 +1227,18 @@ run_tabbed_overlay:
 .spa_parent:
     move.b  5(a0),d0            ; body planet_id
 .spa_set:
-    move.b  d0,ap_target_pid
+    move.b  d0,d1
+    bsr.w   is_body_dead
+    beq.s   .spa_ok
+    tst.b   space_mode
+    bne.w   .ovl_poll
+    tst.b   3(a0)               ; n_moons > 0 on destroyed parent?
+    beq.w   .ovl_poll
+    move.b  #1,space_mode
+    clr.b   moon_sel
+    bra.w   .ovl_redraw
+.spa_ok:
+    move.b  d1,ap_target_pid
     move.b  #1,ap_active
     clr.b   ap_cut_req
     bra.w   .ovl_exit
@@ -1248,24 +1302,168 @@ run_tabbed_overlay:
     bsr.w   cursor_show
     bra.w   .ovl_poll
 
-.ovl_exit:
-    bsr.w   cursor_hide
-    bsr.w   is_in_space
-    beq.s   .ov_no_mdis
-    moveq   #$12,d0             ; disable IKBD mouse reporting
-    bsr.w   ikbd_send
-.ov_no_mdis:
-    clr.b   mouse_btn
-    clr.b   mouse_prev_btn
-    lea     ovl_save_buf,a0
-    movea.l ovl_screen(pc),a1
-    move.w  #(136*40)-1,d0
-.ov_rest:
-    move.l  (a0)+,(a1)+
-    dbra    d0,.ov_rest
+.ovl_redraw:
+    move.b  #1,ovl_dirty
+    bra.w   .os_chk_dirty
 
-    move.b  #$ff,$5558c.l
-    clr.b   ovl_active
+.ovl_poll:
+.os_chk_live:
+    tst.b   ovl_dirty
+    bne.w   .os_chk_dirty
+    moveq   #0,d0
+    move.b  ovl_tab(pc),d0
+    bne.s   .ocl_not_map
+    tst.b   ovl_in_space
+    beq.s   .ocl_isl
+    bsr.w   calc_dead_mask
+    cmp.l   ovl_dead_mask(pc),d0
+    bne.w   .ocl_dirty
+    move.b  ap_active(pc),d0
+    cmp.b   ovl_last_ap(pc),d0
+    bne.w   .ocl_dirty
+    bra.w   .os_chk_dirty
+.ocl_isl:
+    move.w  $794e.w,d0
+    cmp.w   ovl_last_island(pc),d0
+    bne.s   .ocl_dirty
+    move.l  $7a2c.w,d0
+    swap    d0
+    andi.w  #15,d0
+    lsl.w   #8,d0
+    move.l  $7a34.w,d1
+    swap    d1
+    andi.w  #15,d1
+    or.w    d1,d0
+    cmp.w   ovl_last_sec(pc),d0
+    bne.s   .ocl_dirty
+    move.w  $7ac2.w,d0
+    addi.w  #$80,d0
+    lsr.w   #8,d0
+    andi.w  #3,d0
+    cmp.w   ovl_last_hdg(pc),d0
+    bne.s   .ocl_dirty
+    bra.s   .os_chk_dirty
+.ocl_not_map:
+    cmpi.b  #1,d0
+    bne.s   .ocl_not_inv
+    move.w  $61cc.w,d0
+    tst.w   $7ab0.w
+    bpl.s   .ocl_i1
+    ori.w   #$8000,d0
+.ocl_i1:
+    cmp.w   ovl_last_inv(pc),d0
+    bne.s   .ocl_dirty
+    bra.s   .os_chk_dirty
+.ocl_not_inv:
+    cmpi.b  #2,d0
+    bne.s   .ocl_not_log
+    move.b  benson_log_cnt(pc),d0
+    cmp.b   ovl_last_log_cnt(pc),d0
+    bne.s   .ocl_dirty
+    move.l  benson_log(pc),d0
+    cmp.l   ovl_last_log_ptr(pc),d0
+    bne.s   .ocl_dirty
+    bra.s   .os_chk_dirty
+.ocl_not_log:
+    cmpi.b  #3,d0
+    bne.s   .os_chk_dirty
+    move.w  known_teleports(pc),d0
+    cmp.w   ovl_last_tel(pc),d0
+    beq.s   .os_chk_dirty
+.ocl_dirty:
+    move.b  #1,ovl_dirty
+
+.os_chk_dirty:
+    tst.b   ovl_dirty
+    beq.s   .os_done
+    bsr.s   ovl_redraw_buf
+    bra.s   .os_done
+
+.ovl_exit:
+    bsr.w   ovl_close
+.os_done:
+    movem.l (sp)+,d0-d7/a0-a6
+    rts
+
+ovl_redraw_buf:
+    bsr.w   cursor_hide
+    movea.l ovl_screen(pc),a0
+    move.w  #(136*40)-1,d0
+    moveq   #0,d1
+.ov_cls:
+    move.l  d1,(a0)+
+    dbra    d0,.ov_cls
+
+    moveq   #0,d0
+    move.b  ovl_tab(pc),d0
+    beq.s   .rd_map
+    cmpi.b  #1,d0
+    beq.s   .rd_inv
+    cmpi.b  #2,d0
+    beq.s   .rd_log
+    cmpi.b  #3,d0
+    beq.s   .rd_tel
+    bsr.w   draw_keys_tab
+    bra.s   .rd_snap
+.rd_map:
+    bsr.w   draw_map_tab
+    tst.b   ovl_in_space
+    beq.s   .rd_snap
+    bsr.w   cursor_show
+    bra.s   .rd_snap
+.rd_inv:
+    bsr.w   draw_inv_tab
+    bra.s   .rd_snap
+.rd_log:
+    bsr.w   draw_log_tab
+    bra.s   .rd_snap
+.rd_tel:
+    bsr.w   draw_tel_tab
+.rd_snap:
+    bsr.w   calc_dead_mask
+    move.l  d0,ovl_dead_mask
+    move.b  ap_active(pc),ovl_last_ap
+    move.w  $794e.w,ovl_last_island
+    move.l  $7a2c.w,d0
+    swap    d0
+    andi.w  #15,d0
+    lsl.w   #8,d0
+    move.l  $7a34.w,d1
+    swap    d1
+    andi.w  #15,d1
+    or.w    d1,d0
+    move.w  d0,ovl_last_sec
+    move.w  $7ac2.w,d0
+    addi.w  #$80,d0
+    lsr.w   #8,d0
+    andi.w  #3,d0
+    move.w  d0,ovl_last_hdg
+    move.w  $61cc.w,d0
+    tst.w   $7ab0.w
+    bpl.s   .rds_i1
+    ori.w   #$8000,d0
+.rds_i1:
+    move.w  d0,ovl_last_inv
+    move.b  benson_log_cnt(pc),ovl_last_log_cnt
+    move.l  benson_log(pc),ovl_last_log_ptr
+    move.w  known_teleports(pc),ovl_last_tel
+    clr.b   ovl_dirty
+    rts
+
+ovl_blit_to_back:
+    movem.l d0-d7/a0-a6,-(sp)
+    lea     ovl_save_buf,a0
+    movea.l $42c00.l,a1
+    move.w  #452,d7             ; 453 * 48 = 21744 bytes
+.obb_lp:
+    movem.l (a0)+,d0-d6/a2-a6
+    movem.l d0-d6/a2-a6,(a1)
+    lea     48(a1),a1
+    dbra    d7,.obb_lp
+    move.l  (a0)+,(a1)+         ; + 16 = 21760 bytes (320x136)
+    move.l  (a0)+,(a1)+
+    move.l  (a0)+,(a1)+
+    move.l  (a0)+,(a1)+
     movem.l (sp)+,d0-d7/a0-a6
     rts
 
@@ -1952,11 +2150,21 @@ map_in_space:
     move.b  (a3),d0             ; x_half -> x = d0*2
     add.w   d0,d0
     moveq   #50,d1              ; cy = 50
+    move.w  d0,d5
+    move.b  5(a3),d0            ; planet_id
+    bsr.w   is_body_dead
+    beq.s   .sb_alive
+    move.w  d5,d0
+    bsr.w   draw_destroyed_mark
+    bra.s   .sb_nx
+.sb_alive:
+    move.w  d5,d0
     moveq   #0,d2
     move.b  1(a3),d2            ; radius
     moveq   #0,d4
     move.b  2(a3),d4            ; color
     bsr.w   map_fill_circle
+.sb_nx:
     lea     12(a3),a3
     addq.w  #1,d6
     cmpi.w  #11,d6
@@ -2009,7 +2217,15 @@ map_in_space:
     lea     sys_bodies(pc),a3
     adda.w  d0,a3               ; a3 = parent body
 
-    ; Draw parent planet large at (44, 50, r=16)
+    ; Draw parent planet large at (44, 50, r=16) or red X if destroyed
+    move.b  5(a3),d0
+    bsr.w   is_body_dead
+    beq.s   .sm_p_alive
+    moveq   #44,d0
+    moveq   #50,d1
+    bsr.w   draw_destroyed_mark
+    bra.s   .sm_moons
+.sm_p_alive:
     moveq   #44,d0
     moveq   #50,d1
     moveq   #16,d2
@@ -2017,6 +2233,7 @@ map_in_space:
     move.b  2(a3),d4
     bsr.w   map_fill_circle
 
+.sm_moons:
     ; Draw its moons at x = 104 + i*44, y = 50
     moveq   #0,d5
     move.b  3(a3),d5            ; n_moons
@@ -2028,6 +2245,14 @@ map_in_space:
     moveq   #0,d6               ; i = 0..n_moons-1
     moveq   #104,d3             ; cur_x
 .sm_lp:
+    move.b  (a4),d0             ; moon planet_id
+    bsr.w   is_body_dead
+    beq.s   .sm_m_alive
+    move.w  d3,d0
+    moveq   #50,d1
+    bsr.w   draw_destroyed_mark
+    bra.s   .sm_m_nx
+.sm_m_alive:
     move.w  d3,d0
     moveq   #50,d1
     moveq   #0,d2
@@ -2035,6 +2260,7 @@ map_in_space:
     moveq   #0,d4
     move.b  2(a4),d4            ; col
     bsr.w   map_fill_circle
+.sm_m_nx:
     addi.w  #44,d3
     addq.l  #8,a4
     addq.w  #1,d6
@@ -2810,13 +3036,21 @@ draw_space_sel_info:
 
     moveq   #0,d0
     move.b  5(a3),d0
+    bsr.w   is_body_dead
+    move.w  d0,d5               ; d5 = 1 if destroyed, 0 if alive
+    moveq   #14,d4
+    tst.w   d5
+    beq.s   .dsi_sncol
+    moveq   #12,d4              ; red name if destroyed
+.dsi_sncol:
+    moveq   #0,d0
+    move.b  5(a3),d0
     lsl.w   #3,d0
     lea     $81dc.l,a0
     adda.w  d0,a0
     moveq   #8,d2
     moveq   #12,d0
     moveq   #82,d1
-    moveq   #14,d4
     bsr.w   map_draw_fixed
 
     moveq   #0,d2
@@ -2840,13 +3074,21 @@ draw_space_sel_info:
     bne.s   .dsi_m1
     moveq   #0,d0
     move.b  5(a3),d0
+    bsr.w   is_body_dead
+    move.w  d0,d5
+    moveq   #14,d4
+    tst.w   d5
+    beq.s   .dsi_pncol
+    moveq   #12,d4
+.dsi_pncol:
+    moveq   #0,d0
+    move.b  5(a3),d0
     lsl.w   #3,d0
     lea     $81dc.l,a0
     adda.w  d0,a0
     moveq   #8,d2
     moveq   #12,d0
     moveq   #82,d1
-    moveq   #14,d4
     bsr.w   map_draw_fixed
     movea.l 8(a3),a0
     bra.s   .dsi_desc
@@ -2860,21 +3102,92 @@ draw_space_sel_info:
     adda.w  d0,a4
     moveq   #0,d0
     move.b  (a4),d0
+    bsr.w   is_body_dead
+    move.w  d0,d5
+    moveq   #14,d4
+    tst.w   d5
+    beq.s   .dsi_mncol
+    moveq   #12,d4
+.dsi_mncol:
+    moveq   #0,d0
+    move.b  (a4),d0
     lsl.w   #3,d0
     lea     $81dc.l,a0
     adda.w  d0,a0
     moveq   #8,d2
     moveq   #12,d0
     moveq   #82,d1
-    moveq   #14,d4
     bsr.w   map_draw_fixed
     movea.l 4(a4),a0
 .dsi_desc:
+    moveq   #8,d4
+    tst.w   d5
+    beq.s   .dsi_dcol
+    lea     str_body_destroyed(pc),a0
+    moveq   #12,d4
+.dsi_dcol:
     moveq   #12,d0
     moveq   #96,d1
-    moveq   #8,d4
     bsr.w   map_draw_str
     movem.l (sp)+,d0-d4/a0-a1/a3-a4
+    rts
+
+; is_body_dead(d0.b=planet_id) -> d0.w = 1 (NE) if destroyed ($626a+pid*4 < 0), 0 (EQ) if alive
+is_body_dead:
+    move.l  a0,-(sp)
+    andi.w  #$00ff,d0
+    lsl.w   #2,d0
+    movea.w d0,a0
+    tst.w   $626a(a0)
+    smi     d0
+    andi.w  #1,d0
+    movea.l (sp)+,a0
+    rts
+
+; calc_dead_mask() -> d0.l = 30-bit mask (bit pid = 1 if body pid is destroyed)
+calc_dead_mask:
+    movem.l d1/a0,-(sp)
+    moveq   #0,d0
+    moveq   #29,d1
+    lea     $626a+(29*4).w,a0
+.cdm_lp:
+    add.l   d0,d0
+    tst.w   (a0)
+    bpl.s   .cdm_nx
+    addq.l  #1,d0
+.cdm_nx:
+    subq.l  #4,a0
+    dbra    d1,.cdm_lp
+    movem.l (sp)+,d1/a0
+    rts
+
+; draw_destroyed_mark(d0.w=cx, d1.w=cy) -> 7x7 red X (color 12)
+draw_destroyed_mark:
+    movem.l d0-d7,-(sp)
+    move.w  d0,d5
+    move.w  d1,d6
+    moveq   #-3,d7
+.ddm_lp:
+    move.w  d5,d0
+    add.w   d7,d0
+    move.w  d6,d1
+    add.w   d7,d1
+    moveq   #1,d2
+    moveq   #1,d3
+    moveq   #12,d4
+    bsr.w   map_fill_rect
+    move.w  d5,d0
+    add.w   d7,d0
+    move.w  d6,d1
+    sub.w   d7,d1
+    moveq   #1,d2
+    moveq   #1,d3
+    moveq   #12,d4
+    bsr.w   map_fill_rect
+    addq.w  #1,d7
+    cmpi.w  #3,d7
+    ble.s   .ddm_lp
+    movem.l (sp)+,d0-d7
     rts
 
 ; is_in_space() -> Z=0 (NE) if in space, Z=1 (EQ) if on a valid island
@@ -3867,6 +4180,7 @@ str_sp_moon_hint:   dc.b    "CLICK/A:AUTOPILOT RCLICK/DN:SYS",0
 str_ap_short:       dc.b    "AP:",0
 str_ap_off:         dc.b    "[OFF]",0
 str_back_btn:       dc.b    "[BACK]",0
+str_body_destroyed: dc.b    "DESTROYED",0
 str_ap_hud:         dc.b    "AUTOPILOT:",0
 str_ap_cancel:      dc.b    "[A/SPC:OFF]",0
 str_on_foot:        dc.b    "ON FOOT",0
@@ -3992,6 +4306,14 @@ known_teleports:    dc.w    0
 ovl_open_req:       dc.b    0
 ovl_tab:            dc.b    0
 ovl_active:         dc.b    0
+ovl_key:            dc.b    $ff
+ovl_joy:            dc.b    0
+ovl_dirty:          dc.b    0
+ovl_in_space:       dc.b    0
+mouse_enabled:      dc.b    0
+mouse_click_latch:  dc.b    0
+ovl_last_ap:        dc.b    0
+ovl_last_log_cnt:   dc.b    0
 joy_hold_cnt:       dc.b    0
 benson_log_cnt:     dc.b    0
 tables_ready:       dc.b    0
@@ -4015,6 +4337,14 @@ qs_toast_msg:       dc.b    0
 qs_toast_slot:      dc.b    0
     even
 qs_toast_end:       dc.w    0
+ovl_last_island:    dc.w    0
+ovl_last_sec:       dc.w    0
+ovl_last_hdg:       dc.w    0
+ovl_last_inv:       dc.w    0
+ovl_last_tel:       dc.w    0
+joy_next_vbl:       dc.w    0
+ovl_dead_mask:      dc.l    0
+ovl_last_log_ptr:   dc.l    0
 mouse_x:            dc.w    160
 mouse_y:            dc.w    50
 cursor_x:           dc.w    160
