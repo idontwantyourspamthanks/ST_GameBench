@@ -5,6 +5,7 @@ from __future__ import annotations
 import re
 import struct
 import subprocess
+import sys
 from pathlib import Path
 
 import capstone
@@ -73,36 +74,44 @@ def build() -> None:
     # 0. Generate YM2149-shadowed Damocles RAM image
     n_ym = patch_ym2149(WORK_DIR / "damocles_ram.bin", WORK_DIR / "damocles_ram_ym.bin")
 
-    # 1. Assemble & link Tom GPU p2c ($F03000), rasterizer ($F03170), and 3D xform ($F03B60)
+    # 1. Assemble & link Tom GPU p2c ($F03000) and rasterizer ($F03170)
     run([RMAC, "-fb", f"-i{SRC_DIR}", "-o", str(WORK_DIR / "tom_p2c.o"), str(SRC_DIR / "tom_p2c.s")])
     run([RLN, "-n", "-a", "F03000", "x", "x", "-o", str(WORK_DIR / "tom_p2c.bin"), str(WORK_DIR / "tom_p2c.o")])
     run([RMAC, "-fb", f"-i{SRC_DIR}", "-o", str(WORK_DIR / "tom_rast.o"), str(SRC_DIR / "tom_rast.s")])
     run([RLN, "-n", "-a", "F03170", "x", "x", "-o", str(WORK_DIR / "tom_rast.bin"), str(WORK_DIR / "tom_rast.o")])
-    run([RMAC, "-fb", f"-i{SRC_DIR}", "-o", str(WORK_DIR / "tom_xform.o"), str(SRC_DIR / "tom_xform.s")])
-    run([RLN, "-n", "-a", "F03B60", "x", "x", "-o", str(WORK_DIR / "tom_xform.bin"), str(WORK_DIR / "tom_xform.o")])
+
+    run([RMAC, "-fb", f"-i{SRC_DIR}", "-o", str(WORK_DIR / "tom_xform_fast.o"), str(SRC_DIR / "tom_xform_fast.s")])
+    run([RLN, "-n", "-a", "F03170", "x", "x", "-o", str(WORK_DIR / "tom_xform_fast.bin"), str(WORK_DIR / "tom_xform_fast.o")])
 
     p2c_sz = (WORK_DIR / "tom_p2c.bin").stat().st_size
     rast_sz = (WORK_DIR / "tom_rast.bin").stat().st_size
-    xf_sz = (WORK_DIR / "tom_xform.bin").stat().st_size
+    xf_sz = (WORK_DIR / "tom_xform_fast.bin").stat().st_size
     assert p2c_sz <= 0x170, f"tom_p2c.bin overflow: {p2c_sz} > {0x170}"
-    assert rast_sz <= 0x9F0, f"tom_rast.bin overflow: {rast_sz} > {0x9F0}"
-    assert xf_sz <= 0x4A0, f"tom_xform.bin overflow: {xf_sz} > {0x4A0}"
+    assert rast_sz <= 0xB70, f"tom_rast.bin overflow: {rast_sz} > {0xB70}"
+    assert xf_sz <= 0xE50, f"tom_xform_fast.bin overflow: {xf_sz} > {0xE50}"
 
-    # 1b. Assemble & link Jerry DSP YM2149 synthesizer ($F1B000)
+    # 1b. Assemble & link Jerry DSP YM2149 synthesizer + 3D xform ($F1B000)
     run([RMAC, "-fb", f"-i{SRC_DIR}", "-o", str(WORK_DIR / "jerry_ym.o"), str(SRC_DIR / "jerry_ym.s")])
     run([RLN, "-n", "-a", "F1B000", "x", "x", "-o", str(WORK_DIR / "jerry_ym.bin"), str(WORK_DIR / "jerry_ym.o")])
+    jerry_sz = (WORK_DIR / "jerry_ym.bin").stat().st_size
+    assert jerry_sz <= 0x1F00, f"jerry_ym.bin overflow: {jerry_sz} > {0x1F00}"
 
     # 2. Assemble dam_enh_jag.s ($0ba000) with vasmm68k_mot
     run([
         "vasmm68k_mot", "-Fbin", "-m68000", "-quiet",
+        f"-I{SRC_DIR}",
         f"-I{GAME_DIR / 'patches'}",
         "-o", str(WORK_DIR / "dam_enh_jag.bin"),
         str(SRC_DIR / "dam_enh_jag.s"),
     ])
 
-    # 3. Assemble & link jag_boot.s ($802000 ROM, $180040 BSS)
-    run([RMAC, "-fb", f"-i{SRC_DIR}", "-o", str(WORK_DIR / "jag_boot.o"), str(SRC_DIR / "jag_boot.s")])
-    run([RLN, "-n", "-a", "802000", "x", "180040", "-o", str(WORK_DIR / "jag_boot.bin"), str(WORK_DIR / "jag_boot.o")])
+    # 3. Assemble & link jag_boot.s (relocated to $1A0000 DRAM at boot, $1800A0 BSS)
+    profile = "--profile" in sys.argv[1:]
+    rmac_flags = [RMAC, "-fb", f"-i{SRC_DIR}"]
+    if profile:
+        rmac_flags.append("-dPROFILE=1")
+    run(rmac_flags + ["-o", str(WORK_DIR / "jag_boot.o"), str(SRC_DIR / "jag_boot.s")])
+    run([RLN, "-n", "-a", "1A0000", "x", "1800A0", "-o", str(WORK_DIR / "jag_boot.bin"), str(WORK_DIR / "jag_boot.o")])
 
     # 4. Prepend makefastboot header (bootcode.XXX + $400/$410) and pad to 2 MB
     body = (WORK_DIR / "jag_boot.bin").read_bytes()
@@ -117,7 +126,7 @@ def build() -> None:
         raise RuntimeError(f"ROM body too large for 2 MB: {len(rom)} bytes")
     rom = rom.ljust(rom_size, b"\xff")
 
-    out_j64 = BUILD_DIR / "damocles.j64"
+    out_j64 = (WORK_DIR / "damocles_prof.j64") if profile else (BUILD_DIR / "damocles.j64")
     out_j64.write_bytes(rom)
     print(f"Built {out_j64} ({len(rom)} bytes, payload={len(body)} bytes, ym_pairs={n_ym})")
 

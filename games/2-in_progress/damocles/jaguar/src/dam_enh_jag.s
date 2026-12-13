@@ -12,6 +12,7 @@
     bra.w   hook_ikbd_key       ; $0ba008: Jaguar synthetic key input
     bra.w   jag_get_ovl_pal     ; $0ba00c: d0.b = ovl_active, a0 = #ovl_pal
     bra.w   jag_set_ntsc        ; $0ba010: enable 60->50 Hz divider on NTSC
+    bra.w   jag_set_ovl_present ; $0ba014: register Jaguar overlay present callback (a0)
 
 ; ---------------------------------------------------------------------------
 ; Entry Point ($0ba000 -> dam_enh_init): called by patched START.TOS right before jmp $593b6
@@ -37,6 +38,8 @@ dam_enh_init:
     clr.w   qs_toast_end
     clr.b   qs_toast_msg
     clr.b   qs_toast_slot
+    clr.b   sav_sel
+    clr.b   sav_act
 
     ; Zero Quick Save slot headers ($0d0000, $0d2800, $0d5000, $0d7800)
     clr.l   $0d0000
@@ -65,9 +68,11 @@ dam_enh_init:
     move.w  #$4e71,$5997e.l
     move.w  #$4e71,$59980.l
 
-    ; 4. Patch outdoor physics minimum clamp ($59552: #4 -> #1 VBLs/frame)
+    ; 4. Patch outdoor physics minimum clamp ($59552: #4 -> #1 VBLs/frame) & coalesce stationary/on-foot collision
     move.w  #1,$59554.l         ; cmpi.w #1,d0
     move.w  #1,$5955a.l         ; move.w #1,d0
+    move.w  #$4ef9,$5955c.l     ; jmp hook_outdoor_phys
+    move.l  #hook_outdoor_phys,$5955e.l
 
     ; 5. Install Hook 4: VBL world tick & clock ($51e26: tst.w $7a26.w; bne.b $51e7a = 6 bytes)
     move.w  #$4ef9,$51e26.l     ; jmp hook_vbl_tick
@@ -81,9 +86,18 @@ dam_enh_init:
     move.w  #$4e71,$5999c.l
     move.w  #$4e71,$5999e.l
 
-    ; 7. Install Hook 6: Space Autopilot ($0598aa: jsr $51e88.l = 6 bytes)
-    move.w  #$4eb9,$598aa.l
-    move.l  #hook_space_autopilot,$598ac.l
+    ; 7. Install Hook 6: Space Step + Autopilot ($0598a6..$0598af: bsr.w $57cc2; jsr $51e88.l = 10 bytes)
+    move.w  #$4eb9,$598a6.l
+    move.l  #hook_space_step,$598a8.l
+    move.l  #$4e714e71,$598ac.l
+
+    ; 7b. Install Indoors 25-fps step scaler ($059720..$059727: bsr.w $57cc2; bsr.w $5906e = 8 bytes)
+    move.w  #$4eb9,$59720.l
+    move.l  #hook_indoors_step,$59722.l
+    move.w  #$4e71,$59726.l
+
+    clr.w   sp_vbl_acc
+    clr.b   ind_run_tog
 
     ; 8. Install Hook 7: Frame-synced intro Benson script ($051956: 6 bytes)
     move.w  #$4ef9,$51956.l     ; jmp hook_intro_script
@@ -104,6 +118,10 @@ jag_set_ntsc:
 jag_get_ovl_pal:
     move.b  ovl_active,d0
     lea     ovl_pal(pc),a0
+    rts
+
+jag_set_ovl_present:
+    move.l  a0,jag_ovl_cb
     rts
 
 build_island_tables:
@@ -334,8 +352,8 @@ hook_vbl_tick:
 ; Hook 5: Main Loop Frame Sync ($059992)
 ;   Intro starfield ($7a0c != 0, $7ae8 < $0259): 1 VBL (50 fps, 12.0s exact)
 ;   Intro 3D flight ($7a0c != 0, $7ae8 >= $0259): >= 4 VBLs (smooth 12.5 fps)
-;   Ground/On-Foot/Indoors ($7a8e == 1): 1+ VBL (1..8 VBL physics -> up to 50 fps)
-;   Atmospheric/Space Flight ($7a8e != 1): >= 4 VBLs (12.5 fps, per-frame physics)
+;   Outdoors ($7a8e == 1) & Space ($7a8e == 2): 1+ VBL (up to 50 fps)
+;   Indoors ($7a8e == 0): >= 2 VBLs (up to 25 fps, halved walk/turn step)
 ; ---------------------------------------------------------------------------
 hook_frame_sync:
     move.w  $51d98.l,d0
@@ -348,8 +366,14 @@ hook_frame_sync:
     blo.s   .hfs_done
     bra.s   .hfs_w4             ; 3D intro flight (frames 601..1810) -> 4 VBLs/fr
 .hfs_play:
-    cmpi.w  #1,$7a8e.w
-    beq.s   .hfs_done
+    tst.w   $7a8e.w
+    bne.s   .hfs_done           ; Outdoors (1) & Space (2): 1+ VBL (up to 50 fps)
+.hfs_w2:
+    move.w  $51d98.l,d0
+    sub.w   $51d20.l,d0
+    cmpi.w  #2,d0
+    blo.s   .hfs_w2             ; Indoors (0): >= 2 VBLs (up to 25 fps)
+    bra.s   .hfs_done
 .hfs_w4:
     move.w  $51d98.l,d0
     sub.w   $51d20.l,d0
@@ -357,6 +381,128 @@ hook_frame_sync:
     blo.s   .hfs_w4
 .hfs_done:
     move.w  $51d98.l,d0
+    rts
+
+; ---------------------------------------------------------------------------
+; Indoors 25-fps step scaler ($059720): halve $7b36/$7b3a for 2-VBL frames
+; ---------------------------------------------------------------------------
+hook_indoors_step:
+    move.l  $7b36.w,-(sp)
+    move.w  $7b3a.w,-(sp)
+    cmpi.l  #$20000,$7b36.w
+    blo.s   .his_turn
+    subi.l  #$10000,$7b36.w     ; halve Damocles float walk step
+.his_turn:
+    cmpi.w  #2,$7b3a.w
+    bne.s   .his_run
+    move.w  #1,$7b3a.w          ; walk turn: 2 -> 1 (exact 1x at 25 fps)
+    bra.s   .his_call
+.his_run:
+    cmpi.w  #3,$7b3a.w
+    bne.s   .his_call
+    eori.b  #1,ind_run_tog      ; run turn: alternate 1 / 2 (avg 1.5 at 25 fps)
+    beq.s   .his_r2
+    move.w  #1,$7b3a.w
+    bra.s   .his_call
+.his_r2:
+    move.w  #2,$7b3a.w
+.his_call:
+    jsr     $00057cc2.l
+    move.w  (sp)+,$7b3a.w
+    move.l  (sp)+,$7b36.w
+    jmp     $0005906e.l
+
+; ---------------------------------------------------------------------------
+; Space 50-fps decoupling ($0598a6): 4-VBL accumulator for $57cc2 + autopilot
+; ---------------------------------------------------------------------------
+hook_space_step:
+    tst.w   $7a0c.w             ; intro replay active? run 1:1 with original
+    beq.s   .hss_play
+    jsr     $00057cc2.l
+    bra.w   hook_space_autopilot
+.hss_play:
+    move.w  $51d22.l,d0
+    cmpi.w  #1,d0
+    bge.s   .hss_max
+    moveq   #1,d0
+.hss_max:
+    cmpi.w  #8,d0
+    ble.s   .hss_acc
+    moveq   #8,d0
+.hss_acc:
+    add.w   sp_vbl_acc(pc),d0
+    move.w  d0,sp_vbl_acc
+.hss_lp:
+    cmpi.w  #4,sp_vbl_acc
+    blo.s   .hss_ap
+    subq.w  #4,sp_vbl_acc
+    jsr     $00057cc2.l
+    bra.s   .hss_lp
+.hss_ap:
+    bra.w   hook_space_autopilot
+
+; ---------------------------------------------------------------------------
+; Outdoor physics coalescer ($05955c): d0.w = elapsed VBLs (1..8)
+; Coalesces 256-slot $5aa3c + $5a64a collision checks when stationary or on foot.
+; ---------------------------------------------------------------------------
+hook_outdoor_phys:
+    tst.w   $7a0c.w             ; intro replay active -> exact original loop
+    bne.s   .hop_full
+    tst.w   $7ab0.w             ; < 0 = on foot
+    bmi.s   .hop_foot
+    ; In craft/car: if stopped & no joystick & no lift, run 1 pass
+    tst.b   $79c2.w
+    bne.s   .hop_full
+    cmpi.l  #$ff001000,$7bac.w
+    bne.s   .hop_full
+    tst.w   $788a.w
+    bpl.s   .hop_full
+.hop_once:
+    jsr     $00057cc2.l
+    jsr     $0005aa3c.l
+    tst.w   $7b02.w
+    bmi.s   .hop_done
+    jsr     $0005a64a.l
+.hop_done:
+    jmp     $00059586.l
+
+.hop_foot:
+    tst.b   $79c2.w
+    bne.s   .hop_foot_mv
+    tst.w   $788a.w
+    bmi.s   .hop_once           ; stationary on foot -> 1 pass
+.hop_foot_mv:
+    move.w  d0,$05948a.l
+.hop_fm_lp:
+    tst.w   $788a.w
+    bmi.s   .hop_fm_mv
+    jsr     $00055a6e.l
+.hop_fm_mv:
+    jsr     $00057cc2.l
+    subq.w  #1,$05948a.l
+    bne.s   .hop_fm_lp
+    jsr     $0005aa3c.l         ; single coalesced 256-object collision pass
+    tst.w   $7b02.w
+    bmi.s   .hop_done
+    jsr     $0005a64a.l
+    bra.s   .hop_done
+
+.hop_full:
+    move.w  d0,$05948a.l
+.hop_fl_lp:
+    tst.w   $788a.w
+    bmi.s   .hop_fl_mv
+    jsr     $00055a6e.l
+.hop_fl_mv:
+    jsr     $00057cc2.l
+    jsr     $0005aa3c.l
+    tst.w   $7b02.w
+    bmi.s   .hop_fl_nx
+    jsr     $0005a64a.l
+.hop_fl_nx:
+    subq.w  #1,$05948a.l
+    bne.s   .hop_fl_lp
+    bra.s   .hop_done
     rts
 
 ; ---------------------------------------------------------------------------
@@ -646,8 +792,9 @@ hook_main_flip:
     clr.b   qs_toast_msg
     bra.s   .mf_done
 .draw_qst:
-    bsr.w   draw_qs_toast
+    bra.s   .mf_done
 .mf_done:
+    bsr.w   draw_jag_hud_status
     movem.l (sp)+,d0-d3/a0-a1
     ; Execute original instructions at $059978..$059981
     move.w  a0,$7c16.w
@@ -698,12 +845,6 @@ run_tabbed_overlay:
     clr.w   qs_toast_end
     clr.b   qs_toast_msg
     clr.b   qs_toast_slot
-
-    ; Zero Quick Save slot headers ($0d0000, $0d2800, $0d5000, $0d7800)
-    clr.l   $0d0000
-    clr.l   $0d2800
-    clr.l   $0d5000
-    clr.l   $0d7800
     clr.b   mouse_pkt_state
     bsr.w   is_in_space
     beq.s   .ovl_redraw
@@ -729,7 +870,12 @@ run_tabbed_overlay:
     beq.s   .rd_log
     cmpi.b  #3,d0
     beq.s   .rd_tel
+    cmpi.b  #4,d0
+    beq.s   .rd_sav
     bsr.w   draw_keys_tab
+    bra.s   .ovl_poll
+.rd_sav:
+    bsr.w   draw_sav_tab
     bra.s   .ovl_poll
 .rd_map:
     bsr.w   draw_map_tab
@@ -748,6 +894,12 @@ run_tabbed_overlay:
 
 ; --- VBL-paced non-blocking poll via Damocles IKBD ($5558c.b & $79c2.b) ---
 .ovl_poll:
+    movea.l jag_ovl_cb(pc),a0
+    cmpa.w  #0,a0
+    beq.s   .ov_no_cb
+    move.l  ovl_screen(pc),d0
+    jsr     (a0)
+.ov_no_cb:
     move.w  $51d98.l,d0
 .ov_vbl:
     cmp.w   $51d98.l,d0
@@ -762,8 +914,10 @@ run_tabbed_overlay:
     beq.w   .ovl_exit
     cmpi.b  #$39,d0             ; Space
     beq.w   .ovl_exit
-    cmpi.b  #$0f,d0             ; Tab -> cycle tab
+    cmpi.b  #$0f,d0             ; Tab -> next tab
     beq.w   .tab_next
+    cmpi.b  #$4a,d0             ; Numpad '-' -> prev tab
+    beq.w   .tab_prev
     cmpi.b  #$32,d0             ; M
     beq.w   .tab_m
     cmpi.b  #$17,d0             ; I
@@ -779,6 +933,8 @@ run_tabbed_overlay:
 
     cmpi.b  #1,ovl_tab          ; Inventory tab keys
     beq.w   .inv_keys
+    cmpi.b  #4,ovl_tab          ; Save/Load tab keys
+    beq.w   .sav_keys
 
     tst.b   ovl_tab             ; Arrows/WASD only on Map tab
     bne.w   .ov_joy
@@ -890,9 +1046,50 @@ run_tabbed_overlay:
     clr.b   inv_sel
     bra.w   .ovl_redraw
 
+.sav_keys:
+    cmpi.b  #$48,d0             ; Up
+    beq.s   .sav_up
+    cmpi.b  #$50,d0             ; Down
+    beq.s   .sav_dn
+    cmpi.b  #$4b,d0             ; Left
+    beq.s   .sav_act_tog
+    cmpi.b  #$4d,d0             ; Right
+    beq.s   .sav_act_tog
+    cmpi.b  #$1c,d0             ; Return (C button) -> execute save/load
+    beq.s   .sav_exec
+    bra.w   .ov_joy
+.sav_up:
+    subq.b  #1,sav_sel
+    bpl.w   .ovl_redraw
+    move.b  #3,sav_sel
+    bra.w   .ovl_redraw
+.sav_dn:
+    addq.b  #1,sav_sel
+    cmpi.b  #4,sav_sel
+    blo.w   .ovl_redraw
+    clr.b   sav_sel
+    bra.w   .ovl_redraw
+.sav_act_tog:
+    eori.b  #1,sav_act
+    bra.w   .ovl_redraw
+.sav_exec:
+    move.b  sav_sel(pc),d0
+    addq.b  #1,d0
+    tst.b   sav_act
+    beq.s   .sav_go
+    addq.b  #4,d0
+.sav_go:
+    move.b  d0,qs_req
+    bra.w   .ovl_exit
+
+.tab_prev:
+    subq.b  #1,ovl_tab
+    bpl.w   .ovl_redraw
+    move.b  #5,ovl_tab
+    bra.w   .ovl_redraw
 .tab_next:
     addq.b  #1,ovl_tab
-    cmpi.b  #5,ovl_tab
+    cmpi.b  #6,ovl_tab
     blo.w   .ovl_redraw
     clr.b   ovl_tab
     bra.w   .ovl_redraw
@@ -917,9 +1114,9 @@ run_tabbed_overlay:
     move.b  #3,ovl_tab
     bra.w   .ovl_redraw
 .tab_k:
-    cmpi.b  #4,ovl_tab
+    cmpi.b  #5,ovl_tab
     beq.w   .ovl_exit
-    move.b  #4,ovl_tab
+    move.b  #5,ovl_tab
     bra.w   .ovl_redraw
 
 .ov_mouse:
@@ -1230,13 +1427,13 @@ run_tabbed_overlay:
     rts
 
 ; ---------------------------------------------------------------------------
-; Shared Tab Bar: [M]MAP [I]INV [H]LOG [T]TEL [?]KEY at (d0.w, 4), spacing=35px
+; Shared Tab Bar: MAP INV LOG TEL SAV PAD B/A at (d0.w, 4), spacing=24px
 ; ---------------------------------------------------------------------------
 ovl_draw_tabs:
     movem.l d0-d6/a0-a1,-(sp)
     move.w  d0,d5               ; base_x
     lea     tab_ptrs(pc),a1
-    moveq   #0,d6               ; idx = 0..4
+    moveq   #0,d6               ; idx = 0..5
 .dt_lp:
     moveq   #6,d4               ; inactive blue
     cmp.b   ovl_tab(pc),d6
@@ -1251,15 +1448,21 @@ ovl_draw_tabs:
     bne.s   .dt_nx
     move.w  d5,d0
     moveq   #12,d1
-    moveq   #30,d2
+    moveq   #18,d2
     moveq   #1,d3
     moveq   #14,d4
     bsr.w   map_fill_rect
 .dt_nx:
-    addi.w  #35,d5
+    addi.w  #24,d5
     addq.w  #1,d6
-    cmpi.w  #5,d6
+    cmpi.w  #6,d6
     blt.s   .dt_lp
+    lea     str_tab_btip(pc),a0
+    move.w  d5,d0
+    addq.w  #2,d0
+    moveq   #4,d1
+    moveq   #8,d4
+    bsr.w   map_draw_str
     movem.l (sp)+,d0-d6/a0-a1
     rts
 
@@ -3131,7 +3334,114 @@ draw_tel_tab:
     rts
 
 ; ---------------------------------------------------------------------------
-; Tab 4: Controls Quick-Reference
+; Tab 4: Quick Save / Quick Load (4 slots at $0d0000 + slot * $2800)
+; ---------------------------------------------------------------------------
+draw_sav_tab:
+    moveq   #12,d0
+    bsr.w   ovl_draw_tabs
+
+    lea     str_sav_title(pc),a0
+    move.w  #216,d0
+    moveq   #4,d1
+    moveq   #14,d4
+    bsr.w   map_draw_str
+
+    moveq   #12,d0
+    moveq   #15,d1
+    move.w  #296,d2
+    moveq   #1,d3
+    moveq   #6,d4
+    bsr.w   map_fill_rect
+
+    moveq   #0,d5               ; slot = 0..3
+.dst_lp:
+    move.w  d5,d6
+    mulu.w  #20,d6
+    addi.w  #28,d6              ; y = 28 + slot * 20
+
+    cmp.b   sav_sel(pc),d5
+    bne.s   .dst_nosel
+    lea     str_top_gt(pc),a0
+    moveq   #14,d0
+    move.w  d6,d1
+    moveq   #14,d4
+    bsr.w   map_draw_str
+    moveq   #14,d4
+    bra.s   .dst_lbl
+.dst_nosel:
+    moveq   #8,d4
+.dst_lbl:
+    lea     str_sav_slot(pc),a0
+    moveq   #24,d0
+    move.w  d6,d1
+    bsr.w   map_draw_str
+
+    subq.l  #2,sp
+    move.b  d5,d0
+    addi.b  #'1',d0
+    move.b  d0,(sp)
+    clr.b   1(sp)
+    movea.l sp,a0
+    moveq   #54,d0
+    move.w  d6,d1
+    bsr.w   map_draw_str
+    addq.l  #2,sp
+
+    ; Check slot magic "QSAV" ($51534156)
+    move.w  d5,d0
+    mulu.w  #$2800,d0
+    movea.l #$0d0000,a1
+    adda.l  d0,a1
+    cmpi.l  #$51534156,(a1)
+    beq.s   .dst_saved
+    lea     str_sav_empty(pc),a0
+    moveq   #6,d4
+    bra.s   .dst_stat
+.dst_saved:
+    lea     str_sav_saved(pc),a0
+    moveq   #15,d4
+.dst_stat:
+    moveq   #80,d0
+    move.w  d6,d1
+    bsr.w   map_draw_str
+
+    cmp.b   sav_sel(pc),d5
+    bne.s   .dst_next
+
+    lea     str_sav_btn(pc),a0
+    move.w  #144,d0
+    move.w  d6,d1
+    moveq   #14,d4
+    tst.b   sav_act
+    beq.s   .dst_sb
+    moveq   #6,d4
+.dst_sb:
+    bsr.w   map_draw_str
+
+    lea     str_load_btn(pc),a0
+    move.w  #196,d0
+    move.w  d6,d1
+    moveq   #6,d4
+    tst.b   sav_act
+    beq.s   .dst_lb
+    moveq   #14,d4
+.dst_lb:
+    bsr.w   map_draw_str
+
+.dst_next:
+    addq.w  #1,d5
+    cmpi.w  #4,d5
+    blt.w   .dst_lp
+
+    lea     str_sav_hint(pc),a0
+    moveq   #12,d0
+    moveq   #122,d1
+    moveq   #6,d4
+    bsr.w   map_draw_str
+    rts
+
+; ---------------------------------------------------------------------------
+; Tab 5: Jaguar Controller Diagram & Controls Quick-Reference
 ; ---------------------------------------------------------------------------
 draw_keys_tab:
     moveq   #12,d0
@@ -3150,23 +3460,329 @@ draw_keys_tab:
     moveq   #6,d4
     bsr.w   map_fill_rect
 
-    lea     dam_key_lines(pc),a1
+    ; 1. Cable
+    moveq   #79,d0
     moveq   #22,d1
-.dkt_lp:
-    movea.l (a1)+,a0
-    cmpa.w  #0,a0
-    beq.s   .dkt_hint
-    moveq   #12,d0
+    moveq   #4,d2
+    moveq   #10,d3
+    moveq   #5,d4
+    bsr.w   map_fill_rect
+
+    ; 2. Silver outer rim (color 5)
+    moveq   #34,d0
+    moveq   #52,d1
+    moveq   #21,d2
+    moveq   #5,d4
+    bsr.w   map_fill_circle
+    move.w  #128,d0
+    moveq   #52,d1
+    moveq   #21,d2
+    moveq   #5,d4
+    bsr.w   map_fill_circle
+    moveq   #34,d0
+    moveq   #31,d1
+    moveq   #94,d2
+    moveq   #40,d3
+    moveq   #5,d4
+    bsr.w   map_fill_rect
+    moveq   #40,d0
+    moveq   #100,d1
+    moveq   #13,d2
+    moveq   #5,d4
+    bsr.w   map_fill_circle
+    moveq   #122,d0
+    moveq   #100,d1
+    moveq   #13,d2
+    moveq   #5,d4
+    bsr.w   map_fill_circle
+    moveq   #40,d0
+    moveq   #99,d1
+    moveq   #82,d2
+    moveq   #14,d3
+    moveq   #5,d4
+    bsr.w   map_fill_rect
+    moveq   #0,d5               ; i = 0..48 (y = 52..100)
+.dkt_rim_taper:
+    moveq   #0,d6
+    move.w  d5,d6
+    divu.w  #3,d6               ; inset = i / 3 (0..16)
+    moveq   #13,d0
+    add.w   d6,d0
+    moveq   #52,d1
+    add.w   d5,d1
+    move.w  #136,d2
+    sub.w   d6,d2
+    sub.w   d6,d2
+    moveq   #1,d3
+    moveq   #5,d4
+    bsr.w   map_fill_rect
+    addq.w  #1,d5
+    cmpi.w  #49,d5
+    blt.s   .dkt_rim_taper
+
+    ; 3. Dark grey body fill (color 1)
+    moveq   #34,d0
+    moveq   #52,d1
+    moveq   #20,d2
+    moveq   #1,d4
+    bsr.w   map_fill_circle
+    move.w  #128,d0
+    moveq   #52,d1
+    moveq   #20,d2
+    moveq   #1,d4
+    bsr.w   map_fill_circle
+    moveq   #34,d0
+    moveq   #32,d1
+    moveq   #94,d2
+    moveq   #38,d3
+    moveq   #1,d4
+    bsr.w   map_fill_rect
+    moveq   #40,d0
+    moveq   #100,d1
+    moveq   #12,d2
+    moveq   #1,d4
+    bsr.w   map_fill_circle
+    moveq   #122,d0
+    moveq   #100,d1
+    moveq   #12,d2
+    moveq   #1,d4
+    bsr.w   map_fill_circle
+    moveq   #40,d0
+    moveq   #100,d1
+    moveq   #82,d2
+    moveq   #12,d3
+    moveq   #1,d4
+    bsr.w   map_fill_rect
+    moveq   #0,d5               ; i = 0..48 (y = 52..100)
+.dkt_body_taper:
+    moveq   #0,d6
+    move.w  d5,d6
+    divu.w  #3,d6               ; inset = i / 3 (0..16)
+    moveq   #14,d0
+    add.w   d6,d0
+    moveq   #52,d1
+    add.w   d5,d1
+    move.w  #134,d2
+    sub.w   d6,d2
+    sub.w   d6,d2
+    moveq   #1,d3
+    moveq   #1,d4
+    bsr.w   map_fill_rect
+    addq.w  #1,d5
+    cmpi.w  #49,d5
+    blt.s   .dkt_body_taper
+
+    ; 4. D-Pad (left wing, centered 36,51)
+    moveq   #36,d0
+    moveq   #51,d1
+    moveq   #12,d2
+    moveq   #0,d4
+    bsr.w   map_fill_circle
+    moveq   #33,d0
+    moveq   #42,d1
+    moveq   #6,d2
+    moveq   #18,d3
+    moveq   #5,d4
+    bsr.w   map_fill_rect
+    moveq   #27,d0
+    moveq   #48,d1
+    moveq   #18,d2
+    moveq   #6,d3
+    moveq   #5,d4
+    bsr.w   map_fill_rect
+    moveq   #35,d0
+    moveq   #50,d1
+    moveq   #2,d2
+    moveq   #2,d3
+    moveq   #1,d4
+    bsr.w   map_fill_rect
+
+    ; 5. PAUSE & OPTION (center)
+    moveq   #63,d0
+    moveq   #48,d1
+    moveq   #11,d2
+    moveq   #5,d3
+    moveq   #12,d4
+    bsr.w   map_fill_rect
+    lea     str_pad_p(pc),a0
+    moveq   #66,d0
+    moveq   #39,d1
+    moveq   #6,d4
+    bsr.w   map_draw_str
+
+    moveq   #87,d0
+    moveq   #48,d1
+    moveq   #11,d2
+    moveq   #5,d3
+    moveq   #14,d4
+    bsr.w   map_fill_rect
+    lea     str_pad_opt(pc),a0
+    moveq   #84,d0
+    moveq   #39,d1
+    moveq   #14,d4
+    bsr.w   map_draw_str
+
+    ; 6. C, B, A fire buttons (right wing diagonal)
+    moveq   #106,d0
+    moveq   #58,d1
+    moveq   #6,d2
+    moveq   #12,d4
+    bsr.w   map_fill_circle
+    lea     str_pad_c(pc),a0
+    moveq   #104,d0
+    moveq   #55,d1
     moveq   #8,d4
     bsr.w   map_draw_str
-    addi.w  #12,d1
-    bra.s   .dkt_lp
+
+    moveq   #120,d0
+    moveq   #52,d1
+    moveq   #6,d2
+    moveq   #14,d4
+    bsr.w   map_fill_circle
+    lea     str_pad_b(pc),a0
+    moveq   #118,d0
+    moveq   #49,d1
+    moveq   #8,d4
+    bsr.w   map_draw_str
+
+    move.w  #134,d0
+    moveq   #46,d1
+    moveq   #6,d2
+    moveq   #12,d4
+    bsr.w   map_fill_circle
+    lea     str_pad_a(pc),a0
+    move.w  #132,d0
+    moveq   #43,d1
+    moveq   #8,d4
+    bsr.w   map_draw_str
+
+    ; 7. 12-key Keypad (x=53..109, y=67..110)
+    moveq   #53,d0
+    moveq   #67,d1
+    moveq   #56,d2
+    moveq   #43,d3
+    moveq   #0,d4
+    bsr.w   map_fill_rect
+
+    lea     str_pad_keys(pc),a2
+    moveq   #0,d5               ; key index 0..11
+.dkt_kpad:
+    moveq   #0,d6
+    move.w  d5,d6
+    divu.w  #3,d6               ; d6.w = row (0..3), d6[31:16] = col (0..2)
+    move.w  d6,d1
+    mulu.w  #10,d1
+    addi.w  #69,d1              ; ky = 69 + row * 10
+    swap    d6
+    mulu.w  #18,d6
+    addi.w  #56,d6              ; kx = 56 + col * 18
+    move.w  d6,d0
+    moveq   #14,d2
+    moveq   #8,d3
+    moveq   #7,d4
+    bsr.w   map_fill_rect
+
+    subq.l  #2,sp
+    move.b  (a2)+,(sp)
+    clr.b   1(sp)
+    movea.l sp,a0
+    addq.w  #5,d0
+    addq.w  #1,d1
+    moveq   #8,d4
+    cmpi.w  #9,d5               ; '*'
+    beq.s   .dkt_kcol
+    cmpi.w  #11,d5              ; '#'
+    bne.s   .dkt_kdrw
+.dkt_kcol:
+    moveq   #14,d4
+.dkt_kdrw:
+    bsr.w   map_draw_str
+    addq.l  #2,sp
+
+    addq.w  #1,d5
+    cmpi.w  #12,d5
+    blt.s   .dkt_kpad
+
+    ; 8. Right-side Legend
+    lea     jag_key_legend(pc),a1
+.dkt_leg:
+    move.w  (a1)+,d1
+    beq.s   .dkt_hint
+    move.w  (a1)+,d4
+    movea.l (a1)+,a0
+    move.w  #156,d0
+    bsr.w   map_draw_str
+    bra.s   .dkt_leg
+
 .dkt_hint:
     lea     str_tab_hint(pc),a0
     moveq   #12,d0
-    moveq   #120,d1
+    moveq   #122,d1
     moveq   #6,d4
     bsr.w   map_draw_str
+    rts
+
+; ---------------------------------------------------------------------------
+; inv_box_recolour — EMPTY/inventory box (x=208..305, y=159..167) on $42c00.l
+; d0.b = 0: HUD colour 2 -> 3 (pink), d0.b != 0: colour 3 -> 2 (restore)
+; ---------------------------------------------------------------------------
+inv_box_recolour:
+    movem.l d0-d7/a0-a1,-(sp)
+    movea.l $42c00.l,a0
+    adda.w  #159*160+13*8,a0
+    moveq   #8,d7                   ; 9 rows
+.ibr_row:
+    movea.l a0,a1
+    moveq   #6,d6                   ; 7 groups of 16 px (x=208..319)
+.ibr_grp:
+    movem.w (a1),d1-d4              ; planes 0..3
+    move.w  d3,d5
+    or.w    d4,d5
+    not.w   d5
+    and.w   d2,d5                   ; plane1 & ~plane2 & ~plane3 (colour 2 or 3)
+    tst.w   d6
+    bne.s   .ibr_mask_ok
+    andi.w  #$C000,d5               ; last group: x=304..305 only
+.ibr_mask_ok:
+    tst.b   d0
+    bne.s   .ibr_restore
+    or.w    d5,(a1)                 ; 2 -> 3
+    bra.s   .ibr_next
+.ibr_restore:
+    not.w   d5
+    and.w   d5,(a1)                 ; 3 -> 2
+.ibr_next:
+    addq.l  #8,a1
+    dbra    d6,.ibr_grp
+    lea     160(a0),a0
+    dbra    d7,.ibr_row
+    movem.l (sp)+,d0-d7/a0-a1
+    rts
+
+; ---------------------------------------------------------------------------
+; HUD Mode / Power / Floor / Save-Toast Indicator (x=124..175, y=183..191)
+; Drawn onto $42c00.l back buffer before tom_p2c converts HUD lines 136..199.
+; ---------------------------------------------------------------------------
+draw_jag_hud_status:
+    movem.l d0-d4/a0-a1,-(sp)
+
+    ; Inventory mode: repaint EMPTY box pixels (HUD colour 2) in clock pink (HUD colour 3)
+    cmpi.b  #2,$1c0000
+    bne.s   .jhs_inv_off
+    moveq   #0,d0
+    bsr.w   inv_box_recolour
+    move.b  #2,inv_dirty
+    bra.s   .jhs_inv_done
+.jhs_inv_off:
+    tst.b   inv_dirty
+    beq.s   .jhs_inv_done
+    subq.b  #1,inv_dirty
+    moveq   #1,d0
+    bsr.w   inv_box_recolour        ; restore both screen buffers over 2 frames
+.jhs_inv_done:
+    move.b  qs_toast_msg(pc),$1c0006
+    move.b  qs_toast_slot(pc),$1c0007
+    movem.l (sp)+,d0-d4/a0-a1
     rts
 
 ; ---------------------------------------------------------------------------
@@ -3782,33 +4398,76 @@ ovl_pal:
     dc.w    $ffff               ; < 0 -> skip Damocles horizon Timer B split!
 
 tab_ptrs:
-    dc.l    str_tab_map,str_tab_inv,str_tab_log,str_tab_tel,str_tab_key
+    dc.l    str_tab_map,str_tab_inv,str_tab_log,str_tab_tel,str_tab_sav,str_tab_key
 
-str_tab_map:        dc.b    "M:MAP",0
-str_tab_inv:        dc.b    "I:INV",0
-str_tab_log:        dc.b    "H:LOG",0
-str_tab_tel:        dc.b    "T:TEL",0
-str_tab_key:        dc.b    "?:KEY",0
-str_key_title:      dc.b    "CONTROLS",0
+str_tab_map:        dc.b    "MAP",0
+str_tab_inv:        dc.b    "INV",0
+str_tab_log:        dc.b    "LOG",0
+str_tab_tel:        dc.b    "TEL",0
+str_tab_sav:        dc.b    "SAV",0
+str_tab_key:        dc.b    "PAD",0
+str_tab_btip:       dc.b    "B/A",0
+str_sav_title:      dc.b    "QUICK SAVE",0
+str_sav_slot:       dc.b    "SLOT",0
+str_sav_saved:      dc.b    "SAVED",0
+str_sav_empty:      dc.b    "EMPTY",0
+str_sav_btn:        dc.b    "[SAVE]",0
+str_load_btn:       dc.b    "[LOAD]",0
+str_sav_hint:       dc.b    "U/D:SLOT L/R:ACT C:GO B/A:TAB OPT:EXIT",0
+str_hud_saved:      dc.b    "SAVED #",0
+str_hud_load:       dc.b    "LOAD  #",0
+str_hud_empty:      dc.b    "EMPTY #",0
+str_hud_inv:        dc.b    "INV MODE",0
+str_hud_pnl:        dc.b    "ITEM PNL",0
+str_hud_stop:       dc.b    "PWR:STOP",0
+str_lift_tbl:
+    dc.b    "FLR: G",0,"FLR: 1",0,"FLR: 2",0,"FLR: 3",0
+    dc.b    "FLR: 4",0,"FLR: 5",0,"FLR: 6",0,"FLR: 7",0
+    dc.b    "FLR: 8",0,"FLR: 9",0,"FLR:10",0,"FLR: B",0
+str_key_title:      dc.b    "JAGPAD",0
+str_pad_p:          dc.b    "P",0
+str_pad_opt:        dc.b    "OPT",0
+str_pad_a:          dc.b    "A",0
+str_pad_b:          dc.b    "B",0
+str_pad_c:          dc.b    "C",0
+str_pad_keys:       dc.b    "123456789*0#",0
 str_pos_here:       dc.b    "POS: HERE (PLAYER)",0
 str_brg:            dc.b    "BRG:",0
 str_dst:            dc.b    "DST:",0
 str_credit:         dc.b    "ENHANCED BY DAD_PRG V1.1",0
 compass8_tbl:       dc.b    "N ",0,"NE",0,"E ",0,"SE",0,"S ",0,"SW",0,"W ",0,"NW",0
 atan_oct_tbl:       dc.b    0,4,7,11,14,17,21,24,27,29,32,35,37,39,41,43,45
-str_dam_k1:         dc.b    "JOY: MOVE / STEER  FIRE: MISSILE",0
-str_dam_k2:         dc.b    "1-9,0: SPEED  F1-F10: REV  SPC: STOP",0
-str_dam_k3:         dc.b    "B: BOARD  L: LEAVE  R: RUN  ESC: SPACE",0
-str_dam_k4:         dc.b    "ARROWS: INV/USE  RET: PAUSE  HELP: MENU",0
-str_dam_k5:         dc.b    "SHF+F1-F4: QSAVE  SHF+F5-F8: QLOAD",0
-str_dam_k6:         dc.b    "M/I/H/T/?: TABS  TAB: NEXT  A: AP OFF",0
-str_dam_k7:         dc.b    "SPACE MAP: CLICK/A:AP  RCLICK:MOONS",0
+str_jl_h1:          dc.b    "FLIGHT / ON FOOT",0
+str_jl_1:           dc.b    "DPAD: MOVE / STEER",0
+str_jl_2:           dc.b    "1: POWER (HOLD: STOP)",0
+str_jl_3:           dc.b    "2: INVENTORY MODE",0
+str_jl_4:           dc.b    "3: ITEM PANEL (-/+)",0
+str_jl_5:           dc.b    "C: BOARD/OK/LV/FIRE",0
+str_jl_6:           dc.b    "OPT: MENU  P: PAUSE",0
+str_jl_h2:          dc.b    "IN OVERLAY",0
+str_jl_7:           dc.b    "DPAD: MOVE / SELECT",0
+str_jl_8:           dc.b    "C: ACT / EQUIP / AP",0
+str_jl_9:           dc.b    "B/A: TAB  OPT: EXIT",0
 str_qs_saved:       dc.b    "QUICK SAVED SLOT #",0
 str_qs_loaded:      dc.b    "QUICK LOADED SLOT #",0
 str_qs_empty:       dc.b    "SLOT # EMPTY",0
     even
-dam_key_lines:
-    dc.l    str_dam_k1,str_dam_k2,str_dam_k3,str_dam_k4,str_dam_k5,str_dam_k6,str_dam_k7,0
+jag_key_legend:
+    dc.w    24,14
+    dc.l    str_jl_h1
+    dc.w    36,8
+    dc.l    str_jl_1
+    dc.w    47,8
+    dc.l    str_jl_2
+    dc.w    58,8
+    dc.l    str_jl_3
+    dc.w    69,8
+    dc.l    str_jl_4
+    dc.w    80,8
+    dc.l    str_jl_5
+    dc.w    91,8
+    dc.l    str_jl_6
+    dc.w    0
 str_sector:         dc.b    "SECTOR:",0
 str_dash:           dc.b    "-",0
 str_hdg:            dc.b    "HDG:",0
@@ -3818,25 +4477,25 @@ str_open_ter:       dc.b    "OPEN TERRAIN",0
 str_explored:       dc.b    "EXPLORED:",0
 str_of256:          dc.b    "/256",0
 str_unexp:          dc.b    "UNEXPLORED",0
-str_arrows:         dc.b    "ARROWS: INSPECT",0
-str_close:          dc.b    "TAB:SWITCH ESC:CLOSE",0
+str_arrows:         dc.b    "DPAD: INSPECT",0
+str_close:          dc.b    "B/A:TAB  OPT:EXIT",0
 str_gamma_hdr:      dc.b    "GAMMA SOLAR SYSTEM",0
-str_moons_lbl:      dc.b    "MOONS (UP/RET:ZOOM)",0
-str_sp_sys_hint:    dc.b    "CLICK/A:AUTOPILOT RCLICK/UP:MOONS",0
-str_sp_moon_hint:   dc.b    "CLICK/A:AUTOPILOT RCLICK/DN:SYS",0
+str_moons_lbl:      dc.b    "MOONS (UP:ZOOM)",0
+str_sp_sys_hint:    dc.b    "C:AUTOPILOT UP:MOONS B/A:TAB OPT:EXIT",0
+str_sp_moon_hint:   dc.b    "C:AUTOPILOT DN:SYS B/A:TAB OPT:EXIT",0
 str_ap_short:       dc.b    "AP:",0
 str_ap_off:         dc.b    "[OFF]",0
 str_back_btn:       dc.b    "[BACK]",0
 str_ap_hud:         dc.b    "AUTOPILOT:",0
-str_ap_cancel:      dc.b    "[A/SPC:OFF]",0
+str_ap_cancel:      dc.b    "[*/C:OFF]",0
 str_on_foot:        dc.b    "ON FOOT",0
 str_in_craft:       dc.b    "IN CRAFT",0
 str_top_gt:         dc.b    ">",0
 str_inv_empty:      dc.b    "NO ITEMS CARRIED",0
-str_inv_hint:       dc.b    "U/D:SEL RET:EQUIP TAB:SWITCH ESC:CLOSE",0
+str_inv_hint:       dc.b    "U/D:SEL C:EQUIP B/A:TAB OPT:EXIT",0
 str_log_empty:      dc.b    "NO MESSAGES LOGGED",0
 str_carried:        dc.b    "CARRIED IN INVENTORY",0
-str_tab_hint:       dc.b    "TAB/M/I/H/T: SWITCH  ESC/SPACE: CLOSE",0
+str_tab_hint:       dc.b    "B/A: PREV/NEXT TAB   OPT: CLOSE",0
     even
 
 ; Gamma System 11 primary bodies: (x_half, r, col, n_moons, first_moon, planet_id, pad, pad), desc_ptr
@@ -3937,13 +4596,14 @@ sd_perseus:     dc.b    "ALKANE BASE - RESEARCH LAB",0
 sd_sapphire:    dc.b    "BARREN MOON",0
     even
 
-    include "dam_font.inc"
+    include "dam_font_jag.inc"
 
 ; ---------------------------------------------------------------------------
 ; Mutable State & Viewport Save Buffer ($0c0000+)
 ; ---------------------------------------------------------------------------
     even
 ovl_screen:         dc.l    0
+jag_ovl_cb:         dc.l    0
 benson_last_ptr:    dc.l    0
 benson_log:         ds.l    8
 map_cx:             dc.w    0
@@ -3973,8 +4633,15 @@ shift_held:         dc.b    0
 qs_req:             dc.b    0
 qs_toast_msg:       dc.b    0
 qs_toast_slot:      dc.b    0
+sav_sel:            dc.b    0
+sav_act:            dc.b    0
+jhs_dirty:          dc.b    0
+inv_dirty:          dc.b    0
     even
 qs_toast_end:       dc.w    0
+sp_vbl_acc:         dc.w    0
+ind_run_tog:        dc.b    0
+    even
 mouse_x:            dc.w    160
 mouse_y:            dc.w    50
 cursor_x:           dc.w    160

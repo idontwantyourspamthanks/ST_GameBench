@@ -13,8 +13,13 @@
 
     .include "jaguar.inc"
 
-YM_SHADOW   .equ    $000380
+YM_SHADOW   .equ    $000380         ; 16 bytes in DRAM (cached in Jerry SRAM every ~50 Hz)
 DSP_STACK   .equ    $F1CFF0
+DSP_WAKE_FLAG .equ  $F1CFC0
+XFORM_PARAMS .equ   $180020
+LOG_TAB     .equ    $064000
+ALOG_TAB    .equ    $060000
+OUTCODE_TAB .equ    $00804C
 
     .dsp
     .org    $F1B000
@@ -38,31 +43,11 @@ dsp_init:
     movei   #DSP_STACK, r31
     moveta  r31, r31                ; Set stack in both banks
 
-    ; Initialize YM state
-    movei   #ym_state, r0
-    moveq   #0, r1
-    store   r1, (r0)                ; 0: tone_cnt A = 0
-    addqt   #4, r0
-    store   r1, (r0)                ; 1: tone_cnt B = 0
-    addqt   #4, r0
-    store   r1, (r0)                ; 2: tone_cnt C = 0
-    addqt   #4, r0
-    store   r1, (r0)                ; 3: tone_out = 0
-    addqt   #4, r0
-    store   r1, (r0)                ; 4: noise_cnt = 0
-    addqt   #4, r0
+    ; Initialize YM state (ym_state .ds.l 17 is already 0 in binary; set lfsr=1, env_hold=1)
+    movei   #ym_state, r15
     moveq   #1, r2
-    store   r2, (r0)                ; 5: lfsr = 1 (must be non-zero)
-    addqt   #4, r0
-    store   r1, (r0)                ; 6: env_cnt = 0
-    addqt   #4, r0
-    store   r1, (r0)                ; 7: env_lvl = 0
-    addqt   #4, r0
-    store   r2, (r0)                ; 8: env_hold = 1
-    addqt   #4, r0
-    store   r1, (r0)                ; 9: env_dir = 0
-    addqt   #4, r0
-    store   r1, (r0)                ; 10: prev_trig = 0
+    store   r2, (r15+5)             ; lfsr = 1
+    store   r2, (r15+8)             ; env_hold = 1
 
     ; Enable I2S interrupt and switch to Register Bank 1 for idle loop
     movei   #D_FLAGS, r1
@@ -74,10 +59,16 @@ dsp_init:
     nop
 
 dsp_idle:
+    movei   #DSP_WAKE_FLAG, r0
+.di_poll:
+    load    (r0), r1
+    cmpq    #0, r1
+    jr      ne, .di_poll
     nop
-    jr      dsp_idle
-    nop
-    jr      dsp_idle
+    moveq   #1, r1
+    store   r1, (r0)                ; reset wake flag before running xform_entry
+    movei   #xform_entry, r1
+    jump    (r1)
     nop
 
 ; ---------------------------------------------------------------------------
@@ -92,7 +83,25 @@ i2s_isr:
     moveq   #$1F, r26               ; $1F
     movei   #$FF, r27               ; $FF
 
-    ; Read 16-byte YM shadow block ($000380..$00038F)
+    movei   #ym_state, r15          ; Indexable base for YM state (offsets in longs)
+
+    ; Read 16-byte YM shadow block: reload from DRAM $0380 once every 400 samples (~52 Hz),
+    ; otherwise read cached copy directly from Jerry internal SRAM (0 DRAM bus traffic!)
+    load    (r15+12), r0            ; ym_reload_cnt
+    subq    #1, r0
+    jr      mi, .ym_reload
+    nop
+    store   r0, (r15+12)
+    load    (r15+13), r1
+    load    (r15+14), r2
+    load    (r15+15), r3
+    load    (r15+16), r4
+    movei   #.ym_loaded, r20
+    jump    (r20)
+    nop
+.ym_reload:
+    movei   #400, r0
+    store   r0, (r15+12)
     movei   #YM_SHADOW, r20
     load    (r20), r1               ; [r0, r1, r2, r3]
     addqt   #4, r20
@@ -101,8 +110,46 @@ i2s_isr:
     load    (r20), r3               ; [r8, r9, r10, r11]
     addqt   #4, r20
     load    (r20), r4               ; [r12, r13, trig, pad]
-
-    movei   #ym_state, r15          ; Indexable base for YM state (offsets in longs)
+    store   r1, (r15+13)
+    store   r2, (r15+14)
+    store   r3, (r15+15)
+    store   r4, (r15+16)
+.ym_loaded:
+    ; Silent fast-path: skip full synth when all 3 channels have 0 effective volume
+    movei   #$0F0F0F00, r5
+    movei   #.ym_active, r20
+    and     r3, r5
+    cmpq    #0, r5
+    jump    nz, (r20)               ; at least one non-zero fixed volume
+    nop
+    movei   #$10101000, r5
+    and     r3, r5
+    cmpq    #0, r5
+    movei   #.ym_silent, r5
+    jump    z, (r5)                 ; all fixed volumes 0 and no envelope channels!
+    nop
+    ; Envelope channel(s) enabled: silent if env_hold != 0, env_lvl == 0, and trig == prev_trig
+    load    (r15+8), r5             ; env_hold
+    cmpq    #0, r5
+    jump    z, (r20)
+    nop
+    load    (r15+7), r5             ; env_lvl
+    cmpq    #0, r5
+    jump    nz, (r20)
+    nop
+    move    r4, r5
+    shrq    #8, r5
+    and     r27, r5                 ; new trig byte (reg 14)
+    load    (r15+10), r6            ; prev_trig
+    cmp     r5, r6
+    jump    ne, (r20)               ; new envelope retrigger!
+    nop
+.ym_silent:
+    moveq   #0, r24
+    movei   #.mix_out, r20
+    jump    (r20)
+    nop
+.ym_active:
 
     ; --- Unpack & step Tone A, B, C ---
     load    (r15+3), r22            ; r22 = tone_out (bits 0..2)
@@ -189,38 +236,54 @@ i2s_isr:
     store   r7, (r15+2)
     store   r22, (r15+3)            ; save tone_out
 
-    ; --- Step Noise (3 ticks/sample) ---
+    ; --- Step Noise (true xorshift32 white noise + 1-pole LPF, no LFSR sawtooth!) ---
     move    r2, r5
     shrq    #8, r5
-    and     r26, r5                 ; r6 & $1F
+    and     r26, r5                 ; r5 = r6 & $1F (noise period)
     cmpq    #1, r5
     jr      pl, .pn_ok
     nop
     moveq   #1, r5
 .pn_ok:
-    load    (r15+4), r7             ; noise_cnt
-    load    (r15+5), r8             ; lfsr
-    addqt   #6, r7
-.pn_lp:
-    cmp     r5, r7
-    jr      mi, .pn_dn
-    nop
-    sub     r5, r7
+    load    (r15+5), r8             ; 32-bit xorshift32 state (non-zero)
     move    r8, r9
-    shrq    #3, r9
-    xor     r8, r9
-    moveq   #1, r10
-    and     r10, r9
-    shlq    #16, r9
-    shrq    #1, r8
-    or      r9, r8
-    jr      .pn_lp
-    nop
-.pn_dn:
-    store   r7, (r15+4)
+    shlq    #13, r9
+    xor     r9, r8
+    move    r8, r9
+    shrq    #17, r9
+    xor     r9, r8
+    move    r8, r9
+    shlq    #5, r9
+    xor     r9, r8
     store   r8, (r15+5)
+    ; 1-pole low-pass filtered signed white noise in r18 (-128..+127)
+    move    r8, r14
+    shrq    #24, r14                ; uncorrelated 0..255 white noise!
+    movei   #128, r10
+    sub     r10, r14                ; raw = -128..+127
+    load    (r15+11), r18           ; noise_filt
+    sub     r18, r14                ; diff = raw - noise_filt
+    cmpq    #7, r5
+    jr      pl, .pn_f2
+    nop
+    sharq   #1, r14                 ; r5 <= 6: crisp smooth jet hiss
+    jr      .pn_f_ok
+    nop
+.pn_f2:
+    moveq   #17, r10
+    cmp     r10, r5
+    jr      pl, .pn_f3
+    nop
+    sharq   #2, r14                 ; 7 <= r5 <= 16: medium whoosh
+    jr      .pn_f_ok
+    nop
+.pn_f3:
+    sharq   #3, r14                 ; r5 > 16: deep warm thruster rumble
+.pn_f_ok:
+    add     r14, r18
+    store   r18, (r15+11)
     moveq   #1, r10
-    and     r10, r8                 ; r8 = noise_out (0 or 1)
+    and     r10, r8                 ; r8 = noise_out (0 or 1 for mixed tone+noise)
 
     ; --- Envelope Generator ---
     move    r4, r5
@@ -360,15 +423,28 @@ i2s_isr:
     shlq    #2, r14
     add     r23, r14
     load    (r14), r17              ; r17 = vol A
-    move    r22, r14
-    and     r21, r14                ; tone A
     move    r2, r15
-    and     r21, r15                ; mixer bit 0
-    or      r15, r14
-    move    r8, r15                 ; noise
+    and     r21, r15                ; mixer bit 0 (1 = tone A disabled)
     move    r2, r16
     shrq    #3, r16
-    and     r21, r16                ; mixer bit 3
+    and     r21, r16                ; mixer bit 3 (1 = noise A disabled)
+    cmpq    #0, r15
+    jr      z, .ga_mix              ; tone enabled -> standard mix
+    nop
+    cmpq    #0, r16
+    jr      nz, .ga_mix             ; noise disabled -> standard mix
+    nop
+    move    r18, r14                ; pure noise channel: smooth filtered noise!
+    imult   r17, r14
+    sharq   #7, r14
+    add     r14, r24
+    jr      .ch_b
+    nop
+.ga_mix:
+    move    r22, r14
+    and     r21, r14                ; tone A
+    or      r15, r14
+    move    r8, r15                 ; noise
     or      r16, r15
     and     r15, r14
     jr      z, .ga_neg
@@ -394,17 +470,30 @@ i2s_isr:
     shlq    #2, r14
     add     r23, r14
     load    (r14), r17              ; r17 = vol B
+    move    r2, r15
+    shrq    #1, r15
+    and     r21, r15                ; mixer bit 1 (1 = tone B disabled)
+    move    r2, r16
+    shrq    #4, r16
+    and     r21, r16                ; mixer bit 4 (1 = noise B disabled)
+    cmpq    #0, r15
+    jr      z, .gb_mix
+    nop
+    cmpq    #0, r16
+    jr      nz, .gb_mix
+    nop
+    move    r18, r14                ; pure noise channel: smooth filtered noise!
+    imult   r17, r14
+    sharq   #7, r14
+    add     r14, r24
+    jr      .ch_c
+    nop
+.gb_mix:
     move    r22, r14
     shrq    #1, r14
     and     r21, r14                ; tone B
-    move    r2, r15
-    shrq    #1, r15
-    and     r21, r15                ; mixer bit 1
     or      r15, r14
     move    r8, r15
-    move    r2, r16
-    shrq    #4, r16
-    and     r21, r16                ; mixer bit 4
     or      r16, r15
     and     r15, r14
     jr      z, .gb_neg
@@ -430,17 +519,30 @@ i2s_isr:
     shlq    #2, r14
     add     r23, r14
     load    (r14), r17              ; r17 = vol C
+    move    r2, r15
+    shrq    #2, r15
+    and     r21, r15                ; mixer bit 2 (1 = tone C disabled)
+    move    r2, r16
+    shrq    #5, r16
+    and     r21, r16                ; mixer bit 5 (1 = noise C disabled)
+    cmpq    #0, r15
+    jr      z, .gc_mix
+    nop
+    cmpq    #0, r16
+    jr      nz, .gc_mix
+    nop
+    move    r18, r14                ; pure noise channel: smooth filtered noise!
+    imult   r17, r14
+    sharq   #7, r14
+    add     r14, r24
+    jr      .mix_out
+    nop
+.gc_mix:
     move    r22, r14
     shrq    #2, r14
     and     r21, r14                ; tone C
-    move    r2, r15
-    shrq    #2, r15
-    and     r21, r15                ; mixer bit 2
     or      r15, r14
     move    r8, r15
-    move    r2, r16
-    shrq    #5, r16
-    and     r21, r16                ; mixer bit 5
     or      r16, r15
     and     r15, r14
     jr      z, .gc_neg
@@ -452,10 +554,10 @@ i2s_isr:
     sub     r17, r24
 
 .mix_out:
-    ; Write stereo 16-bit PCM sample to LTXD / RTXD
+    ; Write stereo 16-bit PCM sample to LTXD ($F1A148) / RTXD ($F1A14C)
     movei   #LTXD, r14
     store   r24, (r14)
-    movei   #RTXD, r14
+    addqt   #4, r14
     store   r24, (r14)
 
     ; Exit I2S interrupt cleanly
@@ -469,7 +571,7 @@ i2s_isr:
 
     .long
 ym_state:
-    .ds.l   11                      ; 44 bytes of state
+    .ds.l   17                      ; 68 bytes of state (12 synth + reload_cnt + 4 cached YM longs)
 
 ; 16-entry exponential YM2149 volume LUT (max 3 * $2600 = $7200 < $7FFF)
 ym_vol_lut:
@@ -477,5 +579,8 @@ ym_vol_lut:
     dc.l    $00D8, $0140, $01E0, $02D0
     dc.l    $0430, $0640, $0960, $0E00
     dc.l    $1500, $1B00, $2100, $2600
+
+    .long
+    .include "dsp_xform.inc"
 
     .68000

@@ -1,0 +1,51 @@
+{
+  "flight_eris": {
+    "cpu_pct": 53,
+    "objs_pct": 2,
+    "roads_pct": 4,
+    "dsp_wait_pct": 9,
+    "phys_pct": 0
+  },
+  "spaceport_landed": {
+    "cpu_pct": 98,
+    "objs_pct": 21,
+    "roads_pct": 15,
+    "dsp_wait_pct": 34,
+    "phys_pct": 29,
+    "pixel_check": {
+      "pass": false,
+      "diff_px": 1052,
+      "total_px": 149712,
+      "diff_pct": 0.7027,
+      "max_delta": 181
+    }
+  },
+  "spaceport_overview": {
+    "cpu_pct": 107,
+    "objs_pct": 23,
+    "roads_pct": 9,
+    "dsp_wait_pct": 36,
+    "phys_pct": 37,
+    "pixel_check": {
+      "pass": true,
+      "diff_px": 0,
+      "total_px": 149712,
+      "diff_pct": 0.0,
+      "max_delta": 0
+    }
+  },
+  "spaceport_closeup": {
+    "cpu_pct": 109,
+    "objs_pct": 22,
+    "roads_pct": 10,
+    "dsp_wait_pct": 36,
+    "phys_pct": 31,
+    "pixel_check": {
+      "pass": true,
+      "diff_px": 0,
+      "total_px": 149712,
+      "diff_pct": 0.0,
+      "max_delta": 0
+    }
+  }
+}

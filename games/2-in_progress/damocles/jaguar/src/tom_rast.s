@@ -37,7 +37,7 @@ rast_entry:
     movei   #A1_BASE, r0
     store   r21, (r0)
     movei   #A1_FLAGS, r0
-    movei   #(PITCH1|PIXEL8|WID320|XADDPIX), r1
+    movei   #(PITCH1|PIXEL8|WID320|XADDPHR), r1
     store   r1, (r0)
     movei   #A1_CLIP, r0
     moveq   #0, r1
@@ -68,51 +68,16 @@ rast_poly_loop:
     load    (r24), r0               ; (color << 16) | count  OR  ($FFFE<<16)|(color<<8)|oct  OR  $FFFFFFFF
     addqt   #4, r24
     move    r0, r1
-    shrq    #16, r1                 ; r1 = tag/color (0..15, $FFFE, or $FFFF)
-    cmp     r27, r1                 ; end of list ($FFFF)?
-    jr      ne, .chk_line
+    shrq    #16, r1                 ; r1 = tag/color (0..15, or $FFF9..$FFFF)
+    move    r1, r2
+    movei   #$FFF9, r3
+    sub     r3, r2
+    jr      mi, .have_poly
     nop
-    movei   #rast_done, r0
-    jump    (r0)
-    nop
-.chk_line:
-    movei   #$FFFE, r2
-    cmp     r2, r1                  ; CMD_LINE ($FFFE)?
-    jr      ne, .chk_clear
-    nop
-    movei   #rast_line, r2
-    jump    (r2)
-    nop
-.chk_clear:
-    movei   #$FFFD, r2
-    cmp     r2, r1                  ; CMD_CLEAR ($FFFD)?
-    jr      ne, .chk_pixel
-    nop
-    movei   #rast_clear, r2
-    jump    (r2)
-    nop
-.chk_pixel:
-    movei   #$FFFC, r2
-    cmp     r2, r1                  ; CMD_PIXEL ($FFFC)?
-    jr      ne, .chk_span
-    nop
-    movei   #rast_pixel, r2
-    jump    (r2)
-    nop
-.chk_span:
-    movei   #$FFFA, r2
-    cmp     r2, r1                  ; CMD_SPAN ($FFFA)?
-    jr      ne, .chk_hor
-    nop
-    movei   #rast_span, r2
-    jump    (r2)
-    nop
-.chk_hor:
-    movei   #$FFF9, r2
-    cmp     r2, r1                  ; CMD_HORIZON ($FFF9)?
-    jr      ne, .have_poly
-    nop
-    movei   #rast_horizon, r2
+    shlq    #2, r2
+    movei   #cmd_tbl, r3
+    add     r3, r2
+    load    (r2), r2
     jump    (r2)
     nop
 
@@ -316,38 +281,50 @@ edge_loop:
     nop
     neg     r13
 .slope_ok:
-    ; Walk y from r9 (y0) to min(y1, 135) inclusive
+    ; Walk y from max(y0, 0) to min(y1, 135) inclusive
     cmp     r16, r11
     jr      mi, .e_y1ok
     nop
     move    r16, r11                ; clamp y1 = 135
 .e_y1ok:
-    cmpq    #0, r13                 ; vertical edge (dx == 0)?
-    jr      ne, .e_notv
-    nop
-    cmpq    #0, r9
-    jr      pl, .e_notv
-    nop
-    moveq   #0, r9                  ; clamp vertical y0 = 0
-.e_notv:
     move    r8, r14
     shlq    #16, r14
     movei   #$8000, r15
     add     r15, r14                ; r14 = x_fp = (x0 << 16) + 0.5
+
+    ; Fast-forward y0 < 0 in O(1) instead of walking scanline by scanline!
+    movei   #.e_y0_ready, r15
+    cmpq    #0, r9
+    jump    pl, (r15)
+    nop
+    move    r9, r15
+    neg     r15                     ; r15 = skip = -y0 (1..32768)
+    move    r13, r6                 ; r6 = dx_dy
+    moveq   #0, r7                  ; sign = 0
+    cmpq    #0, r6
+    jr      pl, .e_sk_pos
+    nop
+    neg     r6                      ; r6 = |dx_dy|
+    moveq   #1, r7
+.e_sk_pos:
+    move    r6, r10
+    and     r27, r10                ; lo16(|dx_dy|)
+    mult    r15, r10                ; lo16 * skip (exact unsigned 16x16)
+    shrq    #16, r6                 ; hi16(|dx_dy|)
+    mult    r15, r6                 ; hi16 * skip
+    shlq    #16, r6
+    add     r6, r10                 ; r10 = skip * |dx_dy|
+    cmpq    #0, r7
+    jr      z, .e_sk_add
+    nop
+    neg     r10
+.e_sk_add:
+    add     r10, r14                ; x_fp += (-y0) * dx_dy
+    moveq   #0, r9                  ; y0 = 0
+.e_y0_ready:
     movei   #edge_walk, r17
 
 edge_walk:
-    movei   #.ew_step, r12
-    cmpq    #0, r9
-    jump    mi, (r12)
-    nop
-    cmp     r16, r9                 ; y > 135?
-    jr      mi, .ew_in
-    nop
-    cmp     r16, r9
-    jump    ne, (r12)
-    nop
-.ew_in:
     move    r14, r8
     sharq   #16, r8                 ; xi = x_fp >> 16
     move    r9, r10
@@ -373,7 +350,6 @@ edge_walk:
     and     r27, r10
     or      r26, r10
     store   r10, (r15)
-.ew_step:
     add     r13, r14                ; x_fp += dx_dy
     addqt   #1, r9
     cmp     r11, r9                 ; y <= y1?
@@ -397,7 +373,49 @@ edge_next:
     movei   #319, r12
     movei   #span_loop, r29
 
+    ; Precompute B_PATD for sky bank (r14) and ground bank (r15)
+    move    r1, r14
+    move    r14, r11
+    shlq    #8, r11
+    or      r11, r14
+    move    r14, r11
+    shlq    #16, r11
+    or      r11, r14                ; r14 = color * $01010101
+    movei   #$10101010, r11
+    move    r14, r15
+    or      r11, r15                ; r15 = (color | $10) * $01010101
+
+    ; Set initial B_PATD for ymin (r4)
+    move    r14, r10
+    cmp     r22, r4                 ; ymin >= horizon_y?
+    jr      mi, .wb_pat0
+    nop
+    move    r15, r10
+.wb_pat0:
+    load    (r23), r11
+    btst    #0, r11
+    jr      z, .wb_pat0
+    nop
+    store   r10, (r18)
+    move    r18, r11
+    addqt   #4, r11
+    store   r10, (r11)
+
 span_loop:
+    ; Update B_PATD only if this scanline crosses horizon_y (y == horizon_y)
+    cmp     r22, r4
+    jr      ne, .sp_pat_ok
+    nop
+.wb_hor_pat:
+    load    (r23), r11
+    btst    #0, r11
+    jr      z, .wb_hor_pat
+    nop
+    store   r15, (r18)
+    move    r18, r11
+    addqt   #4, r11
+    store   r15, (r11)
+.sp_pat_ok:
     move    r4, r6
     shlq    #2, r6
     move    r25, r7
@@ -428,34 +446,12 @@ span_loop:
 .sp_draw:
     addqt   #1, r9                  ; width = xr - xl + 1
 
-    ; Compute 8bpp pixel color with horizon bank (0 or $10)
-    move    r1, r10
-    cmp     r22, r4                 ; y >= horizon_y?
-    jr      mi, .c_bank_ok
-    nop
-    moveq   #$10, r11
-    or      r11, r10
-.c_bank_ok:
-    ; Replicate byte across 32-bit word: c * $01010101
-    move    r10, r11
-    shlq    #8, r11
-    or      r11, r10
-    move    r10, r11
-    shlq    #16, r11
-    or      r11, r10
-
     ; Wait for Blitter idle
 .wb_span:
     load    (r23), r11
     btst    #0, r11
     jr      z, .wb_span
     nop
-
-    ; Program B_PATD (64-bit), A1_PIXEL, B_COUNT, B_CMD
-    store   r10, (r18)
-    move    r18, r11
-    addqt   #4, r11
-    store   r10, (r11)
 
     move    r4, r11
     shlq    #16, r11
@@ -660,7 +656,7 @@ rast_clear:
     move    r2, r6                  ; lines = r2
     move    r1, r10                 ; color
     movei   #.rc_bot, r14
-    movei   #.rc_kick, r13
+    movei   #rast_clear_kick, r13
     jump    (r13)
     nop
 
@@ -668,7 +664,7 @@ rast_clear:
     ; Bottom region: y0=r2, lines=136-r2, color=r1|$10
     movei   #136, r6
     sub     r2, r6
-    movei   #.rc_done, r14
+    movei   #rast_clear_done, r14
     cmpq    #0, r6
     jump    z, (r14)
     nop
@@ -676,9 +672,9 @@ rast_clear:
     move    r1, r10
     moveq   #$10, r11
     or      r11, r10
-    movei   #.rc_done, r14
+    movei   #rast_clear_done, r14
 
-.rc_kick:
+rast_clear_kick:
     move    r10, r11
     shlq    #8, r11
     or      r11, r10
@@ -703,7 +699,7 @@ rast_clear:
     jump    (r14)
     nop
 
-.rc_done:
+rast_clear_done:
     moveq   #0, r4
     store   r4, (r16)               ; restore A1_STEP = 0
     jump    (r28)
@@ -872,42 +868,13 @@ rast_horizon:
     btst    #1, r5
     jump    z, (r14)
     nop
-    moveq   #0, r6                  ; y = 0
-    cmp     r4, r6
-    jump    pl, (r14)
+    cmpq    #0, r4
+    jump    eq, (r14)
     nop
-    movei   #.rh_top_loop, r15
-.rh_top_loop:
-    moveq   #15, r10
-    cmp     r22, r6
-    jr      mi, .rh_tc_ok
-    nop
-    moveq   #$1F, r10
-.rh_tc_ok:
-    move    r10, r11
-    shlq    #8, r11
-    or      r11, r10
-    move    r10, r11
-    shlq    #16, r11
-    or      r11, r10
-.rh_twb:
-    load    (r23), r11
-    btst    #0, r11
-    jr      z, .rh_twb
-    nop
-    store   r10, (r18)
-    move    r18, r11
-    addqt   #4, r11
-    store   r10, (r11)
-    move    r6, r11
-    shlq    #16, r11
-    store   r11, (r16)
-    movei   #((1<<16)|320), r11
-    store   r11, (r17)
-    store   r19, (r23)
-    addqt   #1, r6
-    cmp     r4, r6
-    jump    mi, (r15)
+    moveq   #0, r6                  ; y0 = 0
+    move    r4, r7                  ; y1 = y_start (exclusive)
+    movei   #.rh_fill_rect, r15
+    jump    (r15)
     nop
 
 .rh_slope_init:
@@ -976,18 +943,12 @@ rast_horizon:
     nop
     addqt   #1, r9                  ; width
 
-    moveq   #15, r10
+    movei   #$0F0F0F0F, r10
     cmp     r22, r4
     jr      mi, .rh_c_ok
     nop
-    moveq   #$1F, r10
+    movei   #$1F1F1F1F, r10
 .rh_c_ok:
-    move    r10, r11
-    shlq    #8, r11
-    or      r11, r10
-    move    r10, r11
-    shlq    #16, r11
-    or      r11, r10
 .rh_wb:
     load    (r23), r11
     btst    #0, r11
@@ -1016,41 +977,73 @@ rast_horizon:
     nop
 
 .rh_fill_rest:
-    ; Fill remaining scanlines r4..135 full-width (320px) with color 15 / $1F
-    movei   #.rh_fill_rest, r15
-.rh_fr_loop:
-    moveq   #15, r10
-    cmp     r22, r4
-    jr      mi, .rh_frc_ok
-    nop
-    moveq   #$1F, r10
-.rh_frc_ok:
-    move    r10, r11
-    shlq    #8, r11
-    or      r11, r10
-    move    r10, r11
-    shlq    #16, r11
-    or      r11, r10
-.rh_fr_wb:
+    ; Fill remaining scanlines r4..135 full-width (320px) using 1-2 UPDA1 2D blits
+    move    r4, r6                  ; y0 = r4
+    movei   #136, r7                ; y1 = 136 (exclusive)
+    move    r28, r14                ; return to rast_poly_loop
+
+; Shared helper: fill full-width rows [r6 .. r7) with color 15 / $1F, then jump (r14)
+.rh_fill_rect:
+.rh_fr_wb0:
     load    (r23), r11
     btst    #0, r11
-    jr      z, .rh_fr_wb
+    jr      z, .rh_fr_wb0
     nop
-    store   r10, (r18)
-    move    r18, r11
-    addqt   #4, r11
-    store   r10, (r11)
-    move    r4, r11
-    shlq    #16, r11
-    store   r11, (r16)
-    movei   #((1<<16)|320), r11
-    store   r11, (r17)
-    store   r19, (r23)
-    addqt   #1, r4
-    cmp     r12, r4
-    jump    mi, (r15)
+    movei   #A1_STEP, r12
+    movei   #$0001FEC0, r11
+    store   r11, (r12)
+
+    move    r6, r0                  ; save y0 in r0
+    move    r7, r1                  ; save y1 in r1
+    move    r4, r29                 ; save y_start in r29
+    move    r14, r26                ; save return addr in r26
+    movei   #A1_PIXEL, r17
+    movei   #B_COUNT, r19
+    movei   #(PATDSEL|UPDA1), r15
+    movei   #320, r12
+    movei   #rast_clear_kick, r13
+
+    ; Top portion: y0 = r0, lines = min(r1, r22) - r0
+    move    r1, r6
+    cmp     r22, r6
+    jr      mi, .rh_fr_t0
     nop
-    jump    (r28)
+    move    r22, r6
+.rh_fr_t0:
+    sub     r0, r6
+    movei   #.rh_fr_bot, r14
+    cmpq    #1, r6
+    jump    mi, (r14)
+    nop
+    move    r0, r5
+    moveq   #15, r10
+    jump    (r13)
+    nop
+
+.rh_fr_bot:
+    ; Bottom portion: y0 = max(r0, r22), lines = r1 - y0
+    move    r0, r5
+    cmp     r22, r5
+    jr      pl, .rh_fr_b0
+    nop
+    move    r22, r5
+.rh_fr_b0:
+    move    r1, r6
+    sub     r5, r6
+    movei   #.rh_fr_done, r14
+    cmpq    #1, r6
+    jump    mi, (r14)
+    nop
+    moveq   #$1F, r10
+    jump    (r13)
+    nop
+
+.rh_fr_done:
+    move    r29, r4                 ; restore y_start
+    movei   #A1_STEP, r12
+    moveq   #0, r11
+    store   r11, (r12)              ; restore A1_STEP = 0
+    jump    (r26)
     nop
 
 ; ---------------------------------------------------------------------------
@@ -1071,6 +1064,14 @@ rast_done:
     nop
 
     .long
+cmd_tbl:
+    dc.l    rast_horizon            ; $FFF9
+    dc.l    rast_span               ; $FFFA
+    dc.l    rast_poly_loop          ; $FFFB (unused)
+    dc.l    rast_pixel              ; $FFFC
+    dc.l    rast_clear              ; $FFFD
+    dc.l    rast_line               ; $FFFE
+    dc.l    rast_done               ; $FFFF
 span_buf:
     .ds.l   136
 
