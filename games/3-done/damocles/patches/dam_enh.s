@@ -1,20 +1,19 @@
 ; ===========================================================================
-; Mercenary III: The Dion Crisis — Resident QoL Enhancement Overlay ($0c8000)
-;   Tab 0 [M]: Live Planet & Island Map (roads, buildings, landmarks, route HL)
+; Damocles (Mercenary II) — Resident QoL Enhancement Overlay ($0c0000)
+;   Tab 0 [M]: Live Planet & Island Map (roads, buildings, landmarks, heading)
 ;   Tab 1 [I]: Inventory (carried items + ON FOOT / IN CRAFT status)
 ;   Tab 2 [H]: Benson Message Log (last 8 distinct messages)
 ;   Tab 3 [T]: Numbered Teleports / Transporters 0..9 (planet, city, sector)
-;   Tab 4 [P]: Public Transport (Bus/Taxi routes + Airport/Spaceport routes)
 ; ===========================================================================
 
-    org     $0c8000
-    bra.w   m3_enh_init         ; $0c8000: boot init
-    bra.w   stamp_title_credit  ; $0c8004: title screen credit
+    org     $0ba000
+    bra.w   dam_enh_init        ; $0ba000: boot init
+    bra.w   stamp_title_credit  ; $0ba004: title screen credit
 
 ; ---------------------------------------------------------------------------
-; Initialization ($0c8000 -> m3_enh_init): installs engine hooks and resumes at $05a306
+; Entry Point ($0ba000 -> dam_enh_init): called by patched START.TOS right before jmp $593b6
 ; ---------------------------------------------------------------------------
-m3_enh_init:
+dam_enh_init:
     movem.l d0-d7/a0-a6,-(sp)
     clr.w   $03fe.w             ; TOS 1.62 leaves <$0400 uninitialized; guard PP $0200 IKBD hook
     clr.b   tables_ready
@@ -29,8 +28,6 @@ m3_enh_init:
     clr.b   benson_log_cnt
     clr.l   benson_last_ptr
     clr.w   known_teleports
-    clr.l   trn_hl_ptr
-    clr.w   trn_hl_iid
     clr.b   ap_active
     clr.b   ap_target_pid
     clr.b   ap_cut_req
@@ -44,58 +41,56 @@ m3_enh_init:
     clr.b   qs_toast_msg
     clr.b   qs_toast_slot
 
-    ; Zero Quick Save slot headers ($0e0000, $0e2c00, $0e5800, $0e8400)
-    clr.l   $0e0000
-    clr.l   $0e2c00
-    clr.l   $0e5800
-    clr.l   $0e8400
+    ; Zero Quick Save slot headers ($0d0000, $0d2800, $0d5000, $0d7800)
+    clr.l   $0d0000
+    clr.l   $0d2800
+    clr.l   $0d5000
+    clr.l   $0d7800
 
-    ; Zero per-island fog-of-war buffer ($0d6000, 64 * 32 = 2048 bytes)
+    ; Zero per-island fog-of-war buffer ($0c7000, 64 * 32 = 2048 bytes)
     lea     visited_islands,a0
     move.w  #511,d0
 .clr_vi:
     clr.l   (a0)+
     dbra    d0,.clr_vi
 
-    ; 1. Install Hook 1: IKBD ISR ($0566c2: move.b $56727.l,d0 = 6 bytes -> jmp hook_ikbd_isr)
-    move.w  #$4ef9,$566c2.l
-    move.l  #hook_ikbd_isr,$566c4.l
+    ; 1. Install Hook 1: IKBD ISR ($055528: move.b $5558d.l,d0 = 6 bytes -> jmp hook_ikbd_isr)
+    move.w  #$4ef9,$55528.l
+    move.l  #hook_ikbd_isr,$5552a.l
 
-    ; 2. Install Hook 2: VBL palette load ($0530ae: movea.l $72b0.w,a0; move.l (a0)+,(a1)+ = 6 bytes)
-    move.w  #$4eb9,$530ae.l
-    move.l  #hook_vbl_pal,$530b0.l
+    ; 2. Install Hook 2: VBL palette load ($051db0: movea.l $7c14.w,a0; move.l (a0)+,(a1)+ = 6 bytes)
+    move.w  #$4eb9,$51db0.l
+    move.l  #hook_vbl_pal,$51db2.l
 
-    ; 3. Install Hook 3: Main loop flip ($05a938: move.w a0,$72b2.w; move.b $42c01.l,d0 = 10 bytes)
-    move.w  #$4eb9,$5a938.l
-    move.l  #hook_main_flip,$5a93a.l
-    move.w  #$4e71,$5a93e.l
-    move.w  #$4e71,$5a940.l
+    ; 3. Install Hook 3: Main loop flip ($059978: move.w a0,$7c16.w; move.b $42c01.l,d0 = 10 bytes)
+    move.w  #$4eb9,$59978.l
+    move.l  #hook_main_flip,$5997a.l
+    move.w  #$4e71,$5997e.l
+    move.w  #$4e71,$59980.l
 
-    ; 4. Patch outdoor physics minimum clamp ($5a4d2: #4 -> #1 VBLs/frame)
-    move.w  #1,$5a4d4.l         ; cmpi.w #1,d0
-    move.w  #1,$5a4da.l         ; move.w #1,d0
+    ; 4. Patch outdoor physics minimum clamp ($59552: #4 -> #1 VBLs/frame)
+    move.w  #1,$59554.l         ; cmpi.w #1,d0
+    move.w  #1,$5955a.l         ; move.w #1,d0
 
-    ; 5. Install Hook 4: VBL world tick & clock ($53114: tst.w $70bc.w; bne.b $53170 = 6 bytes)
-    move.w  #$4ef9,$53114.l     ; jmp hook_vbl_tick
-    move.l  #hook_vbl_tick,$53116.l
+    ; 5. Install Hook 4: VBL world tick & clock ($51e26: tst.w $7a26.w; bne.b $51e7a = 6 bytes)
+    move.w  #$4ef9,$51e26.l     ; jmp hook_vbl_tick
+    move.l  #hook_vbl_tick,$51e28.l
 
-    ; 6. Install Hook 5: Frame sync ($5a952: wait VBL + indoors/space 4-VBL pace = 14 bytes)
-    move.w  #$4eb9,$5a952.l     ; jsr hook_frame_sync
-    move.l  #hook_frame_sync,$5a954.l
-    move.w  #$4e71,$5a958.l
-    move.w  #$4e71,$5a95a.l
-    move.w  #$4e71,$5a95c.l
-    move.w  #$4e71,$5a95e.l
+    ; 6. Install Hook 5: Frame sync ($59992: wait VBL + indoors/space 4-VBL pace = 14 bytes)
+    move.w  #$4eb9,$59992.l     ; jsr hook_frame_sync
+    move.l  #hook_frame_sync,$59994.l
+    move.w  #$4e71,$59998.l
+    move.w  #$4e71,$5999a.l
+    move.w  #$4e71,$5999c.l
+    move.w  #$4e71,$5999e.l
 
-    ; 7. Install Hook 6: Public transport tick ($5a506: jsr $518f0.l = 6 bytes)
-    clr.w   trn_vbl_acc
-    move.w  #$4eb9,$5a506.l     ; jsr hook_transport_tick
-    move.l  #hook_transport_tick,$5a508.l
+    ; 7. Install Hook 6: Space Autopilot ($0598aa: jsr $51e88.l = 6 bytes)
+    move.w  #$4eb9,$598aa.l
+    move.l  #hook_space_autopilot,$598ac.l
 
-    ; 8. Install Hook 7: Space Autopilot ($5a864: bsr.w $58d86; bsr.w $59cf0 = 8 bytes)
-    move.w  #$4eb9,$5a864.l
-    move.l  #hook_space_autopilot,$5a866.l
-    move.w  #$4e71,$5a86a.l
+    ; 8. Install Hook 7: Frame-synced intro Benson script ($051956: 6 bytes)
+    move.w  #$4ef9,$51956.l     ; jmp hook_intro_script
+    move.l  #hook_intro_script,$51958.l
 
     ; Hardware-probe $ffff820d (STE/MegaSTE/TT/Falcon) and $ffff8400 (TT palette RAM)
     clr.b   tt_vbl_div
@@ -121,7 +116,7 @@ m3_enh_init:
     move.l  a0,$8.w
     move.w  d0,sr
 
-    ; Disable & flush 68030 Instruction Cache (polygon filler uses SMC at $500d0/$50118)
+    ; Disable & flush 68030 Instruction Cache (polygon filler uses SMC at $4f9da/$4f9e0)
     ; Caught cleanly via Illegal Instruction ($10.w) on 68000 (ST/STE/Mega STE).
     move.w  sr,d0
     ori.w   #$0700,sr
@@ -139,7 +134,8 @@ m3_enh_init:
     move.w  d0,sr
 
     movem.l (sp)+,d0-d7/a0-a6
-    jmp     $0005a306.l
+    moveq   #0,d0
+    jmp     $000593b6.l
 
 build_island_tables:
     movem.l d0-d7/a0-a4,-(sp)
@@ -150,7 +146,7 @@ build_island_tables:
     move.b  #$ff,(a0)+
     dbra    d0,.clr_ip
 
-    movea.l $4bd1e.l,a2         ; Planet -> Islands table base ($063002)
+    movea.l $4bd1e.l,a2         ; Planet -> Islands table base
     cmpa.w  #0,a2
     beq.s   .bi_done
     moveq   #0,d7               ; planet_idx = 0..29
@@ -186,21 +182,21 @@ build_island_tables:
     rts
 
 ; ---------------------------------------------------------------------------
-; Hook 1: IKBD ISR ($0566c2) — Joystick + Relative Mouse + Shift + Key Press
+; Hook 1: IKBD ISR ($055528) — Joystick + Relative Mouse + Key Press
 ; ---------------------------------------------------------------------------
 hook_ikbd_isr:
-    move.b  $56727.l,d0
+    move.b  $5558d.l,d0
     beq.s   .iki_chk_mouse
     tst.b   ovl_active
     beq.s   .iki_orig_joy
     cmpi.b  #$ff,d0             ; Joystick 1 ($FF) payload?
     bne.s   .iki_orig_joy
     move.b  $fffffc02.w,ovl_joy
-    clr.b   $7056.w             ; isolate overlay joystick from ship/autopilot
-    clr.b   $56727.l
-    jmp     $000566da.l
+    clr.b   $79c2.w             ; isolate overlay joystick from ship/autopilot
+    clr.b   $5558d.l
+    jmp     $00055540.l
 .iki_orig_joy:
-    jmp     $000566f6.l         ; existing joy0 ($FE) / joy1 ($FF) payload byte
+    jmp     $0005555c.l         ; existing joy0 ($FE) / joy1 ($FF) payload byte
 .iki_chk_mouse:
     tst.b   mouse_pkt_state
     beq.s   .iki_new_byte
@@ -219,7 +215,7 @@ hook_ikbd_isr:
 .iki_x_ok:
     move.w  d0,mouse_x
     move.b  #1,mouse_pkt_state
-    jmp     $000566da.l
+    jmp     $00055540.l
 .iki_mouse_dy:
     move.b  $fffffc02.w,d0      ; relative dy.b
     ext.w   d0
@@ -234,13 +230,13 @@ hook_ikbd_isr:
 .iki_y_ok:
     move.w  d0,mouse_y
     clr.b   mouse_pkt_state
-    jmp     $000566da.l
+    jmp     $00055540.l
 .iki_new_byte:
     move.b  $fffffc02.w,d0
     cmpi.b  #$fe,d0
     blo.s   .iki_chk_mhdr
-    move.b  d0,$56727.l         ; joy0/joy1 header
-    jmp     $000566da.l
+    move.b  d0,$5558d.l         ; joy0/joy1 header
+    jmp     $00055540.l
 .iki_chk_mhdr:
     cmpi.b  #$f8,d0
     blo.s   .iki_chk_brk
@@ -248,33 +244,33 @@ hook_ikbd_isr:
     move.b  d0,mouse_btn
     or.b    d0,mouse_click_latch
     move.b  #2,mouse_pkt_state
-    jmp     $000566da.l
+    jmp     $00055540.l
 .iki_chk_brk:
     tst.b   d0
     bpl.s   .iki_make
     cmpi.b  #$aa,d0             ; Left Shift break
     bne.s   .iki_brk_rs
     bclr    #0,shift_held
-    jmp     $000566da.l
+    jmp     $00055540.l
 .iki_brk_rs:
     cmpi.b  #$b6,d0             ; Right Shift break
     bne.s   .iki_brk_done
     bclr    #1,shift_held
 .iki_brk_done:
-    jmp     $000566da.l         ; key break (>= $80)
+    jmp     $00055540.l         ; key break (>= $80)
 .iki_make:
     cmpi.b  #$2a,d0             ; Left Shift make
     bne.s   .iki_mk_rs
     bset    #0,shift_held
-    jmp     $000566da.l
+    jmp     $00055540.l
 .iki_mk_rs:
     cmpi.b  #$36,d0             ; Right Shift make
     bne.s   .iki_mk_key
     bset    #1,shift_held
-    jmp     $000566da.l
+    jmp     $00055540.l
 .iki_mk_key:
     bsr.s   hook_ikbd_key
-    jmp     $000566da.l
+    jmp     $00055540.l
 
 ; Send command byte d0.b to IKBD ACIA ($fffffc00/$fffffc02)
 ikbd_send:
@@ -306,18 +302,13 @@ hook_ikbd_key:
     rts
 .hk_t:
     cmpi.b  #$14,d0             ; T -> Teleports tab
-    bne.s   .hk_p
-    move.b  #4,ovl_open_req
-    rts
-.hk_p:
-    cmpi.b  #$19,d0             ; P -> Public Transport tab
     bne.s   .hk_k
-    move.b  #5,ovl_open_req
+    move.b  #4,ovl_open_req
     rts
 .hk_k:
     cmpi.b  #$35,d0             ; '/' or '?' -> Controls tab (HELP $62 left native!)
     bne.s   .hk_qs_chk
-    move.b  #6,ovl_open_req
+    move.b  #5,ovl_open_req
     rts
 .hk_qs_chk:
     tst.b   shift_held
@@ -351,11 +342,11 @@ hook_ikbd_key:
 .hk_ap_off:
     clr.b   ap_active
 .store_key:
-    move.b  d0,$56726.l
+    move.b  d0,$5558c.l
     rts
 
 ; ---------------------------------------------------------------------------
-; Hook 2: VBL Palette Load ($0530ae)
+; Hook 2: VBL Palette Load ($051db0)
 ; ---------------------------------------------------------------------------
 hook_vbl_pal:
     clr.b   $fffffa1b.w         ; stop Timer B before VBL reloads TBDR
@@ -376,12 +367,12 @@ hook_vbl_pal:
     move.l  (a0)+,(a1)+
     rts
 .vp_orig:
-    movea.l $72b0.w,a0
+    movea.l $7c14.w,a0
     move.l  (a0)+,(a1)+
     rts
 
 ; ---------------------------------------------------------------------------
-; Hook 4: VBL World Tick & Clock ($053114) — 60 Hz TT -> 50 Hz (skip 1 of 6)
+; Hook 4: VBL World Tick & Clock ($051e26) — 60 Hz TT -> 50 Hz (skip 1 of 6)
 ; ---------------------------------------------------------------------------
 hook_vbl_tick:
     tst.b   tt_fix_pending
@@ -390,66 +381,100 @@ hook_vbl_tick:
     cmpi.b  #6,tt_vbl_div
     blo.s   .hvt_run
     clr.b   tt_vbl_div
-    jmp     $53170.l            ; skip 1 of 6 VBLs -> 50.000 Hz tick & clock
+    jmp     $51e7a.l            ; skip 1 of 6 VBLs -> 50.000 Hz tick & clock
 .hvt_run:
-    tst.w   $70bc.w
+    tst.w   $7a26.w
     bne.s   .hvt_skip
-    jmp     $5311a.l
+    jmp     $51e2c.l
 .hvt_skip:
-    jmp     $53170.l
+    jmp     $51e7a.l
 
 ; ---------------------------------------------------------------------------
-; Hook 5: Main Loop Frame Sync ($05a952)
-;   Outdoors ($7122 == 1): 1+ VBL (variable 1..8 VBL physics -> full 50 fps)
-;   Indoors/Space: >= 4 VBLs (~12.5 fps) so movement isn't 4x fast
+; Hook 5: Main Loop Frame Sync ($059992)
+;   Intro starfield ($7a0c != 0, $7ae8 < $0259): 1 VBL (50 fps, 12.0s exact)
+;   Intro 3D flight ($7a0c != 0, $7ae8 >= $0259): >= 4 VBLs (smooth 12.5 fps)
+;   Ground/On-Foot/Indoors ($7a8e == 1): 1+ VBL (1..8 VBL physics -> up to 50 fps)
+;   Atmospheric/Space Flight ($7a8e != 1): >= 4 VBLs (12.5 fps, per-frame physics)
 ; ---------------------------------------------------------------------------
 hook_frame_sync:
-    move.w  $53096.l,d0
+    move.w  $51d98.l,d0
 .hfs_w1:
-    cmp.w   $53096.l,d0
+    cmp.w   $51d98.l,d0
     beq.s   .hfs_w1
-    cmpi.w  #1,$7122.w
+    tst.w   $7a0c.w             ; intro replay script active?
+    beq.s   .hfs_play
+    cmpi.w  #$0259,$7ae8.w      ; starfield (frames 0..600) -> 50 fps (1 VBL/fr)
+    blo.s   .hfs_done
+    bra.s   .hfs_w4             ; 3D intro flight (frames 601..1810) -> 4 VBLs/fr
+.hfs_play:
+    cmpi.w  #1,$7a8e.w
     beq.s   .hfs_done
 .hfs_w4:
-    move.w  $53096.l,d0
-    sub.w   $5301c.l,d0
+    move.w  $51d98.l,d0
+    sub.w   $51d20.l,d0
     cmpi.w  #4,d0
     blo.s   .hfs_w4
-    move.w  $53096.l,d0
 .hfs_done:
+    move.w  $51d98.l,d0
     rts
 
 ; ---------------------------------------------------------------------------
-; Hook 6: Public Transport Tick ($05a506 -> $0518f0)
-;   Paces taxis/buses/planes to 12.5 Hz (every 4 game-VBLs) on fast CPUs
-;   while running every frame unchanged on 8 MHz ST (>= 4 VBLs/frame).
+; Hook 7: Frame-Synced Intro Benson Script ($051956)
+; Locks Benson's 3D-intro messages ($07019a..$0703ce) to the exact flight
+; replay frames ($7ae8.w) measured on original 8 MHz Atari ST, bypassing the
+; hardcoded VBL CALL waits ($0004) so messages stay synced at any frame rate.
 ; ---------------------------------------------------------------------------
-hook_transport_tick:
-    move.w  $5301e.l,d0         ; elapsed game-VBLs since last frame
-    cmpi.w  #1,d0
-    bge.s   .htt_pos
-    moveq   #1,d0
-.htt_pos:
-    cmpi.w  #8,d0
-    ble.s   .htt_add
-    moveq   #8,d0
-.htt_add:
-    add.w   trn_vbl_acc(pc),d0
-    cmpi.w  #4,d0
-    blo.s   .htt_skip
-    subq.w  #4,d0
-    cmpi.w  #4,d0
-    blo.s   .htt_store
-    moveq   #0,d0               ; cap backlog on slow ST frames
-.htt_store:
-    move.w  d0,trn_vbl_acc
-    jmp     $518f0.l
-.htt_skip:
-    move.w  d0,trn_vbl_acc
+hook_intro_script:
+    movea.l $781e.w,a0
+    move.w  a0,d0
+    cmpi.w  #$019a,d0           ; starfield ($0110..$0199) runs natively at 50 fps
+    blo.s   .his_run
+    cmpi.w  #$03d0,d0           ; past YOU ARE DISEMBARKED ($03ce)?
+    bhi.s   .his_run
+.his_skip_wait:
+    cmpi.w  #4,(a0)             ; opcode $0004 = CALL wait subroutine?
+    bne.s   .his_chk_gate
+    addq.l  #4,a0               ; bypass hardcoded VBL wait during 3D intro
+    bra.s   .his_skip_wait
+.his_chk_gate:
+    move.w  a0,$7820.w
+    move.w  a0,d0
+    lea     intro_msg_gates(pc),a1
+.his_lp:
+    move.w  (a1)+,d1
+    beq.s   .his_run            ; non-gated op (POKE, PRINT_IDX $32) -> run now
+    cmp.w   d1,d0
+    beq.s   .his_gate
+    addq.l  #2,a1
+    bra.s   .his_lp
+.his_gate:
+    move.w  (a1),d1             ; target $7ae8 frame number
+    cmp.w   $7ae8.w,d1
+    bhi.s   .his_wait           ; $7ae8 < target -> hold until ship reaches frame
+.his_run:
+    move.w  (a0)+,d0
+    jmp     $05195c.l
+.his_wait:
     rts
 
+; (script_pc_lo.w, target_frame_$7ae8.w) pairs from 8 MHz Atari ST ground truth
+intro_msg_gates:
+    dc.w    $019a,607           ; ENTERING THE GAMMA SYSTEM
+    dc.w    $01c2,658           ; ON COURSE FOR GAMMA FIVE - THE PLANET ERIS
+    dc.w    $0202,728           ; ECLIPTIC PLANE LOCK ON
+    dc.w    $022c,819           ; ENTERING ERIS ATMOSPHERE
+    dc.w    $0258,905           ; PROCEEDING UNDER AUTOMATIC PILOT
+    dc.w    $0288,1003          ; ARRIVING 1 MIN 20 SECONDS CAPITAL CITY SPACEPORT
+    dc.w    $02c8,1214          ; MESSAGE RECEIVED FROM STATE PRESIDENTS OFFICE:
+    dc.w    $02fe,1277          ; ON ARRIVAL PLEASE PROCEED BY CAR PROVIDED
+    dc.w    $032e,1305          ; THE KEY IS HELD FOR YOU IN SPACEPORT RECEPTION
+    dc.w    $036c,1619          ; CAPITAL CITY SPACEPORT AHEAD
+    dc.w    $03a6,1773          ; LANDING COMPLETED (touchdown alt=63, sec 07-08)
+    dc.w    $03ce,1810          ; YOU ARE DISEMBARKED ($7a0c->0, mode=1 on foot)
+    dc.w    0
+
 ; ---------------------------------------------------------------------------
-; Hook 3: Main Loop Screen Flip ($05a938)
+; Hook 3: Main Loop Screen Flip ($059978)
 ; ---------------------------------------------------------------------------
 hook_main_flip:
     movem.l d0-d3/a0-a1,-(sp)
@@ -458,81 +483,87 @@ hook_main_flip:
     bsr.w   build_island_tables
 .tbl_ok:
 
-    ; --- Passive Benson Message Logger (decoded ASCII at $05292c when $723a.w != 0) ---
-    tst.w   $723a.w
+    ; --- Passive Benson Message Logger ($7b98.l in $70000..$77fff) ---
+    move.l  $7b98.w,d0
+    cmpi.l  #$70100,d0
+    blo.w   .chk_tel_disc
+    cmpi.l  #$77ff0,d0
+    bhs.w   .chk_tel_disc
+    move.l  benson_last_ptr(pc),d2
+    cmp.l   d2,d0
     beq.w   .chk_tel_disc
-    move.l  $7232.w,d0
-    cmp.l   benson_last_ptr(pc),d0
-    beq.w   .chk_tel_disc
-    lea     $5292c.l,a0
+    move.l  d0,benson_last_ptr
+    ; Filter horizontal scroll ticks of the same message
+    tst.l   d2
+    beq.s   .bl_new
+    cmp.l   d2,d0
+    bls.s   .bl_new
+    move.l  d0,d1
+    sub.l   d2,d1
+    cmpi.l  #80,d1
+    bhs.s   .bl_new
+    movea.l d2,a0
+    subq.w  #1,d1
+.bl_sc:
+    move.b  (a0)+,d3
+    beq.s   .bl_new
+    cmpi.b  #$ff,d3
+    beq.s   .bl_new
+    dbra    d1,.bl_sc
+    bra.s   .chk_tel_disc
+.bl_new:
+    ; Verify at least one non-space printable ASCII char before 0/$ff
+    movea.l d0,a0
     moveq   #47,d1
 .bl_chk:
-    move.b  (a0)+,d2
+    move.b  (a0)+,d3
     beq.s   .chk_tel_disc
-    cmpi.b  #$21,d2
+    cmpi.b  #$ff,d3
+    beq.s   .chk_tel_disc
+    cmpi.b  #$21,d3
     blo.s   .bl_nxt
-    cmpi.b  #$7e,d2
+    cmpi.b  #$7e,d3
     bls.s   .bl_ok
 .bl_nxt:
     dbra    d1,.bl_chk
     bra.s   .chk_tel_disc
 .bl_ok:
-    move.l  d0,benson_last_ptr
-    ; Compare with newest slot benson_log_bufs[0] to avoid duplicates
-    lea     $5292c.l,a0
-    lea     benson_log_bufs(pc),a1
-    tst.b   benson_log_cnt
-    beq.s   .bl_store
-    moveq   #47,d1
-.bl_cmp:
-    move.b  (a0)+,d2
-    cmp.b   (a1)+,d2
-    bne.s   .bl_store
-    tst.b   d2
-    beq.s   .chk_tel_disc
-    dbra    d1,.bl_cmp
-    bra.s   .chk_tel_disc
-.bl_store:
-    ; Shift slots [0..6] -> [1..7] (52 bytes each = 13 longs)
-    lea     benson_log_bufs+7*52(pc),a0
-    lea     benson_log_bufs+8*52(pc),a1
-    move.w  #(7*13)-1,d1
+    ; Shift benson_log[0..6] -> [1..7], store newest at [0]
+    lea     benson_log+28(pc),a0
+    moveq   #6,d1
 .bl_sh:
-    move.l  -(a0),-(a1)
+    move.l  -(a0),4(a0)
     dbra    d1,.bl_sh
-    ; Copy up to 48 chars from $05292c into slot 0
-    lea     $5292c.l,a0
-    lea     benson_log_bufs(pc),a1
-    moveq   #47,d1
-.bl_cp:
-    move.b  (a0)+,d2
-    move.b  d2,(a1)+
-    beq.s   .bl_cnt
-    dbra    d1,.bl_cp
-    clr.b   (a1)
-.bl_cnt:
+    move.l  d0,benson_log
     cmpi.b  #8,benson_log_cnt
     bhs.s   .chk_tel_disc
     addq.b  #1,benson_log_cnt
 
     ; --- Passive Transporter Discovery & Per-Island Fog-of-War ---
 .chk_tel_disc:
-    tst.w   $713c.w             ; negative = in space
+    tst.w   $7aa8.w             ; negative = in space
     bmi.s   .chk_qs_req
-    cmpi.w  #$78,$713c.w        ; VOID?
+    cmpi.w  #$78,$7aa8.w        ; VOID?
     bhs.s   .chk_qs_req
-    tst.l   $6f44.w             ; no active island?
+    tst.l   $7894.w             ; no active island?
     beq.s   .chk_qs_req
-    move.w  $6fde.w,d1          ; current island_id
+    move.w  $794e.w,d1          ; current island_id
     beq.s   .chk_qs_req
     cmpi.w  #63,d1
     bhi.s   .chk_qs_req
 
+    ; Must be on the ground to record visits (on foot/car/indoors $7a8e==1, or landed alt < $40)
+    cmpi.w  #1,$7a8e.w
+    beq.s   .td_on_ground
+    cmpi.l  #$40,$7a30.w
+    bhs.s   .chk_qs_req
+.td_on_ground:
+
     ; Mark current sector visited in visited_islands[island_id * 32]
-    move.l  $70c2.w,d0
+    move.l  $7a2c.w,d0
     swap    d0
     andi.w  #15,d0              ; sx
-    move.l  $70ca.w,d2
+    move.l  $7a34.w,d2
     swap    d2
     andi.w  #15,d2              ; sy
     lsl.w   #4,d2
@@ -547,7 +578,7 @@ hook_main_flip:
     bset    d0,(a0,d2.w)
 
     moveq   #0,d2               ; k = 0..9
-    lea     $641d+$100.w,a0     ; $641d(oid=64*4=$100)
+    lea     $6fa9+$100.w,a0     ; $6fa9(oid=64*4=$100)
 .td_lp:
     cmp.b   (a0),d1
     bne.s   .td_nx
@@ -560,7 +591,7 @@ hook_main_flip:
     cmpi.w  #10,d2
     blt.s   .td_lp
 
-    ; --- Quick Save / Quick Load Dispatch ($0e0000 + slot * $2c00) ---
+    ; --- Quick Save / Quick Load Dispatch ($0d0000 + slot * $2800) ---
 .chk_qs_req:
     tst.b   ovl_active
     bne.w   .chk_ap_cleanup
@@ -576,21 +607,21 @@ hook_main_flip:
     move.w  d0,d1
     addi.b  #'1',d1
     move.b  d1,qs_toast_slot
-    mulu.w  #$2c00,d0
-    movea.l #$0e0000,a1
+    mulu.w  #$2800,d0
+    movea.l #$0d0000,a1
     adda.l  d0,a1
     move.l  #$51534156,(a1)+    ; "QSAV" magic
     move.w  known_teleports(pc),(a1)+
     clr.w   (a1)+
-    lea     $6ff44.l,a0
+    lea     $70100.l,a0
     move.l  (a0)+,(a1)+
     move.l  (a0)+,(a1)+
     move.l  (a0)+,(a1)+
     move.l  (a0)+,(a1)+
-    lea     $5550.w,a0          ; $2056 bytes = 4139 words
-    move.w  #4138,d1
+    lea     $6140.w,a0
+    move.w  #($1cd8/4)-1,d1
 .qs_cp1:
-    move.w  (a0)+,(a1)+
+    move.l  (a0)+,(a1)+
     dbra    d1,.qs_cp1
     lea     visited_islands,a0
     move.w  #511,d1
@@ -598,7 +629,7 @@ hook_main_flip:
     move.l  (a0)+,(a1)+
     dbra    d1,.qs_cp2
     move.b  #1,qs_toast_msg
-    move.w  $53096.l,d0
+    move.w  $51d98.l,d0
     addi.w  #125,d0
     move.w  d0,qs_toast_end
     bra.w   .chk_ap_cleanup
@@ -609,28 +640,28 @@ hook_main_flip:
     move.w  d0,d1
     addi.b  #'1',d1
     move.b  d1,qs_toast_slot
-    mulu.w  #$2c00,d0
-    movea.l #$0e0000,a0
+    mulu.w  #$2800,d0
+    movea.l #$0d0000,a0
     adda.l  d0,a0
     cmpi.l  #$51534156,(a0)+    ; valid "QSAV" magic?
     beq.s   .ql_valid
     move.b  #3,qs_toast_msg
-    move.w  $53096.l,d0
+    move.w  $51d98.l,d0
     addi.w  #100,d0
     move.w  d0,qs_toast_end
     bra.s   .chk_ap_cleanup
 .ql_valid:
     move.w  (a0)+,known_teleports
     addq.l  #2,a0
-    lea     $6ff44.l,a1
+    lea     $70100.l,a1
     move.l  (a0)+,(a1)+
     move.l  (a0)+,(a1)+
     move.l  (a0)+,(a1)+
     move.l  (a0)+,(a1)+
-    lea     $5550.w,a1
-    move.w  #4138,d1
+    lea     $6140.w,a1
+    move.w  #($1cd8/4)-1,d1
 .ql_cp1:
-    move.w  (a0)+,(a1)+
+    move.l  (a0)+,(a1)+
     dbra    d1,.ql_cp1
     lea     visited_islands,a1
     move.w  #511,d1
@@ -642,23 +673,24 @@ hook_main_flip:
     clr.b   ovl_open_req
     clr.b   ovl_active
     move.b  #2,qs_toast_msg
-    move.w  $53096.l,d0
+    move.w  $51d98.l,d0
     addi.w  #125,d0
     move.w  d0,qs_toast_end
     movem.l (sp)+,d0-d3/a0-a1
     addq.l  #4,sp               ; drop hook_main_flip return address
-    jsr     $00005554.l
-    jsr     $00059c2c.l
-    jmp     $00059b6e.l
+    jsr     $00006144.l
+    jsr     $00058ec8.l
+    jmp     $00058e34.l
 
     ; --- Autopilot Arrival Cleanup (always active, even with overlay open) ---
 .chk_ap_cleanup:
     tst.b   ap_active
     beq.s   .chk_ovl_open
-    cmpi.w  #2,$7122.w          ; 2 = in space
+    cmpi.w  #2,$7a8e.w          ; 2 = in space (1 = outdoors, 0 = indoors)
     beq.s   .chk_ovl_open
     clr.b   ap_active
-    move.l  #$ff001000,$7248.w
+    move.l  #$ff001000,$7bac.w
+    clr.w   $7a1c.w
 
     ; --- Non-Blocking Tabbed Overlay Open / Step / Blit ---
 .chk_ovl_open:
@@ -688,7 +720,7 @@ hook_main_flip:
 .chk_qs_toast:
     tst.b   qs_toast_msg
     beq.s   .mf_done
-    move.w  $53096.l,d0
+    move.w  $51d98.l,d0
     sub.w   qs_toast_end(pc),d0
     bmi.s   .draw_qst
     clr.b   qs_toast_msg
@@ -697,14 +729,14 @@ hook_main_flip:
     bsr.w   draw_qs_toast
 .mf_done:
     movem.l (sp)+,d0-d3/a0-a1
-    ; Execute original instructions at $05a938..$05a941
-    move.w  a0,$72b2.w
+    ; Execute original instructions at $059978..$059981
+    move.w  a0,$7c16.w
     move.b  $42c01.l,d0
     rts
 
 ; ---------------------------------------------------------------------------
-; Non-Blocking Unified 6-Tab Overlay (M=Map, I=Inv, H=Log, T=Tel, P=Trans, ?=Keys)
-; Renders into ovl_save_buf ($0d8000, 21760 bytes) and blits to $42c00.l
+; Non-Blocking Unified 5-Tab Overlay (M=Map, I=Inv, H=Log, T=Tel, ?=Keys)
+; Renders into ovl_save_buf ($0c8000, 21760 bytes) and blits to $42c00.l
 ; each frame so the game continues running live underneath.
 ; ---------------------------------------------------------------------------
 ovl_open:
@@ -713,18 +745,15 @@ ovl_open:
     move.l  #ovl_save_buf,ovl_screen
     move.b  #$ff,ovl_key
     clr.b   ovl_joy
-    clr.b   $7056.w             ; clear live joystick while overlay opens
-    clr.b   trn_sel
-    clr.b   trn_col
-    clr.b   trn_port_sel
+    clr.b   $79c2.w             ; clear live joystick while overlay opens
     clr.b   inv_sel
 
-    ; Init map cursor to current player local sector (from $70c2.l, $70ca.l)
-    move.l  $70c2.w,d0
+    ; Init map cursor to current player local sector (from $7a2c.l, $7a34.l)
+    move.l  $7a2c.w,d0
     swap    d0
     andi.w  #15,d0
     move.w  d0,map_cx
-    move.l  $70ca.w,d0
+    move.l  $7a34.w,d0
     swap    d0
     andi.w  #15,d0
     move.w  d0,map_cy
@@ -739,7 +768,7 @@ ovl_open:
     clr.b   cursor_drawn
     clr.b   mouse_pkt_state
     clr.b   mouse_enabled
-    move.w  $53096.l,d0
+    move.w  $51d98.l,d0
     addq.w  #8,d0
     move.w  d0,joy_next_vbl
 
@@ -801,11 +830,11 @@ ovl_step:
     bsr.w   ikbd_send
     clr.b   mouse_enabled
 .os_isl_pos:
-    move.l  $70c2.w,d0
+    move.l  $7a2c.w,d0
     swap    d0
     andi.w  #15,d0
     move.w  d0,map_cx
-    move.l  $70ca.w,d0
+    move.l  $7a34.w,d0
     swap    d0
     andi.w  #15,d0
     move.w  d0,map_cy
@@ -831,15 +860,11 @@ ovl_step:
     beq.w   .tab_h
     cmpi.b  #$14,d0             ; T
     beq.w   .tab_t
-    cmpi.b  #$19,d0             ; P
-    beq.w   .tab_p
     cmpi.b  #$62,d0             ; HELP
     beq.w   .tab_k
     cmpi.b  #$35,d0             ; '/' or '?'
     beq.w   .tab_k
 
-    cmpi.b  #4,ovl_tab          ; Transport tab keys
-    beq.w   .trn_keys
     cmpi.b  #1,ovl_tab          ; Inventory tab keys
     beq.w   .inv_keys
 
@@ -878,118 +903,6 @@ ovl_step:
     bne.w   .sp_autopilot
     bra.w   .ov_mouse
 
-.trn_keys:
-    cmpi.b  #$48,d0             ; Up
-    beq.s   .trn_up
-    cmpi.b  #$11,d0             ; W
-    beq.s   .trn_up
-    cmpi.b  #$50,d0             ; Down
-    beq.w   .trn_dn
-    cmpi.b  #$1f,d0             ; S
-    beq.w   .trn_dn
-    cmpi.b  #$4b,d0             ; Left
-    beq.s   .trn_lt
-    cmpi.b  #$1e,d0             ; A
-    beq.s   .trn_lt
-    cmpi.b  #$4d,d0             ; Right
-    beq.s   .trn_rt
-    cmpi.b  #$20,d0             ; D
-    beq.s   .trn_rt
-    cmpi.b  #$1c,d0             ; Return -> highlight route or jump to port on Map
-    beq.w   .trn_sel_ret
-    cmpi.b  #$2e,d0             ; C -> clear route highlight
-    beq.w   .trn_clr
-    bra.w   .ov_joy
-.trn_lt:
-    tst.b   trn_cnt
-    beq.w   .ovl_poll
-    clr.b   trn_col
-    bra.w   .ovl_redraw
-.trn_rt:
-    tst.b   trn_port_cnt
-    beq.w   .ovl_poll
-    move.b  #1,trn_col
-    bra.w   .ovl_redraw
-.trn_up:
-    tst.b   trn_col
-    bne.s   .trn_pup
-    tst.b   trn_cnt
-    beq.w   .ovl_poll
-    tst.b   trn_sel
-    bne.s   .tu_1
-    move.b  trn_cnt(pc),trn_sel
-.tu_1:
-    subq.b  #1,trn_sel
-    bra.w   .ovl_redraw
-.trn_pup:
-    tst.b   trn_port_cnt
-    beq.w   .ovl_poll
-    tst.b   trn_port_sel
-    bne.s   .tpu_1
-    move.b  trn_port_cnt(pc),trn_port_sel
-.tpu_1:
-    subq.b  #1,trn_port_sel
-    bra.w   .ovl_redraw
-.trn_dn:
-    tst.b   trn_col
-    bne.s   .trn_pdn
-    tst.b   trn_cnt
-    beq.w   .ovl_poll
-    addq.b  #1,trn_sel
-    move.b  trn_cnt(pc),d1
-    cmp.b   trn_sel(pc),d1
-    bhi.w   .ovl_redraw
-    clr.b   trn_sel
-    bra.w   .ovl_redraw
-.trn_pdn:
-    tst.b   trn_port_cnt
-    beq.w   .ovl_poll
-    addq.b  #1,trn_port_sel
-    move.b  trn_port_cnt(pc),d1
-    cmp.b   trn_port_sel(pc),d1
-    bhi.w   .ovl_redraw
-    clr.b   trn_port_sel
-    bra.w   .ovl_redraw
-.trn_sel_ret:
-    tst.b   trn_col
-    bne.s   .trn_port_ret
-    tst.b   trn_cnt
-    beq.w   .ovl_poll
-    moveq   #0,d0
-    move.b  trn_sel(pc),d0
-    mulu.w  #12,d0
-    lea     trn_routes(pc),a0
-    adda.w  d0,a0
-    move.l  (a0),trn_hl_ptr
-    move.w  $6fde.w,trn_hl_iid
-    move.b  4(a0),trn_hl_type
-    move.b  5(a0),trn_hl_n0
-    move.b  6(a0),trn_hl_n1
-    clr.b   ovl_tab             ; switch to Map tab with route highlighted!
-    bra.w   .ovl_redraw
-.trn_port_ret:
-    tst.b   trn_port_cnt
-    beq.w   .ovl_poll
-    moveq   #0,d0
-    move.b  trn_port_sel(pc),d0
-    lea     trn_port_sids(pc),a0
-    moveq   #0,d1
-    move.b  (a0,d0.w),d1
-    cmpi.b  #$ff,d1
-    beq.w   .ovl_poll
-    move.w  d1,d0
-    andi.w  #15,d0
-    move.w  d0,map_cx
-    lsr.w   #4,d1
-    andi.w  #15,d1
-    move.w  d1,map_cy
-    clr.b   ovl_tab             ; switch to Map tab with cursor on port!
-    bra.w   .ovl_redraw
-.trn_clr:
-    clr.l   trn_hl_ptr
-    clr.w   trn_hl_iid
-    bra.w   .ovl_redraw
-
 .inv_keys:
     cmpi.b  #$48,d0             ; Up
     beq.s   .inv_up
@@ -1003,7 +916,7 @@ ovl_step:
     beq.s   .inv_equip
     bra.w   .ov_joy
 .inv_up:
-    move.w  $563c.w,d1
+    move.w  $61cc.w,d1
     ble.w   .ovl_poll
     cmpi.w  #10,d1
     ble.s   .iu_ok
@@ -1016,7 +929,7 @@ ovl_step:
     subq.b  #1,inv_sel
     bra.w   .ovl_redraw
 .inv_dn:
-    move.w  $563c.w,d1
+    move.w  $61cc.w,d1
     ble.w   .ovl_poll
     cmpi.w  #10,d1
     ble.s   .id_ok
@@ -1028,7 +941,7 @@ ovl_step:
     clr.b   inv_sel
     bra.w   .ovl_redraw
 .inv_equip:
-    move.w  $563c.w,d2
+    move.w  $61cc.w,d2
     cmpi.w  #2,d2
     blt.w   .ovl_poll
     cmpi.w  #10,d2
@@ -1040,37 +953,34 @@ ovl_step:
     beq.w   .ovl_poll
     cmp.w   d2,d3
     bhs.w   .ovl_poll
-    ; Rotate $563e[0..d2-1] left d3 times
+    ; Rotate $61ce[0..d2-1] left d3 times
     subq.w  #1,d3
 .ie_rot_outer:
-    lea     $563e.w,a0
-    move.b  (a0),d0             ; save first item
+    lea     $61ce.w,a0
+    move.b  (a0),d0
     move.w  d2,d1
-    subq.w  #2,d1               ; copy d2-1 bytes
+    subq.w  #2,d1
 .ie_rot_inner:
     move.b  1(a0),(a0)+
     dbra    d1,.ie_rot_inner
     move.b  d0,(a0)
     dbra    d3,.ie_rot_outer
-    ; Update game HUD active inventory pointer ($4e390.l) and refresh counter ($4e394.w)
+    ; Update HUD active inventory pointer ($4ddcc.l) and trigger redraw ($4ddd0.w)
     moveq   #0,d0
-    move.b  $563e.w,d0
-    move.w  d0,d1
-    add.w   d1,d1
+    move.b  $61ce.w,d0
+    lsl.w   #2,d0
     movea.l $4bd10.l,a0
-    moveq   #0,d2
-    move.w  (a0,d1.w),d2
-    adda.l  d2,a0
+    adda.l  (a0,d0.w),a0
     lea     -16(a0),a0
-    move.l  a0,$4e390.l
-    jsr     $0004e326.l         ; patch Transporter 0..9 / Door Key A..J char
-    move.w  #16,$4e394.l        ; trigger HUD inventory box redraw
+    move.l  a0,$4ddcc.l
+    jsr     $0004dd60.l
+    move.w  #16,$4ddd0.l
     clr.b   inv_sel
     bra.w   .ovl_redraw
 
 .tab_next:
     addq.b  #1,ovl_tab
-    cmpi.b  #6,ovl_tab
+    cmpi.b  #5,ovl_tab
     blo.w   .ovl_redraw
     clr.b   ovl_tab
     bra.w   .ovl_redraw
@@ -1094,15 +1004,10 @@ ovl_step:
     beq.w   .ovl_exit
     move.b  #3,ovl_tab
     bra.w   .ovl_redraw
-.tab_p:
+.tab_k:
     cmpi.b  #4,ovl_tab
     beq.w   .ovl_exit
     move.b  #4,ovl_tab
-    bra.w   .ovl_redraw
-.tab_k:
-    cmpi.b  #5,ovl_tab
-    beq.w   .ovl_exit
-    move.b  #5,ovl_tab
     bra.w   .ovl_redraw
 
 .ov_mouse:
@@ -1179,6 +1084,7 @@ ovl_step:
     move.w  cursor_y(pc),d3
     tst.b   space_mode
     bne.s   .om_ui_moons
+    ; System view: click AP status at (184..308, 18..28) -> cancel autopilot
     tst.b   ap_active
     beq.s   .om_ui_zoom
     cmpi.w  #184,d2
@@ -1193,6 +1099,7 @@ ovl_step:
     move.b  #1,ap_cut_req
     bra.w   .ovl_redraw
 .om_ui_zoom:
+    ; System view: click "MOONS" label at (70..210, 78..90) -> zoom into moons
     cmpi.w  #70,d2
     blo.s   .om_rmb_chk
     cmpi.w  #210,d2
@@ -1203,6 +1110,7 @@ ovl_step:
     bhi.s   .om_rmb_chk
     bra.w   .sp_enter
 .om_ui_moons:
+    ; Moons view: click "[BACK]" at (250..308, 18..28) -> return to system
     cmpi.w  #250,d2
     blo.s   .om_ui_map_off
     cmpi.w  #308,d2
@@ -1237,13 +1145,13 @@ ovl_step:
 .ov_joy:
     move.b  ovl_joy(pc),d0
     bne.s   .j_act
-    move.w  $53096.l,joy_next_vbl
+    move.w  $51d98.l,joy_next_vbl
     bra.w   .os_chk_live
 .j_act:
-    move.w  $53096.l,d1
+    move.w  $51d98.l,d1
     sub.w   joy_next_vbl(pc),d1
     bmi.w   .os_chk_live
-    move.w  $53096.l,d1
+    move.w  $51d98.l,d1
     addq.w  #6,d1
     move.w  d1,joy_next_vbl
     btst    #7,d0
@@ -1304,7 +1212,7 @@ ovl_step:
     clr.b   moon_sel
     bra.w   .ovl_redraw
 .sp_autopilot:
-    cmpi.w  #2,$7122.w          ; only engage autopilot while actually in space
+    cmpi.w  #2,$7a8e.w          ; only engage autopilot while actually in space
     bne.w   .ovl_poll
     moveq   #0,d0
     move.b  space_sel(pc),d0
@@ -1316,15 +1224,15 @@ ovl_step:
     tst.b   moon_sel
     beq.s   .spa_parent
     moveq   #0,d1
-    move.b  4(a0),d1
+    move.b  4(a0),d1            ; first_moon
     add.b   moon_sel(pc),d1
     subq.w  #1,d1
     lsl.w   #3,d1
     lea     sys_moons(pc),a1
-    move.b  (a1,d1.w),d0
+    move.b  (a1,d1.w),d0        ; moon planet_id
     bra.s   .spa_set
 .spa_parent:
-    move.b  5(a0),d0
+    move.b  5(a0),d0            ; body planet_id
 .spa_set:
     move.b  d0,d1
     bsr.w   is_body_dead
@@ -1422,20 +1330,20 @@ ovl_step:
     bne.w   .ocl_dirty
     bra.w   .os_chk_dirty
 .ocl_isl:
-    move.w  $6fde.w,d0
+    move.w  $794e.w,d0
     cmp.w   ovl_last_island(pc),d0
-    bne.w   .ocl_dirty
-    move.l  $70c2.w,d0
+    bne.s   .ocl_dirty
+    move.l  $7a2c.w,d0
     swap    d0
     andi.w  #15,d0
     lsl.w   #8,d0
-    move.l  $70ca.w,d1
+    move.l  $7a34.w,d1
     swap    d1
     andi.w  #15,d1
     or.w    d1,d0
     cmp.w   ovl_last_sec(pc),d0
     bne.s   .ocl_dirty
-    move.w  $7156.w,d0
+    move.w  $7ac2.w,d0
     addi.w  #$80,d0
     lsr.w   #8,d0
     andi.w  #3,d0
@@ -1445,8 +1353,8 @@ ovl_step:
 .ocl_not_map:
     cmpi.b  #1,d0
     bne.s   .ocl_not_inv
-    move.w  $563c.w,d0
-    tst.w   $7144.w
+    move.w  $61cc.w,d0
+    tst.w   $7ab0.w
     bpl.s   .ocl_i1
     ori.w   #$8000,d0
 .ocl_i1:
@@ -1459,22 +1367,15 @@ ovl_step:
     move.b  benson_log_cnt(pc),d0
     cmp.b   ovl_last_log_cnt(pc),d0
     bne.s   .ocl_dirty
-    move.l  benson_last_ptr(pc),d0
+    move.l  benson_log(pc),d0
     cmp.l   ovl_last_log_ptr(pc),d0
     bne.s   .ocl_dirty
     bra.s   .os_chk_dirty
 .ocl_not_log:
     cmpi.b  #3,d0
-    bne.s   .ocl_not_tel
+    bne.s   .os_chk_dirty
     move.w  known_teleports(pc),d0
     cmp.w   ovl_last_tel(pc),d0
-    bne.s   .ocl_dirty
-    bra.s   .os_chk_dirty
-.ocl_not_tel:
-    cmpi.b  #4,d0
-    bne.s   .os_chk_dirty
-    move.w  $6fde.w,d0
-    cmp.w   ovl_last_island(pc),d0
     beq.s   .os_chk_dirty
 .ocl_dirty:
     move.b  #1,ovl_dirty
@@ -1509,8 +1410,6 @@ ovl_redraw_buf:
     beq.s   .rd_log
     cmpi.b  #3,d0
     beq.s   .rd_tel
-    cmpi.b  #4,d0
-    beq.s   .rd_trn
     bsr.w   draw_keys_tab
     bra.s   .rd_snap
 .rd_map:
@@ -1527,36 +1426,33 @@ ovl_redraw_buf:
     bra.s   .rd_snap
 .rd_tel:
     bsr.w   draw_tel_tab
-    bra.s   .rd_snap
-.rd_trn:
-    bsr.w   draw_trn_tab
 .rd_snap:
     bsr.w   calc_dead_mask
     move.l  d0,ovl_dead_mask
     move.b  ap_active(pc),ovl_last_ap
-    move.w  $6fde.w,ovl_last_island
-    move.l  $70c2.w,d0
+    move.w  $794e.w,ovl_last_island
+    move.l  $7a2c.w,d0
     swap    d0
     andi.w  #15,d0
     lsl.w   #8,d0
-    move.l  $70ca.w,d1
+    move.l  $7a34.w,d1
     swap    d1
     andi.w  #15,d1
     or.w    d1,d0
     move.w  d0,ovl_last_sec
-    move.w  $7156.w,d0
+    move.w  $7ac2.w,d0
     addi.w  #$80,d0
     lsr.w   #8,d0
     andi.w  #3,d0
     move.w  d0,ovl_last_hdg
-    move.w  $563c.w,d0
-    tst.w   $7144.w
+    move.w  $61cc.w,d0
+    tst.w   $7ab0.w
     bpl.s   .rds_i1
     ori.w   #$8000,d0
 .rds_i1:
     move.w  d0,ovl_last_inv
     move.b  benson_log_cnt(pc),ovl_last_log_cnt
-    move.l  benson_last_ptr(pc),ovl_last_log_ptr
+    move.l  benson_log(pc),ovl_last_log_ptr
     move.w  known_teleports(pc),ovl_last_tel
     clr.b   ovl_dirty
     rts
@@ -1579,13 +1475,13 @@ ovl_blit_to_back:
     rts
 
 ; ---------------------------------------------------------------------------
-; Shared Tab Bar: MAP INV LOG TEL TRN KEY at (d0.w, 4), spacing=29px
+; Shared Tab Bar: [M]MAP [I]INV [H]LOG [T]TEL [?]KEY at (d0.w, 4), spacing=35px
 ; ---------------------------------------------------------------------------
 ovl_draw_tabs:
     movem.l d0-d6/a0-a1,-(sp)
     move.w  d0,d5               ; base_x
     lea     tab_ptrs(pc),a1
-    moveq   #0,d6               ; idx = 0..5
+    moveq   #0,d6               ; idx = 0..4
 .dt_lp:
     moveq   #6,d4               ; inactive blue
     cmp.b   ovl_tab(pc),d6
@@ -1600,14 +1496,14 @@ ovl_draw_tabs:
     bne.s   .dt_nx
     move.w  d5,d0
     moveq   #12,d1
-    moveq   #18,d2
+    moveq   #30,d2
     moveq   #1,d3
     moveq   #14,d4
     bsr.w   map_fill_rect
 .dt_nx:
-    addi.w  #29,d5
+    addi.w  #35,d5
     addq.w  #1,d6
-    cmpi.w  #6,d6
+    cmpi.w  #5,d6
     blt.s   .dt_lp
     movem.l (sp)+,d0-d6/a0-a1
     rts
@@ -1616,8 +1512,16 @@ ovl_draw_tabs:
 ; Tab 0: Planet & Island Map
 ; ---------------------------------------------------------------------------
 draw_map_tab:
-    bsr.w   is_in_space
-    bne.w   map_in_space
+    tst.w   $7aa8.w             ; negative = in space
+    bmi.w   map_in_space
+    cmpi.w  #$78,$7aa8.w        ; VOID (deep space)?
+    bhs.w   map_in_space
+    tst.l   $7894.w             ; no active island?
+    beq.w   map_in_space
+    move.w  $794e.w,d0          ; guard against dummy/pocket island (0 or >63)
+    beq.w   map_in_space
+    cmpi.w  #63,d0
+    bhi.w   map_in_space
 
     ; Outer frame around 128x128 island map: (5,3) .. (134,132)
     moveq   #5,d0
@@ -1627,7 +1531,7 @@ draw_map_tab:
     bsr.w   map_draw_box
 
     ; Draw 16x16 island grid with per-island Fog-of-War
-    move.w  $6fde.w,d0
+    move.w  $794e.w,d0
     lsl.w   #5,d0
     lea     visited_islands,a4
     adda.w  d0,a4               ; a4 = 32-byte visited bitmap for current island
@@ -1670,10 +1574,10 @@ draw_map_tab:
     moveq   #10,d4
     bsr.w   map_fill_rect
 
-    ; Check roads at $1aac0 + sid*4 (bytes +1 = ew_end, +3 = ns_end)
+    ; Check roads at $1e000 + sid*4 (bytes +1 = ew_end, +3 = ns_end)
     move.w  d7,d4
     lsl.w   #2,d4
-    lea     $1aac0.l,a0
+    lea     $1e000,a0
     tst.b   1(a0,d4.w)
     beq.s   .no_ew
     movem.w (sp),d0-d1
@@ -1685,7 +1589,7 @@ draw_map_tab:
 .no_ew:
     move.w  d7,d4
     lsl.w   #2,d4
-    lea     $1aac0.l,a0
+    lea     $1e000,a0
     tst.b   3(a0,d4.w)
     beq.s   .no_ns
     movem.w (sp),d0-d1
@@ -1695,10 +1599,10 @@ draw_map_tab:
     moveq   #1,d4
     bsr.w   map_fill_rect
 .no_ns:
-    ; Check building at $4cf0 + sid*4
+    ; Check building at $abdc + sid*4
     move.w  d7,d4
     lsl.w   #2,d4
-    lea     $4cf0.w,a0
+    lea     $abdc.l,a0
     tst.l   (a0,d4.w)
     beq.s   .no_bld
     movem.w (sp),d0-d1
@@ -1720,7 +1624,7 @@ draw_map_tab:
     blt.w   .sy_lp
 
     ; Draw visited island landmarks (orange 4x4 squares)
-    move.w  $6fde.w,d2
+    move.w  $794e.w,d2
     bsr.w   get_island_name_ptr
     cmpa.w  #0,a0
     beq.s   .lmks_done
@@ -1743,11 +1647,11 @@ draw_map_tab:
     move.w  d0,d1
     andi.w  #15,d0
     lsl.w   #3,d0
-    addq.w  #8,d0
+    addq.w  #8,d0               ; 6 + sx*8 + 2
     lsr.w   #4,d1
     andi.w  #15,d1
     lsl.w   #3,d1
-    addq.w  #6,d1
+    addq.w  #6,d1               ; 4 + sy*8 + 2
     moveq   #4,d2
     moveq   #4,d3
     moveq   #14,d4
@@ -1757,16 +1661,13 @@ draw_map_tab:
     dbra    d6,.lmk_lp
 .lmks_done:
 
-    ; Highlight selected Bus/Taxi route if active on this island
-    bsr.w   draw_map_route_hl
-
     ; Player sector (white inner 6x6 box)
-    move.l  $70c2.w,d0
+    move.l  $7a2c.w,d0
     swap    d0
     andi.w  #15,d0
     lsl.w   #3,d0
     addq.w  #7,d0
-    move.l  $70ca.w,d1
+    move.l  $7a34.w,d1
     swap    d1
     andi.w  #15,d1
     lsl.w   #3,d1
@@ -1787,35 +1688,36 @@ draw_map_tab:
     bsr.w   map_draw_box
 
     ; Overlay sky-blue 2x2 dots for any Transporter 0..9 on this island
-    move.w  $6fde.w,d6          ; current island_id
+    move.w  $794e.w,d6          ; current island_id
     moveq   #0,d5               ; k = 0..9
 .tp_pin_lp:
     move.w  d5,d4
     addi.w  #64,d4
     lsl.w   #2,d4               ; a0_off = (64+k)*4
-    lea     $641d.w,a0
+    lea     $6fa9.w,a0
     cmp.b   (a0,d4.w),d6
     bne.s   .tp_pin_nx
+    ; Compute local (lx, lz)
     move.w  d6,d3
     add.w   d3,d3
     lea     island_x0(pc),a0
     move.w  (a0,d3.w),d0
-    lea     $581c.w,a0
+    lea     $63a8.w,a0
     move.l  (a0,d4.w),d1
     swap    d1
     sub.w   d0,d1
-    andi.w  #15,d1
+    andi.w  #15,d1              ; lx
     lea     island_z0(pc),a0
     move.w  (a0,d3.w),d0
-    lea     $601c.w,a0
+    lea     $6ba8.w,a0
     move.l  (a0,d4.w),d2
     swap    d2
     sub.w   d0,d2
-    andi.w  #15,d2
+    andi.w  #15,d2              ; lz
     lsl.w   #3,d1
-    addi.w  #9,d1
+    addi.w  #9,d1               ; 6 + lx*8 + 3
     lsl.w   #3,d2
-    addq.w  #7,d2
+    addq.w  #7,d2               ; 4 + lz*8 + 3
     move.w  d1,d0
     move.w  d2,d1
     moveq   #2,d2
@@ -1831,10 +1733,10 @@ draw_map_tab:
     move.w  #144,d0
     bsr.w   ovl_draw_tabs
 
-    ; Planet name from $00796a + ($713c.w * 2)
-    move.w  $713c.w,d0
+    ; Planet name from $0081dc + ($7aa8.w * 2)
+    move.w  $7aa8.w,d0
     add.w   d0,d0
-    lea     $796a.w,a0
+    lea     $81dc.l,a0
     adda.w  d0,a0
     moveq   #8,d2
     move.w  #144,d0
@@ -1843,8 +1745,8 @@ draw_map_tab:
     bsr.w   map_draw_fixed
 
     ; Island name
-    move.w  $6fde.w,d2
-    bsr.w   get_island_name_ptr
+    move.w  $794e.w,d2
+    bsr.w   get_island_name_ptr ; a0 = 20-char island name
     cmpa.w  #0,a0
     beq.s   .no_iname
     moveq   #20,d2
@@ -1909,200 +1811,48 @@ draw_map_tab:
     moveq   #15,d4
     bsr.w   map_draw_str
 
-    ; Cursor landmark description (or UNEXPLORED if fogged) + route status + bearing
+    ; Cursor landmark description (or UNEXPLORED if fogged) + Bearing/Distance
     bsr.w   draw_map_cursor_desc
-    bsr.w   draw_map_route_status
     bsr.w   draw_map_bearing
 
     lea     str_arrows(pc),a0
     move.w  #144,d0
-    moveq   #100,d1
+    moveq   #102,d1
     moveq   #6,d4
     bsr.w   map_draw_str
     lea     str_close(pc),a0
     move.w  #144,d0
-    moveq   #112,d1
+    moveq   #114,d1
     moveq   #6,d4
     bsr.w   map_draw_str
-    lea     str_credit(pc),a0
-    move.w  #144,d0
-    moveq   #124,d1
-    moveq   #1,d4
-    bsr.w   map_draw_str
-    rts
-
-; Draw selected Bus/Taxi route waypoints on the 16x16 map:
-;   - bit 7 set ($80) on byte 1 = STOP (4x4 bright white square, color 8)
-;   - bit 7 clear              = path (2x2 cyan dot, color 9)
-draw_map_route_hl:
-    movem.l d0-d7/a0,-(sp)
-    move.l  trn_hl_ptr(pc),d0
-    beq.s   .dmrh_done
-    move.w  $6fde.w,d1
-    cmp.w   trn_hl_iid(pc),d1
-    bne.s   .dmrh_done
-    movea.l d0,a0
-    moveq   #79,d7              ; max 80 waypoints guard
-.dmrh_lp:
-    tst.w   (a0)
-    bmi.s   .dmrh_done
-    moveq   #0,d0
-    move.b  (a0)+,d0
-    andi.w  #15,d0              ; sx
-    move.b  (a0)+,d5            ; raw y byte (bit 7 = stop flag)
-    moveq   #0,d1
-    move.b  d5,d1
-    andi.w  #15,d1              ; sy
-    lsl.w   #3,d0
-    lsl.w   #3,d1
-    btst    #7,d5
-    bne.s   .dmrh_stop
-    addq.w  #7,d0               ; 6 + sx*8 + 1? wait: center is 6 + sx*8 + 3 = +9
-    addq.w  #2,d0               ; +9
-    addq.w  #7,d1               ; 4 + sy*8 + 3 = +7
-    moveq   #2,d2
-    moveq   #2,d3
-    moveq   #9,d4               ; cyan dot for path
-    bra.s   .dmrh_drw
-.dmrh_stop:
-    addq.w  #8,d0               ; 6 + sx*8 + 2
-    addq.w  #6,d1               ; 4 + sy*8 + 2
-    moveq   #4,d2
-    moveq   #4,d3
-    moveq   #8,d4               ; bright white square for stop
-.dmrh_drw:
-    bsr.w   map_fill_rect
-    dbra    d7,.dmrh_lp
-.dmrh_done:
-    movem.l (sp)+,d0-d7/a0
-    rts
-
-; Context-aware route status at (144, 80):
-;   - Cursor on STOP:  "BUS XX STOP" / "TAXI STOP" (white 8)
-;   - Cursor on PATH:  "BUS XX ROUTE" / "TAXI ROUTE" (cyan 9)
-;   - Off route:       "SHOW:BUS XX" / "SHOW:TAXI" (dim blue 6)
-draw_map_route_status:
-    movem.l d0-d7/a0,-(sp)
-    move.w  #144,d0
-    moveq   #80,d1
-    move.w  #172,d2
-    moveq   #10,d3
-    moveq   #0,d4
-    bsr.w   map_fill_rect
-
-    move.l  trn_hl_ptr(pc),d0
-    beq.w   .dmrs_done
-    move.w  $6fde.w,d1
-    cmp.w   trn_hl_iid(pc),d1
-    bne.w   .dmrs_done
-
-    ; Scan waypoints for (map_cx, map_cy); d5 = -1 (none), 0 (path), 1 (stop)
-    movea.l d0,a0
-    moveq   #-1,d5
-    move.w  map_cx(pc),d2
-    move.w  map_cy(pc),d3
-    moveq   #79,d7
-.dmrs_sc:
-    tst.w   (a0)
-    bmi.s   .dmrs_got
-    move.b  (a0)+,d0
-    andi.w  #15,d0
-    move.b  (a0)+,d6
-    move.b  d6,d1
-    andi.w  #15,d1
-    cmp.w   d2,d0
-    bne.s   .dmrs_nx
-    cmp.w   d3,d1
-    bne.s   .dmrs_nx
-    btst    #7,d6
-    bne.s   .dmrs_is_stop
-    tst.w   d5
-    bpl.s   .dmrs_nx
-    moveq   #0,d5
-    bra.s   .dmrs_nx
-.dmrs_is_stop:
-    moveq   #1,d5
-    bra.s   .dmrs_got
-.dmrs_nx:
-    dbra    d7,.dmrs_sc
-
-.dmrs_got:
-    ; Pick color d4: 8 (stop), 9 (path), 6 (off-route legend)
-    moveq   #6,d4
-    tst.w   d5
-    bmi.s   .dmrs_off
-    beq.s   .dmrs_pcol
-    moveq   #8,d4
-    bra.s   .dmrs_on
-.dmrs_pcol:
-    moveq   #9,d4
-.dmrs_on:
-    move.w  #144,d0
-    bra.s   .dmrs_name
-.dmrs_off:
-    lea     str_show_pfx(pc),a0
-    move.w  #144,d0
-    moveq   #80,d1
-    bsr.w   map_draw_str
-    move.w  #174,d0
-
-.dmrs_name:
-    cmpi.b  #1,trn_hl_type
-    bne.s   .dmrs_taxi
-    lea     str_bus_pfx(pc),a0
-    moveq   #80,d1
-    bsr.w   map_draw_str
-    addi.w  #24,d0
-    move.b  trn_hl_n0(pc),dec_buf
-    move.b  trn_hl_n1(pc),dec_buf+1
-    clr.b   dec_buf+2
-    lea     dec_buf(pc),a0
-    bsr.w   map_draw_str
-    addi.w  #18,d0
-    bra.s   .dmrs_sfx
-.dmrs_taxi:
-    lea     str_taxi_lbl(pc),a0
-    moveq   #80,d1
-    bsr.w   map_draw_str
-    addi.w  #30,d0
-.dmrs_sfx:
-    tst.w   d5
-    bmi.s   .dmrs_done
-    beq.s   .dmrs_rte
-    lea     str_stop_sfx(pc),a0
-    bra.s   .dmrs_ps
-.dmrs_rte:
-    lea     str_rte_sfx(pc),a0
-.dmrs_ps:
-    moveq   #80,d1
-    bsr.w   map_draw_str
-.dmrs_done:
-    movem.l (sp)+,d0-d7/a0
     rts
 
 ; Redraw only the old & new cursor cells + sector coords/description (instant!)
+; Input: d0.w = dx, d1.w = dy
 map_step_cursor:
     movem.l d0-d7/a0-a4,-(sp)
     move.w  d0,d6
     move.w  d1,d7
-    move.w  $6fde.w,d0
+    move.w  $794e.w,d0
     lsl.w   #5,d0
     lea     visited_islands,a4
     adda.w  d0,a4
 
+    ; Erase old cursor cell by redrawing that single 8x8 cell cleanly
     move.w  map_cx(pc),d5
     move.w  map_cy(pc),d4
     move.w  d6,-(sp)
     move.w  d4,d6
     bsr.w   draw_map_cell
     move.w  (sp)+,d6
-    bsr.w   draw_map_route_hl
 
+    ; Update map_cx, map_cy
     add.w   d6,map_cx
     andi.w  #15,map_cx
     add.w   d7,map_cy
     andi.w  #15,map_cy
 
+    ; Draw new orange 8x8 cursor box
     move.w  map_cx(pc),d0
     lsl.w   #3,d0
     addq.w  #6,d0
@@ -2113,6 +1863,7 @@ map_step_cursor:
     moveq   #14,d4
     bsr.w   map_draw_box
 
+    ; Fast-clear XX-XX sector digits (192..223, y=42..49 -> x=192 -> +96, 4 longs/row)
     movea.l ovl_screen(pc),a0
     adda.w  #42*160+96,a0
     moveq   #7,d0
@@ -2140,6 +1891,7 @@ map_step_cursor:
     moveq   #8,d4
     bsr.w   map_draw_dec2
 
+    ; Fast-clear cursor description (x=144..319 = +72, 22 longs/row, y=68..75)
     movea.l ovl_screen(pc),a0
     adda.w  #68*160+72,a0
     moveq   #7,d1
@@ -2153,11 +1905,11 @@ map_step_cursor:
     dbra    d1,.clr_desc
 
     bsr.w   draw_map_cursor_desc
-    bsr.w   draw_map_route_status
     bsr.w   draw_map_bearing
     movem.l (sp)+,d0-d7/a0-a4
     rts
 
+; Draw cursor description at (144, 68), a4 = visited_islands[island]
 draw_map_cursor_desc:
     move.w  map_cy(pc),d7
     lsl.w   #4,d7
@@ -2172,7 +1924,7 @@ draw_map_cursor_desc:
     moveq   #6,d4
     bra.s   .cur_lbl
 .cur_vis:
-    move.w  $6fde.w,d2
+    move.w  $794e.w,d2
     bsr.w   find_island_lmk
     cmpa.w  #0,a0
     beq.s   .cur_no_lmk
@@ -2185,7 +1937,7 @@ draw_map_cursor_desc:
 .cur_no_lmk:
     move.w  d7,d4
     lsl.w   #2,d4
-    lea     $4cf0.w,a0
+    lea     $abdc.l,a0
     tst.l   (a0,d4.w)
     beq.s   .cur_open
     lea     str_city_sec(pc),a0
@@ -2200,19 +1952,21 @@ draw_map_cursor_desc:
     bsr.w   map_draw_str
     rts
 
+; Redraw single 8x8 map cell (d5.w=sx, d6.w=sy, a4=visited_bitmap)
 draw_map_cell:
     movem.l d0-d7/a0-a3,-(sp)
     move.w  d6,d7
     lsl.w   #4,d7
-    or.w    d5,d7
+    or.w    d5,d7               ; sid
     move.w  d5,d0
     lsl.w   #3,d0
-    addq.w  #6,d0
+    addq.w  #6,d0               ; px
     move.w  d6,d1
     lsl.w   #3,d1
-    addq.w  #4,d1
+    addq.w  #4,d1               ; py
     movem.w d0-d1,-(sp)
 
+    ; Clear 8x8 cell to black first (removes old cursor border on unvisited cells)
     moveq   #8,d2
     moveq   #8,d3
     moveq   #0,d4
@@ -2231,7 +1985,7 @@ draw_map_cell:
     moveq   #1,d3
     moveq   #1,d4
     bsr.w   map_fill_rect
-    bra.w   .dmc_hl
+    bra.w   .dmc_plr
 .dmc_vis:
     movem.w (sp),d0-d1
     moveq   #8,d2
@@ -2240,7 +1994,7 @@ draw_map_cell:
     bsr.w   map_fill_rect
     move.w  d7,d4
     lsl.w   #2,d4
-    lea     $1aac0.l,a0
+    lea     $1e000,a0
     tst.b   1(a0,d4.w)
     beq.s   .dmc_ns
     movem.w (sp),d0-d1
@@ -2252,7 +2006,7 @@ draw_map_cell:
 .dmc_ns:
     move.w  d7,d4
     lsl.w   #2,d4
-    lea     $1aac0.l,a0
+    lea     $1e000,a0
     tst.b   3(a0,d4.w)
     beq.s   .dmc_bld
     movem.w (sp),d0-d1
@@ -2264,7 +2018,7 @@ draw_map_cell:
 .dmc_bld:
     move.w  d7,d4
     lsl.w   #2,d4
-    lea     $4cf0.w,a0
+    lea     $abdc.l,a0
     tst.l   (a0,d4.w)
     beq.s   .dmc_lmk
     movem.w (sp),d0-d1
@@ -2275,10 +2029,10 @@ draw_map_cell:
     moveq   #2,d4
     bsr.w   map_fill_rect
 .dmc_lmk:
-    move.w  $6fde.w,d2
+    move.w  $794e.w,d2
     bsr.w   find_island_lmk
     cmpa.w  #0,a0
-    beq.s   .dmc_hl
+    beq.s   .dmc_tp
     movem.w (sp),d0-d1
     addq.w  #2,d0
     addq.w  #2,d1
@@ -2286,51 +2040,21 @@ draw_map_cell:
     moveq   #4,d3
     moveq   #14,d4
     bsr.w   map_fill_rect
-.dmc_hl:
-    ; Check if this cell (d5, d6) is on the active route highlight
-    move.l  trn_hl_ptr(pc),d0
-    beq.s   .dmc_tp
-    move.w  $6fde.w,d1
-    cmp.w   trn_hl_iid(pc),d1
-    bne.s   .dmc_tp
-    movea.l d0,a0
-    moveq   #79,d3
-.dmc_hl_lp:
-    tst.w   (a0)
-    bmi.s   .dmc_tp
-    move.b  (a0)+,d0
-    andi.w  #15,d0
-    move.b  (a0)+,d1
-    andi.w  #15,d1
-    cmp.w   d5,d0
-    bne.s   .dmc_hl_nx
-    cmp.w   d6,d1
-    bne.s   .dmc_hl_nx
-    movem.w (sp),d0-d1
-    addq.w  #2,d0
-    addq.w  #2,d1
-    moveq   #4,d2
-    moveq   #4,d3
-    moveq   #9,d4
-    bsr.w   map_fill_rect
-    bra.s   .dmc_tp
-.dmc_hl_nx:
-    dbra    d3,.dmc_hl_lp
 .dmc_tp:
-    move.w  $6fde.w,d4
-    moveq   #0,d3
+    move.w  $794e.w,d4
+    moveq   #0,d3               ; k = 0..9
 .dmc_tplp:
     move.w  d3,d2
     addi.w  #64,d2
     lsl.w   #2,d2
-    lea     $641d.w,a0
+    lea     $6fa9.w,a0
     cmp.b   (a0,d2.w),d4
     bne.s   .dmc_tpnx
     move.w  d4,d0
     add.w   d0,d0
     lea     island_x0(pc),a0
     move.w  (a0,d0.w),d1
-    lea     $581c.w,a0
+    lea     $63a8.w,a0
     move.l  (a0,d2.w),d0
     swap    d0
     sub.w   d1,d0
@@ -2341,7 +2065,7 @@ draw_map_cell:
     add.w   d0,d0
     lea     island_z0(pc),a0
     move.w  (a0,d0.w),d1
-    lea     $601c.w,a0
+    lea     $6ba8.w,a0
     move.l  (a0,d2.w),d0
     swap    d0
     sub.w   d1,d0
@@ -2361,12 +2085,12 @@ draw_map_cell:
     cmpi.w  #10,d3
     blt.s   .dmc_tplp
 .dmc_plr:
-    move.l  $70c2.w,d0
+    move.l  $7a2c.w,d0
     swap    d0
     andi.w  #15,d0
     cmp.w   d5,d0
     bne.s   .dmc_done
-    move.l  $70ca.w,d0
+    move.l  $7a34.w,d0
     swap    d0
     andi.w  #15,d0
     cmp.w   d6,d0
@@ -2395,6 +2119,7 @@ map_in_space:
     tst.b   space_mode
     bne.w   .sp_moons_view
 
+    ; --- Gamma System Lineup (11 bodies at y=50) ---
     lea     str_gamma_hdr(pc),a0
     moveq   #12,d0
     moveq   #20,d1
@@ -2411,7 +2136,7 @@ map_in_space:
     moveq   #0,d0
     move.b  ap_target_pid(pc),d0
     lsl.w   #3,d0
-    lea     $796a.w,a0
+    lea     $81dc.l,a0
     adda.w  d0,a0
     moveq   #8,d2
     move.w  #204,d0
@@ -2426,12 +2151,12 @@ map_in_space:
 .sb_no_ap:
 
     lea     sys_bodies(pc),a3
-    moveq   #0,d6
+    moveq   #0,d6               ; idx = 0..10
 .sb_lp:
     moveq   #0,d0
-    move.b  (a3),d0
+    move.b  (a3),d0             ; x_half -> x = d0*2
     add.w   d0,d0
-    moveq   #50,d1
+    moveq   #50,d1              ; cy = 50
     move.w  d0,d5
     move.b  5(a3),d0            ; planet_id
     bsr.w   is_body_dead
@@ -2442,9 +2167,9 @@ map_in_space:
 .sb_alive:
     move.w  d5,d0
     moveq   #0,d2
-    move.b  1(a3),d2
+    move.b  1(a3),d2            ; radius
     moveq   #0,d4
-    move.b  2(a3),d4
+    move.b  2(a3),d4            ; color
     bsr.w   map_fill_circle
 .sb_nx:
     lea     12(a3),a3
@@ -2462,6 +2187,7 @@ map_in_space:
     bsr.w   map_draw_str
     rts
 
+    ; --- Zoomed Planet + Moons View ---
 .sp_moons_view:
     tst.b   ap_active
     beq.s   .sm_no_ap
@@ -2473,7 +2199,7 @@ map_in_space:
     moveq   #0,d0
     move.b  ap_target_pid(pc),d0
     lsl.w   #3,d0
-    lea     $796a.w,a0
+    lea     $81dc.l,a0
     adda.w  d0,a0
     moveq   #8,d2
     move.w  #158,d0
@@ -2496,8 +2222,9 @@ map_in_space:
     move.b  space_sel(pc),d0
     mulu.w  #12,d0
     lea     sys_bodies(pc),a3
-    adda.w  d0,a3
+    adda.w  d0,a3               ; a3 = parent body
 
+    ; Draw parent planet large at (44, 50, r=16) or red X if destroyed
     move.b  5(a3),d0
     bsr.w   is_body_dead
     beq.s   .sm_p_alive
@@ -2514,15 +2241,16 @@ map_in_space:
     bsr.w   map_fill_circle
 
 .sm_moons:
+    ; Draw its moons at x = 104 + i*44, y = 50
     moveq   #0,d5
-    move.b  3(a3),d5
+    move.b  3(a3),d5            ; n_moons
     moveq   #0,d0
-    move.b  4(a3),d0
-    lsl.w   #3,d0
+    move.b  4(a3),d0            ; first_moon_idx
+    lsl.w   #3,d0               ; * 8 bytes per moon
     lea     sys_moons(pc),a4
     adda.w  d0,a4
-    moveq   #0,d6
-    moveq   #104,d3
+    moveq   #0,d6               ; i = 0..n_moons-1
+    moveq   #104,d3             ; cur_x
 .sm_lp:
     move.b  (a4),d0             ; moon planet_id
     bsr.w   is_body_dead
@@ -2535,9 +2263,9 @@ map_in_space:
     move.w  d3,d0
     moveq   #50,d1
     moveq   #0,d2
-    move.b  1(a4),d2
+    move.b  1(a4),d2            ; r
     moveq   #0,d4
-    move.b  2(a4),d4
+    move.b  2(a4),d4            ; col
     bsr.w   map_fill_circle
 .sm_m_nx:
     addi.w  #44,d3
@@ -2560,6 +2288,7 @@ map_in_space:
 ; ---------------------------------------------------------------------------
 ; Space Map Mouse Hit-Testing & Software Cursor
 ; ---------------------------------------------------------------------------
+; space_hit_test() -> d0.w = body/moon index (0..N), or -1 if none
 space_hit_test:
     movem.l d1-d6/a3-a4,-(sp)
     move.w  cursor_x(pc),d2
@@ -2567,14 +2296,15 @@ space_hit_test:
     tst.b   space_mode
     bne.s   .sht_moons
 
+    ; System view: 11 bodies at (x_half*2, 50)
     lea     sys_bodies(pc),a3
     moveq   #0,d6
 .sht_slp:
     moveq   #0,d0
     move.b  (a3),d0
-    add.w   d0,d0
+    add.w   d0,d0               ; cx
     moveq   #0,d1
-    move.b  1(a3),d1
+    move.b  1(a3),d1            ; r
     move.w  d1,d4
     addq.w  #3,d4
     cmpi.w  #9,d4
@@ -2612,6 +2342,7 @@ space_hit_test:
     bra.w   .sht_done
 
 .sht_moons:
+    ; Parent planet at (44, 50), hit radius 20
     move.w  d2,d5
     subi.w  #44,d5
     bpl.s   .sht_pax
@@ -2635,15 +2366,15 @@ space_hit_test:
     lea     sys_bodies(pc),a3
     adda.w  d0,a3
     moveq   #0,d6
-    move.b  3(a3),d6
+    move.b  3(a3),d6            ; n_moons
     beq.s   .sht_none
     moveq   #0,d0
-    move.b  4(a3),d0
+    move.b  4(a3),d0            ; first_moon
     lsl.w   #3,d0
     lea     sys_moons(pc),a4
     adda.w  d0,a4
-    moveq   #1,d4
-    moveq   #104,d0
+    moveq   #1,d4               ; moon index 1..n_moons
+    moveq   #104,d0             ; cx = 104 + (d4-1)*44
 .sht_mlp:
     moveq   #0,d1
     move.b  1(a4),d1
@@ -2680,6 +2411,7 @@ space_hit_test:
     movem.l (sp)+,d1-d6/a3-a4
     rts
 
+; Save 8x8 word-aligned strip under (cursor_x, cursor_y) and draw 7x7 pointer
 cursor_show:
     movem.l d0-d6/a0-a2,-(sp)
     tst.b   cursor_drawn
@@ -2688,7 +2420,7 @@ cursor_show:
     move.w  cursor_y(pc),d1
     move.w  d0,d2
     lsr.w   #4,d2
-    lsl.w   #3,d2
+    lsl.w   #3,d2               ; word-aligned byte offset (0..152)
     cmpi.w  #152,d2
     bls.s   .cs_xok
     move.w  #152,d2
@@ -2699,7 +2431,7 @@ cursor_show:
     movea.l ovl_screen(pc),a0
     adda.w  d3,a0
     lea     cursor_bg_buf(pc),a1
-    moveq   #7,d4
+    moveq   #7,d4               ; up to 8 rows
     move.w  d1,d5
 .cs_save:
     cmpi.w  #136,d5
@@ -2712,6 +2444,7 @@ cursor_show:
     addq.w  #1,d5
     dbra    d4,.cs_save
 .cs_draw:
+    ; Draw 7x7 pointer: black (0) outline then white (8) interior
     lea     cursor_mask_bg(pc),a2
     moveq   #0,d4
     bsr.s   .cs_blit_mask
@@ -2726,12 +2459,12 @@ cursor_show:
 .cs_blit_mask:
     move.w  cursor_x(pc),d5
     move.w  cursor_y(pc),d6
-    moveq   #6,d3
+    moveq   #6,d3               ; 7 rows
 .cbm_row:
     cmpi.w  #136,d6
     bhs.s   .cbm_done
     move.b  (a2)+,d2
-    moveq   #6,d7
+    moveq   #6,d7               ; 7 cols
     move.w  d5,d0
 .cbm_col:
     add.b   d2,d2
@@ -2808,43 +2541,47 @@ cursor_mask_fg:
     even
 
 ; ---------------------------------------------------------------------------
-; Hook 7: Space Autopilot Controller ($05a864, replaces bsr $58d86; bsr $59cf0)
+; Hook 6: Space Autopilot Controller ($0598aa, replaces jsr $51e88.l)
 ; ---------------------------------------------------------------------------
 hook_space_autopilot:
-    jsr     $00058d86.l         ; original space flight physics
+    jsr     $00051e88.l         ; call original world/orbit update first
     tst.b   ap_cut_req
     beq.s   .hsa_chk
     clr.b   ap_cut_req
-    move.l  #$ff001000,$7248.w
+    move.l  #$ff001000,$7bac.w  ; cut throttle to 0
+    clr.w   $7a1c.w
 .hsa_chk:
     tst.b   ap_active
     beq.w   .hsa_ret
-    move.b  $7056.w,d0
+    ; Manual joystick override?
+    move.b  $79c2.w,d0
     andi.b  #$8f,d0
     beq.s   .hsa_no_joy
     clr.b   ap_active
-    bra.w   .hsa_ret
+    rts
 .hsa_no_joy:
-    tst.w   $70a2.w             ; escape/crash sequence?
+    tst.w   $790e.w             ; escape/crash sequence active?
     bne.w   .hsa_ret
     movem.l d0-d7/a0,-(sp)
     moveq   #0,d0
     move.b  ap_target_pid(pc),d0
     lsl.w   #2,d0
     movea.w d0,a0
-    tst.l   $56da(a0)           ; target destroyed (Y < 0)?
+    tst.l   $626a(a0)           ; target destroyed (Y < 0)?
     bpl.s   .hsa_alive
     clr.b   ap_active
-    move.l  #$ff001000,$7248.w
+    move.l  #$ff001000,$7bac.w
+    clr.w   $7a1c.w
     bra.w   .hsa_done
 .hsa_alive:
-    move.l  $5350(a0),d1
-    sub.l   $702a.w,d1          ; dx = planet_X - player_X
-    move.l  $56da(a0),d2
-    sub.l   $702e.w,d2          ; dy = planet_Y - player_Y
-    move.l  $53d0(a0),d3
-    sub.l   $7032.w,d3          ; dz = planet_Z - player_Z
+    move.l  $5f40(a0),d1
+    sub.l   $799a.w,d1          ; dx = planet_X - player_X
+    move.l  $626a(a0),d2
+    sub.l   $799e.w,d2          ; dy = planet_Y - player_Y
+    move.l  $5fc0(a0),d3
+    sub.l   $79a2.w,d3          ; dz = planet_Z - player_Z
 
+    ; Compute max_abs = max(|dx|, |dy|, |dz|)
     move.l  d1,d4
     bpl.s   .ha_x
     neg.l   d4
@@ -2865,14 +2602,17 @@ hook_space_autopilot:
     ble.s   .ha_max
     move.l  d5,d4
 .ha_max:
+    ; Dialis (pid == 0) cannot be entered -> stop at safe solar orbit
     tst.b   ap_target_pid
     bne.s   .ha_scale
     cmpi.l  #36000,d4
     bge.s   .ha_scale
     clr.b   ap_active
-    move.l  #$ff001000,$7248.w
+    move.l  #$ff001000,$7bac.w
+    clr.w   $7a1c.w
     bra.w   .hsa_done
 
+    ; Scale dx, dy, dz down until max_abs <= 2047
 .ha_scale:
     cmpi.l  #2047,d4
     ble.s   .ha_scaled
@@ -2882,6 +2622,7 @@ hook_space_autopilot:
     lsr.l   #1,d4
     bra.s   .ha_scale
 .ha_scaled:
+    ; target_yaw = atan2_1024(-dx, -dz)
     move.w  d1,d0
     neg.w   d0
     move.w  d3,d4
@@ -2889,9 +2630,10 @@ hook_space_autopilot:
     movem.w d1-d3,-(sp)
     move.w  d4,d1
     bsr.w   atan2_1024
-    move.w  d0,d6               ; target_yaw (0..1023)
+    move.w  d0,d6               ; d6 = target_yaw (0..1023)
     movem.w (sp)+,d1-d3
 
+    ; horiz = max(|dx|, |dz|) + (min(|dx|, |dz|) >> 1)
     move.w  d1,d4
     bpl.s   .hz_ax
     neg.w   d4
@@ -2909,6 +2651,7 @@ hook_space_autopilot:
     bne.s   .hz_ok
     moveq   #1,d4
 .hz_ok:
+    ; target_pitch = ($200 - signed_atan2_1024(dy, horiz)) clamped [$140..$2c0]
     move.w  d2,d0
     move.w  d4,d1
     bsr.w   atan2_1024
@@ -2927,13 +2670,14 @@ hook_space_autopilot:
     ble.s   .hp_ok
     move.w  #$2c0,d7
 .hp_ok:
-    sub.w   $7156.w,d6          ; err_yaw
+    ; Slew yaw ($7ac2.w) toward d6 (max +-12/frame)
+    sub.w   $7ac2.w,d6
     andi.w  #$3ff,d6
     cmpi.w  #512,d6
     blt.s   .yw_sg
     subi.w  #1024,d6
 .yw_sg:
-    move.w  d6,d4
+    move.w  d6,d4               ; save err_yaw
     cmpi.w  #12,d6
     ble.s   .yw_lo
     moveq   #12,d6
@@ -2943,12 +2687,13 @@ hook_space_autopilot:
     bge.s   .yw_ap
     moveq   #-12,d6
 .yw_ap:
-    add.w   $7156.w,d6
+    add.w   $7ac2.w,d6
     andi.w  #$3ff,d6
-    move.w  d6,$7156.w
+    move.w  d6,$7ac2.w
 
-    sub.w   $7154.w,d7          ; err_pitch
-    move.w  d7,d5
+    ; Slew pitch ($7ac0.w) toward d7 (max +-8/frame)
+    sub.w   $7ac0.w,d7
+    move.w  d7,d5               ; save err_pitch
     cmpi.w  #8,d7
     ble.s   .pt_lo
     moveq   #8,d7
@@ -2958,13 +2703,15 @@ hook_space_autopilot:
     bge.s   .pt_ap
     moveq   #-8,d7
 .pt_ap:
-    add.w   $7154.w,d7
+    add.w   $7ac0.w,d7
     andi.w  #$3ff,d7
-    move.w  d7,$7154.w
+    move.w  d7,$7ac0.w
 
-    move.l  #$ff001000,$7000.w
-    move.l  #$ff001000,$7004.w
+    ; Zero angular velocity rates so $587d8 doesn't drift
+    move.l  #$ff001000,$7970.w
+    move.l  #$ff001000,$7974.w
 
+    ; Throttle: rotate in place if misaligned, else max power ($000d1000)
     tst.w   d4
     bpl.s   .th_ay
     neg.w   d4
@@ -2977,19 +2724,22 @@ hook_space_autopilot:
 .th_ap:
     cmpi.w  #48,d5
     bgt.s   .th_wait
-    move.l  #$000d1000,$7248.w
-    bra.s   .hsa_done
+    move.l  #$000d1000,$7bac.w
+    bra.s   .th_done
 .th_wait:
-    move.l  #$ff001000,$7248.w
+    move.l  #$ff001000,$7bac.w
+.th_done:
+    clr.w   $7a1c.w
 .hsa_done:
     movem.l (sp)+,d0-d7/a0
 .hsa_ret:
-    jmp     $00059cf0.l         ; copy ship angles/pos to camera
+    rts
 
+; atan2_1024(d0.w = dx, d1.w = dy) -> d0.w in 0..1023
 atan2_1024:
     movem.l d1-d5/a0,-(sp)
-    move.w  d0,d2
-    move.w  d1,d3
+    move.w  d0,d2               ; signed dx
+    move.w  d1,d3               ; signed dy
     move.w  d2,d4
     bpl.s   .at_ax
     neg.w   d4
@@ -3003,6 +2753,7 @@ atan2_1024:
     beq.s   .at_done
     cmp.w   d4,d5
     blo.s   .at_xdom
+    ; ay >= ax: ang = tbl[(ax*16 + ay/2) / ay]
     move.w  d4,d0
     lsl.w   #4,d0
     move.w  d5,d1
@@ -3019,6 +2770,7 @@ atan2_1024:
     andi.w  #$ff,d0
     bra.s   .at_quad
 .at_xdom:
+    ; ax > ay: ang = 256 - tbl[(ay*16 + ax/2) / ax]
     move.w  d5,d0
     lsl.w   #4,d0
     move.w  d4,d1
@@ -3040,21 +2792,21 @@ atan2_1024:
     tst.w   d2
     bmi.s   .at_w
     tst.w   d3
-    bpl.s   .at_done
+    bpl.s   .at_done            ; dx >= 0, dy >= 0 -> ang
     move.w  #512,d1
-    sub.w   d0,d1
+    sub.w   d0,d1               ; dx >= 0, dy < 0 -> 512 - ang
     move.w  d1,d0
     bra.s   .at_done
 .at_w:
     tst.w   d3
     bmi.s   .at_sw
     move.w  #1024,d1
-    sub.w   d0,d1
+    sub.w   d0,d1               ; dx < 0, dy >= 0 -> (1024 - ang) & $3ff
     andi.w  #$3ff,d1
     move.w  d1,d0
     bra.s   .at_done
 .at_sw:
-    addi.w  #512,d0
+    addi.w  #512,d0             ; dx < 0, dy < 0 -> 512 + ang
 .at_done:
     movem.l (sp)+,d1-d5/a0
     rts
@@ -3064,13 +2816,15 @@ atan_1024_tbl:
     even
 
 ; ---------------------------------------------------------------------------
-; On-Screen Autopilot Indicator & Quick Save/Load Toast ($42c00.l back buffer)
+; On-Screen Autopilot Indicator (drawn onto $42c00.l back buffer in space)
+; Space viewport palette: 0=black, 13=$432, 14=$411 (red), 15=$777 (white)
 ; ---------------------------------------------------------------------------
 draw_ap_indicator:
     movem.l d0-d4/a0,-(sp)
     move.l  ovl_screen(pc),-(sp)
     move.l  $42c00.l,ovl_screen
 
+    ; Black bar (6, 3, 308, 11) + grey/brown border (color 13)
     moveq   #6,d0
     moveq   #3,d1
     move.w  #308,d2
@@ -3078,6 +2832,7 @@ draw_ap_indicator:
     moveq   #0,d4
     bsr.w   map_fill_rect
 
+    ; Top & bottom 1px border
     moveq   #6,d0
     moveq   #3,d1
     move.w  #308,d2
@@ -3091,8 +2846,9 @@ draw_ap_indicator:
     moveq   #13,d4
     bsr.w   map_fill_rect
 
+    ; Blinking status square (10, 6, 5, 5): color 15 (white) / 14 (red)
     moveq   #15,d4
-    btst    #4,$53097.l
+    btst    #4,$51d99.l
     beq.s   .dai_sq
     moveq   #14,d4
 .dai_sq:
@@ -3102,6 +2858,7 @@ draw_ap_indicator:
     moveq   #5,d3
     bsr.w   map_fill_rect
 
+    ; "AUTOPILOT: <TARGET>" in bright white (color 15)
     lea     str_ap_hud(pc),a0
     moveq   #19,d0
     moveq   #5,d1
@@ -3111,7 +2868,7 @@ draw_ap_indicator:
     moveq   #0,d0
     move.b  ap_target_pid(pc),d0
     lsl.w   #3,d0
-    lea     $796a.w,a0
+    lea     $81dc.l,a0
     adda.w  d0,a0
     moveq   #8,d2
     moveq   #85,d0
@@ -3129,15 +2886,20 @@ draw_ap_indicator:
     movem.l (sp)+,d0-d4/a0
     rts
 
+; ---------------------------------------------------------------------------
+; Quick Save / Load Toast Banner (drawn onto $42c00.l back buffer)
+; ---------------------------------------------------------------------------
 draw_qs_toast:
     movem.l d0-d7/a0-a1,-(sp)
+
+    ; Pick brightest (d4) & darkest (d5) color from live 16-entry palette ($7c14.w)
     moveq   #15,d4
     moveq   #0,d5
-    movea.l $72b0.w,a0
+    movea.l $7c14.w,a0
     cmpa.w  #0,a0
     beq.s   .dqt_pal_ok
-    moveq   #-1,d6
-    move.w  #$7fff,d7
+    moveq   #-1,d6              ; best bright
+    move.w  #$7fff,d7           ; best dark
     moveq   #0,d3
 .dqt_pal:
     move.w  (a0)+,d0
@@ -3168,6 +2930,7 @@ draw_qs_toast:
     move.l  ovl_screen(pc),-(sp)
     move.l  $42c00.l,ovl_screen
 
+    ; Dark background bar (84, 121, 152, 11)
     move.w  d4,-(sp)
     moveq   #84,d0
     moveq   #121,d1
@@ -3177,6 +2940,7 @@ draw_qs_toast:
     bsr.w   map_fill_rect
     move.w  (sp)+,d4
 
+    ; Format message into str_buf with slot digit
     lea     str_qs_saved(pc),a0
     move.w  #106,d0
     cmpi.b  #1,qs_toast_msg
@@ -3206,6 +2970,7 @@ draw_qs_toast:
     movem.l (sp)+,d0-d7/a0-a1
     rts
 
+; Draw or erase (d4.w=color: 8=white, 0=black) selection box in current space_mode
 draw_space_sel_box:
     movem.l d0-d4/a3-a4,-(sp)
     moveq   #0,d0
@@ -3256,8 +3021,10 @@ draw_space_sel_box:
     movem.l (sp)+,d0-d4/a3-a4
     rts
 
+; Clear & redraw selected body name, moon count, and description (y=80..105)
 draw_space_sel_info:
     movem.l d0-d4/a0-a1/a3-a4,-(sp)
+    ; Fast-clear 26 full scanlines (y=80..105, 26*40 longs = 1040 longs)
     movea.l ovl_screen(pc),a0
     adda.w  #80*160,a0
     move.w  #(26*40)-1,d0
@@ -3286,7 +3053,7 @@ draw_space_sel_info:
     moveq   #0,d0
     move.b  5(a3),d0
     lsl.w   #3,d0
-    lea     $796a.w,a0
+    lea     $81dc.l,a0
     adda.w  d0,a0
     moveq   #8,d2
     moveq   #12,d0
@@ -3324,7 +3091,7 @@ draw_space_sel_info:
     moveq   #0,d0
     move.b  5(a3),d0
     lsl.w   #3,d0
-    lea     $796a.w,a0
+    lea     $81dc.l,a0
     adda.w  d0,a0
     moveq   #8,d2
     moveq   #12,d0
@@ -3352,7 +3119,7 @@ draw_space_sel_info:
     moveq   #0,d0
     move.b  (a4),d0
     lsl.w   #3,d0
-    lea     $796a.w,a0
+    lea     $81dc.l,a0
     adda.w  d0,a0
     moveq   #8,d2
     moveq   #12,d0
@@ -3372,13 +3139,13 @@ draw_space_sel_info:
     movem.l (sp)+,d0-d4/a0-a1/a3-a4
     rts
 
-; is_body_dead(d0.b=planet_id) -> d0.w = 1 (NE) if destroyed ($56da+pid*4 < 0), 0 (EQ) if alive
+; is_body_dead(d0.b=planet_id) -> d0.w = 1 (NE) if destroyed ($626a+pid*4 < 0), 0 (EQ) if alive
 is_body_dead:
     move.l  a0,-(sp)
     andi.w  #$00ff,d0
     lsl.w   #2,d0
     movea.w d0,a0
-    tst.w   $56da(a0)
+    tst.w   $626a(a0)
     smi     d0
     andi.w  #1,d0
     movea.l (sp)+,a0
@@ -3389,7 +3156,7 @@ calc_dead_mask:
     movem.l d1/a0,-(sp)
     moveq   #0,d0
     moveq   #29,d1
-    lea     $56da+(29*4).w,a0
+    lea     $626a+(29*4).w,a0
 .cdm_lp:
     add.l   d0,d0
     tst.w   (a0)
@@ -3430,16 +3197,17 @@ draw_destroyed_mark:
     movem.l (sp)+,d0-d7
     rts
 
+; is_in_space() -> Z=0 (NE) if in space, Z=1 (EQ) if on a valid island
 is_in_space:
-    tst.w   $713c.w
+    tst.w   $7aa8.w
     bmi.s   .iis_yes
-    cmpi.w  #$78,$713c.w
+    cmpi.w  #$78,$7aa8.w
     bhs.s   .iis_yes
-    tst.l   $6f44.w
+    tst.l   $7894.w
     beq.s   .iis_yes
-    tst.w   $6fde.w
+    tst.w   $794e.w
     beq.s   .iis_yes
-    cmpi.w  #63,$6fde.w
+    cmpi.w  #63,$794e.w
     bhi.s   .iis_yes
     moveq   #0,d0
     rts
@@ -3448,15 +3216,16 @@ is_in_space:
     rts
 
 ; ---------------------------------------------------------------------------
-; Tab 1: Inventory ($563c.w count, $563e[0..N-1] IDs, 16-bit $4bd10 table)
+; Tab 1: Inventory ($61cc.w count, $61ce[0..N-1] IDs, $4bd10 object table)
 ; ---------------------------------------------------------------------------
 draw_inv_tab:
     moveq   #12,d0
     bsr.w   ovl_draw_tabs
 
+    ; Status: ON FOOT ($7ab0.w < 0) or IN CRAFT
     lea     str_on_foot(pc),a0
     moveq   #14,d4
-    tst.w   $7144.w
+    tst.w   $7ab0.w
     bmi.s   .inv_st
     lea     str_in_craft(pc),a0
     moveq   #9,d4
@@ -3472,7 +3241,7 @@ draw_inv_tab:
     moveq   #6,d4
     bsr.w   map_fill_rect
 
-    move.w  $563c.w,d7
+    move.w  $61cc.w,d7          ; carried count (0..10)
     ble.w   .inv_empty
     cmpi.w  #10,d7
     ble.s   .inv_ok
@@ -3484,13 +3253,13 @@ draw_inv_tab:
     blo.s   .inv_sel_ok
     clr.b   inv_sel
 .inv_sel_ok:
-    moveq   #0,d6
+    moveq   #0,d6               ; i = 0..count-1
     moveq   #22,d1
 .inv_lp:
     moveq   #8,d4
     tst.w   d6
     bne.s   .inv_chk_sel
-    moveq   #5,d4               ; active equipped item in slot 1 (green/cyan)
+    moveq   #5,d4               ; active equipped item in slot 1
 .inv_chk_sel:
     cmp.b   inv_sel(pc),d6
     bne.s   .inv_nt
@@ -3504,17 +3273,16 @@ draw_inv_tab:
     moveq   #20,d0
     bsr.w   map_draw_dec2
 
-    lea     $563e.w,a0
+    lea     $61ce.w,a0
     moveq   #0,d2
-    move.b  (a0,d6.w),d2
+    move.b  (a0,d6.w),d2        ; oid
     move.w  d2,d5
-    add.w   d2,d2               ; M3 uses 16-bit unsigned offset table!
+    lsl.w   #2,d2               ; oid * 4
     movea.l $4bd10.l,a0
-    moveq   #0,d0
-    move.w  (a0,d2.w),d0
-    adda.l  d0,a0
-    lea     -16(a0),a0
+    adda.l  (a0,d2.w),a0
+    lea     -16(a0),a0          ; 16-byte object name
 
+    ; Copy 16 bytes into str_buf and patch Transporter '0'..'9' / Door Key 'A'..'J'
     lea     str_buf(pc),a1
     moveq   #15,d3
 .cp_nm:
@@ -3563,7 +3331,7 @@ draw_inv_tab:
     rts
 
 ; ---------------------------------------------------------------------------
-; Tab 2: Benson Message Log (last 8 distinct messages from benson_log_bufs)
+; Tab 2: Benson Message Log (last 8 distinct messages)
 ; ---------------------------------------------------------------------------
 draw_log_tab:
     moveq   #12,d0
@@ -3587,11 +3355,11 @@ draw_log_tab:
     moveq   #14,d4
 .lg_c:
     move.w  d6,d2
-    mulu.w  #52,d2
-    lea     benson_log_bufs(pc),a0
-    adda.w  d2,a0
+    lsl.w   #2,d2
+    lea     benson_log(pc),a0
+    movea.l (a0,d2.w),a0
     moveq   #12,d0
-    bsr.w   map_draw_trimmed
+    bsr.w   map_draw_e4_str
     addi.w  #11,d1
     addq.w  #1,d6
     cmp.w   d7,d6
@@ -3624,15 +3392,17 @@ draw_tel_tab:
     moveq   #6,d4
     bsr.w   map_fill_rect
 
-    moveq   #0,d6
-    moveq   #21,d1
+    moveq   #0,d6               ; k = 0..9
+    moveq   #21,d1              ; y (10 rows * 9px = 21..111)
 .tel_lp:
+    ; Highlight in orange (14) if discovered/visited, else white (8)
     moveq   #8,d4
     move.w  known_teleports(pc),d0
     btst    d6,d0
     beq.s   .tel_col
     moveq   #14,d4
 .tel_col:
+    ; Draw Transporter number ('0'..'9') at x=12
     move.w  d6,d0
     addi.b  #'0',d0
     move.b  d0,dec_buf
@@ -3641,28 +3411,31 @@ draw_tel_tab:
     moveq   #12,d0
     bsr.w   map_draw_str
 
+    ; Live Transporter island_id = $6fa9 + (64+k)*4
     move.w  d6,d5
     addi.w  #64,d5
     lsl.w   #2,d5
-    lea     $641d.w,a0
+    lea     $6fa9.w,a0
     moveq   #0,d7
-    move.b  (a0,d5.w),d7
+    move.b  (a0,d5.w),d7        ; island_id (0 = carried/inactive)
     beq.w   .tel_carried
     cmpi.w  #63,d7
     bhi.w   .tel_carried
 
+    ; Planet name from island_planet[d7] -> $0081dc + p*8 at x=26
     lea     island_planet(pc),a0
     moveq   #0,d0
     move.b  (a0,d7.w),d0
     cmpi.b  #30,d0
     bhs.s   .tel_unk_p
     lsl.w   #3,d0
-    lea     $796a.w,a0
+    lea     $81dc.l,a0
     adda.w  d0,a0
     moveq   #8,d2
     moveq   #26,d0
     bsr.w   map_draw_fixed
 .tel_unk_p:
+    ; City / Island name at x=80 (20 chars)
     move.w  d7,d2
     bsr.w   get_island_name_ptr
     cmpa.w  #0,a0
@@ -3672,11 +3445,12 @@ draw_tel_tab:
     bsr.w   map_draw_fixed
 
 .tel_coords:
+    ; Local sector XX-XX at x=212
     move.w  d7,d3
     add.w   d3,d3
     lea     island_x0(pc),a0
     move.w  (a0,d3.w),d0
-    lea     $581c.w,a0
+    lea     $63a8.w,a0
     move.l  (a0,d5.w),d2
     swap    d2
     sub.w   d0,d2
@@ -3688,7 +3462,7 @@ draw_tel_tab:
     bsr.w   map_draw_str
     lea     island_z0(pc),a0
     move.w  (a0,d3.w),d0
-    lea     $601c.w,a0
+    lea     $6ba8.w,a0
     move.l  (a0,d5.w),d2
     swap    d2
     sub.w   d0,d2
@@ -3717,290 +3491,7 @@ draw_tel_tab:
     rts
 
 ; ---------------------------------------------------------------------------
-; Tab 4: Public Transport (Bus/Taxi Routes + Airport/Spaceport Routes)
-; ---------------------------------------------------------------------------
-draw_trn_tab:
-    moveq   #12,d0
-    bsr.w   ovl_draw_tabs
-    moveq   #12,d0
-    moveq   #15,d1
-    move.w  #296,d2
-    moveq   #1,d3
-    moveq   #6,d4
-    bsr.w   map_fill_rect
-
-    clr.b   trn_cnt
-    clr.b   trn_port_cnt
-    bsr.w   is_in_space
-    beq.s   .trn_landed
-    lea     str_trn_space(pc),a0
-    moveq   #16,d0
-    moveq   #30,d1
-    moveq   #6,d4
-    bsr.w   map_draw_str
-    bra.w   .trn_hint
-
-.trn_landed:
-    bsr.w   collect_island_routes
-
-    ; Pre-scan $051a4e for trn_port_cnt & trn_port_sids
-    move.w  $6fde.w,d5
-    lea     $51a4e.l,a3
-    lea     trn_port_sids(pc),a4
-.ps_lp:
-    move.w  (a3),d0
-    beq.s   .ps_done
-    cmp.w   d5,d0
-    bne.s   .ps_nx
-    cmpi.b  #4,trn_port_cnt
-    bhs.s   .ps_done
-    move.w  2(a3),d2
-    bsr.w   find_port_lmk_sid
-    tst.w   d0
-    bpl.s   .ps_sv
-    moveq   #-1,d0
-.ps_sv:
-    move.b  d0,(a4)+
-    addq.b  #1,trn_port_cnt
-.ps_nx:
-    lea     16(a3),a3
-    bra.s   .ps_lp
-.ps_done:
-
-    ; Auto-clamp active column & selection indices
-    tst.b   trn_col
-    bne.s   .chk_c1
-    tst.b   trn_cnt
-    bne.s   .cols_ok
-    tst.b   trn_port_cnt
-    beq.s   .cols_ok
-    move.b  #1,trn_col
-    bra.s   .cols_ok
-.chk_c1:
-    tst.b   trn_port_cnt
-    bne.s   .cols_ok
-    clr.b   trn_col
-.cols_ok:
-    move.b  trn_cnt(pc),d0
-    cmp.b   trn_sel(pc),d0
-    bhi.s   .psel_ok
-    clr.b   trn_sel
-.psel_ok:
-    move.b  trn_port_cnt(pc),d0
-    cmp.b   trn_port_sel(pc),d0
-    bhi.s   .sel_ok
-    clr.b   trn_port_sel
-.sel_ok:
-
-    ; Vertical divider between LOCAL ROUTES (x=12..106) and FLIGHTS (x=120..308)
-    moveq   #112,d0
-    moveq   #18,d1
-    moveq   #1,d2
-    moveq   #96,d3
-    moveq   #6,d4
-    bsr.w   map_fill_rect
-
-    ; --- Left column (x=12): LOCAL ROUTES ---
-    lea     str_trn_bus_hdr(pc),a0
-    moveq   #12,d0
-    moveq   #21,d1
-    moveq   #5,d4
-    bsr.w   map_draw_str
-
-    tst.b   trn_cnt
-    bne.s   .trn_has_r
-    lea     str_trn_none(pc),a0
-    moveq   #12,d0
-    moveq   #33,d1
-    moveq   #6,d4
-    bsr.w   map_draw_str
-    bra.w   .trn_ports
-
-.trn_has_r:
-    moveq   #0,d6
-    moveq   #33,d1
-.trn_rlp:
-    moveq   #8,d4
-    tst.b   trn_col
-    bne.s   .trn_nsel
-    cmp.b   trn_sel(pc),d6
-    bne.s   .trn_nsel
-    moveq   #12,d0
-    lea     str_top_gt(pc),a0
-    moveq   #14,d4
-    bsr.w   map_draw_str
-.trn_nsel:
-    move.w  d6,d0
-    mulu.w  #12,d0
-    lea     trn_routes(pc),a3
-    adda.w  d0,a3
-    cmpi.b  #1,4(a3)
-    bne.s   .trn_taxi
-    lea     str_bus_pfx(pc),a0
-    moveq   #20,d0
-    bsr.w   map_draw_str
-    move.b  5(a3),dec_buf
-    move.b  6(a3),dec_buf+1
-    clr.b   dec_buf+2
-    lea     dec_buf(pc),a0
-    moveq   #44,d0
-    bsr.w   map_draw_str
-    bra.s   .trn_chk_map
-.trn_taxi:
-    lea     str_taxi_lbl(pc),a0
-    moveq   #20,d0
-    bsr.w   map_draw_str
-.trn_chk_map:
-    move.l  trn_hl_ptr(pc),d0
-    cmp.l   (a3),d0
-    bne.s   .trn_rnx
-    move.w  $6fde.w,d0
-    cmp.w   trn_hl_iid(pc),d0
-    bne.s   .trn_rnx
-    lea     str_on_map(pc),a0
-    moveq   #68,d0
-    moveq   #9,d4
-    bsr.w   map_draw_str
-.trn_rnx:
-    addi.w  #10,d1
-    addq.w  #1,d6
-    cmp.b   trn_cnt(pc),d6
-    blo.w   .trn_rlp
-
-.trn_ports:
-    ; --- Right column (x=120): FLIGHTS ---
-    lea     str_trn_prt_hdr(pc),a0
-    moveq   #120,d0
-    moveq   #21,d1
-    moveq   #5,d4
-    bsr.w   map_draw_str
-
-    move.w  $6fde.w,d5          ; current island_id
-    lea     $51a4e.l,a3
-    moveq   #33,d1              ; cur_y
-    moveq   #0,d7               ; port index 0..trn_port_cnt-1
-.prt_lp:
-    move.w  (a3),d0             ; iid
-    beq.w   .prt_done
-    cmp.w   d5,d0
-    bne.w   .prt_nx
-
-    ; Highlight port row in orange (14) ONLY if trn_col==1 and d7==trn_port_sel
-    moveq   #8,d4               ; default white (not selected)
-    cmpi.b  #1,trn_col
-    bne.s   .prt_nsel
-    cmp.b   trn_port_sel(pc),d7
-    bne.s   .prt_nsel
-    moveq   #120,d0
-    lea     str_top_gt(pc),a0
-    moveq   #14,d4
-    bsr.w   map_draw_str
-.prt_nsel:
-    move.w  2(a3),d2            ; oid*4
-    cmpi.w  #$30,d2             ; $30 = INTERCITY (Airport)
-    bne.s   .prt_sp
-    lea     str_airport(pc),a0
-    bra.s   .prt_lbl
-.prt_sp:
-    lea     str_spaceport(pc),a0
-.prt_lbl:
-    move.w  #128,d0
-    bsr.w   map_draw_str
-
-    ; Print XX-XX sector from trn_port_sids[d7] in light blue (5) or orange (14)
-    lea     trn_port_sids(pc),a0
-    moveq   #0,d3
-    move.b  (a0,d7.w),d3
-    cmpi.b  #$ff,d3
-    beq.s   .no_psid
-    cmpi.w  #14,d4
-    beq.s   .psid_col_ok
-    moveq   #5,d4
-.psid_col_ok:
-    move.w  d3,d2
-    andi.w  #15,d2
-    move.w  #194,d0
-    bsr.w   map_draw_dec2
-    lea     str_dash(pc),a0
-    move.w  #206,d0
-    bsr.w   map_draw_str
-    move.w  d3,d2
-    lsr.w   #4,d2
-    andi.w  #15,d2
-    move.w  #212,d0
-    bsr.w   map_draw_dec2
-.no_psid:
-    addq.w  #1,d7
-    addi.w  #10,d1
-
-    ; List all other islands sharing 14(a3).w (route_group_id)
-    move.w  14(a3),d6           ; group id
-    lea     $51a4e.l,a4
-.dst_lp:
-    move.w  (a4),d3             ; dest iid
-    beq.s   .prt_nx
-    cmp.w   d5,d3
-    beq.s   .dst_nx
-    cmp.w   14(a4),d6
-    bne.s   .dst_nx
-    cmpi.w  #63,d3
-    bhi.s   .dst_nx
-    cmpi.w  #110,d1
-    bhs.s   .dst_nx
-    lea     str_arrow_to(pc),a0
-    move.w  #128,d0
-    moveq   #6,d4
-    bsr.w   map_draw_str
-    lea     island_planet(pc),a0
-    moveq   #0,d0
-    move.b  (a0,d3.w),d0
-    cmpi.b  #30,d0
-    bhs.s   .dst_inm
-    lsl.w   #3,d0
-    lea     $796a.w,a0
-    adda.w  d0,a0
-    moveq   #8,d2
-    move.w  #146,d0
-    moveq   #15,d4
-    bsr.w   map_draw_fixed
-.dst_inm:
-    move.w  d3,d2
-    bsr.w   get_island_name_ptr
-    cmpa.w  #0,a0
-    beq.s   .dst_y
-    moveq   #16,d2
-    move.w  #200,d0
-    moveq   #8,d4
-    bsr.w   map_draw_fixed
-.dst_y:
-    addi.w  #9,d1
-.dst_nx:
-    lea     16(a4),a4
-    bra.s   .dst_lp
-
-.prt_nx:
-    lea     16(a3),a3
-    bra.w   .prt_lp
-
-.prt_done:
-    tst.w   d7
-    bne.s   .trn_hint
-    lea     str_trn_none(pc),a0
-    moveq   #120,d0
-    moveq   #33,d1
-    moveq   #6,d4
-    bsr.w   map_draw_str
-
-.trn_hint:
-    lea     str_trn_hint(pc),a0
-    moveq   #12,d0
-    moveq   #120,d1
-    moveq   #6,d4
-    bsr.w   map_draw_str
-    rts
-
-; ---------------------------------------------------------------------------
-; Tab 5: Controls Quick-Reference
+; Tab 4: Controls Quick-Reference
 ; ---------------------------------------------------------------------------
 draw_keys_tab:
     moveq   #12,d0
@@ -4019,7 +3510,7 @@ draw_keys_tab:
     moveq   #6,d4
     bsr.w   map_fill_rect
 
-    lea     m3_key_lines(pc),a1
+    lea     dam_key_lines(pc),a1
     moveq   #22,d1
 .dkt_lp:
     movea.l (a1)+,a0
@@ -4039,21 +3530,21 @@ draw_keys_tab:
     rts
 
 ; ---------------------------------------------------------------------------
-; Map Waypoint Bearing & Distance from Player Local Sector ($70c2, $70ca)
+; Map Waypoint Bearing & Distance from Player Local Sector ($7a2c, $7a34)
 ; ---------------------------------------------------------------------------
 draw_map_bearing:
     movem.l d0-d7/a0-a1,-(sp)
     move.w  #144,d0
-    moveq   #91,d1
+    moveq   #86,d1
     move.w  #172,d2
-    moveq   #9,d3
+    moveq   #10,d3
     moveq   #0,d4
     bsr.w   map_fill_rect
 
-    move.l  $70c2.w,d0
+    move.l  $7a2c.w,d0
     swap    d0
     andi.w  #15,d0              ; px
-    move.l  $70ca.w,d1
+    move.l  $7a34.w,d1
     swap    d1
     andi.w  #15,d1              ; py
 
@@ -4067,7 +3558,7 @@ draw_map_bearing:
 
     lea     str_pos_here(pc),a0
     move.w  #144,d0
-    moveq   #91,d1
+    moveq   #86,d1
     moveq   #15,d4
     bsr.w   map_draw_str
     bra.w   .dmb_done
@@ -4081,8 +3572,10 @@ draw_map_bearing:
     bpl.s   .dmb_ay
     neg.w   d5
 .dmb_ay:
+    ; Compute octant angle [0..90] from East-West axis
     cmp.w   d5,d4
     blo.s   .dmb_y_dom
+    ; ax >= ay: idx = (ay*16 + ax/2) / ax
     move.w  d5,d6
     lsl.w   #4,d6
     move.w  d4,d0
@@ -4099,6 +3592,7 @@ draw_map_bearing:
     move.b  (a0,d6.w),d0
     bra.s   .dmb_quad
 .dmb_y_dom:
+    ; ay > ax: angle = 90 - atan(ax/ay)
     move.w  d4,d6
     lsl.w   #4,d6
     move.w  d5,d0
@@ -4118,32 +3612,33 @@ draw_map_bearing:
     bmi.s   .dmb_w
     tst.w   d3
     bmi.s   .dmb_ne
-    addi.w  #90,d0
+    addi.w  #90,d0              ; SE: 90 + angle
     bra.s   .dmb_brg_ok
 .dmb_ne:
     move.w  #90,d6
-    sub.w   d0,d6
+    sub.w   d0,d6               ; NE: 90 - angle
     move.w  d6,d0
     bra.s   .dmb_brg_ok
 .dmb_w:
     tst.w   d3
     bmi.s   .dmb_nw
     move.w  #270,d6
-    sub.w   d0,d6
+    sub.w   d0,d6               ; SW: 270 - angle
     move.w  d6,d0
     bra.s   .dmb_brg_ok
 .dmb_nw:
-    addi.w  #270,d0
+    addi.w  #270,d0             ; NW: 270 + angle
     cmpi.w  #360,d0
     blo.s   .dmb_brg_ok
     subi.w  #360,d0
 .dmb_brg_ok:
-    move.w  d0,d6
+    move.w  d0,d6               ; save bearing 0..359 in d6
 
+    ; Integer sqrt((dx^2 + dy^2) * 100) for distance in tenths
     mulu.w  d4,d4
     mulu.w  d5,d5
     add.w   d4,d5
-    mulu.w  #100,d5
+    mulu.w  #100,d5             ; d5.l <= 45000
     moveq   #0,d7
 .dmb_sq:
     addq.w  #1,d7
@@ -4151,17 +3646,18 @@ draw_map_bearing:
     mulu.w  d0,d0
     cmp.l   d5,d0
     bls.s   .dmb_sq
-    subq.w  #1,d7
+    subq.w  #1,d7               ; d7.w = distance in tenths
 
+    ; Draw "BRG:" + 3-digit bearing + 2-char compass
     lea     str_brg(pc),a0
     move.w  #144,d0
-    moveq   #91,d1
+    moveq   #86,d1
     moveq   #9,d4
     bsr.w   map_draw_str
 
     move.w  d6,d2
     move.w  #168,d0
-    moveq   #91,d1
+    moveq   #86,d1
     moveq   #9,d4
     bsr.w   map_draw_dec3
 
@@ -4174,19 +3670,20 @@ draw_map_bearing:
     lea     compass8_tbl(pc),a0
     adda.w  d0,a0
     move.w  #192,d0
-    moveq   #91,d1
+    moveq   #86,d1
     moveq   #9,d4
     bsr.w   map_draw_str
 
+    ; Draw "DST:" + XX.X
     lea     str_dst(pc),a0
     move.w  #210,d0
-    moveq   #91,d1
+    moveq   #86,d1
     moveq   #9,d4
     bsr.w   map_draw_str
 
     move.w  d7,d0
     ext.l   d0
-    divu.w  #10,d0
+    divu.w  #10,d0              ; low=int, high=tenths
     move.l  d0,d5
     lea     dec_buf(pc),a0
     cmpi.w  #10,d0
@@ -4205,7 +3702,7 @@ draw_map_bearing:
     clr.b   (a0)
     lea     dec_buf(pc),a0
     move.w  #234,d0
-    moveq   #91,d1
+    moveq   #86,d1
     moveq   #9,d4
     bsr.w   map_draw_str
 
@@ -4214,30 +3711,31 @@ draw_map_bearing:
     rts
 
 ; ---------------------------------------------------------------------------
-; Title Screen Credit Stamp ($0c8004): draws ENHANCED BY DAD_PRG V1.0 onto $78000
+; Title Screen Credit Stamp ($0ba004): draws ENHANCED BY DAD_PRG V1.0 onto $78000
 ; ---------------------------------------------------------------------------
 stamp_title_credit:
     movem.l d0-d7/a0-a2,-(sp)
     move.l  ovl_screen(pc),-(sp)
     move.l  #$78000,ovl_screen
 
+    ; Scan 16-entry palette at $7fd00 for brightest (d4) & darkest (d5) color
     lea     $7fd00.l,a0
-    moveq   #0,d4
-    moveq   #-1,d6
-    moveq   #0,d5
-    move.w  #$7fff,d7
+    moveq   #0,d4               ; brightest idx
+    moveq   #-1,d6              ; best bright score
+    moveq   #0,d5               ; darkest idx
+    move.w  #$7fff,d7           ; best dark score
     moveq   #0,d3
 .stc_pal:
     move.w  (a0)+,d0
     move.w  d0,d1
-    andi.w  #7,d1
+    andi.w  #7,d1               ; B
     move.w  d0,d2
     lsr.w   #4,d2
-    andi.w  #7,d2
+    andi.w  #7,d2               ; G
     add.w   d2,d1
     lsr.w   #8,d0
-    andi.w  #7,d0
-    add.w   d0,d1
+    andi.w  #7,d0               ; R
+    add.w   d0,d1               ; luma = R+G+B (0..21)
     cmp.w   d6,d1
     ble.s   .stc_nb
     move.w  d1,d6
@@ -4270,158 +3768,33 @@ stamp_title_credit:
     movem.l (sp)+,d0-d7/a0-a2
     rts
 
-; Parse unique Bus/Taxi routes for current island ($6fde.w) from $041800
-collect_island_routes:
-    movem.l d0-d7/a0-a3,-(sp)
-    clr.b   trn_cnt
-    move.w  $6fde.w,d0
-    cmpi.w  #63,d0
-    bhi.w   .cir_done
-    lea     $41800.l,a2
-    add.w   d0,d0
-    move.w  2(a2,d0.w),d1       ; signed offset from $41800
-    beq.w   .cir_done
-    adda.w  d1,a2
-    moveq   #15,d7              ; max 16 raw entries guard
-.cir_lp:
-    move.w  (a2)+,d0
-    beq.w   .cir_done
-    bmi.s   .cir_taxi
-    ; BUS: next 2 bytes = ASCII route number, then waypoints immediately
-    move.b  (a2)+,d4            ; num0
-    move.b  (a2)+,d5            ; num1
-    moveq   #1,d3               ; type = BUS
-    bra.s   .cir_chk_dup
-.cir_taxi:
-    ; TAXI: skip 2-byte header, then waypoints
-    addq.l  #2,a2               ; a2 -> waypoints
-    moveq   #2,d3               ; type = TAXI
-    moveq   #0,d4
-    moveq   #0,d5
-.cir_chk_dup:
-    movea.l a2,a1               ; save wp_ptr
-    ; Advance a2 past waypoints until negative word
-    moveq   #79,d6
-.cir_skp:
-    tst.w   (a2)+
-    bmi.s   .cir_dedup
-    dbra    d6,.cir_skp
-.cir_dedup:
-    ; If BUS, verify route number is 2 ASCII digits ('0'..'9')
-    cmpi.b  #1,d3
-    bne.s   .cir_dd_go
-    cmpi.b  #'0',d4
-    blo.s   .cir_next
-    cmpi.b  #'9',d4
-    bhi.s   .cir_next
-    cmpi.b  #'0',d5
-    blo.s   .cir_next
-    cmpi.b  #'9',d5
-    bhi.s   .cir_next
-.cir_dd_go:
-    ; Check if (d3, d4, d5) already in trn_routes
-    moveq   #0,d2
-    move.b  trn_cnt(pc),d2
-    beq.s   .cir_add
-    lea     trn_routes(pc),a0
-    subq.w  #1,d2
-.cir_dl:
-    cmp.b   4(a0),d3
-    bne.s   .cir_dn
-    cmp.b   5(a0),d4
-    bne.s   .cir_dn
-    cmp.b   6(a0),d5
-    beq.s   .cir_next
-.cir_dn:
-    lea     12(a0),a0
-    dbra    d2,.cir_dl
-.cir_add:
-    moveq   #0,d2
-    move.b  trn_cnt(pc),d2
-    cmpi.b  #8,d2
-    bhs.s   .cir_next
-    mulu.w  #12,d2
-    lea     trn_routes(pc),a0
-    adda.w  d2,a0
-    move.l  a1,(a0)             ; wp_ptr
-    move.b  d3,4(a0)
-    move.b  d4,5(a0)
-    move.b  d5,6(a0)
-    clr.b   7(a0)
-    addq.b  #1,trn_cnt
-.cir_next:
-    dbra    d7,.cir_lp
-.cir_done:
-    movem.l (sp)+,d0-d7/a0-a3
-    rts
-
-; Find sector ID (0..255, or -1 if none) of AIRPORT/SPACEPORT landmark on current island
-; Uses d2.w = oid*4 ($30 = AIRPORT, else SPACEPORT)
-find_port_lmk_sid:
-    movem.l d1-d4/a0-a2,-(sp)
-    move.w  d2,d4               ; $30 = AIRPORT, else SPACEPORT
-    move.w  $6fde.w,d2
-    bsr.w   get_island_name_ptr
-    cmpa.w  #0,a0
-    beq.s   .fps_none
-    lea     20(a0),a1
-    moveq   #31,d3
-.fps_lp:
-    moveq   #0,d0
-    move.b  (a1)+,d0
-    beq.s   .fps_none
-    cmpi.b  #$ff,d0
-    beq.s   .fps_none
-    cmpi.b  #$20,(a1)
-    blo.s   .fps_none
-    ; Check 20-byte landmark name for "PORT" (matches both AIRPORT and SPACEPORT)
-    movea.l a1,a2
-    moveq   #16,d1
-.fps_sc:
-    cmpi.b  #'P',(a2)
-    bne.s   .fps_sn
-    cmpi.b  #'O',1(a2)
-    bne.s   .fps_sn
-    cmpi.b  #'R',2(a2)
-    bne.s   .fps_sn
-    cmpi.b  #'T',3(a2)
-    beq.s   .fps_done
-.fps_sn:
-    addq.l  #1,a2
-    dbra    d1,.fps_sc
-    lea     20(a1),a1
-    dbra    d3,.fps_lp
-.fps_none:
-    moveq   #-1,d0
-.fps_done:
-    movem.l (sp)+,d1-d4/a0-a2
-    rts
-
 ; ---------------------------------------------------------------------------
-; Helpers: Island Name & Landmark Lookup (from live $1aac0 + $1b10c)
+; Helpers: Island Name & Landmark Lookup (from live $1e000 + $1e64c)
 ; ---------------------------------------------------------------------------
+; get_island_name_ptr(d2.w = island_id) -> a0 = ptr to 20-char name (or 0)
 get_island_name_ptr:
     movem.l d0-d2,-(sp)
     cmpi.w  #63,d2
     bhi.s   .gin_none
-    lea     $1aac0.l,a0
-    adda.w  $1b10c.l,a0
+    lea     $1e000,a0
+    adda.w  $1e64c.l,a0         ; island offset table base
     add.w   d2,d2
     move.w  (a0,d2.w),d0
     beq.s   .gin_none
-    adda.w  d0,a0
-    addq.l  #2,a0
+    adda.w  d0,a0               ; start of island record
+    addq.l  #2,a0               ; skip 2-byte header
 .gin_rd:
-    tst.b   (a0)+
+    tst.b   (a0)+               ; skip road segments (3 bytes each) until 0
     beq.s   .gin_aft_rd
     addq.l  #2,a0
     bra.s   .gin_rd
 .gin_aft_rd:
-    addq.l  #8,a0
+    addq.l  #8,a0               ; skip $7aee, $7aef, 6 palette bytes
     move.w  #1023,d1
 .gin_sc:
     cmpi.b  #$ff,(a0)+
     bne.s   .gin_nx
+    ; Verify next byte is printable ASCII (island name starts with letter)
     cmpi.b  #$41,(a0)
     blo.s   .gin_nx
     cmpi.b  #$5a,(a0)
@@ -4434,18 +3807,20 @@ get_island_name_ptr:
     movem.l (sp)+,d0-d2
     rts
 
+; find_island_lmk(d2.w = island_id, d7.w = sid) -> a0 = ptr to 20-char lmk name (or 0)
 find_island_lmk:
     movem.l d0-d1,-(sp)
     bsr.s   get_island_name_ptr
     cmpa.w  #0,a0
     beq.s   .fl_done
-    lea     20(a0),a0
+    lea     20(a0),a0           ; advance past 20-char island name to landmarks
     moveq   #31,d1
 .fl_lp:
     move.b  (a0)+,d0
     beq.s   .fl_none
     cmpi.b  #$ff,d0
     beq.s   .fl_none
+    ; Check valid ASCII landmark
     cmpi.b  #$20,(a0)
     blo.s   .fl_none
     cmp.b   d7,d0
@@ -4467,7 +3842,7 @@ map_draw_hdg:
     lea     str_hdg(pc),a0
     moveq   #8,d4
     bsr.w   map_draw_str
-    move.w  $7156.w,d2
+    move.w  $7ac2.w,d2
     addi.w  #$80,d2
     lsr.w   #8,d2
     andi.w  #3,d2
@@ -4482,6 +3857,7 @@ map_draw_hdg:
     movem.l (sp)+,d0-d4/a0
     rts
 
+; map_draw_fixed(d0.w=x, d1.w=y, a0=ptr, d2.w=len, d4.w=color)
 map_draw_fixed:
     movem.l d2/a0-a1,-(sp)
     lea     e4_str_buf(pc),a1
@@ -4495,6 +3871,7 @@ map_draw_fixed:
     movem.l (sp)+,d2/a0-a1
     rts
 
+; map_draw_trimmed(d0.w=x, d1.w=y, a0=null-term str, d4.w=color)
 map_draw_trimmed:
     movem.l a0,-(sp)
 .mdt_sp:
@@ -4507,6 +3884,44 @@ map_draw_trimmed:
     movem.l (sp)+,a0
     rts
 
+; map_draw_e4_str(d0.w=x, d1.w=y, a0=benson msg ptr, d4.w=color)
+map_draw_e4_str:
+    movem.l d2-d3/d5/a0-a1,-(sp)
+    lea     e4_str_buf(pc),a1
+    moveq   #47,d2
+    moveq   #0,d3
+.e4_lp:
+    move.b  (a0)+,d5
+    beq.s   .e4_end
+    cmpi.b  #$ff,d5
+    beq.s   .e4_end
+    cmpi.b  #$20,d5
+    blo.s   .e4_lp
+    cmpi.b  #$7e,d5
+    bhi.s   .e4_lp
+    cmpi.b  #' ',d5
+    bne.s   .e4_ns
+    tst.w   d3
+    beq.s   .e4_lp
+    bra.s   .e4_st
+.e4_ns:
+    moveq   #1,d3
+    cmpi.b  #'a',d5
+    blo.s   .e4_st
+    cmpi.b  #'z',d5
+    bhi.s   .e4_st
+    subi.b  #$20,d5
+.e4_st:
+    move.b  d5,(a1)+
+    dbra    d2,.e4_lp
+.e4_end:
+    clr.b   (a1)
+    lea     e4_str_buf(pc),a0
+    bsr.w   map_draw_str
+    movem.l (sp)+,d2-d3/d5/a0-a1
+    rts
+
+; map_fill_rect(d0.w=x, d1.w=y, d2.w=w, d3.w=h, d4.w=color)
 map_fill_rect:
     movem.l d0-d7/a0-a1,-(sp)
     subq.w  #1,d3
@@ -4525,39 +3940,39 @@ map_fill_rect:
     lea     (a0,d7.w),a1
     move.w  d5,d7
     andi.w  #15,d7
-    move.w  #$8000,d1
-    lsr.w   d7,d1
+    eori.w  #15,d7
+    moveq   #1,d1
+    lsl.w   d7,d1
     move.w  d1,d7
     not.w   d7
-
     btst    #0,d4
-    beq.s   .p0_0
+    beq.s   .p0c
     or.w    d1,(a1)
     bra.s   .p1
-.p0_0:
+.p0c:
     and.w   d7,(a1)
 .p1:
     btst    #1,d4
-    beq.s   .p1_0
+    beq.s   .p1c
     or.w    d1,2(a1)
     bra.s   .p2
-.p1_0:
+.p1c:
     and.w   d7,2(a1)
 .p2:
     btst    #2,d4
-    beq.s   .p2_0
+    beq.s   .p2c
     or.w    d1,4(a1)
     bra.s   .p3
-.p2_0:
+.p2c:
     and.w   d7,4(a1)
 .p3:
     btst    #3,d4
-    beq.s   .p3_0
+    beq.s   .p3c
     or.w    d1,6(a1)
-    bra.s   .p_nx
-.p3_0:
+    bra.s   .p3d
+.p3c:
     and.w   d7,6(a1)
-.p_nx:
+.p3d:
     addq.w  #1,d5
     dbra    d6,.mfr_x
     lea     160(a0),a0
@@ -4566,43 +3981,36 @@ map_fill_rect:
     movem.l (sp)+,d0-d7/a0-a1
     rts
 
+; map_draw_box(d0.w=x, d1.w=y, d2.w=size, d4.w=color)
 map_draw_box:
-    movem.l d0-d4,-(sp)
-    move.w  d2,d3
-    subq.w  #1,d3
-    movem.w d0-d3,-(sp)
+    movem.l d0-d3,-(sp)
     moveq   #1,d3
     bsr.w   map_fill_rect
-    movem.w (sp),d0-d3
-    add.w   d3,d1
+    movem.l (sp),d0-d3
+    add.w   d2,d1
+    subq.w  #1,d1
     moveq   #1,d3
     bsr.w   map_fill_rect
-    movem.w (sp),d0-d3
+    movem.l (sp),d0-d3
     move.w  d2,d3
     moveq   #1,d2
     bsr.w   map_fill_rect
-    movem.w (sp)+,d0-d3
-    add.w   d3,d0
+    movem.l (sp),d0-d3
+    add.w   d2,d0
+    subq.w  #1,d0
     move.w  d2,d3
     moveq   #1,d2
     bsr.w   map_fill_rect
-    movem.l (sp)+,d0-d4
+    movem.l (sp)+,d0-d3
     rts
 
+; map_draw_str(d0.w=x, d1.w=y, a0=str, d4.w=color)
 map_draw_str:
     movem.l d0-d7/a0-a3,-(sp)
-    movea.l a0,a2
-    lea     map_font(pc),a3
 .mds_ch:
     moveq   #0,d5
-    move.b  (a2)+,d5
+    move.b  (a0)+,d5
     beq.s   .mds_done
-    cmpi.b  #$61,d5
-    blo.s   .mds_uc
-    cmpi.b  #$7a,d5
-    bhi.s   .mds_uc
-    subi.b  #$20,d5
-.mds_uc:
     cmpi.b  #$20,d5
     blo.s   .mds_sp
     cmpi.b  #$5d,d5
@@ -4612,15 +4020,16 @@ map_draw_str:
 .mds_ok:
     subi.w  #$20,d5
     mulu.w  #7,d5
-    move.w  d1,d7
+    lea     map_font(pc),a2
+    adda.w  d5,a2
     moveq   #6,d6
+    move.w  d1,d7
 .mds_rlp:
-    move.b  (a3,d5.w),d2
-    addq.w  #1,d5
-    move.w  d0,-(sp)
+    move.b  (a2)+,d5
     moveq   #4,d3
+    move.w  d0,-(sp)
 .mds_clp:
-    add.b   d2,d2
+    add.b   d5,d5
     bcc.s   .mds_nx
     movem.w d0-d3,-(sp)
     move.w  d7,d1
@@ -4640,6 +4049,7 @@ map_draw_str:
     movem.l (sp)+,d0-d7/a0-a3
     rts
 
+; map_draw_dec2(d0.w=x, d1.w=y, d2.w=val 0..99, d4.w=color)
 map_draw_dec2:
     movem.l d2/a0,-(sp)
     andi.l  #$ffff,d2
@@ -4655,6 +4065,7 @@ map_draw_dec2:
     movem.l (sp)+,d2/a0
     rts
 
+; map_draw_dec3(d0.w=x, d1.w=y, d2.w=val 0..256, d4.w=color)
 map_draw_dec3:
     movem.l d2/a0,-(sp)
     andi.l  #$ffff,d2
@@ -4675,20 +4086,22 @@ map_draw_dec3:
     movem.l (sp)+,d2/a0
     rts
 
+; map_fill_circle(d0.w=cx, d1.w=cy, d2.w=r, d4.w=color)
 map_fill_circle:
     movem.l d0-d7,-(sp)
-    move.w  d0,d5
-    move.w  d1,d6
-    move.w  d2,d7
-    mulu.w  d2,d2
+    move.w  d0,d5               ; cx
+    move.w  d1,d6               ; cy
+    move.w  d2,d7               ; r
+    mulu.w  d2,d2               ; r^2 in d2
     move.w  d7,d3
-    neg.w   d3
+    neg.w   d3                  ; dy = -r..+r
 .mfc_y:
     move.w  d3,d0
-    muls.w  d3,d0
+    muls.w  d3,d0               ; dy^2
     move.w  d2,d1
-    sub.w   d0,d1
+    sub.w   d0,d1               ; r^2 - dy^2
     bmi.s   .mfc_ny
+    ; Find max dx >= 0 with dx^2 <= r^2 - dy^2
     moveq   #0,d0
 .mfc_x:
     move.w  d0,d4
@@ -4702,13 +4115,13 @@ map_fill_circle:
     movem.l d2-d3,-(sp)
     move.w  d0,d2
     add.w   d2,d2
-    addq.w  #1,d2
+    addq.w  #1,d2               ; w = 2*dx + 1
     move.w  d5,d4
-    sub.w   d0,d4
+    sub.w   d0,d4               ; x = cx - dx
     move.w  d6,d1
-    add.w   d3,d1
+    add.w   d3,d1               ; y = cy + dy
     move.w  d4,d0
-    move.l  24(sp),d4
+    move.l  24(sp),d4           ; saved d4 (color)
     moveq   #1,d3
     bsr.w   map_fill_rect
     movem.l (sp)+,d2-d3
@@ -4726,42 +4139,36 @@ map_fill_circle:
 ovl_pal:
     dc.w    $0000,$0222,$0653,$0432,$0321,$0567,$0346,$0235
     dc.w    $0777,$0357,$0040,$0000,$0621,$0410,$0740,$0151
-    dc.w    $ffff               ; < 0 -> skip horizon Timer B split!
+    dc.w    $ffff               ; < 0 -> skip Damocles horizon Timer B split!
 
 tab_ptrs:
-    dc.l    str_tab_map,str_tab_inv,str_tab_log,str_tab_tel,str_tab_trn,str_tab_key
+    dc.l    str_tab_map,str_tab_inv,str_tab_log,str_tab_tel,str_tab_key
 
-str_tab_map:        dc.b    "MAP",0
-str_tab_inv:        dc.b    "INV",0
-str_tab_log:        dc.b    "LOG",0
-str_tab_tel:        dc.b    "TEL",0
-str_tab_trn:        dc.b    "TRN",0
-str_tab_key:        dc.b    "KEY",0
+str_tab_map:        dc.b    "M:MAP",0
+str_tab_inv:        dc.b    "I:INV",0
+str_tab_log:        dc.b    "H:LOG",0
+str_tab_tel:        dc.b    "T:TEL",0
+str_tab_key:        dc.b    "?:KEY",0
 str_key_title:      dc.b    "CONTROLS",0
 str_pos_here:       dc.b    "POS: HERE (PLAYER)",0
 str_brg:            dc.b    "BRG:",0
 str_dst:            dc.b    "DST:",0
+str_credit:         dc.b    "ENHANCED BY DAD_PRG V1.2",0
 compass8_tbl:       dc.b    "N ",0,"NE",0,"E ",0,"SE",0,"S ",0,"SW",0,"W ",0,"NW",0
 atan_oct_tbl:       dc.b    0,4,7,11,14,17,21,24,27,29,32,35,37,39,41,43,45
-str_m3_k1:          dc.b    "JOY: MOVE / STEER  FIRE: MISSILE",0
-str_m3_k2:          dc.b    "1-9,0: SPEED  F1-F10: REV  SPC: STOP",0
-str_m3_k3:          dc.b    "B: BOARD  L: LEAVE  R: RUN  ESC: SPACE",0
-str_m3_k4:          dc.b    "ARROWS: INV/USE  RET: PAUSE  HELP: MENU",0
-str_m3_k5:          dc.b    "SHF+F1-F4: QSAVE  SHF+F5-F8: QLOAD",0
-str_m3_k6:          dc.b    "M/I/H/T/P/?: TABS  TAB: NEXT  A: AP OFF",0
-str_m3_k7:          dc.b    "SPACE MAP: CLICK/A:AP  RCLICK:MOONS",0
+str_dam_k1:         dc.b    "JOY: MOVE / STEER  FIRE: MISSILE",0
+str_dam_k2:         dc.b    "1-9,0: SPEED  F1-F10: REV  SPC: STOP",0
+str_dam_k3:         dc.b    "B: BOARD  L: LEAVE  R: RUN  ESC: SPACE",0
+str_dam_k4:         dc.b    "ARROWS: INV/USE  RET: PAUSE  HELP: MENU",0
+str_dam_k5:         dc.b    "SHF+F1-F4: QSAVE  SHF+F5-F8: QLOAD",0
+str_dam_k6:         dc.b    "M/I/H/T/?: TABS  TAB: NEXT  A: AP OFF",0
+str_dam_k7:         dc.b    "SPACE MAP: CLICK/A:AP  RCLICK:MOONS",0
 str_qs_saved:       dc.b    "QUICK SAVED SLOT #",0
 str_qs_loaded:      dc.b    "QUICK LOADED SLOT #",0
 str_qs_empty:       dc.b    "SLOT # EMPTY",0
-str_ap_short:       dc.b    "AP:",0
-str_ap_off:         dc.b    "[OFF]",0
-str_back_btn:       dc.b    "[BACK]",0
-str_body_destroyed: dc.b    "DESTROYED",0
-str_ap_hud:         dc.b    "AUTOPILOT:",0
-str_ap_cancel:      dc.b    "[A/SPC:OFF]",0
     even
-m3_key_lines:
-    dc.l    str_m3_k1,str_m3_k2,str_m3_k3,str_m3_k4,str_m3_k5,str_m3_k6,str_m3_k7,0
+dam_key_lines:
+    dc.l    str_dam_k1,str_dam_k2,str_dam_k3,str_dam_k4,str_dam_k5,str_dam_k6,str_dam_k7,0
 str_sector:         dc.b    "SECTOR:",0
 str_dash:           dc.b    "-",0
 str_hdg:            dc.b    "HDG:",0
@@ -4771,17 +4178,18 @@ str_open_ter:       dc.b    "OPEN TERRAIN",0
 str_explored:       dc.b    "EXPLORED:",0
 str_of256:          dc.b    "/256",0
 str_unexp:          dc.b    "UNEXPLORED",0
-str_rte_lbl:        dc.b    "RTE:",0
-str_show_pfx:       dc.b    "SHOW:",0
-str_stop_sfx:       dc.b    "STOP",0
-str_rte_sfx:        dc.b    "ROUTE",0
 str_arrows:         dc.b    "ARROWS: INSPECT",0
 str_close:          dc.b    "TAB:SWITCH ESC:CLOSE",0
-str_credit:         dc.b    "ENHANCED BY DAD_PRG V1.1",0
 str_gamma_hdr:      dc.b    "GAMMA SOLAR SYSTEM",0
 str_moons_lbl:      dc.b    "MOONS (UP/RET:ZOOM)",0
 str_sp_sys_hint:    dc.b    "CLICK/A:AUTOPILOT RCLICK/UP:MOONS",0
 str_sp_moon_hint:   dc.b    "CLICK/A:AUTOPILOT RCLICK/DN:SYS",0
+str_ap_short:       dc.b    "AP:",0
+str_ap_off:         dc.b    "[OFF]",0
+str_back_btn:       dc.b    "[BACK]",0
+str_body_destroyed: dc.b    "DESTROYED",0
+str_ap_hud:         dc.b    "AUTOPILOT:",0
+str_ap_cancel:      dc.b    "[A/SPC:OFF]",0
 str_on_foot:        dc.b    "ON FOOT",0
 str_in_craft:       dc.b    "IN CRAFT",0
 str_top_gt:         dc.b    ">",0
@@ -4789,20 +4197,10 @@ str_inv_empty:      dc.b    "NO ITEMS CARRIED",0
 str_inv_hint:       dc.b    "U/D:SEL RET:EQUIP TAB:SWITCH ESC:CLOSE",0
 str_log_empty:      dc.b    "NO MESSAGES LOGGED",0
 str_carried:        dc.b    "CARRIED IN INVENTORY",0
-str_tab_hint:       dc.b    "TAB/M/I/H/T/P: SWITCH  ESC: CLOSE",0
-str_trn_bus_hdr:    dc.b    "LOCAL ROUTES",0
-str_trn_prt_hdr:    dc.b    "FLIGHTS",0
-str_trn_space:      dc.b    "IN SPACE - LAND FOR LOCAL TRANSIT",0
-str_trn_none:       dc.b    "NONE",0
-str_bus_pfx:        dc.b    "BUS ",0
-str_taxi_lbl:       dc.b    "TAXI",0
-str_on_map:         dc.b    "[MAP]",0
-str_airport:        dc.b    "AIRPORT",0
-str_spaceport:      dc.b    "SPACEPORT",0
-str_arrow_to:       dc.b    "TO ",0
-str_trn_hint:       dc.b    "ARROWS:SEL RET:SHOW MAP C:CLR ESC",0
+str_tab_hint:       dc.b    "TAB/M/I/H/T: SWITCH  ESC/SPACE: CLOSE",0
     even
 
+; Gamma System 11 primary bodies: (x_half, r, col, n_moons, first_moon, planet_id, pad, pad), desc_ptr
 sys_bodies:
     dc.b    11,15,14,0,0,0,0,0
     dc.l    sd_dialis
@@ -4827,6 +4225,7 @@ sys_bodies:
     dc.b    145,4,8,0,0,29,0,0
     dc.l    sd_damocles
 
+; 19 moons: (planet_id, r, col, pad), desc_ptr
 sys_moons:
     dc.b    3,9,3,0
     dc.l    sd_acheron
@@ -4899,20 +4298,18 @@ sd_perseus:     dc.b    "ALKANE BASE - RESEARCH LAB",0
 sd_sapphire:    dc.b    "BARREN MOON",0
     even
 
-    include "m3_font.inc"
+    include "dam_font.inc"
 
 ; ---------------------------------------------------------------------------
-; Mutable State & Viewport Save Buffer ($0c8000+)
+; Mutable State & Viewport Save Buffer ($0c0000+)
 ; ---------------------------------------------------------------------------
     even
 ovl_screen:         dc.l    0
 benson_last_ptr:    dc.l    0
-trn_hl_ptr:         dc.l    0
-trn_hl_iid:         dc.w    0
+benson_log:         ds.l    8
 map_cx:             dc.w    0
 map_cy:             dc.w    0
 known_teleports:    dc.w    0
-trn_vbl_acc:        dc.w    0
 ovl_open_req:       dc.b    0
 ovl_tab:            dc.b    0
 ovl_active:         dc.b    0
@@ -4930,19 +4327,10 @@ tables_ready:       dc.b    0
 space_mode:         dc.b    0
 space_sel:          dc.b    5           ; default select ERIS
 moon_sel:           dc.b    0
-trn_cnt:            dc.b    0
-trn_sel:            dc.b    0
-trn_col:            dc.b    0
-trn_port_cnt:       dc.b    0
-trn_port_sel:       dc.b    0
 inv_sel:            dc.b    0
 tt_fix_pending:     dc.b    0
 tt_vbl_div:         dc.b    0
 has_vbaselow:       dc.b    0
-trn_hl_type:        dc.b    0
-trn_hl_n0:          dc.b    0
-trn_hl_n1:          dc.b    0
-trn_port_sids:      ds.b    4
 ap_active:          dc.b    0
 ap_target_pid:      dc.b    0
 ap_cut_req:         dc.b    0
@@ -4972,12 +4360,8 @@ cursor_bg_buf:      ds.l    32
 dec_buf:            ds.b    4
 str_buf:            ds.b    20
 e4_str_buf:         ds.b    52
-benson_log_bufs:    ds.b    8*52
-trn_routes:         ds.b    8*12
 island_planet:      ds.b    64
 island_x0:          ds.w    64
 island_z0:          ds.w    64
-m3_enh_end:
-
-visited_islands     equ     $0d6000
-ovl_save_buf        equ     $0d8000
+visited_islands     equ     $0c7000
+ovl_save_buf        equ     $0c8000

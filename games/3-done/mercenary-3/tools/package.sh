@@ -7,7 +7,7 @@ REPO="$(cd "$ROOT/../../.." && pwd -P)"
 cd "$ROOT"
 
 DATE="${DATE:-$(date +%F)}"
-VER="1.1"
+VER="1.2"
 NAME="Mercenary3"
 FOLDER="MERCEN3"
 ST_NAME="${NAME}_v${VER}.st"
@@ -22,7 +22,7 @@ rm -rf build/dist_stage && mkdir -p "build/dist_stage/hd/$FOLDER" build/dist_sta
 # --- 1. Stage HD folder ---
 for f in build/*; do [[ -f "$f" ]] && cp "$f" "build/dist_stage/hd/$FOLDER/"; done
 cat <<'EOF' | sed 's/$/\r/' > "build/dist_stage/hd/$FOLDER/README.TXT"
-Mercenary III: The Dion Crisis — Enhanced Edition v1.1 (dad_prg)
+Mercenary III: The Dion Crisis — Enhanced Edition v1.2 (dad_prg)
 
 LAUNCHING (Hard Disk / Desktop / VHD):
   Double-click START.TOS (auto-boots on standalone VHD).
