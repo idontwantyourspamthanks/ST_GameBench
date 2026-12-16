@@ -404,26 +404,63 @@ def setup_materials(model):
 # 1. Chassis & Vents
 # ---------------------------------------------------------------------------
 
+def rear_layout(ste):
+    """Panel centres and cutout sizes in mm. Positive X is left in rear view."""
+    # UK STFM photographs: iansretromuseum.co.uk/computers/ataristfm/
+    xs = (175,112,52,4,-36,-76,-128,-176,-212) if ste else (
+          178,117,64,29,-8,-49,-87,-147,-180)
+    ports = dict(zip(("Modem", "Printer", "Hard Disk", "Floppy Disk", "Television",
+                      "Monitor", "Switch", "Power", "Reset"), xs))
+    sizes = [(13.6,56,13), (13.6,56,13), (13.6,47,13), (16,18,18),
+             (13,10,10), (15.5,17,17), (25 if ste else 23,27,7),
+             (20.75,31,19), (11.5,6.5,6.5)]
+    layout = {name: (x, *size) for (name,x), size in zip(ports.items(), sizes)}
+    if ste:
+        layout.update(R=(-120,10,10,10), L=(-136,10,10,10))
+    return layout
+
+
+def rear_legends(p, layout, plastic):
+    """Low relief moulded into the rear wall."""
+    for label, (x, z, w, h) in layout.items():
+        if label == "Switch" and "L" in layout:
+            continue
+        label_z = 17 if label in ("L", "R") else 4.95
+        legend = p.stamp("Power" if label == "Switch" else label,
+                         (x,114,label_z), 3.25, plastic, rear=True)
+        legend.data.extrude = .00018
+        legend.data.bevel_depth = .000055
+
+    def mark(label, paths, height=26):
+        cx = layout[label][0]
+        for path in paths:
+            line = p.cable(label + " emblem",
+                           [(cx-.78*x,114.05,height+.68*z) for x,z in path], .185, plastic)
+            line.data.resolution_u = 1
+            for point in line.data.splines[0].bezier_points:
+                point.handle_left_type = point.handle_right_type = "VECTOR"
+
+    cube = [[(-2.6,1),(0,3.2),(2.6,1),(0,-1.2),(-2.6,1),(-2.6,-1.3),
+             (0,-3.5),(2.6,-1.3),(2.6,1)], [(0,-1.2),(0,-3.5)]]
+    mark("Modem", [[(-3,2),(-2,3),(-.6,1.6),(-1.4,.8),(.8,-1.4),(1.6,-.6),
+                     (3,-2),(2,-3),(-.8,-1.4),(-3,2)]])
+    mark("Printer", [[(-3,1),(-3,-.4),(1,-3.6),(3,-2),(3,-.6),(1,-2.2),(-3,1),
+                       (-1.8,2),(-1.8,3.6)], [(1,-2.2),(1,-3.6)],
+                     [(2,-1.3),(2,.2),(3,1)]])
+    mark("Hard Disk", cube)
+    mark("Floppy Disk", cube + [[(-1.6,1),(-.2,2.2)]], 28)
+    mark("Television", cube + [[(0,3),(-1,5)],[(0,3),(1,5)]], 25.4)
+    mark("Monitor", cube, 27.5)
+    mark("Reset", [[(-3,-2),(0,2),(1,2),(-2,-2),(-3,-2)], [(-.8,-2),(2.2,2)]])
+    mark("Power", [[(i*.5, .9*math.sin(i*math.pi/8)) for i in range(-8,9)]], 8.5)
+    sx, sz, _, _ = layout["Switch"]
+    for dx, symbol in [(11,"O"), (-11,"I")]:
+        p.stamp(symbol, (sx+dx,114,sz-6.4), 4, plastic, rear=True)
+
+
 def build_chassis_and_vents(root, cols, mats, ste):
     c_chas = cols["Chassis"]
     c_vent = cols["Vents"]
-    c_under = cols["Underside"]
-
-    # --- A. Rubber Feet (Z = 0.000 to 0.0025) ---
-    bm_feet = bmesh.new()
-    for fx in (-0.205, 0.205):
-        for fy in (-0.012, 0.102):
-            bmesh.ops.create_cone(
-                bm_feet,
-                cap_ends=True,
-                cap_tris=False,
-                segments=24,
-                radius1=0.0085,
-                radius2=0.0075,
-                depth=0.0025,
-                matrix=Matrix.Translation((fx, fy, 0.00125)),
-            )
-    make_mesh_obj("Rubber_Feet", bm_feet, c_under, root, mats["rubber"], smooth=True)
 
     # --- B. Unified Rear Vented & Drive Block (Y in [0.0270, 0.120], sleek 45 mm height) ---
     bm_rear = bmesh.new()
@@ -588,40 +625,11 @@ def build_chassis_and_vents(root, cols, mats, ste):
     bm_rear.faces.new([vr_out[(4, 0)], bm_rear.verts.new((0.220, y_r1, z_bot)), top_u[(2, 2)], top_u[(3, 2)]])
 
     # Recessed Rear I/O Panel (Y = 0.114) as a clean 2D (X, Z) grid with REAL OPEN CUTOUTS!
-    io_xs = [
-        -0.220,
-        -0.217, -0.207,   # Reset
-        -0.192, -0.160,   # IEC C14
-        -0.142, -0.114,   # Power Rocker
-        -0.085, -0.067,   # Monitor DIN
-        -0.041, -0.031,   # RF RCA
-        -0.005, 0.013,    # Floppy DIN
-        0.028, 0.076,     # Hard Disk DB19
-        0.082, 0.142,     # Printer DB25
-        0.145, 0.205,     # Modem DB25
-        0.220,
-    ]
-    io_zs = [0.002, 0.009, 0.010, 0.011, 0.012, 0.014, 0.023, 0.025, 0.026, 0.027, 0.028, 0.0345]
-    # Cutout boxes in (x_min, x_max, z_min, z_max)
-    io_holes = [
-        (-0.217, -0.207, 0.014, 0.023),  # Reset
-        (-0.192, -0.160, 0.009, 0.028),  # IEC C14
-        (-0.142, -0.114, 0.012, 0.025),  # Power Rocker
-        (-0.085, -0.067, 0.010, 0.027),  # Monitor DIN
-        (-0.041, -0.031, 0.014, 0.023),  # RF RCA
-        (-0.005, 0.013, 0.010, 0.027),   # Floppy DIN
-        (0.028, 0.076, 0.011, 0.026),    # Hard Disk DB19
-        (0.082, 0.142, 0.011, 0.026),    # Printer DB25
-        (0.145, 0.205, 0.011, 0.026),    # Modem DB25
-    ]
-
-    if ste:
-        # STE field service manual, fig 1-5. Lift switch above the audio pair.
-        io_holes[2] = (-0.142, -0.114, 0.019, 0.032)
-        for cx in (-0.136, -0.120):
-            io_holes.append((cx - .005, cx + .005, .005, .015))
-        io_xs = sorted(set(io_xs + [x for hole in io_holes for x in hole[:2]]))
-        io_zs = sorted(set(io_zs + [z for hole in io_holes for z in hole[2:]]))
+    layout = rear_layout(ste)
+    io_holes = [((x-w/2)/1000, (x+w/2)/1000, (z-h/2)/1000, (z+h/2)/1000)
+                for x,z,w,h in layout.values()]
+    io_xs = sorted({-.220, .220}.union(*(hole[:2] for hole in io_holes)))
+    io_zs = sorted({.002, .0345}.union(*(hole[2:] for hole in io_holes)))
 
     def is_io_hole(ix, iz):
         cx = 0.5 * (io_xs[ix] + io_xs[ix + 1])
@@ -655,16 +663,7 @@ def build_chassis_and_vents(root, cols, mats, ste):
 
     # Keep the legends within the original 34.5 mm rear I/O panel.
     p = Parts(root, c_chas)
-    p.box("Drive bay floor", (0, 71, 3), (440, 80, 2), mats["chassis"], .65)
-    for cx, text in [(175, "Modem"), (112, "Printer"), (52, "Hard Disk"),
-                     (4, "Floppy Disk"), (-36, "Television"), (-76, "Monitor"),
-                     (-128, "Power"), (-176, "AC"), (-212, "Reset")]:
-        if ste and text == "Power":
-            continue
-        p.stamp(text, (cx, 114, 29.9), 3.35, mats["chassis"], rear=True)
-    if ste:
-        for x, label in [(-120, "R"), (-136, "L")]:
-            p.stamp(label, (x, 114, 16.9), 3.5, mats["chassis"], rear=True)
+    rear_legends(p, layout, mats["chassis"])
 
     # Dark vent plenum floor under the fins
     bm_plenum = bmesh.new()
@@ -1365,54 +1364,74 @@ def build_badge_and_leds(root, cols, mats):
 # ---------------------------------------------------------------------------
 
 def build_floppy_drive(root, cols, mats):
-    c_fd = cols["Floppy_Drive"]
+    """Small-button STFM drive within the existing 76 by 19 mm side opening."""
+    p = Parts(root, cols["Floppy_Drive"])
+    body = mats["chassis"]
+    shadow = mats["dark_interior"]
+    trim = material("Drive • grey ABS", (.354, .365, .354), .46, grain=.095)
+    flap = material("Drive • satin shutter", (.314, .325, .315), .36, grain=.055)
 
-    # Recessed 3.5" floppy faceplate inside right-wall opening (Y: 0.036..0.112, Z: 0.013..0.032)
-    bm_bez = bmesh.new()
-    x_face = HALF_W - 0.0012
-    x_back = HALF_W - 0.0065
+    def extrusion(name, outline, start, end, mat, bevel=0):
+        return p.loft(name, [[(x, y, z) for y, z in outline] for x in (start, end)],
+                      mat, bevel=bevel)
 
-    ys = [0.036, 0.041, 0.059, 0.089, 0.091, 0.104, 0.107, 0.112]
-    zs = [0.013, 0.0150, 0.0175, 0.0195, 0.0235, 0.0267, 0.032]
+    def bezel(inset):
+        # The central thumb recess extends both above and below the slot.
+        left, right = 36.9 + inset, 110.9 - inset
+        a, b = 59.1 + inset, 89.3 - inset
+        low, high = 19.6 + inset, 26.7 - inset
+        bottom, top = 13.65 + inset, 31.3 - inset
+        corners = [(left,low), (a,low), (a,bottom), (b,bottom), (b,low),
+                   (right,low), (right,high), (b,high), (b,top), (a,top),
+                   (a,high), (left,high)]
+        outline = []
+        for i, pt in enumerate(corners):
+            # Quarter-circle returns, including the four inside corners.
+            u = (Vector(corners[i-1]) - Vector(pt)).normalized()
+            v = (Vector(corners[(i+1) % len(corners)]) - Vector(pt)).normalized()
+            radius = 1.1 + (inset if u.cross(v) > 0 else -inset)
+            centre = Vector(pt) + radius * (u + v)
+            for k in range(9):
+                angle = k * math.pi / 16
+                outline.append(centre - radius * (v*math.cos(angle) + u*math.sin(angle)))
+        return outline
 
-    def is_fd_hole(iy, iz):
-        if 1 <= iy <= 5 and iz == 4:
-            return True
-        if iy == 2 and 2 <= iz <= 3:
-            return True
-        if iy == 4 and 1 <= iz <= 2:
-            return True
-        return False
+    # Flush infill in the existing wall. Only the moulded opening has a lip.
+    surround = p.box("Floppy_Faceplate", (233.502,74,22.5), (3,76.48,19), body, 0)
+    subtract(surround, extrusion("Bezel cut", bezel(0), 230, 237, body))
+    button = [(92.3,14.4), (103.6,14.4), (107.8,18.6), (96.5,18.6)]
+    subtract(surround, extrusion("Button cut", button, 230, 237, body, .24))
+    p.box("Floppy_Slot_Cavity", (224,74,22.5), (4,76,19), shadow)
+    insert = extrusion("Floppy • floating bezel", bezel(.37), 226, 234.65, trim)
+    subtract(insert, p.box("Disk opening", (234,74,23.3), (9,71,4.3), shadow, .48))
 
-    grid_f = {}
-    grid_b = {}
-    for iy, yv in enumerate(ys):
-        for iz, zv in enumerate(zs):
-            grid_f[(iy, iz)] = bm_bez.verts.new((x_face, yv, zv))
-            grid_b[(iy, iz)] = bm_bez.verts.new((x_back, yv, zv))
+    # Form both guides in the bezel itself, with rounded transitions at
+    # the sides of the thumb recess and a narrow lip ahead of the flap.
+    recess = [(230.1,21), (234.65,14.75), (236,14.75), (236,30.2),
+              (234.65,30.2), (230.1,25.65)]
+    subtract(insert, p.loft("Thumb recess", [[(x,y,z) for x,z in recess]
+                                              for y in (60,88.4)], shadow, bevel=.55))
+    p.box("Disk shutter", (230.25,74,23.25), (1.1,70.6,3.65), flap, .15)
+    for obj in (surround, insert):
+        radius = obj.modifiers.new("Moulded lip", "BEVEL")
+        radius.width = .00013
+        radius.segments = 4
+        radius.harden_normals = True
+        for face in obj.data.polygons:
+            if abs(face.normal.x) > .999:
+                face.use_smooth = False
 
-    for iy in range(len(ys) - 1):
-        for iz in range(len(zs) - 1):
-            if not is_fd_hole(iy, iz):
-                bm_bez.faces.new([grid_f[(iy, iz)], grid_f[(iy + 1, iz)], grid_f[(iy + 1, iz + 1)], grid_f[(iy, iz + 1)]])
-                if iy == 0 or is_fd_hole(iy - 1, iz):
-                    bm_bez.faces.new([grid_b[(iy, iz)], grid_f[(iy, iz)], grid_f[(iy, iz + 1)], grid_b[(iy, iz + 1)]])
-                if iy == len(ys) - 2 or is_fd_hole(iy + 1, iz):
-                    bm_bez.faces.new([grid_b[(iy + 1, iz)], grid_b[(iy + 1, iz + 1)], grid_f[(iy + 1, iz + 1)], grid_f[(iy + 1, iz)]])
-                if iz == 0 or is_fd_hole(iy, iz - 1):
-                    bm_bez.faces.new([grid_b[(iy, iz)], grid_b[(iy + 1, iz)], grid_f[(iy + 1, iz)], grid_f[(iy, iz)]])
-                if iz == len(zs) - 2 or is_fd_hole(iy, iz + 1):
-                    bm_bez.faces.new([grid_b[(iy, iz + 1)], grid_f[(iy, iz + 1)], grid_f[(iy + 1, iz + 1)], grid_b[(iy + 1, iz + 1)]])
+    cap = [(93.6,14.95), (103.25,14.95), (106.35,18.05), (96.7,18.05)]
+    extrusion("Floppy_Eject_Button", cap, 225.5, 237, trim, .28)
 
-    make_mesh_obj("Floppy_Faceplate", bm_bez, c_fd, root, mats["chassis"], bevel=0.0004, bevel_segs=2)
-
-    bm_cav = bmesh.new()
-    add_box_bm(bm_cav, HALF_W - 0.014, HALF_W - 0.0055, 0.036, 0.112, 0.013, 0.032)
-    make_mesh_obj("Floppy_Slot_Cavity", bm_cav, c_fd, root, mats["dark_interior"])
-
-    bm_ej = bmesh.new()
-    add_box_bm(bm_ej, HALF_W - 0.0055, HALF_W + 0.0012, 0.0915, 0.1035, 0.0155, 0.0195)
-    make_mesh_obj("Floppy_Eject_Button", bm_ej, c_fd, root, mats["chassis"], bevel=0.0005, bevel_segs=2)
+    # Raised diskette emblem to the right of the drive.
+    for path in [[(-2.6,0), (0,2.25), (2.6,0), (0,-2.25), (-2.6,0)],
+                 [(-1.55,.8), (0,-.55), (1.55,.8)], [(-.5,1.25), (.45,.42)]]:
+        line = p.cable("Diskette emblem", [(235.035,115.45+y,23+z) for y,z in path],
+                       .17, body)
+        line.data.resolution_u = 1
+        for point in line.data.splines[0].bezier_points:
+            point.handle_left_type = point.handle_right_type = "VECTOR"
 
 
 # ---------------------------------------------------------------------------
@@ -1445,11 +1464,11 @@ def build_din(root, col, mats, name, position, pins):
     mount.empty_display_size = .004
     parts = Parts(mount, col)
     midi = pins == 5
-    radius = 6.3 if midi else 8.35
-    black = mats["socket_shell" if midi else "port_black"]
-    insert = mats["socket_insert"] if midi else black
-    contact = mats["midi_contact" if midi else "metal"]
-    circular_trim(parts, "DIN surround", 6.82 if midi else 10.32,
+    radius = 6.3 if midi else (8.6 if pins == 14 else 8.1)
+    black = mats["socket_shell"]
+    insert = mats["socket_insert"]
+    contact = mats["midi_contact"]
+    circular_trim(parts, "DIN surround", 6.82 if midi else radius + .4,
                   radius + .18, radius - .15, mats["chassis"])
     parts.disc("DIN outer sleeve", (0,0,-1.65), radius, 3, black, .12, radius-1.05)
     parts.disc("DIN backing", (0,0,-3.3), radius, .55, mats["dark_interior"])
@@ -1469,9 +1488,13 @@ def build_din(root, col, mats, name, position, pins):
     # Drill all contact openings in one operation, with a bevel at each mouth.
     cutters = bmesh.new()
     for x,y in contacts:
+        transform = Matrix.Translation(mm((x,y,-2)))
+        if pins == 14:
+            # Radial slots in the floppy socket moulding.
+            transform @= Matrix.Rotation(math.atan2(y,x), 4, "Z")
+            transform @= Matrix.Diagonal((1.47, .83, 1, 1))
         bmesh.ops.create_cone(cutters, cap_ends=True, segments=24, radius1=.00066,
-                              radius2=.00066, depth=.004,
-                              matrix=Matrix.Translation(mm((x,y,-2))))
+                              radius2=.00066, depth=.004, matrix=transform)
         parts.disc("Socket ferrule", (x,y,-2.25), .67, 1.2, contact, .035, .51)
     tool = make_mesh_obj("Contact cutters", cutters, col, mount)
     subtract(face, tool)
@@ -1481,6 +1504,8 @@ def build_din(root, col, mats, name, position, pins):
     rim = face.modifiers.new("Contact chamfers", "BEVEL")
     rim.width, rim.segments = .000095, 3
     mount.location = mm(position)
+    if not midi:
+        mount.location.y -= .000015
     mount.rotation_euler = (math.pi/2, 0, -math.pi/2 if midi else math.pi)
 
 
@@ -1606,11 +1631,14 @@ def add_hollow_hex_standoff(bm_metal, bm_black, x, y_base, z, r_outer=0.0025, r_
     )
 
 
-def add_curved_dsub_shroud(bm_metal, bm_black, bm_pins, x_center, z_center, width, n_top=13, n_bot=12, is_male=True, hd15=False, underside=False):
+def add_curved_dsub_shroud(bm_metal, bm_black, bm_pins, x_center, z_center, width, n_top=13, n_bot=12, is_male=True, hd15=False):
     """Add a realistic curved D-shaped trapezoidal hollow silver metal D-sub port recessed in cutout."""
     y_back = 0.1125  # recessed 1.5 mm inside Y=0.114 rear panel
-    y_front = 0.1185
-    wall_t = 0.00085
+    rear = not hd15
+    if rear:
+        y_back = .1096
+    y_front = .1164 if rear else .1185
+    wall_t = .0005 if rear else .00085
     w_top = width * 0.96
     w_bot = width * 0.84
     hh = 0.0052
@@ -1618,7 +1646,8 @@ def add_curved_dsub_shroud(bm_metal, bm_black, bm_pins, x_center, z_center, widt
     # Stamped silver mounting flange
     fw = width * 0.64
     fh = 0.0070
-    add_box_bm(bm_metal, x_center - fw, x_center + fw, y_back, y_back + 0.0014, z_center - fh, z_center + fh)
+    if not rear:
+        add_box_bm(bm_metal, x_center - fw, x_center + fw, y_back, y_back + 0.0014, z_center - fh, z_center + fh)
 
     # True curved D-shaped HOLLOW rolled-steel shroud
     out_pts = dsub_loop_pts(x_center, z_center, w_top, w_bot, hh, r_corner=0.0022)
@@ -1639,7 +1668,7 @@ def add_curved_dsub_shroud(bm_metal, bm_black, bm_pins, x_center, z_center, widt
         f_in.smooth = True
 
     # Recessed dark pin/socket insulator block inside the hollow D-shaped shroud
-    y_ins = y_back + 0.0026 if is_male else y_front - 0.0012
+    y_ins = y_back + 0.0026 if is_male else y_front - (.00025 if rear else .0012)
     v_ins0 = [bm_black.verts.new((px, y_back + 0.0012, pz)) for px, pz in in_pts]
     v_ins1 = [bm_black.verts.new((px, y_ins, pz)) for px, pz in in_pts]
     if is_male:
@@ -1651,8 +1680,8 @@ def add_curved_dsub_shroud(bm_metal, bm_black, bm_pins, x_center, z_center, widt
         j = (i + 1) % n
         bm_black.faces.new([v_ins0[i], v_ins0[j], v_ins1[j], v_ins1[i]])
 
-    # The two underside joystick connectors have a plain black moulded surround.
-    if not underside:
+    # Mounting screws on the enhanced joystick connectors.
+    if hd15:
         for sx in (-width * 0.56, width * 0.56):
             add_hollow_hex_standoff(bm_metal, bm_black, x_center + sx, y_back + 0.0014, z_center)
 
@@ -1722,117 +1751,310 @@ def add_hollow_ring_bm(bm, center, r_outer, r_inner, depth, segments=24):
 
 def build_rear_ports(root, cols, mats, ste):
     c_rear = cols["Ports_Rear"]
-    c_under = cols["Underside"]
 
-    bm_metal = bmesh.new()
-    bm_black = bmesh.new()
-    bm_pins = bmesh.new()
-    bm_white = bmesh.new()
+    layout = rear_layout(ste)
+    p = Parts(root, c_rear)
+    nickel = material("Socket • satin nickel", (.56,.54,.51), .29, 1)
+    plate = material("Socket • dull zinc", (.43,.42,.40), .44, 1, .035)
+    pins = material("Contacts • pale gold", (.76,.56,.31), .31, 1)
+    nylon = mats["socket_insert"]
+    black = mats["socket_shell"]
+    ivory = mats["switch_white"]
 
-    z_p = 0.0185
+    def axial(name, pos, *args):
+        obj = p.disc(name, pos, *args)
+        obj.rotation_euler.x = -math.pi/2
+        return obj
 
-    # Viewed from rear (+X left, -X right):
-    # Modem DB25 (M), Printer DB25 (F), Hard Disk DB19 (F)
-    add_curved_dsub_shroud(bm_metal, bm_black, bm_pins, 0.175, z_p, 0.044, n_top=13, n_bot=12, is_male=True)
-    add_curved_dsub_shroud(bm_metal, bm_black, bm_pins, 0.112, z_p, 0.044, n_top=13, n_bot=12, is_male=False)
-    add_curved_dsub_shroud(bm_metal, bm_black, bm_pins, 0.052, z_p, 0.036, n_top=10, n_bot=9, is_male=False)
+    metal_mesh, insert_mesh, pin_mesh = (bmesh.new() for _ in range(3))
+    for name in ("Modem", "Printer", "Hard Disk"):
+        x,z,w,h = layout[name]
+        small = name == "Hard Disk"
+        count = 10 if small else 13
+        add_curved_dsub_shroud(metal_mesh, insert_mesh, pin_mesh, x/1000, z/1000,
+                               .035 if small else .043, count, count-1, name=="Modem")
+        p.box(name+" shadow", (x,108,z), (w+1,2,h+1), black)
+        p.box(name+" flange", (x,110.25,z), (w-.55,1.5,h-1), plate, .47)
+        for side in (-1,1):
+            cx = x + side*(19.3 if small else 23.52)
+            axial("Spring washer", (cx,111.3,z), 3.05,.6,plate,.07)
+            stud = p.turn("Jack screw", (cx,111.6,z),
+                          [(2.72,0),(2.72,4.4),(2.48,4.65)],
+                          nickel, sides=6)
+            stud.rotation_euler.x = -math.pi/2
+            subtract(stud, axial("Bore", (cx,114,z), 1.24,6,black,0))
+            axial("Thread shadow", (cx,112,z), 1.26,.3,black,.02)
+    make_mesh_obj("Rear_Ports_Metal", metal_mesh, c_rear, root, nickel, bevel=.00009)
+    make_mesh_obj("Rear_Ports_Black", insert_mesh, c_rear, root, nylon)
+    make_mesh_obj("Rear_Ports_Pins", pin_mesh, c_rear, root, pins, bevel=.00009)
 
-    build_din(root, c_rear, mats, "Floppy DIN", (4,114,18.5), 14)
-    build_din(root, c_rear, mats, "Monitor DIN", (-76,114,18.5), 13)
+    for name, count in [("Floppy Disk",14),("Monitor",13)]:
+        x,z,_,_ = layout[name]
+        build_din(root, c_rear, mats, name+" DIN", (x,114,z), count)
 
+    x,z,_,_ = layout["Television"]
     rf = bpy.data.objects.new("Television RF", None)
     link_obj(rf, c_rear, root)
-    rf.location = (-.036,.114,z_p)
+    rf.location = mm((x,113.985,z))
     rf.rotation_euler = (math.pi/2,0,math.pi)
     trim = Parts(rf, c_rear)
-    circular_trim(trim, "RF surround", 6.28, 4.95, 4.82, mats["chassis"])
-    trim.disc("RF contact", (0,0,0), 1.42, 3.9, mats["metal"], .06, 1.09)
-    trim.disc("RF backing", (0,0,-2), 4.6, .7, mats["dark_interior"])
-    # Television RF RCA Jack (-0.036): bright silver hollow barrel + white insulator + dark center socket
-    add_hollow_ring_bm(bm_metal, (-0.036, 0.1145, z_p), 0.0048, 0.0033, 0.0065, segments=24)
-    add_hollow_ring_bm(bm_white, (-0.036, 0.1135, z_p), 0.0033, 0.0014, 0.0045, segments=16)
+    circular_trim(trim, "RF surround", 5, 4.95, 4.82, mats["chassis"])
+    trim.disc("RF backing", (0,0,-3), 5,.7,black)
+    trim.disc("RF barrel", (0,0,-.8), 4.15,4.2,nickel,.12,3.48)
+    trim.disc("RF rolled lip", (0,0,1.2), 4.27,.55,nickel,.1,3.44)
+    phenolic = material("RF • phenolic", (.084,.043,.029), .46)
+    trim.disc("RF dielectric", (0,0,-.95), 3.5,3.4,phenolic,.08,1.55)
+    trim.disc("RF contact", (0,0,-1), 1.56,3,pins,.06,1.22)
 
     if ste:
-        for x, channel, colour in [(-.120, "R", (.54, .012, .008, 1)),
-                                    (-.136, "L", (.84, .81, .74, 1))]:
-            insulator = bpy.data.materials.new("RCA " + channel)
-            insulator.node_tree.nodes["Principled BSDF"].inputs["Base Color"].default_value = colour
-            ring = bmesh.new()
-            add_hollow_ring_bm(bm_metal, (x, .115, .010), .0047, .0035, .009)
-            add_hollow_ring_bm(ring, (x, .115, .010), .0035, .0016, .008)
-            add_hollow_ring_bm(bm_metal, (x, .114, .010), .0016, .0013, .008)
-            add_box_bm(bm_black, x-.005, x+.005, .109, .111, .005, .015)
-            make_mesh_obj("Stereo_" + channel, ring, c_rear, root, insulator)
-        z_p += .007
+        for channel, colour in [("R", (.54,.012,.008)), ("L", (.84,.81,.74))]:
+            x,z,_,_ = layout[channel]
+            insulator = material("RCA "+channel, colour)
+            axial("Stereo barrel", (x,115,z), 4.7,9,nickel,.1,3.5)
+            axial("Stereo_"+channel, (x,115,z), 3.5,8,insulator,.08,1.6)
+            axial("Stereo contact", (x,114,z), 1.6,8,nickel,.05,1.3)
+            p.box("Audio backing", (x,110,z), (10,2,10), black)
 
-    # Power Rocker Switch (-0.128): recessed black housing + tilted off-white rocker paddle
-    add_box_bm(bm_black, -0.142, -0.114, 0.108, 0.1142, z_p - 0.0065, z_p + 0.0065)
-    r_vs = [
-        bm_white.verts.new((-0.138, 0.110, z_p - 0.0045)),
-        bm_white.verts.new((-0.118, 0.110, z_p - 0.0045)),
-        bm_white.verts.new((-0.118, 0.110, z_p + 0.0045)),
-        bm_white.verts.new((-0.138, 0.110, z_p + 0.0045)),
-        bm_white.verts.new((-0.138, 0.1180, z_p - 0.0045)),
-        bm_white.verts.new((-0.118, 0.1140, z_p - 0.0045)),
-        bm_white.verts.new((-0.118, 0.1140, z_p + 0.0045)),
-        bm_white.verts.new((-0.138, 0.1180, z_p + 0.0045)),
-    ]
-    for f in [(0, 3, 2, 1), (4, 5, 6, 7), (0, 1, 5, 4), (1, 2, 6, 5), (2, 3, 7, 6), (3, 0, 4, 7)]:
-        bm_white.faces.new([r_vs[k] for k in f])
+    x,z,w,h = layout["Switch"]
+    p.box("Switch recess", (x,108,z), (w+1,3,h+1), black)
+    rocker = p.box("Power rocker", (x,112.4,z), (21,7.6,5.6), ivory, .46)
+    rocker.rotation_euler.z = -.216
+    x,z,w,h = layout["Reset"]
+    p.box("Reset recess", (x,110,z), (w+1,2,h+1), black)
+    button = p.box("Reset cap", (x,114,z), (5,7,5), ivory,.38)
+    subtract(button, axial("Mould dimple", (x,117.65,z), 1.15,1.15,ivory,.2))
 
-    z_p = .0185
-    # IEC C14 Power Inlet (-0.176): DEEP 14 mm hollow cavity so a kettle plug can enter + 3 silver blade prongs!
-    power = Parts(root, c_rear)
-    # Chamfered top corners of the IEC receptacle.
-    for side in (-1, 1):
-        power.loft("IEC key", [[(-176+side*x, y, z) for x,z in
-                                [(13.85,25.85),(8.75,25.85),(13.85,20.75)]]
-                               for y in (100,114.48)], mats["port_black"], bevel=.13)
-    ix0, ix1 = -0.192, -0.160
-    iz0, iz1 = z_p - 0.0095, z_p + 0.0095
-    wt = 0.0022
-    y_iec_b = 0.1000
-    y_iec_f = 0.1145
-    add_box_bm(bm_black, ix0, ix1, y_iec_b, y_iec_f, iz1 - wt, iz1)
-    add_box_bm(bm_black, ix0, ix1, y_iec_b, y_iec_f, iz0, iz0 + wt)
-    add_box_bm(bm_black, ix0, ix0 + wt, y_iec_b, y_iec_f, iz0 + wt, iz1 - wt)
-    add_box_bm(bm_black, ix1 - wt, ix1, y_iec_b, y_iec_f, iz0 + wt, iz1 - wt)
-    add_box_bm(bm_black, ix0 + wt, ix1 - wt, y_iec_b - 0.0015, y_iec_b + 0.0005, iz0 + wt, iz1 - wt)
-    # 3 tall (7.5 mm) silver metallic blade prongs suspended inside the deep hollow socket
-    for px, pz in [(-0.183, z_p - 0.0032), (-0.169, z_p - 0.0032), (-0.176, z_p + 0.0036)]:
-        add_box_bm(bm_metal, px - 0.0009, px + 0.0009, y_iec_b + 0.0002, y_iec_b + 0.0078, pz - 0.0018, pz + 0.0018)
+    x,z,w,h = layout["Power"]
+    # Keyed IEC C14 inlet with a recessed face and longer earth blade.
+    p.box("IEC backing", (x,99.5,z), (w,2,h), black,.6)
+    # Round the moulded bezel independently of the keyway.
+    bezel = p.box("IEC bezel", (x,113,z), (w+.8,3,h+.8), black, 1.45)
+    subtract(bezel, p.box("IEC mouth", (x,113,z), (28,5,16), black, 1.1))
+    outer = [(-15.5,-9.5),(15.5,-9.5),(15.5,8),(14,9.5),(-14,9.5),(-15.5,8)]
+    inner = [(-13.6,-7.7),(13.6,-7.7),(13.6,3.1),(9,7.7),(-9,7.7),(-13.6,3.1)]
+    p.loft("IEC collar", [[(x+u,y,z+v) for u,v in shape]
+                          for shape,y in [(outer,100),(outer,113.3),
+                                          (inner,113.3),(inner,100)]],
+           black, bevel=.7, loop=True)
+    blade = material("IEC • brushed contacts", (.42,.41,.39), .48, 1)
+    for dx,dz,length in [(-7,-2.7,9),(7,-2.7,9),(0,3.3,11)]:
+        p.box("IEC blade", (x+dx,100+length/2,z+dz), (2,length,4), blade,.5)
 
-    # Reset Push-Button (-0.212)
-    add_box_bm(bm_black, -0.217, -0.207, 0.109, 0.1142, z_p - 0.0045, z_p + 0.0045)
-    add_box_bm(bm_white, -0.215, -0.209, 0.110, 0.1175, z_p - 0.0030, z_p + 0.0030)
 
-    make_mesh_obj("Rear_Ports_Metal", bm_metal, c_rear, root, mats["metal"])
-    make_mesh_obj("Rear_Ports_Black", bm_black, c_rear, root, mats["port_black"])
-    make_mesh_obj("Rear_Ports_Pins", bm_pins, c_rear, root, mats["gold"])
-    make_mesh_obj("Rear_Switches_White", bm_white, c_rear, root, mats["switch_white"], bevel=0.0004)
+def underside_z(y):
+    """The original lower case taper, in millimetres."""
+    return 2 + max(0, -25-y) * 8/89
 
-    # Underside Mouse & Joystick DE-9 Ports (right-front underside bay, 9 metallic pins each)
-    p = Parts(root, c_under)
-    lower = bpy.data.objects["Chassis_Lower_Body"]
-    subtract(lower, p.box("Connector well", (177,-84,2), (78,85,27), mats["chassis"], 2))
-    p.box("Keyboard shield", (177,-81,12), (77,64,1), mats["metal"], .45)
-    p.disc("Shield screw", (177,-72,11.4), 2.05, .56, mats["metal"])
+
+def controller_bay(p, lower, mats, steel):
+    """UK 520STFM underside, viewed from the front edge of the keyboard."""
+    plastic = mats["chassis"]
+    nylon = mats["socket_shell"]
+    # Narrow the cable exit around the foot and round the two inner shoulders.
+    path = [(151,-38), (223,-38), (223,-79), (219,-79)]
+    for i in range(1,13):
+        a = math.pi*i/24
+        path.append((219-10*math.sin(a), -89+10*math.cos(a)))
+    path.extend([(209,-116), (164,-116), (164,-89)])
+    for i in range(1,13):
+        a = math.pi*i/24
+        path.append((154+10*math.cos(a), -89+10*math.sin(a)))
+    path.append((151,-79))
+    subtract(lower, p.loft("Cable well", [[(x,y,z) for x,y in path]
+                                          for z in (-2,18.5)], plastic, bevel=1.35))
+
+    # The grey keyboard shield follows the underside of the sloping deck.
+    def shield_z(y):
+        return deck_z(y/1000)*1000 - 10.8
+
+    shield = material("Keyboard • passivated steel", (.39,.406,.403), .58, .83, .04)
+    p.loft("Keyboard shield", [[(x,y,shield_z(y)+dz) for x,dz in
+                                [(150,0),(224,0),(224,.65),(150,.65)]]
+                               for y in (-96,-34)], shield, bevel=.16)
+    p.disc("Shield screw", (180,-60,shield_z(-60)-.12), 1.95,.72,steel,.22).rotation_euler.x = DECK_SLOPE
     for angle in (0, math.pi/2):
-        p.box("Shield screw slot", (177,-72,11.09), (2.8,.5,.13),
-              mats["port_black"], .04).rotation_euler.z = angle
-    parts = [bmesh.new() for _ in range(3)]
-    for ux in (.160, .194):
-        add_curved_dsub_shroud(*parts, ux, .010, .018, 5, 4, True, underside=True)
-    for bm, group, mat in zip(parts, ("Shell", "Insert", "Pins"), ("port_black", "port_black", "metal")):
-        for v in bm.verts:
-            v.co.y = .070 - v.co.y
-        make_mesh_obj("Underside_DE9_" + group, bm, c_under, root, mats[mat])
-    for x in (-190,-85,75,190):
-        for y in (47, 99):
-            p.disc("Counterbore", (x,y,2), 3.6,.35,mats["dark_interior"])
-            p.disc("Case screw", (x,y,1.85), 2.6,.37,mats["metal"])
-            for a in (0,math.pi/2):
-                p.box("Phillips slot", (x,y,1.63), (3.7,.63,.15),mats["port_black"],.06).rotation_euler.z=a
+        slot = p.box("Shield cross", (180,-60,shield_z(-60)-.48),
+                     (2.35,.43,.09),nylon,.04)
+        slot.rotation_euler = (Matrix.Rotation(DECK_SLOPE,3,'X') @
+                               Matrix.Rotation(angle+.4,3,'Z')).to_euler()
+
+    for x, port in [(203,1), (171,0)]:
+        # Separate openings and a solid ABS web between the two plugs.
+        subtract(lower, p.box("Socket opening", (x,-36,12.45), (21.6,14,12.6),plastic,1.05))
+        p.box("Controller socket "+str(port), (x,-30,11.1), (21.5,4.2,12),nylon,.54)
+
+        def ring(y, inset):
+            # Wide side and five pins towards the outside of the base.
+            outline = dsub_loop_pts(x, -11.25, 17.3-2*inset, 15-2*inset,
+                                    4.84-inset, 2.05-inset)
+            return [(u,y,-v) for u,v in outline]
+
+        p.loft("DE9 moulded rim "+str(port),
+               [ring(-32,0), ring(-37.25,0), ring(-37.25,.84), ring(-32,.84)],
+               nylon, bevel=.13, loop=True)
+        p.loft("DE9 contact carrier", [ring(-32,.8), ring(-33,.8)], mats["socket_insert"])
+        for row, count in enumerate((5,4)):
+            for i in range(count):
+                pos = (x+(i-(count-1)/2)*2.77, -32.85, 9.83+row*2.84)
+                pin = p.turn("DE9 port %d pin %d" % (port, row*5+i+1), pos,
+                             [(.49,0),(.49,.55),(.435,.68),(.435,4.02),
+                              (.38,4.17),(.27,4.29),(.14,4.36)], steel, sides=24)
+                pin.rotation_euler.x = math.pi/2
+
+    # Raised legends read left to right when the machine is turned over.
+    def relief(cx, cy, lines):
+        for line in lines:
+            ob = p.cable("Controller legend",
+                         [(cx-u,cy+v,underside_z(cy+v)-.03) for u,v in line], .2, plastic)
+            ob.data.resolution_u = 1
+            for point in ob.data.splines[0].bezier_points:
+                point.handle_left_type = point.handle_right_type = "VECTOR"
+
+    stick = [[(-2.8,-.2),(0,-2.3),(2.8,-.2),(1,1.35)], [(-2.8,-.2),(-1,1.35)],
+             [(-2.8,-.2),(-2.8,-1.5),(0,-3.6),(2.8,-1.5),(2.8,-.2)],
+             [(0,-2.3),(0,-3.6)], [(-.5,0),(-.4,2.4),(.4,2.4),(.5,0),(-.5,0)]]
+    for x in (203,174.5):
+        relief(x,-28,stick)
+        p.disc("Joystick ball", (x,-24.9,1.91),.94,.46,plastic,.22)
+    relief(167.5,-28, [[(-2,.2),(-2,-1.3),(0,-3),(2,-1.3),(2,.2),(0,2.5),(-2,.2),
+                        (0,-1.6),(2,.2)], [(-1,1.4),(1,-.4)], [(0,.5),(.95,1.5)]])
+    relief(203,-35, [[(0,-1.25),(0,1.25)]])
+    relief(171,-35, [[(1.2*math.cos(i*math.pi/12),1.15*math.sin(i*math.pi/12))
+                      for i in range(25)]])
+
+
+def rating_plate(p, model, plastic):
+    """Screen-printed UK plate. Leave the individual machine number unstamped."""
+    film = material("Rating plate • warm grey", (.246,.244,.234), .41, .17, .06)
+    ink = material("Rating plate • ivory ink", (.84,.83,.79), .52)
+    p.box("Rating plate rim", (0,29,1.89), (208,46.5,1.6), plastic,.79)
+    p.box("Rating plate edge", (0,29,1.16), (204.6,43.4,.5),
+          material("Plate edge", (.068,.063,.058),.6),.24)
+    p.box("UK rating plate", (0,29,.96), (204,43,.56), film,.27)
+
+    def print_line(text, x, y, size, mat=ink):
+        ob = p.stamp(text, (-x,y,.6 if mat == film else .651), size, mat)
+        ob.rotation_euler.y = math.pi
+        ob.data.extrude = .000012
+        ob.data.bevel_depth = .000006
+        ob.data.align_x = "LEFT"
+        ob.data.space_character = 1.12
+
+    for x,y,w in [(0,37.8,196),(-49.5,19.1,97)]:
+        p.box("Printed rule", (x,y,.65), (w,.22,.04), ink,0)
+    for sign in (-1,0,1):
+        strokes = []
+        for i in range(20):
+            t = i/19
+            x = 93 + sign*(1.58 + 3.4*t**3)
+            y = 48.6 - t*8.6
+            width = .57 + abs(sign)*.25*t
+            strokes.append([(x+u,y,z) for u,z in
+                            [(-width,.63),(width,.63),(width,.68),(-width,.68)]])
+        p.loft("Printed Fuji", strokes, ink)
+    print_line("ATARI", -86.5,44.2,11.8)
+    print_line(model, -97.8,34.4,4.25)
+    print_line("ATARI  CORPORATION", -96,28.6,2.42)
+    print_line("MADE  IN  TAIWAN", -96,24.6,2.42)
+    for y in (22.5,30.8):
+        p.box("Origin rule", (78,y,.65), (40,.18,.04), ink,0)
+    for x in (58,98):
+        p.box("Origin rule", (x,26.65,.65), (.18,8.3,.04), ink,0)
+    print_line("220–240V~     50Hz     0.5A    120W", 27,44.1,3.65)
+    p.box("Warning stripe", (-49,33,.65), (98,3.95,.04), ink,0)
+    print_line("CAUTION", 1,33,3.25,film)
+    print_line("WARNING", 52,33,3.25,film)
+    print_line("To prevent electric shock, do not", 1,28.4,2.3)
+    print_line("remove cover. Refer servicing to", 1,25.8,2.3)
+    print_line("qualified service personnel.", 1,23.2,2.3)
+    print_line("THIS EQUIPMENT MUST BE EARTHED", 53,28.4,2.03)
+    print_line("ATARI  CORPORATION,  SUNNYVALE,  CA.  94086", 20,16.6,2.73)
+    print_line("SERIAL  NUMBER:", 15,11.1,3)
+
+
+def build_underside(root, cols, mats, model):
+    p = Parts(root, cols["Underside"])
+    lower = bpy.data.objects["Chassis_Lower_Body"]
+    steel = material("DE9 • bright tin", (.69,.68,.64), .23, 1)
+    controller_bay(p, lower, mats, steel)
+    plastic = mats["chassis"]
+    dark = mats["dark_interior"]
+    # Complete the underside inside the original rear outline, allowing for
+    # the step at the cartridge socket and the MIDI connector wall.
+    contour = [(-234.6,31.04),(234.6,31.04),(234.6,119.6),(-234.6,119.6),(-234.6,114),
+               (-228.65,114),(-228.65,72),(-213.95,72),(-213.95,38),(-234.6,38)]
+    floor = p.loft("Drive bay floor", [[(x,y,z) for x,y in contour] for z in (2,5.6)],
+                   plastic, bevel=.28)
+
+    # Machine the slots in banks. Their end cuts run parallel to the case edge.
+    def vents(target, banks):
+        cutters = bmesh.new()
+        for x,y,count,length in banks:
+            for n in range(count):
+                x0 = x - 5.65*n
+                corners = [(x0,y), (x0+1.52,y), (x0+1.52+length,y+length),
+                           (x0+length,y+length)]
+                rings = [[cutters.verts.new(mm((u,v,z))) for u,v in corners]
+                         for z in (-1,underside_z(y)+3)]
+                for ring in rings:
+                    cutters.faces.new(ring)
+                for i in range(4):
+                    cutters.faces.new([rings[0][i-1],rings[0][i],rings[1][i],rings[1][i-1]])
+        tool = make_mesh_obj("Cooling slot cutters", cutters, cols["Underside"], root)
+        subtract(target, tool)
+        for face in target.data.polygons:
+            if abs(face.normal.z) > .99:
+                face.use_smooth = False
+        # Limit the lip radius to new cuts. The perimeter already has its
+        # original edge treatment and must stay identical across builds.
+        group = target.vertex_groups.new(name="Vent lips")
+        indices = [v.index for v in target.data.vertices
+                   if any(y-.01 <= v.co.y*1000 <= y+length+.01 and
+                          x-5.65*(count-1)-.01 <= v.co.x*1000 <= x+length+1.54
+                          for x,y,count,length in banks)]
+        group.add(indices, 1, 'REPLACE')
+        edge = target.modifiers.new("Slot edge radius", "BEVEL")
+        edge.limit_method, edge.vertex_group = "VGROUP", group.name
+        edge.width, edge.segments = .00011, 3
+
+    vents(floor, [(169,54,66,23.5)])
+    p.box("Vent shadow", (0,66,6.6), (416,30,1), dark, .18)
+    vents(lower, [(169,-20,66,23.5), (72,-92,22,23), (-65,-92,25,23)])
+
+    # Keep the port apertures flat after the booleans.
+    for face in lower.data.polygons:
+        if abs(face.normal.y) > .999:
+            face.use_smooth = False
+
+    # The countersunk screws around the disk drive have round wells.
+    # Shell screws have rounded square wells.
+    for x,y,square in [(161,108,True),(130,97,False),(49,99,True),
+                       (-61,84,True),(-195,90,True),(205,21,False),(130,21,False),
+                       (44,-96,True)]:
+        z = underside_z(y) - (1.18 if y < -90 else 0)
+        target = floor if y > 31 else lower
+        if square:
+            cutter = p.box("Screw recess", (x,y,z), (7.4,7.4,6.4), dark,1.35)
+        else:
+            cutter = p.disc("Screw recess", (x,y,z),3.55,6.4,dark,.16)
+        subtract(target, cutter)
+        p.disc("Screw seat", (x,y,z+3),3.36,.38,dark,.1)
+        head = p.disc("Case screw", (x,y,z+2.42),2.48,1.08,steel,.43)
+        for a in (.34, .34+math.pi/2):
+            cutter = p.box("Phillips recess", (x,y,z+1.94), (3.42,.74,.96),dark,.09)
+            cutter.rotation_euler.z = a
+            subtract(head, cutter)
+
+    subtract(floor, p.disc("Access hole", (-30,87,3), 2.67,8,dark))
+    p.disc("Access backing", (-30,87,6), 3.3,.7,dark)
+    for x in (-217,217):
+        for y in (-88,109):
+            h = underside_z(y)
+            if y < 0:
+                p.disc("Front foot boss", (x,y,(h+3)/2),7.65,h-1,plastic,.75)
+            p.disc("Foot seat", (x,y,1.97),6.96,.59,plastic,.21)
+            p.disc("Rubber_Feet", (x,y,1),6.19,2,mats["rubber"],.79)
+    rating_plate(p, model, plastic)
 
 
 # ---------------------------------------------------------------------------
@@ -1960,6 +2182,7 @@ def main():
     build_floppy_drive(root, cols, mats)
     build_left_ports(root, cols, mats)
     build_rear_ports(root, cols, mats, ste)
+    build_underside(root, cols, mats, model)
     if ste:
         # Enhanced joystick ports B and A, seen from the left (fig 1-3).
         parts = [bmesh.new() for _ in range(3)]

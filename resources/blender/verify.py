@@ -43,6 +43,18 @@ for path in sorted(base.glob("atari-*/atari_*.blend")):
             assert im.colorspace_settings.name == ("Non-Color" if data else "sRGB")
     if "ST" in model and model != "STM1":
         check_case_profile(col)
+        for port in (0, 1):
+            prefix = f"DE9 port {port} pin "
+            pins = [ob for ob in col.all_objects if ob.name.startswith(prefix)]
+            assert len(pins) == 9
+            rows = [round(ob.location.z * 1000, 2) for ob in pins]
+            assert rows.count(min(rows)) == 5 and rows.count(max(rows)) == 4
+            assert all(
+                ob.data.materials[0].node_tree.nodes["Principled BSDF"]
+                .inputs["Metallic"].default_value == 1 for ob in pins
+            )
+        assert "UK rating plate" in col.all_objects
+        assert any(ob.type == "FONT" and ob.data.body == model for ob in col.all_objects)
         assert ("Stereo_L" in col.all_objects) == model.endswith("E")
         assert ("STE_Paddles_metal" in col.all_objects) == model.endswith("E")
         assert f"Atari_{model}_Badge" in col.all_objects

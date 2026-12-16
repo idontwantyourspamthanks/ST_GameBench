@@ -14,18 +14,19 @@ def plug(p, jacket, dark, metal, joystick):
     # The final tangent runs down the right of the device. Plug points towards -Y.
     x = 101 if joystick else 82
     # A loose coil. Successive turns rise by more than the jacket diameter.
-    path = [(0, 45, 17), (0, 76, 16), (1, 88, 8)]
+    exit_z = 17 if joystick else 12
+    path = [(0, 45, exit_z), (0, 76, exit_z - 1), (1, 88, 8)]
     for i in range(41):
         angle = pi - i * pi / 8
         path.append((53 + 47 * cos(angle), 108 + 45 * sin(angle), 3.2 + i * 0.35))
     path.extend([(x + 10, 73, 14), (x, 46, 9), (x, 21, 7)])
     p.cable("PVC lead", path, 2.15, jacket)
-    p.disc("Sleeve core", (0, 54, 16.9), 2.9, 13, jacket).rotation_euler.x = pi / 2
+    p.disc("Sleeve core", (0, 54, exit_z - .1), 2.9, 13, jacket).rotation_euler.x = pi / 2
     p.disc("Plug tail", (x, 20, 7), 2.6, 10, jacket).rotation_euler.x = pi / 2
     for i in range(7):
         p.disc(
             "Flex sleeve",
-            (0, 51 + i * 1.7, 17 - i * 0.03),
+            (0, 51 + i * 1.7, exit_z - i * 0.03),
             4.5 - 0.23 * i,
             1.14,
             jacket,
@@ -70,31 +71,40 @@ def plug(p, jacket, dark, metal, joystick):
 
 def mouse(p, dark, metal):
     shell = material("Warm grey ABS", (0.321, 0.326, 0.307), grain=0.13)
-    logo = material("Fuji • recess", (0.135, 0.13, 0.12))
+    logo = material("Base label", (0.135, 0.13, 0.12))
     slider = material("Nylon glides", (0.56, 0.54, 0.48))
-    bottom = p.box("Lower shell", (0, 0, 6.65), (73.7, 96, 11.3), shell, 2)
-    p.box("Parting line", (0, 0, 12.35), (72.7, 95, 1.2), dark, 0.55)
-    p.box("Button well", (0, 30, 16.25), (73.5, 36, 7.2), shell, 1.3)
-    p.box("Shadow under switches", (0, 30, 20), (72.6, 35, 2), dark, 0.6)
+    # Side view in The Backoffice STM1 video (O2PlfpM-mH0). The seam
+    # peaks 39% of the body length from the cord, with two straight falls.
+    def ramp(y):
+        return 31.75 - .19 * abs(y - 10.5)
 
-    def crown(x, y):
-        return 31.75 - 10 * ((y + 3) / 53) ** 2 - 1.9 * (x / 37.25) ** 4
+    seam = [(y, ramp(y) - 6.3) for y in (-48.41, 10.5, 48.41)]
+    profile = [(-43, 1), (48.41, 1), *reversed(seam), (-48.41, 8), (-43, 8)]
+    bottom = p.loft("Lower shell", [[(x, y, z) for y, z in profile]
+                                   for x in (-37.25, 37.25)], shell, bevel=.85)
+    p.loft("Parting line", [[(x, y, z + dz) for x, dz in
+                             [(-36.8,-.35), (36.8,-.35), (36.8,.8), (-36.8,.8)]]
+                            for y, z in seam], dark)
 
-    def cover(name, x0, x1, y0, y1, base):
-        sections = []
-        for i in range(33):
-            y = y0 + (y1 - y0) * i / 32
-            xs = [x0 + (x1 - x0) * k / 32 for k in range(33)]
-            sections.append(
-                [(x0, y, base), (x1, y, base)]
-                + [(x, y, crown(x, y)) for x in reversed(xs)]
-            )
-        return p.loft(name, sections, shell, bevel=0.88)
+    # Both buttons descend towards the lead. Only the shoulders roll over.
+    def section(x0, x1, y, z):
+        points = [(x0, y, z - 5.9), (x1, y, z - 5.9)]
+        for side, x in [(1, x1), (-1, x0)]:
+            if abs(x) < 1:
+                points.append((x, y, z))
+                continue
+            for i in range(17):
+                a = (i if side == 1 else 16 - i) * pi / 32
+                points.append((x + side * 4.9 * (cos(a) - 1), y, z + 4.9 * (sin(a) - 1)))
+        return points
 
-    palm = cover("Arched palm rest", -37.25, 37.25, -48.41, 12, 12.65)
-    for name, x0, x1 in [("Left switch", -37.2, -0.45), ("Right switch", 0.45, 37.2)]:
-        cover(name, x0, x1, 12.85, 48.41, 20.55)
-    # Project the three curved strokes of the Fuji into the sloping palm rest.
+    p.loft("Sloping palm rest", [section(-37.25, 37.25, y, ramp(y))
+                                 for y in (-48.41, 10.15)], shell, bevel=.65)
+    for name, x0, x1 in [("Left switch", -37.25, -.4), ("Right switch", .4, 37.25)]:
+        p.loft(name, [section(x0, x1, y, ramp(y)) for y in (10.85, 48.41)],
+               shell, bevel=.42)
+
+    # The Fuji is moulded in relief in the same ABS as the palm rest.
     for sign in (-1, 0, 1):
         rings = []
         for i in range(25):
@@ -104,7 +114,7 @@ def mouse(p, dark, metal):
             w = 0.65 + abs(sign) * 0.65 * t**3
             rings.append(
                 [
-                    (xx, y, crown(xx, y) + dz)
+                    (xx, y, ramp(y) + dz)
                     for xx, dz in [
                         (x - w, -0.25),
                         (x + w, -0.25),
@@ -113,13 +123,7 @@ def mouse(p, dark, metal):
                     ]
                 ]
             )
-        cutter = p.loft("Engraver", rings, logo)
-        subtract(palm, cutter)
-        p.loft(
-            "Debossed Fuji",
-            [[(x, y, z - 0.59) for x, y, z in ring] for ring in rings],
-            logo,
-        )
+        p.loft("Raised Fuji", rings, shell, bevel=.14)
     subtract(bottom, p.disc("Ball well", (0, -2, 5), 19, 16, dark))
     for f in bottom.data.polygons:
         if abs(f.normal.z) > .999:
