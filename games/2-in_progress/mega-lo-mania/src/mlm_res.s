@@ -28,9 +28,27 @@ PATHBUF  equ V+$80              ; 128 B: full path buffer
 PATCHED_BAK  equ V+$100         ; 20 B: backup of patched slot (16B layout + 4B name)
 
 STKTOP   equ $0d6ffc            ; private stack ($0d6000..$0d6ffc)
-STRM_BUF equ $0d2000            ; 12 KB streaming / chunk buffer ($0d2000..$0d4fff)
-STRM_SZ  equ 12288
+STRM_BUF equ $0d3000            ; 8 KB streaming / chunk buffer ($0d3000..$0d4fff)
+STRM_SZ  equ 8192
 MFP      equ $fffffa00
+
+; Phase 6: 2P MIDI Null-Modem & Chat state (V+$120..V+$1bf)
+NET_ACTIVE   equ V+$120         ; byte: $ff = 2P MIDI active, 0 = 1P
+NET_PEER_GOD equ V+$121         ; byte: remote human god ID (0..3)
+NET_IS_HOST  equ V+$122         ; byte: $ff = host, 0 = guest
+NET_RX_ST    equ V+$123         ; byte: RX state machine (0..5)
+NET_RX_TYPE  equ V+$124         ; byte: incoming packet type
+NET_RX_LEN   equ V+$125         ; byte: incoming packet payload len
+NET_RX_POS   equ V+$126         ; byte: incoming payload write index
+NET_RX_XOR   equ V+$127         ; byte: running XOR checksum
+NET_RX_CNT   equ V+$128         ; word: count of valid peer packets received
+NET_TX_DIV   equ V+$12a         ; word: tick divider for PKT_TICK
+CHAT_TYPING  equ V+$12c         ; byte: $ff while typing chat
+CHAT_LEN     equ V+$12d         ; byte: length of CHAT_BUF (0..26)
+CHAT_TIMER   equ V+$12e         ; word: frames remaining to display CHAT_DISP
+NET_RX_BUF   equ V+$130         ; 40 B: incoming packet payload
+CHAT_BUF     equ V+$160         ; 32 B: outgoing chat input buffer
+CHAT_DISP    equ V+$180         ; 40 B: active chat banner string
 
         org     $0d0000
 
@@ -54,6 +72,10 @@ MFP      equ $fffffa00
         bra.w   ai_offer_chance ; $0d0040: replaces $00c9dc (underdog alliance)
         bra.w   setup_screen    ; $0d0044: replaces $019b84 (Game Setup screen)
         bra.w   start_island_hook ; $0d0048: replaces $0183f4 (Skirmish/Custom Pack)
+        bra.w   net_poll_tick   ; $0d004c: replaces $00662e (2P MIDI poll + chat)
+        bra.w   net_is_human_sec ; $0d0050: replaces $00c0d8 (2P sector AI skip)
+        bra.w   net_dip_check   ; $0d0054: replaces $00c9a0 (2P diplomacy AI skip)
+        bra.w   net_dt_check    ; $0d0058: replaces $00f012 (2P dt human skip)
 
 ; ---- $0d0000: copy MLM (a0) to $004000, patch, and launch ----
 ; Runs from $0d0000 so it never gets overwritten by the copy to $004000..$026c6c.
@@ -185,6 +207,17 @@ res_launch:
         move.w  #$4eb9,$0183f4.l        ; jsr start_island_hook
         move.l  #$000d0048,$0183f6.l
         move.w  #$4e71,$0183fa.l        ; nop
+
+        ; 14. Phase 6 2P MIDI Lockstep & Chat
+        move.w  #$4eb9,$00662e.w        ; jsr net_poll_tick
+        move.l  #$000d004c,$006630.w
+        move.w  #$4eb9,$00c0d8.l        ; jsr net_is_human_sec
+        move.l  #$000d0050,$00c0da.l
+        move.w  #$4e71,$00c0de.l        ; nop
+        move.w  #$4ef9,$00c9a0.l        ; jmp net_dip_check
+        move.l  #$000d0054,$00c9a2.l
+        move.w  #$4ef9,$00f012.l        ; jmp net_dt_check
+        move.l  #$000d0058,$00f014.l
 
         jmp     $004000.w
 
@@ -891,6 +924,81 @@ key_hook:
         movem.l d0-d7/a0-a6,-(a7)
         cmpi.w  #$ffff,$01824c.l
         bne.w   .kh_exit
+        ; Phase 6: 2P Chat & "Tough Titties" Pause/Speed lock
+        tst.b   NET_ACTIVE.l
+        beq.w   .kh_1p
+        cmpi.w  #4,$017a74.l
+        bne.w   .kh_1p
+        tst.b   CHAT_TYPING.l
+        beq.w   .kh_not_typ
+        cmpi.w  #$1b,d0                 ; Esc -> cancel chat
+        bne.s   .ct_ret
+        clr.b   CHAT_TYPING.l
+        bra.w   .kh_exit
+.ct_ret:
+        cmpi.w  #$0d,d0                 ; Return -> send chat
+        bne.s   .ct_bs
+        bsr.w   net_send_chat
+        clr.b   CHAT_TYPING.l
+        bra.w   .kh_exit
+.ct_bs: cmpi.w  #$08,d0                 ; Backspace
+        bne.s   .ct_ch
+        moveq   #0,d1
+        move.b  CHAT_LEN.l,d1
+        beq.w   .kh_exit
+        subq.b  #1,CHAT_LEN.l
+        subq.w  #1,d1
+        lea     CHAT_BUF.l,a0
+        clr.b   0(a0,d1.w)
+        bra.w   .kh_exit
+.ct_ch: cmpi.w  #$20,d0
+        blo.w   .kh_exit
+        cmpi.w  #$7a,d0
+        bhi.w   .kh_exit
+        cmpi.w  #$61,d0
+        blo.s   .ct_add
+        subi.w  #$20,d0                 ; fold a..z -> A..Z
+.ct_add:
+        moveq   #0,d1
+        move.b  CHAT_LEN.l,d1
+        cmpi.w  #26,d1
+        bhs.w   .kh_exit
+        lea     CHAT_BUF.l,a0
+        move.b  d0,0(a0,d1.w)
+        clr.b   1(a0,d1.w)
+        addq.b  #1,CHAT_LEN.l
+        bra.w   .kh_exit
+
+.kh_not_typ:
+        cmpi.w  #$54,d0                 ; 'T' -> start chat
+        beq.s   .ct_start
+        cmpi.w  #$74,d0                 ; 't'
+        bne.s   .ct_blk
+.ct_start:
+        st      CHAT_TYPING.l
+        clr.b   CHAT_LEN.l
+        clr.b   CHAT_BUF.l
+        bra.w   .kh_exit
+.ct_blk:
+        ; Block Pause ($50, $20, 'P', 'p') and Speed ('+', '=', '-', '1'..'3')
+        cmpi.w  #$50,d0
+        beq.w   .kh_exit
+        cmpi.w  #$70,d0
+        beq.w   .kh_exit
+        cmpi.w  #$20,d0
+        beq.w   .kh_exit
+        cmpi.w  #$2b,d0
+        beq.w   .kh_exit
+        cmpi.w  #$3d,d0
+        beq.w   .kh_exit
+        cmpi.w  #$2d,d0
+        beq.w   .kh_exit
+        cmpi.w  #$31,d0
+        blo.s   .kh_1p
+        cmpi.w  #$33,d0
+        bls.w   .kh_exit
+
+.kh_1p:
         cmpi.w  #$41,d0                 ; 'A' -> cycle AI_MODE
         beq.s   .kh_ai
         cmpi.w  #$61,d0                 ; 'a' -> cycle AI_MODE
@@ -976,6 +1084,10 @@ setup_screen:
         beq.s   .ss_cust
         cmpi.w  #$63,d0                 ; 'c'
         beq.s   .ss_cust
+        cmpi.w  #$4c,d0                 ; 'L' -> 2P MIDI Link
+        beq.s   .ss_link
+        cmpi.w  #$6c,d0                 ; 'l'
+        beq.s   .ss_link
         cmpi.w  #$31,d0                 ; '1'..'3'
         blo.w   .ss_chk_m
         cmpi.w  #$33,d0
@@ -1003,6 +1115,13 @@ setup_screen:
         moveq   #0,d0
         jsr     $0cf008.l
         bsr.w   pick_custom
+        bsr.w   .ss_draw2
+        bra.w   .ss_loop
+.ss_link:
+        moveq   #0,d0
+        jsr     $0cf008.l
+        bsr.w   net_lobby
+        beq.w   .ss_play                ; Z=1 -> handshake succeeded, launch 2P!
         bsr.w   .ss_draw2
         bra.w   .ss_loop
 
@@ -1052,6 +1171,14 @@ setup_screen:
         jsr     $012406.l
         tst.l   d0
         bne.w   .ss_cust
+        ; 2P LINK button (18, 136, 62, 24)
+        move.w  #18,d1
+        move.w  #136,d2
+        move.w  #62,d3
+        move.w  #24,d4
+        jsr     $012406.l
+        tst.l   d0
+        bne.w   .ss_link
         ; PLAY button (132, 136, 112, 24) - centered under plaques (x=188)
         move.w  #132,d1
         move.w  #136,d2
@@ -1302,6 +1429,21 @@ setup_screen:
         move.w  #164,d5
         move.w  #143,d2
         bsr.w   draw_str_shaded
+
+        ; 2P LINK button (18, 136, 62, 24) below god portrait
+        move.w  #18,d1
+        move.w  #136,d2
+        move.w  #62,d3
+        move.w  #24,d5
+        moveq   #13,d4
+        moveq   #9,d0
+        bsr.w   draw_bevel_box
+        lea     str_2p(pc),a0
+        move.w  #28,d5
+        move.w  #146,d2
+        moveq   #2,d4
+        moveq   #1,d1
+        bsr.w   draw_str_c
 
         ; Footer credit at (88, 178), grey (5)
         lea     str_cred(pc),a0
@@ -1931,6 +2073,13 @@ str_cust_tab: dc.b "CUSTOM",0
 str_pick_isl: dc.b "SELECT ISLAND",0
 str_back:   dc.b "BACK",0
 str_play:   dc.b "PLAY",0
+str_2p:     dc.b "2P LINK",0
+str_link_t: dc.b "2P MIDI LINK",0
+str_wait_o: dc.b "WAITING FOR OPPONENT...",0
+str_cancel: dc.b "CANCEL",0
+str_say:    dc.b "SAY: ",0
+str_you:    dc.b "YOU: ",0
+str_p2:     dc.b "P2: ",0
 str_cred:   dc.b "ENHANCED BY DAD_PRG V1.0",0
         even
 cust_ep_strs:
@@ -2348,3 +2497,444 @@ cust_islands:
         dc.b    9,10,9,10, 11,12,11,12, 9,10,9,10, 11,12,11,12, 6,0
         ; 5: HYPERION (epoch 7)
         dc.b    44,45,46,39, 47,48,49,40, 50,51,52,40, 0,7,8,41, 7,0
+
+; ---- Phase 6: Polled RS-232 Null-Modem Driver ($fffffa29..$fffffa2f, 19200 8N1) ----
+midi_init:
+        move.b  #$88,$fffffa29.w        ; UCR: 8N1, /16 async
+        andi.b  #$f0,$fffffa1d.w
+        ori.b   #$01,$fffffa1d.w        ; TCDCR: Timer D /4
+        move.b  #2,$fffffa25.w          ; TDDR: 19200 baud
+        move.b  #$01,$fffffa2b.w        ; RSR: enable RX
+        move.b  #$01,$fffffa2d.w        ; TSR: enable TX
+.md_dr: btst    #7,$fffffa2b.w
+        beq.s   .md_ok
+        move.b  $fffffa2f.w,d0
+        bra.s   .md_dr
+.md_ok: clr.b   NET_RX_ST.l
+        clr.w   NET_RX_CNT.l
+        clr.w   NET_TX_DIV.l
+        rts
+
+; d0.b = byte to send
+midi_tx_byte:
+.mt_w:  btst    #7,$fffffa2d.w
+        beq.s   .mt_w
+        move.b  d0,$fffffa2f.w
+        rts
+
+; d0.b = type, d1.b = len, a0 = payload ptr
+midi_tx_pkt:
+        movem.l d0-d3/a0,-(a7)
+        move.b  d0,d2                   ; type
+        move.b  d1,d3                   ; len
+        move.b  #$a5,d0
+        bsr.s   midi_tx_byte
+        move.b  #$5a,d0
+        bsr.s   midi_tx_byte
+        move.b  d2,d0
+        bsr.s   midi_tx_byte
+        move.b  d3,d0
+        bsr.s   midi_tx_byte
+        eor.b   d2,d3                   ; running XOR = type ^ len
+        moveq   #0,d2
+        move.b  d1,d2
+        beq.s   .mtp_cs
+        subq.w  #1,d2
+.mtp_l: move.b  (a0)+,d0
+        eor.b   d0,d3
+        bsr.s   midi_tx_byte
+        dbra    d2,.mtp_l
+.mtp_cs:
+        move.b  d3,d0
+        bsr.s   midi_tx_byte
+        movem.l (a7)+,d0-d3/a0
+        rts
+
+; Non-blocking poll: returns Z=1 with d0.b=type, d1.b=len, a0=NET_RX_BUF on packet; Z=0 if none
+midi_rx_poll:
+.mr_lp: btst    #7,$fffffa2b.w
+        beq.w   .mr_none
+        move.b  $fffffa2f.w,d0
+        moveq   #0,d1
+        move.b  NET_RX_ST.l,d1
+        beq.s   .mr_s0
+        cmpi.b  #1,d1
+        beq.s   .mr_s1
+        cmpi.b  #2,d1
+        beq.s   .mr_s2
+        cmpi.b  #3,d1
+        beq.s   .mr_s3
+        cmpi.b  #4,d1
+        beq.w   .mr_s4
+        ; state 5: verify XOR checksum
+        clr.b   NET_RX_ST.l
+        cmp.b   NET_RX_XOR.l,d0
+        bne.s   .mr_lp
+        addq.w  #1,NET_RX_CNT.l
+        move.b  NET_RX_TYPE.l,d0
+        move.b  NET_RX_LEN.l,d1
+        lea     NET_RX_BUF.l,a0
+        ori.b   #$04,ccr                ; Z=1
+        rts
+.mr_s0: cmpi.b  #$a5,d0
+        bne.s   .mr_lp
+        move.b  #1,NET_RX_ST.l
+        bra.s   .mr_lp
+.mr_s1: cmpi.b  #$5a,d0
+        beq.s   .mr_s1_ok
+        cmpi.b  #$a5,d0
+        beq.s   .mr_lp
+        clr.b   NET_RX_ST.l
+        bra.w   .mr_lp
+.mr_s1_ok:
+        move.b  #2,NET_RX_ST.l
+        bra.w   .mr_lp
+.mr_s2: move.b  d0,NET_RX_TYPE.l
+        move.b  d0,NET_RX_XOR.l
+        move.b  #3,NET_RX_ST.l
+        bra.w   .mr_lp
+.mr_s3: cmpi.b  #36,d0
+        bls.s   .mr_s3_ok
+        clr.b   NET_RX_ST.l
+        bra.w   .mr_lp
+.mr_s3_ok:
+        move.b  d0,NET_RX_LEN.l
+        eor.b   d0,NET_RX_XOR.l
+        clr.b   NET_RX_POS.l
+        tst.b   d0
+        beq.s   .mr_s3_z
+        move.b  #4,NET_RX_ST.l
+        bra.w   .mr_lp
+.mr_s3_z:
+        move.b  #5,NET_RX_ST.l
+        bra.w   .mr_lp
+.mr_s4: moveq   #0,d1
+        move.b  NET_RX_POS.l,d1
+        lea     NET_RX_BUF.l,a0
+        move.b  d0,0(a0,d1.w)
+        eor.b   d0,NET_RX_XOR.l
+        addq.b  #1,d1
+        move.b  d1,NET_RX_POS.l
+        cmp.b   NET_RX_LEN.l,d1
+        blo.w   .mr_lp
+        move.b  #5,NET_RX_ST.l
+        bra.w   .mr_lp
+.mr_none:
+        andi.b  #$fb,ccr                ; Z=0
+        rts
+
+; 2P MIDI Lobby: returns Z=1 to launch 2P game, Z=0 if cancelled
+net_lobby:
+        movem.l d1-d7/a0-a6,-(a7)
+        bsr.w   midi_init
+        clr.b   NET_ACTIVE.l
+        bsr.w   ss_clear_bg
+        lea     str_link_t(pc),a0
+        move.w  #88,d5
+        move.w  #10,d2
+        bsr.w   draw_str_shaded
+        bsr.w   draw_god_portrait
+        lea     str_wait_o(pc),a0
+        move.w  #96,d5
+        move.w  #78,d2
+        moveq   #13,d4
+        moveq   #1,d1
+        bsr.w   draw_str_c
+        move.w  #116,d1
+        move.w  #166,d2
+        move.w  #88,d3
+        move.w  #18,d5
+        moveq   #15,d4
+        moveq   #6,d0
+        bsr.w   draw_bevel_box
+        lea     str_cancel(pc),a0
+        move.w  #142,d5
+        move.w  #173,d2
+        moveq   #2,d4
+        moveq   #1,d1
+        bsr.w   draw_str_c
+        move.w  #1,$40ee.w
+        clr.b   $40a6.w
+        moveq   #1,d6                   ; immediate first HELLO
+
+.nl_lp: move.w  $40c2.w,d0
+.nl_v:  cmp.w   $40c2.w,d0
+        beq.s   .nl_v
+        jsr     $6070.w
+        jsr     $6026.w
+        jsr     $6020.w
+        cmpi.w  #$1b,d0                 ; Esc -> cancel
+        beq.w   .nl_can
+        tst.b   $40a6.w
+        beq.s   .nl_tx
+        move.w  #116,d1
+        move.w  #166,d2
+        move.w  #88,d3
+        move.w  #18,d4
+        jsr     $012406.l
+        tst.l   d0
+        bne.w   .nl_can
+
+.nl_tx: subq.w  #1,d6
+        bgt.s   .nl_rx
+        moveq   #15,d6
+        lea     NET_RX_BUF+32.l,a0      ; scratch 6B tx buf
+        move.w  $6386.w,d0
+        move.b  d0,(a0)
+        move.b  ISLAND_SEL.l,1(a0)
+        move.b  AI_MODE.l,2(a0)
+        move.w  $40c2.w,d0
+        move.w  $6102.l,d1
+        eor.w   d1,d0
+        move.b  d0,3(a0)
+        lsr.w   #8,d0
+        move.b  d0,4(a0)
+        moveq   #1,d0                   ; PKT_HELLO
+        moveq   #5,d1
+        bsr.w   midi_tx_pkt
+
+.nl_rx: bsr.w   midi_rx_poll
+        bne.w   .nl_lp
+        cmpi.b  #2,d0                   ; PKT_START?
+        beq.w   .nl_guest
+        cmpi.b  #1,d0                   ; PKT_HELLO?
+        bne.w   .nl_lp
+
+        ; Tie-break host vs guest: lower god ID (or tie -> local is host)
+        move.b  (a0),d2                 ; peer_god
+        move.w  $6386.w,d3              ; local_god
+        cmp.b   d2,d3
+        bhi.w   .nl_lp                  ; peer has lower ID -> wait for peer's PKT_START
+        cmp.b   d2,d3
+        bne.s   .nl_hst
+        addq.b  #1,d2                   ; equal gods -> assign peer = (local+1)&3
+        andi.b  #3,d2
+.nl_hst:
+        lea     NET_RX_BUF+32.l,a0
+        move.b  d3,(a0)                 ; p1_god
+        move.b  d2,1(a0)                ; p2_god
+        move.b  ISLAND_SEL.l,2(a0)
+        move.b  AI_MODE.l,3(a0)
+        move.w  $40c2.w,d4
+        ori.w   #1,d4
+        move.b  d4,4(a0)
+        move.w  d4,d5
+        lsr.w   #8,d5
+        move.b  d5,5(a0)
+        move.w  d4,$006102.l
+        moveq   #2,d0                   ; PKT_START
+        moveq   #6,d1
+        bsr.w   midi_tx_pkt
+        bsr.w   midi_tx_pkt             ; send twice for reliability
+        move.b  d2,NET_PEER_GOD.l
+        st      NET_IS_HOST.l
+        st      NET_ACTIVE.l
+        moveq   #0,d0
+        jsr     $0cf008.l
+        ori.b   #$04,ccr                ; Z=1
+        movem.l (a7)+,d1-d7/a0-a6
+        rts
+
+.nl_guest:
+        move.b  (a0),NET_PEER_GOD.l     ; p1_god
+        moveq   #0,d0
+        move.b  1(a0),d0                ; p2_god
+        move.w  d0,$6386.w
+        move.b  2(a0),ISLAND_SEL.l
+        move.b  3(a0),AI_MODE.l
+        moveq   #0,d0
+        move.b  5(a0),d0
+        lsl.w   #8,d0
+        move.b  4(a0),d0
+        move.w  d0,$006102.l
+        clr.b   NET_IS_HOST.l
+        st      NET_ACTIVE.l
+        moveq   #0,d0
+        jsr     $0cf008.l
+        ori.b   #$04,ccr                ; Z=1
+        movem.l (a7)+,d1-d7/a0-a6
+        rts
+
+.nl_can:
+        moveq   #0,d0
+        jsr     $0cf008.l
+        andi.b  #$fb,ccr                ; Z=0
+        movem.l (a7)+,d1-d7/a0-a6
+        rts
+
+; Send CHAT_BUF as PKT_CHAT (4) and show locally as "YOU: ..."
+net_send_chat:
+        movem.l d0-d2/a0-a2,-(a7)
+        moveq   #0,d1
+        move.b  CHAT_LEN.l,d1
+        beq.s   .nsc_dn
+        lea     CHAT_BUF.l,a0
+        moveq   #4,d0                   ; PKT_CHAT
+        bsr.w   midi_tx_pkt
+        lea     str_you(pc),a0
+        lea     CHAT_DISP.l,a1
+.nsc_1: move.b  (a0)+,(a1)+
+        bne.s   .nsc_1
+        subq.l  #1,a1
+        lea     CHAT_BUF.l,a0
+.nsc_2: move.b  (a0)+,(a1)+
+        bne.s   .nsc_2
+        move.w  #250,CHAT_TIMER.l
+.nsc_dn:
+        movem.l (a7)+,d0-d2/a0-a2
+        rts
+
+; $0d004c: net_poll_tick (replaces $00662e: jsr $22f0a.l)
+net_poll_tick:
+        jsr     $022f0a.l
+        tst.b   NET_ACTIVE.l
+        beq.w   .npt_done
+        cmpi.w  #4,$017a74.l
+        bne.w   .npt_done
+
+        movem.l d0-d7/a0-a6,-(a7)
+        ; Lock default speed & disable pause ("tough titties")
+        move.w  #1,$017a88.l
+        clr.w   $017a84.l
+
+        ; Poll incoming MIDI packets
+.npt_rx:
+        bsr.w   midi_rx_poll
+        bne.s   .npt_tx
+        cmpi.b  #4,d0                   ; PKT_CHAT?
+        bne.s   .npt_rx
+        lea     str_p2(pc),a1
+        lea     CHAT_DISP.l,a2
+.np_c1: move.b  (a1)+,(a2)+
+        bne.s   .np_c1
+        subq.l  #1,a2
+        moveq   #0,d2
+        move.b  d1,d2
+        cmpi.w  #26,d2
+        bls.s   .np_c2
+        moveq   #26,d2
+.np_c2: subq.w  #1,d2
+        bmi.s   .np_c3
+.np_c4: move.b  (a0)+,(a2)+
+        dbra    d2,.np_c4
+.np_c3: clr.b   (a2)
+        move.w  #250,CHAT_TIMER.l
+        moveq   #0,d0
+        jsr     $0cf008.l
+        bra.s   .npt_rx
+
+.npt_tx:
+        addq.w  #1,NET_TX_DIV.l
+        cmpi.w  #16,NET_TX_DIV.l
+        blo.s   .npt_chat
+        clr.w   NET_TX_DIV.l
+        lea     NET_RX_BUF+32.l,a0
+        move.w  $40c2.w,d0
+        move.b  d0,(a0)
+        move.w  $006102.l,d0
+        move.b  d0,1(a0)
+        lsr.w   #8,d0
+        move.b  d0,2(a0)
+        move.w  $6386.w,d0
+        move.b  d0,3(a0)
+        moveq   #3,d0                   ; PKT_TICK
+        moveq   #4,d1
+        bsr.w   midi_tx_pkt
+
+.npt_chat:
+        tst.w   CHAT_TIMER.l
+        beq.s   .npt_chk_t
+        subq.w  #1,CHAT_TIMER.l
+.npt_chk_t:
+        tst.b   CHAT_TYPING.l
+        bne.s   .npt_draw
+        tst.w   CHAT_TIMER.l
+        beq.s   .npt_pop
+.npt_draw:
+        moveq   #0,d0
+        move.b  $ffff8201.w,d0
+        swap    d0
+        move.b  $ffff8203.w,d0
+        lsl.w   #8,d0
+        movea.l d0,a6
+        ; Clear y=189..199 (11 lines * 160 B = 440 longs)
+        lea     189*160(a6),a0
+        move.w  #439,d0
+.nc_cl: clr.l   (a0)+
+        dbra    d0,.nc_cl
+        ; Gold rule at y=189
+        lea     189*160(a6),a1
+        moveq   #0,d3
+        moveq   #6,d4
+.nc_ln: bsr.w   plot_px
+        addq.w  #1,d3
+        cmpi.w  #320,d3
+        blo.s   .nc_ln
+
+        tst.b   CHAT_TYPING.l
+        beq.s   .nc_disp
+        lea     str_say(pc),a0
+        move.w  #8,d5
+        move.w  #192,d2
+        moveq   #15,d4
+        moveq   #1,d1
+        bsr.w   draw_str_c
+        lea     CHAT_BUF.l,a0
+        move.w  #38,d5
+        moveq   #2,d4
+        bsr.w   draw_str_c
+        bra.s   .npt_pop
+.nc_disp:
+        lea     CHAT_DISP.l,a0
+        move.w  #8,d5
+        move.w  #192,d2
+        moveq   #13,d4
+        moveq   #1,d1
+        bsr.w   draw_str_c
+
+.npt_pop:
+        movem.l (a7)+,d0-d7/a0-a6
+.npt_done:
+        rts
+
+; $0d0050: net_is_human_sec (replaces $00c0d8..$00c0df; returns Z=1 if human-owned)
+net_is_human_sec:
+        move.w  $6386.w,d1
+        cmp.w   $3fe(a0),d1
+        beq.s   .nih_y
+        tst.b   NET_ACTIVE.l
+        beq.s   .nih_n
+        moveq   #0,d1
+        move.b  NET_PEER_GOD.l,d1
+        cmp.w   $3fe(a0),d1
+.nih_n: rts
+.nih_y: ori.b   #$04,ccr
+        rts
+
+; $0d0054: net_dip_check (replaces $00c9a0; d7 = god_id)
+net_dip_check:
+        cmp.w   $6386.w,d7
+        beq.s   .nd_skip
+        tst.b   NET_ACTIVE.l
+        beq.s   .nd_ai
+        moveq   #0,d0
+        move.b  NET_PEER_GOD.l,d0
+        cmp.w   d0,d7
+        beq.s   .nd_skip
+.nd_ai: jmp     $00c9a8.l
+.nd_skip:
+        jmp     $00cac2.l
+
+; $0d0058: net_dt_check (replaces $00f012; d1 = god_id)
+net_dt_check:
+        cmp.w   $6386.w,d1
+        beq.s   .ndt_h
+        tst.b   NET_ACTIVE.l
+        beq.s   .ndt_ai
+        moveq   #0,d2
+        move.b  NET_PEER_GOD.l,d2
+        cmp.w   d2,d1
+        beq.s   .ndt_h
+.ndt_ai:
+        jmp     $00f01a.l
+.ndt_h: jmp     $00f032.l
