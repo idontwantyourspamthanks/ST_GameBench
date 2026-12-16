@@ -140,6 +140,17 @@ ptr_orig_kbd_key:  dc.l 0               ; +160 (text+$02ce = RAM $012844)
 ptr_surf_bits:     dc.l 0               ; +168 (DATA $1e7be = surface contact bits)
 ptr_water_depth:   dc.l 0               ; +172 (TEXT $1a192 = sub_01a192)
         bra.w   patch_anim_step         ; +176 (replaces add.w $1e674.l,d5 at text+$ae4e)
+        bra.w   patch_spr_entry         ; +180 (replaces entry of $01dbde at text+$b668)
+        bra.w   patch_hwscroll_flip     ; +184 (replaces jsr $12702 at text+$100c)
+ptr_player_y:      dc.l 0               ; +188 (DATA $1e6fc)
+ptr_max_scroll_y:  dc.l 0               ; +192 (TEXT $1b7de)
+ptr_map_base:      dc.l 0               ; +196 (DATA $1e7b8)
+ptr_tileset_ptr:   dc.l 0               ; +200 (DATA $1e8a0)
+ptr_spr16_ptr:     dc.l 0               ; +204 (BSS $6694a)
+ptr_spr32_ptr_loc: dc.l 0               ; +208 (TEXT $1dbda)
+ptr_orig_spr_cont: dc.l 0               ; +212 (TEXT $1dbe8)
+ptr_orig_flip:     dc.l 0               ; +216 (TEXT $12702)
+ptr_water_active:  dc.l 0               ; +220 (DATA $1e7e6)
 
 ; ============================================================================
 ; 1. patch_init — switch to ST Low (fixes TT Medium / ST Med), call orig init,
@@ -192,10 +203,13 @@ patch_init:
         move.l  a1, a7
         move.l  a2, $8.w
 
-        ; Probe Falcon030 sound crossbar ($ffff8930.w) & route DMAPLAY -> DAC
+        ; Probe Falcon030 VIDEL ($ffff8282.w) — bus-errors on ST/STE/MegaSTE/TT
+        clr.b   is_falcon
         lea     .no_falcon_snd(pc), a0
         move.l  a0, $8.w
-        tst.w   $ffff8930.w
+        tst.w   $ffff8282.w
+        st.b    is_falcon
+        ; Route Falcon030 sound crossbar DMAPLAY -> DAC
         move.w  #$0001, $ffff8930.w     ; DMAPLAY -> Matrix (no handshake)
         clr.w   $ffff8932.w             ; DAC <- DMAPLAY
         clr.w   $ffff8934.w             ; STE compatible prescale
@@ -206,6 +220,28 @@ patch_init:
 .no_falcon_snd:
         move.l  a1, a7
         move.l  a2, $8.w
+
+        ; STE Hardware Scroll capability: has_blitter && has_dma && !is_falcon
+        clr.b   has_hwscroll
+        clr.b   hwscroll_active
+        tst.b   has_blitter
+        beq.s   .no_hws_cap
+        tst.b   has_dma
+        beq.s   .no_hws_cap
+        tst.b   is_falcon
+        bne.s   .no_hws_cap
+        st.b    has_hwscroll
+        ; Save Timer B vector ($120.w) & MFP IERA/IMRA, install hwscroll_timerb_isr (stopped)
+        move.l  $120.w, orig_tb_vec
+        move.b  $fffffa07.w, orig_iera
+        move.b  $fffffa13.w, orig_imra
+        clr.b   $fffffa1b.w
+        lea     hwscroll_timerb_isr(pc), a0
+        move.l  a0, $120.w
+        bset.b  #0, $fffffa07.w         ; IERA bit 0 = Timer B
+        bset.b  #0, $fffffa13.w         ; IMRA bit 0 = Timer B
+        bclr.b  #0, $fffffa0f.w         ; clear pending ISRA bit 0
+.no_hws_cap:
 
         ; Disable IKBD mouse reporting ($12) so mouse motion never corrupts Joy1/keys!
 .ikbd_wait_m:
@@ -225,6 +261,35 @@ patch_init:
         tst.b   has_dma
         beq.w   .try_bg_only
 
+        ; If has_hwscroll, try 460,800 B (audio + 3 x 74,624 B 22x13 corkscrew ring buffers)
+        tst.b   has_hwscroll
+        beq.s   .alloc_std
+        move.l  #460800, -(a7)
+        move.w  #$48, -(a7)             ; GEMDOS Malloc
+        trap    #1
+        addq.l  #6, a7
+        tst.l   d0
+        ble.s   .hws_malloc_fail
+        move.l  d0, a5
+        move.l  a5, am_mus_buf          ; +0: AM_MUS.BIN (129920 B)
+        adda.l  #130048, a5
+        move.l  a5, am_sfx_buf          ; +130048: AM_SFX.BIN (99460 B)
+        adda.l  #99584, a5
+        move.l  a5, vol_tbl_ptr         ; 4096 B volume table
+        lea     4096(a5), a5
+        move.l  a5, dma_ring_ptr        ; 2000 B DMA ring
+        lea     2048(a5), a5
+        move.l  a5, pf_buf0             ; 74624 B front/back playfield ring 0
+        adda.l  #RING_BUF_BYTES, a5
+        move.l  a5, pf_buf1             ; 74624 B front/back playfield ring 1
+        adda.l  #RING_BUF_BYTES, a5
+        move.l  a5, bg_ring             ; 74624 B clean dry-tile ring
+        move.l  a5, bg_cache_ptr
+        bra.w   .load_am_audio
+
+.hws_malloc_fail:
+        clr.b   has_hwscroll
+.alloc_std:
         ; Allocate 268,288 B (AM_MUS 130048 + AM_SFX 99584 + 4KB vol_tbl + 2KB dma_ring + 32256 bg_cache)
         move.l  #268288, -(a7)
         move.w  #$48, -(a7)             ; GEMDOS Malloc
@@ -245,7 +310,7 @@ patch_init:
         move.l  a2, dma_ring_ptr        ; 2000 B (8 x 250B) circular stereo DMA ring
         lea     2048(a2), a2
         move.l  a2, bg_cache_ptr        ; 32256 B (21 tiles = 168B/line x 192 lines)
-        bra.s   .load_am_audio
+        bra.w   .load_am_audio
 
 .try_bg_only:
         tst.b   has_blitter
@@ -372,6 +437,8 @@ set_dma_ring:
 ; 2. patch_vbl_pace — fixed 25.0 Hz (2 VBLs/frame) gameplay pacer
 ; ============================================================================
 patch_vbl_pace:
+        tst.b   hwscroll_active
+        bne.s   .pace_ret
         movem.l d0-d1/a0-a1, -(a7)
         move.l  ptr_vbl_cnt(pc), a0
         move.l  ptr_vbl_flag(pc), a1
@@ -392,6 +459,7 @@ patch_vbl_pace:
         move.l  (a0), last_frame_vbl
 .done:
         movem.l (a7)+, d0-d1/a0-a1
+.pace_ret:
         rts
 
 ; ============================================================================
@@ -400,6 +468,12 @@ patch_vbl_pace:
 ;    change, then STE-Blitter shifts bg_cache -> backbuffer (stride 160B) by fine_x!
 ; ============================================================================
 patch_draw_tiles:
+        tst.b   hwscroll_active
+        beq.s   .not_hws_tiles
+        clr.w   spr_curr_cnt
+        movem.l (a7)+, d1-d7/a0-a6
+        rts
+.not_hws_tiles:
         tst.l   bg_cache_ptr
         beq.s   .cpu_tiles              ; no bg_cache RAM: fall back to original CPU tilemap renderer!
         tst.b   has_blitter
@@ -904,6 +978,46 @@ patch_ym_safe:
 ;    Entry: a6 = map base ($1e7b8). Exit: jumps to RAM $0136aa (scroll_y).
 ; ============================================================================
 patch_cam_x:
+        tst.b   has_hwscroll
+        beq.w   .cam_not_hws
+        ; Enable hardware-scroll mode on first gameplay frame
+        tst.b   hwscroll_active
+        bne.w   .hws_already_on
+        clr.b   hw_bg_valid0
+        clr.b   hw_bg_valid1
+        clr.b   cam_valid
+        clr.w   spr_curr_cnt
+        clr.w   spr_prev_cnt
+        clr.w   dirty_cnt0
+        clr.w   dirty_cnt1
+        clr.b   pf_front_idx
+        move.l  pf_buf0(pc), disp_vbase
+        clr.b   disp_hscroll
+        move.b  #8, disp_linewid
+        move.l  ptr_player_x(pc), a0
+        move.w  (a0), d0
+        move.w  d0, prev_px
+        move.w  d0, curr_px
+        subi.w  #152, d0
+        move.l  ptr_player_y(pc), a0
+        move.w  (a0), d1
+        move.w  d1, prev_py
+        move.w  d1, curr_py
+        subi.w  #80, d1
+        bsr.w   step_smooth_camera      ; snap cam_x/y & ptr_scroll_x/y BEFORE Frame-1 banner!
+        move.l  ptr_vbl_cnt(pc), a0
+        move.l  (a0), last_frame_vbl
+        st.b    hwscroll_active
+.hws_already_on:
+        move.l  ptr_player_x(pc), a0
+        move.w  (a0), curr_px
+        move.l  ptr_player_y(pc), a0
+        move.w  (a0), curr_py
+        clr.w   spr_curr_cnt
+        movem.l (a7)+, d1-d7/a0-a6
+        rts
+
+.cam_not_hws:
         tst.b   has_blitter
         bne.s   .cam_x_smooth
         tst.b   has_dma
@@ -946,6 +1060,10 @@ patch_cam_x:
 ;     Uses native ST W_BLOCKS.BLK (2 frames x 42 tiles x 32B — no "Who's The Twat"!)
 ; ============================================================================
 patch_water_scroll:
+        tst.b   hwscroll_active
+        beq.s   .ws_std
+        rts
+.ws_std:
         movem.l d1-d7/a0-a6, -(a7)
         move.l  ptr_water_map(pc), a0
         move.l  (a0), a6                ; a6 = water map base ($1e75c)
@@ -1161,6 +1279,7 @@ start_amiga_sfx:
 
 ; --- Hook: Title Screen (replaces jsr $14d08) ---
 patch_title_hook:
+        bsr.w   hwscroll_disable
         bsr.w   start_amiga_music
         bsr.w   draw_credit_banner
         move.l  ptr_orig_title(pc), a0
@@ -1290,8 +1409,8 @@ draw_credit_banner:
         or.w    d3, (a4)
         rts
 
-credit_str:     dc.b    "enhanced by dad_prg v1.1.1",0
-credit_chars:   dc.b    "enhacdbypgrv1.0_",0
+credit_str:     dc.b    "enhanced by dad_prg v1.2",0
+credit_chars:   dc.b    "enhacdbypgrv1.0_2",0
         even
 ; 5x5 bitmap glyphs (MSB = leftmost pixel, bits 7..3)
 credit_glyphs:
@@ -1311,13 +1430,16 @@ credit_glyphs:
         dc.b    $00,$00,$00,$00,$20     ; .
         dc.b    $70,$88,$88,$88,$70     ; 0
         dc.b    $00,$00,$00,$00,$f8     ; _
+        dc.b    $f0,$08,$70,$80,$f8     ; 2
         even
 
 ; --- Hook: Gameplay Loop (replaces jsr $12dec) ---
 patch_game_hook:
+        bsr.w   hwscroll_disable
         bsr.w   start_amiga_sfx
         move.l  ptr_orig_game(pc), a0
         jsr     (a0)
+        bsr.w   hwscroll_disable
         bsr.w   start_amiga_music       ; resume Amiga music for Ending/High-Score!
         rts
 
@@ -1355,6 +1477,17 @@ patch_sfx_hook:
 
 ; --- Hook: Clean exit (replaces jsr $1b598) ---
 patch_exit_hook:
+        bsr.w   hwscroll_disable
+        tst.b   has_hwscroll
+        beq.s   .no_tb_rest
+        move.w  sr, -(a7)
+        ori.w   #$0700, sr
+        clr.b   $fffffa1b.w
+        move.l  orig_tb_vec(pc), $120.w
+        move.b  orig_iera(pc), $fffffa07.w
+        move.b  orig_imra(pc), $fffffa13.w
+        move.w  (a7)+, sr
+.no_tb_rest:
         ; Disable IKBD joystick reporting ($1a) and re-enable relative mouse ($08) for TOS Desktop
 .ikbd_wait_j:
         btst.b  #1, $fffffc00.w
@@ -1484,6 +1617,42 @@ vpaula_stop_all:
 ; Tracks live STE DMA hardware playback cursor ($ff8909/$0b/$0d) over a 2000-byte
 ; (8 x 250B) ring buffer, so audio NEVER glitches or drifts at 50 Hz, 60 Hz, or 71 Hz!
 patch_vbl_audio:
+        ; STE Hardware Scroll: latch VBASE/HSCROLL/LINEWID & arm Timer B line-192 HUD split
+        tst.b   hwscroll_active
+        beq.s   .vbl_no_hws
+        clr.b   $fffffa1b.w             ; stop Timer B
+        move.l  disp_vbase(pc), d0
+        move.b  d0, d2                  ; LO
+        lsr.l   #8, d0
+        move.b  d0, d1                  ; MID
+        lsr.w   #8, d0                  ; HI
+        move.b  d0, $ffff8201.w         ; VBASE HI
+        move.b  d1, $ffff8203.w         ; VBASE MID
+        move.b  d2, $ffff820d.w         ; VBASE LO (after HI/MID)
+        move.b  d0, $ffff8205.w         ; VCOUNT HI (latches THIS frame immediately!)
+        move.b  d1, $ffff8207.w         ; VCOUNT MID
+        move.b  d2, $ffff8209.w         ; VCOUNT LO
+        move.b  disp_hscroll(pc), $ffff8265.w
+        move.b  disp_linewid(pc), $ffff820f.w
+        move.b  #191, $fffffa21.w       ; Timer B data = 191 (fires end of line 190 -> syncs to HBLANK of 191->192)
+        move.b  #8, $fffffa1b.w         ; Event count mode
+        ; Precompute HUD address (frontbuf + $7800) for zero-register Timer B ISR
+        move.l  ptr_frontbuf(pc), a0
+        move.l  (a0), d0
+        addi.l  #$7800, d0
+        move.b  d0, hud_lo
+        lsr.l   #8, d0
+        move.b  d0, hud_mid
+        lsr.w   #8, d0
+        move.b  d0, hud_hi
+        bra.s   .vbl_hws_done
+.vbl_no_hws:
+        tst.b   has_hwscroll
+        beq.s   .vbl_hws_done
+        clr.b   $fffffa1b.w
+        clr.b   $ffff8265.w
+        clr.b   $ffff820f.w
+.vbl_hws_done:
         tst.b   am_dma_ready
         bne.s   .run_dma_vbl
         move.l  ptr_orig_vbl_mus(pc), a0
@@ -1899,6 +2068,1565 @@ patch_anim_step:
         rts
 
 ; ============================================================================
+; 10. STE 50 Hz Hardware Scrolling + Timer B HUD Split + 50 Hz Interpolation
+; ============================================================================
+RING_STRIDE     equ     176             ; 22 tiles x 8 bytes
+RING_ROW_BYTES  equ     2816            ; 16 lines x 176 bytes
+RING_HALF       equ     36608           ; 13 rows x 16 lines x 176 bytes (208 lines)
+RING_BUF_BYTES  equ     74624           ; 424 lines x 176 bytes (26 rows + 8 guard lines)
+MAX_HWS_SPR     equ     96
+
+; Disable hardware scroll mode & restore normal ST screen registers
+hwscroll_disable:
+        clr.b   hwscroll_active
+        tst.b   has_hwscroll
+        beq.s   .hwd_ret
+        move.w  sr, -(a7)
+        ori.w   #$0700, sr
+        clr.b   $fffffa1b.w             ; stop Timer B
+        clr.b   $ffff8265.w             ; HSCROLL = 0
+        clr.b   $ffff820f.w             ; LINEWID = 0
+        move.l  ptr_frontbuf(pc), a0
+        move.l  (a0), d0
+        move.b  d0, d1
+        lsr.l   #8, d0
+        move.b  d0, $ffff8203.w
+        lsr.w   #8, d0
+        move.b  d0, $ffff8201.w
+        move.b  d1, $ffff820d.w
+        move.w  (a7)+, sr
+.hwd_ret:
+        rts
+
+; Timer B HBL ISR: fires at end of scanline 191 (HBLANK before blank line 192)
+; Uses zero registers so VCOUNT + HSCROLL + LINEWID latch well inside HBLANK!
+; Timer B HBL ISR: fires at end of scanline 190, waits for HBLANK of 191->192,
+; then latches HSCROLL=0, LINEWID=0, VCOUNT=frontbuf+$7800 with zero jitter!
+hwscroll_timerb_isr:
+        clr.b   $fffffa1b.w             ; stop Timer B
+        move.w  d0, -(a7)
+        ; Wait until line 191 active display begins ($8209 changes)
+        move.b  $ffff8209.w, d0
+.tb_w1:
+        cmp.b   $ffff8209.w, d0
+        beq.s   .tb_w1
+        ; Now in line 191 active display: wait until $8209 stops changing (HBLANK!)
+.tb_w2:
+        move.b  $ffff8209.w, d0
+        nop
+        nop
+        nop
+        cmp.b   $ffff8209.w, d0
+        bne.s   .tb_w2
+        ; Guaranteed at start of HBLANK before line 192!
+        clr.b   $ffff8265.w             ; HSCROLL = 0
+        clr.b   $ffff820f.w             ; LINEWID = 0
+        move.b  hud_hi(pc), $ffff8205.w ; VCOUNT HI
+        move.b  hud_mid(pc), $ffff8207.w; VCOUNT MID
+        move.b  hud_lo(pc), $ffff8209.w ; VCOUNT LO
+        move.w  (a7)+, d0
+        bclr.b  #0, $fffffa0f.w         ; clear MFP ISRA bit 0
+        rte
+
+; Hook at $01dbde (sprite draw entry: stack 4(sp)=id.w, 6(sp)=x.w, 8(sp)=y.w)
+patch_spr_entry:
+        tst.b   hwscroll_active
+        bne.s   .rec_spr
+        movem.l d1-d7/a0-a3, -(a7)
+        movem.w $32(a7), d0-d1
+        move.l  ptr_orig_spr_cont(pc), a0
+        jmp     (a0)
+.rec_spr:
+        move.w  spr_curr_cnt(pc), d0
+        cmp.w   #MAX_HWS_SPR, d0
+        bge.s   .rec_full
+        addq.w  #1, spr_curr_cnt
+        lsl.w   #3, d0                  ; 8 bytes per entry: id.w, x.w, y.w, pad.w
+        move.l  a0, -(a7)
+        lea     spr_curr(pc), a0
+        adda.w  d0, a0
+        move.w  8(a7), (a0)+            ; id
+        move.w  10(a7), (a0)+           ; world_x
+        move.w  12(a7), (a0)+           ; world_y
+        clr.w   (a0)
+        move.l  (a7)+, a0
+.rec_full:
+        rts
+
+; Hook at $013582 (replaces jsr $12702; 1 .l palette arg on stack at 4(sp))
+patch_hwscroll_flip:
+        tst.b   hwscroll_active
+        bne.s   .hws_2sub
+        move.l  ptr_orig_flip(pc), a0
+        jmp     (a0)
+
+.hws_2sub:
+        movem.l d0-d7/a0-a6, -(a7)
+
+        ; Apply pending palette update from ($01274e).w (orig_flip+$4c), table at orig_flip+$4e
+        move.l  ptr_orig_flip(pc), a0
+        lea     $4c(a0), a0
+        move.w  (a0), d0
+        bmi.s   .hws_no_pal
+        movem.l 2(a0, d0.w), d0-d7
+        movem.l d0-d7, $ffff8240.w
+        move.w  #$ffff, (a0)
+.hws_no_pal:
+
+        ; --- Sub-frame 1 (t = 0.5, interpolated sprites & 50 Hz damped camera) ---
+        move.w  curr_px(pc), d0
+        move.w  prev_px(pc), d2
+        move.w  d0, d3
+        sub.w   d2, d3
+        bpl.s   .dx_abs
+        neg.w   d3
+.dx_abs:
+        cmp.w   #16, d3
+        bgt.s   .use_cx
+        add.w   d2, d0
+        asr.w   #1, d0
+.use_cx:
+        subi.w  #152, d0
+        move.w  curr_py(pc), d1
+        move.w  prev_py(pc), d2
+        move.w  d1, d3
+        sub.w   d2, d3
+        bpl.s   .dy_abs
+        neg.w   d3
+.dy_abs:
+        cmp.w   #16, d3
+        bgt.s   .use_cy
+        add.w   d2, d1
+        asr.w   #1, d1
+.use_cy:
+        subi.w  #80, d1
+        bsr.w   step_smooth_camera
+        moveq   #1, d7                  ; d7 = 1 (interpolated sprites)
+        bsr.w   render_hws_subframe
+        bsr.w   hws_wait_1vbl_and_publish
+
+        ; --- Sub-frame 2 (t = 1.0, exact sprites & 50 Hz damped camera) ---
+        move.w  curr_px(pc), d0
+        subi.w  #152, d0
+        move.w  curr_py(pc), d1
+        subi.w  #80, d1
+        bsr.w   step_smooth_camera
+        moveq   #0, d7                  ; d7 = 0 (exact sprites)
+        bsr.w   render_hws_subframe
+        bsr.w   hws_wait_1vbl_and_publish
+
+        ; Swap Flood frontbuf <-> backbuf (without overwriting $ffff8200.l) and clear VBL flag
+        move.l  ptr_frontbuf(pc), a0
+        move.l  ptr_backbuf(pc), a1
+        move.l  (a0), d0
+        move.l  (a1), (a0)
+        move.l  d0, (a1)
+        move.l  ptr_vbl_flag(pc), a0
+        clr.w   (a0)
+
+        ; Copy spr_curr -> spr_prev, curr_px/y -> prev_px/y
+        move.w  spr_curr_cnt(pc), d0
+        move.w  d0, spr_prev_cnt
+        beq.s   .no_spr_cp
+        subq.w  #1, d0
+        lea     spr_curr(pc), a0
+        lea     spr_prev(pc), a1
+.cp_spr:
+        move.l  (a0)+, (a1)+
+        move.l  (a0)+, (a1)+
+        dbra    d0, .cp_spr
+.no_spr_cp:
+        clr.w   spr_curr_cnt
+        move.w  curr_px(pc), prev_px
+        move.w  curr_py(pc), prev_py
+
+        movem.l (a7)+, d0-d7/a0-a6
+        rts
+
+; Publish next_vbase/hscroll/linewid BEFORE VBL, wait for VBL to latch it, THEN swap pf_front_idx!
+hws_wait_1vbl_and_publish:
+        move.w  sr, -(a7)
+        ori.w   #$0700, sr
+        move.l  next_vbase(pc), disp_vbase
+        move.b  next_hscroll(pc), disp_hscroll
+        move.b  next_linewid(pc), disp_linewid
+        move.l  ptr_vbl_cnt(pc), a0
+        move.l  (a0), d1                ; snapshot VBL count BEFORE releasing IRQs
+        move.w  (a7)+, sr
+.wv_lp:
+        cmp.l   (a0), d1                ; wait until VBL actually fires & latches disp_vbase!
+        beq.s   .wv_lp
+        eor.b   #1, pf_front_idx        ; NOW the old front buffer is 100% off-screen!
+        rts
+
+; Smooth 50 Hz 1-pixel damped camera: d0 = target_x, d1 = target_y
+step_smooth_camera:
+        tst.w   d0
+        bpl.s   .tx_ge0
+        moveq   #0, d0
+.tx_ge0:
+        move.l  ptr_max_scroll_x(pc), a0
+        cmp.w   (a0), d0
+        ble.s   .tx_ok
+        move.w  (a0), d0
+.tx_ok:
+        tst.w   d1
+        bpl.s   .ty_ge0
+        moveq   #0, d1
+.ty_ge0:
+        move.l  ptr_max_scroll_y(pc), a0
+        cmp.w   (a0), d1
+        ble.s   .ty_ok
+        move.w  (a0), d1
+.ty_ok:
+        tst.b   cam_valid
+        beq.s   .cam_snap
+        move.w  d0, d2
+        sub.w   cam_x(pc), d2
+        move.w  d2, d4
+        bpl.s   .dx_p
+        neg.w   d4
+.dx_p:
+        cmp.w   #48, d4
+        bgt.s   .cam_snap
+        move.w  d1, d3
+        sub.w   cam_y(pc), d3
+        move.w  d3, d4
+        bpl.s   .dy_p
+        neg.w   d4
+.dy_p:
+        cmp.w   #48, d4
+        bgt.s   .cam_snap
+
+        ; Ease X
+        tst.w   d2
+        beq.s   .ease_y
+        move.w  d2, d4
+        asr.w   #2, d4
+        bne.s   .sx_nz
+        moveq   #1, d4
+        tst.w   d2
+        bpl.s   .sx_nz
+        moveq   #-1, d4
+.sx_nz:
+        cmp.w   #4, d4
+        ble.s   .sx_hi
+        moveq   #4, d4
+.sx_hi:
+        cmp.w   #-4, d4
+        bge.s   .sx_lo
+        moveq   #-4, d4
+.sx_lo:
+        add.w   d4, cam_x
+
+.ease_y:
+        tst.w   d3
+        beq.s   .cam_store
+        move.w  d3, d4
+        asr.w   #2, d4
+        bne.s   .sy_nz
+        moveq   #1, d4
+        tst.w   d3
+        bpl.s   .sy_nz
+        moveq   #-1, d4
+.sy_nz:
+        cmp.w   #4, d4
+        ble.s   .sy_hi
+        moveq   #4, d4
+.sy_hi:
+        cmp.w   #-4, d4
+        bge.s   .sy_lo
+        moveq   #-4, d4
+.sy_lo:
+        add.w   d4, cam_y
+        bra.s   .cam_store
+
+.cam_snap:
+        move.w  d0, cam_x
+        move.w  d1, cam_y
+        st.b    cam_valid
+
+.cam_store:
+        move.l  ptr_scroll_x(pc), a0
+        move.w  cam_x(pc), (a0)
+        move.l  ptr_scroll_y(pc), a0
+        move.w  cam_y(pc), (a0)
+        rts
+
+; Render one 50 Hz subframe into back pf_buf (d7 = 1 interp, 0 exact)
+render_hws_subframe:
+        move.w  d7, -(a7)
+        ; Select back buffer & per-buffer metadata
+        tst.b   pf_front_idx
+        bne.s   .back_is_0
+        move.l  pf_buf1(pc), a5
+        lea     dirty_cnt1(pc), a0
+        move.l  a0, cur_dirty_cnt_p
+        lea     dirty_arr1(pc), a0
+        move.l  a0, cur_dirty_arr_p
+        lea     wstate1(pc), a0
+        move.l  a0, cur_wstate_p
+        lea     hw_bg_valid1(pc), a0
+        move.l  a0, cur_bg_valid_p
+        lea     hw_last_tset1(pc), a0
+        move.l  a0, cur_last_tset_p
+        lea     hw_last_cx1(pc), a0
+        move.l  a0, cur_last_cx_p
+        lea     hw_last_cy1(pc), a0
+        move.l  a0, cur_last_cy_p
+        lea     hw_map_copy1(pc), a0
+        move.l  a0, cur_map_copy_p
+        bra.s   .got_back
+.back_is_0:
+        move.l  pf_buf0(pc), a5
+        lea     dirty_cnt0(pc), a0
+        move.l  a0, cur_dirty_cnt_p
+        lea     dirty_arr0(pc), a0
+        move.l  a0, cur_dirty_arr_p
+        lea     wstate0(pc), a0
+        move.l  a0, cur_wstate_p
+        lea     hw_bg_valid0(pc), a0
+        move.l  a0, cur_bg_valid_p
+        lea     hw_last_tset0(pc), a0
+        move.l  a0, cur_last_tset_p
+        lea     hw_last_cx0(pc), a0
+        move.l  a0, cur_last_cx_p
+        lea     hw_last_cy0(pc), a0
+        move.l  a0, cur_last_cy_p
+        lea     hw_map_copy0(pc), a0
+        move.l  a0, cur_map_copy_p
+.got_back:
+        move.l  a5, cur_pf_back
+
+        ; Compute cx, cy, fine_x, y_mod, vbase_off
+        moveq   #0, d0
+        move.w  cam_x(pc), d0
+        move.w  d0, d1
+        andi.w  #$f, d1
+        move.b  d1, next_hscroll
+        tst.w   d1
+        beq.s   .lw_4
+        move.b  #4, next_linewid        ; 168 + 8 = 176
+        bra.s   .lw_ok
+.lw_4:
+        move.b  #8, next_linewid        ; 160 + 16 = 176
+.lw_ok:
+        lsr.w   #4, d0
+        move.w  d0, cur_cx
+
+        move.w  cam_y(pc), d1
+        move.w  d1, d2
+        lsr.w   #4, d1
+        move.w  d1, cur_cy
+        ; y_mod = cam_y % 208
+        ext.l   d2
+        divu.w  #208, d2
+        swap    d2                      ; d2.w = cam_y % 208
+        move.w  d2, cur_ymod
+        mulu.w  #RING_STRIDE, d2
+        andi.l  #$ffff, d0
+        lsl.w   #3, d0                  ; cx * 8
+        add.l   d0, d2
+        move.l  d2, cur_vbase_off
+        move.l  cur_pf_back(pc), a0
+        adda.l  d2, a0
+        move.l  a0, next_vbase
+
+        ; 1. Restore previous dirty rects on cur_pf_back from bg_ring
+        bsr.w   restore_dirty_rects
+        ; 2. Incremental background & animated/changed tile updates (into bg_ring, pf_buf0, pf_buf1)
+        move.w  (a7), d7                ; d7 = 1 (subframe 1) or 0 (subframe 2)
+        bsr.w   update_ring_bg
+        ; 3. Aligned water overlay on cur_pf_back
+        bsr.w   update_ring_water
+        ; 4. Draw sprites (interpolated if d7 != 0, exact if d7 == 0)
+        move.w  (a7)+, d7
+        bsr.w   draw_sprites_hws
+        ; 5. Re-apply translucent water over sprite dirty rects so underwater sprites sit behind water
+        bsr.w   overlay_water_on_sprites
+        rts
+
+; Restore dirty rects on cur_pf_back from bg_ring
+restore_dirty_rects:
+        move.l  cur_dirty_cnt_p(pc), a0
+        move.w  (a0), d6
+        beq.w   .rdr_done
+        clr.w   (a0)
+        move.l  cur_dirty_arr_p(pc), a1
+        move.l  bg_ring(pc), a2
+        move.l  cur_pf_back(pc), a3
+        lea     BLT_BASE.w, a4
+        move.w  #2, BLT_SRC_XINC(a4)
+        move.w  #2, BLT_DST_XINC(a4)
+        move.l  #$ffffffff, BLT_ENDMASK1(a4)
+        move.w  #$ffff, BLT_ENDMASK3(a4)
+        move.w  #$0203, BLT_HOP(a4)
+        clr.b   BLT_SKEW(a4)
+        moveq   #$ffffffc0, d7
+        subq.w  #1, d6
+.rdr_lp:
+        move.l  (a1)+, d0               ; offset from ring start
+        move.w  (a1)+, d1               ; xcount_words (4 * word_cols)
+        move.w  (a1)+, d2               ; ycount_lines
+        move.w  #RING_STRIDE, d3
+        move.w  d1, d4
+        subq.w  #1, d4
+        add.w   d4, d4
+        sub.w   d4, d3                  ; yinc = 168 - (xcount-1)*2
+        move.w  d3, BLT_SRC_YINC(a4)
+        move.w  d3, BLT_DST_YINC(a4)
+        move.w  d1, BLT_XCOUNT(a4)
+        lea     (a2, d0.l), a0
+        move.l  a0, BLT_SRC_ADDR(a4)
+        lea     (a3, d0.l), a0
+        move.l  a0, BLT_DST_ADDR(a4)
+        move.w  d2, BLT_YCOUNT(a4)
+        move.b  d7, BLT_LINE_NUM(a4)
+        ; Mark only the world tiles overlapped by this dirty rect in cur_wstate_p
+        move.l  ptr_water_active(pc), a0
+        tst.w   (a0)
+        beq.w   .rdr_next_rect
+        movem.l d5-d7/a2-a3, -(a7)
+        moveq   #0, d0
+        move.b  (a1), d0                ; tx0
+        moveq   #0, d1
+        move.b  1(a1), d1               ; ty0
+        moveq   #0, d2
+        move.b  2(a1), d2               ; tx1
+        moveq   #0, d3
+        move.b  3(a1), d3               ; ty1
+        move.l  cur_last_cx_p(pc), a0
+        move.w  (a0), d4
+        move.l  cur_last_cy_p(pc), a0
+        move.w  (a0), d5
+        cmp.w   d4, d0
+        bge.s   .rc0_ok
+        move.w  d4, d0
+.rc0_ok:
+        move.w  d4, d7
+        addi.w  #20, d7
+        cmp.w   d7, d2
+        ble.s   .rc1_ok
+        move.w  d7, d2
+.rc1_ok:
+        sub.w   d0, d2                  ; col_dbra = tx1 - tx0
+        bmi.s   .rdr_ws_skip
+        cmp.w   d5, d1
+        bge.s   .rr0_ok
+        move.w  d5, d1
+.rr0_ok:
+        move.w  d5, d7
+        addi.w  #12, d7
+        cmp.w   d7, d3
+        ble.s   .rr1_ok
+        move.w  d7, d3
+.rr1_ok:
+        sub.w   d1, d3                  ; row_dbra = ty1 - ty0
+        bmi.s   .rdr_ws_skip
+        sub.w   d4, d0                  ; local c0 (0..20)
+        sub.w   d5, d1                  ; local r0 (0..12)
+        mulu.w  #21, d1
+        add.w   d0, d1
+        move.l  cur_wstate_p(pc), a2
+        adda.w  d1, a2
+        moveq   #-1, d7
+.rdr_mr:
+        move.l  a2, a3
+        move.w  d2, d4
+.rdr_mc:
+        tst.b   (a3)
+        beq.s   .rdr_mc_dry
+        move.b  d7, (a3)
+.rdr_mc_dry:
+        addq.l  #1, a3
+        dbra    d4, .rdr_mc
+        lea     21(a2), a2
+        dbra    d3, .rdr_mr
+.rdr_ws_skip:
+        movem.l (a7)+, d5-d7/a2-a3
+.rdr_next_rect:
+        addq.l  #4, a1                  ; skip tx0, ty0, tx1, ty1
+        dbra    d6, .rdr_lp
+.rdr_done:
+        rts
+
+; Blit 1 tile (tx=d4, ty=d5) from tileset+tile_id*128 into bg_ring & cur_pf_back (both halves!)
+; Clobbers: d0-d3/a0-a2. Preserves: d4-d7/a3-a6.
+blit_tile_bg_and_back:
+        move.w  d5, d0
+        lsl.w   #7, d0                  ; ty * 128
+        add.w   d4, d0                  ; + tx
+        move.l  ptr_map_base(pc), a0
+        move.l  (a0), a0
+        moveq   #0, d1
+        move.b  (a0, d0.w), d1          ; tile_id
+        lsl.w   #7, d1
+        move.l  ptr_tileset_ptr(pc), a0
+        add.l   (a0), d1                ; src = tileset + tile_id*128
+
+        ; Compute off_a = row_off_tbl[mod13[ty]] + tx*8
+        lea     mod13_tbl(pc), a0
+        moveq   #0, d0
+        move.b  (a0, d5.w), d0
+        lsl.w   #2, d0
+        lea     row_off_tbl(pc), a0
+        move.l  (a0, d0.w), d0
+        moveq   #0, d2
+        move.w  d4, d2
+        lsl.w   #3, d2
+        add.l   d2, d0                  ; off_a
+
+        ; Caller sets up Blitter constants (XINC=2, YINC=170, XCOUNT=4, HOP=$0203, SKEW=0, ENDMASK=-1)
+        move.l  bg_ring(pc), a0
+        bsr.s   .bt_one
+        move.l  cur_pf_back(pc), a0
+.bt_one:
+        lea     (a0, d0.l), a1
+        move.l  d1, BLT_SRC_ADDR(a4)
+        move.l  a1, BLT_DST_ADDR(a4)
+        move.w  #16, BLT_YCOUNT(a4)
+        move.b  d7, BLT_LINE_NUM(a4)
+        adda.l  #RING_HALF, a1
+        move.l  d1, BLT_SRC_ADDR(a4)
+        move.l  a1, BLT_DST_ADDR(a4)
+        move.w  #16, BLT_YCOUNT(a4)
+        move.b  d7, BLT_LINE_NUM(a4)
+        rts
+
+setup_tile_blitter:
+        lea     BLT_BASE.w, a4
+        move.w  #2, BLT_SRC_XINC(a4)
+        move.w  #2, BLT_SRC_YINC(a4)
+        move.l  #$ffffffff, BLT_ENDMASK1(a4)
+        move.w  #$ffff, BLT_ENDMASK3(a4)
+        move.w  #2, BLT_DST_XINC(a4)
+        move.w  #RING_STRIDE-6, BLT_DST_YINC(a4)
+        move.w  #4, BLT_XCOUNT(a4)
+        move.w  #$0203, BLT_HOP(a4)
+        clr.b   BLT_SKEW(a4)
+        moveq   #$ffffffc0, d7
+        rts
+
+; Incremental ring background update (writes ONLY to bg_ring + cur_pf_back!)
+update_ring_bg:
+        move.w  d7, subf_flag
+        bsr.s   setup_tile_blitter
+        move.w  cur_cx(pc), d4
+        move.w  cur_cy(pc), d5
+        move.l  ptr_tileset_ptr(pc), a0
+        move.l  (a0), d0
+
+        move.l  cur_bg_valid_p(pc), a0
+        tst.b   (a0)
+        beq.s   .urb_full
+        move.l  cur_last_tset_p(pc), a0
+        cmp.l   (a0), d0
+        bne.s   .urb_full
+        move.l  cur_last_cx_p(pc), a0
+        move.w  d4, d1
+        sub.w   (a0), d1
+        bpl.s   .dx_ok
+        neg.w   d1
+.dx_ok:
+        cmp.w   #1, d1
+        bgt.s   .urb_full
+        move.l  cur_last_cy_p(pc), a0
+        move.w  d5, d1
+        sub.w   (a0), d1
+        bpl.s   .dy_ok
+        neg.w   d1
+.dy_ok:
+        cmp.w   #1, d1
+        ble.s   .urb_incr
+
+.urb_full:
+        move.l  cur_last_tset_p(pc), a0
+        move.l  d0, (a0)
+        move.l  cur_last_cx_p(pc), a0
+        move.w  d4, (a0)
+        move.l  cur_last_cy_p(pc), a0
+        move.w  d5, (a0)
+        move.l  cur_bg_valid_p(pc), a0
+        st.b    (a0)
+        move.l  cur_dirty_cnt_p(pc), a0
+        clr.w   (a0)
+        bsr.w   clear_wstate_cur
+        bsr.w   snap_hw_map
+
+        moveq   #12, d6                 ; 13 rows
+.uf_row:
+        moveq   #20, d3                 ; 21 cols
+.uf_col:
+        movem.w d3-d6, -(a7)
+        add.w   d3, d4
+        add.w   d6, d5
+        bsr.w   blit_tile_bg_and_back
+        movem.w (a7)+, d3-d6
+        dbra    d3, .uf_col
+        dbra    d6, .uf_row
+        rts
+
+.urb_incr:
+        ; Check if cx moved
+        move.l  cur_last_cx_p(pc), a0
+        cmp.w   (a0), d4
+        beq.s   .chk_cy
+        blt.s   .cx_left
+        ; cx == last_cx + 1 -> draw right col (tx = cx + 20), shift wstate left
+        move.w  d4, -(a7)
+        addi.w  #20, d4
+        bsr.s   .draw_col_13
+        move.w  (a7)+, d4
+        bsr.w   shift_wstates_left
+        bra.s   .chk_cy
+.cx_left:
+        ; cx == last_cx - 1 -> draw left col (tx = cx), shift wstate right
+        bsr.s   .draw_col_13
+        bsr.w   shift_wstates_right
+.chk_cy:
+        move.l  cur_last_cy_p(pc), a0
+        cmp.w   (a0), d5
+        beq.s   .chk_anim
+        blt.s   .cy_up
+        ; cy == last_cy + 1 -> draw bottom row (ty = cy + 12), shift wstate up
+        move.w  d5, -(a7)
+        addi.w  #12, d5
+        bsr.s   .draw_row_21
+        move.w  (a7)+, d5
+        bsr.w   shift_wstates_up
+        bra.s   .chk_anim
+.cy_up:
+        bsr.s   .draw_row_21
+        bsr.w   shift_wstates_down
+        bra.s   .chk_anim
+
+.draw_col_13:
+        moveq   #12, d6
+.dc_lp:
+        movem.w d5-d6, -(a7)
+        add.w   d6, d5
+        bsr.w   blit_tile_bg_and_back
+        movem.w (a7)+, d5-d6
+        dbra    d6, .dc_lp
+        rts
+
+.draw_row_21:
+        moveq   #20, d6
+.dr_lp:
+        movem.w d4/d6, -(a7)
+        add.w   d6, d4
+        bsr.w   blit_tile_bg_and_back
+        movem.w (a7)+, d4/d6
+        dbra    d6, .dr_lp
+        rts
+
+.chk_anim:
+        move.l  cur_last_cx_p(pc), a0
+        move.w  d4, d1
+        cmp.w   (a0), d1
+        bne.s   .ca_shifted
+        move.l  cur_last_cy_p(pc), a1
+        move.w  d5, d1
+        cmp.w   (a1), d1
+        beq.s   .ca_no_shift
+.ca_shifted:
+        move.w  d4, (a0)
+        move.l  cur_last_cy_p(pc), a1
+        move.w  d5, (a1)
+        bsr.w   snap_hw_map
+        rts
+.ca_no_shift:
+        ; Scan visible 21x13 tiles for map changes or animated tiles (29, 32, 71, 72)
+        move.l  ptr_map_base(pc), a0
+        move.l  (a0), a0
+        move.w  d5, d0
+        lsl.w   #7, d0
+        add.w   d4, d0
+        adda.w  d0, a0
+        move.l  cur_map_copy_p(pc), a1
+        moveq   #0, d6                  ; row 0..12
+.ca_row:
+        moveq   #0, d3                  ; col 0..20
+.ca_col:
+        move.b  (a0)+, d0
+        cmp.b   (a1)+, d0
+        bne.s   .ca_dirty
+        cmp.b   #29, d0
+        beq.s   .ca_dirty
+        cmp.b   #32, d0
+        beq.s   .ca_dirty
+        cmp.b   #71, d0
+        beq.s   .ca_dirty
+        cmp.b   #72, d0
+        bne.s   .ca_next
+.ca_dirty:
+        move.b  d0, -1(a1)
+        movem.l d3-d6/a0-a1, -(a7)
+        mulu.w  #21, d6
+        add.w   d3, d6
+        move.l  cur_wstate_p(pc), a0
+        clr.b   (a0, d6.w)
+        movem.l (a7), d3-d6/a0-a1
+        add.w   d3, d4
+        add.w   d6, d5
+        bsr.w   blit_tile_bg_and_back
+        movem.l (a7)+, d3-d6/a0-a1
+.ca_next:
+        addq.w  #1, d3
+        cmp.w   #21, d3
+        blt.s   .ca_col
+        lea     $6b(a0), a0
+        addq.w  #1, d6
+        cmp.w   #13, d6
+        blt.s   .ca_row
+.ca_done:
+        rts
+
+snap_hw_map:
+        move.l  ptr_map_base(pc), a0
+        move.l  (a0), a0
+        move.w  cur_cy(pc), d0
+        lsl.w   #7, d0
+        add.w   cur_cx(pc), d0
+        adda.w  d0, a0
+        move.l  cur_map_copy_p(pc), a1
+        moveq   #12, d3
+.shm_r:
+        rept    21
+        move.b  (a0)+, (a1)+
+        endr
+        lea     $6b(a0), a0
+        dbra    d3, .shm_r
+        rts
+
+clear_wstate_cur:
+        move.l  cur_wstate_p(pc), a0
+        move.w  #272, d0
+.cws_lp:
+        clr.b   (a0)+
+        dbra    d0, .cws_lp
+        rts
+
+shift_wstates_left:
+        move.l  cur_wstate_p(pc), a0
+        moveq   #12, d0
+.swl_r:
+        rept    20
+        move.b  1(a0), (a0)+
+        endr
+        clr.b   (a0)+
+        dbra    d0, .swl_r
+        rts
+
+shift_wstates_right:
+        move.l  cur_wstate_p(pc), a0
+        adda.w  #273, a0
+        moveq   #12, d0
+.swr_r:
+        rept    20
+        move.b  -2(a0), -(a0)
+        endr
+        clr.b   -(a0)
+        dbra    d0, .swr_r
+        rts
+
+shift_wstates_up:
+        move.l  cur_wstate_p(pc), a0
+        lea     21(a0), a1
+        move.w  #251, d0                ; 12 * 21 = 252 bytes
+.swu_cp:
+        move.b  (a1)+, (a0)+
+        dbra    d0, .swu_cp
+        moveq   #20, d0
+.swu_z:
+        clr.b   (a0)+
+        dbra    d0, .swu_z
+        rts
+
+shift_wstates_down:
+        move.l  cur_wstate_p(pc), a0
+        adda.w  #273, a0
+        lea     -21(a0), a1
+        move.w  #251, d0                ; 12 * 21 = 252 bytes
+.swd_cp:
+        move.b  -(a1), -(a0)
+        dbra    d0, .swd_cp
+        moveq   #20, d0
+.swd_z:
+        clr.b   -(a0)
+        dbra    d0, .swd_z
+        rts
+
+; Aligned water overlay on cur_pf_back (zero bit-shifting!)
+update_ring_water:
+        move.l  ptr_water_active(pc), a0
+        tst.w   (a0)
+        beq.w   .urw_done
+        move.l  ptr_water_map(pc), a0
+        move.l  (a0), a6
+        move.w  cur_cy(pc), d0
+        lsl.w   #7, d0
+        add.w   cur_cx(pc), d0
+        adda.w  d0, a6
+
+        move.l  ptr_wblocks_ptr(pc), a0
+        move.l  (a0), a3
+        move.l  ptr_water_tog(pc), a0
+        move.w  (a0), d6
+        tst.w   d6
+        bne.s   .urw_f0
+        lea     $540(a3), a3
+        moveq   #$ffffff80, d6          ; bit 7 = frame 1
+        bra.s   .urw_go
+.urw_f0:
+        moveq   #0, d6                  ; bit 7 = frame 0
+.urw_go:
+        move.l  cur_wstate_p(pc), a2
+        move.w  cur_cy(pc), d5          ; ty
+        moveq   #12, d3                 ; 13 rows
+.urw_row:
+        move.w  cur_cx(pc), d4          ; tx
+        moveq   #20, d2                 ; 21 cols
+.urw_col:
+        moveq   #0, d0
+        move.b  (a6)+, d0               ; water_id
+        bne.s   .urw_has_w
+        tst.b   (a2)
+        beq.w   .urw_next
+        moveq   #0, d1
+        bra.s   .urw_chk
+.urw_has_w:
+        cmp.b   #40, d0
+        beq.s   .urw_want40
+        move.b  d0, d1
+        or.b    d6, d1                  ; desired = id | frame_bit
+        bra.s   .urw_chk
+.urw_want40:
+        moveq   #40, d1
+.urw_chk:
+        cmp.b   (a2), d1
+        beq.w   .urw_next
+        move.b  (a2), d7                ; old state
+        move.b  d1, (a2)
+        ; Compute ring offset for (tx=d4, ty=d5) via row_off_tbl
+        lea     mod13_tbl(pc), a0
+        moveq   #0, d1
+        move.b  (a0, d5.w), d1
+        lsl.w   #2, d1
+        lea     row_off_tbl(pc), a0
+        move.l  (a0, d1.w), d1
+        move.w  d7, -(a7)
+        moveq   #0, d7
+        move.w  d4, d7
+        lsl.w   #3, d7
+        add.l   d7, d1                  ; ring_off
+        move.w  (a7)+, d7
+
+        tst.b   d7
+        beq.s   .urw_no_rest
+        ; Restore clean tile from bg_ring -> cur_pf_back (both halves)
+        movem.l d0-d3/a0-a1, -(a7)
+        move.l  bg_ring(pc), a0
+        adda.l  d1, a0
+        move.l  cur_pf_back(pc), a1
+        adda.l  d1, a1
+        bsr.s   .copy_1tile_both
+        movem.l (a7)+, d0-d3/a0-a1
+.urw_no_rest:
+        tst.w   d0
+        beq.w   .urw_next
+        ; OR 1-plane water tile into planes 2 & 3 of cur_pf_back (both halves)
+        lsl.w   #5, d0
+        lea     (a3, d0.w), a0
+        move.l  cur_pf_back(pc), a1
+        adda.l  d1, a1
+        addq.l  #4, a1
+        move.l  a1, a4
+        adda.l  #RING_HALF, a4
+        moveq   #15, d7
+.urw_or_ln:
+        move.w  (a0)+, d0
+        or.w    d0, (a1)
+        or.w    d0, 2(a1)
+        or.w    d0, (a4)
+        or.w    d0, 2(a4)
+        lea     RING_STRIDE(a1), a1
+        lea     RING_STRIDE(a4), a4
+        dbra    d7, .urw_or_ln
+.urw_next:
+        addq.l  #1, a2
+        addq.w  #1, d4
+        dbra    d2, .urw_col
+        lea     $6b(a6), a6
+        addq.w  #1, d5
+        dbra    d3, .urw_row
+.urw_done:
+        rts
+
+.copy_1tile_both:
+        ; Fast STE Blitter 1-tile copy: a0 -> a1 and a1+RING_HALF (16 lines x 4 words)
+        lea     BLT_BASE.w, a4
+        move.w  #2, BLT_SRC_XINC(a4)
+        move.w  #RING_STRIDE-6, BLT_SRC_YINC(a4)
+        move.w  #2, BLT_DST_XINC(a4)
+        move.w  #RING_STRIDE-6, BLT_DST_YINC(a4)
+        move.l  #$ffffffff, BLT_ENDMASK1(a4)
+        move.w  #$ffff, BLT_ENDMASK3(a4)
+        move.w  #4, BLT_XCOUNT(a4)
+        move.w  #$0203, BLT_HOP(a4)
+        clr.b   BLT_SKEW(a4)
+        move.l  a0, BLT_SRC_ADDR(a4)
+        move.l  a1, BLT_DST_ADDR(a4)
+        move.w  #16, BLT_YCOUNT(a4)
+        move.b  #$c0, BLT_LINE_NUM(a4)
+        move.l  a1, a4
+        adda.l  #RING_HALF, a4
+        move.l  a4, BLT_BASE+BLT_DST_ADDR.w
+        move.l  a0, BLT_BASE+BLT_SRC_ADDR.w
+        move.w  #16, BLT_BASE+BLT_YCOUNT.w
+        move.b  #$c0, BLT_BASE+BLT_LINE_NUM.w
+        rts
+
+; Draw all recorded sprites for current subframe (d7 = 1 interp, 0 exact)
+draw_sprites_hws:
+        move.w  spr_curr_cnt(pc), d6
+        beq.w   .dsh_done
+        lea     spr_curr(pc), a6
+        moveq   #0, d5                  ; index i
+.dsh_lp:
+        move.w  (a6)+, d2               ; id
+        move.w  (a6)+, d0               ; curr_x
+        move.w  (a6)+, d1               ; curr_y
+        addq.l  #2, a6
+        tst.w   d7
+        beq.s   .dsh_draw
+        ; Interpolate against spr_prev
+        movem.l d5-d7/a6, -(a7)
+        bsr.s   find_prev_and_interp
+        movem.l (a7)+, d5-d7/a6
+.dsh_draw:
+        movem.l d5-d7/a6, -(a7)
+        bsr.w   blit_sprite_168
+        movem.l (a7)+, d5-d7/a6
+        addq.w  #1, d5
+        cmp.w   d6, d5
+        blt.s   .dsh_lp
+.dsh_done:
+        rts
+
+; Match sprite (d2=id, d0=cx, d1=cy, d5=idx) in spr_prev -> midpoint (d0, d1)
+find_prev_and_interp:
+        move.w  spr_prev_cnt(pc), d7
+        beq.s   .fpi_ret
+        ; Fast check at same index d5
+        cmp.w   d7, d5
+        bge.s   .fpi_scan
+        lea     spr_prev(pc), a0
+        move.w  d5, d3
+        lsl.w   #3, d3
+        adda.w  d3, a0
+        bsr.s   .fpi_chk
+        beq.s   .fpi_found
+.fpi_scan:
+        lea     spr_prev(pc), a0
+        subq.w  #1, d7
+.fpi_slp:
+        bsr.s   .fpi_chk
+        beq.s   .fpi_found
+        addq.l  #8, a0
+        dbra    d7, .fpi_slp
+.fpi_ret:
+        rts
+.fpi_found:
+        add.w   2(a0), d0
+        asr.w   #1, d0
+        add.w   4(a0), d1
+        asr.w   #1, d1
+        rts
+.fpi_chk:
+        ; Same category (id < $50 vs >= $50) and |dx|<=16, |dy|<=16
+        move.w  (a0), d3
+        cmp.w   #$50, d3
+        slt.b   d3
+        cmp.w   #$50, d2
+        slt.b   d4
+        cmp.b   d3, d4
+        bne.s   .fpi_no
+        move.w  d0, d3
+        sub.w   2(a0), d3
+        bpl.s   .fpi_dxp
+        neg.w   d3
+.fpi_dxp:
+        cmp.w   #16, d3
+        bgt.s   .fpi_no
+        move.w  d1, d3
+        sub.w   4(a0), d3
+        bpl.s   .fpi_dyp
+        neg.w   d3
+.fpi_dyp:
+        cmp.w   #16, d3
+        bgt.s   .fpi_no
+        moveq   #0, d3                  ; Z=1 match
+        rts
+.fpi_no:
+        moveq   #1, d3                  ; Z=0 no match
+        rts
+
+; ============================================================================
+; Unified Clipped 168-Stride STE Blitter Sprite Drawer
+; Inputs: d2.w = sprite_id, d0.w = world_x, d1.w = world_y
+; ============================================================================
+blit_sprite_168:
+        move.w  cur_cx(pc), d3
+        lsl.w   #4, d3
+        sub.w   d3, d0                  ; sx = world_x - coarse_x*16
+        sub.w   cam_y(pc), d1           ; sy = world_y - cam_y
+
+        cmp.w   #$50, d2
+        bge.w   .bs_spr32
+
+        ; --- SPR_16 (16x16, 10 B/row) ---
+        mulu.w  #160, d2
+        move.l  ptr_spr16_ptr(pc), a0
+        move.l  (a0), a0
+        adda.l  d2, a0                  ; a0 = sprite src
+        moveq   #16, d2                 ; height = 16
+        ; Vertical clip
+        tst.w   d1
+        bpl.s   .s16_yok
+        neg.w   d1
+        sub.w   d1, d2
+        ble.w   .bs_ret
+        mulu.w  #10, d1
+        adda.w  d1, a0
+        moveq   #0, d1
+        bra.s   .s16_ybot
+.s16_yok:
+        cmp.w   #192, d1
+        bge.w   .bs_ret
+        move.w  d1, d3
+        add.w   d2, d3
+        subi.w  #192, d3
+        ble.s   .s16_ybot
+        sub.w   d3, d2
+.s16_ybot:
+        ; Horizontal clip (sx in -15..335)
+        cmp.w   #-15, d0
+        blt.w   .bs_ret
+        cmp.w   #336, d0
+        bge.w   .bs_ret
+
+        move.w  d0, d3
+        andi.w  #$f, d3                 ; skew = sx & 15
+        asr.w   #4, d0                  ; col = sx >> 4 (-1..20)
+        move.w  d1, cur_spr_sy
+        move.w  d0, cur_spr_col
+        bpl.s   .s16_col_pos
+        clr.w   cur_spr_col
+.s16_col_pos:
+        mulu.w  #RING_STRIDE, d1
+        move.l  cur_vbase_off(pc), d4
+        add.l   d1, d4                  ; dst_off_from_pf_back (row start)
+
+        lea     BLT_BASE.w, a4
+        move.b  #2, BLT_HOP(a4)
+        move.w  #10, BLT_SRC_XINC(a4)
+        move.w  #8, BLT_DST_XINC(a4)
+
+        tst.w   d3
+        bne.s   .s16_skew
+        ; skew == 0: col must be 0..20
+        tst.w   d0
+        bmi.w   .bs_ret
+        cmp.w   #20, d0
+        bgt.w   .bs_ret
+        lsl.w   #3, d0
+        ext.l   d0
+        add.l   d0, d4
+        move.w  #10, BLT_SRC_YINC(a4)
+        move.w  #RING_STRIDE, BLT_DST_YINC(a4)
+        move.w  #1, BLT_XCOUNT(a4)
+        move.l  #$ffffffff, BLT_ENDMASK1(a4)
+        move.w  #$ffff, BLT_ENDMASK3(a4)
+        clr.b   BLT_SKEW(a4)
+        moveq   #1, d5                  ; xcount for dirty rect
+        bra.w   .s16_blit
+
+.s16_skew:
+        moveq   #-1, d6
+        lsr.w   d3, d6                  ; left_mask = $ffff >> skew
+        tst.w   d0
+        bmi.s   .s16_clip_l
+        cmp.w   #20, d0
+        beq.s   .s16_clip_r
+        ; Normal 2-word span (0 <= col <= 19)
+        lsl.w   #3, d0
+        ext.l   d0
+        add.l   d0, d4
+        move.w  #10, BLT_SRC_YINC(a4)   ; NFSR=1 with XCOUNT=2 reads 1 src word/row -> YINC=10 advances +10B!
+        move.w  #RING_STRIDE-8, BLT_DST_YINC(a4)
+        move.w  #2, BLT_XCOUNT(a4)
+        move.w  d6, BLT_ENDMASK1(a4)
+        move.w  #$ffff, BLT_ENDMASK2(a4)
+        not.w   d6
+        move.w  d6, BLT_ENDMASK3(a4)
+        ori.b   #$40, d3                ; NFSR
+        move.b  d3, BLT_SKEW(a4)
+        moveq   #2, d5
+        bra.w   .s16_blit
+
+.s16_clip_l:
+        ; col == -1: draw only right word at col 0 using FXSR
+        not.w   d6
+        move.w  d6, BLT_ENDMASK1(a4)
+        move.w  #$ffff, BLT_ENDMASK2(a4)
+        move.w  #$ffff, BLT_ENDMASK3(a4)
+        clr.w   BLT_SRC_YINC(a4)        ; FXSR already read +10
+        move.w  #RING_STRIDE, BLT_DST_YINC(a4)
+        move.w  #1, BLT_XCOUNT(a4)
+        ori.b   #$80, d3                ; FXSR
+        move.b  d3, BLT_SKEW(a4)
+        moveq   #1, d5
+        bra.w   .s16_blit
+
+.s16_clip_r:
+        ; col == 20: draw only left word at col 20
+        lsl.w   #3, d0
+        ext.l   d0
+        add.l   d0, d4
+        move.w  d6, BLT_ENDMASK1(a4)
+        move.w  #$ffff, BLT_ENDMASK2(a4)
+        move.w  #$ffff, BLT_ENDMASK3(a4)
+        move.w  #10, BLT_SRC_YINC(a4)
+        move.w  #RING_STRIDE, BLT_DST_YINC(a4)
+        move.w  #1, BLT_XCOUNT(a4)
+        move.b  d3, BLT_SKEW(a4)
+        moveq   #1, d5
+
+.s16_blit:
+        ; Record dirty rect (d4 = dst_off, xwords = d5*4, ylines = d2)
+        bsr.w   record_dirty_rect
+        move.l  cur_pf_back(pc), a1
+        adda.l  d4, a1
+        moveq   #$ffffffc0, d7
+
+        ; Mask pass (OP = 1: S AND D) across 4 planes
+        move.b  #1, BLT_OP(a4)
+        move.l  a1, a5
+        moveq   #3, d3
+.s16_mp:
+        move.l  a0, BLT_SRC_ADDR(a4)
+        move.l  a5, BLT_DST_ADDR(a4)
+        move.w  d2, BLT_YCOUNT(a4)
+        move.b  d7, BLT_LINE_NUM(a4)
+        addq.l  #2, a5
+        dbra    d3, .s16_mp
+
+        ; Sprite pass (OP = 7: S OR D) across 4 planes
+        move.b  #7, BLT_OP(a4)
+        addq.l  #2, a0
+        move.l  a1, a5
+        moveq   #3, d3
+.s16_sp:
+        move.l  a0, BLT_SRC_ADDR(a4)
+        move.l  a5, BLT_DST_ADDR(a4)
+        move.w  d2, BLT_YCOUNT(a4)
+        move.b  d7, BLT_LINE_NUM(a4)
+        addq.l  #2, a0
+        addq.l  #2, a5
+        dbra    d3, .s16_sp
+.bs_ret:
+        rts
+
+        ; --- SPR_32 (32x31 packed rows, 20 B/row) ---
+.bs_spr32:
+        subi.w  #$50, d2
+        lsl.w   #6, d2
+        move.l  ptr_spr32_ptr_loc(pc), a3
+        move.l  (a3), a3                ; SPR_32 base
+        lea     (a3, d2.w), a2          ; row offset table (32 words)
+        moveq   #31, d2                 ; height = 31
+        ; Vertical clip
+        tst.w   d1
+        bpl.s   .s32_yok
+        neg.w   d1
+        sub.w   d1, d2
+        ble.s   .bs_ret
+        add.w   d1, d1
+        adda.w  d1, a2
+        moveq   #0, d1
+        bra.s   .s32_ybot
+.s32_yok:
+        cmp.w   #192, d1
+        bge.s   .bs_ret
+        move.w  d1, d3
+        add.w   d2, d3
+        subi.w  #192, d3
+        ble.s   .s32_ybot
+        sub.w   d3, d2
+.s32_ybot:
+        ; Horizontal clip (sx in -31..335)
+        cmp.w   #-31, d0
+        blt.s   .bs_ret
+        cmp.w   #336, d0
+        bge.s   .bs_ret
+
+        move.w  d0, d3
+        andi.w  #$f, d3                 ; skew = sx & 15
+        asr.w   #4, d0                  ; col = sx >> 4 (-2..20)
+        move.w  d1, cur_spr_sy
+        move.w  d0, cur_spr_col
+        bpl.s   .s32_col_pos
+        clr.w   cur_spr_col
+.s32_col_pos:
+        mulu.w  #RING_STRIDE, d1
+        move.l  cur_vbase_off(pc), d4
+        add.l   d1, d4                  ; dst_off row start
+
+        lea     BLT_BASE.w, a4
+        move.b  #2, BLT_HOP(a4)
+        move.w  #10, BLT_SRC_XINC(a4)
+        move.w  #10, BLT_SRC_YINC(a4)
+        move.w  #8, BLT_DST_XINC(a4)
+
+        ; Compute xcount, endmasks, skew, dst_yinc, src_col_off(d6)
+        clr.w   spr32_src_off
+        tst.w   d3
+        bne.s   .s32_skew
+        ; skew == 0: 2 words at col..col+1
+        move.l  #$ffffffff, BLT_ENDMASK1(a4)
+        move.w  #$ffff, BLT_ENDMASK3(a4)
+        clr.b   BLT_SKEW(a4)
+        cmp.w   #-1, d0
+        beq.s   .s32_s0_cl
+        cmp.w   #20, d0
+        beq.s   .s32_s0_cr
+        ; Normal 2 words
+        lsl.w   #3, d0
+        ext.l   d0
+        add.l   d0, d4
+        move.w  #2, BLT_XCOUNT(a4)
+        move.w  #RING_STRIDE-8, BLT_DST_YINC(a4)
+        moveq   #2, d5
+        bra.w   .s32_go
+.s32_s0_cl:
+        move.w  #10, spr32_src_off
+        move.w  #1, BLT_XCOUNT(a4)
+        move.w  #20, BLT_SRC_YINC(a4)
+        move.w  #RING_STRIDE, BLT_DST_YINC(a4)
+        moveq   #1, d5
+        bra.w   .s32_go
+.s32_s0_cr:
+        lsl.w   #3, d0
+        ext.l   d0
+        add.l   d0, d4
+        move.w  #1, BLT_XCOUNT(a4)
+        move.w  #20, BLT_SRC_YINC(a4)
+        move.w  #RING_STRIDE, BLT_DST_YINC(a4)
+        moveq   #1, d5
+        bra.w   .s32_go
+
+.s32_skew:
+        moveq   #-1, d6
+        lsr.w   d3, d6                  ; left_mask
+        tst.w   d0
+        bmi.s   .s32_clip_l
+        cmp.w   #19, d0
+        bge.w   .s32_clip_r
+        ; Normal 3-word span (0 <= col <= 18)
+        lsl.w   #3, d0
+        ext.l   d0
+        add.l   d0, d4
+        move.w  #3, BLT_XCOUNT(a4)
+        move.w  #RING_STRIDE-16, BLT_DST_YINC(a4)
+        move.w  d6, BLT_ENDMASK1(a4)
+        move.w  #$ffff, BLT_ENDMASK2(a4)
+        not.w   d6
+        move.w  d6, BLT_ENDMASK3(a4)
+        ori.b   #$40, d3                ; NFSR
+        move.b  d3, BLT_SKEW(a4)
+        moveq   #3, d5
+        bra.w   .s32_go
+
+.s32_clip_l:
+        cmp.w   #-2, d0
+        beq.s   .s32_cl2
+        ; col == -1: 2 words at col 0..1 using FXSR | NFSR (reads 2 src words/row)
+        move.w  d6, d1
+        not.w   d1
+        move.w  #$ffff, BLT_ENDMASK1(a4)
+        move.w  #$ffff, BLT_ENDMASK2(a4)
+        move.w  d1, BLT_ENDMASK3(a4)
+        move.w  #2, BLT_XCOUNT(a4)
+        move.w  #10, BLT_SRC_YINC(a4)
+        move.w  #RING_STRIDE-8, BLT_DST_YINC(a4)
+        ori.b   #$c0, d3                ; FXSR | NFSR
+        move.b  d3, BLT_SKEW(a4)
+        moveq   #2, d5
+        bra.w   .s32_go
+.s32_cl2:
+        ; col == -2: 1 word at col 0 using FXSR + src_off=10
+        move.w  #10, spr32_src_off
+        not.w   d6
+        move.w  d6, BLT_ENDMASK1(a4)
+        move.w  #$ffff, BLT_ENDMASK2(a4)
+        move.w  #$ffff, BLT_ENDMASK3(a4)
+        move.w  #1, BLT_XCOUNT(a4)
+        move.w  #10, BLT_SRC_YINC(a4)
+        move.w  #RING_STRIDE, BLT_DST_YINC(a4)
+        ori.b   #$80, d3                ; FXSR
+        move.b  d3, BLT_SKEW(a4)
+        moveq   #1, d5
+        bra.w   .s32_go
+
+.s32_clip_r:
+        cmp.w   #20, d0
+        beq.s   .s32_cr1
+        ; col == 19: 2 words at col 19..20 (NFSR=0)
+        lsl.w   #3, d0
+        ext.l   d0
+        add.l   d0, d4
+        move.w  d6, BLT_ENDMASK1(a4)
+        move.w  #$ffff, BLT_ENDMASK2(a4)
+        move.w  #$ffff, BLT_ENDMASK3(a4)
+        move.w  #2, BLT_XCOUNT(a4)
+        move.w  #RING_STRIDE-8, BLT_DST_YINC(a4)
+        move.b  d3, BLT_SKEW(a4)
+        moveq   #2, d5
+        bra.w   .s32_go
+.s32_cr1:
+        ; col == 20: 1 word at col 20
+        lsl.w   #3, d0
+        ext.l   d0
+        add.l   d0, d4
+        move.w  d6, BLT_ENDMASK1(a4)
+        move.w  #$ffff, BLT_ENDMASK2(a4)
+        move.w  #$ffff, BLT_ENDMASK3(a4)
+        move.w  #1, BLT_XCOUNT(a4)
+        move.w  #20, BLT_SRC_YINC(a4)
+        move.w  #RING_STRIDE, BLT_DST_YINC(a4)
+        move.b  d3, BLT_SKEW(a4)
+        moveq   #1, d5
+
+.s32_go:
+        bsr.w   record_dirty_rect
+        move.l  cur_pf_back(pc), a1
+        adda.l  d4, a1
+        moveq   #$ffffffc0, d7
+.s32_run:
+        tst.w   d2
+        ble.w   .bs_ret
+.s32_skip:
+        moveq   #0, d4
+        move.w  (a2)+, d4
+        bne.s   .s32_got
+        lea     RING_STRIDE(a1), a1
+        subq.w  #1, d2
+        bgt.s   .s32_skip
+        rts
+.s32_got:
+        lea     (a3, d4.l), a0
+        adda.w  spr32_src_off(pc), a0
+        move.w  d4, d6
+        moveq   #1, d5
+        subq.w  #1, d2
+        beq.s   .s32_do
+.s32_cnt:
+        addi.w  #20, d6
+        cmp.w   (a2), d6
+        bne.s   .s32_do
+        addq.l  #2, a2
+        addq.w  #1, d5
+        subq.w  #1, d2
+        bne.s   .s32_cnt
+.s32_do:
+        move.b  #1, BLT_OP(a4)
+        move.l  a1, a5
+        moveq   #3, d3
+.s32_mp:
+        move.l  a0, BLT_SRC_ADDR(a4)
+        move.l  a5, BLT_DST_ADDR(a4)
+        move.w  d5, BLT_YCOUNT(a4)
+        move.b  d7, BLT_LINE_NUM(a4)
+        addq.l  #2, a5
+        dbra    d3, .s32_mp
+
+        move.b  #7, BLT_OP(a4)
+        addq.l  #2, a0
+        move.l  a1, a5
+        moveq   #3, d3
+.s32_sp:
+        move.l  a0, BLT_SRC_ADDR(a4)
+        move.l  a5, BLT_DST_ADDR(a4)
+        move.w  d5, BLT_YCOUNT(a4)
+        move.b  d7, BLT_LINE_NUM(a4)
+        addq.l  #2, a0
+        addq.l  #2, a5
+        dbra    d3, .s32_sp
+
+        mulu.w  #RING_STRIDE, d5
+        adda.w  d5, a1
+        bra.w   .s32_run
+
+; Re-apply 1-plane water overlay over current frame's sprite dirty rects
+; so underwater sprites (snails, Quiffy, pickups) render BEHIND the water!
+overlay_water_on_sprites:
+        move.l  ptr_water_active(pc), a0
+        tst.w   (a0)
+        beq.w   .ows_done
+        move.l  cur_dirty_cnt_p(pc), a0
+        move.w  (a0), d6
+        beq.w   .ows_done
+
+        move.l  ptr_wblocks_ptr(pc), a0
+        move.l  (a0), a3
+        move.l  ptr_water_tog(pc), a0
+        tst.w   (a0)
+        bne.s   .ows_f0
+        lea     $540(a3), a3
+.ows_f0:
+        move.l  ptr_water_map(pc), a0
+        move.l  (a0), a6
+        move.l  cur_dirty_arr_p(pc), a2
+        subq.w  #1, d6
+.ows_rect_lp:
+        addq.l  #8, a2                  ; skip offset.l, xcount.w, ycount.w
+        moveq   #0, d0
+        move.b  (a2)+, d0               ; tx0
+        moveq   #0, d1
+        move.b  (a2)+, d1               ; ty0
+        moveq   #0, d2
+        move.b  (a2)+, d2               ; tx1
+        moveq   #0, d3
+        move.b  (a2)+, d3               ; ty1
+
+        ; Clamp to visible 21x13 window (cur_cx..cur_cx+20, cur_cy..cur_cy+12)
+        move.w  cur_cx(pc), d4
+        cmp.w   d4, d0
+        bge.s   .oc0_ok
+        move.w  d4, d0
+.oc0_ok:
+        addi.w  #20, d4
+        cmp.w   d4, d2
+        ble.s   .oc1_ok
+        move.w  d4, d2
+.oc1_ok:
+        sub.w   d0, d2                  ; col_dbra = tx1 - tx0
+        bmi.w   .ows_next_rect
+
+        move.w  cur_cy(pc), d4
+        cmp.w   d4, d1
+        bge.s   .or0_ok
+        move.w  d4, d1
+.or0_ok:
+        addi.w  #12, d4
+        cmp.w   d4, d3
+        ble.s   .or1_ok
+        move.w  d4, d3
+.or1_ok:
+        sub.w   d1, d3                  ; row_dbra = ty1 - ty0
+        bmi.w   .ows_next_rect
+
+        ; Loop ty = d1 .. d1+d3, tx = d0 .. d0+d2
+        move.w  d6, -(a7)
+.ows_row_lp:
+        move.w  d0, d4                  ; tx = tx0
+        move.w  d2, d5                  ; col_dbra
+        move.w  d1, d7
+        lsl.w   #7, d7
+        add.w   d4, d7                  ; map_idx = ty*128 + tx0
+.ows_col_lp:
+        moveq   #0, d6
+        move.b  (a6, d7.w), d6          ; water_id
+        beq.s   .ows_next_col
+
+        ; ring_off = row_off_tbl[mod13[ty]] + tx*8
+        lea     mod13_tbl(pc), a0
+        moveq   #0, d6
+        move.b  (a0, d1.w), d6
+        lsl.w   #2, d6
+        lea     row_off_tbl(pc), a0
+        move.l  (a0, d6.w), d6
+        movem.l d0-d1/d4-d5, -(a7)
+        moveq   #0, d0
+        move.w  d4, d0
+        lsl.w   #3, d0
+        add.l   d0, d6                  ; d6 = ring_off
+
+        moveq   #0, d0
+        move.b  (a6, d7.w), d0
+        lsl.w   #5, d0
+        lea     (a3, d0.w), a0          ; water tile 1-plane src
+        move.l  cur_pf_back(pc), a1
+        adda.l  d6, a1
+        addq.l  #4, a1                  ; planes 2 & 3
+        move.l  a1, a4
+        adda.l  #RING_HALF, a4
+        moveq   #15, d1
+.ows_or_ln:
+        move.w  (a0)+, d0
+        or.w    d0, (a1)
+        or.w    d0, 2(a1)
+        or.w    d0, (a4)
+        or.w    d0, 2(a4)
+        lea     RING_STRIDE(a1), a1
+        lea     RING_STRIDE(a4), a4
+        dbra    d1, .ows_or_ln
+        movem.l (a7)+, d0-d1/d4-d5
+
+.ows_next_col:
+        addq.w  #1, d4
+        addq.w  #1, d7
+        dbra    d5, .ows_col_lp
+        addq.w  #1, d1
+        dbra    d3, .ows_row_lp
+        move.w  (a7)+, d6
+.ows_next_rect:
+        dbra    d6, .ows_rect_lp
+.ows_done:
+        rts
+
+; Record dirty rect (12B): offset.l, xcount.w, ycount.w, tx0.b, ty0.b, tx1.b, ty1.b
+; Preserves a0, d4, d5, d2!
+record_dirty_rect:
+        move.l  a0, -(a7)
+        move.l  cur_dirty_cnt_p(pc), a0
+        move.w  (a0), d0
+        cmp.w   #MAX_HWS_SPR, d0
+        bge.s   .rdr_cap
+        addq.w  #1, (a0)
+        move.w  d0, d1
+        lsl.w   #3, d0
+        lsl.w   #2, d1
+        add.w   d1, d0                  ; d0 * 12
+        move.l  cur_dirty_arr_p(pc), a0
+        adda.w  d0, a0
+        move.l  d4, (a0)+               ; +0: offset
+        move.w  d5, d0
+        lsl.w   #2, d0                  ; 4 * word_cols = 4, 8, or 12 words
+        move.w  d0, (a0)+               ; +4: xcount
+        move.w  d2, (a0)+               ; +6: ycount
+        ; World tile bounds (tx0, ty0, tx1, ty1)
+        move.w  cur_cx(pc), d0
+        add.w   cur_spr_col(pc), d0
+        move.b  d0, (a0)+               ; +8: tx0
+        move.w  cam_y(pc), d1
+        add.w   cur_spr_sy(pc), d1
+        move.w  d1, d6
+        lsr.w   #4, d1
+        move.b  d1, (a0)+               ; +9: ty0
+        add.w   d5, d0
+        subq.w  #1, d0
+        move.b  d0, (a0)+               ; +10: tx1
+        add.w   d2, d6
+        subq.w  #1, d6
+        lsr.w   #4, d6
+        move.b  d6, (a0)+               ; +11: ty1
+.rdr_cap:
+        move.l  (a7)+, a0
+        rts
+
+; ============================================================================
 ; Patch Data & State
 ; ============================================================================
         even
@@ -1925,6 +3653,83 @@ bg_map_copy:    dcb.b   280, 0
 vch_table:      dcb.b   4*VCH_SIZE, 0
 has_blitter:    dc.b    0
 has_dma:        dc.b    0
+is_falcon:      dc.b    0
+has_hwscroll:   dc.b    0
+hwscroll_active: dc.b   0
 am_dma_ready:   dc.b    0
 am_mode:        dc.b    0               ; 0=silent, 1=music, 2=sfx
+pf_front_idx:   dc.b    0
+hw_bg_valid0:   dc.b    0
+hw_bg_valid1:   dc.b    0
+cam_valid:      dc.b    0
+disp_hscroll:   dc.b    0
+disp_linewid:   dc.b    0
+next_hscroll:   dc.b    0
+next_linewid:   dc.b    0
+orig_iera:      dc.b    0
+orig_imra:      dc.b    0
+hud_hi:         dc.b    0
+hud_mid:        dc.b    0
+hud_lo:         dc.b    0
+        even
+orig_tb_vec:    dc.l    0
+pf_buf0:        dc.l    0
+pf_buf1:        dc.l    0
+bg_ring:        dc.l    0
+cur_pf_back:    dc.l    0
+cur_dirty_cnt_p: dc.l   0
+cur_dirty_arr_p: dc.l   0
+cur_wstate_p:   dc.l    0
+cur_bg_valid_p: dc.l    0
+cur_last_tset_p: dc.l   0
+cur_last_cx_p:  dc.l    0
+cur_last_cy_p:  dc.l    0
+cur_map_copy_p: dc.l    0
+cur_vbase_off:  dc.l    0
+disp_vbase:     dc.l    0
+next_vbase:     dc.l    0
+hw_last_tset0:  dc.l    0
+hw_last_tset1:  dc.l    0
+cam_x:          dc.w    0
+cam_y:          dc.w    0
+cur_cx:         dc.w    0
+cur_cy:         dc.w    0
+cur_ymod:       dc.w    0
+hw_last_cx0:    dc.w    0
+hw_last_cx1:    dc.w    0
+hw_last_cy0:    dc.w    0
+hw_last_cy1:    dc.w    0
+prev_px:        dc.w    0
+prev_py:        dc.w    0
+curr_px:        dc.w    0
+curr_py:        dc.w    0
+spr_curr_cnt:   dc.w    0
+spr_prev_cnt:   dc.w    0
+dirty_cnt0:     dc.w    0
+dirty_cnt1:     dc.w    0
+spr32_src_off:  dc.w    0
+subf_flag:      dc.w    0
+cur_spr_col:    dc.w    0
+cur_spr_sy:     dc.w    0
+spr_curr:       dcb.b   MAX_HWS_SPR*8, 0
+spr_prev:       dcb.b   MAX_HWS_SPR*8, 0
+dirty_arr0:     dcb.b   MAX_HWS_SPR*12, 0
+dirty_arr1:     dcb.b   MAX_HWS_SPR*12, 0
+wstate0:        dcb.b   276, 0
+wstate1:        dcb.b   276, 0
+hw_map_copy0:   dcb.b   280, 0
+hw_map_copy1:   dcb.b   280, 0
+row_off_tbl:
+        dc.l    0,2816,5632,8448,11264,14080,16896,19712,22528,25344,28160,30976,33792
+mod13_tbl:
+        dc.b    0,1,2,3,4,5,6,7,8,9,10,11,12
+        dc.b    0,1,2,3,4,5,6,7,8,9,10,11,12
+        dc.b    0,1,2,3,4,5,6,7,8,9,10,11,12
+        dc.b    0,1,2,3,4,5,6,7,8,9,10,11,12
+        dc.b    0,1,2,3,4,5,6,7,8,9,10,11,12
+        dc.b    0,1,2,3,4,5,6,7,8,9,10,11,12
+        dc.b    0,1,2,3,4,5,6,7,8,9,10,11,12
+        dc.b    0,1,2,3,4,5,6,7,8,9,10,11,12
+        dc.b    0,1,2,3,4,5,6,7,8,9,10,11,12
+        dc.b    0,1,2,3,4,5,6,7,8,9,10
         even

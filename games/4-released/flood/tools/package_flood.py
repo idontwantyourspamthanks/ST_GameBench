@@ -29,6 +29,9 @@ Original game: Bullfrog Productions / Electronic Arts (1990)
 Target: 1 MB Atari STE (also runs cleanly on ST, Mega ST, Mega STE, TT, Falcon)
 
 What's new in {version}:
+- True 50.0 Hz STE hardware 1-pixel scrolling (VBASE + HSCROLL + LINEWID) with
+  corkscrew ring buffers, Timer B line-191 HBLANK-synced HUD split, 50 Hz sprite
+  interpolation, and smoothly damped 1-pixel camera (authentic 25.0 Hz physics).
 - STE Blitter acceleration for tilemap redraw (with 21-tile cached-background
   fast path) and 32x32 masked sprites (automatic CPU fallback on plain ST).
 - Smooth 1-pixel horizontal scrolling following Quiffy continuously via the
@@ -132,13 +135,14 @@ Recommended:
             zf.write(msa_img, msa_img.name)
         print(f"Created {flp_zip} ({flp_zip.stat().st_size:,} B)")
 
-    # 3. Standalone auto-booting hard-disk image (.vhd)
+    # 3. Verify floppy image & build standalone auto-booting hard-disk image (.vhd)
     bench_root = ROOT.parent.parent.parent
+    subprocess.run(["python3", str(bench_root / "tools" / "check_floppy.py"), str(flp_zip)], check=True)
     subprocess.run(["python3", str(bench_root / "tools" / "make_game_vhds.py"), "flood"], check=True)
 
 
 if __name__ == "__main__":
     ap = argparse.ArgumentParser()
-    ap.add_argument("--version", default="v1.1.1")
+    ap.add_argument("--version", default="v1.2")
     args = ap.parse_args()
     package(args.version)

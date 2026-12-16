@@ -197,7 +197,7 @@ def build(out_dir: Path, disable_blitter: bool = False):
     relocs = parse_tos_relocs(orig_prg, td, slen)
 
     # 2. Assemble flood_patch.s -> TOS .PRG
-    tmp_tos = Path("/tmp/flood_neon/flood_patch.tos")
+    tmp_tos = ROOT / "work" / "flood_patch.tos"
     tmp_tos.parent.mkdir(parents=True, exist_ok=True)
     subprocess.run(
         ["vasmm68k_mot", "-Ftos", "-m68000", "-spaces", "-quiet", "-o", str(tmp_tos), str(PATCH_ASM)],
@@ -280,6 +280,15 @@ def build(out_dir: Path, disable_blitter: bool = False):
         (160, 0x002CE),                      # ptr_orig_kbd_key (RAM $12844)
         (168, 0x0C248),                      # ptr_surf_bits (DATA, RAM $1e7be)
         (172, 0x07C1C),                      # ptr_water_depth (TEXT, RAM $1a192)
+        (188, 0x0C186),                      # ptr_player_y (DATA, RAM $1e6fc)
+        (192, 0x09268),                      # ptr_max_scroll_y (TEXT, RAM $1b7de)
+        (196, 0x0C242),                      # ptr_map_base (DATA, RAM $1e7b8)
+        (200, 0x0C32A),                      # ptr_tileset_ptr (DATA, RAM $1e8a0)
+        (204, 0x543D4 + patch_size),         # ptr_spr16_ptr (BSS, RAM $6694a)
+        (208, 0x0B664),                      # ptr_spr32_ptr_loc (TEXT, RAM $1dbda)
+        (212, 0x0B672),                      # ptr_orig_spr_cont (TEXT, RAM $1dbe8)
+        (216, 0x0018C),                      # ptr_orig_flip (TEXT, RAM $12702)
+        (220, 0x0C270),                      # ptr_water_active (DATA, RAM $1e7e6)
     ]
     for slot_off, target in ptrs:
         struct.pack_into(">I", pt_body, slot_off, target)
@@ -331,9 +340,21 @@ def build(out_dir: Path, disable_blitter: bool = False):
         remove_relocs_in(0x1412, 0x141C)
         patch_bytes(0x1412, struct.pack(">HIHH", 0x4EF9, patch_base + 56, 0x4E71, 0x4E71), reloc_offsets=(2,))
 
+        # Hook 10a: STE 50 Hz HW Scroll sprite entry recorder (text+$b668 = RAM $01dbde, 10 bytes)
+        remove_relocs_in(0xB668, 0xB672)
+        patch_bytes(0xB668, struct.pack(">HIHH", 0x4EF9, patch_base + 180, 0x4E71, 0x4E71), reloc_offsets=(2,))
+
+        # Hook 10b: STE 50 Hz HW Scroll 2-subframe flip (text+$100c = RAM $013582, 6 bytes)
+        remove_relocs_in(0x100C, 0x1012)
+        patch_bytes(0x100C, struct.pack(">HI", 0x4EB9, patch_base + 184), reloc_offsets=(2,))
+
     # Hook 5: Falcon-safe YM digi-SFX write (text+$875e)
     remove_relocs_in(0x875E, 0x8766)
     patch_bytes(0x875E, struct.pack(">HIH", 0x4EB9, patch_base + 16, 0x4E71), reloc_offsets=(2,))
+
+    # Fix original FLO.FIC unrelocated write-only stray store `move.l $c(a5), $193ac.l` at 0x9046
+    # (never read anywhere in FLO.FIC; clobbers physical $193ac on any TOS/RAM layout)
+    patch_bytes(0x9046, b"\x4e\x71" * 4)
 
     # Phase 3a: VBL Audio Tick + STE DMA Mixer (text+$012e: jsr $1b4fa -> jsr patch_vbl_audio)
     remove_relocs_in(0x012E, 0x0134)
