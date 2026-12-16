@@ -315,6 +315,12 @@ def build(out_dir: Path, disable_blitter: bool = False):
         ste_pal = struct.pack(">16H", *(am_to_ste_color(c) for c in am_pal))
         patch_bytes(0x01DA + pal_idx * 32, ste_pal)
 
+    # Fix stray `set_pal_idx(1)` at text+$0626 (RAM $012b9c) right after `jsr $12d62`
+    # already called `set_level_pal` ($126e6) for the loaded level's tileset ('A'/'B'/'C').
+    # Without this, restarting after High Score skips $012e2e and applies BLOCKB (green water) to Level 1!
+    remove_relocs_in(0x0626, 0x0632)
+    patch_bytes(0x0626, b"\x4e\x71" * 6)
+
     # Hook 1: Startup init (text+$0042: jsr patch_init)
     remove_relocs_in(0x0042, 0x0048)
     patch_bytes(0x0042, struct.pack(">HI", 0x4EB9, patch_base + 0), reloc_offsets=(2,))
