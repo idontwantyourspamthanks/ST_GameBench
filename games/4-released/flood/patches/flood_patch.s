@@ -2710,32 +2710,36 @@ update_ring_bg:
         cmp.w   (a0), d4
         beq.s   .chk_cy
         blt.s   .cx_left
-        ; cx == last_cx + 1 -> draw right col (tx = cx + 20), shift wstate left
+        ; cx == last_cx + 1 -> draw right col (tx = cx + 20), shift wstate & map copy left
         move.w  d4, -(a7)
         addi.w  #20, d4
         bsr.s   .draw_col_13
         move.w  (a7)+, d4
         bsr.w   shift_wstates_left
+        bsr.w   shift_map_left
         bra.s   .chk_cy
 .cx_left:
-        ; cx == last_cx - 1 -> draw left col (tx = cx), shift wstate right
+        ; cx == last_cx - 1 -> draw left col (tx = cx), shift wstate & map copy right
         bsr.s   .draw_col_13
         bsr.w   shift_wstates_right
+        bsr.w   shift_map_right
 .chk_cy:
         move.l  cur_last_cy_p(pc), a0
         cmp.w   (a0), d5
         beq.s   .chk_anim
         blt.s   .cy_up
-        ; cy == last_cy + 1 -> draw bottom row (ty = cy + 12), shift wstate up
+        ; cy == last_cy + 1 -> draw bottom row (ty = cy + 12), shift wstate & map copy up
         move.w  d5, -(a7)
         addi.w  #12, d5
         bsr.s   .draw_row_21
         move.w  (a7)+, d5
         bsr.w   shift_wstates_up
+        bsr.w   shift_map_up
         bra.s   .chk_anim
 .cy_up:
         bsr.s   .draw_row_21
         bsr.w   shift_wstates_down
+        bsr.w   shift_map_down
         bra.s   .chk_anim
 
 .draw_col_13:
@@ -2771,8 +2775,8 @@ update_ring_bg:
         move.w  d4, (a0)
         move.l  cur_last_cy_p(pc), a1
         move.w  d5, (a1)
-        bsr.w   snap_hw_map
-        rts
+        bsr.w   rebuild_anim_list
+        ; Fall through to .ca_no_shift so any interior map change (e.g. coke can pickup) is never swallowed!
 .ca_no_shift:
         ; Fast unrolled 13x21 cmpm.b check (saves ~24,000 cycles/subframe when map unchanged!)
         move.l  ptr_map_base(pc), a0
@@ -2963,6 +2967,127 @@ shift_wstates_down:
 .swd_z:
         clr.b   -(a0)
         dbra    d0, .swd_z
+        rts
+
+; Shift cur_map_copy_p on 1-tile scrolls and fill the newly exposed edge from map_base
+; Preserves d4 (cur_cx) and d5 (cur_cy).
+shift_map_left:
+        move.l  ptr_map_base(pc), a1
+        move.l  (a1), a1
+        move.l  cur_last_cy_p(pc), a0
+        move.w  (a0), d0                ; old_cy
+        lsl.w   #7, d0
+        add.w   d4, d0
+        addi.w  #20, d0                 ; map_base + old_cy*128 + (cur_cx + 20)
+        adda.w  d0, a1
+        move.l  cur_map_copy_p(pc), a0
+        moveq   #12, d0
+.sml_r:
+        rept    20
+        move.b  1(a0), (a0)+
+        endr
+        move.b  (a1), (a0)+
+        lea     128(a1), a1
+        dbra    d0, .sml_r
+        rts
+
+shift_map_right:
+        move.l  ptr_map_base(pc), a1
+        move.l  (a1), a1
+        move.l  cur_last_cy_p(pc), a0
+        move.w  (a0), d0                ; old_cy
+        addi.w  #12, d0                 ; start from bottom row (old_cy + 12)
+        lsl.w   #7, d0
+        add.w   d4, d0                  ; map_base + (old_cy+12)*128 + cur_cx
+        adda.w  d0, a1
+        move.l  cur_map_copy_p(pc), a0
+        adda.w  #273, a0
+        moveq   #12, d0
+.smr_r:
+        rept    20
+        move.b  -2(a0), -(a0)
+        endr
+        move.b  (a1), -(a0)
+        lea     -128(a1), a1
+        dbra    d0, .smr_r
+        rts
+
+shift_map_up:
+        move.l  cur_map_copy_p(pc), a0
+        lea     21(a0), a1
+        move.w  #251, d0                ; 12 * 21 = 252 bytes
+.smu_cp:
+        move.b  (a1)+, (a0)+
+        dbra    d0, .smu_cp
+        move.l  ptr_map_base(pc), a1
+        move.l  (a1), a1
+        move.w  d5, d0
+        addi.w  #12, d0
+        lsl.w   #7, d0
+        add.w   d4, d0
+        adda.w  d0, a1                  ; map_base + (cur_cy+12)*128 + cur_cx
+        moveq   #20, d0
+.smu_fill:
+        move.b  (a1)+, (a0)+
+        dbra    d0, .smu_fill
+        rts
+
+shift_map_down:
+        move.l  cur_map_copy_p(pc), a0
+        adda.w  #273, a0
+        lea     -21(a0), a1
+        move.w  #251, d0                ; 12 * 21 = 252 bytes
+.smd_cp:
+        move.b  -(a1), -(a0)
+        dbra    d0, .smd_cp
+        move.l  ptr_map_base(pc), a1
+        move.l  (a1), a1
+        move.w  d5, d0
+        lsl.w   #7, d0
+        add.w   d4, d0
+        adda.w  d0, a1                  ; map_base + cur_cy*128 + cur_cx
+        adda.w  #21, a1
+        moveq   #20, d0
+.smd_fill:
+        move.b  -(a1), -(a0)
+        dbra    d0, .smd_fill
+        rts
+
+; Rebuild cur_anim_list_p from cur_map_copy_p (preserves d4, d5)
+rebuild_anim_list:
+        movem.l d2-d4/a0-a1, -(a7)
+        move.l  cur_map_copy_p(pc), a0
+        move.l  cur_anim_list_p(pc), a1
+        moveq   #0, d4                  ; anim_cnt
+        moveq   #0, d3                  ; row 0..12
+.ral_r:
+        moveq   #0, d2                  ; col 0..20
+.ral_c:
+        move.b  (a0)+, d0
+        cmp.b   #29, d0
+        beq.s   .ral_hit
+        cmp.b   #32, d0
+        beq.s   .ral_hit
+        cmp.b   #71, d0
+        beq.s   .ral_hit
+        cmp.b   #72, d0
+        bne.s   .ral_nc
+.ral_hit:
+        cmp.w   #32, d4
+        bge.s   .ral_nc
+        move.b  d2, (a1)+
+        move.b  d3, (a1)+
+        addq.w  #1, d4
+.ral_nc:
+        addq.w  #1, d2
+        cmp.w   #21, d2
+        blt.s   .ral_c
+        addq.w  #1, d3
+        cmp.w   #13, d3
+        blt.s   .ral_r
+        move.l  cur_anim_cnt_p(pc), a0
+        move.w  d4, (a0)
+        movem.l (a7)+, d2-d4/a0-a1
         rts
 
 ; Aligned water overlay on cur_pf_back (zero bit-shifting!)
