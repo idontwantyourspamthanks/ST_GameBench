@@ -986,6 +986,7 @@ patch_cam_x:
         clr.b   hw_bg_valid0
         clr.b   hw_bg_valid1
         clr.b   cam_valid
+        clr.b   hws_pending_swap
         clr.w   spr_curr_cnt
         clr.w   spr_prev_cnt
         clr.w   dirty_cnt0
@@ -2079,6 +2080,7 @@ MAX_HWS_SPR     equ     96
 ; Disable hardware scroll mode & restore normal ST screen registers
 hwscroll_disable:
         clr.b   hwscroll_active
+        clr.b   hws_pending_swap
         tst.b   has_hwscroll
         beq.s   .hwd_ret
         move.w  sr, -(a7)
@@ -2172,6 +2174,7 @@ patch_hwscroll_flip:
         movem.l d0-d7, $ffff8240.w
         move.w  #$ffff, (a0)
 .hws_no_pal:
+        bsr.w   hws_wait_pending_vbl
 
         ; --- Sub-frame 1 (t = 0.5, interpolated sprites & 50 Hz damped camera) ---
         move.w  curr_px(pc), d0
@@ -2213,7 +2216,7 @@ patch_hwscroll_flip:
         bsr.w   step_smooth_camera
         moveq   #0, d7                  ; d7 = 0 (exact sprites)
         bsr.w   render_hws_subframe
-        bsr.w   hws_wait_1vbl_and_publish
+        bsr.w   hws_publish_async
 
         ; Swap Flood frontbuf <-> backbuf (without overwriting $ffff8200.l) and clear VBL flag
         move.l  ptr_frontbuf(pc), a0
@@ -2257,6 +2260,33 @@ hws_wait_1vbl_and_publish:
         cmp.l   (a0), d1                ; wait until VBL actually fires & latches disp_vbase!
         beq.s   .wv_lp
         eor.b   #1, pf_front_idx        ; NOW the old front buffer is 100% off-screen!
+        rts
+
+; Publish Sub-frame 2 registers asynchronously; next game logic tick runs in parallel!
+hws_publish_async:
+        move.w  sr, -(a7)
+        ori.w   #$0700, sr
+        move.l  next_vbase(pc), disp_vbase
+        move.b  next_hscroll(pc), disp_hscroll
+        move.b  next_linewid(pc), disp_linewid
+        move.l  ptr_vbl_cnt(pc), a0
+        move.l  (a0), hws_pending_vbl
+        st.b    hws_pending_swap
+        move.w  (a7)+, sr
+        rts
+
+; Wait for Sub-frame 2's published VBL to latch before touching the old front buffer
+hws_wait_pending_vbl:
+        tst.b   hws_pending_swap
+        beq.s   .wpv_ret
+        move.l  ptr_vbl_cnt(pc), a0
+        move.l  hws_pending_vbl(pc), d1
+.wpv_lp:
+        cmp.l   (a0), d1
+        beq.s   .wpv_lp
+        eor.b   #1, pf_front_idx
+        clr.b   hws_pending_swap
+.wpv_ret:
         rts
 
 ; Smooth 50 Hz 1-pixel damped camera: d0 = target_x, d1 = target_y
@@ -2376,6 +2406,10 @@ render_hws_subframe:
         move.l  a0, cur_last_cy_p
         lea     hw_map_copy1(pc), a0
         move.l  a0, cur_map_copy_p
+        lea     anim_cnt1(pc), a0
+        move.l  a0, cur_anim_cnt_p
+        lea     anim_list1(pc), a0
+        move.l  a0, cur_anim_list_p
         bra.s   .got_back
 .back_is_0:
         move.l  pf_buf0(pc), a5
@@ -2395,6 +2429,10 @@ render_hws_subframe:
         move.l  a0, cur_last_cy_p
         lea     hw_map_copy0(pc), a0
         move.l  a0, cur_map_copy_p
+        lea     anim_cnt0(pc), a0
+        move.l  a0, cur_anim_cnt_p
+        lea     anim_list0(pc), a0
+        move.l  a0, cur_anim_list_p
 .got_back:
         move.l  a5, cur_pf_back
 
@@ -2736,6 +2774,48 @@ update_ring_bg:
         bsr.w   snap_hw_map
         rts
 .ca_no_shift:
+        ; Fast unrolled 13x21 cmpm.b check (saves ~24,000 cycles/subframe when map unchanged!)
+        move.l  ptr_map_base(pc), a0
+        move.l  (a0), a0
+        move.w  d5, d0
+        lsl.w   #7, d0
+        add.w   d4, d0
+        adda.w  d0, a0
+        move.l  cur_map_copy_p(pc), a1
+        moveq   #12, d3
+.ca_fast_row:
+        rept    21
+        cmpm.b  (a0)+, (a1)+
+        bne.w   .ca_full_diff
+        endr
+        lea     $6b(a0), a0
+        dbra    d3, .ca_fast_row
+
+.ca_anim_only:
+        move.l  cur_anim_cnt_p(pc), a0
+        move.w  (a0), d3
+        beq.w   .ca_done
+        subq.w  #1, d3
+        move.l  cur_anim_list_p(pc), a2
+.ca_al_lp:
+        moveq   #0, d0
+        move.b  (a2)+, d0               ; col (0..20)
+        moveq   #0, d1
+        move.b  (a2)+, d1               ; row (0..12)
+        movem.l d3-d5/a2, -(a7)
+        move.w  d1, d6
+        mulu.w  #21, d6
+        add.w   d0, d6
+        move.l  cur_wstate_p(pc), a0
+        clr.b   (a0, d6.w)
+        add.w   d0, d4                  ; tx = cur_cx + col
+        add.w   d1, d5                  ; ty = cur_cy + row
+        bsr.w   blit_tile_bg_and_back
+        movem.l (a7)+, d3-d5/a2
+        dbra    d3, .ca_al_lp
+        rts
+
+.ca_full_diff:
         ; Scan visible 21x13 tiles for map changes or animated tiles (29, 32, 71, 72)
         move.l  ptr_map_base(pc), a0
         move.l  (a0), a0
@@ -2779,10 +2859,12 @@ update_ring_bg:
         addq.w  #1, d6
         cmp.w   #13, d6
         blt.s   .ca_row
+        bsr.s   snap_hw_map
 .ca_done:
         rts
 
 snap_hw_map:
+        movem.l d1-d6/a0-a2, -(a7)
         move.l  ptr_map_base(pc), a0
         move.l  (a0), a0
         move.w  cur_cy(pc), d0
@@ -2790,13 +2872,39 @@ snap_hw_map:
         add.w   cur_cx(pc), d0
         adda.w  d0, a0
         move.l  cur_map_copy_p(pc), a1
-        moveq   #12, d3
+        move.l  cur_anim_list_p(pc), a2
+        moveq   #0, d4                  ; anim_cnt (max 32)
+        moveq   #0, d3                  ; row 0..12
 .shm_r:
-        rept    21
-        move.b  (a0)+, (a1)+
-        endr
+        moveq   #0, d2                  ; col 0..20
+.shm_c:
+        move.b  (a0)+, d0
+        move.b  d0, (a1)+
+        cmp.b   #29, d0
+        beq.s   .shm_anim
+        cmp.b   #32, d0
+        beq.s   .shm_anim
+        cmp.b   #71, d0
+        beq.s   .shm_anim
+        cmp.b   #72, d0
+        bne.s   .shm_nc
+.shm_anim:
+        cmp.w   #32, d4
+        bge.s   .shm_nc
+        move.b  d2, (a2)+
+        move.b  d3, (a2)+
+        addq.w  #1, d4
+.shm_nc:
+        addq.w  #1, d2
+        cmp.w   #21, d2
+        blt.s   .shm_c
         lea     $6b(a0), a0
-        dbra    d3, .shm_r
+        addq.w  #1, d3
+        cmp.w   #13, d3
+        blt.s   .shm_r
+        move.l  cur_anim_cnt_p(pc), a0
+        move.w  d4, (a0)
+        movem.l (a7)+, d1-d6/a0-a2
         rts
 
 clear_wstate_cur:
@@ -2885,17 +2993,18 @@ update_ring_water:
         move.w  cur_cy(pc), d5          ; ty
         moveq   #12, d3                 ; 13 rows
 .urw_row:
-        move.w  cur_cx(pc), d4          ; tx
         moveq   #20, d2                 ; 21 cols
 .urw_col:
-        moveq   #0, d0
         move.b  (a6)+, d0               ; water_id
         bne.s   .urw_has_w
-        tst.b   (a2)
-        beq.w   .urw_next
+        tst.b   (a2)+
+        beq.w   .urw_dry_next
+        subq.l  #1, a2
+        moveq   #0, d0
         moveq   #0, d1
         bra.s   .urw_chk
 .urw_has_w:
+        andi.w  #$ff, d0
         cmp.b   #40, d0
         beq.s   .urw_want40
         move.b  d0, d1
@@ -2905,9 +3014,13 @@ update_ring_water:
         moveq   #40, d1
 .urw_chk:
         cmp.b   (a2), d1
-        beq.w   .urw_next
+        beq.s   .urw_next
         move.b  (a2), d7                ; old state
         move.b  d1, (a2)
+        ; Compute tx = cur_cx + 20 - d2 ONLY when updating a tile!
+        move.w  cur_cx(pc), d4
+        addi.w  #20, d4
+        sub.w   d2, d4
         ; Compute ring offset for (tx=d4, ty=d5) via row_off_tbl
         lea     mod13_tbl(pc), a0
         moveq   #0, d1
@@ -2934,7 +3047,7 @@ update_ring_water:
         movem.l (a7)+, d0-d3/a0-a1
 .urw_no_rest:
         tst.w   d0
-        beq.w   .urw_next
+        beq.s   .urw_next
         ; OR 1-plane water tile into planes 2 & 3 of cur_pf_back (both halves)
         lsl.w   #5, d0
         lea     (a3, d0.w), a0
@@ -2955,7 +3068,7 @@ update_ring_water:
         dbra    d7, .urw_or_ln
 .urw_next:
         addq.l  #1, a2
-        addq.w  #1, d4
+.urw_dry_next:
         dbra    d2, .urw_col
         lea     $6b(a6), a6
         addq.w  #1, d5
@@ -3671,7 +3784,9 @@ orig_imra:      dc.b    0
 hud_hi:         dc.b    0
 hud_mid:        dc.b    0
 hud_lo:         dc.b    0
+hws_pending_swap: dc.b  0
         even
+hws_pending_vbl: dc.l   0
 orig_tb_vec:    dc.l    0
 pf_buf0:        dc.l    0
 pf_buf1:        dc.l    0
@@ -3685,6 +3800,8 @@ cur_last_tset_p: dc.l   0
 cur_last_cx_p:  dc.l    0
 cur_last_cy_p:  dc.l    0
 cur_map_copy_p: dc.l    0
+cur_anim_cnt_p: dc.l    0
+cur_anim_list_p: dc.l   0
 cur_vbase_off:  dc.l    0
 disp_vbase:     dc.l    0
 next_vbase:     dc.l    0
@@ -3719,6 +3836,10 @@ wstate0:        dcb.b   276, 0
 wstate1:        dcb.b   276, 0
 hw_map_copy0:   dcb.b   280, 0
 hw_map_copy1:   dcb.b   280, 0
+anim_cnt0:      dc.w    0
+anim_cnt1:      dc.w    0
+anim_list0:     dcb.b   64, 0
+anim_list1:     dcb.b   64, 0
 row_off_tbl:
         dc.l    0,2816,5632,8448,11264,14080,16896,19712,22528,25344,28160,30976,33792
 mod13_tbl:
