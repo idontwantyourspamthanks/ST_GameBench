@@ -122,13 +122,13 @@ def draw_text(grid: list[list[int]], x: int, y: int, text: str, fg: int, shadow:
 
 
 def clean_title_screen(src: Path, dst: Path, fg_color: int, shadow_color: int | None) -> None:
-    """Strip (cr) B.O.S.S. line from NEOchrome screen and add ENHANCED BY DAD_PRG V1.0."""
+    """Strip (cr) B.O.S.S. line from NEOchrome screen and add ENHANCED BY DAD_PRG V1.2."""
     raw = src.read_bytes()
     grid = decode_neo_pixels(raw)
     bg = grid[0][0]
     for y in range(138, 156):
         grid[y] = [bg] * 320
-    credit = "ENHANCED BY DAD_PRG V1.0"
+    credit = "ENHANCED BY DAD_PRG V1.2"
     cx = (320 - len(credit) * 8) // 2
     draw_text(grid, cx, 143, credit, fg_color, shadow=shadow_color)
     dst.write_bytes(raw[:128] + encode_planar(grid))
@@ -247,7 +247,7 @@ def build_menu_art(e0_path: Path, out_inc: Path) -> None:
     draw_text(grid, 64, 145, "1.  ESCAPE FROM TARG", 5, shadow=0)
     draw_text(grid, 64, 161, "2.  THE SECOND CITY", 5, shadow=0)
 
-    footer = "TAB: 3D/WIRE  ENHANCED BY DAD_PRG V1.0"
+    footer = "TAB: 3D/WIRE  ENHANCED BY DAD_PRG V1.2"
     fx = (320 - len(footer) * 8) // 2
     draw_text(grid, fx, 187, footer, 14)
 

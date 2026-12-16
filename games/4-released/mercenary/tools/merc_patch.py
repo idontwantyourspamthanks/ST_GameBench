@@ -30,6 +30,7 @@ ORIG_ST_MD5 = "bc3646d5540b860f6a9568597b10bc2e"
 
 ASM_SRC = GAME_DIR / "patches" / "merc_enh.s"
 MENU_ASM_SRC = GAME_DIR / "patches" / "merc_menu.s"
+LOADER_ASM_SRC = GAME_DIR / "patches" / "merc_loader.s"
 EXTRACTED_DIR = GAME_DIR / "work" / "extracted"
 BUILD_DIR = GAME_DIR / "build"
 
@@ -66,6 +67,12 @@ HOOK_SITES = [
     ("hook_load_map",    0x05152, "3f39000450d83f3c003e4e41588f",             14, 0x80068, "jsr"),
     ("hook_save_map",    0x05282, "3f39000450d83f3c003e4e41588f",             14, 0x8006E, "jsr"),
     ("hook_frame_pace",  0x08B56, "303900000468b0790000046867f8",             14, 0x80074, "jsr"),
+    ("hook_cconis_1",    0x05094, "3f3c000b4e41544f",                          8, 0x8007A, "jsr"),
+    ("hook_crawcin_1",   0x050AA, "3f3c00074e41544f",                          8, 0x80080, "jsr"),
+    ("hook_cconis_2",    0x052E6, "3f3c000b4e41544f",                          8, 0x8007A, "jsr"),
+    ("hook_crawcin_2",   0x052FC, "3f3c00074e41544f",                          8, 0x80080, "jsr"),
+    ("hook_cconis_3",    0x0530E, "3f3c000b4e41544f",                          8, 0x8007A, "jsr"),
+    ("hook_crawcin_3",   0x05324, "3f3c00074e41544f",                          8, 0x80080, "jsr"),
 ]
 INPLACE_PATCHES: list[tuple[str, int, str, str]] = []
 TEST_POLY_HOOK = ("hook_pre_flip", 0x08B40, "103900062341", 6, 0x80032, "jsr")
@@ -244,11 +251,17 @@ def cmd_build(test_poly: bool = False, no_flat: bool = False) -> None:
         check=True,
     )
 
-    # 2. Patch MERC1.PRG & SECOND.PRG
-    stub = assemble_stub()
-    for prg_name in ("MERC1.PRG", "SECOND.PRG"):
-        patched = patch_prg((EXTRACTED_DIR / prg_name).read_bytes(), stub)
-        (BUILD_DIR / prg_name).write_bytes(patched)
+    # 2. Assemble safe high-RAM loaders MERC1.PRG & SECOND.PRG
+    for prg_name, is_second in (("MERC1.PRG", 0), ("SECOND.PRG", 1)):
+        subprocess.run(
+            [
+                "vasmm68k_mot", "-Ftos", "-m68000", "-quiet",
+                f"-DGAME_SECOND={is_second}",
+                "-o", str(BUILD_DIR / prg_name),
+                str(LOADER_ASM_SRC),
+            ],
+            check=True,
+        )
 
     # 3. Patch E1 & S1
     for eng_name in ("E1", "S1"):

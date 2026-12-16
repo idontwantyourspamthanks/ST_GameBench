@@ -9,7 +9,7 @@
 
 start:
     movea.l 4(sp),a5            ; basepage
-    lea     stack_top(pc),sp
+    lea     stack_top,sp
 
     ; Shrink TPA to exact program size + stack
     move.l  #$100,d0
@@ -36,7 +36,7 @@ start:
     move.w  d0,orig_rez
 
     ; Save 16-colour palette
-    lea     orig_pal(pc),a4
+    lea     orig_pal,a4
     moveq   #0,d4
 .save_pal:
     move.w  #-1,-(sp)
@@ -120,7 +120,7 @@ start:
 
     ; Decompress RLE artwork into Physbase
     lea     menu_art_rle(pc),a0
-    movea.l phys_scr(pc),a1
+    movea.l phys_scr,a1
 .rle_loop:
     move.b  (a0)+,d0
     cmpi.b  #$80,d0
@@ -149,7 +149,31 @@ start:
     clr.w   cur_sel
     bsr.w   draw_selectors
 
+    clr.b   joy1_state
+    clr.b   joy1_prev
+    pea     install_joyvec(pc)
+    move.w  #38,-(sp)           ; Supexec: hook Kbdvbase()->joyvec
+    trap    #14
+    addq.l  #6,sp
+
+    pea     ikbd_joy_on(pc)     ; Enable IKBD joystick event reporting ($14)
+    clr.w   -(sp)               ; 0 = 1 byte
+    move.w  #25,-(sp)           ; Ikbdws
+    trap    #14
+    addq.l  #8,sp
+
 .key_loop:
+    move.w  #37,-(sp)           ; Vsync
+    trap    #14
+    addq.l  #2,sp
+
+    move.w  #2,-(sp)            ; Bconstat(2) -> CON:
+    move.w  #1,-(sp)
+    trap    #13
+    addq.l  #4,sp
+    tst.w   d0
+    beq.s   .chk_joy
+
     move.w  #2,-(sp)            ; Bconin(2) -> CON:
     move.w  #2,-(sp)
     trap    #13
@@ -172,12 +196,22 @@ start:
     beq.s   .toggle_sel
     cmpi.b  #$50,d0             ; Down arrow
     beq.s   .toggle_sel
-    bra.s   .key_loop
+
+.chk_joy:
+    move.b  joy1_state,d0
+    move.b  joy1_prev,d1
+    move.b  d0,joy1_prev
+    not.b   d1
+    and.b   d1,d0               ; rising edges only
+    btst    #7,d0               ; Fire?
+    bne.s   .launch
+    andi.b  #$03,d0             ; Up (bit 0) or Down (bit 1)?
+    beq.s   .key_loop
 
 .toggle_sel:
     eor.w   #1,cur_sel
     bsr.w   draw_selectors
-    bra.s   .key_loop
+    bra.w   .key_loop
 
 .pick_0:
     clr.w   cur_sel
@@ -189,11 +223,11 @@ start:
     bsr.w   draw_selectors
 
 .launch:
-    pea     enable_mste_16mhz(pc)
-    move.w  #$26,-(sp)          ; Supexec: enable 16MHz+cache on Mega STE
+    pea     restore_joyvec(pc)
+    move.w  #38,-(sp)           ; Supexec: restore Kbdvbase()->joyvec
     trap    #14
     addq.l  #6,sp
-    movea.l phys_scr(pc),a1
+    movea.l phys_scr,a1
     bsr.w   clear_screen
     lea     prg_targ(pc),a0
     tst.w   cur_sel
@@ -209,12 +243,16 @@ start:
     lea     16(sp),sp
 
 .exit_clean:
-    pea     orig_pal(pc)
+    pea     restore_joyvec(pc)
+    move.w  #38,-(sp)           ; Supexec: restore Kbdvbase()->joyvec
+    trap    #14
+    addq.l  #6,sp
+    pea     orig_pal
     move.w  #6,-(sp)            ; Setpalette
     trap    #14
     addq.l  #6,sp
 
-    move.w  orig_rez(pc),d0
+    move.w  orig_rez,d0
     beq.s   .skip_rez
     move.w  d0,-(sp)
     move.l  #-1,-(sp)
@@ -231,21 +269,32 @@ start:
     clr.w   -(sp)               ; Pterm0
     trap    #1
 
-; Supervisor helper: if _MCH cookie == $00010010 (Mega STE), enable 16MHz + 16KB cache
-enable_mste_16mhz:
-    move.l  $5a0.w,d0
-    beq.s   .em_done
+; Supervisor helpers & IKBD joyvec handler
+install_joyvec:
+    move.w  #34,-(sp)           ; Kbdvbase
+    trap    #14
+    addq.l  #2,sp
     movea.l d0,a0
-.em_lp:
-    move.l  (a0)+,d0
-    beq.s   .em_done
-    move.l  (a0)+,d1
-    cmpi.l  #$5f4d4348,d0       ; "_MCH"
-    bne.s   .em_lp
-    cmpi.l  #$00010010,d1       ; Mega STE?
-    bne.s   .em_done
-    move.b  #$03,$ffff8e21.w    ; 16 MHz + 16 KB cache
-.em_done:
+    move.l  d0,kbdvecs_ptr
+    move.l  $18(a0),old_joyvec
+    lea     menu_joyvec(pc),a1
+    move.l  a1,$18(a0)
+    rts
+
+restore_joyvec:
+    move.l  kbdvecs_ptr,d0
+    beq.s   .rj_done
+    movea.l d0,a0
+    move.l  old_joyvec,$18(a0)
+    clr.l   kbdvecs_ptr
+.rj_done:
+    rts
+
+menu_joyvec:
+    cmpi.b  #$ff,(a0)           ; Port 1 joystick packet?
+    bne.s   .mj_done
+    move.b  2(a0),joy1_state
+.mj_done:
     rts
 
 ; Clear 32,000 bytes at a1
@@ -262,7 +311,7 @@ clear_screen:
 
 ; Draw/erase gold '>' (x=48) and '<' (x=256) on row 0 (y=145) and row 1 (y=161)
 draw_selectors:
-    movea.l phys_scr(pc),a0
+    movea.l phys_scr,a0
     adda.l  #145*160,a0         ; row 0 y=145
     moveq   #1,d2
     tst.w   cur_sel
@@ -271,7 +320,7 @@ draw_selectors:
 .r0_on:
     bsr.s   .draw_row_arrows
 
-    movea.l phys_scr(pc),a0
+    movea.l phys_scr,a0
     adda.l  #161*160,a0         ; row 1 y=161
     moveq   #1,d2
     cmpi.w  #1,cur_sel
@@ -317,6 +366,8 @@ prg_second: dc.b    "SECOND.PRG",0
 empty_cmd:  dc.b    0,0
 hide_cur:   dc.b    27,"f",0
 show_cur:   dc.b    27,"e",0
+ikbd_joy_on:
+            dc.b    $14,0
     even
 
     include "menu_art.inc"
@@ -326,6 +377,11 @@ show_cur:   dc.b    27,"e",0
 orig_rez:   ds.w    1
 cur_sel:    ds.w    1
 phys_scr:   ds.l    1
+kbdvecs_ptr: ds.l   1
+old_joyvec: ds.l    1
 orig_pal:   ds.w    16
+joy1_state: ds.b    1
+joy1_prev:  ds.b    1
+            even
             ds.b    512
 stack_top:

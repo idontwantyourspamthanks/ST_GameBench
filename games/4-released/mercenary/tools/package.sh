@@ -7,7 +7,7 @@ REPO="$(cd "$ROOT/../../.." && pwd -P)"
 cd "$ROOT"
 
 DATE="${DATE:-$(date +%F)}"
-VER="1.0"
+VER="1.2"
 NAME="Mercenary"
 FOLDER="MERCEN1"
 ST_NAME="${NAME}_v${VER}.st"
@@ -22,7 +22,7 @@ rm -rf build/dist_stage && mkdir -p "build/dist_stage/hd/$FOLDER" build/dist_sta
 # --- 1. Stage HD folder ---
 for f in build/*; do [[ -f "$f" ]] && cp "$f" "build/dist_stage/hd/$FOLDER/"; done
 cat <<'EOF' | sed 's/$/\r/' > "build/dist_stage/hd/$FOLDER/README.TXT"
-Mercenary: Escape From Targ & The Second City — Enhanced Edition v1.0 (dad_prg)
+Mercenary: Escape From Targ & The Second City — Enhanced Edition v1.2 (dad_prg)
 
 LAUNCHING (Hard Disk / Desktop / VHD):
   Double-click MERC.PRG (or MERC1.PRG) for Escape From Targ,
@@ -32,7 +32,7 @@ ENHANCEMENTS:
   - Flat-shaded 3D polygons + STE Blitter viewport clear
   - Multi-tab HUD overlay: [M] Map, [I] Inventory, [H] Benson Log,
     [T] Teleports, [?] Controls Quick-Reference
-  - ST / STE / Mega STE (16 MHz + cache) / TT (TOS 3.06) / Falcon (TOS 4.04)
+  - ST / STE / Mega STE (8/16 MHz) / TT (TOS 3.06) / Falcon (TOS 4.04)
 EOF
 
 rm -f "$HDZIP"

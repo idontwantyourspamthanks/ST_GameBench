@@ -81,6 +81,10 @@ wf_pal_restore:
     nop
     bra.w   hook_frame_pace     ; $80074
     nop
+    bra.w   hook_cconis         ; $8007a
+    nop
+    bra.w   hook_crawcin        ; $80080
+    nop
 
 ; ---------------------------------------------------------------------------
 ; Startup: verify 1MB+ RAM, safely probe STE Blitter, select E3/S3 table, jump to $40000
@@ -556,6 +560,24 @@ hook_frame_pace:
     blo.s   .hfp_pace
     move.w  $468.w,last_frame_vbl
     move.l  (sp)+,d1
+    rts
+
+; ---------------------------------------------------------------------------
+; Hooks: Keyboard polling via BIOS Bconstat(2)/Bconin(2) ($45094..$45324)
+;   Avoids GEMDOS trap #1 in the main loop (safe against non-XBRA trap #1 TSRs).
+; ---------------------------------------------------------------------------
+hook_cconis:
+    move.w  #2,-(sp)            ; Bconstat(CON:)
+    move.w  #1,-(sp)
+    trap    #13
+    addq.l  #4,sp
+    rts
+
+hook_crawcin:
+    move.w  #2,-(sp)            ; Bconin(CON:)
+    move.w  #2,-(sp)
+    trap    #13
+    addq.l  #4,sp
     rts
 
 ; ---------------------------------------------------------------------------
