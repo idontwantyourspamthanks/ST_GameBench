@@ -18,6 +18,8 @@ SBASEP   equ V+30
 STRM_H   equ V+34
 SAV_DMA  equ V+38
 SPL_BASE equ V+40
+HAS_BLIT equ V+44
+HAS_STE_PAL equ V+45
 HDBASE   equ V+$40
 
 SPL_ADDR_2M equ $0e0000
@@ -279,6 +281,39 @@ start:
         move.l  a4,SPL_BASE.l
 .spl_skip:
         movem.l (sp)+,d0/a1
+
+        ; Detect STE Blitter hardware via XBIOS Blitmode(-1)
+        clr.b   HAS_BLIT.l
+        movem.l d0/a1,-(sp)
+        move.w  #-1,-(sp)
+        move.w  #64,-(sp)
+        trap    #14
+        addq.l  #4,sp
+        btst    #1,d0                   ; bit 1 = Blitter present
+        beq.s   .no_blit
+        st      HAS_BLIT.l
+.no_blit:
+        movem.l (sp)+,d0/a1
+
+        ; Detect STE/Falcon 12-bit palette hardware via _p_cookies ('_MCH')
+        clr.b   HAS_STE_PAL.l
+        move.l  $5a0.w,d1
+        beq.s   .no_mch
+        movea.l d1,a0
+.mch_lp:
+        move.l  (a0)+,d1
+        beq.s   .no_mch
+        move.l  (a0)+,d2
+        cmpi.l  #'_MCH',d1
+        bne.s   .mch_lp
+        swap    d2
+        cmpi.w  #1,d2                   ; STE / Mega STE
+        beq.s   .yes_ste
+        cmpi.w  #3,d2                   ; Falcon
+        bne.s   .no_mch
+.yes_ste:
+        st      HAS_STE_PAL.l
+.no_mch:
 
         ; Snapshot TOS low RAM R = [$8, RHI) into S (a1)
         move.l  d0,d2
