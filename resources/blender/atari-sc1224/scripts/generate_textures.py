@@ -67,7 +67,7 @@ def generate_badge_textures():
     """2048x180 brushed aluminum front parallelogram badge: [Fuji] ATARI   SC1224."""
     W, H = 2048, 180
     color = Image.new("RGBA", (W, H), (206, 209, 212, 255))
-    metallic = Image.new("L", (W, H), 232)
+    metallic = Image.new("L", (W, H), 255)
     roughness = Image.new("L", (W, H), 80)
     bump = Image.new("L", (W, H), 128)
 
@@ -77,7 +77,7 @@ def generate_badge_textures():
         line_delta = rng.randint(-6, 6)
         for x in range(0, W - 1, 2):
             v = line_delta + rng.randint(-3, 3)
-            c_px[x, y] = (206 + v, 209 + v, 212 + v, 255)
+            c_px[x, y] = (184 + v, 188 + v, 190 + v, 255)
             c_px[x + 1, y] = c_px[x, y]
             r_px[x, y] = max(45, min(140, 80 + v * 2))
             r_px[x + 1, y] = r_px[x, y]
@@ -93,27 +93,27 @@ def generate_badge_textures():
     fx, fy, fh = 225, 36, 108
     SILVER = (244, 247, 250, 255)
     draw_atari_fuji(d_col, fx, fy, fh, SILVER)
-    draw_atari_fuji(d_met, fx, fy, fh, 252)
-    draw_atari_fuji(d_rgh, fx, fy, fh, 42)
+    draw_atari_fuji(d_met, fx, fy, fh, 0)
+    draw_atari_fuji(d_rgh, fx, fy, fh, 82)
     draw_atari_fuji(d_bmp, fx, fy, fh, 220)
 
     # Blue condensed ATARI wordmark
     f_atari = load_font(FONT_SANS_BOLD, 118)
     ATARI_BLUE = (22, 76, 165, 255)
     draw_condensed_text(color, (340, 40), "ATARI", f_atari, ATARI_BLUE, scale_x=0.78)
-    for target_img, val in [(metallic, 24), (roughness, 95), (bump, 140)]:
+    for target_img, val in [(metallic, 0), (roughness, 95), (bump, 140)]:
         m_tmp = Image.new("L", (W, H), 0)
         draw_condensed_text(m_tmp, (340, 40), "ATARI", f_atari, 255, scale_x=0.78)
         target_img.paste(val, (0, 0), m_tmp)
 
-    # Bright silver SC1224 on the right
+    # White screen-printed SC1224 on the right
     f_sc = load_font(FONT_SANS_BOLD, 112)
     f_num = load_font(FONT_SANS, 112)
     sc_pos = (1280, 38)
     num_pos = (1425, 38)
     for pos, txt, fnt, sx in [(sc_pos, "SC", f_sc, 0.90), (num_pos, "1224", f_num, 0.92)]:
         draw_condensed_text(color, pos, txt, fnt, SILVER, scale_x=sx)
-        for target_img, val in [(metallic, 255), (roughness, 36), (bump, 230)]:
+        for target_img, val in [(metallic, 0), (roughness, 82), (bump, 230)]:
             m_tmp = Image.new("L", (W, H), 0)
             draw_condensed_text(m_tmp, pos, txt, fnt, 255, scale_x=sx)
             target_img.paste(val, (0, 0), m_tmp)

@@ -18,6 +18,8 @@ from mathutils import Vector
 
 SCRIPT_DIR = Path(__file__).resolve().parent
 BASE_DIR = SCRIPT_DIR.parent
+sys.path.insert(0, str(BASE_DIR.parent))
+from hardware import Parts, subtract, frame_asset, material
 TEX_DIR = BASE_DIR / "textures"
 RENDER_DIR = BASE_DIR / "renders"
 BLEND_OUT = BASE_DIR / "atari_sc1224.blend"
@@ -137,7 +139,7 @@ def setup_materials():
     nt.nodes.clear()
     out = nt.nodes.new("ShaderNodeOutputMaterial")
     bsdf = nt.nodes.new("ShaderNodeBsdfPrincipled")
-    bsdf.inputs["Base Color"].default_value = (0.315, 0.312, 0.298, 1.0)
+    bsdf.inputs["Base Color"].default_value = (0.348, 0.358, 0.344, 1.0)
     bsdf.inputs["Roughness"].default_value = 0.44
     bsdf.inputs["IOR"].default_value = 1.54
     bsdf.inputs["Specular IOR Level"].default_value = 0.50
@@ -255,7 +257,7 @@ def setup_materials():
     b_led = m_led.node_tree.nodes["Principled BSDF"]
     b_led.inputs["Base Color"].default_value = (0.08, 0.90, 0.22, 1.0)
     b_led.inputs["Emission Color"].default_value = (0.10, 1.0, 0.26, 1.0)
-    b_led.inputs["Emission Strength"].default_value = 3.8
+    b_led.inputs["Emission Strength"].default_value = 1.6
     mats["led"] = m_led
 
     # 9. Curved 4:3 CRT Glass Screen (preserves exact name MAT_SC1224_Screen)
@@ -264,21 +266,32 @@ def setup_materials():
     nt_s.nodes.clear()
     out_s = nt_s.nodes.new("ShaderNodeOutputMaterial")
     bsdf_s = nt_s.nodes.new("ShaderNodeBsdfPrincipled")
-    bsdf_s.inputs["Base Color"].default_value = (0.015, 0.018, 0.022, 1.0)
-    bsdf_s.inputs["Roughness"].default_value = 0.04
+    bsdf_s.inputs["Base Color"].default_value = (0.006, 0.012, 0.011, 1.0)
+    bsdf_s.inputs["Roughness"].default_value = 0.083
     bsdf_s.inputs["IOR"].default_value = 1.52
-    bsdf_s.inputs["Specular IOR Level"].default_value = 0.55
-    bsdf_s.inputs["Coat Weight"].default_value = 0.65
+    bsdf_s.inputs["Specular IOR Level"].default_value = 0.5
+    bsdf_s.inputs["Coat Weight"].default_value = 0.12
     bsdf_s.inputs["Coat Roughness"].default_value = 0.03
-    bsdf_s.inputs["Emission Strength"].default_value = 3.8
+    bsdf_s.inputs["Emission Strength"].default_value = 1.4
 
     uv = nt_s.nodes.new("ShaderNodeTexCoord")
     img_node = nt_s.nodes.new("ShaderNodeTexImage")
     img_node.name = "CRT_Screen_Image"
     img_node.extension = "CLIP"
     im_scr = load_img("sample_screen.png", "sRGB")
+    if not im_scr and BLEND_OUT.exists():
+        # A clean checkout has the original sample packed in the monitor file.
+        with bpy.data.libraries.load(str(BLEND_OUT)) as (source, dest):
+            dest.images = [name for name in source.images if name == "sample_screen.png"]
+        im_scr = next(iter(dest.images), None)
+        # Appending leaves an unused library ID that would block saving in place.
+        for library in list(bpy.data.libraries):
+            if Path(library.filepath) == BLEND_OUT:
+                bpy.data.libraries.remove(library)
     if im_scr:
         img_node.image = im_scr
+    else:
+        bsdf_s.inputs["Emission Strength"].default_value = 0
 
     hsv = nt_s.nodes.new("ShaderNodeHueSaturation")
     hsv.inputs["Saturation"].default_value = 1.12
@@ -287,7 +300,7 @@ def setup_materials():
     sep = nt_s.nodes.new("ShaderNodeSeparateXYZ")
     mul_y = nt_s.nodes.new("ShaderNodeMath")
     mul_y.operation = "MULTIPLY"
-    mul_y.inputs[1].default_value = 220.0 * 2.0 * math.pi
+    mul_y.inputs[1].default_value = 212.0 * 2.0 * math.pi
     sin_y = nt_s.nodes.new("ShaderNodeMath")
     sin_y.operation = "SINE"
     scan_map = nt_s.nodes.new("ShaderNodeMapRange")
@@ -296,10 +309,9 @@ def setup_materials():
     scan_map.inputs["To Min"].default_value = 0.84
     scan_map.inputs["To Max"].default_value = 1.0
 
-    mul_col = nt_s.nodes.new("ShaderNodeMix")
-    mul_col.data_type = "RGBA"
+    mul_col = nt_s.nodes.new("ShaderNodeMixRGB")
     mul_col.blend_type = "MULTIPLY"
-    mul_col.inputs["Factor"].default_value = 1.0
+    mul_col.inputs[0].default_value = 1.0
 
     nt_s.links.new(uv.outputs["UV"], img_node.inputs["Vector"])
     nt_s.links.new(img_node.outputs["Color"], hsv.inputs["Color"])
@@ -307,9 +319,9 @@ def setup_materials():
     nt_s.links.new(sep.outputs["Y"], mul_y.inputs[0])
     nt_s.links.new(mul_y.outputs["Value"], sin_y.inputs[0])
     nt_s.links.new(sin_y.outputs["Value"], scan_map.inputs["Value"])
-    nt_s.links.new(hsv.outputs["Color"], mul_col.inputs["A"])
-    nt_s.links.new(scan_map.outputs["Result"], mul_col.inputs["B"])
-    nt_s.links.new(mul_col.outputs["Result"], bsdf_s.inputs["Emission Color"])
+    nt_s.links.new(hsv.outputs["Color"], mul_col.inputs[1])
+    nt_s.links.new(scan_map.outputs["Result"], mul_col.inputs[2])
+    nt_s.links.new(mul_col.outputs[0], bsdf_s.inputs["Emission Color"])
     nt_s.links.new(bsdf_s.outputs["BSDF"], out_s.inputs["Surface"])
     mats["screen"] = m_scr
 
@@ -415,9 +427,9 @@ def build_front_details(root, col, mats):
 
     # Green Power LED (bottom-right chin)
     bm_led = bmesh.new()
-    lz0, lz1 = 0.046, 0.0495
+    lz0, lz1 = 0.046, 0.049
     ly = Y_FRONT - 0.0006 + (lz0 - ZC_OUT) * TILT_TAN
-    add_box_bm(bm_led, 0.112, 0.1195, ly, ly + 0.002, lz0, lz1)
+    add_box_bm(bm_led, 0.112, 0.118, ly, ly + 0.002, lz0, lz1)
     make_mesh_obj("SC1224_Power_LED", bm_led, col, root, mats["led"])
 
 
@@ -436,18 +448,20 @@ def build_side_controls(root, col, mats):
         )
         for v in bm_ring.verts:
             v.co = Vector((v.co.z, v.co.y, v.co.x))
-        bmesh.ops.translate(bm_ring, verts=bm_ring.verts, vec=(x_right - 0.0025, y_dial + 0.003, wz))
+        bmesh.ops.translate(bm_ring, verts=bm_ring.verts, vec=(x_right - 0.005, y_dial + 0.003, wz))
         make_mesh_obj(f"SC1224_Dial_Ring_{idx}", bm_ring, col, root, mats["dark"])
 
         # Cream/grey thumbwheel protruding cleanly from rear edge of front cowling
         bm_w = bmesh.new()
         bmesh.ops.create_cone(
-            bm_w, cap_ends=True, cap_tris=False, segments=32,
+            bm_w, cap_ends=True, cap_tris=False, segments=192,
             radius1=0.0135, radius2=0.0135, depth=0.006,
         )
         for v in bm_w.verts:
-            v.co = Vector((v.co.z, v.co.y, v.co.x))
-        bmesh.ops.translate(bm_w, verts=bm_w.verts, vec=(x_right - 0.001, y_dial + 0.004, wz))
+            a = math.atan2(v.co.y, v.co.x)
+            k = 1 + .022 * math.cos(64*a)
+            v.co = Vector((v.co.z, k*v.co.y, k*v.co.x))
+        bmesh.ops.translate(bm_w, verts=bm_w.verts, vec=(x_right - 0.004, y_dial + 0.004, wz))
         make_mesh_obj(f"SC1224_Dial_{idx}", bm_w, col, root, mats["dial"], bevel=0.0005)
 
     # Silkscreen label plane on right flank just in front of dials
@@ -477,10 +491,10 @@ def build_base_and_rear_housing(root, col, mats):
     # 2. Tapered Rear Housing (with recessed lower I/O bay step)
     bm_rear = bmesh.new()
     vf = [
-        bm_rear.verts.new((-0.164, Y_COWL_BACK + 0.002, 0.032)),
-        bm_rear.verts.new(( 0.164, Y_COWL_BACK + 0.002, 0.032)),
-        bm_rear.verts.new(( 0.164, Y_COWL_BACK + 0.002, 0.292)),
-        bm_rear.verts.new((-0.164, Y_COWL_BACK + 0.002, 0.292)),
+        bm_rear.verts.new((-0.164, Y_COWL_BACK - 0.001, 0.032)),
+        bm_rear.verts.new(( 0.164, Y_COWL_BACK - 0.001, 0.032)),
+        bm_rear.verts.new(( 0.164, Y_COWL_BACK - 0.001, 0.292)),
+        bm_rear.verts.new((-0.164, Y_COWL_BACK - 0.001, 0.292)),
     ]
     vb = [
         bm_rear.verts.new((-0.153, Y_REAR, 0.048)),
@@ -493,42 +507,55 @@ def build_base_and_rear_housing(root, col, mats):
     for i in range(4):
         j = (i + 1) % 4
         bm_rear.faces.new([vf[i], vf[j], vb[j], vb[i]])
-    make_mesh_obj("SC1224_Rear_Housing", bm_rear, col, root, mats["chassis"], bevel=0.007, bevel_segs=3)
+    housing = make_mesh_obj("SC1224_Rear_Housing", bm_rear, col, root, mats["chassis"], bevel=0.007, bevel_segs=3)
 
     # 3. Cooling Louvers (dark recessed slot strips)
     bm_v = bmesh.new()
-    # Left & right side vents (3 rows x 11 slots)
+    # Left & right side vents (3 rows x 14 slots)
     for side in (-1, 1):
         for row in range(3):
-            z0 = 0.138 + row * 0.022
-            for s in range(11):
-                yy = 0.075 + s * 0.0075
+            z0 = 0.132 + row * 0.023
+            for s in range(14):
+                yy = 0.072 + s * 0.006
                 # Interpolate X on tapered flank
                 t = (yy - Y_COWL_BACK) / (Y_REAR - Y_COWL_BACK)
                 x_wall = side * (0.164 * (1 - t) + 0.153 * t)
-                x0 = x_wall - 0.0015 if side > 0 else x_wall - 0.0008
-                x1 = x_wall + 0.0008 if side > 0 else x_wall + 0.0015
-                add_box_bm(bm_v, x0, x1, yy, yy + 0.0032, z0, z0 + 0.017)
+                x0 = x_wall - 0.004
+                x1 = x_wall + 0.004
+                add_box_bm(bm_v, x0, x1, yy, yy + 0.0026, z0, z0 + 0.017)
 
     # Top rear lip vents (2 banks x 10 slots behind front cowling)
     for bank in (-1, 1):
         for s in range(10):
             xx = bank * 0.022 + (s if bank > 0 else -s - 1) * 0.0095
-            add_box_bm(bm_v, xx, xx + 0.004, Y_COWL_BACK + 0.008, Y_COWL_BACK + 0.024, 0.289, 0.293)
+            add_box_bm(bm_v, xx, xx + 0.004, Y_COWL_BACK + 0.008, Y_COWL_BACK + 0.024, 0.284, 0.293)
 
     # Rear upper vents (2 rows x 2 banks) & rear lower vents (1 row x 2 banks)
     for bank in (-1, 1):
-        for s in range(12):
-            xx = bank * 0.018 + (s if bank > 0 else -s - 1) * 0.0095
+        for s in range(19):
+            xx = bank * 0.024 + (s if bank > 0 else -s - 1) * 0.0061
             for rz0, rz1 in [(0.232, 0.250), (0.208, 0.226), (0.068, 0.088)]:
-                add_box_bm(bm_v, xx, xx + 0.0042, Y_REAR - 0.002, Y_REAR + 0.0012, rz0, rz1)
+                add_box_bm(bm_v, xx, xx + 0.0032, Y_REAR - 0.005, Y_REAR + 0.0012, rz0, rz1)
 
-    make_mesh_obj("SC1224_Cooling_Vents", bm_v, col, root, mats["dark"])
+    # Cut blind wells into the sloping cabinet. Only their bases are black.
+    tool = make_mesh_obj("Vent tools", bm_v, col, root, mats["dark"])
+    subtract(housing, tool)
+    housing.data.materials.append(mats["dark"])
+    for face in housing.data.polygons:
+        x, y, z = face.center
+        side = .164 - .011 * (y - Y_COWL_BACK) / (Y_REAR - Y_COWL_BACK)
+        if (abs(y - (Y_REAR - .005)) < .00001 or abs(z - .284) < .00001
+                or (.07 < y < .16 and .13 < z < .20 and abs(x) < side - .0035)):
+            face.material_index = 1
+    edge = housing.modifiers.new("Louvre radii", "BEVEL")
+    edge.width = .00024
+    edge.segments = 3
+    edge.harden_normals = True
 
     # 4. Rear Spec Plate
     bm_lbl = bmesh.new()
     uv_l = bm_lbl.loops.layers.uv.new("UVMap")
-    yr = Y_REAR + 0.0008
+    yr = Y_REAR + 0.00016
     face = bm_lbl.faces.new([
         bm_lbl.verts.new(( 0.129, yr, 0.104)),
         bm_lbl.verts.new((-0.129, yr, 0.104)),
@@ -540,15 +567,36 @@ def build_base_and_rear_housing(root, col, mats):
     make_mesh_obj("SC1224_Rear_Spec_Plate", bm_lbl, col, root, mats["rear_label"])
 
     # 5. Lower Rear I/O Bay (IEC Power Socket, Video Cable Grommet + Cable, 5 Pot Holes, Brass Screw)
-    bm_io = bmesh.new()
-    # IEC power socket
-    add_box_bm(bm_io, 0.036, 0.072, 0.203, 0.212, 0.028, 0.047)
-    # Video cable grommet
-    add_box_bm(bm_io, -0.020, 0.002, 0.203, 0.212, 0.028, 0.047)
-    # 5 pot holes
-    for hx in [-0.025, -0.008, 0.009, 0.026, 0.043]:
-        add_box_bm(bm_io, hx - 0.003, hx + 0.003, 0.204, 0.208, 0.013, 0.019)
-    make_mesh_obj("SC1224_Rear_IO", bm_io, col, root, mats["dark"])
+    p = Parts(root, col)
+    black = mats["dark"]
+    nickel = material("Connector plating", (.6,.57,.49), .3, .86)
+    pvc = material("Video cable", (.35,.34,.30), .54, grain=.08)
+    p.box("Recess surround", (0,205,27), (202,1.2,40), mats["chassis"], .55)
+    p.box("IEC flange", (54,207,34), (37,4,24), black, 1.7)
+    outline = [(-15,-9),(15,-9),(15,4),(10,9),(-10,9),(-15,4)]
+    p.loft("IEC rim", [[(54+x*k,y,34+z*k) for x,z in outline]
+                       for k,y in [(1,208),(1,215),(.86,215),(.86,208)]],
+           black, bevel=.45, loop=True)
+    for x,z in [(47,31),(61,31),(54,38)]:
+        p.box("IEC blade", (x,211,z), (1.8,5,4), nickel)
+    for x in range(-25,44,17):
+        p.disc("Adjustment recess", (x,206,16), 4,1.4,black).rotation_euler.x=math.pi/2
+        p.disc("Trim pot", (x,206.75,16), 2.3,.35,nickel).rotation_euler.x=math.pi/2
+        p.box("Driver slot", (x,207,16), (3.9,.36,.7),black).rotation_euler.y=x*.04
+    p.box("Cable gland", (-9,207,34), (24,6,21),black,2)
+    for i in range(7):
+        p.disc("Strain relief",(-9,211+i*2,34),7-.4*i,1.55,pvc).rotation_euler.x=math.pi/2
+    p.cable("Captive RGB lead", [(-9,208,34),(-9,228,34),(-16,255,24),
+                                (-57,281,5),(-140,282,4),(-198,237,4),(-201,171,10)],3.4,pvc)
+    for y,r,d,mat in [(165,6,18,pvc),(141,10,36,pvc),(117,7.5,13,nickel),(118,6.9,12,black)]:
+        p.disc("RGB DIN",(-201,y,10),r,d,mat,hole=7 if mat==nickel else 0).rotation_euler.x=math.pi/2
+    for row,n in enumerate((4,4,4,1)):
+        for i in range(n):
+            p.disc("DIN pin",(-201+(i-(n-1)/2)*2.5,110,13.75-2.5*row),
+                   .5,5,nickel).rotation_euler.x=math.pi/2
+
+    for x,text in [(54, "AC"),(-9, "RGB")]:
+        p.stamp(text, (x,205.65, 8), 3.5, mats["chassis"], rear=True)
 
     # Brass screw on lower-right (viewed from front; left when viewed from rear)
     bm_scrw = bmesh.new()
@@ -562,8 +610,8 @@ def build_crt_screen(root, col, mats):
     """Curved 4:3 CRT glass tube (exact name SC1224_Screen for trailer compatibility)."""
     bm_scr = bmesh.new()
     uv_layer = bm_scr.loops.layers.uv.new("UVMap")
-    nx, nz = 28, 20
-    sw, sh = 0.256, 0.194
+    nx, nz = 128, 96
+    sw, sh = 0.256, 0.192
     y_edge = Y_FRONT + 0.021
     grid = []
     for iz in range(nz + 1):
@@ -576,8 +624,8 @@ def build_crt_screen(root, col, mats):
             rx = (u_coord - 0.5) * 2.0
             rz = (v_coord - 0.5) * 2.0
             bulge = 0.0135 * max(0.0, 1.0 - 0.42 * (rx * rx + rz * rz))
-            v = bm_scr.verts.new((x_local, y_edge - bulge, SCR_ZC + z_local))
-            row.append((v, u_coord, v_coord))
+            v = bm_scr.verts.new((x_local, y_edge - bulge + z_local * TILT_TAN, SCR_ZC + z_local))
+            row.append((v, .5+(u_coord-.5)*1.06, .5+(v_coord-.5)*1.06))
         grid.append(row)
 
     for iz in range(nz):
@@ -627,29 +675,30 @@ def configure_gpu_cycles(samples=64, res_x=1280, res_y=720):
 
 
 def setup_studio_and_cameras():
-    bpy.ops.mesh.primitive_plane_add(size=3.0, location=(0, 0, 0))
+    bpy.ops.mesh.primitive_plane_add(size=30.0, location=(0, 0, 0))
     desk = bpy.context.active_object
     m_desk = bpy.data.materials.new("MAT_Studio_Floor")
     b = m_desk.node_tree.nodes["Principled BSDF"]
-    b.inputs["Base Color"].default_value = (0.14, 0.14, 0.15, 1.0)
+    b.inputs["Base Color"].default_value = (0.065, 0.075, 0.091, 1.0)
     b.inputs["Roughness"].default_value = 0.45
     desk.data.materials.append(m_desk)
 
     world = bpy.data.worlds.new("StudioWorld")
     bpy.context.scene.world = world
-    world.use_nodes = True
     bg = world.node_tree.nodes["Background"]
     bg.inputs["Color"].default_value = (0.12, 0.13, 0.15, 1.0)
     bg.inputs["Strength"].default_value = 0.85
 
     for name, loc, tgt, energy, color, size in [
-        ("Key_Front_Left", (-0.65, -0.75, 0.65), (0, 0.04, 0.16), 28.0, (0.95, 0.97, 1.0), 0.9),
-        ("Rim_Right", (0.75, 0.35, 0.45), (0, 0.04, 0.16), 26.0, (1.0, 0.85, 0.72), 0.8),
-        ("Rear_Fill", (0.0, 0.85, 0.45), (0, 0.22, 0.14), 22.0, (0.95, 0.97, 1.0), 0.9),
+        ("Key_Front_Left", (-0.46, -0.63, 0.92), (0, 0.04, 0.16), 13.0, (1.0, 0.993, 0.98), 0.78),
+        ("Rim_Right", (0.75, 0.35, 0.45), (0, 0.04, 0.16), 10.0, (0.97, 0.99, 1.0), 0.68),
+        ("Front bounce", (0.45,-0.63,0.38), (0,0,0.1), 3.3, (1,1,1), .68),
+        ("Rear_Fill", (0.0, 0.85, 0.45), (0, 0.22, 0.14), 9.0, (0.95, 0.97, 1.0), 0.7),
     ]:
         bpy.ops.object.light_add(type="AREA", location=loc)
         lt = bpy.context.active_object
         lt.name = name
+        lt.visible_glossy = name != "Front bounce"
         lt.data.energy = energy
         lt.data.size = size
         lt.data.color = color
@@ -657,10 +706,10 @@ def setup_studio_and_cameras():
 
     cams = {}
     for cname, loc, tgt, lens in [
-        ("hero",          ( 0.42, -0.68, 0.28), ( 0.00,  0.02, 0.16), 45.0),
+        ("hero",          ( 0.52, -0.79, 0.355), ( 0.00,  0.02, 0.145), 45.0),
         ("front",         ( 0.00, -0.82, 0.17), ( 0.00,  0.00, 0.16), 48.0),
         ("right",         ( 0.86,  0.04, 0.17), ( 0.00,  0.04, 0.16), 50.0),
-        ("rear",          ( 0.00,  0.90, 0.19), ( 0.00,  0.22, 0.15), 48.0),
+        ("rear",          ( 0.00,  1.045, 0.19), ( 0.00,  0.22, 0.145), 48.0),
         ("closeup_badge", (-0.08, -0.36, 0.07), (-0.07, -0.14, 0.05), 65.0),
     ]:
         cd = bpy.data.cameras.new(f"Cam_{cname}")
@@ -693,13 +742,24 @@ def main():
     build_base_and_rear_housing(root, col, mats)
     build_crt_screen(root, col, mats)
 
+    # Korea-made SC1224. Fit the complete assembly to the cabinet envelope.
+    # Bake the cabinet dimensions so the asset root is usable at unit scale.
+    from mathutils import Matrix
+    fit = Matrix.Diagonal((327/356, 367/384, 290/308, 1))
+    for ob in root.children:
+        if ob.type == "FONT":
+            ob.location = fit @ ob.location
+            continue
+        ob.data.transform(fit @ ob.matrix_basis)
+        ob.matrix_basis = Matrix.Identity(4)
+    frame_asset(root, (0,40,145), .68)
+    cams = setup_studio_and_cameras()
+    configure_gpu_cycles(samples=96, res_x=1600, res_y=1100)
     bpy.ops.file.pack_all()
-    bpy.ops.wm.save_as_mainfile(filepath=str(BLEND_OUT))
+    bpy.ops.wm.save_as_mainfile(filepath=str(BLEND_OUT), compress=True)
     print(f"Saved {BLEND_OUT}")
 
     if args.render:
-        cams = setup_studio_and_cameras()
-        configure_gpu_cycles(samples=64, res_x=1280, res_y=720)
         RENDER_DIR.mkdir(parents=True, exist_ok=True)
         for cname, cam in cams.items():
             bpy.context.scene.camera = cam

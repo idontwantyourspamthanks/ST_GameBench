@@ -33,7 +33,7 @@ def generate_keycaps_atlas():
     """
     W, H = 4096, 2048
     # Clean factory-fresh Atari ST keycap off-white (slightly cool-neutral light grey)
-    BG_COLOR = (224, 224, 218, 255)
+    BG_COLOR = (210, 208, 201, 255)
     LEGEND_COLOR = (28, 28, 26, 255)
 
     img = Image.new("RGBA", (W, H), BG_COLOR)
@@ -53,8 +53,8 @@ def generate_keycaps_atlas():
             255,
         )
 
-    f_main = load_font(FONT_SANS, 62)
-    f_dual = load_font(FONT_SANS, 44)
+    f_main = load_font(FONT_SANS_BOLD, 67)
+    f_dual = load_font(FONT_SANS, 49)
     f_word = load_font(FONT_SANS, 34)
     f_small = load_font(FONT_SANS, 30)
     f_arrow = load_font(FONT_DEJAVU_BOLD, 66)
@@ -76,7 +76,7 @@ def generate_keycaps_atlas():
         ("0", 1.0, 1.0, "dual", ")", "0"),
         ("MINUS", 1.0, 1.0, "dual", "_", "-"),
         ("EQUAL", 1.0, 1.0, "dual", "+", "="),
-        ("GRAVE", 1.0, 1.0, "dual", "`", "_"),
+        ("GRAVE", 1.0, 1.0, "dual", "¯", "`"),
         ("BACKSPACE", 1.5, 1.0, "word", "Backspace", ""),
         # Row 2
         ("TAB", 1.5, 1.0, "word", "Tab", ""),
@@ -105,9 +105,9 @@ def generate_keycaps_atlas():
         ("K", 1.0, 1.0, "alpha", "K", ""),
         ("L", 1.0, 1.0, "alpha", "L", ""),
         ("SEMICOLON", 1.0, 1.0, "dual", ":", ";"),
-        ("APOSTROPHE", 1.0, 1.0, "dual", '"', "'"),
+        ("APOSTROPHE", 1.0, 1.0, "dual", "@", "'"),
         ("RETURN", 1.75, 2.0, "return", "Return", ""),
-        ("HASH", 1.0, 1.0, "quad", "| ~", "# @"),
+        ("HASH", 1.0, 1.0, "dual", "~", "#"),
         # Row 4
         ("LSHIFT", 1.25, 1.0, "word", "Shift", ""),
         ("BACKSLASH", 1.0, 1.0, "dual", "|", "\\"),
@@ -176,29 +176,22 @@ def generate_keycaps_atlas():
         x0, y0, x1, y1 = cur_x, cur_y, cur_x + cw, cur_y + ch
 
         if style == "alpha":
-            draw.text((x0 + 22, y0 + 20), t1, font=f_main, fill=LEGEND_COLOR)
+            draw.text((x0 + 17, y0 + 10), t1, font=f_main, fill=LEGEND_COLOR)
         elif style == "dual":
-            draw.text((x0 + 22, y0 + 18), t1, font=f_dual, fill=LEGEND_COLOR)
-            draw.text((x0 + 22, y0 + 86), t2, font=f_dual, fill=LEGEND_COLOR)
+            draw.text((x0 + 17, y0 + 8), t1, font=f_dual, fill=LEGEND_COLOR)
+            draw.text((x0 + 17, y0 + 83), t2, font=f_dual, fill=LEGEND_COLOR)
         elif style == "dual_top":
-            draw.text((x0 + 24, y0 + 22), t1, font=f_dual, fill=LEGEND_COLOR)
-        elif style == "quad":
-            parts_top = t1.split(" ")
-            parts_bot = t2.split(" ")
-            draw.text((x0 + 22, y0 + 18), parts_top[0], font=f_dual, fill=LEGEND_COLOR)
-            draw.text((x0 + 88, y0 + 18), parts_top[1], font=f_dual, fill=LEGEND_COLOR)
-            draw.text((x0 + 22, y0 + 86), parts_bot[0], font=f_dual, fill=LEGEND_COLOR)
-            draw.text((x0 + 88, y0 + 86), parts_bot[1], font=f_dual, fill=LEGEND_COLOR)
+            draw.text((x0 + 18, y0 + 12), t1, font=f_main, fill=LEGEND_COLOR)
         elif style == "word":
-            draw.text((x0 + 22, y0 + 22), t1, font=f_word, fill=LEGEND_COLOR)
+            draw.text((x0 + 17, y0 + 13), t1, font=f_word, fill=LEGEND_COLOR)
         elif style == "two_line":
             draw.text((x0 + 20, y0 + 18), t1, font=f_small, fill=LEGEND_COLOR)
             draw.text((x0 + 20, y0 + 54), t2, font=f_small, fill=LEGEND_COLOR)
         elif style == "arrow":
-            draw.text((x0 + 38, y0 + 32), t1, font=f_arrow, fill=LEGEND_COLOR)
+            draw.text((x0 + 17, y0 + 9), t1, font=f_arrow, fill=LEGEND_COLOR)
         elif style == "return":
             # Inverted-L Return: legend sits on the lower-left arm
-            draw.text((x0 + 22, y0 + UNIT_PX + 22), t1, font=f_word, fill=LEGEND_COLOR)
+            draw.text((x0 + 18, y0 + UNIT_PX + 12), t1, font=f_word, fill=LEGEND_COLOR)
 
         # Store Blender V-up normalized UV bounds (slight 2px inset to avoid bleed)
         inset = 2.0
@@ -223,12 +216,12 @@ def generate_fkeys_atlas():
     Cool silver-grey body with crisp white F1-F10 text.
     """
     W, H = 2048, 256
-    BG_COLOR = (172, 175, 174, 255)
+    BG_COLOR = (150, 154, 153, 255)
     LEGEND_COLOR = (250, 250, 248, 255)
 
     img = Image.new("RGBA", (W, H), BG_COLOR)
     draw = ImageDraw.Draw(img)
-    f_fkey = load_font(FONT_SANS_BOLD, 34)
+    f_fkey = load_font(FONT_SANS_BOLD, 42)
 
     cell_w = W // 10
     uv_map = {}
@@ -247,121 +240,84 @@ def generate_fkeys_atlas():
     print(f"Saved {out_png} and {out_json}")
 
 
-def draw_atari_fuji(draw: ImageDraw.ImageDraw, x: int, y: int, h: int, fill):
-    """Draw the iconic 3-prong Atari Fuji symbol (authentic narrow proportions)."""
-    w = int(h * 0.82)
-    cx = x + w // 2
-    prong_w = max(4, int(w * 0.145))
-    # Center vertical bar
-    draw.rectangle([cx - prong_w // 2, y, cx + prong_w // 2, y + h], fill=fill)
-    # Left & right sweeping prongs
-    for side in (-1, 1):
-        pts = []
-        steps = 20
-        for i in range(steps + 1):
-            t = i / steps
-            px_inner = cx + side * (prong_w * 0.85 + (t ** 2.2) * (w * 0.36))
-            py = y + t * h
-            pts.append((px_inner, py))
-        for i in range(steps, -1, -1):
-            t = i / steps
-            px_outer = cx + side * (prong_w * 0.85 + prong_w * 1.05 + (t ** 2.2) * (w * 0.42))
-            py = y + t * h
-            pts.append((px_outer, py))
-        draw.polygon(pts, fill=fill)
+def badge_art(model):
+    """Separate masks in the proportions of the photographed 1040STFM plate."""
+    size = (3480, 352)
+    white = Image.new("L", size)
+    blue = Image.new("L", size)
+
+    def polygon(img, points, fill=255):
+        ImageDraw.Draw(img).polygon([(round(4*x), round(4*y)) for x,y in points], fill)
+
+    # The Fuji flares sharply at the foot. Draw the two arms as mirrored curves.
+    polygon(white, [(101,11),(111,11),(111,78),(101,78)])
+    for sign in (-1,1):
+        arm = []
+        for i in range(81):
+            t = i/80
+            arm.append((106 + sign*(8 + 35*t**3), 11 + 66*(1-(1-t)**1.6)))
+        for i in reversed(range(81)):
+            t = i/80
+            arm.append((106 + sign*(17 + 26*t**3), 11 + 55*(1-(1-t)**1.6)))
+        polygon(white, arm)
+
+    # The ATARI wordmark has shared spacing and a curved open leg on the R.
+    for x in (162,236):
+        polygon(blue, [(x,78),(x+18,13),(x+28,13),(x+46,78),(x+35,78),
+                       (x+31,62),(x+15,62),(x+11,78)])
+        polygon(blue, [(x+17,52),(x+23,28),(x+29,52)], 0)
+    polygon(blue, [(205,13),(245,13),(245,23),(230,23),(230,78),
+                   (220,78),(220,23),(205,23)])
+    polygon(blue, [(288,78),(288,13),(310,13),(318,15),(324,21),(327,29),
+                   (327,36),(324,44),(315,51),(328,78),(315,78),(301,46),
+                   (311,41),(316,35),(316,29),(310,23),(299,23),(299,78)])
+    polygon(blue, [(338,13),(349,13),(349,78),(338,78)])
+
+    def lettering(text, left, right, top, height, bold):
+        font = load_font(FONT_SANS_BOLD if bold else FONT_SANS, 340)
+        mask = Image.new("L", (1400, 500))
+        ImageDraw.Draw(mask).text((0,0), text, font=font, fill=255)
+        mask = mask.crop(mask.getbbox()).resize((4*(right-left),4*height),Image.Resampling.LANCZOS)
+        white.paste(mask, (4*left,4*top))
+
+    number, suffix = model.split("ST")
+    lettering(number, 507 if len(number)==4 else 543, 674, 12, 65, False)
+    lettering("ST", 679, 780, 12, 65, True)
+    lettering(suffix, 787, 824 if suffix=="FM" else 803, 12, 18, True)
+    return white, blue
 
 
-def draw_condensed_text(img: Image.Image, pos, text: str, font, fill, scale_x: float = 0.84):
-    """Render horizontally condensed text onto an RGBA/L image without overlapping."""
-    tmp = Image.new(img.mode, (1200, 400), 0 if img.mode == "L" else (0, 0, 0, 0))
-    td = ImageDraw.Draw(tmp)
-    td.text((10, 10), text, font=font, fill=fill)
-    bbox = tmp.getbbox()
-    if not bbox:
-        return
-    crop = tmp.crop(bbox)
-    new_w = max(1, int(round(crop.width * scale_x)))
-    condensed = crop.resize((new_w, crop.height), Image.Resampling.LANCZOS)
-    if img.mode == "RGBA":
-        img.paste(condensed, pos, condensed)
-    else:
-        img.paste(condensed, pos)
-
-
-def generate_badge_textures():
-    """
-    3225x300 (10.75:1 exact 1:1 physical aspect ratio) brushed aluminum badge textures:
-    - badge_color.png
-    - badge_metallic.png
-    - badge_roughness.png
-    - badge_bump.png
-    """
-    W, H = 3225, 300
-
-    # Base brushed aluminum
-    color = Image.new("RGBA", (W, H), (204, 207, 210, 255))
-    metallic = Image.new("L", (W, H), 235)
-    roughness = Image.new("L", (W, H), 78)
-    bump = Image.new("L", (W, H), 128)
-
-    # Horizontal brushed streaks
+def generate_badge_textures(model):
+    white, blue = badge_art(model)
+    width, height = white.size
+    color = Image.new("RGBA", white.size)
+    metallic = Image.new("L", white.size, 255)
+    roughness = Image.new("L", white.size)
+    bump = Image.new("L", white.size)
+    # Continuous satin aluminium under both the wordmark and model number.
+    foil = (182, 190, 193)
     rng = random.Random(1040)
-    c_px = color.load()
-    r_px = roughness.load()
-    b_px = bump.load()
-    for y in range(H):
-        line_delta = rng.randint(-7, 7)
-        for x in range(0, W - 1, 2):
-            v = line_delta + rng.randint(-3, 3)
-            c_px[x, y] = (204 + v, 207 + v, 210 + v, 255)
-            c_px[x + 1, y] = c_px[x, y]
-            r_px[x, y] = max(40, min(140, 78 + v * 2))
-            r_px[x + 1, y] = r_px[x, y]
-            b_px[x, y] = max(90, min(170, 128 + v))
-            b_px[x + 1, y] = b_px[x, y]
-
-    d_col = ImageDraw.Draw(color)
-    d_met = ImageDraw.Draw(metallic)
-    d_rgh = ImageDraw.Draw(roughness)
-    d_bmp = ImageDraw.Draw(bump)
-
-    # Raised bright silver Atari Fuji logo on the left (clear of '/' left slant at x=300)
-    fuji_x, fuji_y, fuji_h = 325, 58, 185
-    draw_atari_fuji(d_col, fuji_x, fuji_y, fuji_h, (242, 245, 248, 255))
-    draw_atari_fuji(d_met, fuji_x, fuji_y, fuji_h, 252)
-    draw_atari_fuji(d_rgh, fuji_x, fuji_y, fuji_h, 42)
-    draw_atari_fuji(d_bmp, fuji_x, fuji_y, fuji_h, 220)
-
-    # Atari blue wordmark (tall narrow Atari proportions)
-    f_atari = load_font(FONT_SANS_BOLD, 205)
-    atari_pos = (520, 66)
-    ATARI_BLUE = (24, 78, 166, 255)
-    draw_condensed_text(color, atari_pos, "ATARI", f_atari, ATARI_BLUE, scale_x=0.78)
-    for target_img, val in [(metallic, 25), (roughness, 95), (bump, 140)]:
-        m_tmp = Image.new("L", (W, H), 0)
-        draw_condensed_text(m_tmp, atari_pos, "ATARI", f_atari, 255, scale_x=0.78)
-        target_img.paste(val, (0, 0), m_tmp)
-
-    # Raised bright silver "520ST" + superscript "FM"
-    f_model = load_font(FONT_SANS_BOLD, 195)
-    f_sup = load_font(FONT_SANS_BOLD, 80)
-    SILVER = (242, 245, 248, 255)
-
-    model_pos = (1880, 56)
-    sup_pos = (2550, 62)
-
-    for pos, txt, fnt in [(model_pos, "520ST", f_model), (sup_pos, "FM", f_sup)]:
-        d_col.text(pos, txt, font=fnt, fill=SILVER)
-        d_met.text(pos, txt, font=fnt, fill=255)
-        d_rgh.text(pos, txt, font=fnt, fill=38)
-        d_bmp.text(pos, txt, font=fnt, fill=230)
-
+    for y in range(height):
+        grain = rng.randint(-5,5)
+        for x in range(0, width, 2):
+            value = grain + rng.randint(-3,3)
+            rgb = tuple(channel + value for channel in foil)
+            for px in (x, x+1):
+                color.putpixel((px, y), (*rgb, 255))
+                roughness.putpixel((px, y), 140 + value)
+                bump.putpixel((px,y), 125 + value)
+    for mask, ink, relief in [(white, (246,247,245,255), 235), (blue, (9,58,146,255), 183)]:
+        color.paste(ink, mask=mask)
+        metallic.paste(0, mask=mask)
+        roughness.paste(87, mask=mask)
+        bump.paste(relief, mask=mask)
+    prefix = "badge" if model == "520STFM" else "badge_" + model.lower()
     bump = bump.filter(ImageFilter.GaussianBlur(radius=1.2))
 
-    color.save(TEX_DIR / "badge_color.png")
-    metallic.save(TEX_DIR / "badge_metallic.png")
-    roughness.save(TEX_DIR / "badge_roughness.png")
-    bump.save(TEX_DIR / "badge_bump.png")
+    color.save(TEX_DIR / f"{prefix}_color.png")
+    metallic.save(TEX_DIR / f"{prefix}_metallic.png")
+    roughness.save(TEX_DIR / f"{prefix}_roughness.png")
+    bump.save(TEX_DIR / f"{prefix}_bump.png")
     print("Saved badge textures")
 
 
@@ -398,5 +354,6 @@ def generate_rear_panel_bump():
 if __name__ == "__main__":
     generate_keycaps_atlas()
     generate_fkeys_atlas()
-    generate_badge_textures()
+    for model in ("520STFM", "1040STFM", "520STE", "1040STE"):
+        generate_badge_textures(model)
     generate_rear_panel_bump()
