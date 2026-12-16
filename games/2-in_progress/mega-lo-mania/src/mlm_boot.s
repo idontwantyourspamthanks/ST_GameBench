@@ -1,0 +1,382 @@
+; mlm_boot.s - TOS .PRG launcher for Mega Lo Mania HD
+; Assembled with: vasmm68k_mot -Ftos -m68000 -Ibuild -o build/hd/MLM.PRG src/mlm_boot.s
+
+SBASE    equ $0d8000
+SMAX     equ $020000            ; 128 KB ($0d8000..$0f8000)
+SBASE_HI equ $180000
+SMAX_HI  equ $03fc00            ; 255 KB
+
+RES_ADDR equ $0d0000
+SND_ADDR equ $0cf000
+SFX_ADDR equ $0a6000
+MOD_PTR  equ $0cf010
+V        equ $0d5000
+READY    equ V+0
+RHI      equ V+4
+RLEN     equ V+8
+SBASEP   equ V+30
+STRM_H   equ V+34
+SAV_DMA  equ V+38
+SPL_BASE equ V+40
+HDBASE   equ V+$40
+
+SPL_ADDR_2M equ $0e0000
+SPL_ADDR_4M equ $1c0000
+SPL_MAX  equ 600000
+
+MLM_SIZE equ 142444
+MLM_DEST equ $004000
+
+        bra.w   start
+
+; ---- entry (user mode) ----
+start:
+        movea.l 4(sp),a5                ; basepage
+        move.l  a5,my_bp
+        move.l  $c(a5),d0
+        add.l   $14(a5),d0
+        add.l   $1c(a5),d0
+        add.l   #$1000,d0               ; +4 KB stack/headroom
+        lea     stkend(pc),sp
+        move.l  d0,-(sp)
+        move.l  a5,-(sp)
+        clr.w   -(sp)
+        move.w  #$4a,-(sp)              ; Mshrink
+        trap    #1
+        lea     12(sp),sp
+
+        ; Build HDBASE = "<drive>:\<cwd>\DATA\" (stripping trailing AUTO\)
+        lea     local_hdbase(pc),a3
+        move.w  #$19,-(sp)              ; Dgetdrv
+        trap    #1
+        addq.l  #2,sp
+        add.b   #'A',d0
+        move.b  d0,(a3)+
+        move.b  #':',(a3)+
+        clr.w   -(sp)
+        pea     local_path(pc)
+        move.w  #$47,-(sp)              ; Dgetpath
+        trap    #1
+        addq.l  #8,sp
+
+        lea     local_path(pc),a0
+        cmpi.b  #$5c,(a0)
+        beq.s   .cp
+        move.b  #$5c,(a3)+
+.cp:    move.b  (a0)+,d0
+        beq.s   .tail
+        move.b  d0,(a3)+
+        bra.s   .cp
+.tail:  cmpi.b  #$5c,-1(a3)
+        beq.s   .auto
+        move.b  #$5c,(a3)+
+.auto:  clr.b   (a3)
+        lea     local_hdbase(pc),a0
+        move.l  a3,d0
+        sub.l   a0,d0
+        cmpi.l  #8,d0
+        blo.s   .add_data
+        cmpi.b  #$5c,-6(a3)
+        bne.s   .add_data
+        cmpi.b  #$5c,-1(a3)
+        bne.s   .add_data
+        move.b  -5(a3),d0
+        andi.b  #$df,d0
+        cmpi.b  #'A',d0
+        bne.s   .add_data
+        move.b  -4(a3),d0
+        andi.b  #$df,d0
+        cmpi.b  #'U',d0
+        bne.s   .add_data
+        move.b  -3(a3),d0
+        andi.b  #$df,d0
+        cmpi.b  #'T',d0
+        bne.s   .add_data
+        move.b  -2(a3),d0
+        andi.b  #$df,d0
+        cmpi.b  #'O',d0
+        bne.s   .add_data
+        subq.l  #5,a3
+.add_data:
+        lea     data_sfx(pc),a0
+.ds:    move.b  (a0)+,(a3)+
+        bne.s   .ds
+
+        ; Build "<HDBASE>MLM" in local_path
+        lea     local_hdbase(pc),a0
+        lea     local_path(pc),a1
+.p1:    move.b  (a0)+,(a1)+
+        bne.s   .p1
+        subq.l  #1,a1
+        lea     mlm_name(pc),a0
+.p2:    move.b  (a0)+,(a1)+
+        bne.s   .p2
+
+        ; Malloc(MLM_SIZE)
+        move.l  #MLM_SIZE,-(sp)
+        move.w  #$48,-(sp)
+        trap    #1
+        addq.l  #6,sp
+        tst.l   d0
+        ble.w   fail_mem
+        move.l  d0,mlm_buf
+
+        ; Fopen("<HDBASE>MLM", 0)
+        clr.w   -(sp)
+        pea     local_path(pc)
+        move.w  #$3d,-(sp)
+        trap    #1
+        addq.l  #8,sp
+        tst.l   d0
+        bmi.w   fail_open
+        move.w  d0,d6
+
+        ; Fread(d6, MLM_SIZE, mlm_buf)
+        move.l  mlm_buf(pc),-(sp)
+        move.l  #MLM_SIZE,-(sp)
+        move.w  d6,-(sp)
+        move.w  #$3f,-(sp)
+        trap    #1
+        lea     12(sp),sp
+        move.l  d0,d5
+
+        move.w  d6,-(sp)
+        move.w  #$3e,-(sp)              ; Fclose
+        trap    #1
+        addq.l  #4,sp
+
+        cmpi.l  #MLM_SIZE,d5
+        bne.w   fail_read
+
+        ; Load DATA\AMIGASFX.BIN (up to 160 KB)
+        move.l  #163840,-(sp)
+        move.w  #$48,-(sp)
+        trap    #1
+        addq.l  #6,sp
+        tst.l   d0
+        ble.w   fail_mem
+        move.l  d0,sfx_buf
+        lea     sfx_name(pc),a0
+        movea.l d0,a1
+        move.l  #163840,d0
+        bsr.w   load_data_file
+        move.l  d0,sfx_len
+        ble.w   fail_open
+
+        ; Load DATA\MODMUSIC.BIN (up to 32 KB)
+        move.l  #32768,-(sp)
+        move.w  #$48,-(sp)
+        trap    #1
+        addq.l  #6,sp
+        tst.l   d0
+        ble.w   fail_mem
+        move.l  d0,mod_buf
+        lea     mod_name(pc),a0
+        movea.l d0,a1
+        move.l  #32768,d0
+        bsr.w   load_data_file
+        move.l  d0,mod_len
+        ble.w   fail_open
+
+        ; Enter supervisor mode
+        clr.l   -(sp)
+        move.w  #$20,-(sp)
+        trap    #1
+        addq.l  #6,sp
+
+        ; Find BP from _sysbase->p_run (or my_bp fallback)
+        movea.l $4f2.w,a0
+        movea.l $28(a0),a0
+        movea.l (a0),a0
+        move.l  a0,d0
+        cmpi.l  #$8000,d0
+        blo.w   fail_swap
+        cmp.l   $42e.w,d0
+        bhs.w   fail_swap
+        addi.l  #$100,d0
+        andi.l  #-4,d0
+        move.l  d0,d4                   ; RHI
+        subq.l  #8,d0                   ; RLEN = RHI - 8
+
+        lea     SBASE.l,a1
+        move.l  #SMAX,d1
+        cmpi.l  #$200000,$42e.w
+        blo.s   .chk_fit
+        lea     SBASE_HI.l,a1
+        move.l  #SMAX_HI,d1
+.chk_fit:
+        cmp.l   d1,d0
+        bhi.w   fail_swap
+
+        ; Copy resident binary to $0d0000
+        lea     res_bin(pc),a0
+        lea     RES_ADDR.l,a2
+        move.l  #(res_bin_end-res_bin+3)/4-1,d2
+.cres:  move.l  (a0)+,(a2)+
+        dbra    d2,.cres
+
+        ; Copy STE DMA sound driver to $0cf000
+        lea     snd_bin(pc),a0
+        lea     SND_ADDR.l,a2
+        move.l  #(snd_bin_end-snd_bin+3)/4-1,d2
+.csnd:  move.l  (a0)+,(a2)+
+        dbra    d2,.csnd
+
+        ; Copy AMIGASFX.BIN to $0a6000 and MODMUSIC.BIN right after it
+        movea.l sfx_buf(pc),a0
+        lea     SFX_ADDR.l,a2
+        move.l  sfx_len(pc),d2
+        addq.l  #3,d2
+        lsr.l   #2,d2
+        subq.l  #1,d2
+.csfx:  move.l  (a0)+,(a2)+
+        dbra    d2,.csfx
+        move.l  a2,MOD_PTR.l
+        movea.l mod_buf(pc),a0
+        move.l  mod_len(pc),d2
+        addq.l  #3,d2
+        lsr.l   #2,d2
+        subq.l  #1,d2
+.cmod:  move.l  (a0)+,(a2)+
+        dbra    d2,.cmod
+
+        ; Populate V vars at $0d5000
+        move.l  d4,RHI.l
+        move.l  d0,RLEN.l
+        move.l  a1,SBASEP.l
+        move.w  #-1,STRM_H.l
+        clr.b   SAV_DMA.l
+        clr.l   SPL_BASE.l
+        lea     local_hdbase(pc),a0
+        lea     HDBASE.l,a2
+.chd:   move.b  (a0)+,(a2)+
+        bne.s   .chd
+
+        ; On 2 MB+ machines, preload DATA\AMIGASPL.BIN into high RAM so speech never pauses DMA
+        movem.l d0/a1,-(sp)
+        move.l  $42e.w,d1
+        cmpi.l  #$280000,d1
+        bhs.s   .spl_4m
+        cmpi.l  #$200000,d1
+        blo.s   .spl_skip
+        move.l  mod_buf(pc),d2
+        addi.l  #32768,d2
+        cmpi.l  #SPL_ADDR_2M,d2
+        bhi.s   .spl_skip
+        lea     SPL_ADDR_2M.l,a4
+        bra.s   .spl_load
+.spl_4m:
+        lea     SPL_ADDR_4M.l,a4
+.spl_load:
+        lea     spl_name(pc),a0
+        movea.l a4,a1
+        move.l  #SPL_MAX,d0
+        bsr.w   load_data_file
+        tst.l   d0
+        ble.s   .spl_skip
+        cmpi.l  #'ASPL',(a4)
+        bne.s   .spl_skip
+        move.l  a4,SPL_BASE.l
+.spl_skip:
+        movem.l (sp)+,d0/a1
+
+        ; Snapshot TOS low RAM R = [$8, RHI) into S (a1)
+        move.l  d0,d2
+        lsr.l   #2,d2
+        subq.l  #1,d2
+        lea     $8.w,a0
+.csnap: move.l  (a0)+,(a1)+
+        dbra    d2,.csnap
+        move.l  #'MLMH',READY.l
+
+        ; Launch from $0d0000 (so copying to $004000..$026c6c never overwrites us)
+        movea.l mlm_buf(pc),a0
+        jmp     RES_ADDR.l
+
+fail_mem:
+        lea     msg_mem(pc),a0
+        bra.s   die
+fail_open:
+        lea     msg_open(pc),a0
+        bra.s   die
+fail_read:
+        lea     msg_read(pc),a0
+        bra.s   die
+fail_swap:
+        lea     msg_swap(pc),a0
+die:    move.l  a0,-(sp)
+        move.w  #9,-(sp)
+        trap    #1
+        addq.l  #6,sp
+        move.w  #1,-(sp)
+        trap    #1
+        addq.l  #2,sp
+        clr.w   -(sp)
+        trap    #1
+
+data_sfx:       dc.b    "DATA\",0
+mlm_name:       dc.b    "MLM",0
+sfx_name:       dc.b    "AMIGASFX.BIN",0
+mod_name:       dc.b    "MODMUSIC.BIN",0
+spl_name:       dc.b    "AMIGASPL.BIN",0
+msg_mem:        dc.b    13,10,"MLM HD: out of memory.",13,10,0
+msg_open:       dc.b    13,10,"MLM HD: cannot open DATA file.",13,10,0
+msg_read:       dc.b    13,10,"MLM HD: short read on DATA\\MLM.",13,10,0
+msg_swap:       dc.b    13,10,"MLM HD: TOS low RAM swap failed.",13,10,0
+        even
+
+; load_data_file: a0 = name, a1 = buf, d0 = max_len -> d0 = bytes_read (or -1)
+load_data_file:
+        movem.l d4-d6/a4-a5,-(sp)
+        move.l  d0,d4
+        movea.l a1,a5
+        lea     local_hdbase(pc),a2
+        lea     local_path(pc),a3
+.h:     move.b  (a2)+,(a3)+
+        bne.s   .h
+        subq.l  #1,a3
+.f:     move.b  (a0)+,(a3)+
+        bne.s   .f
+        clr.w   -(sp)
+        pea     local_path(pc)
+        move.w  #$3d,-(sp)
+        trap    #1
+        addq.l  #8,sp
+        tst.l   d0
+        bmi.s   .lerr
+        move.w  d0,d6
+        move.l  a5,-(sp)
+        move.l  d4,-(sp)
+        move.w  d6,-(sp)
+        move.w  #$3f,-(sp)
+        trap    #1
+        lea     12(sp),sp
+        move.l  d0,d5
+        move.w  d6,-(sp)
+        move.w  #$3e,-(sp)
+        trap    #1
+        addq.l  #4,sp
+        move.l  d5,d0
+.lerr:  movem.l (sp)+,d4-d6/a4-a5
+        rts
+
+my_bp:          dc.l    0
+mlm_buf:        dc.l    0
+sfx_buf:        dc.l    0
+sfx_len:        dc.l    0
+mod_buf:        dc.l    0
+mod_len:        dc.l    0
+local_hdbase:   ds.b    64
+local_path:     ds.b    128
+
+res_bin:
+        incbin  "res_hd.bin"
+res_bin_end:
+        even
+snd_bin:
+        incbin  "snd_dma.bin"
+snd_bin_end:
+        even
+
+        ds.b    1024
+stkend:
