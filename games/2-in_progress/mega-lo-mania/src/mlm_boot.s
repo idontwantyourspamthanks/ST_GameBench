@@ -20,6 +20,7 @@ SAV_DMA  equ V+38
 SPL_BASE equ V+40
 HAS_BLIT equ V+44
 HAS_STE_PAL equ V+45
+AI_MODE  equ V+46               ; byte: 0=NORMAL, 1=SMART, 2=BRUTAL
 HDBASE   equ V+$40
 
 SPL_ADDR_2M equ $0e0000
@@ -249,6 +250,7 @@ start:
         move.w  #-1,STRM_H.l
         clr.b   SAV_DMA.l
         clr.l   SPL_BASE.l
+        move.b  #1,AI_MODE.l            ; default AI: SMART
         lea     local_hdbase(pc),a0
         lea     HDBASE.l,a2
 .chd:   move.b  (a0)+,(a2)+

@@ -19,12 +19,14 @@ SAV_DMA  equ V+38               ; byte: saved $ffff8901 across GEMDOS (debounce 
 SPL_BASE equ V+40               ; long: preloaded AMIGASPL.BIN base (0 if none)
 HAS_BLIT equ V+44               ; byte: $ff if STE Blitter present, 0 otherwise
 HAS_STE_PAL equ V+45            ; byte: $ff if STE/Falcon 12-bit palette present
+AI_MODE  equ V+46               ; byte: 0=NORMAL, 1=SMART, 2=BRUTAL
+IN_DIFF  equ V+47               ; byte: $ff while inside setup_screen
 HDBASE   equ V+$40              ; 64 B: "C:\...\DATA\"
 PATHBUF  equ V+$80              ; 128 B: full path buffer
 
 STKTOP   equ $0d6ffc            ; private stack ($0d6000..$0d6ffc)
-STRM_BUF equ $0d1000            ; 16 KB streaming / chunk buffer ($0d1000..$0d4fff)
-STRM_SZ  equ 16384
+STRM_BUF equ $0d2000            ; 12 KB streaming / chunk buffer ($0d2000..$0d4fff)
+STRM_SZ  equ 12288
 MFP      equ $fffffa00
 
         org     $0d0000
@@ -41,7 +43,13 @@ MFP      equ $fffffa00
         bra.w   pal_white_ste   ; $0d0020: replaces $0048ec (12-bit STE white fade)
         bra.w   latch_mouse     ; $0d0024: replaces $00607a (atomic mouse latch)
         bra.w   key_hook        ; $0d0028: replaces $00411e (keyboard hotkeys)
-        bra.w   draw_credit     ; $0d002c: replaces $019a8c (title credit)
+        bra.w   hd_disp         ; $0d002c: unused (kept aligned)
+        bra.w   ai_init_island  ; $0d0030: replaces $01a136 (AI speed & personalities)
+        bra.w   ai_attack_chance ; $0d0034: replaces $00cf1a (anti-turtling attack roll)
+        bra.w   ai_attack_gate  ; $0d0038: replaces $00cfa0 (anti-drip-feed gate)
+        bra.w   ai_betray_chance ; $0d003c: replaces $00c9ae (underdog betrayal)
+        bra.w   ai_offer_chance ; $0d0040: replaces $00c9dc (underdog alliance)
+        bra.w   setup_screen    ; $0d0044: replaces $019b84 (AI difficulty select)
 
 ; ---- $0d0000: copy MLM (a0) to $004000, patch, and launch ----
 ; Runs from $0d0000 so it never gets overwritten by the copy to $004000..$026c6c.
@@ -143,14 +151,31 @@ res_launch:
         move.l  #$000d0020,$0048ee.w
 .no_ste_pal:
 
-        ; 11. Atomic IKBD mouse click latch, keyboard hotkeys, and title credit
+        ; 11. Atomic IKBD mouse click latch, keyboard hotkeys, and AI Difficulty screen
+        clr.b   IN_DIFF.l
         move.w  #$4eb9,$00607a.w
         move.l  #$000d0024,$00607c.w
         move.w  #$6016,$006080.w        ; bra.s $006098
         move.w  #$4ef9,$00411e.w
         move.l  #$000d0028,$004120.w
-        move.w  #$4eb9,$019a8c.l
-        move.l  #$000d002c,$019a8e.l
+        move.w  #$4eb9,$019b84.l        ; jsr setup_screen before $01927a
+        move.l  #$000d0044,$019b86.l
+
+        ; 12. Phase 4 AI enhancements
+        move.w  #$4eb9,$01a136.l        ; jsr ai_init_island
+        move.l  #$000d0030,$01a138.l
+        move.w  #$6006,$01a13c.l        ; bra.s $01a144
+        move.w  #$4eb9,$00cf1a.l        ; jsr ai_attack_chance
+        move.l  #$000d0034,$00cf1c.l
+        move.w  #$6004,$00cf20.l        ; bra.s $00cf26
+        move.w  #$4ef9,$00cfa0.l        ; jmp ai_attack_gate
+        move.l  #$000d0038,$00cfa2.l
+        move.w  #$4eb9,$00c9ae.l        ; jsr ai_betray_chance
+        move.l  #$000d003c,$00c9b0.l
+        move.w  #$6004,$00c9b4.l        ; bra.s $00c9ba
+        move.w  #$4eb9,$00c9dc.l        ; jsr ai_offer_chance
+        move.l  #$000d0040,$00c9de.l
+        move.w  #$6004,$00c9e2.l        ; bra.s $00c9e8
 
         jmp     $004000.w
 
@@ -856,7 +881,21 @@ latch_mouse:
 key_hook:
         movem.l d0-d7/a0-a6,-(a7)
         cmpi.w  #$ffff,$01824c.l
-        bne.s   .kh_exit
+        bne.w   .kh_exit
+        cmpi.w  #$41,d0                 ; 'A' -> cycle AI_MODE
+        beq.s   .kh_ai
+        cmpi.w  #$61,d0                 ; 'a' -> cycle AI_MODE
+        bne.s   .kh_not_ai
+.kh_ai:
+        addq.b  #1,AI_MODE.l
+        cmpi.b  #3,AI_MODE.l
+        blo.s   .kh_ai_ok
+        clr.b   AI_MODE.l
+.kh_ai_ok:
+        moveq   #0,d0
+        jsr     $0cf008.l               ; subtle UI click SFX
+        bra.s   .kh_exit
+.kh_not_ai:
         cmpi.w  #4,$017a74.l
         bne.s   .kh_orig
         cmpi.w  #5,$40c0.w
@@ -898,82 +937,896 @@ key_hook:
 .kh_orig:
         jmp     $00412e.l
 
-; ---- Phase 3b: Discreet "ENHANCED BY / DAD_PRG V1.0" credit on PLAYER SELECT ----
-draw_credit:
-        move.w  #$1,$40c4.w
-        movem.l d0-d7/a0-a4,-(a7)
-        lea     cred_str1(pc),a0
-        lea     $061620+(6*160).l,a3
-        bsr.s   .dc_line
-        lea     cred_str2(pc),a0
-        lea     $061620+(13*160).l,a3
-        bsr.s   .dc_line
-        movem.l (a7)+,d0-d7/a0-a4
+; ---- Phase 4b: Dedicated AI Difficulty Select Screen ($0d0044) ----
+setup_screen:
+        movem.l d0-d7/a0-a6,-(a7)
+        st      IN_DIFF.l
+        bsr.w   .ss_draw2
+        clr.b   $40a6.w                 ; clear player-select click edge
+.ss_loop:
+        move.w  $40c2.w,d0
+.ss_vbl:
+        cmp.w   $40c2.w,d0
+        beq.s   .ss_vbl
+        jsr     $6070.w                 ; latch mouse
+        jsr     $6020.w                 ; read keyboard -> d0
+        cmpi.w  #$20,d0                 ; Space -> Play
+        beq.w   .ss_play
+        cmpi.w  #$0d,d0                 ; Return -> Play
+        beq.w   .ss_play
+        cmpi.w  #$41,d0                 ; 'A'
+        beq.s   .ss_cyc
+        cmpi.w  #$61,d0                 ; 'a'
+        beq.s   .ss_cyc
+        cmpi.w  #$31,d0                 ; '1'..'3'
+        blo.s   .ss_chk_m
+        cmpi.w  #$33,d0
+        bhi.s   .ss_chk_m
+        subi.w  #$31,d0
+        move.b  d0,AI_MODE.l
+        moveq   #0,d0
+        jsr     $0cf008.l
+        bsr.w   .ss_draw2
+        bra.s   .ss_loop
+
+.ss_cyc:
+        addq.b  #1,AI_MODE.l
+        cmpi.b  #3,AI_MODE.l
+        blo.s   .ss_cy_ok
+        clr.b   AI_MODE.l
+.ss_cy_ok:
+        moveq   #0,d0
+        jsr     $0cf008.l
+        bsr.w   .ss_draw2
+        bra.s   .ss_loop
+
+.ss_chk_m:
+        tst.b   $40a6.w
+        beq.s   .ss_loop
+        ; Brain box (84, 46, 208, 62)
+        move.w  #84,d1
+        move.w  #46,d2
+        move.w  #208,d3
+        move.w  #62,d4
+        jsr     $012406.l
+        tst.l   d0
+        bne.s   .ss_cyc
+        ; PLAY button (104, 145, 112, 24)
+        move.w  #104,d1
+        move.w  #145,d2
+        move.w  #112,d3
+        move.w  #24,d4
+        jsr     $012406.l
+        tst.l   d0
+        beq.w   .ss_loop
+.ss_play:
+        moveq   #0,d0
+        jsr     $0cf008.l
+        clr.b   IN_DIFF.l
+        movem.l (a7)+,d0-d7/a0-a6
+        jsr     $01927a.l
         rts
 
-.dc_line:
-        move.w  #242,d5                 ; x = 242 (top-right empty margin)
-.dc_ch: moveq   #0,d0
-        move.b  (a0)+,d0
-        beq.s   .dc_done
-        lea     cred_font(pc),a2
-        mulu.w  #5,d0
-        adda.w  d0,a2                   ; glyph ptr (5 rows)
-        movea.l a3,a1
-        moveq   #4,d6                   ; 5 rows
-.dc_row:
-        move.b  (a2)+,d4
-        moveq   #4,d7                   ; 5 cols
-        move.w  d5,d3                   ; px = x
-.dc_col:
-        btst    d7,d4
-        beq.s   .dc_skip
+.ss_draw2:
+.ss_draw1:
+        clr.w   $40ee.w                 ; disable VBL cursor draw while redrawing
+        move.w  $40c2.w,d0
+.ss_dv: cmp.w   $40c2.w,d0              ; wait 1 VBL so any active cursor draw finishes
+        beq.s   .ss_dv
+        clr.l   $6184.l                 ; clear VBL cursor saved-bg (no Scarlet carryover)
+
+        moveq   #0,d0
+        move.b  $ffff8201.w,d0
+        swap    d0
+        move.b  $ffff8203.w,d0
+        lsl.w   #8,d0
+        movea.l d0,a6                   ; active displayed screen buffer
+        movea.l a6,a0
+        move.w  #7999,d0
+.ss_clr:
+        clr.l   (a0)+
+        dbra    d0,.ss_clr
+
+        ; Starry deep-space background matching Mega Lo Mania
+        bsr.w   draw_stars
+
+        ; Selected god's native portrait on left (22, 57)
+        bsr.w   draw_god_portrait
+
+        ; Shaded 3D gold title: "AI DIFFICULTY" at (82, 14)
+        lea     str_title(pc),a0
+        move.w  #82,d5
+        move.w  #14,d2
+        bsr.w   draw_str_shaded
+
+        ; Beveled divider line at y=34, x=36..283
+        lea     34*160(a6),a1
+        move.w  #36,d3
+        moveq   #6,d4
+.ss_div:
+        bsr.w   plot_px
+        lea     160(a1),a1
+        moveq   #4,d4
+        bsr.w   plot_px
+        lea     -160(a1),a1
+        moveq   #6,d4
+        addq.w  #1,d3
+        cmpi.w  #284,d3
+        blo.s   .ss_div
+
+        ; Determine mode-specific bevel color, brain positions, title & caption
+        moveq   #0,d0
+        move.b  AI_MODE.l,d0
+        cmpi.b  #1,d0
+        beq.s   .m_sm
+        cmpi.b  #2,d0
+        beq.s   .m_br
+        ; NORMAL (0): green (12) / dark (7), 1 brain at x=176
+        moveq   #12,d4
+        moveq   #7,d0
+        move.w  #84,d1
+        move.w  #46,d2
+        move.w  #208,d3
+        move.w  #62,d5
+        bsr.w   draw_bevel_box
+        move.w  #176,d5
+        move.w  #58,d2
+        bsr.w   draw_brain
+        lea     str_nm(pc),a0
+        move.w  #121,d5
+        moveq   #12,d4
+        lea     str_cap_nm(pc),a4
+        move.w  #85,d6
+        bra.w   .m_txt
+
+.m_sm:  ; SMART (1): cyan (13) / blue (9), 2 brains at x=156, 196
+        moveq   #13,d4
+        moveq   #9,d0
+        move.w  #84,d1
+        move.w  #46,d2
+        move.w  #208,d3
+        move.w  #62,d5
+        bsr.w   draw_bevel_box
+        move.w  #156,d5
+        move.w  #58,d2
+        bsr.w   draw_brain
+        move.w  #196,d5
+        move.w  #58,d2
+        bsr.w   draw_brain
+        lea     str_sm(pc),a0
+        move.w  #145,d5
+        moveq   #13,d4
+        lea     str_cap_sm(pc),a4
+        move.w  #70,d6
+        bra.s   .m_txt
+
+.m_br:  ; BRUTAL (2): red (10) / dark brown (8), 3 brains at x=136, 176, 216
+        moveq   #10,d4
+        moveq   #8,d0
+        move.w  #84,d1
+        move.w  #46,d2
+        move.w  #208,d3
+        move.w  #62,d5
+        bsr.w   draw_bevel_box
+        move.w  #136,d5
+        move.w  #58,d2
+        bsr.w   draw_brain
+        move.w  #176,d5
+        move.w  #58,d2
+        bsr.w   draw_brain
+        move.w  #216,d5
+        move.w  #58,d2
+        bsr.w   draw_brain
+        lea     str_br(pc),a0
+        move.w  #142,d5
+        moveq   #10,d4
+        lea     str_cap_br(pc),a4
+        move.w  #76,d6
+
+.m_txt:
+        ; Difficulty name at y=117 with 1px shadow
+        move.w  d4,-(a7)
+        addq.w  #1,d5
+        move.w  #118,d2
+        moveq   #8,d4
+        moveq   #1,d1
+        bsr.w   draw_str_c
+        subq.w  #1,d5
+        move.w  #117,d2
+        move.w  (a7)+,d4
+        bsr.w   draw_str_c
+        ; Caption at y=128, light grey (1)
+        movea.l a4,a0
+        move.w  d6,d5
+        move.w  #128,d2
+        moveq   #1,d4
+        moveq   #1,d1
+        bsr.w   draw_str_c
+
+        ; Hint inside brain box at y=96, grey (5)
+        lea     str_hint(pc),a0
+        move.w  #122,d5
+        move.w  #96,d2
+        moveq   #5,d4
+        moveq   #1,d1
+        bsr.w   draw_str_c
+
+        ; Beveled 3D PLAY button (104, 145, 112, 24)
+        move.w  #104,d1
+        move.w  #145,d2
+        move.w  #112,d3
+        move.w  #24,d5
+        moveq   #15,d4
+        moveq   #6,d0
+        bsr.w   draw_bevel_box
+        lea     str_play(pc),a0
+        move.w  #136,d5
+        move.w  #152,d2
+        bsr.w   draw_str_shaded
+
+        ; Footer credit at (88, 187), grey (5)
+        lea     str_cred(pc),a0
+        move.w  #88,d5
+        move.w  #187,d2
+        moveq   #5,d4
+        moveq   #1,d1
+        bsr.w   draw_str_c
+
+        move.w  #1,$40ee.w              ; re-enable VBL cursor draw on clean screen
+        rts
+
+; ---- Graphics helpers for setup_screen ----
+; plot_px: a1 = line base, d3.w = x, d4.b = color (0..15). Preserves all regs.
+plot_px:
+        movem.l d0-d2,-(a7)
         move.w  d3,d1
         lsr.w   #4,d1
-        lsl.w   #3,d1                   ; word_off = (px >> 4) * 8
+        lsl.w   #3,d1
         btst    #3,d3
-        beq.s   .dc_even
-        addq.w  #1,d1                   ; low byte of 16-bit word
-.dc_even:
-        move.w  d3,d2
+        beq.s   .pp_ev
+        addq.w  #1,d1
+.pp_ev: move.w  d3,d2
         andi.w  #7,d2
         moveq   #7,d0
-        sub.w   d2,d0                   ; bit = 7 - (px & 7)
-        bset    d0,0(a1,d1.w)           ; plane 0
-        bset    d0,4(a1,d1.w)           ; plane 2 (color 5 = medium grey)
-.dc_skip:
-        addq.w  #1,d3
-        dbra    d7,.dc_col
-        lea     160(a1),a1
-        dbra    d6,.dc_row
-        addq.w  #6,d5
-        bra.s   .dc_ch
-.dc_done:
+        sub.w   d2,d0
+        btst    #0,d4
+        beq.s   .pp_1
+        bset    d0,0(a1,d1.w)
+.pp_1:  btst    #1,d4
+        beq.s   .pp_2
+        bset    d0,2(a1,d1.w)
+.pp_2:  btst    #2,d4
+        beq.s   .pp_3
+        bset    d0,4(a1,d1.w)
+.pp_3:  btst    #3,d4
+        beq.s   .pp_dn
+        bset    d0,6(a1,d1.w)
+.pp_dn: movem.l (a7)+,d0-d2
         rts
 
-; Glyph indices (1-based; 0 = NUL terminator):
-; 1:A 2:B 3:C 4:D 5:E 6:G 7:H 8:N 9:P 10:R 11:V 12:Y 13:0 14:1 15:. 16:_ 17:space
-cred_str1:
-        dc.b    5,8,7,1,8,3,5,4,17,2,12,0
-cred_str2:
-        dc.b    4,1,4,16,9,10,6,17,11,14,15,13,0
-cred_font:
-        dc.b    0,0,0,0,0               ; 0 (unused)
-        dc.b    $0e,$11,$1f,$11,$11     ; 1: A
-        dc.b    $1e,$11,$1e,$11,$1e     ; 2: B
-        dc.b    $0e,$11,$10,$11,$0e     ; 3: C
-        dc.b    $1e,$11,$11,$11,$1e     ; 4: D
-        dc.b    $1f,$10,$1e,$10,$1f     ; 5: E
-        dc.b    $0e,$10,$13,$11,$0e     ; 6: G
-        dc.b    $11,$11,$1f,$11,$11     ; 7: H
-        dc.b    $11,$19,$15,$13,$11     ; 8: N
-        dc.b    $1e,$11,$1e,$10,$10     ; 9: P
-        dc.b    $1e,$11,$1e,$12,$11     ; 10: R
-        dc.b    $11,$11,$11,$0a,$04     ; 11: V
-        dc.b    $11,$11,$0a,$04,$04     ; 12: Y
-        dc.b    $0e,$13,$15,$19,$0e     ; 13: 0
-        dc.b    $04,$0c,$04,$04,$0e     ; 14: 1
-        dc.b    $00,$00,$00,$00,$04     ; 15: .
-        dc.b    $00,$00,$00,$00,$1f     ; 16: _
-        dc.b    $00,$00,$00,$00,$00     ; 17: space
+; draw_box: a6=screen, d1.w=x, d2.w=y, d3.w=w, d5.w=h, d4.b=color
+draw_box:
+        movem.l d0-d7/a1-a2,-(a7)
+        move.w  d1,d6                   ; x0
+        move.w  d3,d7                   ; w
+        mulu.w  #160,d2
+        lea     0(a6,d2.l),a1           ; top line
+        move.w  d5,d0
+        subq.w  #1,d0
+        mulu.w  #160,d0
+        lea     0(a1,d0.l),a2           ; bottom line
+        move.w  d7,d0
+        subq.w  #1,d0
+        move.w  d6,d3
+.db_h:  bsr.w   plot_px
+        exg     a1,a2
+        bsr.w   plot_px
+        exg     a1,a2
+        addq.w  #1,d3
+        dbra    d0,.db_h
+        move.w  d5,d0
+        subq.w  #1,d0
+        move.w  d6,d5
+        add.w   d7,d5
+        subq.w  #1,d5                   ; x1 = x0 + w - 1
+.db_v:  move.w  d6,d3
+        bsr.w   plot_px
+        move.w  d5,d3
+        bsr.w   plot_px
+        lea     160(a1),a1
+        dbra    d0,.db_v
+        movem.l (a7)+,d0-d7/a1-a2
+        rts
+
+; draw_stars: deterministic Mega Lo Mania deep-space starfield on a6
+draw_stars:
+        movem.l d0-d7/a1,-(a7)
+        move.w  #$1337,d6               ; PRNG seed
+        moveq   #69,d7                  ; 70 stars
+.st_lp: mulu.w  #25173,d6
+        addi.w  #13849,d6
+        move.w  d6,d3
+        andi.l  #$ffff,d3
+        divu.w  #316,d3
+        swap    d3
+        addq.w  #2,d3                   ; x = 2..317
+        mulu.w  #25173,d6
+        addi.w  #13849,d6
+        move.w  d6,d2
+        andi.l  #$ffff,d2
+        divu.w  #196,d2
+        swap    d2
+        addq.w  #2,d2                   ; y = 2..197
+        mulu.w  #160,d2
+        lea     0(a6,d2.l),a1
+        moveq   #4,d4                   ; dim grey
+        btst    #0,d6
+        beq.s   .st_c1
+        moveq   #5,d4                   ; medium grey
+.st_c1: cmpi.w  #10,d7
+        bhi.s   .st_pt
+        moveq   #2,d4                   ; bright white
+        cmpi.w  #4,d7
+        bhi.s   .st_pt
+        moveq   #13,d4                  ; cyan twinkle '+'
+        bsr.w   plot_px
+        subq.w  #1,d3
+        bsr.w   plot_px
+        addq.w  #2,d3
+        bsr.w   plot_px
+        subq.w  #1,d3
+        lea     -160(a1),a1
+        bsr.w   plot_px
+        lea     320(a1),a1
+.st_pt: bsr.w   plot_px
+        dbra    d7,.st_lp
+        movem.l (a7)+,d0-d7/a1
+        rts
+
+; draw_god_portrait: blit selected god ($6386) at (22, 57) onto a6
+draw_god_portrait:
+        movem.l d0-d2/a0-a1,-(a7)
+        move.w  $6386.w,d0
+        lsl.w   #2,d0
+        lea     $021a4c.l,a0
+        movea.l (a0,d0.w),a0            ; sprite descriptor
+        suba.w  #16,a7
+        move.l  a6,(a7)                 ; screen_desc.pixels = a6
+        move.w  #160,12(a7)             ; screen_desc.stride = 160
+        movea.l a7,a1
+        moveq   #22,d1
+        moveq   #57,d2
+        jsr     $004b06.w
+        adda.w  #16,a7
+        movem.l (a7)+,d0-d2/a0-a1
+        rts
+
+; draw_bevel_box: a6=screen, d1=x, d2=y, d3=w, d5=h, d4=hi_col, d0=lo_col
+draw_bevel_box:
+        movem.l d0-d7/a1-a2,-(a7)
+        move.w  d0,-(a7)                ; save lo_col
+        move.w  d4,-(a7)                ; save hi_col
+        ; Inner dark recess (x+1, y+1, w-2, h-2, color 4)
+        addq.w  #1,d1
+        addq.w  #1,d2
+        subq.w  #2,d3
+        subq.w  #2,d5
+        moveq   #4,d4
+        bsr.w   draw_box
+        subq.w  #1,d1
+        subq.w  #1,d2
+        addq.w  #2,d3
+        addq.w  #2,d5
+        move.w  (a7)+,d4                ; hi_col
+        move.w  (a7)+,d6                ; lo_col
+        move.w  d1,d7                   ; x0
+        mulu.w  #160,d2
+        lea     0(a6,d2.l),a1           ; top line
+        move.w  d5,d0
+        subq.w  #1,d0
+        mulu.w  #160,d0
+        lea     0(a1,d0.l),a2           ; bottom line
+        ; Top (hi_col) & Bottom (lo_col)
+        move.w  d3,d0
+        subq.w  #1,d0
+        move.w  d7,d1
+.dbb_h: move.w  d1,d3
+        bsr.w   plot_px
+        exg     a1,a2
+        exg     d4,d6
+        bsr.w   plot_px
+        exg     a1,a2
+        exg     d4,d6
+        addq.w  #1,d1
+        dbra    d0,.dbb_h
+        ; Left (hi_col) & Right (lo_col)
+        move.w  d5,d0
+        subq.w  #1,d0
+        subq.w  #1,d1                   ; x1 = x0 + w - 1
+.dbb_v: move.w  d7,d3
+        bsr.w   plot_px
+        exg     d4,d6
+        move.w  d1,d3
+        bsr.w   plot_px
+        exg     d4,d6
+        lea     160(a1),a1
+        dbra    d0,.dbb_v
+        ; 4 white corner studs (color 2)
+        lea     0(a6,d2.l),a1
+        moveq   #2,d4
+        move.w  d7,d3
+        bsr.w   plot_px
+        move.w  d1,d3
+        bsr.w   plot_px
+        movea.l a2,a1
+        move.w  d7,d3
+        bsr.w   plot_px
+        move.w  d1,d3
+        bsr.w   plot_px
+        movem.l (a7)+,d0-d7/a1-a2
+        rts
+
+; draw_str_shaded: 2x scale shaded gold Mega Lo Mania text (a0=ASCII, a6=scr, d5=x, d2=y)
+draw_str_shaded:
+        movem.l d1/d4-d5/a0,-(a7)
+        addq.w  #1,d5
+        addq.w  #1,d2
+        moveq   #8,d4                   ; dark bronze drop shadow
+        moveq   #2,d1
+        bsr.w   draw_str_c
+        subq.w  #1,d5
+        subq.w  #1,d2
+        ; Foreground: draw with 2x gradient (row0=2, row1..2=15, row3..4=14)
+        moveq   #2,d4
+        moveq   #2,d1
+        bsr.s   draw_str_grad
+        movem.l (a7)+,d1/d4-d5/a0
+        rts
+
+; draw_brain: a6=screen, d5.w=x, d2.w=y (24x20 4-color sprite)
+draw_brain:
+        movem.l d0-d7/a0-a2,-(a7)
+        mulu.w  #160,d2
+        lea     0(a6,d2.l),a1
+        lea     brain_gfx(pc),a0
+        lea     brain_pal(pc),a2
+        moveq   #19,d7                  ; 20 rows
+.br_r:  move.w  d5,d3                   ; x
+        moveq   #5,d6                   ; 6 bytes = 24 px
+.br_b:  move.b  (a0)+,d4
+        moveq   #3,d0                   ; 4 px per byte
+.br_p:  rol.b   #2,d4
+        move.w  d4,d1
+        andi.w  #3,d1
+        beq.s   .br_sk
+        movem.l d0/d4,-(a7)
+        move.b  0(a2,d1.w),d4
+        bsr.w   plot_px
+        movem.l (a7)+,d0/d4
+.br_sk: addq.w  #1,d3
+        dbra    d0,.br_p
+        dbra    d6,.br_b
+        lea     160(a1),a1
+        dbra    d7,.br_r
+        movem.l (a7)+,d0-d7/a0-a2
+        rts
+
+brain_pal:
+        dc.b    0,10,14,15              ; transparent, red, orange, gold
+
+; draw_str_c: a0=ASCII, a6=screen, d5.w=x, d2.w=y, d4.b=color, d1.w=scale (1 or 2)
+; draw_str_grad: same but uses vertical gold gradient (row0=2, row1..2=15, row3..4=14)
+draw_str_grad:
+        moveq   #1,d0
+        bra.s   dsc_entry
+draw_str_c:
+        moveq   #0,d0
+dsc_entry:
+        movem.l d0-d7/a0-a3,-(a7)
+        move.w  d0,-(a7)                ; grad_flag at (a7)
+        mulu.w  #160,d2
+        lea     0(a6,d2.l),a3
+        move.w  d1,d6                   ; scale
+.dsc_c: moveq   #0,d0
+        move.b  (a0)+,d0
+        beq.w   .dsc_dn
+        cmpi.b  #'A',d0
+        blo.s   .n_az
+        cmpi.b  #'Z',d0
+        bhi.s   .n_az
+        subi.b  #'A',d0
+        bra.s   .got_i
+.n_az:  cmpi.b  #'0',d0
+        blo.s   .n_09
+        cmpi.b  #'9',d0
+        bhi.s   .n_09
+        subi.b  #'0'-26,d0
+        bra.s   .got_i
+.n_09:  moveq   #36,d0                  ; space default
+        cmpi.b  #'.',-1(a0)
+        bne.s   .n_dot
+        moveq   #37,d0
+        bra.s   .got_i
+.n_dot: cmpi.b  #'_',-1(a0)
+        bne.s   .n_und
+        moveq   #38,d0
+        bra.s   .got_i
+.n_und: cmpi.b  #':',-1(a0)
+        bne.s   .n_col
+        moveq   #39,d0
+        bra.s   .got_i
+.n_col: cmpi.b  #'(',-1(a0)
+        bne.s   .n_lp
+        moveq   #40,d0
+        bra.s   .got_i
+.n_lp:  cmpi.b  #')',-1(a0)
+        bne.s   .n_rp
+        moveq   #41,d0
+        bra.s   .got_i
+.n_rp:  cmpi.b  #'&',-1(a0)
+        bne.s   .got_i
+        moveq   #42,d0
+.got_i: lea     font_5x5(pc),a2
+        mulu.w  #5,d0
+        adda.w  d0,a2
+        movea.l a3,a1
+        moveq   #4,d0                   ; 5 glyph rows (4 down to 0)
+.dsc_r: move.b  (a2)+,d7
+        tst.w   (a7)                    ; gradient mode?
+        beq.s   .dsc_nc
+        moveq   #2,d4                   ; row 0 (d0=4): white
+        cmpi.w  #4,d0
+        beq.s   .dsc_nc
+        moveq   #15,d4                  ; rows 1..2 (d0=3,2): gold
+        cmpi.w  #2,d0
+        bhs.s   .dsc_nc
+        moveq   #14,d4                  ; rows 3..4 (d0=1,0): orange
+.dsc_nc:
+        move.w  d0,-(a7)
+        moveq   #4,d0                   ; 5 glyph cols
+        move.w  d5,d3                   ; px
+.dsc_x: btst    d0,d7
+        beq.s   .dsc_sk
+        move.w  d0,-(a7)
+        bsr.w   plot_px
+        cmpi.w  #2,d6
+        bne.s   .dsc_1x
+        addq.w  #1,d3
+        bsr.w   plot_px
+        lea     160(a1),a1
+        bsr.w   plot_px
+        subq.w  #1,d3
+        bsr.w   plot_px
+        lea     -160(a1),a1
+.dsc_1x:
+        move.w  (a7)+,d0
+.dsc_sk:
+        add.w   d6,d3
+        dbra    d0,.dsc_x
+        lea     160(a1),a1
+        cmpi.w  #2,d6
+        bne.s   .dsc_r1
+        lea     160(a1),a1
+.dsc_r1:
+        move.w  (a7)+,d0
+        dbra    d0,.dsc_r
+        moveq   #6,d0
+        mulu.w  d6,d0
+        add.w   d0,d5
+        bra.w   .dsc_c
+.dsc_dn:
+        addq.l  #2,a7                   ; pop grad_flag
+        movem.l (a7)+,d0-d7/a0-a3
+        rts
+
+str_title:  dc.b "AI DIFFICULTY",0
+str_hint:   dc.b "CLICK BRAINS TO CHANGE",0
+str_nm:     dc.b "NORMAL (1991)",0
+str_sm:     dc.b "SMART",0
+str_br:     dc.b "BRUTAL",0
+str_cap_nm: dc.b "ORIGINAL 1991 COMPUTER AI",0
+str_cap_sm: dc.b "COORDINATED SQUADS & ALLIANCES",0
+str_cap_br: dc.b "RELENTLESS TACTICS & FAST AI",0
+str_play:   dc.b "PLAY",0
+str_cred:   dc.b "ENHANCED BY DAD_PRG V1.0",0
         even
+
+brain_gfx:
+        dc.b    $00,$01,$54,$15,$40,$00
+        dc.b    $00,$16,$a9,$6a,$94,$00
+        dc.b    $00,$6b,$e9,$6b,$e9,$00
+        dc.b    $01,$be,$a6,$9a,$be,$40
+        dc.b    $06,$e9,$69,$69,$6b,$90
+        dc.b    $1b,$a6,$a9,$6a,$9a,$e4
+        dc.b    $1a,$aa,$59,$65,$aa,$a4
+        dc.b    $6a,$5a,$a9,$6a,$a5,$a9
+        dc.b    $6e,$a9,$69,$69,$6a,$b9
+        dc.b    $6a,$9a,$a9,$6a,$a6,$a9
+        dc.b    $6a,$aa,$69,$69,$aa,$a9
+        dc.b    $1a,$5a,$a9,$6a,$a5,$a4
+        dc.b    $1a,$a9,$69,$69,$6a,$a4
+        dc.b    $06,$aa,$a9,$6a,$aa,$90
+        dc.b    $01,$6a,$95,$56,$a9,$40
+        dc.b    $00,$15,$46,$91,$54,$00
+        dc.b    $00,$00,$06,$90,$00,$00
+        dc.b    $00,$00,$06,$90,$00,$00
+        dc.b    $00,$00,$01,$40,$00,$00
+        dc.b    $00,$00,$00,$00,$00,$00
+
+font_5x5:
+        dc.b    $0e,$11,$1f,$11,$11     ; A
+        dc.b    $1e,$11,$1e,$11,$1e     ; B
+        dc.b    $0e,$11,$10,$11,$0e     ; C
+        dc.b    $1e,$11,$11,$11,$1e     ; D
+        dc.b    $1f,$10,$1e,$10,$1f     ; E
+        dc.b    $1f,$10,$1e,$10,$10     ; F
+        dc.b    $0e,$10,$13,$11,$0e     ; G
+        dc.b    $11,$11,$1f,$11,$11     ; H
+        dc.b    $0e,$04,$04,$04,$0e     ; I
+        dc.b    $01,$01,$01,$11,$0e     ; J
+        dc.b    $11,$12,$1c,$12,$11     ; K
+        dc.b    $10,$10,$10,$10,$1f     ; L
+        dc.b    $11,$1b,$15,$11,$11     ; M
+        dc.b    $11,$19,$15,$13,$11     ; N
+        dc.b    $0e,$11,$11,$11,$0e     ; O
+        dc.b    $1e,$11,$1e,$10,$10     ; P
+        dc.b    $0e,$11,$15,$12,$0d     ; Q
+        dc.b    $1e,$11,$1e,$12,$11     ; R
+        dc.b    $0f,$10,$0e,$01,$1e     ; S
+        dc.b    $1f,$04,$04,$04,$04     ; T
+        dc.b    $11,$11,$11,$11,$0e     ; U
+        dc.b    $11,$11,$11,$0a,$04     ; V
+        dc.b    $11,$11,$15,$1b,$11     ; W
+        dc.b    $11,$0a,$04,$0a,$11     ; X
+        dc.b    $11,$11,$0a,$04,$04     ; Y
+        dc.b    $1f,$02,$04,$08,$1f     ; Z
+        dc.b    $0e,$13,$15,$19,$0e     ; 0
+        dc.b    $04,$0c,$04,$04,$0e     ; 1
+        dc.b    $0e,$11,$06,$08,$1f     ; 2
+        dc.b    $1e,$01,$0e,$01,$1e     ; 3
+        dc.b    $12,$12,$1f,$02,$02     ; 4
+        dc.b    $1f,$10,$1e,$01,$1e     ; 5
+        dc.b    $0e,$10,$1e,$11,$0e     ; 6
+        dc.b    $1f,$01,$02,$04,$04     ; 7
+        dc.b    $0e,$11,$0e,$11,$0e     ; 8
+        dc.b    $0e,$11,$0f,$01,$0e     ; 9
+        dc.b    $00,$00,$00,$00,$00     ; 36: space
+        dc.b    $00,$00,$00,$00,$04     ; 37: .
+        dc.b    $00,$00,$00,$00,$1f     ; 38: _
+        dc.b    $00,$04,$00,$04,$00     ; 39: :
+        dc.b    $04,$08,$08,$08,$04     ; 40: (
+        dc.b    $04,$02,$02,$02,$04     ; 41: )
+        dc.b    $0c,$12,$0c,$12,$0d     ; 42: &
+        even
+
+; ---- Phase 4: AI Enhancements ----
+; $0d0030: ai_init_island (replaces $01a136..$01a143; d1=3, d2=base speed)
+ai_init_island:
+        movem.l d0/a0,-(a7)
+        move.b  AI_MODE.l,d0
+        beq.s   .ai_spd_ok
+        cmpi.b  #1,d0
+        bne.s   .ai_br_spd
+        move.w  d2,d0
+        divu.w  #6,d0
+        add.w   d0,d2                   ; SMART: +16% speed
+        bra.s   .ai_spd_ok
+.ai_br_spd:
+        move.w  d2,d0
+        add.w   d0,d0
+        divu.w  #5,d0
+        add.w   d0,d2                   ; BRUTAL: +40% speed
+.ai_spd_ok:
+        lea     $8840.l,a1
+.ai_lp: movea.l (a1)+,a2
+        move.w  d2,(a2)
+        dbra    d1,.ai_lp
+
+        ; Apply tuned or stock god personality weights
+        lea     ai_prof_stock(pc),a0
+        tst.b   AI_MODE.l
+        beq.s   .ai_prof
+        lea     ai_prof_tuned(pc),a0
+.ai_prof:
+        ; Scarlet ($00beb8): +$18, +$1a, +$22
+        lea     $00beb8.l,a1
+        move.w  (a0)+,$18(a1)
+        move.w  (a0)+,$1a(a1)
+        move.w  (a0)+,$22(a1)
+        ; Oberon ($00be80): +$18, +$28, +$36
+        lea     $00be80.l,a1
+        move.w  (a0)+,$18(a1)
+        move.w  (a0)+,$28(a1)
+        move.w  (a0)+,$36(a1)
+        ; Caesar ($00bef0): +$18, +$1a, +$1c, +$2e
+        lea     $00bef0.l,a1
+        move.w  (a0)+,$18(a1)
+        move.w  (a0)+,$1a(a1)
+        move.w  (a0)+,$1c(a1)
+        move.w  (a0)+,$2e(a1)
+        ; Madcap ($00be48): +$10..+$16, +$18, +$22
+        lea     $00be48.l,a1
+        move.w  (a0)+,$10(a1)
+        move.w  (a0)+,$12(a1)
+        move.w  (a0)+,$14(a1)
+        move.w  (a0)+,$16(a1)
+        move.w  (a0)+,$18(a1)
+        move.w  (a0)+,$22(a1)
+        movem.l (a7)+,d0/a0
+        rts
+
+ai_prof_stock:
+        dc.w    25,100,30               ; Scarlet
+        dc.w    20,50,34                ; Oberon
+        dc.w    15,150,200,50           ; Caesar
+        dc.w    30,30,30,30,50,50       ; Madcap
+ai_prof_tuned:
+        dc.w    35,130,45               ; Scarlet
+        dc.w    30,65,50                ; Oberon
+        dc.w    30,150,250,65           ; Caesar
+        dc.w    50,50,50,50,55,60       ; Madcap
+
+; $0d0034: ai_attack_chance (replaces $00cf1a..$00cf25; sets C for bcc $d07e)
+ai_attack_chance:
+        move.w  #$64,d0
+        jsr     $60ac.w
+        move.w  $18(a6),d1
+        tst.b   AI_MODE.l
+        beq.s   .aac_cmp
+        cmpi.w  #20,$404(a0)
+        blo.s   .aac_cmp
+        addi.w  #30,d1
+        cmpi.b  #2,AI_MODE.l
+        bne.s   .aac_cap
+        addi.w  #20,d1
+.aac_cap:
+        cmpi.w  #95,d1
+        bls.s   .aac_cmp
+        move.w  #95,d1
+.aac_cmp:
+        cmp.w   d1,d0
+        rts
+
+; $0d0038: ai_attack_gate (replaces $00cfa0..$00cfa5; jumps to $00cfa6 or $00d07e)
+ai_attack_gate:
+        move.w  d0,d4
+        tst.b   AI_MODE.l
+        beq.s   .aag_ok
+        cmpi.w  #4,$3fe(a1)
+        beq.s   .aag_ok
+        tst.w   d7
+        beq.s   .aag_ok
+        move.w  d7,d0
+        cmpi.b  #2,AI_MODE.l
+        bne.s   .aag_sm
+        move.w  d7,d1
+        lsr.w   #2,d1
+        add.w   d1,d0
+        cmpi.w  #8,d0
+        bhs.s   .aag_chk
+        moveq   #8,d0
+        bra.s   .aag_chk
+.aag_sm:
+        cmpi.w  #6,d0
+        bhs.s   .aag_chk
+        moveq   #6,d0
+.aag_chk:
+        cmp.w   $404(a0),d0
+        bls.s   .aag_w
+        cmpi.w  #25,$404(a0)
+        bhs.s   .aag_w
+        jmp     $00d07e.l
+.aag_w: cmp.w   d0,d4
+        bhs.s   .aag_ok
+        move.w  d0,d4
+.aag_ok:
+        move.w  $3fe(a0),d0
+        jmp     $00cfa6.l
+
+; Helper: count sectors per god -> d2=my_cnt, d3=human_cnt, d4=max_cnt
+ai_count_sectors:
+        movem.l d0/d5-d6/a2-a3,-(a7)
+        subq.l  #8,a7                   ; 4 words: counts[0..3]
+        clr.l   (a7)
+        clr.l   4(a7)
+        movea.l $22fce.l,a2
+        moveq   #15,d5
+.acs_lp:
+        btst    #7,$448(a2)
+        beq.s   .acs_nx
+        move.w  $3fe(a2),d0
+        cmpi.w  #4,d0
+        bhs.s   .acs_nx
+        add.w   d0,d0
+        addq.w  #1,0(a7,d0.w)
+.acs_nx:
+        adda.l  #$44a,a2
+        dbra    d5,.acs_lp
+        move.w  d7,d0
+        add.w   d0,d0
+        move.w  0(a7,d0.w),d2           ; my_cnt
+        move.w  $6386.w,d0
+        add.w   d0,d0
+        move.w  0(a7,d0.w),d3           ; human_cnt
+        moveq   #0,d4                   ; max_cnt
+        moveq   #3,d5
+        movea.l a7,a3
+.acs_mx:
+        move.w  (a3)+,d0
+        cmp.w   d4,d0
+        bls.s   .acs_m2
+        move.w  d0,d4
+.acs_m2:
+        dbra    d5,.acs_mx
+        addq.l  #8,a7
+        movem.l (a7)+,d0/d5-d6/a2-a3
+        rts
+
+; $0d003c: ai_betray_chance (replaces $00c9ae..$00c9b9; sets C for bcc $c9dc)
+ai_betray_chance:
+        move.w  #$64,d0
+        jsr     $60ac.w
+        move.w  $36(a6),d1
+        tst.b   AI_MODE.l
+        beq.s   .abc_cmp
+        movem.l d2-d4,-(a7)
+        bsr.s   ai_count_sectors
+        cmp.w   d4,d3
+        blo.s   .abc_not_h
+        cmpi.w  #4,d3
+        blo.s   .abc_not_h
+        cmp.w   d4,d2
+        bhs.s   .abc_not_h
+        addi.w  #25,d1
+        bra.s   .abc_clmp
+.abc_not_h:
+        cmp.w   d4,d2
+        bhs.s   .abc_clmp
+        subi.w  #20,d1
+.abc_clmp:
+        movem.l (a7)+,d2-d4
+        bsr.s   ai_clamp_pct
+.abc_cmp:
+        cmp.w   d1,d0
+        rts
+
+; $0d0040: ai_offer_chance (replaces $00c9dc..$00c9e7; sets C for bcc $cdc8)
+ai_offer_chance:
+        move.w  #$64,d0
+        jsr     $60ac.w
+        move.w  $32(a6),d1
+        tst.b   AI_MODE.l
+        beq.s   .aoc_cmp
+        movem.l d2-d4,-(a7)
+        bsr.w   ai_count_sectors
+        cmp.w   d4,d3
+        blo.s   .aoc_not_h
+        cmpi.w  #4,d3
+        blo.s   .aoc_not_h
+        cmp.w   d4,d2
+        bhs.s   .aoc_not_h
+        subi.w  #30,d1
+        bra.s   .aoc_clmp
+.aoc_not_h:
+        cmp.w   d4,d2
+        bhs.s   .aoc_clmp
+        addi.w  #25,d1
+.aoc_clmp:
+        movem.l (a7)+,d2-d4
+        bsr.s   ai_clamp_pct
+.aoc_cmp:
+        cmp.w   d1,d0
+        rts
+
+; Clamp signed d1.w to [5, 95]
+ai_clamp_pct:
+        cmpi.w  #5,d1
+        bge.s   .acp_hi
+        moveq   #5,d1
+        rts
+.acp_hi:
+        cmpi.w  #95,d1
+        ble.s   .acp_ok
+        move.w  #95,d1
+.acp_ok:
+        rts
