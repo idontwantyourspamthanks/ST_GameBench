@@ -21,8 +21,11 @@ HAS_BLIT equ V+44               ; byte: $ff if STE Blitter present, 0 otherwise
 HAS_STE_PAL equ V+45            ; byte: $ff if STE/Falcon 12-bit palette present
 AI_MODE  equ V+46               ; byte: 0=NORMAL, 1=SMART, 2=BRUTAL
 IN_DIFF  equ V+47               ; byte: $ff while inside setup_screen
+ISLAND_SEL equ V+48             ; byte: 0=Aloha, 1..27=Skirmish, 28..33=Custom Pack
+PATCHED_SLOT equ V+49           ; byte: $ff if none, else patched slot 0..27
 HDBASE   equ V+$40              ; 64 B: "C:\...\DATA\"
 PATHBUF  equ V+$80              ; 128 B: full path buffer
+PATCHED_BAK  equ V+$100         ; 20 B: backup of patched slot (16B layout + 4B name)
 
 STKTOP   equ $0d6ffc            ; private stack ($0d6000..$0d6ffc)
 STRM_BUF equ $0d2000            ; 12 KB streaming / chunk buffer ($0d2000..$0d4fff)
@@ -49,7 +52,8 @@ MFP      equ $fffffa00
         bra.w   ai_attack_gate  ; $0d0038: replaces $00cfa0 (anti-drip-feed gate)
         bra.w   ai_betray_chance ; $0d003c: replaces $00c9ae (underdog betrayal)
         bra.w   ai_offer_chance ; $0d0040: replaces $00c9dc (underdog alliance)
-        bra.w   setup_screen    ; $0d0044: replaces $019b84 (AI difficulty select)
+        bra.w   setup_screen    ; $0d0044: replaces $019b84 (Game Setup screen)
+        bra.w   start_island_hook ; $0d0048: replaces $0183f4 (Skirmish/Custom Pack)
 
 ; ---- $0d0000: copy MLM (a0) to $004000, patch, and launch ----
 ; Runs from $0d0000 so it never gets overwritten by the copy to $004000..$026c6c.
@@ -176,6 +180,11 @@ res_launch:
         move.w  #$4eb9,$00c9dc.l        ; jsr ai_offer_chance
         move.l  #$000d0040,$00c9de.l
         move.w  #$6004,$00c9e2.l        ; bra.s $00c9e8
+
+        ; 13. Phase 5 Skirmish & Custom Island Pack
+        move.w  #$4eb9,$0183f4.l        ; jsr start_island_hook
+        move.l  #$000d0048,$0183f6.l
+        move.w  #$4e71,$0183fa.l        ; nop
 
         jmp     $004000.w
 
@@ -949,25 +958,53 @@ setup_screen:
         cmp.w   $40c2.w,d0
         beq.s   .ss_vbl
         jsr     $6070.w                 ; latch mouse
+        jsr     $6026.w                 ; latch scancode $40d6 -> $40d8
         jsr     $6020.w                 ; read keyboard -> d0
         cmpi.w  #$20,d0                 ; Space -> Play
         beq.w   .ss_play
         cmpi.w  #$0d,d0                 ; Return -> Play
         beq.w   .ss_play
         cmpi.w  #$41,d0                 ; 'A'
-        beq.s   .ss_cyc
+        beq.w   .ss_cyc
         cmpi.w  #$61,d0                 ; 'a'
-        beq.s   .ss_cyc
+        beq.w   .ss_cyc
+        cmpi.w  #$53,d0                 ; 'S' -> Skirmish picker
+        beq.s   .ss_skirm
+        cmpi.w  #$73,d0                 ; 's'
+        beq.s   .ss_skirm
+        cmpi.w  #$43,d0                 ; 'C' -> Custom Pack picker
+        beq.s   .ss_cust
+        cmpi.w  #$63,d0                 ; 'c'
+        beq.s   .ss_cust
         cmpi.w  #$31,d0                 ; '1'..'3'
-        blo.s   .ss_chk_m
+        blo.w   .ss_chk_m
         cmpi.w  #$33,d0
-        bhi.s   .ss_chk_m
+        bhi.w   .ss_chk_m
         subi.w  #$31,d0
         move.b  d0,AI_MODE.l
         moveq   #0,d0
         jsr     $0cf008.l
         bsr.w   .ss_draw2
-        bra.s   .ss_loop
+        bra.w   .ss_loop
+
+.ss_camp:
+        clr.b   ISLAND_SEL.l
+        moveq   #0,d0
+        jsr     $0cf008.l
+        bsr.w   .ss_draw2
+        bra.w   .ss_loop
+.ss_skirm:
+        moveq   #0,d0
+        jsr     $0cf008.l
+        bsr.w   pick_skirmish
+        bsr.w   .ss_draw2
+        bra.w   .ss_loop
+.ss_cust:
+        moveq   #0,d0
+        jsr     $0cf008.l
+        bsr.w   pick_custom
+        bsr.w   .ss_draw2
+        bra.w   .ss_loop
 
 .ss_cyc:
         addq.b  #1,AI_MODE.l
@@ -978,22 +1015,46 @@ setup_screen:
         moveq   #0,d0
         jsr     $0cf008.l
         bsr.w   .ss_draw2
-        bra.s   .ss_loop
+        bra.w   .ss_loop
 
 .ss_chk_m:
         tst.b   $40a6.w
-        beq.s   .ss_loop
-        ; Brain box (84, 46, 208, 62)
+        beq.w   .ss_loop
+        ; Brain box (84, 34, 208, 54)
         move.w  #84,d1
-        move.w  #46,d2
+        move.w  #34,d2
         move.w  #208,d3
-        move.w  #62,d4
+        move.w  #54,d4
         jsr     $012406.l
         tst.l   d0
         bne.s   .ss_cyc
-        ; PLAY button (104, 145, 112, 24)
-        move.w  #104,d1
-        move.w  #145,d2
+        ; CAMPAIGN tab (84, 94, 68, 20)
+        move.w  #84,d1
+        move.w  #94,d2
+        move.w  #68,d3
+        move.w  #20,d4
+        jsr     $012406.l
+        tst.l   d0
+        bne.w   .ss_camp
+        ; SKIRMISH tab (154, 94, 68, 20)
+        move.w  #154,d1
+        move.w  #94,d2
+        move.w  #68,d3
+        move.w  #20,d4
+        jsr     $012406.l
+        tst.l   d0
+        bne.w   .ss_skirm
+        ; CUSTOM tab (224, 94, 68, 20)
+        move.w  #224,d1
+        move.w  #94,d2
+        move.w  #68,d3
+        move.w  #20,d4
+        jsr     $012406.l
+        tst.l   d0
+        bne.w   .ss_cust
+        ; PLAY button (132, 136, 112, 24) - centered under plaques (x=188)
+        move.w  #132,d1
+        move.w  #136,d2
         move.w  #112,d3
         move.w  #24,d4
         jsr     $012406.l
@@ -1033,14 +1094,14 @@ setup_screen:
         ; Selected god's native portrait on left (22, 57)
         bsr.w   draw_god_portrait
 
-        ; Shaded 3D gold title: "AI DIFFICULTY" at (82, 14)
+        ; Shaded 3D gold title: "GAME SETUP" at (100, 10)
         lea     str_title(pc),a0
-        move.w  #82,d5
-        move.w  #14,d2
+        move.w  #100,d5
+        move.w  #10,d2
         bsr.w   draw_str_shaded
 
-        ; Beveled divider line at y=34, x=36..283
-        lea     34*160(a6),a1
+        ; Beveled divider line at y=26, x=36..283
+        lea     26*160(a6),a1
         move.w  #36,d3
         moveq   #6,d4
 .ss_div:
@@ -1065,114 +1126,445 @@ setup_screen:
         moveq   #12,d4
         moveq   #7,d0
         move.w  #84,d1
-        move.w  #46,d2
+        move.w  #34,d2
         move.w  #208,d3
-        move.w  #62,d5
+        move.w  #54,d5
         bsr.w   draw_bevel_box
         move.w  #176,d5
-        move.w  #58,d2
+        move.w  #42,d2
         bsr.w   draw_brain
         lea     str_nm(pc),a0
-        move.w  #121,d5
+        move.w  #149,d5
         moveq   #12,d4
-        lea     str_cap_nm(pc),a4
-        move.w  #85,d6
         bra.w   .m_txt
 
 .m_sm:  ; SMART (1): cyan (13) / blue (9), 2 brains at x=156, 196
         moveq   #13,d4
         moveq   #9,d0
         move.w  #84,d1
-        move.w  #46,d2
+        move.w  #34,d2
         move.w  #208,d3
-        move.w  #62,d5
+        move.w  #54,d5
         bsr.w   draw_bevel_box
         move.w  #156,d5
-        move.w  #58,d2
+        move.w  #42,d2
         bsr.w   draw_brain
         move.w  #196,d5
-        move.w  #58,d2
+        move.w  #42,d2
         bsr.w   draw_brain
         lea     str_sm(pc),a0
-        move.w  #145,d5
+        move.w  #173,d5
         moveq   #13,d4
-        lea     str_cap_sm(pc),a4
-        move.w  #70,d6
         bra.s   .m_txt
 
 .m_br:  ; BRUTAL (2): red (10) / dark brown (8), 3 brains at x=136, 176, 216
         moveq   #10,d4
         moveq   #8,d0
         move.w  #84,d1
-        move.w  #46,d2
+        move.w  #34,d2
         move.w  #208,d3
-        move.w  #62,d5
+        move.w  #54,d5
         bsr.w   draw_bevel_box
         move.w  #136,d5
-        move.w  #58,d2
+        move.w  #42,d2
         bsr.w   draw_brain
         move.w  #176,d5
-        move.w  #58,d2
+        move.w  #42,d2
         bsr.w   draw_brain
         move.w  #216,d5
-        move.w  #58,d2
+        move.w  #42,d2
         bsr.w   draw_brain
         lea     str_br(pc),a0
-        move.w  #142,d5
+        move.w  #170,d5
         moveq   #10,d4
-        lea     str_cap_br(pc),a4
-        move.w  #76,d6
 
 .m_txt:
-        ; Difficulty name at y=117 with 1px shadow
+        ; Difficulty name inside Brain Plaque at y=67 with 1px shadow
         move.w  d4,-(a7)
         addq.w  #1,d5
-        move.w  #118,d2
+        move.w  #68,d2
         moveq   #8,d4
         moveq   #1,d1
         bsr.w   draw_str_c
         subq.w  #1,d5
-        move.w  #117,d2
+        move.w  #67,d2
         move.w  (a7)+,d4
         bsr.w   draw_str_c
-        ; Caption at y=128, light grey (1)
-        movea.l a4,a0
-        move.w  d6,d5
-        move.w  #128,d2
-        moveq   #1,d4
-        moveq   #1,d1
-        bsr.w   draw_str_c
 
-        ; Hint inside brain box at y=96, grey (5)
+        ; Hint inside Brain Plaque at y=77, grey (5)
         lea     str_hint(pc),a0
         move.w  #122,d5
-        move.w  #96,d2
+        move.w  #77,d2
         moveq   #5,d4
         moveq   #1,d1
         bsr.w   draw_str_c
 
-        ; Beveled 3D PLAY button (104, 145, 112, 24)
-        move.w  #104,d1
-        move.w  #145,d2
+        ; 3-Tab Mode Selector at y=94 (CAMPAIGN | SKIRMISH | CUSTOM)
+        ; Tab 0: CAMPAIGN (84, 94, 68, 20)
+        moveq   #5,d4
+        moveq   #4,d0
+        tst.b   ISLAND_SEL.l
+        bne.s   .t0_d
+        moveq   #13,d4
+        moveq   #9,d0
+.t0_d:  move.w  #84,d1
+        move.w  #94,d2
+        move.w  #68,d3
+        move.w  #20,d5
+        bsr.w   draw_bevel_box
+        lea     str_camp(pc),a0
+        move.w  #94,d5
+        move.w  #102,d2
+        moveq   #2,d4
+        moveq   #1,d1
+        bsr.w   draw_str_c
+
+        ; Tab 1: SKIRMISH (154, 94, 68, 20)
+        moveq   #5,d4
+        moveq   #4,d0
+        move.b  ISLAND_SEL.l,d1
+        beq.s   .t1_d
+        cmpi.b  #28,d1
+        bhs.s   .t1_d
+        moveq   #13,d4
+        moveq   #9,d0
+.t1_d:  move.w  #154,d1
+        move.w  #94,d2
+        move.w  #68,d3
+        move.w  #20,d5
+        bsr.w   draw_bevel_box
+        lea     str_skirm(pc),a0
+        move.w  #164,d5
+        move.w  #102,d2
+        moveq   #2,d4
+        moveq   #1,d1
+        bsr.w   draw_str_c
+
+        ; Tab 2: CUSTOM (224, 94, 68, 20)
+        moveq   #5,d4
+        moveq   #4,d0
+        cmpi.b  #28,ISLAND_SEL.l
+        blo.s   .t2_d
+        moveq   #15,d4
+        moveq   #6,d0
+.t2_d:  move.w  #224,d1
+        move.w  #94,d2
+        move.w  #68,d3
+        move.w  #20,d5
+        bsr.w   draw_bevel_box
+        lea     str_cust_tab(pc),a0
+        move.w  #240,d5
+        move.w  #102,d2
+        moveq   #2,d4
+        moveq   #1,d1
+        bsr.w   draw_str_c
+
+        ; Selected Island Name centered at (188, 122)
+        moveq   #0,d0
+        move.b  ISLAND_SEL.l,d0
+        cmpi.b  #28,d0
+        bhs.s   .is_cnm
+        lsl.w   #2,d0
+        lea     $01809c.l,a0
+        movea.l 0(a0,d0.w),a0
+        moveq   #2,d4                   ; white
+        bra.s   .is_nm
+.is_cnm:
+        subi.w  #28,d0
+        lsl.w   #2,d0
+        lea     cust_names(pc),a0
+        movea.l 0(a0,d0.w),a0
+        moveq   #15,d4                  ; gold
+.is_nm:
+        movea.l a0,a1
+        moveq   #0,d1
+.is_ln: tst.b   (a1)+
+        beq.s   .is_gotl
+        addq.w  #1,d1
+        bra.s   .is_ln
+.is_gotl:
+        mulu.w  #3,d1
+        move.w  #188,d5
+        sub.w   d1,d5
+        move.w  #122,d2
+        moveq   #1,d1
+        bsr.w   draw_str_c
+
+        ; Beveled 3D PLAY button (132, 136, 112, 24) - centered under plaques (x=188)
+        move.w  #132,d1
+        move.w  #136,d2
         move.w  #112,d3
         move.w  #24,d5
         moveq   #15,d4
         moveq   #6,d0
         bsr.w   draw_bevel_box
         lea     str_play(pc),a0
-        move.w  #136,d5
-        move.w  #152,d2
+        move.w  #164,d5
+        move.w  #143,d2
         bsr.w   draw_str_shaded
 
-        ; Footer credit at (88, 187), grey (5)
+        ; Footer credit at (88, 178), grey (5)
         lea     str_cred(pc),a0
         move.w  #88,d5
-        move.w  #187,d2
+        move.w  #178,d2
         moveq   #5,d4
         moveq   #1,d1
         bsr.w   draw_str_c
 
         move.w  #1,$40ee.w              ; re-enable VBL cursor draw on clean screen
+        rts
+
+; ---- Cursor-safe screen clear + starfield helper (returns a6 = screen base) ----
+ss_clear_bg:
+        clr.w   $40ee.w
+        move.w  $40c2.w,d0
+.sc_v:  cmp.w   $40c2.w,d0
+        beq.s   .sc_v
+        clr.l   $6184.l
+        moveq   #0,d0
+        move.b  $ffff8201.w,d0
+        swap    d0
+        move.b  $ffff8203.w,d0
+        lsl.w   #8,d0
+        movea.l d0,a6
+        movea.l a6,a0
+        move.w  #7999,d0
+.sc_cl: clr.l   (a0)+
+        dbra    d0,.sc_cl
+        bsr.w   draw_stars
+        rts
+
+; ---- Skirmish Island Picker (4x7 grid of all 28 islands) ----
+pick_skirmish:
+        movem.l d0-d7/a0-a6,-(a7)
+        bsr.s   ss_clear_bg
+        lea     str_pick_isl(pc),a0
+        move.w  #82,d5
+        move.w  #10,d2
+        bsr.w   draw_str_shaded
+
+        moveq   #0,d7                   ; island idx 0..27
+.ps_lp: move.w  d7,d0
+        ext.l   d0
+        divu.w  #4,d0
+        move.w  d0,d2                   ; row 0..6
+        swap    d0                      ; col 0..3
+        mulu.w  #75,d0
+        addi.w  #12,d0                  ; x = 12 + col*75
+        mulu.w  #19,d2
+        addi.w  #34,d2                  ; y = 34 + row*19
+        move.w  d0,d1
+        move.w  #74,d3
+        move.w  #18,d5
+        moveq   #5,d4
+        moveq   #4,d0
+        cmp.b   ISLAND_SEL.l,d7
+        bne.s   .ps_bx
+        moveq   #13,d4
+        moveq   #9,d0
+.ps_bx: bsr.w   draw_bevel_box
+
+        move.w  d7,d0
+        lsl.w   #2,d0
+        lea     $01809c.l,a0
+        movea.l 0(a0,d0.w),a0
+        move.w  d1,d5
+        addq.w  #4,d5
+        addq.w  #7,d2
+        moveq   #2,d4
+        moveq   #1,d1
+        bsr.w   draw_str_c
+        addq.w  #1,d7
+        cmpi.w  #28,d7
+        blo.s   .ps_lp
+
+        ; BACK button (116, 172, 88, 18)
+        move.w  #116,d1
+        move.w  #172,d2
+        move.w  #88,d3
+        move.w  #18,d5
+        moveq   #15,d4
+        moveq   #6,d0
+        bsr.w   draw_bevel_box
+        lea     str_back(pc),a0
+        move.w  #148,d5
+        move.w  #179,d2
+        moveq   #2,d4
+        moveq   #1,d1
+        bsr.w   draw_str_c
+        move.w  #1,$40ee.w
+        clr.b   $40a6.w
+
+.ps_ev: move.w  $40c2.w,d0
+.ps_v:  cmp.w   $40c2.w,d0
+        beq.s   .ps_v
+        jsr     $6070.w
+        jsr     $6026.w
+        jsr     $6020.w
+        cmpi.w  #$1b,d0                 ; Esc
+        beq.s   .ps_done
+        cmpi.w  #$20,d0                 ; Space
+        beq.s   .ps_done
+        tst.b   $40a6.w
+        beq.s   .ps_ev
+        ; BACK button
+        move.w  #116,d1
+        move.w  #172,d2
+        move.w  #88,d3
+        move.w  #18,d4
+        jsr     $012406.l
+        tst.l   d0
+        bne.s   .ps_done
+        ; Check 28 cells
+        moveq   #0,d7
+.ps_ht: move.w  d7,d0
+        ext.l   d0
+        divu.w  #4,d0
+        move.w  d0,d2
+        swap    d0
+        mulu.w  #75,d0
+        addi.w  #12,d0
+        mulu.w  #19,d2
+        addi.w  #34,d2
+        move.w  d0,d1
+        move.w  #74,d3
+        move.w  #18,d4
+        jsr     $012406.l
+        tst.l   d0
+        bne.s   .ps_hit
+        addq.w  #1,d7
+        cmpi.w  #28,d7
+        blo.s   .ps_ht
+        bra.s   .ps_ev
+.ps_hit:
+        move.b  d7,ISLAND_SEL.l
+.ps_done:
+        moveq   #0,d0
+        jsr     $0cf008.l
+        movem.l (a7)+,d0-d7/a0-a6
+        rts
+
+; ---- Custom Pack Picker (2x3 grid of 6 custom islands) ----
+pick_custom:
+        movem.l d0-d7/a0-a6,-(a7)
+        bsr.w   ss_clear_bg
+        lea     str_cust(pc),a0
+        move.w  #94,d5
+        move.w  #10,d2
+        bsr.w   draw_str_shaded
+
+        moveq   #0,d7                   ; idx 0..5
+.pc_lp: move.w  d7,d0
+        ext.l   d0
+        divu.w  #2,d0
+        move.w  d0,d2                   ; row 0..2
+        swap    d0                      ; col 0..1
+        mulu.w  #144,d0
+        addi.w  #22,d0                  ; x = 22 + col*144
+        mulu.w  #38,d2
+        addi.w  #42,d2                  ; y = 42 + row*38
+        move.w  d0,d1
+        move.w  #132,d3
+        move.w  #32,d5
+        moveq   #15,d4
+        moveq   #6,d0
+        move.w  d7,d6
+        addi.w  #28,d6
+        cmp.b   ISLAND_SEL.l,d6
+        bne.s   .pc_bx
+        moveq   #13,d4
+        moveq   #9,d0
+.pc_bx: bsr.w   draw_bevel_box
+
+        move.w  d7,d0
+        lsl.w   #2,d0
+        lea     cust_names(pc),a0
+        movea.l 0(a0,d0.w),a0
+        move.w  d1,d5
+        addi.w  #12,d5
+        move.w  d2,d6
+        addq.w  #7,d2
+        moveq   #15,d4
+        moveq   #1,d1
+        bsr.w   draw_str_c
+
+        move.w  d7,d0
+        lsl.w   #2,d0
+        lea     cust_ep_strs(pc),a0
+        movea.l 0(a0,d0.w),a0
+        move.w  d6,d2
+        addi.w  #19,d2
+        moveq   #1,d4
+        moveq   #1,d1
+        bsr.w   draw_str_c
+
+        addq.w  #1,d7
+        cmpi.w  #6,d7
+        blo.s   .pc_lp
+
+        ; BACK button (116, 166, 88, 18)
+        move.w  #116,d1
+        move.w  #166,d2
+        move.w  #88,d3
+        move.w  #18,d5
+        moveq   #15,d4
+        moveq   #6,d0
+        bsr.w   draw_bevel_box
+        lea     str_back(pc),a0
+        move.w  #148,d5
+        move.w  #173,d2
+        moveq   #2,d4
+        moveq   #1,d1
+        bsr.w   draw_str_c
+        move.w  #1,$40ee.w
+        clr.b   $40a6.w
+
+.pc_ev: move.w  $40c2.w,d0
+.pc_v:  cmp.w   $40c2.w,d0
+        beq.s   .pc_v
+        jsr     $6070.w
+        jsr     $6026.w
+        jsr     $6020.w
+        cmpi.w  #$1b,d0
+        beq.s   .pc_done
+        cmpi.w  #$20,d0
+        beq.s   .pc_done
+        tst.b   $40a6.w
+        beq.s   .pc_ev
+        move.w  #116,d1
+        move.w  #166,d2
+        move.w  #88,d3
+        move.w  #18,d4
+        jsr     $012406.l
+        tst.l   d0
+        bne.s   .pc_done
+        moveq   #0,d7
+.pc_ht: move.w  d7,d0
+        ext.l   d0
+        divu.w  #2,d0
+        move.w  d0,d2
+        swap    d0
+        mulu.w  #144,d0
+        addi.w  #22,d0
+        mulu.w  #38,d2
+        addi.w  #42,d2
+        move.w  d0,d1
+        move.w  #132,d3
+        move.w  #32,d4
+        jsr     $012406.l
+        tst.l   d0
+        bne.s   .pc_hit
+        addq.w  #1,d7
+        cmpi.w  #6,d7
+        blo.s   .pc_ht
+        bra.s   .pc_ev
+.pc_hit:
+        addi.w  #28,d7
+        move.b  d7,ISLAND_SEL.l
+.pc_done:
+        moveq   #0,d0
+        jsr     $0cf008.l
+        movem.l (a7)+,d0-d7/a0-a6
         rts
 
 ; ---- Graphics helpers for setup_screen ----
@@ -1295,7 +1687,7 @@ draw_god_portrait:
         move.w  #160,12(a7)             ; screen_desc.stride = 160
         movea.l a7,a1
         moveq   #22,d1
-        moveq   #57,d2
+        moveq   #48,d2
         jsr     $004b06.w
         adda.w  #16,a7
         movem.l (a7)+,d0-d2/a0-a1
@@ -1464,8 +1856,16 @@ dsc_entry:
         moveq   #41,d0
         bra.s   .got_i
 .n_rp:  cmpi.b  #'&',-1(a0)
-        bne.s   .got_i
+        bne.s   .n_amp
         moveq   #42,d0
+        bra.s   .got_i
+.n_amp: cmpi.b  #'<',-1(a0)
+        bne.s   .n_lt
+        moveq   #43,d0
+        bra.s   .got_i
+.n_lt:  cmpi.b  #'>',-1(a0)
+        bne.s   .got_i
+        moveq   #44,d0
 .got_i: lea     font_5x5(pc),a2
         mulu.w  #5,d0
         adda.w  d0,a2
@@ -1519,16 +1919,28 @@ dsc_entry:
         movem.l (a7)+,d0-d7/a0-a3
         rts
 
-str_title:  dc.b "AI DIFFICULTY",0
+str_title:  dc.b "GAME SETUP",0
 str_hint:   dc.b "CLICK BRAINS TO CHANGE",0
 str_nm:     dc.b "NORMAL (1991)",0
 str_sm:     dc.b "SMART",0
 str_br:     dc.b "BRUTAL",0
-str_cap_nm: dc.b "ORIGINAL 1991 COMPUTER AI",0
-str_cap_sm: dc.b "COORDINATED SQUADS & ALLIANCES",0
-str_cap_br: dc.b "RELENTLESS TACTICS & FAST AI",0
+str_camp:   dc.b "CAMPAIGN",0
+str_skirm:  dc.b "SKIRMISH",0
+str_cust:   dc.b "CUSTOM PACK",0
+str_cust_tab: dc.b "CUSTOM",0
+str_pick_isl: dc.b "SELECT ISLAND",0
+str_back:   dc.b "BACK",0
 str_play:   dc.b "PLAY",0
 str_cred:   dc.b "ENHANCED BY DAD_PRG V1.0",0
+        even
+cust_ep_strs:
+        dc.l    ep_s0,ep_s1,ep_s2,ep_s3,ep_s4,ep_s5
+ep_s0:  dc.b    "EPOCH 3",0
+ep_s1:  dc.b    "EPOCH 4",0
+ep_s2:  dc.b    "EPOCH 5",0
+ep_s3:  dc.b    "EPOCH 6",0
+ep_s4:  dc.b    "EPOCH 7",0
+ep_s5:  dc.b    "EPOCH 8",0
         even
 
 brain_gfx:
@@ -1597,6 +2009,8 @@ font_5x5:
         dc.b    $04,$08,$08,$08,$04     ; 40: (
         dc.b    $04,$02,$02,$02,$04     ; 41: )
         dc.b    $0c,$12,$0c,$12,$0d     ; 42: &
+        dc.b    $02,$04,$08,$04,$02     ; 43: <
+        dc.b    $08,$04,$02,$04,$08     ; 44: >
         even
 
 ; ---- Phase 4: AI Enhancements ----
@@ -1830,3 +2244,107 @@ ai_clamp_pct:
         move.w  #95,d1
 .acp_ok:
         rts
+
+; ---- Phase 5: Skirmish & Custom Island Pack ($0d0048) ----
+start_island_hook:
+        movem.l d1-d3/a0-a2,-(a7)
+        ; Restore previously patched slot if any
+        moveq   #0,d0
+        move.b  PATCHED_SLOT.l,d0
+        bmi.s   .sih_no_bak
+        lea     PATCHED_BAK.l,a0
+        move.w  d0,d1
+        lsl.w   #4,d1
+        lea     $017c92.l,a1
+        adda.w  d1,a1
+        move.l  (a0)+,(a1)+
+        move.l  (a0)+,(a1)+
+        move.l  (a0)+,(a1)+
+        move.l  (a0)+,(a1)+
+        lsl.w   #2,d0
+        lea     $01809c.l,a1
+        move.l  (a0)+,0(a1,d0.w)
+        lea     $017f6c.l,a1
+        move.l  (a0)+,0(a1,d0.w)
+        st      PATCHED_SLOT.l
+.sih_no_bak:
+        moveq   #0,d0
+        move.b  ISLAND_SEL.l,d0
+        cmpi.b  #28,d0
+        blo.w   .sih_go
+
+        ; Custom Pack (28..33 -> idx 0..5)
+        subi.w  #28,d0
+        move.w  d0,d2                   ; idx
+        mulu.w  #18,d0
+        lea     cust_islands(pc),a0
+        adda.w  d0,a0                   ; a0 = 16B layout + 1B epoch + 1B pad
+        moveq   #0,d0
+        move.b  16(a0),d0
+        mulu.w  #3,d0                   ; slot = epoch * 3
+        move.b  d0,PATCHED_SLOT.l
+
+        ; Backup stock slot -> PATCHED_BAK (24 B)
+        lea     PATCHED_BAK.l,a2
+        move.w  d0,d1
+        lsl.w   #4,d1
+        lea     $017c92.l,a1
+        adda.w  d1,a1
+        move.l  (a1),(a2)+
+        move.l  4(a1),(a2)+
+        move.l  8(a1),(a2)+
+        move.l  12(a1),(a2)+
+        move.w  d0,d1
+        lsl.w   #2,d1
+        lea     $01809c.l,a1
+        move.l  0(a1,d1.w),(a2)+
+        lea     $017f6c.l,a1
+        move.l  0(a1,d1.w),(a2)+
+
+        ; Write custom 16B layout + both name pointers ($01809c & $017f6c)
+        move.w  d0,d1
+        lsl.w   #4,d1
+        lea     $017c92.l,a1
+        adda.w  d1,a1
+        move.l  (a0)+,(a1)+
+        move.l  (a0)+,(a1)+
+        move.l  (a0)+,(a1)+
+        move.l  (a0)+,(a1)+
+        move.w  d0,d1
+        lsl.w   #2,d1
+        lsl.w   #2,d2
+        lea     cust_names(pc),a2
+        move.l  0(a2,d2.w),d3
+        lea     $01809c.l,a1
+        move.l  d3,0(a1,d1.w)
+        lea     $017f6c.l,a1
+        move.l  d3,0(a1,d1.w)
+.sih_go:
+        movem.l (a7)+,d1-d3/a0-a2
+        jsr     $018828.l
+        rts
+
+cust_names:
+        dc.l    cn_0,cn_1,cn_2,cn_3,cn_4,cn_5
+cn_0:   dc.b    "ATLANTIS",0
+cn_1:   dc.b    "VALHALLA",0
+cn_2:   dc.b    "GAUNTLET",0
+cn_3:   dc.b    "CITADEL",0
+cn_4:   dc.b    "RINGWORLD",0
+cn_5:   dc.b    "HYPERION",0
+        even
+
+; 6 Custom Pack Islands: 16B 4x4 tile layout + 1B epoch + 1B pad
+cust_islands:
+        ; 0: ATLANTIS (epoch 2)
+        dc.b    44,45,45,46, 47,48,48,49, 47,48,48,49, 50,51,51,52, 2,0
+        ; 1: VALHALLA (epoch 3)
+        dc.b    9,14,14,10, 13,0,0,13, 11,14,14,12, 0,7,8,0, 3,0
+        ; 2: GAUNTLET (epoch 4)
+        dc.b    7,1,8,0, 0,0,5,0, 0,7,8,0, 0,6,0,0, 4,0
+        ; 3: CITADEL (epoch 5)
+        dc.b    0,27,0,0, 20,23,23,22, 24,23,23,26, 0,28,0,0, 5,0
+        ; 4: RINGWORLD (epoch 6)
+        dc.b    9,10,9,10, 11,12,11,12, 9,10,9,10, 11,12,11,12, 6,0
+        ; 5: HYPERION (epoch 7)
+        dc.b    44,45,46,39, 47,48,49,40, 50,51,52,40, 0,7,8,41, 7,0

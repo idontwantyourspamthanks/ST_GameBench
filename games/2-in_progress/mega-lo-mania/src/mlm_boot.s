@@ -21,6 +21,8 @@ SPL_BASE equ V+40
 HAS_BLIT equ V+44
 HAS_STE_PAL equ V+45
 AI_MODE  equ V+46               ; byte: 0=NORMAL, 1=SMART, 2=BRUTAL
+ISLAND_SEL equ V+48             ; byte: 0=Aloha, 1..27=Skirmish, 28..33=Custom Pack
+PATCHED_SLOT equ V+49           ; byte: $ff if none, else patched slot 0..27
 HDBASE   equ V+$40
 
 SPL_ADDR_2M equ $0e0000
@@ -251,6 +253,8 @@ start:
         clr.b   SAV_DMA.l
         clr.l   SPL_BASE.l
         move.b  #1,AI_MODE.l            ; default AI: SMART
+        clr.b   ISLAND_SEL.l            ; default Island: 0 (Campaign / ALOHA)
+        st      PATCHED_SLOT.l          ; no patched custom island slot yet
         lea     local_hdbase(pc),a0
         lea     HDBASE.l,a2
 .chd:   move.b  (a0)+,(a2)+
