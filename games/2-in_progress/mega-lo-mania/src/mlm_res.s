@@ -4130,6 +4130,11 @@ mode_select_screen:
         moveq   #5,d4
         moveq   #1,d1
         bsr.w   draw_str_c
+        tst.w   $40f6.w
+        bne.s   .ms_pal_ok
+        clr.w   $40c4.w
+        jsr     $481e.w
+.ms_pal_ok:
         move.w  #1,$40ee.w
         clr.b   $40a6.w
 
