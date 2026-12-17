@@ -1769,6 +1769,31 @@ mix_125_stereo:
         lea     vch_table+2*VCH_SIZE(pc), a1 ; Ch 2
         lea     1(a4), a3
         bsr.w   mix_ch_add
+
+        ; Center-mix in-game SFX (am_mode == 2) so Ch1/Ch2 SFX are audible on both ears/mono
+        cmp.b   #2, am_mode
+        bne.s   .mix_done
+        move.l  a4, a0
+        moveq   #124, d2
+.sfx_mono_lp:
+        move.b  (a0), d0
+        ext.w   d0
+        move.b  1(a0), d1
+        ext.w   d1
+        add.w   d1, d0
+        cmp.w   #127, d0
+        ble.s   .sm_no_hi
+        moveq   #127, d0
+        bra.s   .sm_store
+.sm_no_hi:
+        cmp.w   #-128, d0
+        bge.s   .sm_store
+        moveq   #-128, d0
+.sm_store:
+        move.b  d0, (a0)+
+        move.b  d0, (a0)+
+        dbra    d2, .sfx_mono_lp
+.mix_done:
         rts
 
 ; Mix 125 samples from channel a1 into stride-2 buffer a3 (REPLACE)
@@ -2176,6 +2201,8 @@ patch_hwscroll_flip:
         movem.l 2(a0, d0.w), d0-d7
         movem.l d0-d7, $ffff8240.w
         move.w  #$ffff, (a0)
+        clr.b   hw_bg_valid0
+        clr.b   hw_bg_valid1
 .hws_no_pal:
         bsr.w   hws_wait_pending_vbl
 
