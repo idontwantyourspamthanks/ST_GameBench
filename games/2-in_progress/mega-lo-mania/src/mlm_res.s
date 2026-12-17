@@ -62,6 +62,9 @@ NET_NEXT_EPOCH equ V+$1e6       ; byte: 1 if new epoch ($018828), 0 if same ($01
 NET_NEXT_AEC   equ V+$1e7       ; byte: synced $17aec completed count
 NET_NEXT_AE8   equ V+$1e8       ; 3 B: synced $17ae8..$17aea completed flags
 NET_NEXT_SEED  equ V+$1ec       ; word: synced $40c2 PRNG seed
+NET_PLAY_PEND  equ V+$1ee       ; byte: $ff when PKT_PLAY pending
+NET_PLAY_ISL   equ V+$1ef       ; byte: target island index from PKT_PLAY
+NET_SKIP_PEND  equ V+$1f0       ; byte: $ff when PKT_SKIP pending
 
         org     $0d0000
 
@@ -111,6 +114,10 @@ NET_NEXT_SEED  equ V+$1ec       ; word: synced $40c2 PRNG seed
         bra.w   net_lose_next   ; $0d00a8: replaces $01992a / $019a50 (2P lose -> next)
         bra.w   net_state1_hook ; $0d00ac: replaces $0191ee (state 1 PKT_NEXT check)
         bra.w   net_state2_hook ; $0d00b0: replaces $019204 (state 2 PKT_NEXT check)
+        bra.w   net_play_island ; $0d00b4: replaces $0165c6 (PLAY ISLAND -> PKT_PLAY)
+        bra.w   net_state7_hook ; $0d00b8: replaces $019246 (state 7 immediate pull)
+        bra.w   net_state5_hook ; $0d00bc: replaces $01925c (state 5 immediate pull)
+        bra.w   net_state6_hook ; $0d00c0: replaces $019230 (state 6 PKT_SKIP pull)
 
 ; ---- $0d0000: copy MLM (a0) to $004000, patch, and launch ----
 ; Runs from $0d0000 so it never gets overwritten by the copy to $004000..$026c6c.
@@ -294,6 +301,10 @@ res_launch:
         move.l  #$000d00a8,$019a52.l    ; net_lose_next ($019a50: jsr $0188b0.l)
         move.l  #$000d00ac,$0191f0.l    ; net_state1_hook ($0191ee: jsr $019ed2.l)
         move.l  #$000d00b0,$019206.l    ; net_state2_hook ($019204: jsr $019be8.l)
+        move.l  #$000d00b4,$0165c8.l    ; net_play_island ($0165c6: jsr $019b9a.l)
+        move.l  #$000d00b8,$019248.l    ; net_state7_hook ($019246: jsr $0197de.l)
+        move.l  #$000d00bc,$01925e.l    ; net_state5_hook ($01925c: jsr $019964.l)
+        move.l  #$000d00c0,$019232.l    ; net_state6_hook ($019230: jsr $019382.l)
 
         jmp     $004000.w
 
@@ -3009,7 +3020,11 @@ net_poll_tick:
         cmpi.b  #6,d0                   ; PKT_CMD?
         beq.s   .np_cm
         cmpi.b  #9,d0                   ; PKT_NEXT?
-        beq.s   .np_nx
+        beq.w   .np_nx
+        cmpi.b  #10,d0                  ; PKT_PLAY?
+        beq.w   .np_py
+        cmpi.b  #11,d0                  ; PKT_SKIP?
+        beq.w   .np_sk
         cmpi.b  #4,d0                   ; PKT_CHAT?
         bne.s   .npt_rx
         lea     str_p2(pc),a1
@@ -3042,7 +3057,7 @@ net_poll_tick:
 .np_pl1:
         move.b  d0,NET_PEER_MEN.l
         st      NET_PEER_PLACED.l
-        bra.s   .npt_rx
+        bra.w   .npt_rx
 .np_cm:
         cmpi.w  #4,$017a74.l
         bne.w   .npt_rx
@@ -3062,6 +3077,15 @@ net_poll_tick:
         move.b  7(a0),d0
         move.w  d0,NET_NEXT_SEED.l
         st      NET_NEXT_PEND.l
+        bra.w   .npt_rx
+.np_py:
+        cmpi.b  #1,d1
+        blo.w   .npt_rx
+        move.b  (a0),NET_PLAY_ISL.l
+        st      NET_PLAY_PEND.l
+        bra.w   .npt_rx
+.np_sk:
+        st      NET_SKIP_PEND.l
         bra.w   .npt_rx
 
 .npt_tx:
@@ -3984,9 +4008,9 @@ net_exec_cmd:
 mode_or_select:
         tst.b   MODE_PICKED.l
         bne.s   .mos_sel
-        tst.w   $40f6.w                 ; wait for fade-in before showing Mode Select
-        beq.w   .mos_raw
         bsr.w   mode_select_screen
+        move.w  #2,$0191ae.l            ; force clean redraw of Player Select on both buffers
+        clr.b   $40a6.w                 ; clear residual click
 .mos_sel:
         tst.b   NET_ACTIVE.l
         beq.w   .mos_raw
@@ -4261,6 +4285,8 @@ net_link_pre:
         st      NET_PEER_GOD.l          ; $ff = peer hasn't picked yet
         clr.b   NET_PEER_PLACED.l
         clr.b   NET_NEXT_PEND.l
+        clr.b   NET_PLAY_PEND.l
+        clr.b   NET_SKIP_PEND.l
         moveq   #0,d0
         jsr     $0cf008.l
         ori.b   #$04,ccr                ; Z=1
@@ -4281,6 +4307,8 @@ net_send_next:
         movem.l d0-d1/a0,-(a7)
         clr.b   NET_PEER_PLACED.l
         clr.b   NET_NEXT_PEND.l
+        clr.b   NET_PLAY_PEND.l
+        clr.b   NET_SKIP_PEND.l
         lea     NET_TX_BUF.l,a0
         move.b  d0,(a0)                 ; next_isl
         move.b  d1,1(a0)                ; is_new_epoch
@@ -4320,6 +4348,8 @@ net_apply_next:
         movem.l d0-d7/a0-a6,-(a7)
         clr.b   NET_NEXT_PEND.l
         clr.b   NET_PEER_PLACED.l
+        clr.b   NET_PLAY_PEND.l
+        clr.b   NET_SKIP_PEND.l
         move.b  NET_NEXT_AE8.l,$017ae8.l
         move.b  NET_NEXT_AE8+1.l,$017ae9.l
         move.b  NET_NEXT_AE8+2.l,$017aea.l
@@ -4356,9 +4386,16 @@ net_lose_next:
         tst.b   NET_ACTIVE.l
         beq.s   .nln_1p
         tst.b   NET_NEXT_PEND.l
-        beq.s   .nln_1p
+        beq.s   .nln_sk
         bsr.w   net_apply_next
         rts
+.nln_sk:
+        movem.l d0-d1/a0,-(a7)
+        lea     NET_TX_BUF.l,a0
+        moveq   #11,d0                  ; PKT_SKIP
+        moveq   #0,d1
+        bsr.w   midi_tx_pkt
+        movem.l (a7)+,d0-d1/a0
 .nln_1p:
         jmp     $0188b0.l
 
@@ -4367,8 +4404,22 @@ net_state1_hook:
         tst.b   NET_ACTIVE.l
         beq.s   .ns1_go
         tst.b   NET_NEXT_PEND.l
-        beq.s   .ns1_go
+        beq.s   .ns1_chk_py
         bsr.w   net_apply_next
+.ns1_chk_py:
+        tst.b   NET_PLAY_PEND.l
+        beq.s   .ns1_go
+        clr.b   NET_PLAY_PEND.l
+        move.l  d0,-(a7)
+        moveq   #0,d0
+        move.b  NET_PLAY_ISL.l,d0
+        cmp.w   $017a78.l,d0
+        beq.s   .ns1_pl
+        jsr     $0188b0.l
+.ns1_pl:
+        move.l  (a7)+,d0
+        jsr     $019b9a.l
+        rts
 .ns1_go:
         jmp     $019ed2.l
 
@@ -4382,3 +4433,55 @@ net_state2_hook:
         rts
 .ns2_go:
         jmp     $019be8.l
+
+; $0d00b4: replaces $0165c6 (jsr $019b9a.l) when PLAY ISLAND is clicked
+net_play_island:
+        tst.b   NET_ACTIVE.l
+        beq.s   .npi_go
+        movem.l d0-d1/a0,-(a7)
+        clr.b   NET_PLAY_PEND.l
+        lea     NET_TX_BUF.l,a0
+        move.b  $017a78+1.l,(a0)
+        moveq   #10,d0                  ; PKT_PLAY
+        moveq   #1,d1
+        bsr.w   midi_tx_pkt
+        movem.l (a7)+,d0-d1/a0
+.npi_go:
+        jmp     $019b9a.l
+
+; $0d00b8: replaces $019246 (jsr $0197de.l) in State 7 (lose screen)
+net_state7_hook:
+        tst.b   NET_ACTIVE.l
+        beq.s   .ns7_go
+        tst.b   NET_NEXT_PEND.l
+        beq.s   .ns7_go
+        bsr.w   net_apply_next
+        rts
+.ns7_go:
+        jmp     $0197de.l
+
+; $0d00bc: replaces $01925c (jsr $019964.l) in State 5 (out-of-men screen)
+net_state5_hook:
+        tst.b   NET_ACTIVE.l
+        beq.s   .ns5_go
+        tst.b   NET_NEXT_PEND.l
+        beq.s   .ns5_go
+        bsr.w   net_apply_next
+        rts
+.ns5_go:
+        jmp     $019964.l
+
+; $0d00c0: replaces $019230 (jsr $019382.l) in State 6 (win screen)
+net_state6_hook:
+        tst.b   NET_ACTIVE.l
+        beq.s   .ns6_go
+        tst.b   NET_SKIP_PEND.l
+        beq.s   .ns6_go
+        tst.w   $018e08.l
+        bne.s   .ns6_go
+        tst.w   $40f6.w
+        beq.s   .ns6_go
+        clr.b   NET_SKIP_PEND.l
+        move.b  #1,$40a6.w
+.ns6_go:
+        jmp     $019382.l
