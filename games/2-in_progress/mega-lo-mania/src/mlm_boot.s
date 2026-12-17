@@ -29,6 +29,7 @@ NET_NEXT_PEND equ V+$1e4        ; byte: $ff when PKT_NEXT pending
 NET_PLAY_PEND equ V+$1ee        ; byte: $ff when PKT_PLAY pending
 NET_SKIP_PEND equ V+$1f0        ; byte: $ff when PKT_SKIP pending
 NET_AI_SEEDED equ V+$1f1        ; byte: $ff once State 2 AI PRNG is re-seeded
+NET_PL_Q      equ V+$1f4        ; 16 B: 4 x 4 B placement queue
 MODE_PICKED  equ V+$1e0         ; byte: 0=show 1P/2P mode select, 1=1P, 2=2P linked
 CHAT_TYPING  equ V+$12c         ; byte: $ff while typing chat
 CHAT_TIMER   equ V+$12e         ; word: chat display timer
@@ -270,6 +271,10 @@ start:
         clr.b   NET_PLAY_PEND.l
         clr.b   NET_SKIP_PEND.l
         clr.b   NET_AI_SEEDED.l
+        clr.l   NET_PL_Q.l
+        clr.l   NET_PL_Q+4.l
+        clr.l   NET_PL_Q+8.l
+        clr.l   NET_PL_Q+12.l
         clr.b   MODE_PICKED.l           ; show 1P/2P mode select first
         clr.b   CHAT_TYPING.l
         clr.w   CHAT_TIMER.l

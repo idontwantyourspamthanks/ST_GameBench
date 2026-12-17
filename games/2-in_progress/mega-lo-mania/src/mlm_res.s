@@ -66,6 +66,7 @@ NET_PLAY_PEND  equ V+$1ee       ; byte: $ff when PKT_PLAY pending
 NET_PLAY_ISL   equ V+$1ef       ; byte: target island index from PKT_PLAY
 NET_SKIP_PEND  equ V+$1f0       ; byte: $ff when PKT_SKIP pending
 NET_AI_SEEDED  equ V+$1f1       ; byte: $ff once State 2 AI PRNG is re-seeded
+NET_PL_Q       equ V+$1f4       ; 16 B: 4 x 4 B placement queue (god 0..3)
 
         org     $0d0000
 
@@ -119,6 +120,7 @@ NET_AI_SEEDED  equ V+$1f1       ; byte: $ff once State 2 AI PRNG is re-seeded
         bra.w   net_state7_hook ; $0d00b8: replaces $019246 (state 7 immediate pull)
         bra.w   net_state5_hook ; $0d00bc: replaces $01925c (state 5 immediate pull)
         bra.w   net_state6_hook ; $0d00c0: replaces $019230 (state 6 PKT_SKIP pull)
+        bra.w   net_ai_place_send ; $0d00c4: replaces $019dcc (Host AI PKT_PLACE)
 
 ; ---- $0d0000: copy MLM (a0) to $004000, patch, and launch ----
 ; Runs from $0d0000 so it never gets overwritten by the copy to $004000..$026c6c.
@@ -306,6 +308,7 @@ res_launch:
         move.l  #$000d00b8,$019248.l    ; net_state7_hook ($019246: jsr $0197de.l)
         move.l  #$000d00bc,$01925e.l    ; net_state5_hook ($01925c: jsr $019964.l)
         move.l  #$000d00c0,$019232.l    ; net_state6_hook ($019230: jsr $019382.l)
+        move.l  #$000d00c4,$019dce.l    ; net_ai_place_send ($019dcc: jsr $018cb6.l)
 
         jmp     $004000.w
 
@@ -2675,6 +2678,7 @@ start_island_hook:
         beq.s   .sih_ok
         move.w  NET_SEED.l,$006102.l
         clr.b   NET_PEER_PLACED.l
+        bsr.w   net_clr_plq
 .sih_ok:
         movem.l (a7)+,d1-d3/a0-a2
         jsr     $018828.l
@@ -3019,7 +3023,7 @@ net_poll_tick:
         cmpi.b  #5,d0                   ; PKT_PLACE?
         beq.s   .np_pl
         cmpi.b  #6,d0                   ; PKT_CMD?
-        beq.s   .np_cm
+        beq.w   .np_cm
         cmpi.b  #9,d0                   ; PKT_NEXT?
         beq.w   .np_nx
         cmpi.b  #10,d0                  ; PKT_PLAY?
@@ -3048,15 +3052,27 @@ net_poll_tick:
         jsr     $0cf008.l
         bra.s   .npt_rx
 .np_pl:
-        move.b  (a0),d0
-        cmpi.b  #16,d0
+        move.b  (a0),d2                 ; d2 = sec_idx
+        cmpi.b  #16,d2
         bhs.s   .npt_rx
-        move.b  d0,NET_PEER_SEC.l
-        move.b  1(a0),d0
+        move.b  NET_PEER_GOD.l,d3
+        cmpi.b  #3,d1
+        blo.s   .np_pl_g
+        move.b  2(a0),d3
+.np_pl_g:
+        andi.w  #3,d3                   ; d3 = god_id (0..3)
+        move.b  1(a0),d0                ; d0 = men
         bne.s   .np_pl1
         moveq   #1,d0
 .np_pl1:
-        move.b  d0,NET_PEER_MEN.l
+        lsl.w   #2,d3
+        lea     NET_PL_Q.l,a1
+        adda.w  d3,a1
+        st      (a1)+                   ; pending = $ff
+        move.b  d2,(a1)+                ; sec_idx
+        move.b  d0,(a1)+                ; men
+        lsr.w   #2,d3
+        move.b  d3,(a1)                 ; god_id
         st      NET_PEER_PLACED.l
         bra.w   .npt_rx
 .np_cm:
@@ -3278,54 +3294,78 @@ sec_idx_to_ptr:
         move.l  (a7)+,d0
         rts
 
-; Helper: apply incoming PKT_PLACE (5) immediately in state 2 (fastest fingers, Host wins ties)
+; Helper: clear 4-slot State 2 placement queue
+net_clr_plq:
+        clr.l   NET_PL_Q.l
+        clr.l   NET_PL_Q+4.l
+        clr.l   NET_PL_Q+8.l
+        clr.l   NET_PL_Q+12.l
+        rts
+
+; Helper: drain all pending PKT_PLACE (5) slots in NET_PL_Q (fastest fingers + Host AI auth)
 net_apply_peer_place:
-        movem.l d0-d1/d7/a0,-(a7)
+        movem.l d0-d3/d7/a0-a1,-(a7)
         clr.b   NET_PEER_PLACED.l
+        lea     NET_PL_Q.l,a1
+        moveq   #3,d3
+.napp_lp:
+        tst.b   (a1)
+        beq.w   .napp_nx
+        clr.b   (a1)
         moveq   #0,d0
-        move.b  NET_PEER_SEC.l,d0
-        andi.w  #15,d0
-        bsr.w   sec_idx_to_ptr
+        move.b  3(a1),d0                ; god_id
+        cmp.w   $6386.w,d0
+        beq.w   .napp_nx                ; ignore self-echo
+        moveq   #0,d1
+        move.b  1(a1),d1                ; sec_idx
+        andi.w  #15,d1
+        move.l  d0,d2                   ; save god_id
+        move.w  d1,d0
+        bsr.w   sec_idx_to_ptr          ; a0 = sector ptr
         btst    #7,$448(a0)
-        beq.s   .napp_dn
+        beq.s   .napp_nx
         cmpi.w  #4,$03fe(a0)
         beq.s   .napp_pl
         move.w  $6386.w,d1
         cmp.w   $03fe(a0),d1
-        bne.s   .napp_dn
-        ; Collision on same sector: Host wins, Guest is evicted to pick another
+        bne.s   .napp_nx
+        ; Collision on same sector: Host wins, Guest is evicted
         tst.b   NET_IS_HOST.l
         beq.s   .napp_ev
+        move.l  a0,-(a7)
         lea     NET_TX_BUF.l,a0
-        move.b  NET_PEER_SEC.l,(a0)
+        move.b  1(a1),(a0)
         move.w  $017aca.l,d0
         move.b  d0,1(a0)
+        move.b  d1,2(a0)                ; Host god_id
         moveq   #5,d0
-        moveq   #2,d1
+        moveq   #3,d1
         bsr.w   midi_tx_pkt
-        bra.s   .napp_dn
+        movea.l (a7)+,a0
+        bra.s   .napp_nx
 .napp_ev:
         bclr    d1,$018dd2.l
         move.w  #1,$018dce.l
 .napp_pl:
         moveq   #0,d7
-        move.b  NET_PEER_MEN.l,d7
+        move.b  2(a1),d7                ; men
         bne.s   .napp_m1
         moveq   #1,d7
 .napp_m1:
         subq.w  #1,d7
-        moveq   #0,d0
-        move.b  NET_PEER_GOD.l,d0
+        move.w  d2,d0                   ; god_id
         jsr     $018cb6.l
         bset    d0,$018dd2.l
         move.w  #2,$63ce.w
         moveq   #0,d0
         jsr     $0cf008.l
-.napp_dn:
-        movem.l (a7)+,d0-d1/d7/a0
+.napp_nx:
+        addq.l  #4,a1
+        dbra    d3,.napp_lp
+        movem.l (a7)+,d0-d3/d7/a0-a1
         rts
 
-; $0d0060: net_place_turn (replaces $019d2a..$019d31) - fastest fingers in 2P
+; $0d0060: net_place_turn (replaces $019d2a..$019d31) - Host-authoritative AI placement
 net_place_turn:
         tst.b   NET_ACTIVE.l
         beq.w   .npt_1p
@@ -3348,21 +3388,13 @@ net_place_turn:
         subq.l  #2,$018dca.l            ; wait for peer human before any AI places
         jmp     $019e46.l
 .npt_both:
-        ; Both humans placed: re-seed PRNG once identically on both machines
-        tst.b   NET_AI_SEEDED.l
-        bne.s   .npt_run
-        st      NET_AI_SEEDED.l
-        move.l  d2,-(a7)
-        move.w  NET_SEED.l,d0
-        move.w  $017a78.l,d2
-        mulu.w  #$1357,d2
-        eor.w   d2,d0
-        ori.w   #1,d0
-        move.w  d0,$006102.l
-        move.l  (a7)+,d2
-.npt_run:
-        btst    d1,$018dd2.l            ; skip already-placed human god
-        beq.s   .npt_ai
+        btst    d1,$018dd2.l            ; already placed (human or received AI)?
+        beq.s   .npt_need
+        jmp     $019e46.l
+.npt_need:
+        tst.b   NET_IS_HOST.l
+        bne.s   .npt_ai                 ; Host decides & broadcasts via net_ai_place_send
+        subq.l  #2,$018dca.l            ; Guest waits for Host's PKT_PLACE
         jmp     $019e46.l
 .npt_1p:
         cmp.w   $6386.w,d1
@@ -3383,11 +3415,36 @@ net_place_send:
         move.b  d0,(a0)
         move.w  $017aca.l,d0
         move.b  d0,1(a0)
-        moveq   #5,d0                   ; PKT_PLACE
-        moveq   #2,d1
+        move.w  $6386.w,d0
+        move.b  d0,2(a0)
+        moveq   #5,d0                   ; PKT_PLACE (3 bytes: sec, men, god)
+        moveq   #3,d1
         bsr.w   midi_tx_pkt
         movem.l (a7)+,d0-d1/a0
 .nps_dn:
+        rts
+
+; $0d00c4: net_ai_place_send (replaces $019dcc: jsr $018cb6.l)
+net_ai_place_send:
+        jsr     $018cb6.l
+        tst.b   NET_ACTIVE.l
+        beq.s   .naps_dn
+        tst.b   NET_IS_HOST.l
+        beq.s   .naps_dn
+        movem.l d0-d2/a0,-(a7)
+        move.b  d0,d2                   ; AI god_id
+        bsr.w   sec_ptr_to_idx
+        lea     NET_TX_BUF.l,a0
+        move.b  d0,(a0)
+        move.w  d7,d0
+        addq.w  #1,d0
+        move.b  d0,1(a0)
+        move.b  d2,2(a0)
+        moveq   #5,d0                   ; PKT_PLACE (3 bytes: sec, men, god)
+        moveq   #3,d1
+        bsr.w   midi_tx_pkt
+        movem.l (a7)+,d0-d2/a0
+.naps_dn:
         rts
 
 ; $0d0098: net_evac_ai (replaces $011698..$01169f)
@@ -4305,6 +4362,7 @@ net_link_pre:
         clr.b   NET_PLAY_PEND.l
         clr.b   NET_SKIP_PEND.l
         clr.b   NET_AI_SEEDED.l
+        bsr.w   net_clr_plq
         moveq   #0,d0
         jsr     $0cf008.l
         ori.b   #$04,ccr                ; Z=1
@@ -4328,6 +4386,7 @@ net_send_next:
         clr.b   NET_PLAY_PEND.l
         clr.b   NET_SKIP_PEND.l
         clr.b   NET_AI_SEEDED.l
+        bsr.w   net_clr_plq
         lea     NET_TX_BUF.l,a0
         move.b  d0,(a0)                 ; next_isl
         move.b  d1,1(a0)                ; is_new_epoch
@@ -4372,6 +4431,7 @@ net_apply_next:
         clr.b   NET_PLAY_PEND.l
         clr.b   NET_SKIP_PEND.l
         clr.b   NET_AI_SEEDED.l
+        bsr.w   net_clr_plq
         move.b  NET_NEXT_AE8.l,$017ae8.l
         move.b  NET_NEXT_AE8+1.l,$017ae9.l
         move.b  NET_NEXT_AE8+2.l,$017aea.l
@@ -4443,6 +4503,7 @@ net_state1_hook:
 .ns1_pl:
         move.l  (a7)+,d0
         clr.b   NET_AI_SEEDED.l
+        bsr.w   net_clr_plq
         jsr     $019b9a.l
         rts
 .ns1_go:
@@ -4473,6 +4534,7 @@ net_play_island:
         movem.l (a7)+,d0-d1/a0
 .npi_go:
         clr.b   NET_AI_SEEDED.l
+        bsr.w   net_clr_plq
         jmp     $019b9a.l
 
 ; $0d00b8: replaces $019246 (jsr $0197de.l) in State 7 (lose screen)
