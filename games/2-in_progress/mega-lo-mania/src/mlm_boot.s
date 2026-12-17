@@ -25,6 +25,7 @@ ISLAND_SEL equ V+48             ; byte: 0=Aloha, 1..27=Skirmish, 28..33=Custom P
 PATCHED_SLOT equ V+49           ; byte: $ff if none, else patched slot 0..27
 NET_ACTIVE   equ V+$120         ; byte: $ff = 2P MIDI active, 0 = 1P
 NET_PEER_PLACED equ V+$1c2      ; byte: 1 when PKT_PLACE received
+NET_NEXT_PEND equ V+$1e4        ; byte: $ff when PKT_NEXT pending
 MODE_PICKED  equ V+$1e0         ; byte: 0=show 1P/2P mode select, 1=1P, 2=2P linked
 CHAT_TYPING  equ V+$12c         ; byte: $ff while typing chat
 CHAT_TIMER   equ V+$12e         ; word: chat display timer
@@ -262,6 +263,7 @@ start:
         st      PATCHED_SLOT.l          ; no patched custom island slot yet
         clr.b   NET_ACTIVE.l            ; default 1P mode
         clr.b   NET_PEER_PLACED.l
+        clr.b   NET_NEXT_PEND.l
         clr.b   MODE_PICKED.l           ; show 1P/2P mode select first
         clr.b   CHAT_TYPING.l
         clr.w   CHAT_TIMER.l

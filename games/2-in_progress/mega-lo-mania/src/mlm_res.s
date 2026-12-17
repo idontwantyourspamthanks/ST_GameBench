@@ -56,6 +56,12 @@ NET_PEER_MEN equ V+$1c4         ; byte: peer starting men count
 NET_TX_BUF   equ V+$1c8         ; 24 B: dedicated TX packet scratch buffer
 MODE_PICKED  equ V+$1e0         ; byte: 0=show 1P/2P mode select, 1=1P, 2=2P linked
 NET_NONCE    equ V+$1e2         ; word: local random nonce for pre-select link
+NET_NEXT_PEND  equ V+$1e4       ; byte: $ff when PKT_NEXT pending
+NET_NEXT_ISL   equ V+$1e5       ; byte: target island index (0..27)
+NET_NEXT_EPOCH equ V+$1e6       ; byte: 1 if new epoch ($018828), 0 if same ($0188b0)
+NET_NEXT_AEC   equ V+$1e7       ; byte: synced $17aec completed count
+NET_NEXT_AE8   equ V+$1e8       ; 3 B: synced $17ae8..$17aea completed flags
+NET_NEXT_SEED  equ V+$1ec       ; word: synced $40c2 PRNG seed
 
         org     $0d0000
 
@@ -100,6 +106,11 @@ NET_NONCE    equ V+$1e2         ; word: local random nonce for pre-select link
         bra.w   net_place_send  ; $0d0094: UI hook $019e2c ($018cb6)
         bra.w   net_evac_ai     ; $0d0098: replaces $011698 (2P evac AI skip)
         bra.w   mode_or_select  ; $0d009c: replaces $0191d8 (1P/2P mode select + TAKEN)
+        bra.w   net_win_epoch   ; $0d00a0: replaces $01976e (2P win -> next epoch)
+        bra.w   net_win_island  ; $0d00a4: replaces $01979e (2P win -> next island)
+        bra.w   net_lose_next   ; $0d00a8: replaces $01992a / $019a50 (2P lose -> next)
+        bra.w   net_state1_hook ; $0d00ac: replaces $0191ee (state 1 PKT_NEXT check)
+        bra.w   net_state2_hook ; $0d00b0: replaces $019204 (state 2 PKT_NEXT check)
 
 ; ---- $0d0000: copy MLM (a0) to $004000, patch, and launch ----
 ; Runs from $0d0000 so it never gets overwritten by the copy to $004000..$026c6c.
@@ -277,6 +288,12 @@ res_launch:
         move.l  #$000d008c,$00e8ae.l    ; net_cmd_move
         move.l  #$000d0090,$00e820.l    ; net_cmd_retarmy
         move.l  #$000d009c,$0191da.l    ; mode_or_select ($0191d8: jsr $019aa6.l)
+        move.l  #$000d00a0,$019770.l    ; net_win_epoch ($01976e: jsr $018828.l)
+        move.l  #$000d00a4,$0197a0.l    ; net_win_island ($01979e: jsr $0188b0.l)
+        move.l  #$000d00a8,$01992c.l    ; net_lose_next ($01992a: jsr $0188b0.l)
+        move.l  #$000d00a8,$019a52.l    ; net_lose_next ($019a50: jsr $0188b0.l)
+        move.l  #$000d00ac,$0191f0.l    ; net_state1_hook ($0191ee: jsr $019ed2.l)
+        move.l  #$000d00b0,$019206.l    ; net_state2_hook ($019204: jsr $019be8.l)
 
         jmp     $004000.w
 
@@ -2973,7 +2990,7 @@ net_poll_tick:
         beq.w   .npt_done
         cmpi.w  #1,$017a74.l
         blo.w   .npt_done
-        cmpi.w  #4,$017a74.l
+        cmpi.w  #7,$017a74.l
         bhi.w   .npt_done
 
         movem.l d0-d7/a0-a6,-(a7)
@@ -2991,6 +3008,8 @@ net_poll_tick:
         beq.s   .np_pl
         cmpi.b  #6,d0                   ; PKT_CMD?
         beq.s   .np_cm
+        cmpi.b  #9,d0                   ; PKT_NEXT?
+        beq.s   .np_nx
         cmpi.b  #4,d0                   ; PKT_CHAT?
         bne.s   .npt_rx
         lea     str_p2(pc),a1
@@ -3028,6 +3047,21 @@ net_poll_tick:
         cmpi.w  #4,$017a74.l
         bne.w   .npt_rx
         bsr.w   net_exec_cmd
+        bra.w   .npt_rx
+.np_nx:
+        cmpi.b  #8,d1
+        blo.w   .npt_rx
+        move.b  (a0),NET_NEXT_ISL.l
+        move.b  1(a0),NET_NEXT_EPOCH.l
+        move.b  2(a0),NET_NEXT_AE8.l
+        move.b  3(a0),NET_NEXT_AE8+1.l
+        move.b  4(a0),NET_NEXT_AE8+2.l
+        move.b  5(a0),NET_NEXT_AEC.l
+        move.b  6(a0),d0
+        lsl.w   #8,d0
+        move.b  7(a0),d0
+        move.w  d0,NET_NEXT_SEED.l
+        st      NET_NEXT_PEND.l
         bra.w   .npt_rx
 
 .npt_tx:
@@ -4226,6 +4260,7 @@ net_link_pre:
         move.b  #2,MODE_PICKED.l
         st      NET_PEER_GOD.l          ; $ff = peer hasn't picked yet
         clr.b   NET_PEER_PLACED.l
+        clr.b   NET_NEXT_PEND.l
         moveq   #0,d0
         jsr     $0cf008.l
         ori.b   #$04,ccr                ; Z=1
@@ -4237,3 +4272,113 @@ net_link_pre:
         andi.b  #$fb,ccr                ; Z=0
         movem.l (a7)+,d1-d7/a0-a6
         rts
+
+; ---- 2P Campaign Win/Loss Carry-Through (PKT_NEXT = 9) ----
+; net_send_next: d0.w = next_isl, d1.b = is_new_epoch (preserves all regs)
+net_send_next:
+        tst.b   NET_ACTIVE.l
+        beq.s   .nsn_dn
+        movem.l d0-d1/a0,-(a7)
+        clr.b   NET_PEER_PLACED.l
+        clr.b   NET_NEXT_PEND.l
+        lea     NET_TX_BUF.l,a0
+        move.b  d0,(a0)                 ; next_isl
+        move.b  d1,1(a0)                ; is_new_epoch
+        move.b  $017ae8.l,2(a0)
+        move.b  $017ae9.l,3(a0)
+        move.b  $017aea.l,4(a0)
+        move.b  $017aec+1.l,5(a0)       ; low byte of $17aec word
+        move.w  $40c2.w,d0
+        move.b  d0,7(a0)                ; seed_lo
+        lsr.w   #8,d0
+        move.b  d0,6(a0)                ; seed_hi
+        moveq   #9,d0                   ; PKT_NEXT
+        moveq   #8,d1
+        bsr.w   midi_tx_pkt
+        movem.l (a7)+,d0-d1/a0
+.nsn_dn:
+        rts
+
+; $0d00a0: replaces $01976e (jsr $018828.l) when winner advances to new epoch
+net_win_epoch:
+        move.l  d1,-(a7)
+        moveq   #1,d1
+        bsr.s   net_send_next
+        move.l  (a7)+,d1
+        jmp     $018828.l
+
+; $0d00a4: replaces $01979e (jsr $0188b0.l) when winner advances within epoch
+net_win_island:
+        move.l  d1,-(a7)
+        moveq   #0,d1
+        bsr.s   net_send_next
+        move.l  (a7)+,d1
+        jmp     $0188b0.l
+
+; net_apply_next: called from main loop (never VBL) when NET_NEXT_PEND != 0
+net_apply_next:
+        movem.l d0-d7/a0-a6,-(a7)
+        clr.b   NET_NEXT_PEND.l
+        clr.b   NET_PEER_PLACED.l
+        move.b  NET_NEXT_AE8.l,$017ae8.l
+        move.b  NET_NEXT_AE8+1.l,$017ae9.l
+        move.b  NET_NEXT_AE8+2.l,$017aea.l
+        moveq   #0,d0
+        move.b  NET_NEXT_AEC.l,d0
+        move.w  d0,$017aec.l
+        move.w  NET_NEXT_SEED.l,$40c2.w
+        clr.w   $017aca.l
+        moveq   #0,d0
+        move.b  NET_NEXT_ISL.l,d0
+        tst.b   NET_NEXT_EPOCH.l
+        beq.s   .nan_same
+        addi.w  #$64,$017acc.l
+        cmpi.w  #100,$017acc.l
+        bhs.s   .nan_ep_ok
+        move.w  #100,$017acc.l
+.nan_ep_ok:
+        move.w  $017acc.l,$017ace.l
+        jsr     $018828.l
+        bra.s   .nan_dn
+.nan_same:
+        cmpi.w  #50,$017acc.l
+        bhs.s   .nan_sm_ok
+        move.w  #50,$017acc.l
+.nan_sm_ok:
+        move.w  $017acc.l,$017ace.l
+        jsr     $0188b0.l
+.nan_dn:
+        movem.l (a7)+,d0-d7/a0-a6
+        rts
+
+; $0d00a8: replaces $01992a / $019a50 (jsr $0188b0.l) on losing player's screen
+net_lose_next:
+        tst.b   NET_ACTIVE.l
+        beq.s   .nln_1p
+        tst.b   NET_NEXT_PEND.l
+        beq.s   .nln_1p
+        bsr.w   net_apply_next
+        rts
+.nln_1p:
+        jmp     $0188b0.l
+
+; $0d00ac: replaces $0191ee (jsr $019ed2.l) in State 1
+net_state1_hook:
+        tst.b   NET_ACTIVE.l
+        beq.s   .ns1_go
+        tst.b   NET_NEXT_PEND.l
+        beq.s   .ns1_go
+        bsr.w   net_apply_next
+.ns1_go:
+        jmp     $019ed2.l
+
+; $0d00b0: replaces $019204 (jsr $019be8.l) in State 2
+net_state2_hook:
+        tst.b   NET_ACTIVE.l
+        beq.s   .ns2_go
+        tst.b   NET_NEXT_PEND.l
+        beq.s   .ns2_go
+        bsr.w   net_apply_next
+        rts
+.ns2_go:
+        jmp     $019be8.l
