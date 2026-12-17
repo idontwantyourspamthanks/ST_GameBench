@@ -1413,7 +1413,7 @@ draw_credit_banner:
         or.w    d3, (a4)
         rts
 
-credit_str:     dc.b    "enhanced by dad_prg v1.2",0
+credit_str:     dc.b    "enhanced by dad_prg v1.2.1",0
 credit_chars:   dc.b    "enhacdbypgrv1.0_2",0
         even
 ; 5x5 bitmap glyphs (MSB = leftmost pixel, bits 7..3)
@@ -2261,6 +2261,7 @@ hwscroll_disable:
         clr.b   hwscroll_active
         clr.b   hws_pending_swap
         clr.w   hws_25hz_hold
+        clr.l   hws_logic_vbl
         tst.b   has_hwscroll
         beq.s   .hwd_ret
         move.w  sr, -(a7)
@@ -2376,7 +2377,7 @@ patch_hwscroll_flip:
         bpl.s   .dx_abs
         neg.w   d3
 .dx_abs:
-        cmp.w   #16, d3
+        cmp.w   #24, d3
         bgt.s   .use_cx
         add.w   d2, d0
         asr.w   #1, d0
@@ -2389,7 +2390,7 @@ patch_hwscroll_flip:
         bpl.s   .dy_abs
         neg.w   d3
 .dy_abs:
-        cmp.w   #16, d3
+        cmp.w   #24, d3
         bgt.s   .use_cy
         add.w   d2, d1
         asr.w   #1, d1
@@ -2418,14 +2419,22 @@ patch_hwscroll_flip:
         bsr.w   step_smooth_camera
         moveq   #0, d7                  ; d7 = 0 (exact sprites)
         bsr.w   render_hws_subframe
-        ; Enforce minimum 2 VBLs per logic tick so adaptive SF1 skip never runs at 50 Hz double-speed
+        ; Enforce minimum 2 VBLs per logic tick; if total tick > 2 VBLs, engage 25 fps hold!
         move.l  ptr_vbl_cnt(pc), a0
         move.l  hws_logic_vbl(pc), d1
+        beq.s   .hws_pace_ok            ; first frame: initialize clock without false overrun
         addq.l  #2, d1
+        move.l  (a0), d0
+        sub.l   d1, d0
+        bgt.s   .hws_overran
 .hws_pace_lp:
         move.l  (a0), d0
         sub.l   d1, d0
         blt.s   .hws_pace_lp
+        bra.s   .hws_pace_ok
+.hws_overran:
+        move.w  #25, hws_25hz_hold
+.hws_pace_ok:
         move.l  (a0), hws_logic_vbl
         bsr.w   hws_publish_async
 
@@ -2691,7 +2700,7 @@ step_smooth_camera:
         bpl.s   .dx_p
         neg.w   d4
 .dx_p:
-        cmp.w   #48, d4
+        cmp.w   #96, d4
         bgt.s   .cam_snap
         move.w  d1, d3
         sub.w   cam_y(pc), d3
@@ -2699,7 +2708,7 @@ step_smooth_camera:
         bpl.s   .dy_p
         neg.w   d4
 .dy_p:
-        cmp.w   #48, d4
+        cmp.w   #96, d4
         bgt.s   .cam_snap
 
         ; Ease X
@@ -2734,13 +2743,13 @@ step_smooth_camera:
         bpl.s   .sy_nz
         moveq   #-1, d4
 .sy_nz:
-        cmp.w   #4, d4
+        cmp.w   #6, d4
         ble.s   .sy_hi
-        moveq   #4, d4
+        moveq   #6, d4
 .sy_hi:
-        cmp.w   #-4, d4
+        cmp.w   #-6, d4
         bge.s   .sy_lo
-        moveq   #-4, d4
+        moveq   #-6, d4
 .sy_lo:
         add.w   d4, cam_y
         bra.s   .cam_store
@@ -3040,7 +3049,7 @@ update_ring_bg:
         bpl.s   .dx_ok
         neg.w   d1
 .dx_ok:
-        cmp.w   #1, d1
+        cmp.w   #2, d1
         bgt.s   .urb_full
         move.l  cur_last_cy_p(pc), a0
         move.w  d5, d1
@@ -3048,7 +3057,7 @@ update_ring_bg:
         bpl.s   .dy_ok
         neg.w   d1
 .dy_ok:
-        cmp.w   #1, d1
+        cmp.w   #2, d1
         ble.s   .urb_incr
 
 .urb_full:
@@ -3079,42 +3088,64 @@ update_ring_bg:
         rts
 
 .urb_incr:
-        ; Check if cx moved
+        ; Check if cx moved (supports 1 or 2 tile steps incrementally!)
         move.l  cur_last_cx_p(pc), a0
-        cmp.w   (a0), d4
+        move.w  (a0), d0                ; d0 = working last_cx
+.cx_lp:
+        cmp.w   d0, d4
         beq.s   .chk_cy
         blt.s   .cx_left
-        ; cx == last_cx + 1 -> draw right col (tx = cx + 20), shift wstate & map copy left
-        move.w  d4, -(a7)
+        addq.w  #1, d0
+        movem.w d0/d4, -(a7)
+        move.w  d0, d4
         addi.w  #20, d4
         bsr.s   .draw_col_13
-        move.w  (a7)+, d4
+        movem.w (a7)+, d0/d4
+        move.w  d0, -(a7)
         bsr.w   shift_wstates_left
         bsr.w   shift_map_left
-        bra.s   .chk_cy
+        move.w  (a7)+, d0
+        bra.s   .cx_lp
 .cx_left:
-        ; cx == last_cx - 1 -> draw left col (tx = cx), shift wstate & map copy right
+        subq.w  #1, d0
+        movem.w d0/d4, -(a7)
+        move.w  d0, d4
         bsr.s   .draw_col_13
+        movem.w (a7)+, d0/d4
+        move.w  d0, -(a7)
         bsr.w   shift_wstates_right
         bsr.w   shift_map_right
+        move.w  (a7)+, d0
+        bra.s   .cx_lp
 .chk_cy:
         move.l  cur_last_cy_p(pc), a0
-        cmp.w   (a0), d5
+        move.w  (a0), d0                ; d0 = working last_cy
+.cy_lp:
+        cmp.w   d0, d5
         beq.s   .chk_anim
         blt.s   .cy_up
-        ; cy == last_cy + 1 -> draw bottom row (ty = cy + 12), shift wstate & map copy up
-        move.w  d5, -(a7)
+        addq.w  #1, d0
+        movem.w d0/d5, -(a7)
+        move.w  d0, d5
         addi.w  #12, d5
         bsr.s   .draw_row_21
-        move.w  (a7)+, d5
+        movem.w (a7)+, d0/d5
+        move.w  d0, -(a7)
         bsr.w   shift_wstates_up
         bsr.w   shift_map_up
-        bra.s   .chk_anim
+        move.w  (a7)+, d0
+        bra.s   .cy_lp
 .cy_up:
+        subq.w  #1, d0
+        movem.w d0/d5, -(a7)
+        move.w  d0, d5
         bsr.s   .draw_row_21
+        movem.w (a7)+, d0/d5
+        move.w  d0, -(a7)
         bsr.w   shift_wstates_down
         bsr.w   shift_map_down
-        bra.s   .chk_anim
+        move.w  (a7)+, d0
+        bra.s   .cy_lp
 
 .draw_col_13:
         moveq   #12, d6
@@ -3429,40 +3460,39 @@ shift_map_down:
 
 ; Rebuild cur_anim_list_p from cur_map_copy_p (preserves d4, d5)
 rebuild_anim_list:
-        movem.l d2-d4/a0-a1, -(a7)
+        movem.l d2-d4/a0-a2, -(a7)
         move.l  cur_map_copy_p(pc), a0
         move.l  cur_anim_list_p(pc), a1
+        lea     anim_tile_tbl(pc), a2
+        moveq   #0, d0
         moveq   #0, d4                  ; anim_cnt
         moveq   #0, d3                  ; row 0..12
 .ral_r:
-        moveq   #0, d2                  ; col 0..20
+        moveq   #20, d2                 ; col countdown 20..0
 .ral_c:
         move.b  (a0)+, d0
-        cmp.b   #29, d0
-        beq.s   .ral_hit
-        cmp.b   #32, d0
-        beq.s   .ral_hit
-        cmp.b   #71, d0
-        beq.s   .ral_hit
-        cmp.b   #72, d0
-        bne.s   .ral_nc
-.ral_hit:
-        cmp.w   #32, d4
-        bge.s   .ral_nc
-        move.b  d2, (a1)+
-        move.b  d3, (a1)+
-        addq.w  #1, d4
+        beq.s   .ral_nc                 ; fast skip empty air (tile 0)
+        tst.b   (a2, d0.w)
+        bne.s   .ral_hit
 .ral_nc:
-        addq.w  #1, d2
-        cmp.w   #21, d2
-        blt.s   .ral_c
+        dbra    d2, .ral_c
         addq.w  #1, d3
         cmp.w   #13, d3
         blt.s   .ral_r
         move.l  cur_anim_cnt_p(pc), a0
         move.w  d4, (a0)
-        movem.l (a7)+, d2-d4/a0-a1
+        movem.l (a7)+, d2-d4/a0-a2
         rts
+.ral_hit:
+        cmp.w   #32, d4
+        bge.s   .ral_nc
+        moveq   #20, d0
+        sub.w   d2, d0                  ; col = 20 - d2
+        move.b  d0, (a1)+
+        move.b  d3, (a1)+
+        addq.w  #1, d4
+        moveq   #0, d0                  ; keep upper byte of d0 = 0
+        bra.s   .ral_nc
 
 ; Aligned water overlay on cur_pf_back (zero bit-shifting!)
 update_ring_water:
@@ -3520,7 +3550,7 @@ update_ring_water:
         moveq   #40, d1
 .urw_chk:
         cmp.b   (a2), d1
-        beq.s   .urw_next
+        beq.w   .urw_next
         move.b  (a2), d7                ; old state
         move.b  d1, (a2)
         ; Compute tx = cur_cx + 20 - d2 ONLY when updating a tile!
@@ -3541,6 +3571,8 @@ update_ring_water:
         add.l   d7, d1                  ; ring_off
         move.w  (a7)+, d7
 
+        cmp.w   #40, d0
+        beq.w   .urw_solid40
         tst.b   d7
         beq.s   .urw_no_rest
         ; Restore clean tile from bg_ring -> cur_pf_back (both halves)
@@ -3549,12 +3581,12 @@ update_ring_water:
         adda.l  d1, a0
         move.l  cur_pf_back(pc), a1
         adda.l  d1, a1
-        bsr.s   .copy_1tile_both
+        bsr.w   .copy_1tile_both
         movem.l (a7)+, d0-d3/a0-a1
 .urw_no_rest:
         tst.w   d0
-        beq.s   .urw_next
-        ; OR 1-plane water tile into planes 2 & 3 of cur_pf_back (both halves)
+        beq.w   .urw_next
+        ; OR 1-plane water tile into planes 2 & 3 of cur_pf_back (both halves), 4x unrolled
         lsl.w   #5, d0
         lea     (a3, d0.w), a0
         move.l  cur_pf_back(pc), a1
@@ -3562,8 +3594,9 @@ update_ring_water:
         addq.l  #4, a1
         move.l  a1, a4
         adda.l  #RING_HALF, a4
-        moveq   #15, d7
+        moveq   #3, d7
 .urw_or_ln:
+        rept    4
         move.w  (a0)+, d0
         or.w    d0, (a1)
         or.w    d0, 2(a1)
@@ -3571,7 +3604,23 @@ update_ring_water:
         or.w    d0, 2(a4)
         lea     RING_STRIDE(a1), a1
         lea     RING_STRIDE(a4), a4
+        endr
         dbra    d7, .urw_or_ln
+        bra.w   .urw_next
+.urw_solid40:
+        ; Solid water (id == 40, all $ffff): skip restore, overwrite planes 2 & 3 directly
+        move.l  cur_pf_back(pc), a1
+        adda.l  d1, a1
+        addq.l  #4, a1
+        move.l  a1, a4
+        adda.l  #RING_HALF, a4
+        moveq   #-1, d0
+        rept    16
+        move.l  d0, (a1)
+        move.l  d0, (a4)
+        lea     RING_STRIDE(a1), a1
+        lea     RING_STRIDE(a4), a4
+        endr
 .urw_next:
         addq.l  #1, a2
         bra.w   .urw_dry_next
@@ -3672,14 +3721,14 @@ find_prev_and_interp:
         bpl.s   .fpi_dxp
         neg.w   d3
 .fpi_dxp:
-        cmp.w   #16, d3
+        cmp.w   #24, d3
         bgt.s   .fpi_no
         move.w  d1, d3
         sub.w   4(a0), d3
         bpl.s   .fpi_dyp
         neg.w   d3
 .fpi_dyp:
-        cmp.w   #16, d3
+        cmp.w   #24, d3
         bgt.s   .fpi_no
         moveq   #0, d3                  ; Z=1 match
         rts
@@ -3825,31 +3874,29 @@ blit_sprite_168:
         adda.l  d4, a1
         moveq   #$ffffffc0, d7
 
-        ; Mask pass (OP = 1: S AND D) across 4 planes
+        ; Mask pass (OP = 1: S AND D) across 4 planes (unrolled)
         move.b  #1, BLT_OP(a4)
         move.l  a1, a5
-        moveq   #3, d3
-.s16_mp:
+        rept    4
         move.l  a0, BLT_SRC_ADDR(a4)
         move.l  a5, BLT_DST_ADDR(a4)
         move.w  d2, BLT_YCOUNT(a4)
         move.b  d7, BLT_LINE_NUM(a4)
         addq.l  #2, a5
-        dbra    d3, .s16_mp
+        endr
 
-        ; Sprite pass (OP = 7: S OR D) across 4 planes
+        ; Sprite pass (OP = 7: S OR D) across 4 planes (unrolled)
         move.b  #7, BLT_OP(a4)
         addq.l  #2, a0
         move.l  a1, a5
-        moveq   #3, d3
-.s16_sp:
+        rept    4
         move.l  a0, BLT_SRC_ADDR(a4)
         move.l  a5, BLT_DST_ADDR(a4)
         move.w  d2, BLT_YCOUNT(a4)
         move.b  d7, BLT_LINE_NUM(a4)
         addq.l  #2, a0
         addq.l  #2, a5
-        dbra    d3, .s16_sp
+        endr
 .bs_ret:
         rts
 
@@ -4057,27 +4104,25 @@ blit_sprite_168:
 .s32_do:
         move.b  #1, BLT_OP(a4)
         move.l  a1, a5
-        moveq   #3, d3
-.s32_mp:
+        rept    4
         move.l  a0, BLT_SRC_ADDR(a4)
         move.l  a5, BLT_DST_ADDR(a4)
         move.w  d5, BLT_YCOUNT(a4)
         move.b  d7, BLT_LINE_NUM(a4)
         addq.l  #2, a5
-        dbra    d3, .s32_mp
+        endr
 
         move.b  #7, BLT_OP(a4)
         addq.l  #2, a0
         move.l  a1, a5
-        moveq   #3, d3
-.s32_sp:
+        rept    4
         move.l  a0, BLT_SRC_ADDR(a4)
         move.l  a5, BLT_DST_ADDR(a4)
         move.w  d5, BLT_YCOUNT(a4)
         move.b  d7, BLT_LINE_NUM(a4)
         addq.l  #2, a0
         addq.l  #2, a5
-        dbra    d3, .s32_sp
+        endr
 
         mulu.w  #RING_STRIDE, d5
         adda.w  d5, a1
@@ -4153,7 +4198,7 @@ overlay_water_on_sprites:
 .ows_col_lp:
         moveq   #0, d6
         move.b  (a6, d7.w), d6          ; water_id
-        beq.s   .ows_next_col
+        beq.w   .ows_next_col
 
         ; ring_off = row_off_tbl[mod13[ty]] + tx*8
         lea     mod13_tbl(pc), a0
@@ -4168,10 +4213,6 @@ overlay_water_on_sprites:
         lsl.w   #3, d0
         add.l   d0, d6                  ; d6 = ring_off
 
-        moveq   #0, d0
-        move.b  (a6, d7.w), d0
-        lsl.w   #5, d0
-        lea     (a3, d0.w), a0          ; water tile 1-plane src
         move.l  cur_pf_back(pc), a1
         adda.l  d6, a1
         addq.l  #4, a1                  ; planes 2 & 3
@@ -4186,13 +4227,29 @@ overlay_water_on_sprites:
         blt.s   .ows_half0
         adda.l  #RING_HALF, a1
 .ows_half0:
-        moveq   #15, d1
+        moveq   #0, d0
+        move.b  (a6, d7.w), d0
+        cmp.w   #40, d0
+        beq.s   .ows_solid40
+        lsl.w   #5, d0
+        lea     (a3, d0.w), a0          ; water tile 1-plane src
+        moveq   #3, d1
 .ows_or_ln:
+        rept    4
         move.w  (a0)+, d0
         or.w    d0, (a1)
         or.w    d0, 2(a1)
         lea     RING_STRIDE(a1), a1
+        endr
         dbra    d1, .ows_or_ln
+        bra.s   .ows_done_tile
+.ows_solid40:
+        moveq   #-1, d0
+        rept    16
+        move.l  d0, (a1)
+        lea     RING_STRIDE(a1), a1
+        endr
+.ows_done_tile:
         movem.l (a7)+, d0-d1/d4-d5
 
 .ows_next_col:
@@ -4363,4 +4420,12 @@ mod13_tbl:
         dc.b    0,1,2,3,4,5,6,7,8,9,10,11,12
         dc.b    0,1,2,3,4,5,6,7,8,9,10,11,12
         dc.b    0,1,2,3,4,5,6,7,8,9,10
+anim_tile_tbl:
+        dcb.b   29, 0
+        dc.b    1                       ; 29
+        dcb.b   2, 0
+        dc.b    1                       ; 32
+        dcb.b   38, 0
+        dc.b    1, 1                    ; 71, 72
+        dcb.b   183, 0
         even
