@@ -151,6 +151,8 @@ ptr_spr32_ptr_loc: dc.l 0               ; +208 (TEXT $1dbda)
 ptr_orig_spr_cont: dc.l 0               ; +212 (TEXT $1dbe8)
 ptr_orig_flip:     dc.l 0               ; +216 (TEXT $12702)
 ptr_water_active:  dc.l 0               ; +220 (DATA $1e7e6)
+        bra.w   patch_hwscroll_dissolve ; +224 (replaces jsr $14bb4 at text+$0fea)
+ptr_orig_dissolve: dc.l 0               ; +228 (TEXT $14bb4)
 
 ; ============================================================================
 ; 1. patch_init — switch to ST Low (fixes TT Medium / ST Med), call orig init,
@@ -992,9 +994,10 @@ patch_cam_x:
         clr.w   dirty_cnt0
         clr.w   dirty_cnt1
         clr.b   pf_front_idx
-        move.l  pf_buf0(pc), disp_vbase
+        move.l  ptr_frontbuf(pc), a0
+        move.l  (a0), disp_vbase
         clr.b   disp_hscroll
-        move.b  #8, disp_linewid
+        clr.b   disp_linewid
         move.l  ptr_player_x(pc), a0
         move.w  (a0), d0
         move.w  d0, prev_px
@@ -1458,10 +1461,10 @@ patch_sfx_hook:
 .do_am_sfx:
         cmp.b   #2, am_mode
         bne.s   .sfx_ret
-        ; Guard: Amiga routing table only covers 1-based SFX IDs 1..61
+        ; Guard: Amiga routing table covers 1-based SFX IDs 1..63
         tst.w   d0
         ble.s   .sfx_ret
-        cmp.w   #62, d0
+        cmp.w   #64, d0
         bge.s   .sfx_ret
         movem.l d0-d2/a0-a2, -(a7)
         move.w  sr, -(a7)
@@ -2246,7 +2249,162 @@ patch_hwscroll_flip:
         movem.l (a7)+, d0-d7/a0-a6
         rts
 
-; Publish next_vbase/hscroll/linewid BEFORE VBL, wait for VBL to latch it, THEN swap pf_front_idx!
+; Hook at $013560 (replaces jsr $14bb4 when $1d6a4 == 9: level start / transporter dissolve)
+patch_hwscroll_dissolve:
+        tst.b   hwscroll_active
+        bne.s   .hws_dis
+        move.l  ptr_orig_dissolve(pc), a0
+        jmp     (a0)
+
+.hws_dis:
+        movem.l d0-d7/a0-a6, -(a7)
+
+        ; Apply pending palette update from ($01274e).w (orig_flip+$4c), table at orig_flip+$4e
+        move.l  ptr_orig_flip(pc), a0
+        lea     $4c(a0), a0
+        move.w  (a0), d0
+        bmi.s   .dis_no_pal
+        movem.l 2(a0, d0.w), d0-d7
+        movem.l d0-d7, $ffff8240.w
+        move.w  #$ffff, (a0)
+.dis_no_pal:
+        bsr.w   hws_wait_pending_vbl
+
+        ; Prepare frontbuf as the "from" screen:
+        ; On Frame 1 of a session (both hw_bg_valid0/1 == 0), frontbuf already holds the
+        ; Loading/Title screen and disp_vbase is already frontbuf.
+        tst.b   hw_bg_valid0
+        bne.s   .dis_copy_from
+        tst.b   hw_bg_valid1
+        beq.s   .dis_from_ready
+.dis_copy_from:
+        move.l  disp_vbase(pc), a0
+        move.l  ptr_frontbuf(pc), a1
+        move.l  (a1), a1
+        moveq   #0, d0
+        move.b  disp_hscroll(pc), d0
+        bsr.w   blit_ring_to_160
+
+        ; Switch live display atomically to frontbuf and wait 1 VBL to latch
+        move.w  sr, -(a7)
+        ori.w   #$0700, sr
+        move.l  ptr_frontbuf(pc), a0
+        move.l  (a0), disp_vbase
+        clr.b   disp_hscroll
+        clr.b   disp_linewid
+        move.l  ptr_vbl_cnt(pc), a0
+        move.l  (a0), d1
+        move.w  (a7)+, sr
+.dis_w1:
+        cmp.l   (a0), d1
+        beq.s   .dis_w1
+
+.dis_from_ready:
+        ; Snap camera to destination coordinates and render destination into cur_pf_back
+        clr.b   cam_valid
+        move.w  curr_px(pc), d0
+        subi.w  #152, d0
+        move.w  curr_py(pc), d1
+        subi.w  #80, d1
+        bsr.w   step_smooth_camera
+        moveq   #0, d7                  ; exact sprites
+        bsr.w   render_hws_subframe
+
+        ; Copy destination view from cur_pf_back (next_vbase, next_hscroll) -> backbuf
+        move.l  next_vbase(pc), a0
+        move.l  ptr_backbuf(pc), a1
+        move.l  (a1), a1
+        moveq   #0, d0
+        move.b  next_hscroll(pc), d0
+        bsr.w   blit_ring_to_160
+
+        ; Run Bullfrog's authentic LCG pixel dissolve (backbuf -> live frontbuf)
+        move.l  ptr_orig_dissolve(pc), a0
+        jsr     (a0)
+
+        ; Hand display back to cur_pf_back cleanly on next VBL
+        bsr.w   hws_wait_1vbl_and_publish
+
+        ; Sync frame state (do NOT swap frontbuf <-> backbuf, matching $01356c)
+        move.l  ptr_vbl_flag(pc), a0
+        clr.w   (a0)
+        move.l  ptr_vbl_cnt(pc), a0
+        move.l  (a0), last_frame_vbl
+
+        move.w  spr_curr_cnt(pc), d0
+        move.w  d0, spr_prev_cnt
+        beq.s   .dis_no_spr
+        subq.w  #1, d0
+        lea     spr_curr(pc), a0
+        lea     spr_prev(pc), a1
+.dis_cp_spr:
+        move.l  (a0)+, (a1)+
+        move.l  (a0)+, (a1)+
+        dbra    d0, .dis_cp_spr
+.dis_no_spr:
+        clr.w   spr_curr_cnt
+        move.w  curr_px(pc), prev_px
+        move.w  curr_py(pc), prev_py
+
+        movem.l (a7)+, d0-d7/a0-a6
+        rts
+
+; Blit 320x192 view from ring buffer a0 (stride 176, fine_x in d0.w) -> a1 (stride 160)
+blit_ring_to_160:
+        movem.l d0-d3/d7/a0-a1/a4, -(a7)
+        lea     BLT_BASE.w, a4
+        move.l  #$ffffffff, BLT_ENDMASK1(a4)
+        move.w  #$ffff, BLT_ENDMASK3(a4)
+        move.w  #$0203, BLT_HOP(a4)
+        moveq   #$ffffffc0, d7
+
+        andi.w  #$f, d0
+        bne.s   .br_shifted
+
+        ; fine_x == 0: 32 chunks x 6 lines (~0.48ms HOG burst, IKBD-safe)
+        move.w  #2, BLT_SRC_XINC(a4)
+        move.w  #18, BLT_SRC_YINC(a4)   ; 176 - 79*2 = 18
+        move.w  #2, BLT_DST_XINC(a4)
+        move.w  #2, BLT_DST_YINC(a4)    ; 160 - 79*2 = 2
+        move.w  #80, BLT_XCOUNT(a4)
+        clr.b   BLT_SKEW(a4)
+        move.l  a0, BLT_SRC_ADDR(a4)
+        move.l  a1, BLT_DST_ADDR(a4)
+        moveq   #31, d3
+.br_unsh_lp:
+        move.w  #6, BLT_YCOUNT(a4)
+        move.b  d7, BLT_LINE_NUM(a4)
+        dbra    d3, .br_unsh_lp
+        bra.s   .br_done
+
+.br_shifted:
+        ; fine_x = 1..15: 4 bitplane passes x 12 chunks x 16 lines (~0.33ms HOG burst)
+        moveq   #16, d1
+        sub.w   d0, d1
+        ori.b   #$80, d1                ; FXSR | (16 - fine_x)
+        move.b  d1, BLT_SKEW(a4)
+        move.w  #8, BLT_SRC_XINC(a4)
+        move.w  #16, BLT_SRC_YINC(a4)   ; 176 - 20*8 = 16 (FXSR=1 reads 21 words)
+        move.w  #8, BLT_DST_XINC(a4)
+        move.w  #8, BLT_DST_YINC(a4)    ; 160 - 19*8 = 8
+        move.w  #20, BLT_XCOUNT(a4)
+
+        moveq   #3, d2                  ; 4 bitplanes
+.br_plane_lp:
+        move.l  a0, BLT_SRC_ADDR(a4)
+        move.l  a1, BLT_DST_ADDR(a4)
+        moveq   #11, d3                 ; 12 chunks x 16 lines = 192 lines
+.br_chunk_lp:
+        move.w  #16, BLT_YCOUNT(a4)
+        move.b  d7, BLT_LINE_NUM(a4)
+        dbra    d3, .br_chunk_lp
+        addq.l  #2, a0
+        addq.l  #2, a1
+        dbra    d2, .br_plane_lp
+
+.br_done:
+        movem.l (a7)+, d0-d3/d7/a0-a1/a4
+        rts
 hws_wait_1vbl_and_publish:
         move.w  sr, -(a7)
         ori.w   #$0700, sr
