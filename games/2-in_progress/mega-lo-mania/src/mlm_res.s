@@ -105,6 +105,7 @@ NET_NONCE    equ V+$1e2         ; word: local random nonce for pre-select link
 ; Runs from $0d0000 so it never gets overwritten by the copy to $004000..$026c6c.
 res_launch:
         move.w  #$2700,sr
+        lea     STKTOP.l,a7
         lea     $004000.w,a1
         move.w  #(142444/4)-1,d2
 .cmlm:  move.l  (a0)+,(a1)+
