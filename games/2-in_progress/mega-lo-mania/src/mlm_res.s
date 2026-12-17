@@ -69,6 +69,7 @@ NET_AI_SEEDED  equ V+$1f1       ; byte: $ff once State 2 AI PRNG is re-seeded
 NET_PL_Q       equ V+$1f4       ; 16 B: 4 x 4 B placement queue (god 0..3)
 NET_UART_W     equ V+$204       ; byte: UART RX ring write index (0..255)
 NET_UART_R     equ V+$205       ; byte: UART RX ring read index (0..255)
+NET_ALLY_CACHE equ V+$208       ; 6 B: last synced $678e..$6793 alliance state
 NET_UART_BUF   equ V+$210       ; 256 B: MFP $0130 RX ring buffer ($210..$30f)
 
         org     $0d0000
@@ -125,6 +126,8 @@ NET_UART_BUF   equ V+$210       ; 256 B: MFP $0130 RX ring buffer ($210..$30f)
         bra.w   net_state6_hook ; $0d00c0: replaces $019230 (state 6 PKT_SKIP pull)
         bra.w   net_ai_place_send ; $0d00c4: replaces $019dcc (Host AI PKT_PLACE)
         bra.w   net_cmd_ai_ret  ; $0d00c8: replaces $00d47a (Host AI retarmy)
+        bra.w   net_ally_make   ; $0d00cc: replaces $00692c (sync alliance make)
+        bra.w   net_ally_break  ; $0d00d0: replaces $00698e (sync alliance break)
 
 ; ---- $0d0000: copy MLM (a0) to $004000, patch, and launch ----
 ; Runs from $0d0000 so it never gets overwritten by the copy to $004000..$026c6c.
@@ -330,6 +333,10 @@ res_launch:
         move.l  #$000d0088,$00cf00.l
         move.l  #$000d0088,$00d05c.l
         move.l  #$000d008c,$00d2e8.l    ; net_cmd_move
+        move.w  #$4ef9,$00692c.w        ; jmp net_ally_make
+        move.l  #$000d00cc,$00692e.w
+        move.w  #$4ef9,$00698e.w        ; jmp net_ally_break
+        move.l  #$000d00d0,$006990.w
 
         jmp     $004000.w
 
@@ -3351,6 +3358,8 @@ net_clr_plq:
         clr.l   NET_PL_Q+4.l
         clr.l   NET_PL_Q+8.l
         clr.l   NET_PL_Q+12.l
+        clr.l   NET_ALLY_CACHE.l
+        clr.w   NET_ALLY_CACHE+4.l
         rts
 
 ; Helper: drain all pending PKT_PLACE (5) slots in NET_PL_Q (fastest fingers + Host AI auth)
@@ -3898,7 +3907,7 @@ net_exec_cmd:
         cmpi.b  #1,d4
         beq.s   .nec_1
         cmpi.b  #2,d4
-        beq.s   .nec_2
+        beq.w   .nec_2
         cmpi.b  #3,d4
         beq.w   .nec_3
         cmpi.b  #4,d4
@@ -3919,6 +3928,8 @@ net_exec_cmd:
         beq.w   .nec_11
         cmpi.b  #12,d4
         beq.w   .nec_12
+        cmpi.b  #13,d4
+        beq.w   .nec_13
         bra.w   .nec_dn
 
 .nec_1: moveq   #0,d0
@@ -4151,6 +4162,18 @@ net_exec_cmd:
         bsr.w   sec_idx_to_ptr          ; a0 = dst_sec
         jsr     $0118c8.l
         adda.l  #12,a7
+        bra.s   .nec_dn
+
+.nec_13:
+        move.b  1(a5),$678e.w
+        move.b  2(a5),$678f.w
+        move.b  3(a5),$6790.w
+        move.b  4(a5),$6791.w
+        move.b  5(a5),$6792.w
+        move.b  6(a5),$6793.w
+        move.l  $678e.w,NET_ALLY_CACHE.l
+        move.w  $6792.w,NET_ALLY_CACHE+4.l
+        move.w  #2,$63ce.w
 
 .nec_dn:
         movem.l (a7)+,d0-d7/a0-a6
@@ -4660,3 +4683,45 @@ net_state6_hook:
         move.b  #1,$40a6.w
 .ns6_go:
         jmp     $019382.l
+
+; ---- 2P Alliance Sync (cmd 13: 7B = [13, $678e..$6791, $6792..$6793]) ----
+net_send_ally:
+        tst.b   NET_ACTIVE.l
+        beq.s   .nsa_dn
+        cmpi.w  #4,$017a74.l
+        bne.s   .nsa_dn
+        move.l  $678e.w,d0
+        cmp.l   NET_ALLY_CACHE.l,d0
+        bne.s   .nsa_tx
+        move.w  $6792.w,d0
+        cmp.w   NET_ALLY_CACHE+4.l,d0
+        beq.s   .nsa_dn
+.nsa_tx:
+        move.l  $678e.w,NET_ALLY_CACHE.l
+        move.w  $6792.w,NET_ALLY_CACHE+4.l
+        movem.l d0-d1/a0-a1,-(a7)
+        lea     NET_TX_BUF.l,a1
+        move.b  #13,(a1)
+        move.b  $678e.w,1(a1)
+        move.b  $678f.w,2(a1)
+        move.b  $6790.w,3(a1)
+        move.b  $6791.w,4(a1)
+        move.b  $6792.w,5(a1)
+        move.b  $6793.w,6(a1)
+        moveq   #7,d1
+        bsr.w   net_send_txbuf
+        movem.l (a7)+,d0-d1/a0-a1
+.nsa_dn:
+        rts
+
+; $0d00cc: replaces $00692c..$006931 (make alliance epilogue)
+net_ally_make:
+        bsr.w   net_send_ally
+        movem.l (a7)+,d1-d2/a0
+        rts
+
+; $0d00d0: replaces $00698e..$006993 (break alliance epilogue)
+net_ally_break:
+        bsr.w   net_send_ally
+        movem.l (a7)+,d2/a0
+        rts
