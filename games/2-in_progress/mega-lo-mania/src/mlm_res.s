@@ -4135,6 +4135,10 @@ mode_select_screen:
         clr.w   $40c4.w
         jsr     $481e.w
 .ms_pal_ok:
+        tst.l   $6180.l
+        bne.s   .ms_cur_ok
+        jsr     $6296.w
+.ms_cur_ok:
         move.w  #1,$40ee.w
         clr.b   $40a6.w
 
