@@ -67,6 +67,9 @@ NET_PLAY_ISL   equ V+$1ef       ; byte: target island index from PKT_PLAY
 NET_SKIP_PEND  equ V+$1f0       ; byte: $ff when PKT_SKIP pending
 NET_AI_SEEDED  equ V+$1f1       ; byte: $ff once State 2 AI PRNG is re-seeded
 NET_PL_Q       equ V+$1f4       ; 16 B: 4 x 4 B placement queue (god 0..3)
+NET_UART_W     equ V+$204       ; byte: UART RX ring write index (0..255)
+NET_UART_R     equ V+$205       ; byte: UART RX ring read index (0..255)
+NET_UART_BUF   equ V+$210       ; 256 B: MFP $0130 RX ring buffer ($210..$30f)
 
         org     $0d0000
 
@@ -121,6 +124,7 @@ NET_PL_Q       equ V+$1f4       ; 16 B: 4 x 4 B placement queue (god 0..3)
         bra.w   net_state5_hook ; $0d00bc: replaces $01925c (state 5 immediate pull)
         bra.w   net_state6_hook ; $0d00c0: replaces $019230 (state 6 PKT_SKIP pull)
         bra.w   net_ai_place_send ; $0d00c4: replaces $019dcc (Host AI PKT_PLACE)
+        bra.w   net_cmd_ai_ret  ; $0d00c8: replaces $00d47a (Host AI retarmy)
 
 ; ---- $0d0000: copy MLM (a0) to $004000, patch, and launch ----
 ; Runs from $0d0000 so it never gets overwritten by the copy to $004000..$026c6c.
@@ -309,6 +313,23 @@ res_launch:
         move.l  #$000d00bc,$01925e.l    ; net_state5_hook ($01925c: jsr $019964.l)
         move.l  #$000d00c0,$019232.l    ; net_state6_hook ($019230: jsr $019382.l)
         move.l  #$000d00c4,$019dce.l    ; net_ai_place_send ($019dcc: jsr $018cb6.l)
+        move.l  #$000d00c8,$00d47c.l    ; net_cmd_ai_ret ($00d47a: jsr $0118c8.l)
+        ; Host AI State 4 action hooks -> PKT_CMD
+        move.l  #$000d0064,$00d866.l    ; net_cmd_bldg
+        move.l  #$000d0064,$00da02.l
+        move.l  #$000d0064,$00dbe8.l
+        move.l  #$000d0068,$00dc20.l    ; net_cmd_mine
+        move.l  #$000d006c,$00dabc.l    ; net_cmd_res
+        move.l  #$000d0070,$00d928.l    ; net_cmd_manuf
+        move.l  #$000d0074,$00d5dc.l    ; net_cmd_remdef
+        move.l  #$000d0078,$00d5e2.l    ; net_cmd_adddef
+        move.l  #$000d007c,$00d6bc.l    ; net_cmd_repair
+        move.l  #$000d0080,$00d76c.l    ; net_cmd_trash
+        move.l  #$000d0084,$0116ce.l    ; net_cmd_evac
+        move.l  #$000d0088,$00ce52.l    ; net_cmd_deploy
+        move.l  #$000d0088,$00cf00.l
+        move.l  #$000d0088,$00d05c.l
+        move.l  #$000d008c,$00d2e8.l    ; net_cmd_move
 
         jmp     $004000.w
 
@@ -2724,7 +2745,29 @@ midi_init:
 .md_ok: clr.b   NET_RX_ST.l
         clr.w   NET_RX_CNT.l
         clr.w   NET_TX_DIV.l
+        clr.b   NET_UART_W.l
+        clr.b   NET_UART_R.l
+        move.w  sr,-(a7)
+        ori.w   #$0700,sr
+        lea     uart_rx_isr(pc),a0
+        move.l  a0,$0130.w
+        bclr    #4,$fffffa0f.w          ; clear any pending ISRA bit 4
+        bset    #4,$fffffa07.w          ; IERA bit 4 = RS-232 RX buffer full
+        bset    #4,$fffffa13.w          ; IMRA bit 4 = unmask RS-232 RX
+        move.w  (a7)+,sr
         rts
+
+uart_rx_isr:
+        movem.l d0-d1/a0,-(a7)
+        move.b  $fffffa2f.w,d0
+        moveq   #0,d1
+        move.b  NET_UART_W.l,d1
+        lea     NET_UART_BUF.l,a0
+        move.b  d0,0(a0,d1.w)
+        addq.b  #1,NET_UART_W.l
+        move.b  #$ef,$fffffa0f.w        ; software EOI (ISRA bit 4)
+        movem.l (a7)+,d0-d1/a0
+        rte
 
 ; d0.b = byte to send
 midi_tx_byte:
@@ -2763,9 +2806,13 @@ midi_tx_pkt:
 
 ; Non-blocking poll: returns Z=1 with d0.b=type, d1.b=len, a0=NET_RX_BUF on packet; Z=0 if none
 midi_rx_poll:
-.mr_lp: btst    #7,$fffffa2b.w
+.mr_lp: moveq   #0,d1
+        move.b  NET_UART_R.l,d1
+        cmp.b   NET_UART_W.l,d1
         beq.w   .mr_none
-        move.b  $fffffa2f.w,d0
+        lea     NET_UART_BUF.l,a0
+        move.b  0(a0,d1.w),d0
+        addq.b  #1,NET_UART_R.l
         moveq   #0,d1
         move.b  NET_RX_ST.l,d1
         beq.s   .mr_s0
@@ -2774,7 +2821,7 @@ midi_rx_poll:
         cmpi.b  #2,d1
         beq.s   .mr_s2
         cmpi.b  #3,d1
-        beq.s   .mr_s3
+        beq.w   .mr_s3
         cmpi.b  #4,d1
         beq.w   .mr_s4
         ; state 5: verify XOR checksum
@@ -2788,13 +2835,13 @@ midi_rx_poll:
         ori.b   #$04,ccr                ; Z=1
         rts
 .mr_s0: cmpi.b  #$a5,d0
-        bne.s   .mr_lp
+        bne.w   .mr_lp
         move.b  #1,NET_RX_ST.l
-        bra.s   .mr_lp
+        bra.w   .mr_lp
 .mr_s1: cmpi.b  #$5a,d0
         beq.s   .mr_s1_ok
         cmpi.b  #$a5,d0
-        beq.s   .mr_lp
+        beq.w   .mr_lp
         clr.b   NET_RX_ST.l
         bra.w   .mr_lp
 .mr_s1_ok:
@@ -3194,6 +3241,8 @@ net_is_human_sec:
         beq.s   .nih_y
         tst.b   NET_ACTIVE.l
         beq.s   .nih_n
+        tst.b   NET_IS_HOST.l
+        beq.s   .nih_y                  ; Follower skips all State 4 AI sector ticks
         moveq   #0,d1
         move.b  NET_PEER_GOD.l,d1
         cmp.w   $3fe(a0),d1
@@ -3207,6 +3256,8 @@ net_dip_check:
         beq.s   .nd_skip
         tst.b   NET_ACTIVE.l
         beq.s   .nd_ai
+        tst.b   NET_IS_HOST.l
+        beq.s   .nd_skip                ; Follower skips State 4 AI diplomacy
         moveq   #0,d0
         move.b  NET_PEER_GOD.l,d0
         cmp.w   d0,d7
@@ -3453,6 +3504,8 @@ net_evac_ai:
         beq.s   .nea_sk
         tst.b   NET_ACTIVE.l
         beq.s   .nea_ai
+        tst.b   NET_IS_HOST.l
+        beq.s   .nea_sk                 ; Follower skips AI evacuation
         move.w  d2,-(a7)
         moveq   #0,d2
         move.b  NET_PEER_GOD.l,d2
@@ -3678,6 +3731,7 @@ net_cmd_deploy:
         jmp     $01192e.l
 .ncd_2p:
         suba.l  #12,a7
+        move.b  d0,11(a7)               ; save god_id in unused 12th byte
         move.w  d0,-(a7)
         moveq   #10,d0
 .ncd_sn:
@@ -3714,13 +3768,18 @@ net_cmd_deploy:
         movea.l 16(a7),a0               ; saved a0 (dst_sec)
         bsr.w   sec_ptr_to_idx
         move.w  d0,d2                   ; dst_idx
+        moveq   #-1,d0
+        cmpa.l  #-1,a2
+        beq.s   .ncd_s2
         movea.l a2,a0                   ; src_sec
         bsr.w   sec_ptr_to_idx          ; src_idx
+.ncd_s2:
         lea     NET_TX_BUF.l,a0
         move.b  #10,(a0)
         move.b  d2,1(a0)
         move.b  d0,2(a0)
-        moveq   #14,d1
+        move.b  41(a7),14(a0)           ; god_id
+        moveq   #15,d1
         bsr.w   net_send_txbuf
 .ncd_no:
         movem.l (a7)+,d0-d3/a0-a2
@@ -3735,6 +3794,7 @@ net_cmd_move:
         jmp     $01192e.l
 .ncmv_2p:
         suba.l  #12,a7
+        move.b  d0,11(a7)               ; save god_id in unused 12th byte
         move.w  d0,-(a7)
         moveq   #10,d0
 .ncmv_sn:
@@ -3777,7 +3837,8 @@ net_cmd_move:
         move.b  #11,(a0)
         move.b  d2,1(a0)
         move.b  d0,2(a0)
-        moveq   #14,d1
+        move.b  41(a7),14(a0)           ; god_id
+        moveq   #15,d1
         bsr.w   net_send_txbuf
 .ncmv_no:
         movem.l (a7)+,d0-d3/a0-a2
@@ -3799,10 +3860,33 @@ net_cmd_retarmy:
         move.b  #12,(a1)
         move.b  d2,1(a1)
         move.b  d0,2(a1)
-        moveq   #3,d1
+        move.w  $6386.w,d0
+        move.b  d0,3(a1)                ; god_id
+        moveq   #4,d1
         bsr.w   net_send_txbuf
         movem.l (a7)+,d0-d2/a0-a1
 .ncra_dn:
+        rts
+
+; $0d00c8: Host AI retarmy (replaces $00d47a: jsr $0118c8.l; a0=sec, a1=army_11B)
+net_cmd_ai_ret:
+        jsr     $0118c8.l
+        tst.b   NET_ACTIVE.l
+        beq.s   .ncar_dn
+        tst.b   NET_IS_HOST.l
+        beq.s   .ncar_dn
+        movem.l d0-d2/a0-a1,-(a7)
+        move.w  $03fe(a0),d2            ; AI god_id
+        bsr.w   sec_ptr_to_idx
+        lea     NET_TX_BUF.l,a1
+        move.b  #12,(a1)
+        move.b  d0,1(a1)
+        move.b  d0,2(a1)
+        move.b  d2,3(a1)
+        moveq   #4,d1
+        bsr.w   net_send_txbuf
+        movem.l (a7)+,d0-d2/a0-a1
+.ncar_dn:
         rts
 
 ; Execute incoming PKT_CMD (a0 = NET_RX_BUF, d1.b = len)
@@ -3967,11 +4051,13 @@ net_exec_cmd:
         bra.w   .nec_dn
 
 .nec_10:
+        lea     3(a5),a1                ; army_11B
+        cmpi.b  #$ff,2(a5)
+        beq.s   .nc10_go
         moveq   #0,d0
         move.b  2(a5),d0
         bsr.w   sec_idx_to_ptr          ; a0 = src_sec
         movea.l a0,a2
-        lea     3(a5),a1                ; army_11B
         jsr     $011810.l               ; d0 = total men
         move.w  $406(a2),d1
         sub.w   d0,d1
@@ -3999,11 +4085,12 @@ net_exec_cmd:
         addq.w  #1,d2
         cmpi.w  #10,d2
         blo.s   .nc10_w
+.nc10_go:
         moveq   #0,d0
         move.b  1(a5),d0
         bsr.w   sec_idx_to_ptr          ; a0 = dst_sec
         moveq   #0,d0
-        move.b  NET_PEER_GOD.l,d0
+        move.b  14(a5),d0               ; god_id
         jsr     $00dd88.l               ; update visual army spawn if viewing dst_sec
         jsr     $01192e.l
         bra.w   .nec_dn
@@ -4016,7 +4103,7 @@ net_exec_cmd:
         bsr.w   sec_idx_to_ptr          ; a0 = src_sec
         movea.l a0,a2
         moveq   #0,d0
-        move.b  NET_PEER_GOD.l,d0
+        move.b  14(a5),d0               ; god_id
         jsr     $00dda8.l               ; update visual army despawn if viewing src_sec
         jsr     $011aca.l               ; extract src army into (a7)
         moveq   #0,d3                   ; non-zero remainder flag
@@ -4035,7 +4122,7 @@ net_exec_cmd:
         beq.s   .nc11_mv
         movea.l a2,a0
         moveq   #0,d0
-        move.b  NET_PEER_GOD.l,d0
+        move.b  14(a5),d0               ; god_id
         jsr     $01192e.l               ; return remainder to src_sec
 .nc11_mv:
         moveq   #0,d0
@@ -4043,7 +4130,7 @@ net_exec_cmd:
         bsr.w   sec_idx_to_ptr          ; a0 = dst_sec
         lea     3(a5),a1
         moveq   #0,d0
-        move.b  NET_PEER_GOD.l,d0
+        move.b  14(a5),d0               ; god_id
         jsr     $00dd88.l               ; update visual army spawn if viewing dst_sec
         jsr     $01192e.l
         adda.l  #12,a7
@@ -4056,7 +4143,7 @@ net_exec_cmd:
         move.b  2(a5),d0
         bsr.w   sec_idx_to_ptr          ; a0 = src_sec
         moveq   #0,d0
-        move.b  NET_PEER_GOD.l,d0
+        move.b  3(a5),d0                ; god_id
         jsr     $00dda8.l               ; update visual army despawn if viewing src_sec
         jsr     $011aca.l
         moveq   #0,d0
