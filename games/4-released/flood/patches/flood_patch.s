@@ -1754,46 +1754,197 @@ run_am_tick:
 ;   Left  (even bytes: a4+0, +2, ...): Ch 0 (replace) + Ch 3 (add)
 ;   Right (odd  bytes: a4+1, +3, ...): Ch 1 (replace) + Ch 2 (add)
 mix_125_stereo:
-        ; Left ear: Ch 0 (replace) + Ch 3 (add)
+        cmp.b   #2, am_mode
+        beq.s   .mix_sfx_fast
+
+        ; Title Music (am_mode != 2): full stereo
         lea     vch_table(pc), a1       ; Ch 0
         move.l  a4, a3
-        bsr.s   mix_ch_replace
+        bsr.w   mix_ch_replace
         lea     vch_table+3*VCH_SIZE(pc), a1 ; Ch 3
         move.l  a4, a3
         bsr.w   mix_ch_add
 
-        ; Right ear: Ch 1 (replace) + Ch 2 (add)
         lea     vch_table+1*VCH_SIZE(pc), a1 ; Ch 1
         lea     1(a4), a3
-        bsr.s   mix_ch_replace
+        bsr.w   mix_ch_replace
         lea     vch_table+2*VCH_SIZE(pc), a1 ; Ch 2
         lea     1(a4), a3
         bsr.w   mix_ch_add
+        rts
 
-        ; Center-mix in-game SFX (am_mode == 2) so Ch1/Ch2 SFX are audible on both ears/mono
-        cmp.b   #2, am_mode
-        bne.s   .mix_done
+.mix_sfx_fast:
+        ; In-game SFX (am_mode == 2): skip silent channels/sides & fast-center-mix active sides
+        lea     vch_table(pc), a1
+        moveq   #0, d5                  ; bit 0 = L active, bit 1 = R active
+        tst.b   VCH_ACTIVE(a1)
+        beq.s   .chk_ch3
+        cmp.w   #4, VCH_VOL(a1)
+        bge.s   .l_act
+.chk_ch3:
+        tst.b   VCH_ACTIVE+3*VCH_SIZE(a1)
+        beq.s   .chk_r
+        cmp.w   #4, VCH_VOL+3*VCH_SIZE(a1)
+        blt.s   .chk_r
+.l_act:
+        bset    #0, d5
+.chk_r:
+        tst.b   VCH_ACTIVE+1*VCH_SIZE(a1)
+        beq.s   .chk_ch2
+        cmp.w   #4, VCH_VOL+1*VCH_SIZE(a1)
+        bge.s   .r_act
+.chk_ch2:
+        tst.b   VCH_ACTIVE+2*VCH_SIZE(a1)
+        beq.s   .chk_any
+        cmp.w   #4, VCH_VOL+2*VCH_SIZE(a1)
+        blt.s   .chk_any
+.r_act:
+        bset    #1, d5
+.chk_any:
+        tst.w   d5
+        bne.s   .sfx_has_act
+        ; All 4 SFX channels silent -> clear 250 bytes directly
         move.l  a4, a0
-        moveq   #124, d2
-.sfx_mono_lp:
+        moveq   #61, d2
+.sfx_clr_lp:
+        clr.l   (a0)+
+        dbra    d2, .sfx_clr_lp
+        clr.w   (a0)
+        rts
+
+.sfx_has_act:
+        move.w  d5, -(a7)               ; save active side mask (mix_ch_* clobbers d5)
+        btst    #0, d5
+        beq.s   .sfx_skip_l
+        lea     vch_table(pc), a1       ; Ch 0
+        move.l  a4, a3
+        bsr.w   mix_ch_replace
+        lea     vch_table+3*VCH_SIZE(pc), a1 ; Ch 3
+        move.l  a4, a3
+        bsr.w   mix_ch_add
+.sfx_skip_l:
+        move.w  (a7), d5
+        btst    #1, d5
+        beq.s   .sfx_skip_r
+        lea     vch_table+1*VCH_SIZE(pc), a1 ; Ch 1
+        lea     1(a4), a3
+        bsr.w   mix_ch_replace
+        lea     vch_table+2*VCH_SIZE(pc), a1 ; Ch 2
+        lea     1(a4), a3
+        bsr.w   mix_ch_add
+.sfx_skip_r:
+        move.w  (a7)+, d5
+        move.l  a4, a0
+        moveq   #24, d2                 ; 25 * 5 = 125 samples
+        cmp.w   #1, d5
+        beq.s   .sfx_dup_l
+        cmp.w   #2, d5
+        beq.s   .sfx_dup_r
+        bra.s   .sfx_sum_lr
+
+.sfx_dup_l:
+        rept    5
+        move.b  (a0), 1(a0)
+        addq.l  #2, a0
+        endr
+        dbra    d2, .sfx_dup_l
+        rts
+
+.sfx_dup_r:
+        rept    5
+        move.b  1(a0), (a0)
+        addq.l  #2, a0
+        endr
+        dbra    d2, .sfx_dup_r
+        rts
+
+.sfx_sum_lr:
+        ; Both L and R active: 5x unrolled clamped L + R
         move.b  (a0), d0
         ext.w   d0
         move.b  1(a0), d1
         ext.w   d1
         add.w   d1, d0
         cmp.w   #127, d0
-        ble.s   .sm_no_hi
+        ble.s   .sm_nh1
         moveq   #127, d0
-        bra.s   .sm_store
-.sm_no_hi:
+        bra.s   .sm_st1
+.sm_nh1:
         cmp.w   #-128, d0
-        bge.s   .sm_store
+        bge.s   .sm_st1
         moveq   #-128, d0
-.sm_store:
+.sm_st1:
         move.b  d0, (a0)+
         move.b  d0, (a0)+
-        dbra    d2, .sfx_mono_lp
-.mix_done:
+
+        move.b  (a0), d0
+        ext.w   d0
+        move.b  1(a0), d1
+        ext.w   d1
+        add.w   d1, d0
+        cmp.w   #127, d0
+        ble.s   .sm_nh2
+        moveq   #127, d0
+        bra.s   .sm_st2
+.sm_nh2:
+        cmp.w   #-128, d0
+        bge.s   .sm_st2
+        moveq   #-128, d0
+.sm_st2:
+        move.b  d0, (a0)+
+        move.b  d0, (a0)+
+
+        move.b  (a0), d0
+        ext.w   d0
+        move.b  1(a0), d1
+        ext.w   d1
+        add.w   d1, d0
+        cmp.w   #127, d0
+        ble.s   .sm_nh3
+        moveq   #127, d0
+        bra.s   .sm_st3
+.sm_nh3:
+        cmp.w   #-128, d0
+        bge.s   .sm_st3
+        moveq   #-128, d0
+.sm_st3:
+        move.b  d0, (a0)+
+        move.b  d0, (a0)+
+
+        move.b  (a0), d0
+        ext.w   d0
+        move.b  1(a0), d1
+        ext.w   d1
+        add.w   d1, d0
+        cmp.w   #127, d0
+        ble.s   .sm_nh4
+        moveq   #127, d0
+        bra.s   .sm_st4
+.sm_nh4:
+        cmp.w   #-128, d0
+        bge.s   .sm_st4
+        moveq   #-128, d0
+.sm_st4:
+        move.b  d0, (a0)+
+        move.b  d0, (a0)+
+
+        move.b  (a0), d0
+        ext.w   d0
+        move.b  1(a0), d1
+        ext.w   d1
+        add.w   d1, d0
+        cmp.w   #127, d0
+        ble.s   .sm_nh5
+        moveq   #127, d0
+        bra.s   .sm_st5
+.sm_nh5:
+        cmp.w   #-128, d0
+        bge.s   .sm_st5
+        moveq   #-128, d0
+.sm_st5:
+        move.b  d0, (a0)+
+        move.b  d0, (a0)+
+        dbra    d2, .sfx_sum_lr
         rts
 
 ; Mix 125 samples from channel a1 into stride-2 buffer a3 (REPLACE)
@@ -2109,6 +2260,7 @@ MAX_HWS_SPR     equ     96
 hwscroll_disable:
         clr.b   hwscroll_active
         clr.b   hws_pending_swap
+        clr.w   hws_25hz_hold
         tst.b   has_hwscroll
         beq.s   .hwd_ret
         move.w  sr, -(a7)
@@ -2205,6 +2357,16 @@ patch_hwscroll_flip:
         clr.b   hw_bg_valid1
 .hws_no_pal:
         bsr.w   hws_wait_pending_vbl
+        tst.w   d0
+        beq.s   .hws_chk_hold
+        move.w  #25, hws_25hz_hold      ; overran 1 VBL -> hold steady 25 fps for 1.0s
+        bra.s   .hws_skip_sf1
+.hws_chk_hold:
+        tst.w   hws_25hz_hold
+        beq.s   .hws_do_sf1
+        subq.w  #1, hws_25hz_hold
+        bra.s   .hws_skip_sf1
+.hws_do_sf1:
 
         ; --- Sub-frame 1 (t = 0.5, interpolated sprites & 50 Hz damped camera) ---
         move.w  curr_px(pc), d0
@@ -2237,7 +2399,17 @@ patch_hwscroll_flip:
         moveq   #1, d7                  ; d7 = 1 (interpolated sprites)
         bsr.w   render_hws_subframe
         bsr.w   hws_wait_1vbl_and_publish
+        bra.s   .hws_do_sf2
 
+.hws_skip_sf1:
+        ; Logic/render overran 1 VBL: keep camera damping pace, skip Sub-frame 1 (25 fps fallback)
+        move.w  curr_px(pc), d0
+        subi.w  #152, d0
+        move.w  curr_py(pc), d1
+        subi.w  #80, d1
+        bsr.w   step_smooth_camera
+
+.hws_do_sf2:
         ; --- Sub-frame 2 (t = 1.0, exact sprites & 50 Hz damped camera) ---
         move.w  curr_px(pc), d0
         subi.w  #152, d0
@@ -2246,6 +2418,15 @@ patch_hwscroll_flip:
         bsr.w   step_smooth_camera
         moveq   #0, d7                  ; d7 = 0 (exact sprites)
         bsr.w   render_hws_subframe
+        ; Enforce minimum 2 VBLs per logic tick so adaptive SF1 skip never runs at 50 Hz double-speed
+        move.l  ptr_vbl_cnt(pc), a0
+        move.l  hws_logic_vbl(pc), d1
+        addq.l  #2, d1
+.hws_pace_lp:
+        move.l  (a0), d0
+        sub.l   d1, d0
+        blt.s   .hws_pace_lp
+        move.l  (a0), hws_logic_vbl
         bsr.w   hws_publish_async
 
         ; Swap Flood frontbuf <-> backbuf (without overwriting $ffff8200.l) and clear VBL flag
@@ -2461,14 +2642,22 @@ hws_publish_async:
         rts
 
 ; Wait for Sub-frame 2's published VBL to latch before touching the old front buffer
+; Returns d0.w = 0 if on time, 1 if VBL already fired while logic ran (adaptive skip)
 hws_wait_pending_vbl:
+        moveq   #0, d0
         tst.b   hws_pending_swap
         beq.s   .wpv_ret
         move.l  ptr_vbl_cnt(pc), a0
         move.l  hws_pending_vbl(pc), d1
+        cmp.l   (a0), d1
+        bne.s   .wpv_late
 .wpv_lp:
         cmp.l   (a0), d1
         beq.s   .wpv_lp
+        bra.s   .wpv_done
+.wpv_late:
+        moveq   #1, d0
+.wpv_done:
         eor.b   #1, pf_front_idx
         clr.b   hws_pending_swap
 .wpv_ret:
@@ -3308,7 +3497,14 @@ update_ring_water:
         move.b  (a6)+, d0               ; water_id
         bne.s   .urw_has_w
         tst.b   (a2)+
-        beq.w   .urw_dry_next
+        bne.s   .urw_was_wet
+.urw_dry_next:
+        dbra    d2, .urw_col
+        lea     $6b(a6), a6
+        addq.w  #1, d5
+        dbra    d3, .urw_row
+        rts
+.urw_was_wet:
         subq.l  #1, a2
         moveq   #0, d0
         moveq   #0, d1
@@ -3378,11 +3574,7 @@ update_ring_water:
         dbra    d7, .urw_or_ln
 .urw_next:
         addq.l  #1, a2
-.urw_dry_next:
-        dbra    d2, .urw_col
-        lea     $6b(a6), a6
-        addq.w  #1, d5
-        dbra    d3, .urw_row
+        bra.w   .urw_dry_next
 .urw_done:
         rts
 
@@ -3983,17 +4175,23 @@ overlay_water_on_sprites:
         move.l  cur_pf_back(pc), a1
         adda.l  d6, a1
         addq.l  #4, a1                  ; planes 2 & 3
-        move.l  a1, a4
-        adda.l  #RING_HALF, a4
+        ; Only OR into the visible ring half: (mod13[cur_cy] + (ty - cur_cy)) < 13 -> half 0, else +RING_HALF
+        lea     mod13_tbl(pc), a4
+        move.w  cur_cy(pc), d0
+        moveq   #0, d4
+        move.b  (a4, d0.w), d4          ; mod13[cur_cy]
+        add.w   d1, d4
+        sub.w   d0, d4                  ; mod13[cur_cy] + (ty - cur_cy)
+        cmp.w   #13, d4
+        blt.s   .ows_half0
+        adda.l  #RING_HALF, a1
+.ows_half0:
         moveq   #15, d1
 .ows_or_ln:
         move.w  (a0)+, d0
         or.w    d0, (a1)
         or.w    d0, 2(a1)
-        or.w    d0, (a4)
-        or.w    d0, 2(a4)
         lea     RING_STRIDE(a1), a1
-        lea     RING_STRIDE(a4), a4
         dbra    d1, .ows_or_ln
         movem.l (a7)+, d0-d1/d4-d5
 
@@ -4097,6 +4295,8 @@ hud_lo:         dc.b    0
 hws_pending_swap: dc.b  0
         even
 hws_pending_vbl: dc.l   0
+hws_logic_vbl:  dc.l    0
+hws_25hz_hold:  dc.w    0
 orig_tb_vec:    dc.l    0
 pf_buf0:        dc.l    0
 pf_buf1:        dc.l    0

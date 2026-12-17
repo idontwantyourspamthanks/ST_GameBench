@@ -28,8 +28,8 @@ PATHBUF  equ V+$80              ; 128 B: full path buffer
 PATCHED_BAK  equ V+$100         ; 20 B: backup of patched slot (16B layout + 4B name)
 
 STKTOP   equ $0d6ffc            ; private stack ($0d6000..$0d6ffc)
-STRM_BUF equ $0d3000            ; 8 KB streaming / chunk buffer ($0d3000..$0d4fff)
-STRM_SZ  equ 8192
+STRM_BUF equ $0d4000            ; 4 KB streaming / chunk buffer ($0d4000..$0d4fff)
+STRM_SZ  equ 4096
 MFP      equ $fffffa00
 
 ; Phase 6: 2P MIDI Null-Modem & Chat state (V+$120..V+$1bf)
@@ -49,6 +49,13 @@ CHAT_TIMER   equ V+$12e         ; word: frames remaining to display CHAT_DISP
 NET_RX_BUF   equ V+$130         ; 40 B: incoming packet payload
 CHAT_BUF     equ V+$160         ; 32 B: outgoing chat input buffer
 CHAT_DISP    equ V+$180         ; 40 B: active chat banner string
+NET_SEED     equ V+$1c0         ; word: synced 16-bit PRNG seed
+NET_PEER_PLACED equ V+$1c2      ; byte: 1 when PKT_PLACE received
+NET_PEER_SEC equ V+$1c3         ; byte: peer starting sector index (0..15)
+NET_PEER_MEN equ V+$1c4         ; byte: peer starting men count
+NET_TX_BUF   equ V+$1c8         ; 24 B: dedicated TX packet scratch buffer
+MODE_PICKED  equ V+$1e0         ; byte: 0=show 1P/2P mode select, 1=1P, 2=2P linked
+NET_NONCE    equ V+$1e2         ; word: local random nonce for pre-select link
 
         org     $0d0000
 
@@ -76,6 +83,23 @@ CHAT_DISP    equ V+$180         ; 40 B: active chat banner string
         bra.w   net_is_human_sec ; $0d0050: replaces $00c0d8 (2P sector AI skip)
         bra.w   net_dip_check   ; $0d0054: replaces $00c9a0 (2P diplomacy AI skip)
         bra.w   net_dt_check    ; $0d0058: replaces $00f012 (2P dt human skip)
+        bra.w   net_fix_gods    ; $0d005c: replaces $0189ee (2P active gods bitmask)
+        bra.w   net_place_turn  ; $0d0060: replaces $019d2a (2P placement turn)
+        bra.w   net_cmd_bldg    ; $0d0064: UI hook $00f29a
+        bra.w   net_cmd_mine    ; $0d0068: UI hook $00f306
+        bra.w   net_cmd_res     ; $0d006c: UI hook $00f34e
+        bra.w   net_cmd_manuf   ; $0d0070: UI hook $00f3d6
+        bra.w   net_cmd_remdef  ; $0d0074: UI hook $011542
+        bra.w   net_cmd_adddef  ; $0d0078: UI hook $011cdc
+        bra.w   net_cmd_repair  ; $0d007c: UI hook $011c84
+        bra.w   net_cmd_trash   ; $0d0080: UI hook $00924e
+        bra.w   net_cmd_evac    ; $0d0084: UI hook $01120c
+        bra.w   net_cmd_deploy  ; $0d0088: UI hook $015788 ($01192e)
+        bra.w   net_cmd_move    ; $0d008c: UI hook $00e8ac ($01192e)
+        bra.w   net_cmd_retarmy ; $0d0090: UI hook $00e81e ($0118c8)
+        bra.w   net_place_send  ; $0d0094: UI hook $019e2c ($018cb6)
+        bra.w   net_evac_ai     ; $0d0098: replaces $011698 (2P evac AI skip)
+        bra.w   mode_or_select  ; $0d009c: replaces $0191d8 (1P/2P mode select + TAKEN)
 
 ; ---- $0d0000: copy MLM (a0) to $004000, patch, and launch ----
 ; Runs from $0d0000 so it never gets overwritten by the copy to $004000..$026c6c.
@@ -218,6 +242,40 @@ res_launch:
         move.l  #$000d0054,$00c9a2.l
         move.w  #$4ef9,$00f012.l        ; jmp net_dt_check
         move.l  #$000d0058,$00f014.l
+        move.w  #$4eb9,$0189ee.l        ; jsr net_fix_gods
+        move.l  #$000d005c,$0189f0.l
+        move.w  #$4ef9,$019d2a.l        ; jmp net_place_turn
+        move.l  #$000d0060,$019d2c.l
+        move.w  #$4e71,$019d30.l        ; nop
+        move.w  #$4eb9,$019e2c.l        ; jsr net_place_send
+        move.l  #$000d0094,$019e2e.l
+        move.w  #$4ef9,$011698.l        ; jmp net_evac_ai
+        move.l  #$000d0098,$01169a.l
+        move.w  #$4e71,$01169e.l        ; nop
+        ; 2P UI command hooks
+        move.l  #$000d0064,$0132e8.l    ; net_cmd_bldg
+        move.l  #$000d0064,$013578.l
+        move.l  #$000d0064,$013776.l
+        move.l  #$000d0064,$013a90.l
+        move.l  #$000d0068,$012ff4.l    ; net_cmd_mine
+        move.l  #$000d0068,$013d1e.l
+        move.l  #$000d006c,$013690.l    ; net_cmd_res
+        move.l  #$000d006c,$014142.l
+        move.l  #$000d006c,$0141cc.l
+        move.l  #$000d0070,$01342e.l    ; net_cmd_manuf
+        move.l  #$000d0070,$0144bc.l
+        move.l  #$000d0070,$01451c.l
+        move.l  #$000d0070,$0145d4.l
+        move.l  #$000d0074,$01293c.l    ; net_cmd_remdef
+        move.l  #$000d0074,$01503a.l
+        move.l  #$000d0078,$015040.l    ; net_cmd_adddef
+        move.l  #$000d007c,$014b28.l    ; net_cmd_repair
+        move.l  #$000d0080,$015df4.l    ; net_cmd_trash
+        move.l  #$000d0084,$0149bc.l    ; net_cmd_evac
+        move.l  #$000d0088,$01578a.l    ; net_cmd_deploy
+        move.l  #$000d008c,$00e8ae.l    ; net_cmd_move
+        move.l  #$000d0090,$00e820.l    ; net_cmd_retarmy
+        move.l  #$000d009c,$0191da.l    ; mode_or_select ($0191d8: jsr $019aa6.l)
 
         jmp     $004000.w
 
@@ -1057,6 +1115,120 @@ key_hook:
 ; ---- Phase 4b: Dedicated AI Difficulty Select Screen ($0d0044) ----
 setup_screen:
         movem.l d0-d7/a0-a6,-(a7)
+        tst.b   NET_ACTIVE.l
+        beq.w   .ss_1p_go
+
+        ; 2P Linked: reject clicking a god already claimed by peer
+        move.w  $6386.w,d0
+        cmp.b   NET_PEER_GOD.l,d0
+        bne.s   .ss_claim
+        moveq   #0,d0
+        jsr     $0cf008.l
+        clr.b   $40a6.w
+        movem.l (a7)+,d0-d7/a0-a6
+        addq.l  #4,a7                   ; discard $019b8a return address
+        jmp     $019b94.l               ; stay on Player Select
+
+.ss_claim:
+        ; Claim local god via PKT_PICK (7)
+        lea     NET_TX_BUF.l,a0
+        move.b  d0,(a0)
+        moveq   #7,d0                   ; PKT_PICK
+        moveq   #1,d1
+        bsr.w   midi_tx_pkt
+        bsr.w   midi_tx_pkt
+
+        ; If peer hasn't picked yet, wait for PKT_PICK
+        cmpi.b  #$ff,NET_PEER_GOD.l
+        bne.w   .ss_picked
+        bsr.w   ss_clear_bg
+        lea     str_2p_wait_p(pc),a0
+        move.w  #88,d5
+        move.w  #10,d2
+        bsr.w   draw_str_shaded
+        bsr.w   draw_god_portrait
+        lea     str_wait_o(pc),a0
+        move.w  #96,d5
+        move.w  #78,d2
+        moveq   #13,d4
+        moveq   #1,d1
+        bsr.w   draw_str_c
+        move.w  #1,$40ee.w
+.wp_lp:
+        move.w  $40c2.w,d0
+.wp_v:  cmp.w   $40c2.w,d0
+        beq.s   .wp_v
+        bsr.w   midi_rx_poll
+        bne.s   .wp_lp
+        cmpi.b  #7,d0                   ; PKT_PICK?
+        bne.s   .wp_lp
+        move.b  (a0),d2
+        move.w  $6386.w,d3
+        cmp.b   d2,d3
+        bne.s   .wp_ok
+        ; Simultaneous identical pick tie-break: Host keeps god, Guest re-picks
+        tst.b   NET_IS_HOST.l
+        beq.s   .wp_repick
+        lea     NET_TX_BUF.l,a0
+        move.b  d3,(a0)
+        moveq   #7,d0
+        moveq   #1,d1
+        bsr.w   midi_tx_pkt
+        bra.s   .wp_lp
+.wp_repick:
+        move.b  d2,NET_PEER_GOD.l
+        move.w  #2,$0191ae.l
+        clr.b   $40a6.w
+        movem.l (a7)+,d0-d7/a0-a6
+        addq.l  #4,a7                   ; discard $019b8a return address
+        jmp     $019b94.l               ; stay on Player Select
+.wp_ok:
+        move.b  d2,NET_PEER_GOD.l
+
+.ss_picked:
+        tst.b   NET_IS_HOST.l
+        bne.w   .ss_1p_go               ; Host configures GAME SETUP
+
+        ; Guest waits for Host's PKT_START (2)
+        bsr.w   ss_clear_bg
+        lea     str_2p_wait_s(pc),a0
+        move.w  #76,d5
+        move.w  #10,d2
+        bsr.w   draw_str_shaded
+        bsr.w   draw_god_portrait
+        lea     str_wait_p1(pc),a0
+        move.w  #96,d5
+        move.w  #78,d2
+        moveq   #13,d4
+        moveq   #1,d1
+        bsr.w   draw_str_c
+        move.w  #1,$40ee.w
+.ws_lp:
+        move.w  $40c2.w,d0
+.ws_v:  cmp.w   $40c2.w,d0
+        beq.s   .ws_v
+        bsr.w   midi_rx_poll
+        bne.s   .ws_lp
+        cmpi.b  #2,d0                   ; PKT_START?
+        bne.s   .ws_lp
+        move.b  (a0),NET_PEER_GOD.l
+        move.b  2(a0),ISLAND_SEL.l
+        move.b  3(a0),AI_MODE.l
+        moveq   #0,d0
+        move.b  5(a0),d0
+        lsl.w   #8,d0
+        move.b  4(a0),d0
+        move.w  d0,$006102.l
+        move.w  d0,NET_SEED.l
+        clr.b   NET_PEER_PLACED.l
+        moveq   #0,d0
+        jsr     $0cf008.l
+        clr.b   IN_DIFF.l
+        movem.l (a7)+,d0-d7/a0-a6
+        jsr     $01927a.l
+        rts
+
+.ss_1p_go:
         st      IN_DIFF.l
         bsr.w   .ss_draw2
         clr.b   $40a6.w                 ; clear player-select click edge
@@ -1084,10 +1256,6 @@ setup_screen:
         beq.s   .ss_cust
         cmpi.w  #$63,d0                 ; 'c'
         beq.s   .ss_cust
-        cmpi.w  #$4c,d0                 ; 'L' -> 2P MIDI Link
-        beq.s   .ss_link
-        cmpi.w  #$6c,d0                 ; 'l'
-        beq.s   .ss_link
         cmpi.w  #$31,d0                 ; '1'..'3'
         blo.w   .ss_chk_m
         cmpi.w  #$33,d0
@@ -1115,13 +1283,6 @@ setup_screen:
         moveq   #0,d0
         jsr     $0cf008.l
         bsr.w   pick_custom
-        bsr.w   .ss_draw2
-        bra.w   .ss_loop
-.ss_link:
-        moveq   #0,d0
-        jsr     $0cf008.l
-        bsr.w   net_lobby
-        beq.w   .ss_play                ; Z=1 -> handshake succeeded, launch 2P!
         bsr.w   .ss_draw2
         bra.w   .ss_loop
 
@@ -1171,14 +1332,6 @@ setup_screen:
         jsr     $012406.l
         tst.l   d0
         bne.w   .ss_cust
-        ; 2P LINK button (18, 136, 62, 24)
-        move.w  #18,d1
-        move.w  #136,d2
-        move.w  #62,d3
-        move.w  #24,d4
-        jsr     $012406.l
-        tst.l   d0
-        bne.w   .ss_link
         ; PLAY button (132, 136, 112, 24) - centered under plaques (x=188)
         move.w  #132,d1
         move.w  #136,d2
@@ -1188,6 +1341,31 @@ setup_screen:
         tst.l   d0
         beq.w   .ss_loop
 .ss_play:
+        tst.b   NET_ACTIVE.l
+        beq.s   .ss_play_go
+        ; Host broadcasts PKT_START (2) to Guest before launching island
+        lea     NET_TX_BUF.l,a0
+        move.w  $6386.w,d0
+        move.b  d0,(a0)                 ; p1_god
+        move.b  NET_PEER_GOD.l,1(a0)    ; p2_god
+        move.b  ISLAND_SEL.l,2(a0)
+        move.b  AI_MODE.l,3(a0)
+        move.w  $40c2.w,d4
+        move.w  $006102.l,d5
+        eor.w   d5,d4
+        ori.w   #1,d4
+        move.b  d4,4(a0)
+        move.w  d4,d5
+        lsr.w   #8,d5
+        move.b  d5,5(a0)
+        move.w  d4,$006102.l
+        move.w  d4,NET_SEED.l
+        clr.b   NET_PEER_PLACED.l
+        moveq   #2,d0                   ; PKT_START
+        moveq   #6,d1
+        bsr.w   midi_tx_pkt
+        bsr.w   midi_tx_pkt
+.ss_play_go:
         moveq   #0,d0
         jsr     $0cf008.l
         clr.b   IN_DIFF.l
@@ -1429,21 +1607,6 @@ setup_screen:
         move.w  #164,d5
         move.w  #143,d2
         bsr.w   draw_str_shaded
-
-        ; 2P LINK button (18, 136, 62, 24) below god portrait
-        move.w  #18,d1
-        move.w  #136,d2
-        move.w  #62,d3
-        move.w  #24,d5
-        moveq   #13,d4
-        moveq   #9,d0
-        bsr.w   draw_bevel_box
-        lea     str_2p(pc),a0
-        move.w  #28,d5
-        move.w  #146,d2
-        moveq   #2,d4
-        moveq   #1,d1
-        bsr.w   draw_str_c
 
         ; Footer credit at (88, 178), grey (5)
         lea     str_cred(pc),a0
@@ -2074,9 +2237,18 @@ str_pick_isl: dc.b "SELECT ISLAND",0
 str_back:   dc.b "BACK",0
 str_play:   dc.b "PLAY",0
 str_2p:     dc.b "2P LINK",0
-str_link_t: dc.b "2P MIDI LINK",0
+str_link_t: dc.b "2P LINK LOBBY",0
 str_wait_o: dc.b "WAITING FOR OPPONENT...",0
 str_cancel: dc.b "CANCEL",0
+str_mode_t: dc.b "MEGA LO MANIA",0
+str_mode_s: dc.b "SELECT MODE",0
+str_1p_btn: dc.b "1 PLAYER",0
+str_2p_btn: dc.b "2 PLAYER LINK",0
+str_conn_p: dc.b "CONNECTING TO PEER...",0
+str_taken:  dc.b "TAKEN",0
+str_2p_wait_p: dc.b "2P CHARACTER SELECT",0
+str_2p_wait_s: dc.b "2P GAME SETUP",0
+str_wait_p1: dc.b "WAITING FOR P1 SETUP...",0
 str_say:    dc.b "SAY: ",0
 str_you:    dc.b "YOU: ",0
 str_p2:     dc.b "P2: ",0
@@ -2469,6 +2641,11 @@ start_island_hook:
         lea     $017f6c.l,a1
         move.l  d3,0(a1,d1.w)
 .sih_go:
+        tst.b   NET_ACTIVE.l
+        beq.s   .sih_ok
+        move.w  NET_SEED.l,$006102.l
+        clr.b   NET_PEER_PLACED.l
+.sih_ok:
         movem.l (a7)+,d1-d3/a0-a2
         jsr     $018828.l
         rts
@@ -2722,6 +2899,8 @@ net_lobby:
         lsr.w   #8,d5
         move.b  d5,5(a0)
         move.w  d4,$006102.l
+        move.w  d4,NET_SEED.l
+        clr.b   NET_PEER_PLACED.l
         moveq   #2,d0                   ; PKT_START
         moveq   #6,d1
         bsr.w   midi_tx_pkt
@@ -2747,6 +2926,8 @@ net_lobby:
         lsl.w   #8,d0
         move.b  4(a0),d0
         move.w  d0,$006102.l
+        move.w  d0,NET_SEED.l
+        clr.b   NET_PEER_PLACED.l
         clr.b   NET_IS_HOST.l
         st      NET_ACTIVE.l
         moveq   #0,d0
@@ -2789,18 +2970,26 @@ net_poll_tick:
         jsr     $022f0a.l
         tst.b   NET_ACTIVE.l
         beq.w   .npt_done
+        cmpi.w  #1,$017a74.l
+        blo.w   .npt_done
         cmpi.w  #4,$017a74.l
-        bne.w   .npt_done
+        bhi.w   .npt_done
 
         movem.l d0-d7/a0-a6,-(a7)
+        cmpi.w  #4,$017a74.l
+        bne.s   .npt_rx
         ; Lock default speed & disable pause ("tough titties")
         move.w  #1,$017a88.l
         clr.w   $017a84.l
 
-        ; Poll incoming MIDI packets
+        ; Poll incoming RS-232 packets
 .npt_rx:
         bsr.w   midi_rx_poll
-        bne.s   .npt_tx
+        bne.w   .npt_tx
+        cmpi.b  #5,d0                   ; PKT_PLACE?
+        beq.s   .np_pl
+        cmpi.b  #6,d0                   ; PKT_CMD?
+        beq.s   .np_cm
         cmpi.b  #4,d0                   ; PKT_CHAT?
         bne.s   .npt_rx
         lea     str_p2(pc),a1
@@ -2822,8 +3011,33 @@ net_poll_tick:
         moveq   #0,d0
         jsr     $0cf008.l
         bra.s   .npt_rx
+.np_pl:
+        move.b  (a0),d0
+        cmpi.b  #16,d0
+        bhs.s   .npt_rx
+        move.b  d0,NET_PEER_SEC.l
+        move.b  1(a0),d0
+        bne.s   .np_pl1
+        moveq   #1,d0
+.np_pl1:
+        move.b  d0,NET_PEER_MEN.l
+        st      NET_PEER_PLACED.l
+        bra.s   .npt_rx
+.np_cm:
+        cmpi.w  #4,$017a74.l
+        bne.w   .npt_rx
+        bsr.w   net_exec_cmd
+        bra.w   .npt_rx
 
 .npt_tx:
+        cmpi.w  #2,$017a74.l
+        bne.s   .npt_chk4
+        tst.b   NET_PEER_PLACED.l
+        beq.s   .npt_chk4
+        bsr.w   net_apply_peer_place
+.npt_chk4:
+        cmpi.w  #4,$017a74.l
+        bne.w   .npt_pop
         addq.w  #1,NET_TX_DIV.l
         cmpi.w  #16,NET_TX_DIV.l
         blo.s   .npt_chat
@@ -2938,3 +3152,1087 @@ net_dt_check:
 .ndt_ai:
         jmp     $00f01a.l
 .ndt_h: jmp     $00f032.l
+
+; ---- Phase 6b: Active Gods, Placement Sync, and Live Command Sync ----
+; $0d005c: net_fix_gods (replaces $0189ee: move.b d2,$882e.l)
+net_fix_gods:
+        tst.b   NET_ACTIVE.l
+        bne.s   .nfg_2p
+        move.b  d2,$00882e.l
+        rts
+.nfg_2p:
+        movem.l d0-d3/a1,-(a7)
+        clr.b   d2
+        move.w  $6386.w,d0
+        bset    d0,d2
+        moveq   #0,d3
+        move.b  NET_PEER_GOD.l,d3
+        bset    d3,d2
+        move.w  $00882c.l,d1
+        subq.w  #2,d1
+        ble.s   .nfg_st
+        subq.w  #1,d1
+        move.w  $017a78.l,d0
+        ext.l   d0
+        divu.w  #3,d0
+        swap    d0
+        lsl.w   #2,d0
+        lea     $017a8e.l,a1
+        movea.l 0(a1,d0.w),a1
+.nfg_lp:
+        move.w  (a1)+,d0
+        cmp.w   $6386.w,d0
+        beq.s   .nfg_lp
+        cmp.w   d3,d0
+        beq.s   .nfg_lp
+        bset    d0,d2
+        dbra    d1,.nfg_lp
+.nfg_st:
+        move.b  d2,$00882e.l
+        movem.l (a7)+,d0-d3/a1
+        rts
+
+; Helper: a0 = sector ptr -> d0.w = 0..15 (or -1)
+sec_ptr_to_idx:
+        movem.l d1/a1,-(a7)
+        lea     $022f8e.l,a1
+        moveq   #0,d0
+.spti_l:
+        cmpa.l  (a1)+,a0
+        beq.s   .spti_f
+        addq.w  #1,d0
+        cmpi.w  #16,d0
+        blo.s   .spti_l
+        moveq   #-1,d0
+.spti_f:
+        movem.l (a7)+,d1/a1
+        rts
+
+; Helper: d0.w = 0..15 -> a0 = sector ptr
+sec_idx_to_ptr:
+        move.l  d0,-(a7)
+        andi.w  #15,d0
+        lsl.w   #2,d0
+        lea     $022f8e.l,a0
+        movea.l 0(a0,d0.w),a0
+        move.l  (a7)+,d0
+        rts
+
+; Helper: apply incoming PKT_PLACE (5) immediately in state 2 (fastest fingers, Host wins ties)
+net_apply_peer_place:
+        movem.l d0-d1/d7/a0,-(a7)
+        clr.b   NET_PEER_PLACED.l
+        moveq   #0,d0
+        move.b  NET_PEER_SEC.l,d0
+        andi.w  #15,d0
+        bsr.w   sec_idx_to_ptr
+        btst    #7,$448(a0)
+        beq.s   .napp_dn
+        cmpi.w  #4,$03fe(a0)
+        beq.s   .napp_pl
+        move.w  $6386.w,d1
+        cmp.w   $03fe(a0),d1
+        bne.s   .napp_dn
+        ; Collision on same sector: Host wins, Guest is evicted to pick another
+        tst.b   NET_IS_HOST.l
+        beq.s   .napp_ev
+        lea     NET_TX_BUF.l,a0
+        move.b  NET_PEER_SEC.l,(a0)
+        move.w  $017aca.l,d0
+        move.b  d0,1(a0)
+        moveq   #5,d0
+        moveq   #2,d1
+        bsr.w   midi_tx_pkt
+        bra.s   .napp_dn
+.napp_ev:
+        bclr    d1,$018dd2.l
+        move.w  #1,$018dce.l
+.napp_pl:
+        moveq   #0,d7
+        move.b  NET_PEER_MEN.l,d7
+        bne.s   .napp_m1
+        moveq   #1,d7
+.napp_m1:
+        subq.w  #1,d7
+        moveq   #0,d0
+        move.b  NET_PEER_GOD.l,d0
+        jsr     $018cb6.l
+        bset    d0,$018dd2.l
+        move.w  #2,$63ce.w
+        moveq   #0,d0
+        jsr     $0cf008.l
+.napp_dn:
+        movem.l (a7)+,d0-d1/d7/a0
+        rts
+
+; $0d0060: net_place_turn (replaces $019d2a..$019d31) - fastest fingers in 2P
+net_place_turn:
+        tst.b   NET_ACTIVE.l
+        beq.s   .npt_1p
+        cmp.w   $6386.w,d1
+        bne.s   .npt_ckp
+        btst    d1,$018dd2.l
+        bne.s   .npt_sk
+        jmp     $019d32.l
+.npt_ckp:
+        moveq   #0,d0
+        move.b  NET_PEER_GOD.l,d0
+        cmp.w   d0,d1
+        bne.s   .npt_ai
+        tst.b   NET_PEER_PLACED.l
+        beq.s   .npt_wait
+        bsr.w   net_apply_peer_place
+.npt_wait:
+        move.w  $6386.w,d0
+        btst    d0,$018dd2.l
+        bne.s   .npt_lpl
+        subq.l  #2,$018dca.l
+        move.w  #1,$018dce.l            ; allow local player to place immediately
+        bra.s   .npt_sk
+.npt_lpl:
+        moveq   #0,d0
+        move.b  NET_PEER_GOD.l,d0
+        btst    d0,$018dd2.l
+        bne.s   .npt_sk
+        subq.l  #2,$018dca.l
+.npt_sk:
+        jmp     $019e46.l
+.npt_1p:
+        cmp.w   $6386.w,d1
+        beq.s   .npt_loc
+.npt_ai:
+        jmp     $019d3e.l
+.npt_loc:
+        jmp     $019d32.l
+
+; $0d0094: net_place_send (replaces $019e2c: jsr $018cb6.l)
+net_place_send:
+        jsr     $018cb6.l
+        tst.b   NET_ACTIVE.l
+        beq.s   .nps_dn
+        movem.l d0-d1/a0,-(a7)
+        bsr.w   sec_ptr_to_idx
+        lea     NET_TX_BUF.l,a0
+        move.b  d0,(a0)
+        move.w  $017aca.l,d0
+        move.b  d0,1(a0)
+        moveq   #5,d0                   ; PKT_PLACE
+        moveq   #2,d1
+        bsr.w   midi_tx_pkt
+        movem.l (a7)+,d0-d1/a0
+.nps_dn:
+        rts
+
+; $0d0098: net_evac_ai (replaces $011698..$01169f)
+net_evac_ai:
+        cmp.w   $6386.w,d0
+        beq.s   .nea_sk
+        tst.b   NET_ACTIVE.l
+        beq.s   .nea_ai
+        move.w  d2,-(a7)
+        moveq   #0,d2
+        move.b  NET_PEER_GOD.l,d2
+        cmp.w   d2,d0
+        move.w  (a7)+,d2
+        beq.s   .nea_sk
+.nea_ai:
+        jmp     $0116a0.l
+.nea_sk:
+        jmp     $0116d8.l
+
+; ---- UI Command Wrappers (PKT_CMD = 6) ----
+; Helper: send NET_TX_BUF with len d1.b as PKT_CMD (6)
+net_send_txbuf:
+        lea     NET_TX_BUF.l,a0
+        moveq   #6,d0
+        bra.w   midi_tx_pkt
+
+; $0d0064: cmd 1 (bldg men: a0=sec, d0=men, d1=bldg)
+net_cmd_bldg:
+        jsr     $00f29a.l
+        tst.b   NET_ACTIVE.l
+        beq.s   .ncb_dn
+        movem.l d0-d1/a0-a1,-(a7)
+        move.w  d0,d1
+        bsr.w   sec_ptr_to_idx
+        lea     NET_TX_BUF.l,a1
+        move.b  #1,(a1)
+        move.b  d0,1(a1)
+        move.l  4(a7),d0                ; saved d1
+        move.b  d0,2(a1)
+        move.w  d1,d0
+        lsr.w   #8,d0
+        move.b  d0,3(a1)
+        move.b  d1,4(a1)
+        moveq   #5,d1
+        bsr.s   net_send_txbuf
+        movem.l (a7)+,d0-d1/a0-a1
+.ncb_dn:
+        rts
+
+; $0d0068: cmd 2 (mine men: a0=sec, d0=men, d1=slot)
+net_cmd_mine:
+        jsr     $00f306.l
+        tst.b   NET_ACTIVE.l
+        beq.s   .ncm_dn
+        movem.l d0-d1/a0-a1,-(a7)
+        move.w  d0,d1
+        bsr.w   sec_ptr_to_idx
+        lea     NET_TX_BUF.l,a1
+        move.b  #2,(a1)
+        move.b  d0,1(a1)
+        move.l  4(a7),d0                ; saved d1
+        move.b  d0,2(a1)
+        move.w  d1,d0
+        lsr.w   #8,d0
+        move.b  d0,3(a1)
+        move.b  d1,4(a1)
+        moveq   #5,d1
+        bsr.w   net_send_txbuf
+        movem.l (a7)+,d0-d1/a0-a1
+.ncm_dn:
+        rts
+
+; $0d006c: cmd 3 (research: a0=sec, d0=men, d1=cat, d2=item)
+net_cmd_res:
+        jsr     $00f34e.l
+        tst.b   NET_ACTIVE.l
+        beq.s   .ncr_dn
+        movem.l d0-d2/a0-a1,-(a7)
+        move.w  d0,d2
+        bsr.w   sec_ptr_to_idx
+        lea     NET_TX_BUF.l,a1
+        move.b  #3,(a1)
+        move.b  d0,1(a1)
+        move.l  4(a7),d0                ; saved d1
+        move.b  d0,2(a1)
+        move.l  8(a7),d0                ; saved d2
+        move.b  d0,3(a1)
+        move.w  d2,d0
+        lsr.w   #8,d0
+        move.b  d0,4(a1)
+        move.b  d2,5(a1)
+        moveq   #6,d1
+        bsr.w   net_send_txbuf
+        movem.l (a7)+,d0-d2/a0-a1
+.ncr_dn:
+        rts
+
+; $0d0070: cmd 4 (manuf: a0=sec, d0=men, d1=cat, d2=item, d3=amt)
+net_cmd_manuf:
+        jsr     $00f3d6.l
+        tst.b   NET_ACTIVE.l
+        beq.s   .ncf_dn
+        movem.l d0-d3/a0-a1,-(a7)
+        move.w  d0,d2
+        bsr.w   sec_ptr_to_idx
+        lea     NET_TX_BUF.l,a1
+        move.b  #4,(a1)
+        move.b  d0,1(a1)
+        move.l  4(a7),d0                ; saved d1
+        move.b  d0,2(a1)
+        move.l  8(a7),d0                ; saved d2
+        move.b  d0,3(a1)
+        move.w  d2,d0
+        lsr.w   #8,d0
+        move.b  d0,4(a1)
+        move.b  d2,5(a1)
+        move.l  12(a7),d0               ; saved d3
+        move.b  d0,6(a1)
+        moveq   #7,d1
+        bsr.w   net_send_txbuf
+        movem.l (a7)+,d0-d3/a0-a1
+.ncf_dn:
+        rts
+
+; $0d0074: cmd 5 (remdef: a0=sec, d0=slot, d1=bldg)
+net_cmd_remdef:
+        jsr     $011542.l
+        tst.b   NET_ACTIVE.l
+        beq.s   .ncrd_dn
+        movem.l d0-d1/a0-a1,-(a7)
+        move.w  d0,d1
+        bsr.w   sec_ptr_to_idx
+        lea     NET_TX_BUF.l,a1
+        move.b  #5,(a1)
+        move.b  d0,1(a1)
+        move.b  d1,2(a1)
+        move.l  4(a7),d0                ; saved d1
+        move.b  d0,3(a1)
+        moveq   #4,d1
+        bsr.w   net_send_txbuf
+        movem.l (a7)+,d0-d1/a0-a1
+.ncrd_dn:
+        rts
+
+; $0d0078: cmd 6 (adddef: a0=sec, d0=slot, d1=bldg, d2=shield_id)
+net_cmd_adddef:
+        jsr     $011cdc.l
+        tst.b   NET_ACTIVE.l
+        beq.s   .ncad_dn
+        movem.l d0-d2/a0-a1,-(a7)
+        move.w  d0,d2
+        bsr.w   sec_ptr_to_idx
+        lea     NET_TX_BUF.l,a1
+        move.b  #6,(a1)
+        move.b  d0,1(a1)
+        move.b  d2,2(a1)
+        move.l  4(a7),d0                ; saved d1
+        move.b  d0,3(a1)
+        move.l  8(a7),d0                ; saved d2
+        move.b  d0,4(a1)
+        moveq   #5,d1
+        bsr.w   net_send_txbuf
+        movem.l (a7)+,d0-d2/a0-a1
+.ncad_dn:
+        rts
+
+; $0d007c: cmd 7 (repair: a0=sec, d0=amt, d1=bldg, d2=elem; preserves d0.l!)
+net_cmd_repair:
+        move.l  d0,-(a7)                ; save original amt
+        jsr     $011c84.l
+        tst.b   NET_ACTIVE.l
+        beq.s   .ncrp_dn
+        movem.l d0-d2/a0-a1,-(a7)
+        bsr.w   sec_ptr_to_idx
+        lea     NET_TX_BUF.l,a1
+        move.b  #7,(a1)
+        move.b  d0,1(a1)
+        move.l  4(a7),d0                ; saved d1
+        move.b  d0,2(a1)
+        move.l  8(a7),d0                ; saved d2
+        move.b  d0,3(a1)
+        move.l  20(a7),d0               ; original amt before jsr
+        move.b  d0,4(a1)
+        moveq   #5,d1
+        bsr.w   net_send_txbuf
+        movem.l (a7)+,d0-d2/a0-a1
+.ncrp_dn:
+        addq.l  #4,a7
+        tst.l   d0
+        rts
+
+; $0d0080: cmd 8 (trash bp: a0=sec, d1=cat, d2=item)
+net_cmd_trash:
+        jsr     $00924e.l
+        tst.b   NET_ACTIVE.l
+        beq.s   .nct_dn
+        movem.l d0-d2/a0-a1,-(a7)
+        bsr.w   sec_ptr_to_idx
+        lea     NET_TX_BUF.l,a1
+        move.b  #8,(a1)
+        move.b  d0,1(a1)
+        move.b  d1,2(a1)
+        move.b  d2,3(a1)
+        moveq   #4,d1
+        bsr.w   net_send_txbuf
+        movem.l (a7)+,d0-d2/a0-a1
+.nct_dn:
+        rts
+
+; $0d0084: cmd 9 (evacuate: a0=sec)
+net_cmd_evac:
+        jsr     $01120c.l
+        tst.b   NET_ACTIVE.l
+        beq.s   .nce_dn
+        movem.l d0-d1/a0-a1,-(a7)
+        bsr.w   sec_ptr_to_idx
+        lea     NET_TX_BUF.l,a1
+        move.b  #9,(a1)
+        move.b  d0,1(a1)
+        moveq   #2,d1
+        bsr.w   net_send_txbuf
+        movem.l (a7)+,d0-d1/a0-a1
+.nce_dn:
+        rts
+
+; $0d0088: cmd 10 (deploy from tower: a0=dst, d0=god, a1=army_11B, a2=src; preserves Z!)
+; Note: $01192e subtracts deployed counts from (a1)[0..10], so snapshot (a1) BEFORE calling it!
+net_cmd_deploy:
+        tst.b   NET_ACTIVE.l
+        bne.s   .ncd_2p
+        jmp     $01192e.l
+.ncd_2p:
+        suba.l  #12,a7
+        move.w  d0,-(a7)
+        moveq   #10,d0
+.ncd_sn:
+        move.b  0(a1,d0.w),2(a7,d0.w)
+        dbra    d0,.ncd_sn
+        move.w  (a7)+,d0
+        jsr     $01192e.l
+        move.w  sr,-(a7)                ; 2(a7) = snapshot[0..10]
+        movem.l d0-d3/a0-a2,-(a7)       ; 7*4 = 28 bytes; sr=28(a7), snap=30(a7)
+        moveq   #0,d3                   ; non-zero deployed flag
+        tst.b   30+8(a7)                ; nuke launch ($011942 doesn't subtract (a1))?
+        beq.s   .ncd_df
+        btst    #2,29(a7)               ; Z=1 means launch succeeded
+        beq.s   .ncd_no
+        lea     NET_TX_BUF+3.l,a0
+        moveq   #10,d1
+.ncd_nk:
+        move.b  30(a7,d1.w),0(a0,d1.w)
+        dbra    d1,.ncd_nk
+        moveq   #1,d3
+        bra.s   .ncd_tx
+.ncd_df:
+        lea     NET_TX_BUF+3.l,a0
+        moveq   #10,d1
+.ncd_dl:
+        move.b  30(a7,d1.w),d0
+        sub.b   0(a1,d1.w),d0
+        move.b  d0,0(a0,d1.w)
+        or.b    d0,d3
+        dbra    d1,.ncd_dl
+        tst.b   d3
+        beq.s   .ncd_no
+.ncd_tx:
+        movea.l 16(a7),a0               ; saved a0 (dst_sec)
+        bsr.w   sec_ptr_to_idx
+        move.w  d0,d2                   ; dst_idx
+        movea.l a2,a0                   ; src_sec
+        bsr.w   sec_ptr_to_idx          ; src_idx
+        lea     NET_TX_BUF.l,a0
+        move.b  #10,(a0)
+        move.b  d2,1(a0)
+        move.b  d0,2(a0)
+        moveq   #14,d1
+        bsr.w   net_send_txbuf
+.ncd_no:
+        movem.l (a7)+,d0-d3/a0-a2
+        move.w  (a7)+,ccr
+        adda.l  #12,a7
+        rts
+
+; $0d008c: cmd 11 (move army on map: a0=dst, d0=god, a1=army_11B, a2=src; preserves Z!)
+net_cmd_move:
+        tst.b   NET_ACTIVE.l
+        bne.s   .ncmv_2p
+        jmp     $01192e.l
+.ncmv_2p:
+        suba.l  #12,a7
+        move.w  d0,-(a7)
+        moveq   #10,d0
+.ncmv_sn:
+        move.b  0(a1,d0.w),2(a7,d0.w)
+        dbra    d0,.ncmv_sn
+        move.w  (a7)+,d0
+        jsr     $01192e.l
+        move.w  sr,-(a7)                ; 2(a7) = snapshot[0..10]
+        movem.l d0-d3/a0-a2,-(a7)       ; 7*4 = 28 bytes; sr=28(a7), snap=30(a7)
+        moveq   #0,d3
+        tst.b   30+8(a7)                ; nuke?
+        beq.s   .ncmv_df
+        btst    #2,29(a7)
+        beq.s   .ncmv_no
+        lea     NET_TX_BUF+3.l,a0
+        moveq   #10,d1
+.ncmv_nk:
+        move.b  30(a7,d1.w),0(a0,d1.w)
+        dbra    d1,.ncmv_nk
+        moveq   #1,d3
+        bra.s   .ncmv_tx
+.ncmv_df:
+        lea     NET_TX_BUF+3.l,a0
+        moveq   #10,d1
+.ncmv_dl:
+        move.b  30(a7,d1.w),d0
+        sub.b   0(a1,d1.w),d0
+        move.b  d0,0(a0,d1.w)
+        or.b    d0,d3
+        dbra    d1,.ncmv_dl
+        tst.b   d3
+        beq.s   .ncmv_no
+.ncmv_tx:
+        movea.l 16(a7),a0               ; saved a0 (dst_sec)
+        bsr.w   sec_ptr_to_idx
+        move.w  d0,d2                   ; dst_idx
+        movea.l a2,a0                   ; src_sec
+        bsr.w   sec_ptr_to_idx          ; src_idx
+        lea     NET_TX_BUF.l,a0
+        move.b  #11,(a0)
+        move.b  d2,1(a0)
+        move.b  d0,2(a0)
+        moveq   #14,d1
+        bsr.w   net_send_txbuf
+.ncmv_no:
+        movem.l (a7)+,d0-d3/a0-a2
+        move.w  (a7)+,ccr
+        adda.l  #12,a7
+        rts
+
+; $0d0090: cmd 12 (return army: a0=dst, a1=army_11B, $e9fa.l=src)
+net_cmd_retarmy:
+        jsr     $0118c8.l
+        tst.b   NET_ACTIVE.l
+        beq.s   .ncra_dn
+        movem.l d0-d2/a0-a1,-(a7)
+        bsr.w   sec_ptr_to_idx
+        move.w  d0,d2                   ; dst_idx
+        movea.l $00e9fa.l,a0
+        bsr.w   sec_ptr_to_idx          ; src_idx
+        lea     NET_TX_BUF.l,a1
+        move.b  #12,(a1)
+        move.b  d2,1(a1)
+        move.b  d0,2(a1)
+        moveq   #3,d1
+        bsr.w   net_send_txbuf
+        movem.l (a7)+,d0-d2/a0-a1
+.ncra_dn:
+        rts
+
+; Execute incoming PKT_CMD (a0 = NET_RX_BUF, d1.b = len)
+net_exec_cmd:
+        movem.l d0-d7/a0-a6,-(a7)
+        movea.l a0,a5                   ; a5 = pkt payload
+        moveq   #0,d4
+        move.b  (a5),d4                 ; cmd id 1..12
+        cmpi.b  #1,d4
+        beq.s   .nec_1
+        cmpi.b  #2,d4
+        beq.s   .nec_2
+        cmpi.b  #3,d4
+        beq.w   .nec_3
+        cmpi.b  #4,d4
+        beq.w   .nec_4
+        cmpi.b  #5,d4
+        beq.w   .nec_5
+        cmpi.b  #6,d4
+        beq.w   .nec_6
+        cmpi.b  #7,d4
+        beq.w   .nec_7
+        cmpi.b  #8,d4
+        beq.w   .nec_8
+        cmpi.b  #9,d4
+        beq.w   .nec_9
+        cmpi.b  #10,d4
+        beq.w   .nec_10
+        cmpi.b  #11,d4
+        beq.w   .nec_11
+        cmpi.b  #12,d4
+        beq.w   .nec_12
+        bra.w   .nec_dn
+
+.nec_1: moveq   #0,d0
+        move.b  1(a5),d0
+        bsr.w   sec_idx_to_ptr
+        moveq   #0,d1
+        move.b  2(a5),d1
+        moveq   #0,d0
+        move.b  3(a5),d0
+        lsl.w   #8,d0
+        move.b  4(a5),d0
+        jsr     $00f29a.l
+        bra.w   .nec_dn
+
+.nec_2: moveq   #0,d0
+        move.b  1(a5),d0
+        bsr.w   sec_idx_to_ptr
+        moveq   #0,d1
+        move.b  2(a5),d1
+        moveq   #0,d0
+        move.b  3(a5),d0
+        lsl.w   #8,d0
+        move.b  4(a5),d0
+        jsr     $00f306.l
+        bra.w   .nec_dn
+
+.nec_3: moveq   #0,d0
+        move.b  1(a5),d0
+        bsr.w   sec_idx_to_ptr
+        moveq   #0,d1
+        move.b  2(a5),d1
+        moveq   #0,d2
+        move.b  3(a5),d2
+        moveq   #0,d0
+        move.b  4(a5),d0
+        lsl.w   #8,d0
+        move.b  5(a5),d0
+        jsr     $00f34e.l
+        bra.w   .nec_dn
+
+.nec_4: moveq   #0,d0
+        move.b  1(a5),d0
+        bsr.w   sec_idx_to_ptr
+        moveq   #0,d1
+        move.b  2(a5),d1
+        moveq   #0,d2
+        move.b  3(a5),d2
+        moveq   #0,d3
+        move.b  6(a5),d3
+        moveq   #0,d0
+        move.b  4(a5),d0
+        lsl.w   #8,d0
+        move.b  5(a5),d0
+        jsr     $00f3d6.l
+        bra.w   .nec_dn
+
+.nec_5: moveq   #0,d0
+        move.b  1(a5),d0
+        bsr.w   sec_idx_to_ptr
+        moveq   #0,d0
+        move.b  2(a5),d0
+        moveq   #0,d1
+        move.b  3(a5),d1
+        jsr     $011542.l
+        bra.w   .nec_dn
+
+.nec_6: moveq   #0,d0
+        move.b  1(a5),d0
+        bsr.w   sec_idx_to_ptr          ; a0 = sec
+        moveq   #0,d2
+        move.b  4(a5),d2                ; shield_id
+        moveq   #1,d0
+        moveq   #1,d1
+        jsr     $008fec.l
+        lea     $01036e.l,a1
+        move.w  d2,d3
+        add.w   d3,d3
+        move.w  0(a1,d3.w),d3           ; men cost
+        move.w  $406(a0),d0
+        sub.w   d3,d0
+        bcc.s   .nc6_m1
+        moveq   #0,d0
+.nc6_m1:
+        jsr     $00f268.l
+        sub.w   d3,$404(a0)
+        bcc.s   .nc6_m2
+        clr.w   $404(a0)
+.nc6_m2:
+        moveq   #0,d0
+        move.b  2(a5),d0
+        moveq   #0,d1
+        move.b  3(a5),d1
+        moveq   #0,d2
+        move.b  4(a5),d2
+        jsr     $011cdc.l
+        bra.w   .nec_dn
+
+.nec_7: moveq   #0,d0
+        move.b  1(a5),d0
+        bsr.w   sec_idx_to_ptr
+        moveq   #0,d0
+        move.b  4(a5),d0                ; amt
+        moveq   #0,d1
+        moveq   #0,d2
+        move.b  3(a5),d2                ; elem
+        jsr     $008fec.l
+        moveq   #0,d0
+        move.b  4(a5),d0
+        moveq   #0,d1
+        move.b  2(a5),d1
+        moveq   #0,d2
+        move.b  3(a5),d2
+        jsr     $011c84.l
+        bra.w   .nec_dn
+
+.nec_8: moveq   #0,d0
+        move.b  1(a5),d0
+        bsr.w   sec_idx_to_ptr
+        moveq   #0,d1
+        move.b  2(a5),d1
+        moveq   #0,d2
+        move.b  3(a5),d2
+        jsr     $00924e.l
+        bra.w   .nec_dn
+
+.nec_9: moveq   #0,d0
+        move.b  1(a5),d0
+        bsr.w   sec_idx_to_ptr
+        jsr     $01120c.l
+        bra.w   .nec_dn
+
+.nec_10:
+        moveq   #0,d0
+        move.b  2(a5),d0
+        bsr.w   sec_idx_to_ptr          ; a0 = src_sec
+        movea.l a0,a2
+        lea     3(a5),a1                ; army_11B
+        jsr     $011810.l               ; d0 = total men
+        move.w  $406(a2),d1
+        sub.w   d0,d1
+        bcc.s   .nc10_1
+        moveq   #0,d1
+.nc10_1:
+        move.w  d0,-(a7)
+        move.w  d1,d0
+        movea.l a2,a0
+        jsr     $00f268.l
+        move.w  (a7)+,d0
+        sub.w   d0,$404(a2)
+        bcc.s   .nc10_2
+        clr.w   $404(a2)
+.nc10_2:
+        moveq   #0,d2
+.nc10_w:
+        moveq   #0,d0
+        move.b  0(a1,d2.w),d0
+        beq.s   .nc10_nx
+        moveq   #2,d1
+        movea.l a2,a0
+        jsr     $008fec.l
+.nc10_nx:
+        addq.w  #1,d2
+        cmpi.w  #10,d2
+        blo.s   .nc10_w
+        moveq   #0,d0
+        move.b  1(a5),d0
+        bsr.w   sec_idx_to_ptr          ; a0 = dst_sec
+        moveq   #0,d0
+        move.b  NET_PEER_GOD.l,d0
+        jsr     $00dd88.l               ; update visual army spawn if viewing dst_sec
+        jsr     $01192e.l
+        bra.w   .nec_dn
+
+.nec_11:
+        suba.l  #12,a7
+        movea.l a7,a1
+        moveq   #0,d0
+        move.b  2(a5),d0
+        bsr.w   sec_idx_to_ptr          ; a0 = src_sec
+        movea.l a0,a2
+        moveq   #0,d0
+        move.b  NET_PEER_GOD.l,d0
+        jsr     $00dda8.l               ; update visual army despawn if viewing src_sec
+        jsr     $011aca.l               ; extract src army into (a7)
+        moveq   #0,d3                   ; non-zero remainder flag
+        moveq   #10,d2
+        lea     3(a5),a3
+.nc11_s:
+        move.b  0(a1,d2.w),d0
+        sub.b   0(a3,d2.w),d0
+        bcc.s   .nc11_ok
+        moveq   #0,d0
+.nc11_ok:
+        move.b  d0,0(a1,d2.w)
+        or.b    d0,d3
+        dbra    d2,.nc11_s
+        tst.b   d3
+        beq.s   .nc11_mv
+        movea.l a2,a0
+        moveq   #0,d0
+        move.b  NET_PEER_GOD.l,d0
+        jsr     $01192e.l               ; return remainder to src_sec
+.nc11_mv:
+        moveq   #0,d0
+        move.b  1(a5),d0
+        bsr.w   sec_idx_to_ptr          ; a0 = dst_sec
+        lea     3(a5),a1
+        moveq   #0,d0
+        move.b  NET_PEER_GOD.l,d0
+        jsr     $00dd88.l               ; update visual army spawn if viewing dst_sec
+        jsr     $01192e.l
+        adda.l  #12,a7
+        bra.s   .nec_dn
+
+.nec_12:
+        suba.l  #12,a7
+        movea.l a7,a1
+        moveq   #0,d0
+        move.b  2(a5),d0
+        bsr.w   sec_idx_to_ptr          ; a0 = src_sec
+        moveq   #0,d0
+        move.b  NET_PEER_GOD.l,d0
+        jsr     $00dda8.l               ; update visual army despawn if viewing src_sec
+        jsr     $011aca.l
+        moveq   #0,d0
+        move.b  1(a5),d0
+        bsr.w   sec_idx_to_ptr          ; a0 = dst_sec
+        jsr     $0118c8.l
+        adda.l  #12,a7
+
+.nec_dn:
+        movem.l (a7)+,d0-d7/a0-a6
+        rts
+
+; ---- Phase 6c: Pre-Select 1P / 2P Mode Screen & Live "TAKEN" Badge ($0d009c) ----
+mode_or_select:
+        tst.b   MODE_PICKED.l
+        bne.s   .mos_sel
+        tst.w   $40f6.w                 ; wait for fade-in before showing Mode Select
+        beq.w   .mos_raw
+        bsr.w   mode_select_screen
+.mos_sel:
+        tst.b   NET_ACTIVE.l
+        beq.w   .mos_raw
+.mos_rx:
+        bsr.w   midi_rx_poll
+        bne.s   .mos_call
+        cmpi.b  #7,d0                   ; PKT_PICK?
+        bne.s   .mos_rx
+        move.b  (a0),NET_PEER_GOD.l
+        moveq   #0,d0
+        jsr     $0cf008.l
+        bra.s   .mos_rx
+.mos_call:
+        jsr     $019aa6.l
+        tst.w   $017a74.l
+        bne.w   .mos_rts
+        moveq   #0,d0
+        move.b  NET_PEER_GOD.l,d0
+        cmpi.b  #4,d0
+        bhs.w   .mos_rts
+        ; Draw solid black badge + red bevel + white "TAKEN" over peer's portrait
+        movem.l d0-d7/a0-a1/a6,-(a7)
+        movea.l $7ce0c.l,a6
+        movea.l (a6),a6
+        lsl.w   #2,d0
+        lea     $018df8.l,a0
+        move.w  0(a0,d0.w),d1
+        addq.w  #1,d1
+        move.w  2(a0,d0.w),d2
+        addi.w  #16,d2
+        move.w  d2,d6
+        mulu.w  #160,d6
+        lea     0(a6,d6.l),a1
+        moveq   #13,d7
+.tk_r:  moveq   #37,d6
+        move.w  d1,d3
+.tk_c:  move.w  d3,d4
+        lsr.w   #4,d4
+        lsl.w   #3,d4
+        btst    #3,d3
+        beq.s   .tk_ev
+        addq.w  #1,d4
+.tk_ev: moveq   #7,d0
+        move.w  d3,d5
+        andi.w  #7,d5
+        sub.w   d5,d0
+        bclr    d0,0(a1,d4.w)
+        bclr    d0,2(a1,d4.w)
+        bclr    d0,4(a1,d4.w)
+        bclr    d0,6(a1,d4.w)
+        addq.w  #1,d3
+        dbra    d6,.tk_c
+        lea     160(a1),a1
+        dbra    d7,.tk_r
+        moveq   #38,d3
+        moveq   #14,d5
+        moveq   #10,d4                  ; red bevel
+        moveq   #10,d0
+        bsr.w   draw_bevel_box
+        lea     str_taken(pc),a0
+        move.w  d1,d5
+        addq.w  #5,d5
+        addq.w  #4,d2
+        moveq   #2,d4                   ; white text
+        moveq   #1,d1
+        bsr.w   draw_str_c
+        movem.l (a7)+,d0-d7/a0-a1/a6
+.mos_rts:
+        rts
+.mos_raw:
+        jmp     $019aa6.l
+
+mode_select_screen:
+        movem.l d0-d7/a0-a6,-(a7)
+.ms_draw:
+        bsr.w   ss_clear_bg
+        lea     str_mode_t(pc),a0
+        move.w  #82,d5
+        move.w  #14,d2
+        bsr.w   draw_str_shaded
+        lea     str_mode_s(pc),a0
+        move.w  #127,d5
+        move.w  #42,d2
+        moveq   #13,d4
+        moveq   #1,d1
+        bsr.w   draw_str_c
+
+        ; 1 PLAYER button (68, 68, 184, 30)
+        move.w  #68,d1
+        move.w  #68,d2
+        move.w  #184,d3
+        move.w  #30,d5
+        moveq   #15,d4
+        moveq   #6,d0
+        bsr.w   draw_bevel_box
+        lea     str_1p_btn(pc),a0
+        move.w  #120,d5
+        move.w  #78,d2
+        bsr.w   draw_str_shaded
+
+        ; 2 PLAYER LINK button (68, 110, 184, 30)
+        move.w  #68,d1
+        move.w  #110,d2
+        move.w  #184,d3
+        move.w  #30,d5
+        moveq   #13,d4
+        moveq   #9,d0
+        bsr.w   draw_bevel_box
+        lea     str_2p_btn(pc),a0
+        move.w  #84,d5
+        move.w  #120,d2
+        bsr.w   draw_str_shaded
+
+        lea     str_cred(pc),a0
+        move.w  #88,d5
+        move.w  #178,d2
+        moveq   #5,d4
+        moveq   #1,d1
+        bsr.w   draw_str_c
+        move.w  #1,$40ee.w
+        clr.b   $40a6.w
+
+.ms_lp: move.w  $40c2.w,d0
+.ms_v:  cmp.w   $40c2.w,d0
+        beq.s   .ms_v
+        jsr     $6070.w
+        jsr     $6026.w
+        jsr     $6020.w
+        cmpi.w  #$31,d0                 ; '1' -> 1P
+        beq.s   .ms_1p
+        cmpi.w  #$32,d0                 ; '2' -> 2P
+        beq.s   .ms_2p
+        tst.b   $40a6.w
+        beq.s   .ms_lp
+        ; 1 PLAYER hitbox
+        move.w  #68,d1
+        move.w  #68,d2
+        move.w  #184,d3
+        move.w  #30,d4
+        jsr     $012406.l
+        tst.l   d0
+        bne.s   .ms_1p
+        ; 2 PLAYER LINK hitbox
+        move.w  #68,d1
+        move.w  #110,d2
+        move.w  #184,d3
+        move.w  #30,d4
+        jsr     $012406.l
+        tst.l   d0
+        beq.s   .ms_lp
+.ms_2p:
+        moveq   #0,d0
+        jsr     $0cf008.l
+        bsr.s   net_link_pre
+        bne.w   .ms_draw                ; cancelled -> redraw mode select
+        bra.s   .ms_done
+.ms_1p:
+        moveq   #0,d0
+        jsr     $0cf008.l
+        clr.b   NET_ACTIVE.l
+        move.b  #1,MODE_PICKED.l
+.ms_done:
+        move.w  #2,$0191ae.l            ; redraw Player Select backdrop cleanly
+        clr.b   $40a6.w
+        movem.l (a7)+,d0-d7/a0-a6
+        rts
+
+; Pre-select RS-232 link handshake (PKT_LINK = 8): Z=1 on link, Z=0 if cancelled
+net_link_pre:
+        movem.l d1-d7/a0-a6,-(a7)
+        bsr.w   midi_init
+        clr.b   NET_ACTIVE.l
+        bsr.w   ss_clear_bg
+        lea     str_link_t(pc),a0
+        move.w  #88,d5
+        move.w  #10,d2
+        bsr.w   draw_str_shaded
+        lea     str_conn_p(pc),a0
+        move.w  #96,d5
+        move.w  #78,d2
+        moveq   #13,d4
+        moveq   #1,d1
+        bsr.w   draw_str_c
+        move.w  #116,d1
+        move.w  #166,d2
+        move.w  #88,d3
+        move.w  #18,d5
+        moveq   #15,d4
+        moveq   #6,d0
+        bsr.w   draw_bevel_box
+        lea     str_cancel(pc),a0
+        move.w  #142,d5
+        move.w  #173,d2
+        moveq   #2,d4
+        moveq   #1,d1
+        bsr.w   draw_str_c
+        move.w  #1,$40ee.w
+        clr.b   $40a6.w
+
+        move.w  $40c2.w,d0
+        move.w  $006102.l,d1
+        eor.w   d1,d0
+        ori.w   #1,d0
+        move.w  d0,NET_NONCE.l
+        moveq   #1,d6                   ; immediate first PKT_LINK
+
+.nlp_lp:
+        move.w  $40c2.w,d0
+.nlp_v: cmp.w   $40c2.w,d0
+        beq.s   .nlp_v
+        jsr     $6070.w
+        jsr     $6026.w
+        jsr     $6020.w
+        cmpi.w  #$1b,d0                 ; Esc -> cancel
+        beq.w   .nlp_can
+        tst.b   $40a6.w
+        beq.s   .nlp_tx
+        move.w  #116,d1
+        move.w  #166,d2
+        move.w  #88,d3
+        move.w  #18,d4
+        jsr     $012406.l
+        tst.l   d0
+        bne.w   .nlp_can
+
+.nlp_tx:
+        subq.w  #1,d6
+        bgt.s   .nlp_rx
+        moveq   #15,d6
+        lea     NET_TX_BUF.l,a0
+        move.w  NET_NONCE.l,d0
+        move.b  d0,(a0)
+        lsr.w   #8,d0
+        move.b  d0,1(a0)
+        moveq   #8,d0                   ; PKT_LINK
+        moveq   #2,d1
+        bsr.w   midi_tx_pkt
+
+.nlp_rx:
+        bsr.w   midi_rx_poll
+        bne.s   .nlp_lp
+        cmpi.b  #8,d0                   ; PKT_LINK?
+        bne.s   .nlp_lp
+        moveq   #0,d2
+        move.b  1(a0),d2
+        lsl.w   #8,d2
+        move.b  (a0),d2
+        move.w  NET_NONCE.l,d3
+        cmp.w   d2,d3
+        bne.s   .nlp_dec
+        addq.w  #3,d3                   ; nonce collision -> bump & retry
+        move.w  d3,NET_NONCE.l
+        moveq   #1,d6
+        bra.w   .nlp_lp
+.nlp_dec:
+        bhi.s   .nlp_hst
+        clr.b   NET_IS_HOST.l
+        bra.s   .nlp_ok
+.nlp_hst:
+        st      NET_IS_HOST.l
+.nlp_ok:
+        ; Echo our nonce one final time so peer also finishes cleanly
+        lea     NET_TX_BUF.l,a0
+        move.b  d3,(a0)
+        lsr.w   #8,d3
+        move.b  d3,1(a0)
+        moveq   #8,d0
+        moveq   #2,d1
+        bsr.w   midi_tx_pkt
+        st      NET_ACTIVE.l
+        move.b  #2,MODE_PICKED.l
+        st      NET_PEER_GOD.l          ; $ff = peer hasn't picked yet
+        clr.b   NET_PEER_PLACED.l
+        moveq   #0,d0
+        jsr     $0cf008.l
+        ori.b   #$04,ccr                ; Z=1
+        movem.l (a7)+,d1-d7/a0-a6
+        rts
+.nlp_can:
+        moveq   #0,d0
+        jsr     $0cf008.l
+        andi.b  #$fb,ccr                ; Z=0
+        movem.l (a7)+,d1-d7/a0-a6
+        rts
