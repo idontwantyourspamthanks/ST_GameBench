@@ -31,18 +31,32 @@ RENDER_DIR = BASE_DIR / "renders"
 # Real-world dimensions (meters)
 W = 0.470
 HALF_W = W * 0.5  # 0.235
-D = 0.240
+D = 0.290
 Y_FRONT = -0.120
-Y_REAR = 0.120
+Y_REAR = Y_FRONT + D
 
-# Keyboard constants (sleek authentic Atari ST heights)
+# Side profile stations measured from the front edge. Keep the keyboard
+# origin and pitch fixed. The extra depth is behind the function keys.
 U = 0.0188
-KEY_DECK_Y0 = -0.120
+KEY_DECK_Y0 = Y_FRONT
 KEY_DECK_Y1 = -0.0105
-KEY_DECK_Z0 = 0.017
-KEY_DECK_Z1 = 0.032
-DECK_TAN = (KEY_DECK_Z1 - KEY_DECK_Z0) / (KEY_DECK_Y1 - KEY_DECK_Y0)  # ~0.13699 (7.80 deg)
-DECK_SLOPE = math.atan(DECK_TAN)
+KEY_DECK_Z0 = 0.025
+DECK_SLOPE = math.radians(13)
+DECK_TAN = math.tan(DECK_SLOPE)
+FASCIA_END = 0.0305
+REAR_START = 0.032
+VENT_START = 0.057
+
+# UK overhead photo, scaled at the fascia seam. The mould opening follows
+# the key edges, including the curved front lip and shallower shear.
+FK_LEFT = -.216
+FK_FRONT, FK_BACK = -.009, .011
+FK_STEP, FK_WIDTH = .0294, .0283
+FK_SHEAR = .80
+FK_CLEARANCE = .0008
+RIDGE_Z = 0.063
+PANEL_Y = Y_REAR - .006
+PANEL_RISE = .0075
 
 # Key grid origin (top-left of Row 1, Esc)
 CAP_HEIGHT = .0102
@@ -57,8 +71,8 @@ def deck_z(y: float) -> float:
 
 
 def fascia_z(y: float) -> float:
-    # Middle fascia spans Y in [-0.009, +0.0255] at the EXACT same 7.80 deg slope as the keyboard deck!
-    return 0.0355 + (y - (-0.009)) * DECK_TAN
+    # Both sides of the joint terminate at the same height.
+    return RIDGE_Z + min(0, y - (FASCIA_END - .0011)) * DECK_TAN
 
 
 # ---------------------------------------------------------------------------
@@ -462,21 +476,17 @@ def build_chassis_and_vents(root, cols, mats, ste):
     c_chas = cols["Chassis"]
     c_vent = cols["Vents"]
 
-    # --- B. Unified Rear Vented & Drive Block (Y in [0.0270, 0.120], sleek 45 mm height) ---
+    # --- B. Rear vent and drive housing ---
     bm_rear = bmesh.new()
-    y_r0 = 0.0270
-    y_curve = 0.0320
-    y_r1 = Y_REAR
-    z_bot = 0.002
-    z_top_f = 0.0438
-    z_top_m = 0.0442
-    z_top_r = 0.0450
+    y_r0, y_r1 = REAR_START, Y_REAR
+    z_bot = .011
+    z_top_r = RIDGE_Z
 
     ux = [-HALF_W, -0.220, 0.220, HALF_W]
-    uy_arc = [0.0270, 0.0282, 0.0300, 0.0320]
-    uz_arc = [0.0392, 0.0418, 0.0433, 0.0439]
+    # Flat land on the rear side of the seam, followed by the vent bank.
+    uy_arc = [y_r0, .033, .034, .035]
+    uz_arc = [RIDGE_Z] * len(uy_arc)
 
-    # Top U-frame front curved strip (Y: 0.0270..0.0320)
     arc_v = {}
     for ix, xv in enumerate(ux):
         for ia, (yv, zv) in enumerate(zip(uy_arc, uz_arc)):
@@ -486,9 +496,8 @@ def build_chassis_and_vents(root, cols, mats, ste):
             f = bm_rear.faces.new([arc_v[(ix, ia)], arc_v[(ix + 1, ia)], arc_v[(ix + 1, ia + 1)], arc_v[(ix, ia + 1)]])
             f.smooth = True
 
-    # Rest of top U-frame (Y: 0.0320 -> 0.0420 -> 0.120)
-    uy = [0.0320, 0.0420, y_r1]
-    uz = [0.0439, z_top_m, z_top_r]
+    uy = [uy_arc[-1], VENT_START, y_r1]
+    uz = [RIDGE_Z] * 3
     top_u = {}
     for ix, xv in enumerate(ux):
         top_u[(ix, 0)] = arc_v[(ix, len(uy_arc) - 1)]
@@ -500,17 +509,16 @@ def build_chassis_and_vents(root, cols, mats, ste):
             if not (ix == 1 and iy == 1):
                 bm_rear.faces.new([top_u[(ix, iy)], top_u[(ix + 1, iy)], top_u[(ix + 1, iy + 1)], top_u[(ix, iy + 1)]])
 
-    # Inner vent bay walls dropping to Z = 0.0330
-    z_plenum = 0.0330
-    vi_11 = bm_rear.verts.new((-0.220, 0.0420, z_plenum))
-    vi_21 = bm_rear.verts.new((0.220, 0.0420, z_plenum))
+    z_plenum = RIDGE_Z - .012
+    vi_11 = bm_rear.verts.new((-0.220, VENT_START, z_plenum))
+    vi_21 = bm_rear.verts.new((0.220, VENT_START, z_plenum))
     vi_12 = bm_rear.verts.new((-0.220, y_r1, z_plenum))
     vi_22 = bm_rear.verts.new((0.220, y_r1, z_plenum))
     bm_rear.faces.new([top_u[(1, 1)], top_u[(2, 1)], vi_21, vi_11])
     bm_rear.faces.new([top_u[(1, 2)], top_u[(1, 1)], vi_11, vi_12])
     bm_rear.faces.new([top_u[(2, 1)], top_u[(2, 2)], vi_22, vi_21])
 
-    # Front wall of rear block (Y = 0.0270, Z = 0.011..0.0430)
+    # Front wall of the drive housing
     vf_bl = bm_rear.verts.new((-HALF_W, y_r0, 0.011))
     vf_bm1 = bm_rear.verts.new((-0.220, y_r0, 0.011))
     vf_bm2 = bm_rear.verts.new((0.220, y_r0, 0.011))
@@ -519,39 +527,39 @@ def build_chassis_and_vents(root, cols, mats, ste):
     bm_rear.faces.new([vf_bm1, vf_bm2, arc_v[(2, 0)], arc_v[(1, 0)]])
     bm_rear.faces.new([vf_bm2, vf_br, arc_v[(3, 0)], arc_v[(2, 0)]])
 
-    # Left outer wall (X = -0.235) with MIDI/Cartridge bay cutout (Y: 0.038..0.114, Z: 0.002..0.021)
-    # Plus matching rear-left corner leg (Y: 0.114..0.120, Z: 0.002..0.021)
-    vl_01 = bm_rear.verts.new((-HALF_W, 0.038, 0.002))
-    vl_02 = bm_rear.verts.new((-HALF_W, 0.038, 0.021))
-    vl_04 = bm_rear.verts.new((-HALF_W, 0.114, 0.021))
+    # Left outer wall (X = -0.235) with MIDI/Cartridge bay cutout (Y: 0.052..0.164, Z: 0.002..0.021)
+    # Plus matching rear-left corner leg (Y: 0.164..0.170, Z: 0.002..0.021)
+    vl_01 = bm_rear.verts.new((-HALF_W, 0.052, 0.002))
+    vl_02 = bm_rear.verts.new((-HALF_W, 0.052, 0.021))
+    vl_04 = bm_rear.verts.new((-HALF_W, 0.164, 0.021))
     vl_r_top = bm_rear.verts.new((-HALF_W, y_r1, 0.021))
     vl_r_bot = bm_rear.verts.new((-HALF_W, y_r1, 0.002))
-    vl_r_fbot = bm_rear.verts.new((-HALF_W, 0.114, 0.002))
-    vl_f_bot = bm_rear.verts.new((-HALF_W, 0.031, 0.002))
+    vl_r_fbot = bm_rear.verts.new((-HALF_W, 0.164, 0.002))
+    vl_f_bot = bm_rear.verts.new((-HALF_W, 0.036, 0.002))
     bm_rear.faces.new([vl_f_bot, vl_01, vl_02, vf_bl])
     # Connect left side wall seamlessly up to arc_v[(0, ...)] and top_u[(0, ...)]
     bm_rear.faces.new([vf_bl, vl_02, arc_v[(0, 3)], arc_v[(0, 2)], arc_v[(0, 1)], arc_v[(0, 0)]])
     bm_rear.faces.new([vl_02, vl_04, vl_r_top, top_u[(0, 2)], top_u[(0, 1)], arc_v[(0, 3)]])
-    # Rear-left corner leg outer face (Y: 0.114..0.120, Z: 0.002..0.021)
+    # Rear-left corner leg outer face (Y: 0.164..0.170, Z: 0.002..0.021)
     bm_rear.faces.new([vl_r_fbot, vl_r_bot, vl_r_top, vl_04])
 
     # Stepped Left Bay Interior:
-    # - Front pillar inner face at X=-0.229 (Y: 0.038)
-    # - Deep Cartridge alcove (Y: 0.038..0.072, recessed to X=-0.214, Z: 0.002..0.021)
-    # - MIDI port face (Y: 0.072..0.114, at X=-0.229 with REAL OPEN CUTOUTS for both 5-pin MIDI ports!)
-    # - Rear-left corner leg inner/rear faces (Y: 0.114..0.120)
+    # - Front pillar inner face at X=-0.229 (Y: 0.052)
+    # - Deep Cartridge alcove (Y: 0.052..0.112, recessed to X=-0.214, Z: 0.002..0.021)
+    # - MIDI port face (Y: 0.112..0.164, at X=-0.229 with REAL OPEN CUTOUTS for both 5-pin MIDI ports!)
+    # - Rear-left corner leg inner/rear faces (Y: 0.164..0.170)
     x_mid = -0.229
     x_cart = -0.214
-    vc_f_o = bm_rear.verts.new((x_mid, 0.038, 0.002))
-    vc_f_ot = bm_rear.verts.new((x_mid, 0.038, 0.021))
-    vc_f_i = bm_rear.verts.new((x_cart, 0.038, 0.002))
-    vc_f_it = bm_rear.verts.new((x_cart, 0.038, 0.021))
-    vc_b_i = bm_rear.verts.new((x_cart, 0.072, 0.002))
-    vc_b_it = bm_rear.verts.new((x_cart, 0.072, 0.021))
-    vc_b_o = bm_rear.verts.new((x_mid, 0.072, 0.002))
-    vc_b_ot = bm_rear.verts.new((x_mid, 0.072, 0.021))
-    vc_r_o = bm_rear.verts.new((x_mid, 0.114, 0.002))
-    vc_r_ot = bm_rear.verts.new((x_mid, 0.114, 0.021))
+    vc_f_o = bm_rear.verts.new((x_mid, 0.052, 0.002))
+    vc_f_ot = bm_rear.verts.new((x_mid, 0.052, 0.021))
+    vc_f_i = bm_rear.verts.new((x_cart, 0.052, 0.002))
+    vc_f_it = bm_rear.verts.new((x_cart, 0.052, 0.021))
+    vc_b_i = bm_rear.verts.new((x_cart, 0.112, 0.002))
+    vc_b_it = bm_rear.verts.new((x_cart, 0.112, 0.021))
+    vc_b_o = bm_rear.verts.new((x_mid, 0.112, 0.002))
+    vc_b_ot = bm_rear.verts.new((x_mid, 0.112, 0.021))
+    vc_r_o = bm_rear.verts.new((x_mid, 0.164, 0.002))
+    vc_r_ot = bm_rear.verts.new((x_mid, 0.164, 0.021))
     vc_r_in = bm_rear.verts.new((-0.220, y_r1, 0.002))
     vc_r_o_back = bm_rear.verts.new((x_mid, y_r1, 0.002))
     vc_r_ot_back = bm_rear.verts.new((x_mid, y_r1, 0.021))
@@ -566,8 +574,8 @@ def build_chassis_and_vents(root, cols, mats, ste):
     bm_rear.faces.new([vc_f_ot, vc_f_it, vc_b_it, vc_b_ot])
     bm_rear.faces.new([vc_f_o, vc_b_o, vc_b_i, vc_f_i])
 
-    # MIDI section face at X = -0.229 (Y: 0.072..0.114, Z: 0.002..0.021) with REAL OPEN CUTOUTS
-    m_ys = [0.072, 0.0745, 0.0875, 0.0925, 0.1055, 0.114]
+    # MIDI section face at X = -0.229 (Y: 0.112..0.164, Z: 0.002..0.021) with REAL OPEN CUTOUTS
+    m_ys = [0.112, 0.1195, 0.1325, 0.1425, 0.1555, 0.164]
     m_zs = [0.002, 0.0070, 0.0200, 0.021]
     def is_midi_hole(iy, iz):
         return (iy in (1, 3)) and (iz == 1)
@@ -580,7 +588,7 @@ def build_chassis_and_vents(root, cols, mats, ste):
             if not is_midi_hole(iy, iz):
                 bm_rear.faces.new([mg[(iy, iz)], mg[(iy + 1, iz)], mg[(iy + 1, iz + 1)], mg[(iy, iz + 1)]])
 
-    # Rear-left corner leg (Y: 0.114..0.120, X: -0.235..-0.229) & solid convex-quad rear-left cap
+    # Rear-left corner leg (Y: 0.164..0.170, X: -0.235..-0.229) & solid convex-quad rear-left cap
     bm_rear.faces.new([vl_r_fbot, vc_r_o, vc_r_ot, vl_04])  # front inner step of rear-left leg
     bm_rear.faces.new([vc_r_o, vc_r_o_back, vc_r_ot_back, vc_r_ot])  # inner face of leg
     bm_rear.faces.new([vl_r_bot, vc_r_o_back, vc_r_ot_back, vl_r_top])  # lower-outer rear cap (X:-0.235..-0.229)
@@ -590,22 +598,22 @@ def build_chassis_and_vents(root, cols, mats, ste):
     bm_rear.faces.new([vl_r_top, vc_r_ot_back, vc_r_top_mid, top_u[(0, 2)]])  # upper-outer rear cap
     bm_rear.faces.new([vc_r_ot_back, vc_r_in_mid, top_u[(1, 2)], vc_r_top_mid])  # upper-inner rear cap
 
-    # Right outer wall (X = +0.235) with Floppy Drive opening (Y: 0.036..0.112, Z: 0.013..0.032)
-    r_ys = [y_r0, 0.036, 0.0420, 0.112, y_r1]
-    r_zs = [z_bot, 0.013, 0.032]
+    # Right outer wall (X = +0.235) with Floppy Drive opening (Y: 0.040..0.142, Z: 0.024..0.049)
+    r_ys = [y_r0, 0.040, VENT_START, 0.142, y_r1]
+    r_zs = [z_bot, 0.024, 0.049]
     vr_out = {}
     for iy, yv in enumerate(r_ys):
         for iz, zv in enumerate(r_zs):
             if iy == 0 and iz == 0:
-                vr_out[(iy, iz)] = bm_rear.verts.new((HALF_W, 0.031, z_bot))
+                vr_out[(iy, iz)] = bm_rear.verts.new((HALF_W, 0.036, z_bot))
             else:
                 vr_out[(iy, iz)] = bm_rear.verts.new((HALF_W, yv, zv))
     vr_out[(0, 1)] = vf_br
     vr_out[(0, 3)] = arc_v[(3, 0)]
     vr_out[(2, 3)] = top_u[(3, 1)]
     vr_out[(4, 3)] = top_u[(3, 2)]
-    vr_out[(1, 3)] = bm_rear.verts.new((HALF_W, 0.036, 0.0440))
-    vr_out[(3, 3)] = bm_rear.verts.new((HALF_W, 0.112, 0.0449))
+    vr_out[(1, 3)] = bm_rear.verts.new((HALF_W, 0.040, RIDGE_Z))
+    vr_out[(3, 3)] = bm_rear.verts.new((HALF_W, 0.142, RIDGE_Z))
     r_solid = [(iy, iz) for iy in range(4) for iz in range(3) if not (1 <= iy <= 2 and iz == 1)]
     for iy, iz in r_solid:
         if iy == 0 and iz == 2:
@@ -613,10 +621,10 @@ def build_chassis_and_vents(root, cols, mats, ste):
         else:
             bm_rear.faces.new([vr_out[(iy, iz)], vr_out[(iy + 1, iz)], vr_out[(iy + 1, iz + 1)], vr_out[(iy, iz + 1)]])
     vr_in = {
-        (1, 1): bm_rear.verts.new((0.220, 0.036, 0.013)),
-        (3, 1): bm_rear.verts.new((0.220, 0.112, 0.013)),
-        (1, 2): bm_rear.verts.new((0.220, 0.036, 0.032)),
-        (3, 2): bm_rear.verts.new((0.220, 0.112, 0.032)),
+        (1, 1): bm_rear.verts.new((0.220, 0.040, 0.024)),
+        (3, 1): bm_rear.verts.new((0.220, 0.142, 0.024)),
+        (1, 2): bm_rear.verts.new((0.220, 0.040, 0.049)),
+        (3, 2): bm_rear.verts.new((0.220, 0.142, 0.049)),
     }
     bm_rear.faces.new([vr_out[(1, 1)], vr_in[(1, 1)], vr_in[(1, 2)], vr_out[(1, 2)]])
     bm_rear.faces.new([vr_out[(3, 2)], vr_in[(3, 2)], vr_in[(3, 1)], vr_out[(3, 1)]])
@@ -624,12 +632,17 @@ def build_chassis_and_vents(root, cols, mats, ste):
     bm_rear.faces.new([vr_out[(3, 2)], vr_out[(1, 2)], vr_in[(1, 2)], vr_in[(3, 2)]])
     bm_rear.faces.new([vr_out[(4, 0)], bm_rear.verts.new((0.220, y_r1, z_bot)), top_u[(2, 2)], top_u[(3, 2)]])
 
-    # Recessed Rear I/O Panel (Y = 0.114) as a clean 2D (X, Z) grid with REAL OPEN CUTOUTS!
+    # Close the return from the recessed rear panel to the housing sides.
+    walls = Parts(root, c_chas)
+    for x in (-221,221):
+        walls.box("Panel return",(x,166.8,28),(2,6,47),mats["chassis"],.2)
+
+    # Recessed Rear I/O Panel (Y = 0.164) as a clean 2D (X, Z) grid with REAL OPEN CUTOUTS!
     layout = rear_layout(ste)
-    io_holes = [((x-w/2)/1000, (x+w/2)/1000, (z-h/2)/1000, (z+h/2)/1000)
+    io_holes = [((x-w/2)/1000, (x+w/2)/1000, PANEL_RISE+(z-h/2)/1000, PANEL_RISE+(z+h/2)/1000)
                 for x,z,w,h in layout.values()]
     io_xs = sorted({-.220, .220}.union(*(hole[:2] for hole in io_holes)))
-    io_zs = sorted({.002, .0345}.union(*(hole[2:] for hole in io_holes)))
+    io_zs = sorted({.002, z_plenum}.union(*(hole[2:] for hole in io_holes)))
 
     def is_io_hole(ix, iz):
         cx = 0.5 * (io_xs[ix] + io_xs[ix + 1])
@@ -643,8 +656,8 @@ def build_chassis_and_vents(root, cols, mats, ste):
     io_b = {}
     for ix, xv in enumerate(io_xs):
         for iz, zv in enumerate(io_zs):
-            io_f[(ix, iz)] = bm_rear.verts.new((xv, 0.114, zv))
-            io_b[(ix, iz)] = bm_rear.verts.new((xv, 0.111, zv))
+            io_f[(ix, iz)] = bm_rear.verts.new((xv, PANEL_Y, zv))
+            io_b[(ix, iz)] = bm_rear.verts.new((xv, PANEL_Y-.003, zv))
 
     for ix in range(len(io_xs) - 1):
         for iz in range(len(io_zs) - 1):
@@ -661,67 +674,55 @@ def build_chassis_and_vents(root, cols, mats, ste):
 
     make_mesh_obj("Chassis_Rear_Block", bm_rear, c_chas, root, mats["chassis"], bevel=0.0012, bevel_segs=2)
 
-    # Keep the legends within the original 34.5 mm rear I/O panel.
-    p = Parts(root, c_chas)
-    rear_legends(p, layout, mats["chassis"])
+    rear_legends(Parts(root, cols["Ports_Rear"]), layout, mats["chassis"])
 
     # Dark vent plenum floor under the fins
     bm_plenum = bmesh.new()
-    add_box_bm(bm_plenum, -0.2205, 0.2205, 0.0415, 0.114, 0.031, 0.034)
+    add_box_bm(bm_plenum, -0.2205, 0.2205, VENT_START-.0005, PANEL_Y, z_plenum-.002, z_plenum)
     make_mesh_obj("Vent_Plenum_Floor", bm_plenum, c_vent, root, mats["dark_interior"])
 
-    # ~52 Individual 45-degree diagonal cooling fins with smooth rounded rear edge
+    # Diagonal fins with a rolled rear edge
     bm_fins = bmesh.new()
     x_min, x_max = -0.220, 0.220
-    y_min, y_max = 0.0420, 0.120
-    y_curve_start = 0.112
-    pitch = 0.0095
-    fin_half_w = 0.0021
-    s_start = (x_min - y_max) - 0.01
-    s_end = (x_max - y_min) + 0.01
-    n_fins = int((s_end - s_start) / pitch) + 1
-
-    nx = -fin_half_w * math.sqrt(0.5)
-    ny = fin_half_w * math.sqrt(0.5)
+    y_min, y_max = VENT_START, Y_REAR
+    # Short quarter-round above a vertical return, estimated from the
+    # rear photograph (reference-photos/french-keyboard-version/s-l960n.jpg).
+    radius = .0035
+    y_curve_start = y_max - radius
+    arc_stations = [y_curve_start + radius * math.sin(math.pi * k / 20)
+                    for k in range(10)]
+    # About 63 repeats across the 440 mm opening. Pitch is measured
+    # horizontally, rib thickness normal to the diagonal.
+    pitch = .007
+    half_span = (pitch - .00055 * math.sqrt(2)) / 2
+    n_fins = round((x_max - x_min + y_max - y_min) / pitch)
+    s_start = (x_min + x_max - y_min - y_max - (n_fins - 1)*pitch) / 2
 
     def fin_profile_z(y_val):
-        t = (y_val - y_min) / (y_max - y_min)
-        z_lin = z_top_m + t * (z_top_r - z_top_m)
         if y_val <= y_curve_start:
-            return z_lin
-        u = min(1.0, (y_val - y_curve_start) / (y_max - y_curve_start))
-        drop = (z_lin - 0.0345) * (1.0 - math.sqrt(max(0.0, 1.0 - u * u)))
-        return z_lin - drop
+            return RIDGE_Z
+        dy = y_val - y_curve_start
+        return RIDGE_Z - radius + math.sqrt(max(0.0, radius**2 - dy**2))
 
     for i in range(n_fins):
         s = s_start + i * pitch
-        ya = max(y_min, x_min - s)
-        yb = min(y_max, x_max - s)
-        if yb - ya < 0.004:
-            continue
-
-        ys_fin = [ya]
-        if yb > y_curve_start and ya < y_curve_start:
-            ys_fin.append(y_curve_start)
-        if yb > y_curve_start:
-            y_arc0 = max(ya, y_curve_start)
-            n_arc = 7
-            for k in range(1, n_arc + 1):
-                ys_fin.append(y_arc0 + (yb - y_arc0) * (k / n_arc))
-        else:
-            ys_fin.append(yb)
+        # Slice across the aperture. Seat each tip just inside the rim so
+        # the diagonal slots keep their width up to all four edges.
+        ya = max(y_min, x_min - s - half_span + .0001)
+        yb = min(y_max, x_max - s + half_span - .0001)
+        stations = [x_min - s + half_span, x_max - s - half_span]
+        stations.extend(arc_stations)
+        ys_fin = [ya] + sorted(y for y in stations if ya < y < yb) + [yb]
 
         rings = []
         for yv in ys_fin:
             xv = yv + s
             zt = fin_profile_z(yv)
-            zb = 0.0335
-            rings.append([
-                bm_fins.verts.new((xv - nx, yv - ny, zb)),
-                bm_fins.verts.new((xv + nx, yv + ny, zb)),
-                bm_fins.verts.new((xv + nx, yv + ny, zt)),
-                bm_fins.verts.new((xv - nx, yv - ny, zt)),
-            ])
+            zb = z_plenum - .0005
+            left = (min(x_max, xv + half_span), yv)
+            right = (max(x_min, xv - half_span), yv)
+            rings.append([bm_fins.verts.new((*pt, z)) for pt,z in
+                          [(left,zb), (right,zb), (right,zt), (left,zt)]])
         bm_fins.faces.new([rings[0][0], rings[0][3], rings[0][2], rings[0][1]])
         bm_fins.faces.new([rings[-1][0], rings[-1][1], rings[-1][2], rings[-1][3]])
         for r_idx in range(len(rings) - 1):
@@ -734,22 +735,20 @@ def build_chassis_and_vents(root, cols, mats, ste):
 
     make_mesh_obj("Vent_Fins", bm_fins, c_vent, root, mats["chassis"], bevel=0.0004, bevel_segs=1)
 
-    # --- C. Middle Fascia Ridge (Y in [-0.0090, +0.0255], exact 7.80 deg slope matching keyboard) ---
+    # --- C. Middle fascia and function-key trough ---
     # Open-front F-key trough extending all the way to the front edge (Y = -0.0090)
     bm_fas = bmesh.new()
 
-    fk_w = 0.0258
-    fk_gap = 0.0012
-    fk_step = fk_w + fk_gap
-    fk_x0 = -0.211
-    ty0 = -0.0090
-    ty1 = 0.0085
-    x_l_ref = fk_x0 - 0.0012
-    x_r_ref = fk_x0 + 9 * fk_step + fk_w + 0.0012
+    ty0, ty1 = FK_FRONT, FK_BACK + FK_CLEARANCE
+    x_l_ref = FK_LEFT - FK_CLEARANCE
+    x_r_ref = FK_LEFT + 9 * FK_STEP + FK_WIDTH + FK_CLEARANCE
 
-    y_stations = [-0.0090, -0.0082, -0.0068, -0.0050, ty1, 0.0255]
-    nose_z_top = [0.0290, 0.0322, 0.0344, fascia_z(-0.0050), fascia_z(ty1), fascia_z(0.0255)]
-    nose_z_bot = [0.0245, 0.0220, 0.0185, 0.0155, 0.0115, 0.0095]
+    # Roll the lower edge into the back wall and finish the slope with a
+    # short level land, so the mould radius cannot lower the joint.
+    y_stations = [-.009, -.0082, -.0068, -.005, ty1, .024, .026, .028, .0294, FASCIA_END]
+    nose_z_top = [.047, .0502, .0524] + [fascia_z(y) for y in y_stations[3:]]
+    nose_z_bot = [.039, .036, .0335, .031, .023, .014, .0134, .0138, .015, .0175]
+    end = len(y_stations) - 1
 
     def col_x(ix, yv):
         if ix == 0:
@@ -758,8 +757,8 @@ def build_chassis_and_vents(root, cols, mats, ste):
             return HALF_W
         y_clamped = max(ty0, min(ty1, yv))
         if ix == 1:
-            return x_l_ref + (y_clamped - ty0)
-        return x_r_ref + (y_clamped - ty0)
+            return x_l_ref + FK_SHEAR * (y_clamped - ty0)
+        return x_r_ref + FK_SHEAR * (y_clamped - ty0)
 
     v_top = {}
     v_bot = {}
@@ -769,18 +768,18 @@ def build_chassis_and_vents(root, cols, mats, ste):
             v_top[(ix, iy)] = bm_fas.verts.new((xv, yv, nose_z_top[iy]))
             v_bot[(ix, iy)] = bm_fas.verts.new((xv, yv, nose_z_bot[iy]))
 
-    # Open-front trough floor verts (from Y = -0.0090 to ty1 = +0.0085)
-    z_tr_f = nose_z_top[0] - 0.0015  # 0.0275 at front edge
-    z_tr_r = nose_z_top[4] - 0.0058  # 0.0310 at rear of trough
+    # Open-front trough floor follows the key shear.
+    z_tr_f = nose_z_top[0] - 0.0015
+    z_tr_r = nose_z_top[4] - 0.0058
     tf_verts = [
         bm_fas.verts.new((x_l_ref, ty0, z_tr_f)),
         bm_fas.verts.new((x_r_ref, ty0, z_tr_f)),
-        bm_fas.verts.new((x_r_ref + (ty1 - ty0), ty1, z_tr_r)),
-        bm_fas.verts.new((x_l_ref + (ty1 - ty0), ty1, z_tr_r)),
+        bm_fas.verts.new((x_r_ref + FK_SHEAR * (ty1 - ty0), ty1, z_tr_r)),
+        bm_fas.verts.new((x_l_ref + FK_SHEAR * (ty1 - ty0), ty1, z_tr_r)),
     ]
 
     for ix in range(3):
-        for iy in range(5):
+        for iy in range(end):
             f_b = bm_fas.faces.new([v_bot[(ix, iy)], v_bot[(ix, iy + 1)], v_bot[(ix + 1, iy + 1)], v_bot[(ix + 1, iy)]])
             if iy <= 2:
                 f_b.smooth = True
@@ -794,24 +793,26 @@ def build_chassis_and_vents(root, cols, mats, ste):
     # Trough floor + left/right/rear trough walls + front lip under trough
     bm_fas.faces.new([tf_verts[0], tf_verts[1], tf_verts[2], tf_verts[3]])
     bm_fas.faces.new([v_top[(1, 4)], v_top[(2, 4)], tf_verts[2], tf_verts[3]])  # rear trough wall
-    # Left & Right 45-deg slanted trough walls (split along y_stations[0..4])
-    for iy in range(4):
-        bm_fas.faces.new([v_top[(1, iy)], v_top[(1, iy + 1)], tf_verts[3] if iy == 3 else bm_fas.verts.new((col_x(1, y_stations[iy + 1]), y_stations[iy + 1], z_tr_f + (y_stations[iy + 1] - ty0) / (ty1 - ty0) * (z_tr_r - z_tr_f))), tf_verts[0] if iy == 0 else bm_fas.verts.new((col_x(1, y_stations[iy]), y_stations[iy], z_tr_f + (y_stations[iy] - ty0) / (ty1 - ty0) * (z_tr_r - z_tr_f)))]) if False else None
-    # Clean single quad left/right/front walls for trough
-    bm_fas.faces.new([v_top[(1, 4)], tf_verts[3], tf_verts[0], v_top[(1, 3)], v_top[(1, 2)], v_top[(1, 1)], v_top[(1, 0)]])
-    bm_fas.faces.new([v_top[(2, 0)], v_top[(2, 1)], v_top[(2, 2)], v_top[(2, 3)], v_top[(2, 4)], tf_verts[2], tf_verts[1]])
-
+    # Follow the curved nose in order on both cheeks. Split the front
+    # panels at the trough floor so each edge has two incident faces.
+    bm_fas.faces.new([v_top[1,i] for i in reversed(range(5))] + [tf_verts[0], tf_verts[3]])
+    bm_fas.faces.new([v_top[2,i] for i in range(5)] + [tf_verts[2], tf_verts[1]])
+    bm_fas.faces.new([v_bot[0,0], v_bot[1,0], tf_verts[0], v_top[1,0], v_top[0,0]])
+    bm_fas.faces.new([v_bot[1,0], v_bot[2,0], tf_verts[1], tf_verts[0]])
+    bm_fas.faces.new([v_bot[2,0], v_bot[3,0], v_top[3,0], v_top[2,0], tf_verts[1]])
     for ix in range(3):
-        if ix == 1:
-            bm_fas.faces.new([v_bot[(1, 0)], v_bot[(2, 0)], tf_verts[1], tf_verts[0]])  # front lip under trough
-        else:
-            bm_fas.faces.new([v_bot[(ix, 0)], v_bot[(ix + 1, 0)], v_top[(ix + 1, 0)], v_top[(ix, 0)]])
-        bm_fas.faces.new([v_bot[(ix + 1, 5)], v_bot[(ix, 5)], v_top[(ix, 5)], v_top[(ix + 1, 5)]])
-    for iy in range(5):
+        bm_fas.faces.new([v_bot[(ix + 1, end)], v_bot[(ix, end)], v_top[(ix, end)], v_top[(ix + 1, end)]])
+    for iy in range(end):
         bm_fas.faces.new([v_bot[(0, iy + 1)], v_bot[(0, iy)], v_top[(0, iy)], v_top[(0, iy + 1)]])
         bm_fas.faces.new([v_bot[(3, iy)], v_bot[(3, iy + 1)], v_top[(3, iy + 1)], v_top[(3, iy)]])
 
+    assert all(edge.is_manifold for edge in bm_fas.edges)
     make_mesh_obj("Chassis_Middle_Fascia", bm_fas, c_chas, root, mats["chassis"], bevel=0.0010, bevel_segs=2)
+
+    # Inset lips keep the two mould lines closed from side and top views.
+    lips = Parts(root, c_chas)
+    lips.box("Fascia rear return",(0,31.25,38.5),(465,3,45),mats["chassis"],.55)
+    lips.box("Keyboard rear return",(0,-9.75,43.5),(465,2.8,8.5),mats["chassis"],.5)
 
     # --- D. Front Keyboard Deck (Y in [-0.120, -0.0105]) & Continuous Flat Lower Wedge ---
     bm_deck = bmesh.new()
@@ -946,28 +947,28 @@ def build_chassis_and_vents(root, cols, mats, ste):
 
     make_mesh_obj("Chassis_Keyboard_Deck", bm_deck, c_chas, root, mats["chassis"], bevel=0.0012, bevel_segs=2)
 
-    # --- E. Inset Lower Body (X in [-0.229, +0.229], aligned with MIDI face!) ---
-    # Runs continuously at Z=0.002 under rear/middle and tapers upward under the cantilevered keyboard slab
+    # --- E. Inset lower body ---
+    # The front return slopes under the keyboard lip.
     bm_low = bmesh.new()
     x_in_l, x_in_r = -0.229, 0.229
-    # Profile stations in Y from front (-0.114) to rear (+0.031)
-    # Z_bot tapers from 0.010 at Y=-0.114 down to 0.002 at Y=-0.025, then flat 0.002 to +0.031
     low_pts = [
-        (-0.114, 0.010, 0.018),
-        (-0.025, 0.002, 0.026),
-        (0.031, 0.002, 0.022),
+        (-.114, .015, deck_z(-.114)-.009),
+        (-.096, .0084, deck_z(-.096)-.009),
+        (-.025, .002, deck_z(-.025)-.009),
+        (-.009, .002, .042),
+        (.032, .002, .038),
     ]
     vl_arr = [bm_low.verts.new((x_in_l, yv, zb)) for yv, zb, _ in low_pts]
     vr_arr = [bm_low.verts.new((x_in_r, yv, zb)) for yv, zb, _ in low_pts]
     vlt_arr = [bm_low.verts.new((x_in_l, yv, zt)) for yv, _, zt in low_pts]
     vrt_arr = [bm_low.verts.new((x_in_r, yv, zt)) for yv, _, zt in low_pts]
-    for k in range(2):
+    for k in range(len(low_pts)-1):
         bm_low.faces.new([vl_arr[k], vl_arr[k + 1], vlt_arr[k + 1], vlt_arr[k]])
         bm_low.faces.new([vr_arr[k + 1], vr_arr[k], vrt_arr[k], vrt_arr[k + 1]])
         bm_low.faces.new([vl_arr[k + 1], vl_arr[k], vr_arr[k], vr_arr[k + 1]])
         bm_low.faces.new([vlt_arr[k], vlt_arr[k + 1], vrt_arr[k + 1], vrt_arr[k]])
     bm_low.faces.new([vl_arr[0], vlt_arr[0], vrt_arr[0], vr_arr[0]])
-    bm_low.faces.new([vr_arr[2], vrt_arr[2], vlt_arr[2], vl_arr[2]])
+    bm_low.faces.new([vr_arr[-1], vrt_arr[-1], vlt_arr[-1], vl_arr[-1]])
     make_mesh_obj("Chassis_Lower_Body", bm_low, c_chas, root, mats["chassis"], bevel=0.0008, bevel_segs=2)
 
     # Black switch carrier, just inside each opening. Keep the external deck unchanged.
@@ -1234,22 +1235,17 @@ def build_keyboard(root, cols, mats):
     bm_fk = bmesh.new()
     uv_fk = bm_fk.loops.layers.uv.new("UVMap")
 
-    fk_w = 0.0258
-    fk_gap = 0.0012
-    fk_step = fk_w + fk_gap
-    fk_x0 = -0.211
-    ty0 = -0.0090
-    fk_ys = [-0.0088, -0.0080, -0.0067, -0.0050, 0.0076]
-    fk_zs = [0.0294, 0.0326, 0.0348, fascia_z(-0.0050) + 0.0005, fascia_z(0.0076) + 0.0005]
-    z_bot = 0.0278
+    fk_ys = [FK_FRONT + .0002, -.0080, -.0067, -.0050, FK_BACK]
+    fk_zs = [.0474, .0506, .0528] + [fascia_z(y) + .0005 for y in fk_ys[3:]]
+    z_bot = 0.0458
 
     for i in range(10):
         u0, v0, u1, v1 = uv_fkeys[f"F{i + 1}"]
         # Build 5 Y-stations so the front lip curves smoothly along the middle fascia nose
         rings = []
         for idx, (yv, zt) in enumerate(zip(fk_ys, fk_zs)):
-            xl = fk_x0 + i * fk_step + (yv - ty0) + 0.0006
-            xr = xl + fk_w - 0.0012
+            xl = FK_LEFT + i * FK_STEP + FK_SHEAR * (yv - FK_FRONT)
+            xr = xl + FK_WIDTH
             rings.append([
                 bm_fk.verts.new((xl, yv, z_bot)),
                 bm_fk.verts.new((xr, yv, z_bot)),
@@ -1297,8 +1293,8 @@ def build_badge_and_leds(root, cols, mats):
     bm_b = bmesh.new()
     uv_b = bm_b.loops.layers.uv.new("UVMap")
 
-    bx0, bx1 = .111, .205
-    by0, by1 = .0094, .0200
+    bx0, bx1 = .122, .211
+    by0, by1 = .009, .019
     slant = by1 - by0  # 45 deg '/'
     u_span = (bx1 + slant) - bx0
     v_span = by1 - by0
@@ -1338,7 +1334,9 @@ def build_badge_and_leds(root, cols, mats):
                  for h in (-.22, height)]
         return parts.loft(name, rings, mat, bevel=.045)
 
-    inset("Badge reveal", [(110.2,9.05),(205.2,9.05),(216.5,20.35),(121.5,20.35)],
+    x0, x1, y0, y1, dx = [v*1000 for v in (bx0, bx1, by0, by1, slant)]
+    inset("Badge reveal", [(x0-.8,y0-.35),(x1+.2,y0-.35),
+                           (x1+dx+.8,y1+.35),(x0+dx-.2,y1+.35)],
           fascia_z, .065, mats["port_black"])
     for label, x, y, plane, tint in [("Power_Green",-220,-110,deck_z,"led_green"),
                                      ("Floppy_Amber",184,-.65,fascia_z,"led_amber")]:
@@ -1364,7 +1362,7 @@ def build_badge_and_leds(root, cols, mats):
 # ---------------------------------------------------------------------------
 
 def build_floppy_drive(root, cols, mats):
-    """Small-button STFM drive within the existing 76 by 19 mm side opening."""
+    """Small-button STFM drive within the 102 by 25 mm side opening."""
     p = Parts(root, cols["Floppy_Drive"])
     body = mats["chassis"]
     shadow = mats["dark_interior"]
@@ -1377,10 +1375,10 @@ def build_floppy_drive(root, cols, mats):
 
     def bezel(inset):
         # The central thumb recess extends both above and below the slot.
-        left, right = 36.9 + inset, 110.9 - inset
-        a, b = 59.1 + inset, 89.3 - inset
-        low, high = 19.6 + inset, 26.7 - inset
-        bottom, top = 13.65 + inset, 31.3 - inset
+        left, right = 41 + inset, 141 - inset
+        a, b = 70.5 + inset, 111.5 - inset
+        low, high = 32.5 + inset, 41.5 - inset
+        bottom, top = 24.85 + inset, 48.1 - inset
         corners = [(left,low), (a,low), (a,bottom), (b,bottom), (b,low),
                    (right,low), (right,high), (b,high), (b,top), (a,top),
                    (a,high), (left,high)]
@@ -1397,21 +1395,21 @@ def build_floppy_drive(root, cols, mats):
         return outline
 
     # Flush infill in the existing wall. Only the moulded opening has a lip.
-    surround = p.box("Floppy_Faceplate", (233.502,74,22.5), (3,76.48,19), body, 0)
+    surround = p.box("Floppy_Faceplate", (233.502,91,36.5), (3,102.48,25), body, 0)
     subtract(surround, extrusion("Bezel cut", bezel(0), 230, 237, body))
-    button = [(92.3,14.4), (103.6,14.4), (107.8,18.6), (96.5,18.6)]
+    button = [(115,25.5), (130,25.5), (135.5,31), (120.5,31)]
     subtract(surround, extrusion("Button cut", button, 230, 237, body, .24))
-    p.box("Floppy_Slot_Cavity", (224,74,22.5), (4,76,19), shadow)
+    p.box("Floppy_Slot_Cavity", (224,91,36.5), (4,102,25), shadow)
     insert = extrusion("Floppy • floating bezel", bezel(.37), 226, 234.65, trim)
-    subtract(insert, p.box("Disk opening", (234,74,23.3), (9,71,4.3), shadow, .48))
+    subtract(insert, p.box("Disk opening", (234,91,37), (9,95,5.2), shadow, .48))
 
     # Form both guides in the bezel itself, with rounded transitions at
     # the sides of the thumb recess and a narrow lip ahead of the flap.
-    recess = [(230.1,21), (234.65,14.75), (236,14.75), (236,30.2),
-              (234.65,30.2), (230.1,25.65)]
+    recess = [(230.1,34.1), (234.65,26), (236,26), (236,47),
+              (234.65,47), (230.1,39.9)]
     subtract(insert, p.loft("Thumb recess", [[(x,y,z) for x,z in recess]
-                                              for y in (60,88.4)], shadow, bevel=.55))
-    p.box("Disk shutter", (230.25,74,23.25), (1.1,70.6,3.65), flap, .15)
+                                              for y in (71.5,110.5)], shadow, bevel=.55))
+    p.box("Disk shutter", (230.25,91,37), (1.1,94.6,4.55), flap, .15)
     for obj in (surround, insert):
         radius = obj.modifiers.new("Moulded lip", "BEVEL")
         radius.width = .00013
@@ -1421,13 +1419,13 @@ def build_floppy_drive(root, cols, mats):
             if abs(face.normal.x) > .999:
                 face.use_smooth = False
 
-    cap = [(93.6,14.95), (103.25,14.95), (106.35,18.05), (96.7,18.05)]
+    cap = [(116.5,26.1), (129.7,26.1), (134,30.4), (120.8,30.4)]
     extrusion("Floppy_Eject_Button", cap, 225.5, 237, trim, .28)
 
     # Raised diskette emblem to the right of the drive.
     for path in [[(-2.6,0), (0,2.25), (2.6,0), (0,-2.25), (-2.6,0)],
                  [(-1.55,.8), (0,-.55), (1.55,.8)], [(-.5,1.25), (.45,.42)]]:
-        line = p.cable("Diskette emblem", [(235.035,115.45+y,23+z) for y,z in path],
+        line = p.cable("Diskette emblem", [(235.035,156+y,37+z) for y,z in path],
                        .17, body)
         line.data.resolution_u = 1
         for point in line.data.splines[0].bezier_points:
@@ -1512,7 +1510,7 @@ def build_din(root, col, mats, name, position, pins):
 def build_left_ports(root, cols, mats):
     c_left = cols["Ports_Left"]
     parts = Parts(root, c_left)
-    for y, label in [(99, "Out"), (81, "In")]:
+    for y, label in [(149, "Out"), (126, "In")]:
         build_din(root, c_left, mats, "MIDI " + label, (-229,y,13.5), 5)
         stamp = parts.stamp(label, (-229.04,y,4.55), 3.6, mats["chassis"])
         stamp.rotation_euler = (math.pi/2,0,-math.pi/2)
@@ -1525,11 +1523,11 @@ def build_left_ports(root, cols, mats):
         parts.cable("Note flag", [(-229.08,stem-.48,6.05),(-229.08,stem-1.5,5.65)],
                     .16, mats["chassis"])
 
-    # Deeply recessed 40-Pin Cartridge Port inside X = -0.214 alcove (Y = 0.040..0.070, Z = 0.009..0.018)
+    # Deeply recessed 40-Pin Cartridge Port inside X = -0.214 alcove (Y = 0.054..0.110, Z = 0.009..0.018)
     # Real 3D physical divider ribs + 40 physical 3D metallic spring-contact blades!
     bm_cart_blk = bmesh.new()
     bm_cart_mtl = bmesh.new()
-    cy0, cy1 = 0.040, 0.070
+    cy0, cy1 = 0.054, 0.110
     cz0, cz1 = 0.0095, 0.0175
     x_cb = -0.2140  # back of alcove
     x_cf = -0.2195  # front of connector housing (still 15.5 mm recessed inside outer -0.235 skirt!)
@@ -1843,7 +1841,7 @@ def build_rear_ports(root, cols, mats, ste):
 
 def underside_z(y):
     """The original lower case taper, in millimetres."""
-    return 2 + max(0, -25-y) * 8/89
+    return 8.4 + (-96-y)*6.6/18 if y < -96 else 2 + max(0, -25-y)*6.4/71
 
 
 def controller_bay(p, lower, mats, steel):
@@ -1861,7 +1859,7 @@ def controller_bay(p, lower, mats, steel):
         path.append((154+10*math.cos(a), -89+10*math.sin(a)))
     path.append((151,-79))
     subtract(lower, p.loft("Cable well", [[(x,y,z) for x,y in path]
-                                          for z in (-2,18.5)], plastic, bevel=1.35))
+                                          for z in (-2,36)], plastic, bevel=1.35))
 
     # The grey keyboard shield follows the underside of the sloping deck.
     def shield_z(y):
@@ -1880,12 +1878,12 @@ def controller_bay(p, lower, mats, steel):
 
     for x, port in [(203,1), (171,0)]:
         # Separate openings and a solid ABS web between the two plugs.
-        subtract(lower, p.box("Socket opening", (x,-36,12.45), (21.6,14,12.6),plastic,1.05))
-        p.box("Controller socket "+str(port), (x,-30,11.1), (21.5,4.2,12),nylon,.54)
+        subtract(lower, p.box("Socket opening", (x,-36,28.45), (21.6,14,12.6),plastic,1.05))
+        p.box("Controller socket "+str(port), (x,-30,27.1), (21.5,4.2,12),nylon,.54)
 
         def ring(y, inset):
             # Wide side and five pins towards the outside of the base.
-            outline = dsub_loop_pts(x, -11.25, 17.3-2*inset, 15-2*inset,
+            outline = dsub_loop_pts(x, -27.25, 17.3-2*inset, 15-2*inset,
                                     4.84-inset, 2.05-inset)
             return [(u,y,-v) for u,v in outline]
 
@@ -1895,7 +1893,7 @@ def controller_bay(p, lower, mats, steel):
         p.loft("DE9 contact carrier", [ring(-32,.8), ring(-33,.8)], mats["socket_insert"])
         for row, count in enumerate((5,4)):
             for i in range(count):
-                pos = (x+(i-(count-1)/2)*2.77, -32.85, 9.83+row*2.84)
+                pos = (x+(i-(count-1)/2)*2.77, -32.85, 25.83+row*2.84)
                 pin = p.turn("DE9 port %d pin %d" % (port, row*5+i+1), pos,
                              [(.49,0),(.49,.55),(.435,.68),(.435,4.02),
                               (.38,4.17),(.27,4.29),(.14,4.36)], steel, sides=24)
@@ -1981,8 +1979,10 @@ def build_underside(root, cols, mats, model):
     dark = mats["dark_interior"]
     # Complete the underside inside the original rear outline, allowing for
     # the step at the cartridge socket and the MIDI connector wall.
-    contour = [(-234.6,31.04),(234.6,31.04),(234.6,119.6),(-234.6,119.6),(-234.6,114),
-               (-228.65,114),(-228.65,72),(-213.95,72),(-213.95,38),(-234.6,38)]
+    contour = [(-234.6,32.04),(229,32.04),(229,169.6),(-234.6,169.6),(-234.6,164),
+               (-228.65,164),(-228.65,112),(-213.95,112),(-213.95,52),(-234.6,52)]
+    p.box("Drive sill", (231.55,101,11.6), (6.4,137.9,1.3), plastic,.35)
+    p.box("Inset base wall", (227,101,8.3), (4,137.9,6.2), plastic,.35)
     floor = p.loft("Drive bay floor", [[(x,y,z) for x,y in contour] for z in (2,5.6)],
                    plastic, bevel=.28)
 
@@ -2017,8 +2017,8 @@ def build_underside(root, cols, mats, model):
         edge.limit_method, edge.vertex_group = "VGROUP", group.name
         edge.width, edge.segments = .00011, 3
 
-    vents(floor, [(169,54,66,23.5)])
-    p.box("Vent shadow", (0,66,6.6), (416,30,1), dark, .18)
+    vents(floor, [(169,89,66,29)])
+    p.box("Vent shadow", (0,103,6.6), (416,34,1), dark, .18)
     vents(lower, [(169,-20,66,23.5), (72,-92,22,23), (-65,-92,25,23)])
 
     # Keep the port apertures flat after the booleans.
@@ -2028,8 +2028,8 @@ def build_underside(root, cols, mats, model):
 
     # The countersunk screws around the disk drive have round wells.
     # Shell screws have rounded square wells.
-    for x,y,square in [(161,108,True),(130,97,False),(49,99,True),
-                       (-61,84,True),(-195,90,True),(205,21,False),(130,21,False),
+    for x,y,square in [(161,156,True),(130,143,False),(49,148,True),
+                       (-61,132,True),(-195,137,True),(205,21,False),(130,21,False),
                        (44,-96,True)]:
         z = underside_z(y) - (1.18 if y < -90 else 0)
         target = floor if y > 31 else lower
@@ -2045,16 +2045,19 @@ def build_underside(root, cols, mats, model):
             cutter.rotation_euler.z = a
             subtract(head, cutter)
 
-    subtract(floor, p.disc("Access hole", (-30,87,3), 2.67,8,dark))
-    p.disc("Access backing", (-30,87,6), 3.3,.7,dark)
+    subtract(floor, p.disc("Access hole", (-30,137,3), 2.67,8,dark))
+    p.disc("Access backing", (-30,137,6), 3.3,.7,dark)
     for x in (-217,217):
-        for y in (-88,109):
+        for y in (-88,159):
             h = underside_z(y)
             if y < 0:
                 p.disc("Front foot boss", (x,y,(h+3)/2),7.65,h-1,plastic,.75)
             p.disc("Foot seat", (x,y,1.97),6.96,.59,plastic,.21)
             p.disc("Rubber_Feet", (x,y,1),6.19,2,mats["rubber"],.79)
+    existing = set(cols["Underside"].objects)
     rating_plate(p, model, plastic)
+    for ob in set(cols["Underside"].objects) - existing:
+        ob.location.y += .017
 
 
 # ---------------------------------------------------------------------------
@@ -2116,15 +2119,15 @@ def setup_studio_and_cameras():
         return cobj
 
     cams = {
-        "reference": add_cam("Cam_UK_STFM", (.39, -.98, .63), (0, 0, .023), lens=78),
+        "reference": add_cam("Cam_UK_STFM", (.39, -1.02, .69), (0, .018, .032), lens=74),
         "hero": add_cam("Cam_Hero_34", (0.42, -0.83, 0.54), (0.0, 0.0, 0.022), lens=59.0),
         "top": add_cam("Cam_Top", (0.0, -0.005, 0.95), (0.0, 0.0, 0.024), lens=55.0),
         "rear": add_cam("Cam_Rear", (0.0, 0.84, 0.12), (0.0, 0.11, 0.022), lens=50.0),
         "left": add_cam("Cam_Left", (-0.7, 0.0, 0.075), (-0.18, 0.0, 0.022), lens=55.0),
         "right": add_cam("Cam_Right", (0.70, -0.05, 0.09), (0.18, 0.0, 0.022), lens=55.0),
-        "closeup": add_cam("Cam_Closeup_Badge_Keys", (0.16, -0.21, 0.235), (0.156, 0.002, 0.035), lens=65.0),
-        "left_closeup": add_cam("Cam_Left_Closeup", (-0.45, 0.075, 0.035), (-0.21, 0.075, 0.021), lens=75.0),
-        "rear_closeup": add_cam("Cam_Rear_Closeup", (0.05, 0.36, 0.05), (0.04, 0.11, 0.020), lens=70.0),
+        "closeup": add_cam("Cam_Closeup_Badge_Keys", (0.16, -0.21, 0.235), (0.156, 0.012, 0.059), lens=65.0),
+        "left_closeup": add_cam("Cam_Left_Closeup", (-0.5, 0.11, 0.035), (-0.21, 0.11, 0.021), lens=75.0),
+        "rear_closeup": add_cam("Cam_Rear_Closeup", (0.05, 0.41, 0.05), (0.04, 0.16, 0.028), lens=70.0),
     }
     bpy.context.scene.camera = cams["reference"]
     return cams
@@ -2182,6 +2185,10 @@ def main():
     build_floppy_drive(root, cols, mats)
     build_left_ports(root, cols, mats)
     build_rear_ports(root, cols, mats, ste)
+    # Move the rigid connector assemblies and their legends as a unit.
+    for ob in cols["Ports_Rear"].objects:
+        if ob.parent == root:
+            ob.location += Vector((0, PANEL_Y-.114, PANEL_RISE))
     build_underside(root, cols, mats, model)
     if ste:
         # Enhanced joystick ports B and A, seen from the left (fig 1-3).
@@ -2198,7 +2205,7 @@ def main():
             stamp = p.stamp(label, (-229.04,y,21.6), 3.2, mats["chassis"])
             stamp.rotation_euler = (math.pi/2,0,-math.pi/2)
     cams = setup_studio_and_cameras()
-    frame_asset(root, (0, 0, 22), .65)
+    frame_asset(root, (0, 25, 32), .68)
 
     if args.render_fast:
         configure_cycles(samples=24, res_x=960, res_y=600)

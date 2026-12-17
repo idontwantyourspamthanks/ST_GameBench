@@ -5,7 +5,7 @@ from pathlib import Path
 
 
 def check_case_profile(col):
-    """Check the original 520STFM shell in millimetres, independent of port layout."""
+    """Check the shared STFM/STE side profile in millimetres, including the seam."""
 
     def profile(name):
         ob = col.all_objects[name]
@@ -17,12 +17,39 @@ def check_case_profile(col):
 
     rear = profile("Chassis_Rear_Block")
     fascia = profile("Chassis_Middle_Fascia")
-    assert max(y for y, z in rear) == 120
-    assert max(z for y, z in rear) == 45
-    assert (25.5, 40.23) in fascia
-    # The leading radius starts slightly below the fascia and rolls up to the vent bed.
-    assert {(27, 39.2), (28.2, 41.8), (30, 43.3), (32, 43.9), (42, 44.2)} <= rear
-    assert max(z for y, z in profile("Vent_Fins")) <= 45
+    deck = profile("Chassis_Keyboard_Deck")
+    fins = profile("Vent_Fins")
+    assert {(-120, 25), (-10.5, 50.28)} <= deck
+    assert max(y for y, z in rear) - min(y for y, z in deck) == 290
+    assert (30.5, 63) in fascia and (32, 63) in rear
+    assert all(max(z for y, z in part) == 63 for part in (fascia, rear, fins))
+    assert (min(y for y, z in fins), max(y for y, z in fins)) == (57, 170)
+    # Flat deck up to the quarter-round, then a vertical face at the rear.
+    assert max(y for y, z in fins if z == 63) == 166.5
+    assert max(z for y, z in fins if y == 170) == 59.5
+    # Compare the front edges of the ribs, excluding the two clipped ends.
+    edges = sorted({round(v.co.x*1000, 3) for v in col.all_objects["Vent_Fins"].data.vertices
+                    if abs(v.co.y*1000 - 57) < .01 and abs(v.co.x) < .219})
+    assert len(edges) >= 122
+    assert all(abs(b-a-7) < .01 for a, b in zip(edges, edges[2:]))
+    keys = col.all_objects["Keyboard_FKeys"]
+    assert round(keys.dimensions.y*1000, 1) == 19.8
+    starts = sorted({round(v.co.x*1000, 2) for v in keys.data.vertices
+                     if abs(v.co.y*1000 + 8.8) < .01})[::2]
+    assert starts == [round(-215.84 + i*29.4, 2) for i in range(10)]
+    badge = col.all_objects[col.name + "_Badge"]
+    assert {(round(v.co.x*1000), round(v.co.y*1000)) for v in badge.data.vertices} == {
+        (122, 9), (211, 9), (221, 19), (132, 19)}
+    for name in ("Chassis_Keyboard_Deck", "Chassis_Middle_Fascia", "Chassis_Rear_Block"):
+        assert round(col.all_objects[name].dimensions.x * 1000, 2) == 470
+    assert round(col.all_objects["Disk shutter"].dimensions.y * 1000, 1) == 94.6
+    # Verify the finished surfaces after bevels, as well as the control meshes.
+    graph = bpy.context.evaluated_depsgraph_get()
+    for name, start, stop in [("Chassis_Middle_Fascia", 29, 30.5),
+                              ("Chassis_Rear_Block", 32, 35)]:
+        ob = col.all_objects[name].evaluated_get(graph)
+        top = max(v.co.z for v in ob.data.vertices if start <= v.co.y*1000 <= stop)
+        assert abs(top*1000 - 63) < .01, (name, top)
 
 
 base = Path(__file__).resolve().parent

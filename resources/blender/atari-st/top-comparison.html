@@ -1,0 +1,53 @@
+<!doctype html>
+<html lang="en">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Atari 520STfm • Overhead comparison</title>
+<style>
+body{margin:2vh auto;padding:0 2vw;max-width:min(1320px,116vh);background:#f6f7f4;color:#193344;font:16px system-ui}
+h1{font-size:clamp(20px,3vh,36px);margin:.4em 0}
+section,footer{display:flex;gap:1em;align-items:center;justify-content:space-between;flex-wrap:wrap;margin:.7em 0}
+button,select{padding:.45em;font:inherit;border:1px solid #9ab;border-radius:5px;background:white;color:inherit}
+#view{position:relative;overflow:hidden;background:#18191a;aspect-ratio:1000/640;cursor:ew-resize;touch-action:none}
+img{position:absolute;width:100%;user-select:none;pointer-events:none}
+#photo{width:97.5552%;left:1.93374%;top:-14.0878%;transform-origin:49.27083% 71.77083%;transform:rotate(.65deg)}
+#cut{position:absolute;background:#ffbd45;width:2px;height:100%}
+input{accent-color:#047671;flex:1;min-width:80px}
+small{line-height:1.55}
+</style>
+<h1>Atari 520STfm / Overhead comparison</h1>
+<section>
+<label>Align at <select id="align"><option value="0">Front edge</option><option value="18">Rear seam</option></select></label>
+<label><input type="checkbox" id="fade"> Blend images</label>
+<button id="reset">Reset</button>
+</section>
+<div id="view">
+<img id="photo" src="reference-photos/s-l960a.jpg" alt="UK 520STfm photograph">
+<img id="model" src="top-520stfm.jpg" alt="Blender render">
+<div id="cut"></div>
+</div>
+<footer><strong>UK photo</strong><input aria-label="Photo share" type="range" id="share" min="0" max="100" step=".1" value="50"><strong>Model</strong></footer>
+<small>Drag across the machine to compare. Align at the rear seam to inspect the F-keys and badge. Both images share the same case width at that seam. The photograph retains its perspective, so differences in depth are approximate.</small>
+<script>
+const get=id=>document.getElementById(id);
+const view=get('view'),model=get('model'),share=get('share'),fade=get('fade'),align=get('align'),cut=get('cut');
+function update(){
+ const x=Number(share.value);
+ get('photo').style.top=(-14.0878+Number(align.value)/6.4)+'%';
+ model.style.clipPath=fade.checked?'none':'inset(0 0 0 '+x+'%)';
+ model.style.opacity=fade.checked?1-x/100:1;
+ cut.hidden=fade.checked||x===0||x===100;
+ cut.style.left=x+'%';
+}
+function drag(e){
+ const r=view.getBoundingClientRect();
+ share.value=(e.clientX-r.left)/r.width*100;
+ update();
+}
+view.onpointerdown=e=>{view.setPointerCapture(e.pointerId);drag(e)};
+view.onpointermove=e=>{if(view.hasPointerCapture(e.pointerId))drag(e)};
+get('reset').onclick=()=>{share.value=50;fade.checked=false;align.value=0;update()};
+document.oninput=update;
+update();
+</script>
+</html>
