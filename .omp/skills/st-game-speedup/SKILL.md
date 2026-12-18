@@ -79,6 +79,7 @@ PSG reg 7 bit 6/7 = I/O port A/B direction (1 = output). Port A (reg 14) carries
 - **A plain ST and the TT have no blitter** (a Mega ST normally does); **only the STE and Falcon have the enhanced joystick ports** (a Mega STE reads its DIP switches at `$ff9200`). Probe safely (cookie `_MCH`, or a bus-error-guarded read) and keep a CPU path.
 - **60 Hz**: some games refuse it or crash (Populous 2 checks `$ff820a` and draws garbage when forced). Test a 60 Hz STE (TOS 2.06 US) and the TT.
 - **Blitter HOG mode starves the IKBD ACIA**: long bursts lose mouse bytes, the parser reads garbage packets, and the game can bus-error. Keep bursts short (about 1,200 cycles) and add the position clamp (Powermonger `buserr.md`, Populous 2 `pop2_clamp`).
+- **Blitter is a trap on Mega STE / 030 machines**: on Mega STE every blitter bus request clears the whole 16 KB external cache and adds 8-cycle arbitration (vs 4), so small chunked blits still leave the cache cold; on TT/Falcon the 68030 I+D caches are not hardware-flushed, so a blitter pass needs a software cache flush before the CPU reads the result. Use the blitter only where measured on 8 MHz ST/STE; keep a CPU path, and measure Mega STE with the user's cache/16 MHz setting (see st-prerelease-check I).
 
 ## Estimating gains
 - **A hot-path share is not the gain.** Populous 2's sprite blit was 10% of a frame; the exact blitter port saved 4%, because the game's own front end stays and exact checks cost cycles. Promise measured numbers only.

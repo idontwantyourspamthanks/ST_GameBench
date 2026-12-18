@@ -4,7 +4,7 @@
 
 ### Pre-Release Hardware Check
 
-Before packaging or releasing any game (HD, VHD, or floppy), read `.omp/skills/st-prerelease-check/SKILL.md` and verify against the real-hardware checklist (4 MB STE TOS 1.62 ACSI VHD cold boot, GEM Desktop launch, uninitialized `<$0400`/junk RAM, Blitter HOG <= 0.5 ms vs. IKBD ACIA, HAGA `$300100` 4 MB cache, triple-buffering & NFSR edge cases, and Falcon 030 TOS 4.02 14 MB: ST-Low VIDEL mode, crossbar `$ff8930`, 68030 8-byte `rte` frames & `cflush`).
+Before packaging or releasing any game (HD, VHD, or floppy), read `.omp/skills/st-prerelease-check/SKILL.md` and verify against the real-hardware checklist (4 MB STE TOS 1.62 ACSI VHD cold boot, GEM Desktop launch, uninitialized `<$0400`/junk RAM, Blitter HOG <= 0.5 ms vs. IKBD ACIA, HAGA `$300100` 4 MB cache, triple-buffering & NFSR edge cases, Mega STE 16 KB cache hardware clear on Blitter/DMA vs. TT/Falcon 68030 256-byte I+D software flush, and Falcon 030 TOS 4.02 14 MB: ST-Low VIDEL mode, crossbar `$ff8930`, 68030 8-byte `rte` frames & `cflush`). See section I of that skill for cache/DMA/Blitter details.
 
 ### Standalone Hard-Disk Images (`.vhd`)
 

@@ -45,6 +45,7 @@ Evidence tags: [source] read in `hattari/src`; [verified] observed in a run; [IN
 - **The Falcon is stricter than an ST in one place:** a `movep.l` to the YM mirrors `$ff8804/06` bus-errors when `$ff8007` bit 5 is set [verified in `pop2_fal_ym`/`fal_ym` notes] while an ST decodes them as `$ff8800/02`.
 - **FDC commands with `drive=-1` are not always a fault:** Falcon TOS 4.04 issues restore/seek with no drive selected during boot (pc `e045d2`, also in stock Hatari) [verified]. Judge a floppy fault by reg 7 (psgcheck) or by a game that hangs at its disk check, not by `drive=-1` alone.
 - **`--cpuclock 16` on the command line is ignored on a Mega STE**; send `hatari-option --cpuclock 16` after start [verified, midwinter2 `bootgate.py`].
+- **Mega STE/TT cache model** [source `m68000.c`, `blitter.c`, `fdc.c`, `hdc.c`, `dmaSnd.c`]: Hatari's 16 KB Mega STE cache (`$ff8e21` bit 0) is flushed on blitter bus request, FDC DMA, HDI/ACSI DMA, BERR, reset and cache disable, but **not on DMA sound**; 68030 I/D caches flush only on `M68000_Flush_*_Cache` / CACR. Do not trust a Hatari speedup that depends on cache-hot DMA/blitter behaviour; real Mega STE blitter use clears the cache on every bus grant.
 - **Everything real-hardware-only and untestable here goes in the release notes** (st-game-speedup, release checklist): blitter/bus contention, 68000 prefetch edge cases, real drive mechanics and motor/index timing, YM/DMA analogue behaviour.
 
 ## PSG gate: `tools/psgcheck.py` and the strict Hatari
