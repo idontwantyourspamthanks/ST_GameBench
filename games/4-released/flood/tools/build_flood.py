@@ -290,6 +290,7 @@ def build(out_dir: Path, disable_blitter: bool = False):
         (216, 0x0018C),                      # ptr_orig_flip (TEXT, RAM $12702)
         (220, 0x0C270),                      # ptr_water_active (DATA, RAM $1e7e6)
         (228, 0x0263E),                      # ptr_orig_dissolve (TEXT, RAM $14bb4)
+        (236, 0x0AF1E),                      # ptr_orig_load_level (TEXT, RAM $1d494)
     ]
     for slot_off, target in ptrs:
         struct.pack_into(">I", pt_body, slot_off, target)
@@ -358,6 +359,10 @@ def build(out_dir: Path, disable_blitter: bool = False):
         # Hook 10c: STE 50 Hz HW Scroll transporter/level-start pixel dissolve (text+$0fea = RAM $013560, 6 bytes)
         remove_relocs_in(0x0FEA, 0x0FF0)
         patch_bytes(0x0FEA, struct.pack(">HI", 0x4EB9, patch_base + 224), reloc_offsets=(2,))
+
+        # Hook 10d: Disable HW Scroll / Timer B during mid-game level disk load (text+$0fc4 = RAM $01353a, 6 bytes)
+        remove_relocs_in(0x0FC4, 0x0FCA)
+        patch_bytes(0x0FC4, struct.pack(">HI", 0x4EB9, patch_base + 232), reloc_offsets=(2,))
 
     # Hook 5: Falcon-safe YM digi-SFX write (text+$875e)
     remove_relocs_in(0x875E, 0x8766)

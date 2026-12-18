@@ -7,14 +7,14 @@ SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 FLOOD_DIR="$(cd "$SCRIPT_DIR/.." && pwd)"
 BENCH_DIR="$(cd "$FLOOD_DIR/../../.." && pwd)"
 TOS_DIR="$BENCH_DIR/tos"
-ZIP="$FLOOD_DIR/dist/Flood_floppy_v1.2.1.zip"
+ZIP="$FLOOD_DIR/dist/Flood_floppy_v1.2.2.zip"
 HATARI="${HATARI:-/home/ryan/Code/AtariST/hattari/build/src/hatari}"
 if [[ ! -x "$HATARI" ]]; then
     HATARI="$(command -v hatari)"
 fi
 
 if [[ ! -f "$ZIP" ]]; then
-    echo "Missing $ZIP — run: python3 $SCRIPT_DIR/package_flood.py --version v1.2.1" >&2
+    echo "Missing $ZIP — run: python3 $SCRIPT_DIR/package_flood.py --version v1.2.2" >&2
     exit 1
 fi
 

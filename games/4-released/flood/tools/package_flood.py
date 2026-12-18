@@ -143,6 +143,6 @@ Recommended:
 
 if __name__ == "__main__":
     ap = argparse.ArgumentParser()
-    ap.add_argument("--version", default="v1.2.1")
+    ap.add_argument("--version", default="v1.2.2")
     args = ap.parse_args()
     package(args.version)

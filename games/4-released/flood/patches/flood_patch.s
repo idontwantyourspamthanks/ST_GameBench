@@ -153,6 +153,8 @@ ptr_orig_flip:     dc.l 0               ; +216 (TEXT $12702)
 ptr_water_active:  dc.l 0               ; +220 (DATA $1e7e6)
         bra.w   patch_hwscroll_dissolve ; +224 (replaces jsr $14bb4 at text+$0fea)
 ptr_orig_dissolve: dc.l 0               ; +228 (TEXT $14bb4)
+        bra.w   patch_load_level_hook   ; +232 (replaces jsr $af1e at text+$0fc4)
+ptr_orig_load_level: dc.l 0             ; +236 (TEXT $1d494 = text+$0af1e)
 
 ; ============================================================================
 ; 1. patch_init — switch to ST Low (fixes TT Medium / ST Med), call orig init,
@@ -253,6 +255,7 @@ patch_init:
 
         move.l  ptr_vbl_cnt(pc), a0
         move.l  (a0), last_frame_vbl
+        clr.b   ikbd_need_resync
 
         move.w  (a7)+, sr
 
@@ -1413,7 +1416,7 @@ draw_credit_banner:
         or.w    d3, (a4)
         rts
 
-credit_str:     dc.b    "enhanced by dad_prg v1.2.1",0
+credit_str:     dc.b    "enhanced by dad_prg v1.2.2",0
 credit_chars:   dc.b    "enhacdbypgrv1.0_2",0
         even
 ; 5x5 bitmap glyphs (MSB = leftmost pixel, bits 7..3)
@@ -1657,6 +1660,14 @@ patch_vbl_audio:
         clr.b   $ffff8265.w
         clr.b   $ffff820f.w
 .vbl_hws_done:
+        ; One-shot IKBD joystick resync ($16) after any ACIA overrun so a dropped release never sticks
+        tst.b   ikbd_need_resync
+        beq.s   .no_ikbd_resync
+        btst.b  #1, $fffffc00.w
+        beq.s   .no_ikbd_resync
+        clr.b   ikbd_need_resync
+        move.b  #$16, $fffffc02.w
+.no_ikbd_resync:
         tst.b   am_dma_ready
         bne.s   .run_dma_vbl
         move.l  ptr_orig_vbl_mus(pc), a0
@@ -2134,11 +2145,14 @@ patch_ikbd_isr:
 .ikbd_loop:
         move.b  (a1), d2                ; ACIA status
         btst    #0, d2                  ; RDRF (byte ready)?
-        beq.w   .ikbd_done
+        beq.w   .ikbd_drain_midi
         move.b  2(a1), d0               ; read ACIA data (also clears OVRN)
         btst    #5, d2                  ; OVRN?
         beq.s   .no_ovrn
         clr.b   ikbd_state              ; resync packet state on overrun
+        st.b    ikbd_need_resync        ; schedule 1-shot $16 joystick interrogate in VBL
+        cmp.b   #$f6, d0
+        blo.s   .ikbd_loop              ; discard corrupted non-header byte (never feed to kbd!)
 .no_ovrn:
         move.b  ikbd_state(pc), d1
         beq.s   .state_idle
@@ -2211,12 +2225,15 @@ patch_ikbd_isr:
         jsr     (a0)                    ; Flood's keyboard scancode handler ($012844)
         bra.w   .ikbd_loop
 
-.ikbd_done:
-        btst    #0, $fffffc04.w         ; drain MIDI ACIA if RDRF set (shared MFP GPIP4)
-        beq.s   .no_midi
+.ikbd_drain_midi:
+        btst    #0, $fffffc04.w         ; drain all pending MIDI ACIA bytes (shared MFP GPIP4)
+        beq.s   .chk_gpip4
         tst.b   $fffffc06.w
-.no_midi:
-        bclr.b  #6, $fffffa11.w         ; clear MFP ISRB bit 6
+        bra.s   .ikbd_drain_midi
+.chk_gpip4:
+        btst.b  #4, $fffffa01.w         ; GPIP4 is falling-edge triggered; loop if still low!
+        beq.w   .ikbd_loop
+        move.b  #$bf, $fffffa11.w       ; atomically clear MFP ISRB bit 6
         movem.l (a7)+, d0-d2/a0-a1
         rte
 
@@ -2287,29 +2304,44 @@ hwscroll_disable:
 ; then latches HSCROLL=0, LINEWID=0, VCOUNT=frontbuf+$7800 with zero jitter!
 hwscroll_timerb_isr:
         clr.b   $fffffa1b.w             ; stop Timer B
-        move.w  d0, -(a7)
-        ; Wait until line 191 active display begins ($8209 changes)
+        movem.w d0-d1, -(a7)
+        ; Wait until line 191 active display begins ($8209 changes) — bounded so VBLANK never stalls IKBD!
         move.b  $ffff8209.w, d0
+        moveq   #60, d1
 .tb_w1:
         cmp.b   $ffff8209.w, d0
-        beq.s   .tb_w1
-        ; Now in line 191 active display: wait until $8209 stops changing (HBLANK!)
+        bne.s   .tb_in_line
+        dbra    d1, .tb_w1
+        bra.s   .tb_done                ; late firing (in VBLANK): skip video latch cleanly
+.tb_in_line:
+        ; Now in line 191 active display: wait until $8209 stops changing (HBLANK!) — bounded
+        moveq   #80, d1
 .tb_w2:
         move.b  $ffff8209.w, d0
         nop
         nop
         nop
         cmp.b   $ffff8209.w, d0
-        bne.s   .tb_w2
+        beq.s   .tb_latch
+        dbra    d1, .tb_w2
+        bra.s   .tb_done
+.tb_latch:
         ; Guaranteed at start of HBLANK before line 192!
         clr.b   $ffff8265.w             ; HSCROLL = 0
         clr.b   $ffff820f.w             ; LINEWID = 0
         move.b  hud_hi(pc), $ffff8205.w ; VCOUNT HI
         move.b  hud_mid(pc), $ffff8207.w; VCOUNT MID
         move.b  hud_lo(pc), $ffff8209.w ; VCOUNT LO
-        move.w  (a7)+, d0
-        bclr.b  #0, $fffffa0f.w         ; clear MFP ISRA bit 0
+.tb_done:
+        movem.w (a7)+, d0-d1
+        move.b  #$fe, $fffffa0f.w       ; atomically clear MFP ISRA bit 0
         rte
+
+; Hook at $01353a (replaces jsr $af1e before mid-game level disk load)
+patch_load_level_hook:
+        bsr.w   hwscroll_disable
+        move.l  ptr_orig_load_level(pc), a0
+        jmp     (a0)
 
 ; Hook at $01dbde (sprite draw entry: stack 4(sp)=id.w, 6(sp)=x.w, 8(sp)=y.w)
 patch_spr_entry:
@@ -2547,6 +2579,8 @@ patch_hwscroll_dissolve:
         clr.w   (a0)
         move.l  ptr_vbl_cnt(pc), a0
         move.l  (a0), last_frame_vbl
+        move.l  (a0), hws_logic_vbl
+        clr.w   hws_25hz_hold
 
         move.w  spr_curr_cnt(pc), d0
         move.w  d0, spr_prev_cnt
@@ -4326,6 +4360,7 @@ orig_rez:       dc.w    0
 dma_wr_slot:    dc.w    0
 bg_valid:       dc.b    0
 ikbd_state:     dc.b    0
+ikbd_need_resync: dc.b  0
         even
 bg_map_copy:    dcb.b   280, 0
 vch_table:      dcb.b   4*VCH_SIZE, 0
