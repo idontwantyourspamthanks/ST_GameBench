@@ -75,6 +75,7 @@ NET_UART_BUF   equ V+$210       ; 256 B: MFP $0130 RX ring buffer ($210..$30f)
 NET_SYNC_SEC   equ V+$310       ; byte: Host rolling sector sync index (0..15)
 NET_ALLY_HOLD  equ V+$311       ; byte: Follower holdoff frames after local cmd 13
 NET_LOCAL_HOLD equ V+$312       ; byte: Follower holdoff frames after local cmd 10/11/12
+NET_SETUP_PEND equ V+$313       ; byte: $ff when PKT_SETUP pending
 
         org     $0d0000
 
@@ -1202,7 +1203,7 @@ key_hook:
 setup_screen:
         movem.l d0-d7/a0-a6,-(a7)
         tst.b   NET_ACTIVE.l
-        beq.w   .ss_1p_go
+        beq.w   ss_1p_go
 
         ; 2P Linked: reject clicking a god already claimed by peer
         move.w  $6386.w,d0
@@ -1226,7 +1227,7 @@ setup_screen:
 
         ; If peer hasn't picked yet, wait for PKT_PICK
         cmpi.b  #$ff,NET_PEER_GOD.l
-        bne.w   .ss_picked
+        bne.w   ss_picked
         bsr.w   ss_clear_bg
         lea     str_2p_wait_p(pc),a0
         move.w  #88,d5
@@ -1270,10 +1271,21 @@ setup_screen:
         jmp     $019b94.l               ; stay on Player Select
 .wp_ok:
         move.b  d2,NET_PEER_GOD.l
+        bra.s   ss_picked
 
-.ss_picked:
+setup_reenter:
+        movem.l d0-d7/a0-a6,-(a7)
+        tst.w   $40f6.w
+        bne.s   .sr_pal
+        clr.w   $40c4.w
+        jsr     $481e.w
+.sr_pal:
+        tst.b   NET_ACTIVE.l
+        beq.w   ss_1p_go
+
+ss_picked:
         tst.b   NET_IS_HOST.l
-        bne.w   .ss_1p_go               ; Host configures GAME SETUP
+        bne.w   ss_1p_go                ; Host configures GAME SETUP
 
         ; Guest waits for Host's PKT_START (2)
         bsr.w   ss_clear_bg
@@ -1314,7 +1326,7 @@ setup_screen:
         jsr     $01927a.l
         rts
 
-.ss_1p_go:
+ss_1p_go:
         st      IN_DIFF.l
         bsr.w   .ss_draw2
         clr.b   $40a6.w                 ; clear player-select click edge
@@ -2967,7 +2979,7 @@ net_poll_tick:
         cmpi.b  #3,d0                   ; PKT_TICK?
         beq.w   .np_tk
         cmpi.b  #5,d0                   ; PKT_PLACE?
-        beq.s   .np_pl
+        beq.w   .np_pl
         cmpi.b  #6,d0                   ; PKT_CMD?
         beq.w   .np_cm
         cmpi.b  #9,d0                   ; PKT_NEXT?
@@ -2982,6 +2994,8 @@ net_poll_tick:
         beq.w   .np_ar
         cmpi.b  #14,d0                  ; PKT_ELIM?
         beq.w   .np_el
+        cmpi.b  #15,d0                  ; PKT_SETUP?
+        beq.w   .np_su
         cmpi.b  #4,d0                   ; PKT_CHAT?
         bne.s   .npt_rx
         lea     str_p2(pc),a1
@@ -3137,6 +3151,9 @@ net_poll_tick:
         btst    d0,$00882e.l
         beq.w   .npt_rx
         jsr     $018262.l
+        bra.w   .npt_rx
+.np_su:
+        st      NET_SETUP_PEND.l
         bra.w   .npt_rx
 
 .npt_tx:
@@ -3366,6 +3383,7 @@ net_clr_plq:
         clr.b   NET_SYNC_SEC.l
         clr.b   NET_ALLY_HOLD.l
         clr.b   NET_LOCAL_HOLD.l
+        clr.b   NET_SETUP_PEND.l
         rts
 
 ; Helper: drain all pending PKT_PLACE (5) slots in NET_PL_Q (fastest fingers + Host AI auth)
@@ -4577,6 +4595,7 @@ net_link_pre:
         clr.b   NET_PLAY_PEND.l
         clr.b   NET_SKIP_PEND.l
         clr.b   NET_AI_SEEDED.l
+        clr.b   NET_SETUP_PEND.l
         bsr.w   net_clr_plq
         moveq   #0,d0
         jsr     $0cf008.l
@@ -4601,6 +4620,7 @@ net_send_next:
         clr.b   NET_PLAY_PEND.l
         clr.b   NET_SKIP_PEND.l
         clr.b   NET_AI_SEEDED.l
+        clr.b   NET_SETUP_PEND.l
         bsr.w   net_clr_plq
         lea     NET_TX_BUF.l,a0
         move.b  d0,(a0)                 ; next_isl
@@ -4624,6 +4644,8 @@ net_send_next:
 
 ; $0d00a0: replaces $01976e (jsr $018828.l) when winner advances to new epoch
 net_win_epoch:
+        tst.b   ISLAND_SEL.l
+        bne.s   net_skirm_end
         move.l  d1,-(a7)
         moveq   #1,d1
         bsr.w   net_send_next
@@ -4632,11 +4654,34 @@ net_win_epoch:
 
 ; $0d00a4: replaces $01979e (jsr $0188b0.l) when winner advances within epoch
 net_win_island:
+        tst.b   ISLAND_SEL.l
+        bne.s   net_skirm_end
         move.l  d1,-(a7)
         moveq   #0,d1
         bsr.w   net_send_next
         move.l  (a7)+,d1
         jmp     $0188b0.l
+
+net_skirm_end:
+        tst.b   NET_ACTIVE.l
+        beq.s   net_return_setup
+        movem.l d0-d1/a0,-(a7)
+        lea     NET_TX_BUF.l,a0
+        moveq   #15,d0                  ; PKT_SETUP
+        moveq   #0,d1
+        bsr.w   midi_tx_pkt
+        movem.l (a7)+,d0-d1/a0
+net_return_setup:
+        clr.b   NET_SETUP_PEND.l
+        clr.b   NET_NEXT_PEND.l
+        clr.b   NET_PLAY_PEND.l
+        clr.b   NET_SKIP_PEND.l
+        clr.b   NET_PEER_PLACED.l
+        clr.b   NET_AI_SEEDED.l
+        bsr.w   net_clr_plq
+        bsr.w   setup_reenter
+        jsr     $0066ae.w
+        jmp     $0183ba.l
 
 ; net_apply_next: called from main loop (never VBL) when NET_NEXT_PEND != 0
 net_apply_next:
@@ -4646,6 +4691,7 @@ net_apply_next:
         clr.b   NET_PLAY_PEND.l
         clr.b   NET_SKIP_PEND.l
         clr.b   NET_AI_SEEDED.l
+        clr.b   NET_SETUP_PEND.l
         bsr.w   net_clr_plq
         move.b  NET_NEXT_AE8.l,$017ae8.l
         move.b  NET_NEXT_AE8+1.l,$017ae9.l
@@ -4682,6 +4728,8 @@ net_apply_next:
 
 ; $0d00a8: replaces $01992a / $019a50 (jsr $0188b0.l) on losing player's screen
 net_lose_next:
+        tst.b   ISLAND_SEL.l
+        bne.w   net_skirm_end
         tst.b   NET_ACTIVE.l
         beq.s   .nln_1p
         tst.b   NET_NEXT_PEND.l
@@ -4689,6 +4737,11 @@ net_lose_next:
         bsr.w   net_apply_next
         rts
 .nln_sk:
+        cmpi.w  #50,$017acc.l
+        bhs.s   .nln_m
+        move.w  #50,$017acc.l
+        move.w  #50,$017ace.l
+.nln_m:
         movem.l d0-d1/a0,-(a7)
         lea     NET_TX_BUF.l,a0
         moveq   #11,d0                  ; PKT_SKIP
@@ -4702,6 +4755,8 @@ net_lose_next:
 net_state1_hook:
         tst.b   NET_ACTIVE.l
         beq.s   .ns1_go
+        tst.b   NET_SETUP_PEND.l
+        bne.w   net_return_setup
         tst.b   NET_NEXT_PEND.l
         beq.s   .ns1_chk_py
         bsr.w   net_apply_next
@@ -4728,6 +4783,8 @@ net_state1_hook:
 net_state2_hook:
         tst.b   NET_ACTIVE.l
         beq.s   .ns2_go
+        tst.b   NET_SETUP_PEND.l
+        bne.w   net_return_setup
         tst.b   NET_NEXT_PEND.l
         beq.s   .ns2_go
         bsr.w   net_apply_next
@@ -4756,6 +4813,8 @@ net_play_island:
 net_state7_hook:
         tst.b   NET_ACTIVE.l
         beq.s   .ns7_go
+        tst.b   NET_SETUP_PEND.l
+        bne.w   net_return_setup
         tst.b   NET_NEXT_PEND.l
         beq.s   .ns7_go
         bsr.w   net_apply_next
@@ -4767,6 +4826,8 @@ net_state7_hook:
 net_state5_hook:
         tst.b   NET_ACTIVE.l
         beq.s   .ns5_go
+        tst.b   NET_SETUP_PEND.l
+        bne.w   net_return_setup
         tst.b   NET_NEXT_PEND.l
         beq.s   .ns5_go
         bsr.w   net_apply_next
@@ -4778,6 +4839,8 @@ net_state5_hook:
 net_state6_hook:
         tst.b   NET_ACTIVE.l
         beq.s   .ns6_go
+        tst.b   NET_SETUP_PEND.l
+        bne.w   net_return_setup
         tst.b   NET_SKIP_PEND.l
         beq.s   .ns6_go
         tst.w   $018e08.l
