@@ -135,6 +135,10 @@ NET_LOCAL_HOLD equ V+$312       ; byte: Follower holdoff frames after local cmd 
         bra.w   net_ally_eval   ; $0d00d4: replaces $00cb1a (human-to-human alliance offer)
         bra.w   net_ally_decline ; $0d00d8: replaces $00cc16 (sync human alliance decline)
         bra.w   net_army_ai     ; $0d00dc: replaces $00d0e6 (2P field-army AI skip)
+        bra.w   net_combat_tick ; $0d00e0: replaces $00f068 (Host-only combat + live sync)
+        bra.w   net_build_tower ; $0d00e4: replaces $00f606 (Host-only tower build/capture)
+        bra.w   net_elim_hook   ; $0d00e8: replaces $00ee20 (Host-only elim & win/lose check)
+        bra.w   net_god_elim    ; $0d00ec: replaces $00ee54 (Host broadcasts PKT_ELIM)
 
 ; ---- $0d0000: copy MLM (a0) to $004000, patch, and launch ----
 ; Runs from $0d0000 so it never gets overwritten by the copy to $004000..$026c6c.
@@ -352,6 +356,12 @@ res_launch:
         move.w  #$4ef9,$00d0e6.l        ; jmp net_army_ai
         move.l  #$000d00dc,$00d0e8.l
         move.w  #$4e71,$00d0ec.l        ; nop
+        move.l  #$000d00e0,$00f06a.l    ; net_combat_tick ($00f068: jsr $010774.l)
+        move.l  #$000d00e4,$00f608.l    ; net_build_tower ($00f606: jsr $010e6e.l)
+        move.w  #$4ef9,$00ee20.l        ; jmp net_elim_hook
+        move.l  #$000d00e8,$00ee22.l
+        move.w  #$4ef9,$00ee54.l        ; jmp net_god_elim
+        move.l  #$000d00ec,$00ee56.l
 
         jmp     $004000.w
 
@@ -2970,6 +2980,8 @@ net_poll_tick:
         beq.w   .np_sy
         cmpi.b  #13,d0                  ; PKT_ARMY?
         beq.w   .np_ar
+        cmpi.b  #14,d0                  ; PKT_ELIM?
+        beq.w   .np_el
         cmpi.b  #4,d0                   ; PKT_CHAT?
         bne.s   .npt_rx
         lea     str_p2(pc),a1
@@ -3096,6 +3108,36 @@ net_poll_tick:
         blo.w   .npt_rx
         bsr.w   net_apply_army
         bra.w   .npt_rx
+.np_el:
+        cmpi.w  #4,$017a74.l
+        bne.w   .npt_rx
+        tst.b   NET_IS_HOST.l
+        bne.w   .npt_rx
+        cmpi.b  #1,d1
+        blo.w   .npt_rx
+        moveq   #0,d1
+        move.b  (a0),d1
+        cmpi.b  #4,d1
+        bhs.w   .npt_rx
+        btst    d1,$00882e.l
+        beq.w   .npt_rx
+        bclr    d1,$00882e.l
+        move.w  d1,d0
+        jsr     $0069f0.w
+        move.w  #2,$63cc.w
+        subq.w  #1,$00882c.l
+        cmp.w   $6386.w,d1
+        bne.s   .np_el_w
+        jsr     $01830a.l
+        bra.w   .npt_rx
+.np_el_w:
+        cmpi.w  #1,$00882c.l
+        bne.w   .npt_rx
+        move.w  $6386.w,d0
+        btst    d0,$00882e.l
+        beq.w   .npt_rx
+        jsr     $018262.l
+        bra.w   .npt_rx
 
 .npt_tx:
         cmpi.w  #2,$017a74.l
@@ -3143,53 +3185,7 @@ net_poll_tick:
         subq.w  #1,d3
         andi.w  #15,d3                  ; d3 = sec_idx
         movea.l a0,a2                   ; a2 = sec_ptr
-        lea     NET_TX_BUF.l,a1
-        move.b  d3,(a1)
-        move.b  $03fe+1(a2),1(a1)
-        move.b  $0448(a2),2(a1)
-        move.b  $0446(a2),3(a1)
-        move.b  $0418+1(a2),4(a1)
-        move.b  $0404(a2),5(a1)
-        move.b  $0405(a2),6(a1)
-        move.b  $0406(a2),7(a1)
-        move.b  $0407(a2),8(a1)
-        move.b  $02f5(a2),9(a1)
-        move.b  $02f7(a2),10(a1)
-        move.b  $02f9(a2),11(a1)
-        move.b  $02fb(a2),12(a1)
-        move.b  $03d6(a2),13(a1)
-        move.b  $03d7(a2),14(a1)
-        movea.l a1,a0
-        moveq   #12,d0                  ; PKT_SYNC (15B)
-        moveq   #15,d1
-        bsr.w   midi_tx_pkt
-
-        moveq   #0,d4
-.ns_ar:
-        move.w  d4,d2
-        add.w   d2,d2
-        lea     $02f4(a2),a1
-        tst.w   0(a1,d2.w)
-        beq.s   .ns_ar_nx
-        lea     NET_TX_BUF.l,a0
-        move.b  d3,(a0)
-        move.b  d4,1(a0)
-        move.w  d4,d0
-        mulu.w  #11,d0
-        lea     $02c8(a2),a1
-        adda.w  d0,a1
-        lea     2(a0),a3
-        moveq   #10,d1
-.ns_cp:
-        move.b  (a1)+,(a3)+
-        dbra    d1,.ns_cp
-        moveq   #13,d0                  ; PKT_ARMY (13B)
-        moveq   #13,d1
-        bsr.w   midi_tx_pkt
-.ns_ar_nx:
-        addq.w  #1,d4
-        cmpi.w  #4,d4
-        blo.s   .ns_ar
+        bsr.w   net_tx_sec_sync
 
 .npt_chat:
         tst.w   CHAT_TIMER.l
@@ -5062,3 +5058,149 @@ net_apply_army:
         movem.l (a7)+,d0-d4/a0-a2/a5
 .naa_dn:
         rts
+
+; Host helper: send PKT_SYNC (12) + PKT_ARMY (13) for a2 = sec_ptr, d3.w = sec_idx
+net_tx_sec_sync:
+        movem.l d0-d4/a0-a3,-(a7)
+        lea     NET_TX_BUF.l,a1
+        move.b  d3,(a1)
+        move.b  $03fe+1(a2),1(a1)
+        move.b  $0448(a2),2(a1)
+        move.b  $0446(a2),3(a1)
+        move.b  $0418+1(a2),4(a1)
+        move.b  $0404(a2),5(a1)
+        move.b  $0405(a2),6(a1)
+        move.b  $0406(a2),7(a1)
+        move.b  $0407(a2),8(a1)
+        move.b  $02f5(a2),9(a1)
+        move.b  $02f7(a2),10(a1)
+        move.b  $02f9(a2),11(a1)
+        move.b  $02fb(a2),12(a1)
+        move.b  $03d6(a2),13(a1)
+        move.b  $03d7(a2),14(a1)
+        movea.l a1,a0
+        moveq   #12,d0                  ; PKT_SYNC (15B)
+        moveq   #15,d1
+        bsr.w   midi_tx_pkt
+
+        moveq   #0,d4
+.ntss_ar:
+        move.w  d4,d2
+        add.w   d2,d2
+        lea     $02f4(a2),a1
+        tst.w   0(a1,d2.w)
+        beq.s   .ntss_nx
+        lea     NET_TX_BUF.l,a0
+        move.b  d3,(a0)
+        move.b  d4,1(a0)
+        move.w  d4,d0
+        mulu.w  #11,d0
+        lea     $02c8(a2),a1
+        adda.w  d0,a1
+        lea     2(a0),a3
+        moveq   #10,d1
+.ntss_cp:
+        move.b  (a1)+,(a3)+
+        dbra    d1,.ntss_cp
+        moveq   #13,d0                  ; PKT_ARMY (13B)
+        moveq   #13,d1
+        bsr.w   midi_tx_pkt
+.ntss_nx:
+        addq.w  #1,d4
+        cmpi.w  #4,d4
+        blo.s   .ntss_ar
+        movem.l (a7)+,d0-d4/a0-a3
+        rts
+
+; $0d00e0: replaces $00f068 (Host-only combat + live sync)
+net_combat_tick:
+        tst.b   NET_ACTIVE.l
+        beq.s   .nct_1p
+        tst.b   NET_IS_HOST.l
+        beq.s   .nct_sk
+        move.l  $02f8(a0),-(a7)
+        move.l  $02f4(a0),-(a7)
+        move.w  $03d6(a0),-(a7)
+        move.w  $03fe(a0),-(a7)
+        jsr     $010774.l
+        move.w  (a7)+,d1
+        cmp.w   $03fe(a0),d1
+        bne.s   .nct_s3
+        move.w  (a7)+,d1
+        cmp.w   $03d6(a0),d1
+        bne.s   .nct_s2
+        move.l  (a7)+,d1
+        cmp.l   $02f4(a0),d1
+        bne.s   .nct_s1
+        move.l  (a7)+,d1
+        cmp.l   $02f8(a0),d1
+        bne.s   .nct_tx
+        rts
+.nct_s3: addq.l #2,a7
+.nct_s2: addq.l #4,a7
+.nct_s1: addq.l #4,a7
+.nct_tx:
+        movem.l d3/a2,-(a7)
+        bsr.w   sec_ptr_to_idx
+        tst.w   d0
+        bmi.s   .nct_no
+        move.w  d0,d3
+        movea.l a0,a2
+        bsr.w   net_tx_sec_sync
+.nct_no:
+        movem.l (a7)+,d3/a2
+.nct_sk:
+        rts
+.nct_1p:
+        jmp     $010774.l
+
+; $0d00e4: replaces $00f606 (Host-only tower build/capture)
+net_build_tower:
+        tst.b   NET_ACTIVE.l
+        beq.s   .nbt_1p
+        tst.b   NET_IS_HOST.l
+        beq.s   .nbt_sk
+        jsr     $010e6e.l
+        movem.l d3/a2,-(a7)
+        bsr.w   sec_ptr_to_idx
+        tst.w   d0
+        bmi.s   .nbt_no
+        move.w  d0,d3
+        movea.l a0,a2
+        bsr.w   net_tx_sec_sync
+.nbt_no:
+        movem.l (a7)+,d3/a2
+.nbt_sk:
+        rts
+.nbt_1p:
+        jmp     $010e6e.l
+
+; $0d00e8: replaces $00ee20..$00ee25 (Host-only elim & win/lose check)
+net_elim_hook:
+        tst.b   NET_ACTIVE.l
+        beq.s   .neh_go
+        tst.b   NET_IS_HOST.l
+        bne.s   .neh_go
+        jmp     $00eeb2.l
+.neh_go:
+        move.w  $00882c.l,d4
+        jmp     $00ee26.l
+
+; $0d00ec: replaces $00ee54..$00ee5f (Host broadcasts PKT_ELIM)
+net_god_elim:
+        bclr.b  d1,$00882e.l
+        move.w  d1,d0
+        jsr     $0069f0.w
+        tst.b   NET_ACTIVE.l
+        beq.s   .nge_dn
+        tst.b   NET_IS_HOST.l
+        beq.s   .nge_dn
+        movem.l d0-d1/a0,-(a7)
+        lea     NET_TX_BUF.l,a0
+        move.b  d1,(a0)
+        moveq   #14,d0                  ; PKT_ELIM (1B: dead_god)
+        moveq   #1,d1
+        bsr.w   midi_tx_pkt
+        movem.l (a7)+,d0-d1/a0
+.nge_dn:
+        jmp     $00ee60.l
