@@ -76,6 +76,8 @@ NET_SYNC_SEC   equ V+$310       ; byte: Host rolling sector sync index (0..15)
 NET_ALLY_HOLD  equ V+$311       ; byte: Follower holdoff frames after local cmd 13
 NET_LOCAL_HOLD equ V+$312       ; byte: Follower holdoff frames after local cmd 10/11/12
 NET_SETUP_PEND equ V+$313       ; byte: $ff when PKT_SETUP pending
+CUSTOM_LOADED  equ V+$314       ; byte: $ff when CUSTOM_ACTIVE holds CUSTOM.MLM island
+CUSTOM_ACTIVE  equ V+$320       ; 160 B: active CUSTOM.MLM island record
 
         org     $0d0000
 
@@ -146,6 +148,7 @@ NET_SETUP_PEND equ V+$313       ; byte: $ff when PKT_SETUP pending
 res_launch:
         move.w  #$2700,sr
         lea     STKTOP.l,a7
+        clr.b   CUSTOM_LOADED.l
         lea     $004000.w,a1
         move.w  #(142444/4)-1,d2
 .cmlm:  move.l  (a0)+,(a1)+
@@ -401,6 +404,8 @@ cmd_init:
 
 ; ---- Build full path PATHBUF = HDBASE + filename (a0) ----
 mk_path:
+        cmpi.b  #':',1(a0)
+        beq.s   .mp_raw
         lea     HDBASE.l,a2
         lea     PATHBUF.l,a3
 .h:     move.b  (a2)+,(a3)+
@@ -409,6 +414,9 @@ mk_path:
 .f:     move.b  (a0)+,(a3)+
         bne.s   .f
         rts
+.mp_raw:
+        lea     PATHBUF.l,a3
+        bra.s   .f
 
 ; ---- Look up filename (a0) in preloaded AMIGASPL.BIN ----
 ; Preserves a0, a1, d1. Clobbers d0, d2, d7, a2-a5.
@@ -725,26 +733,26 @@ cmd_write:
         move.w  d0,d6
 
         moveq   #0,d3
-.wloop: move.l  d5,d2
-        sub.l   d3,d2
-        beq.s   .wdone
-        cmpi.l  #4096,d2
+.wloop: move.l  d5,d4
+        sub.l   d3,d4
+        ble.s   .wdone
+        cmpi.l  #4096,d4
         bls.s   .wgo
-        move.l  #4096,d2
+        move.l  #4096,d4
 .wgo:   bsr.w   tos_out
         lea     STRM_BUF.l,a0
-        move.l  d2,d0
+        move.l  d4,d0
         subq.l  #1,d0
 .wcp:   move.b  (a5)+,(a0)+
         dbra    d0,.wcp
         bsr.w   tos_in
         pea     STRM_BUF.l
-        move.l  d2,-(a7)
+        move.l  d4,-(a7)
         move.w  d6,-(a7)
         move.w  #$40,-(a7)      ; Fwrite
         trap    #1
         lea     12(a7),a7
-        add.l   d2,d3
+        add.l   d4,d3
         bra.s   .wloop
 
 .wdone: move.w  d6,-(a7)
@@ -828,11 +836,12 @@ tos_in:
 .tc:    bset    #5,9(a0)
         move.b  #$df,$11(a0)
         move.b  #$60,$15(a0)
-        move.w  #$2500,sr
+        move.w  #$2300,sr
         jmp     (a6)
 
 tos_out:
         move.l  (a7)+,a6
+        move.w  #$2500,sr
         lea     MFP.l,a0
         move.b  #$40,$15(a0)
         bsr.w   xchg
@@ -1673,6 +1682,12 @@ ss_1p_go:
         moveq   #2,d4                   ; white
         bra.s   .is_nm
 .is_cnm:
+        tst.b   CUSTOM_LOADED.l
+        beq.s   .is_bi
+        lea     CUSTOM_ACTIVE.l,a0
+        moveq   #15,d4
+        bra.s   .is_nm
+.is_bi:
         subi.w  #28,d0
         lsl.w   #2,d0
         lea     cust_names(pc),a0
@@ -1847,9 +1862,24 @@ pick_skirmish:
         movem.l (a7)+,d0-d7/a0-a6
         rts
 
-; ---- Custom Pack Picker (2x3 grid of 6 custom islands) ----
+; ---- Custom Pack Picker (loads CUSTOM.MLM if present, else built-in 6 islands) ----
 pick_custom:
         movem.l d0-d7/a0-a6,-(a7)
+        lea     str_cust_mlm(pc),a0
+        lea     $088000.l,a1
+        move.l  #4500,d1
+        moveq   #$08,d0
+        bsr.w   hd_disp
+        bne.s   .pc_bi
+        lea     $088000.l,a0
+        cmpi.l  #'MLMC',(a0)
+        bne.s   .pc_bi
+        tst.b   5(a0)
+        beq.s   .pc_bi
+        cmpi.b  #28,5(a0)
+        bls.w   .pc_file
+.pc_bi:
+        clr.b   CUSTOM_LOADED.l
         bsr.w   ss_clear_bg
         lea     str_cust(pc),a0
         move.w  #94,d5
@@ -1969,6 +1999,139 @@ pick_custom:
         jsr     $0cf008.l
         movem.l (a7)+,d0-d7/a0-a6
         rts
+
+; File-based CUSTOM.MLM picker ($088000)
+.pc_file:
+        moveq   #0,d7                   ; page 0..
+.pf_dr: bsr.w   ss_clear_bg
+        lea     $088006.l,a0            ; pack name
+        move.w  #94,d5
+        move.w  #10,d2
+        bsr.w   draw_str_shaded
+        moveq   #0,d6                   ; card 0..5
+.pf_lp: move.w  d7,d0
+        mulu.w  #6,d0
+        add.w   d6,d0
+        moveq   #0,d1
+        move.b  $088005.l,d1
+        cmp.w   d1,d0
+        bhs.s   .pf_nx
+        move.w  d0,-(a7)
+        move.w  d6,d0
+        ext.l   d0
+        divu.w  #2,d0
+        move.w  d0,d2
+        swap    d0
+        mulu.w  #144,d0
+        addi.w  #22,d0
+        mulu.w  #38,d2
+        addi.w  #42,d2
+        move.w  d0,d1
+        move.w  #132,d3
+        move.w  #32,d5
+        moveq   #15,d4
+        moveq   #6,d0
+        bsr.w   draw_bevel_box
+        move.w  (a7)+,d0
+        mulu.w  #160,d0
+        lea     $088014.l,a0
+        adda.l  d0,a0                   ; a0 = island rec (name at +0)
+        move.w  d1,d5
+        addi.w  #12,d5
+        addq.w  #7,d2
+        moveq   #15,d4
+        moveq   #1,d1
+        bsr.w   draw_str_c
+        moveq   #0,d0
+        move.b  12(a0),d0
+        addq.w  #1,d0
+        lea     str_ep_pre(pc),a0
+        addi.w  #12,d2
+        moveq   #1,d4
+        bsr.w   draw_str_c
+.pf_nx: addq.w  #1,d6
+        cmpi.w  #6,d6
+        blo.s   .pf_lp
+
+        move.w  #116,d1
+        move.w  #166,d2
+        move.w  #88,d3
+        move.w  #18,d5
+        moveq   #15,d4
+        moveq   #6,d0
+        bsr.w   draw_bevel_box
+        lea     str_back(pc),a0
+        move.w  #148,d5
+        move.w  #173,d2
+        moveq   #2,d4
+        moveq   #1,d1
+        bsr.w   draw_str_c
+        move.w  #1,$40ee.w
+        clr.b   $40a6.w
+.pf_ev: move.w  $40c2.w,d0
+.pf_v:  cmp.w   $40c2.w,d0
+        beq.s   .pf_v
+        jsr     $6070.w
+        jsr     $6026.w
+        jsr     $6020.w
+        cmpi.w  #$1b,d0
+        beq.w   .pc_done
+        tst.b   $40a6.w
+        beq.s   .pf_ev
+        move.w  #116,d1
+        move.w  #166,d2
+        move.w  #88,d3
+        move.w  #18,d4
+        jsr     $012406.l
+        tst.l   d0
+        bne.w   .pc_done
+        moveq   #0,d6
+.pf_ht: move.w  d6,d0
+        ext.l   d0
+        divu.w  #2,d0
+        move.w  d0,d2
+        swap    d0
+        mulu.w  #144,d0
+        addi.w  #22,d0
+        mulu.w  #38,d2
+        addi.w  #42,d2
+        move.w  d0,d1
+        move.w  #132,d3
+        move.w  #32,d4
+        jsr     $012406.l
+        tst.l   d0
+        bne.s   .pf_pk
+        addq.w  #1,d6
+        cmpi.w  #6,d6
+        blo.s   .pf_ht
+        bra.s   .pf_ev
+.pf_pk: move.w  d7,d0
+        mulu.w  #6,d0
+        add.w   d6,d0
+        moveq   #0,d1
+        move.b  $088005.l,d1
+        cmp.w   d1,d0
+        bhs.w   .pf_ev
+        ; Copy 160B record -> CUSTOM_ACTIVE and pack land-sector resources into CUSTOM_ACTIVE+32
+        mulu.w  #160,d0
+        lea     $088014.l,a0
+        adda.l  d0,a0
+        lea     CUSTOM_ACTIVE.l,a1
+        moveq   #31,d1
+.pf_h:  move.b  (a0)+,(a1)+             ; +0..+31 (header + 16B tiles)
+        dbra    d1,.pf_h
+        lea     CUSTOM_ACTIVE+16.l,a2   ; 16B tiles
+        moveq   #15,d1
+.pf_r:  tst.b   (a2)+
+        beq.s   .pf_sk
+        move.l  (a0)+,(a1)+             ; 8B land sector resources
+        move.l  (a0)+,(a1)+
+        bra.s   .pf_rn
+.pf_sk: addq.l  #8,a0
+.pf_rn: dbra    d1,.pf_r
+        st      CUSTOM_LOADED.l
+        move.b  #28,ISLAND_SEL.l
+        bra.w   .pc_done
 
 ; ---- Graphics helpers for setup_screen ----
 ; plot_px: a1 = line base, d3.w = x, d4.b = color (0..15). Preserves all regs.
@@ -2342,6 +2505,10 @@ str_mode_t: dc.b "MEGA LO MANIA",0
 str_mode_s: dc.b "SELECT MODE",0
 str_1p_btn: dc.b "1 PLAYER",0
 str_2p_btn: dc.b "2 PLAYER LINK",0
+str_ed_btn: dc.b "ISLAND EDITOR",0
+str_ed_bin: dc.b "EDITOR.BIN",0
+str_cust_mlm: dc.b "CUSTOM.MLM",0
+str_ep_pre: dc.b "CUSTOM",0
 str_conn_p: dc.b "CONNECTING TO PEER...",0
 str_taken:  dc.b "TAKEN",0
 str_2p_wait_p: dc.b "2P CHARACTER SELECT",0
@@ -2680,11 +2847,18 @@ start_island_hook:
         move.l  (a0)+,(a1)+
         move.l  (a0)+,(a1)+
         move.l  (a0)+,(a1)+
-        lsl.w   #2,d0
+        move.w  d0,d2
+        lsl.w   #2,d2
         lea     $01809c.l,a1
-        move.l  (a0)+,0(a1,d0.w)
+        move.l  (a0)+,0(a1,d2.w)
         lea     $017f6c.l,a1
-        move.l  (a0)+,0(a1,d0.w)
+        move.l  (a0)+,0(a1,d2.w)
+        lea     $02328e.l,a1
+        move.l  (a0)+,0(a1,d2.w)
+        lea     $017e90.l,a1
+        move.b  (a0)+,0(a1,d0.w)
+        lea     $017c76.l,a1
+        move.b  (a0)+,0(a1,d0.w)
         st      PATCHED_SLOT.l
 .sih_no_bak:
         moveq   #0,d0
@@ -2692,7 +2866,48 @@ start_island_hook:
         cmpi.b  #28,d0
         blo.w   .sih_go
 
-        ; Custom Pack (28..33 -> idx 0..5)
+        tst.b   CUSTOM_LOADED.l
+        beq.w   .sih_bi
+        lea     CUSTOM_ACTIVE.l,a0
+        moveq   #0,d0
+        move.b  12(a0),d0               ; epoch 0..9
+        cmpi.w  #9,d0
+        bls.s   .sih_ep_ok
+        moveq   #9,d0
+.sih_ep_ok:
+        mulu.w  #3,d0                   ; slot = epoch * 3
+        move.b  d0,PATCHED_SLOT.l
+        bsr.w   .sih_bak
+        move.w  d0,d1
+        lsl.w   #4,d1
+        lea     $017c92.l,a1
+        adda.w  d1,a1
+        lea     16(a0),a2
+        move.l  (a2)+,(a1)+
+        move.l  (a2)+,(a1)+
+        move.l  (a2)+,(a1)+
+        move.l  (a2)+,(a1)+
+        move.w  d0,d1
+        lsl.w   #2,d1
+        move.l  #CUSTOM_ACTIVE,d3
+        lea     $01809c.l,a1
+        move.l  d3,0(a1,d1.w)
+        lea     $017f6c.l,a1
+        move.l  d3,0(a1,d1.w)
+        move.l  #CUSTOM_ACTIVE+32,d3
+        lea     $02328e.l,a1
+        move.l  d3,0(a1,d1.w)
+        moveq   #0,d2
+        move.b  13(a0),d2
+        subq.b  #1,d2                   ; gods - 1
+        lea     $017e90.l,a1
+        move.b  d2,0(a1,d0.w)
+        lea     $017c76.l,a1
+        move.b  14(a0),0(a1,d0.w)       ; colour 0..6
+        bra.w   .sih_go
+
+.sih_bi:
+        ; Built-in Custom Pack (28..33 -> idx 0..5)
         subi.w  #28,d0
         move.w  d0,d2                   ; idx
         mulu.w  #18,d0
@@ -2702,23 +2917,7 @@ start_island_hook:
         move.b  16(a0),d0
         mulu.w  #3,d0                   ; slot = epoch * 3
         move.b  d0,PATCHED_SLOT.l
-
-        ; Backup stock slot -> PATCHED_BAK (24 B)
-        lea     PATCHED_BAK.l,a2
-        move.w  d0,d1
-        lsl.w   #4,d1
-        lea     $017c92.l,a1
-        adda.w  d1,a1
-        move.l  (a1),(a2)+
-        move.l  4(a1),(a2)+
-        move.l  8(a1),(a2)+
-        move.l  12(a1),(a2)+
-        move.w  d0,d1
-        lsl.w   #2,d1
-        lea     $01809c.l,a1
-        move.l  0(a1,d1.w),(a2)+
-        lea     $017f6c.l,a1
-        move.l  0(a1,d1.w),(a2)+
+        bsr.w   .sih_bak
 
         ; Write custom 16B layout + both name pointers ($01809c & $017f6c)
         move.w  d0,d1
@@ -2738,6 +2937,32 @@ start_island_hook:
         move.l  d3,0(a1,d1.w)
         lea     $017f6c.l,a1
         move.l  d3,0(a1,d1.w)
+        bra.s   .sih_go
+
+.sih_bak:
+        ; Backup stock slot d0.w -> PATCHED_BAK (30 B)
+        lea     PATCHED_BAK.l,a2
+        move.w  d0,d1
+        lsl.w   #4,d1
+        lea     $017c92.l,a1
+        adda.w  d1,a1
+        move.l  (a1),(a2)+
+        move.l  4(a1),(a2)+
+        move.l  8(a1),(a2)+
+        move.l  12(a1),(a2)+
+        move.w  d0,d1
+        lsl.w   #2,d1
+        lea     $01809c.l,a1
+        move.l  0(a1,d1.w),(a2)+
+        lea     $017f6c.l,a1
+        move.l  0(a1,d1.w),(a2)+
+        lea     $02328e.l,a1
+        move.l  0(a1,d1.w),(a2)+
+        lea     $017e90.l,a1
+        move.b  0(a1,d0.w),(a2)+
+        lea     $017c76.l,a1
+        move.b  0(a1,d0.w),(a2)+
+        rts
 .sih_go:
         tst.b   NET_ACTIVE.l
         beq.s   .sih_ok
@@ -4396,30 +4621,43 @@ mode_select_screen:
         moveq   #1,d1
         bsr.w   draw_str_c
 
-        ; 1 PLAYER button (68, 68, 184, 30)
+        ; 1 PLAYER button (68, 56, 184, 26)
         move.w  #68,d1
-        move.w  #68,d2
+        move.w  #56,d2
         move.w  #184,d3
-        move.w  #30,d5
+        move.w  #26,d5
         moveq   #15,d4
         moveq   #6,d0
         bsr.w   draw_bevel_box
         lea     str_1p_btn(pc),a0
         move.w  #120,d5
-        move.w  #78,d2
+        move.w  #64,d2
         bsr.w   draw_str_shaded
 
-        ; 2 PLAYER LINK button (68, 110, 184, 30)
+        ; 2 PLAYER LINK button (68, 90, 184, 26)
         move.w  #68,d1
-        move.w  #110,d2
+        move.w  #90,d2
         move.w  #184,d3
-        move.w  #30,d5
+        move.w  #26,d5
         moveq   #13,d4
         moveq   #9,d0
         bsr.w   draw_bevel_box
         lea     str_2p_btn(pc),a0
         move.w  #84,d5
-        move.w  #120,d2
+        move.w  #98,d2
+        bsr.w   draw_str_shaded
+
+        ; ISLAND EDITOR button (68, 124, 184, 26)
+        move.w  #68,d1
+        move.w  #124,d2
+        move.w  #184,d3
+        move.w  #26,d5
+        moveq   #13,d4
+        moveq   #5,d0
+        bsr.w   draw_bevel_box
+        lea     str_ed_btn(pc),a0
+        move.w  #84,d5
+        move.w  #132,d2
         bsr.w   draw_str_shaded
 
         lea     str_cred(pc),a0
@@ -4447,27 +4685,48 @@ mode_select_screen:
         jsr     $6026.w
         jsr     $6020.w
         cmpi.w  #$31,d0                 ; '1' -> 1P
-        beq.s   .ms_1p
+        beq.w   .ms_1p
         cmpi.w  #$32,d0                 ; '2' -> 2P
-        beq.s   .ms_2p
+        beq.w   .ms_2p
+        cmpi.w  #$33,d0                 ; '3' -> Editor
+        beq.s   .ms_ed
         tst.b   $40a6.w
         beq.s   .ms_lp
         ; 1 PLAYER hitbox
         move.w  #68,d1
-        move.w  #68,d2
+        move.w  #56,d2
         move.w  #184,d3
-        move.w  #30,d4
+        move.w  #26,d4
         jsr     $012406.l
         tst.l   d0
         bne.s   .ms_1p
         ; 2 PLAYER LINK hitbox
         move.w  #68,d1
-        move.w  #110,d2
+        move.w  #90,d2
         move.w  #184,d3
-        move.w  #30,d4
+        move.w  #26,d4
+        jsr     $012406.l
+        tst.l   d0
+        bne.s   .ms_2p
+        ; ISLAND EDITOR hitbox
+        move.w  #68,d1
+        move.w  #124,d2
+        move.w  #184,d3
+        move.w  #26,d4
         jsr     $012406.l
         tst.l   d0
         beq.s   .ms_lp
+.ms_ed:
+        moveq   #0,d0
+        jsr     $0cf008.l
+        lea     str_ed_bin(pc),a0
+        lea     $080000.l,a1
+        move.l  #$8000,d1
+        moveq   #$08,d0
+        bsr.w   hd_disp
+        bne.w   .ms_draw
+        jsr     $080000.l
+        bra.w   .ms_draw
 .ms_2p:
         moveq   #0,d0
         jsr     $0cf008.l

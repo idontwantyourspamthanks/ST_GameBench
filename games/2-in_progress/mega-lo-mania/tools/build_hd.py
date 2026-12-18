@@ -201,6 +201,7 @@ def main():
 
     res_bin = BUILD_DIR / "res_hd.bin"
     snd_bin = BUILD_DIR / "snd_dma.bin"
+    ed_bin = DATA_DIR / "EDITOR.BIN"
     prg_out = HD_DIR / "MLM.PRG"
 
     run([
@@ -212,6 +213,11 @@ def main():
         "vasmm68k_mot", "-Fbin", "-m68000", "-quiet",
         "-o", str(snd_bin),
         str(SRC_DIR / "mlm_snd.s"),
+    ])
+    run([
+        "vasmm68k_mot", "-Fbin", "-m68000", "-quiet",
+        "-o", str(ed_bin),
+        str(SRC_DIR / "mlm_editor.s"),
     ])
     run([
         "vasmm68k_mot", "-Ftos", "-m68000", "-quiet",
