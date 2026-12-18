@@ -64,6 +64,26 @@ snd_init:
         movem.l d0-d4/a0-a1,-(a7)
         clr.b   $ffff8901.w             ; keep DMA OFF during W.MOD intro
 
+        ; Falcon 030 DMA sound crossbar init (bus-error guarded, replaces FPATCH.PRG)
+        move.w  sr,-(a7)
+        ori.w   #$0700,sr
+        move.l  $0008.w,d4
+        movea.l a7,a1
+        lea     .fb_err(pc),a0
+        move.l  a0,$0008.w
+        tst.w   $ffff8930.w
+        move.w  #$0001,$ffff8930.w      ; DMAPLAY -> DAC (no handshake)
+        clr.w   $ffff8932.w
+        clr.w   $ffff8934.w
+        clr.b   $ffff8936.w
+        move.b  #$03,$ffff8937.w        ; Adder input = matrix
+        clr.w   $ffff893a.w
+        clr.b   $ffff8920.w
+.fb_err:
+        movea.l a1,a7
+        move.l  d4,$0008.w
+        move.w  (a7)+,sr
+
         ; Clear RING
         lea     RING.l,a0
         move.w  #(RING_SZ/4)-1,d0

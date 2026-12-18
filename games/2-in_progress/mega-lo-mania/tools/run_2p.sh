@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# Launch two linked STE Hatari instances over a virtual MIDI cable via socat.
+# Launch two STE Hatari instances wired in a 2-node MIDI ring (--midi-in/--midi-out).
 set -euo pipefail
 
 SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
@@ -13,30 +13,25 @@ python3 "$SCRIPT_DIR/build_hd.py"
 DRIVE="$GAME_DIR/build/hd"
 
 TMP="$(mktemp -d /tmp/mlm_2p.XXXXXX)"
-P1="$TMP/p1"
-P2="$TMP/p2"
+F0="$TMP/m0.fifo"
+F1="$TMP/m1.fifo"
+mkfifo "$F0" "$F1"
+exec 3<>"$F0" 4<>"$F1"
 
 cleanup() {
-    kill "${P1_PID:-}" "${P2_PID:-}" "${SOCAT_PID:-}" 2>/dev/null || true
+    kill "${P1_PID:-}" "${P2_PID:-}" 2>/dev/null || true
+    exec 3>&- 4>&- || true
     rm -rf "$TMP"
 }
 trap cleanup EXIT
-
-socat -d -d "pty,raw,echo=0,link=$P1" "pty,raw,echo=0,link=$P2" 2>"$TMP/socat.log" &
-SOCAT_PID=$!
-
-for _ in $(seq 1 40); do
-    [[ -e "$P1" && -e "$P2" ]] && break
-    sleep 0.1
-done
 
 COMMON=(--machine ste --memsize 4096 --cpuclock 8 --tos "$TOS_DIR/TOS_1_62.img"
         --monitor rgb --fast-boot yes --harddrive "$DRIVE" --auto 'C:\MLM.PRG'
         --sound 50066 --confirm-quit no)
 
-"$HATARI" "${COMMON[@]}" --rs232-in "$P1" --rs232-out "$P1" "$@" &
+"$HATARI" "${COMMON[@]}" --midi-in "$F1" --midi-out "$F0" "$@" &
 P1_PID=$!
-"$HATARI" "${COMMON[@]}" --rs232-in "$P2" --rs232-out "$P2" "$@" &
+"$HATARI" "${COMMON[@]}" --midi-in "$F0" --midi-out "$F1" "$@" &
 P2_PID=$!
 
 wait "$P1_PID" "$P2_PID"

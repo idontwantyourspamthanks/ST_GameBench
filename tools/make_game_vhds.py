@@ -154,6 +154,18 @@ SPECS: tuple[GameSpec, ...] = (
         notes="Mouse Trap Enhanced v1.0 boots automatically from C:\\AUTO\\MOUSE.PRG. Locked 50 fps + 12.5 kHz DMA SFX on Atari STE/Mega STE/TT/Falcon (falls back cleanly to 25 fps + YM SFX on plain STfm). Includes 2-Player Co-op (FIFA-style controller side-picker), 7 Lost Levels, custom .MTL level packs, and the in-game Level Editor.",
     ),
     GameSpec(
+        slug="mega-lo-mania",
+        title="Mega Lo Mania",
+        version="1.0",
+        hd_zip="MegaLoMania_Enhanced_v1.0_HD.zip",
+        zip_root="MLM",
+        vhd_name="MegaLoMania_v1.0.vhd",
+        out_zip_tmpl="MegaLoMania_Enhanced_v1.0_VHD.zip",
+        volume="MLMANIA",
+        autorun="C:\\MLM\\MLM.PRG",
+        notes="Enhanced STE / Mega STE / Falcon edition: 12.5 kHz DMA 4-channel Amiga MOD + 20 Amiga SFX + 34 RAM-preloaded Amiga speech phrases, STE Blitter offload, Amiga 12-bit STE/Falcon palettes, AI difficulty (Normal / Smart / Brutal), Skirmish & Custom Pack picker, in-game Island/Campaign Creator (HD + A:\\CUSTOM.MLM floppy sharing), and 2-4P MIDI Ring Multiplayer with Host Discovery Lobby & live chat.",
+    ),
+    GameSpec(
         slug="midwinter",
         title="Midwinter",
         version="1.3.1",

@@ -23,6 +23,7 @@ HAS_STE_PAL equ V+45
 AI_MODE  equ V+46               ; byte: 0=NORMAL, 1=SMART, 2=BRUTAL
 ISLAND_SEL equ V+48             ; byte: 0=Aloha, 1..27=Skirmish, 28..33=Custom Pack
 PATCHED_SLOT equ V+49           ; byte: $ff if none, else patched slot 0..27
+IS_030       equ V+$31a         ; byte: $ff if 68010+ (_longframe != 0)
 NET_ACTIVE   equ V+$120         ; byte: $ff = 2P MIDI active, 0 = 1P
 NET_PEER_PLACED equ V+$1c2      ; byte: 1 when PKT_PLACE received
 NET_NEXT_PEND equ V+$1e4        ; byte: $ff when PKT_NEXT pending
@@ -255,6 +256,18 @@ start:
 .cmod:  move.l  (a0)+,(a2)+
         dbra    d2,.cmod
 
+        ; Zero entire V state block ($0d5000..$0d53ff) unconditionally for dirty-RAM safety
+        lea     V.l,a0
+        move.w  #255,d2
+.zv:    clr.l   (a0)+
+        dbra    d2,.zv
+
+        ; Record 68010+ long exception frame flag before killing TOS
+        tst.w   $059e.w
+        beq.s   .no_030
+        st      IS_030.l
+.no_030:
+
         ; Populate V vars at $0d5000
         move.l  d4,RHI.l
         move.l  d0,RLEN.l
@@ -324,24 +337,61 @@ start:
 .no_blit:
         movem.l (sp)+,d0/a1
 
-        ; Detect STE/Falcon 12-bit palette hardware via _p_cookies ('_MCH')
+        ; Detect STE/Falcon 12-bit palette & Falcon VIDEL ST-Low mode via _p_cookies
         clr.b   HAS_STE_PAL.l
+        moveq   #0,d6                   ; d6 = 1 if Falcon _VDO == 3
         move.l  $5a0.w,d1
-        beq.s   .no_mch
+        beq.w   .no_mch
         movea.l d1,a0
 .mch_lp:
         move.l  (a0)+,d1
-        beq.s   .no_mch
+        beq.s   .mch_done
         move.l  (a0)+,d2
         cmpi.l  #'_MCH',d1
-        bne.s   .mch_lp
+        bne.s   .chk_vdo
         swap    d2
         cmpi.w  #1,d2                   ; STE / Mega STE
         beq.s   .yes_ste
         cmpi.w  #3,d2                   ; Falcon
-        bne.s   .no_mch
+        bne.s   .mch_lp
 .yes_ste:
         st      HAS_STE_PAL.l
+        bra.s   .mch_lp
+.chk_vdo:
+        cmpi.l  #'_VDO',d1
+        bne.s   .mch_lp
+        swap    d2
+        cmpi.w  #3,d2
+        bne.s   .mch_lp
+        moveq   #1,d6
+        bra.s   .mch_lp
+.mch_done:
+        tst.w   d6
+        beq.s   .no_mch
+        ; Falcon 030: switch VIDEL to ST-Low compatibility mode before killing TOS
+        movem.l d0/a1,-(sp)
+        move.w  #89,-(sp)               ; VgetMonitor()
+        trap    #14
+        addq.l  #2,sp
+        move.w  d0,d5                   ; 2 = VGA
+        move.w  #-1,-(sp)
+        move.w  #88,-(sp)               ; VsetMode(-1)
+        trap    #14
+        addq.l  #4,sp
+        andi.w  #$0030,d0               ; preserve PAL/NTSC + overscan bits
+        ori.w   #$0082,d0               ; ST-Low compat (320x200 16col)
+        cmpi.w  #2,d5
+        bne.s   .fv_set
+        ori.w   #$0100,d0               ; VGA vertical flag
+.fv_set:
+        move.w  d0,-(sp)
+        move.w  #3,-(sp)
+        move.l  #-1,-(sp)
+        move.l  #-1,-(sp)
+        move.w  #5,-(sp)                ; VsetScreen(-1, -1, 3, mode)
+        trap    #14
+        lea     14(sp),sp
+        movem.l (sp)+,d0/a1
 .no_mch:
 
         ; Snapshot TOS low RAM R = [$8, RHI) into S (a1)
