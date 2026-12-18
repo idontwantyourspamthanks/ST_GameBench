@@ -201,6 +201,7 @@ def main():
 
     res_bin = BUILD_DIR / "res_hd.bin"
     snd_bin = BUILD_DIR / "snd_dma.bin"
+    chat_bin = BUILD_DIR / "chat_ui.bin"
     ed_bin = DATA_DIR / "EDITOR.BIN"
     prg_out = HD_DIR / "MLM.PRG"
 
@@ -216,9 +217,22 @@ def main():
     ])
     run([
         "vasmm68k_mot", "-Fbin", "-m68000", "-quiet",
+        "-o", str(chat_bin),
+        str(SRC_DIR / "mlm_chat.s"),
+    ])
+    run([
+        "vasmm68k_mot", "-Fbin", "-m68000", "-quiet",
         "-o", str(ed_bin),
         str(SRC_DIR / "mlm_editor.s"),
     ])
+    assert res_bin.stat().st_size <= 20480, f"res_hd.bin too large: {res_bin.stat().st_size}"
+    assert snd_bin.stat().st_size <= 1792, f"snd_dma.bin too large: {snd_bin.stat().st_size}"
+    assert chat_bin.stat().st_size <= 2304, f"chat_ui.bin too large: {chat_bin.stat().st_size}"
+    print(
+        f"Sizes: res_hd.bin={res_bin.stat().st_size}/20480, "
+        f"snd_dma.bin={snd_bin.stat().st_size}/1792, "
+        f"chat_ui.bin={chat_bin.stat().st_size}/2304"
+    )
     run([
         "vasmm68k_mot", "-Ftos", "-m68000", "-quiet",
         "-I" + str(BUILD_DIR),

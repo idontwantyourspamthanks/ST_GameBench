@@ -8,6 +8,7 @@ SMAX_HI  equ $03fc00            ; 255 KB
 
 RES_ADDR equ $0d0000
 SND_ADDR equ $0cf000
+CHAT_ADDR equ $0cf700
 SFX_ADDR equ $0a6000
 MOD_PTR  equ $0cf010
 V        equ $0d5000
@@ -237,6 +238,13 @@ start:
         move.l  #(snd_bin_end-snd_bin+3)/4-1,d2
 .csnd:  move.l  (a0)+,(a2)+
         dbra    d2,.csnd
+
+        ; Copy Multiplayer Chat UI to $0cf700
+        lea     chat_bin(pc),a0
+        lea     CHAT_ADDR.l,a2
+        move.l  #(chat_bin_end-chat_bin+3)/4-1,d2
+.cchat: move.l  (a0)+,(a2)+
+        dbra    d2,.cchat
 
         ; Copy AMIGASFX.BIN to $0a6000 and MODMUSIC.BIN right after it
         movea.l sfx_buf(pc),a0
@@ -544,6 +552,10 @@ res_bin_end:
 snd_bin:
         incbin  "snd_dma.bin"
 snd_bin_end:
+        even
+chat_bin:
+        incbin  "chat_ui.bin"
+chat_bin_end:
         even
 
         ds.b    1024

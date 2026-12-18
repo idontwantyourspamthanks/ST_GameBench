@@ -37,6 +37,31 @@ def pokeb(h: Hatari, addr: int, val: int) -> None:
     h.debug(f"w ${addr:x} {val & 0xff:02x}", 0.15)
 
 
+def peek_str(h: Hatari, addr: int, n: int = 32) -> str:
+    out = h.debug(f"m ${addr:x} {n}", 0.2)
+    bs: list[int] = []
+    for line in out.splitlines():
+        m = re.match(r"^[0-9a-f]{8}:\s+((?:[0-9a-f]{2}\s+)+)", line, re.I)
+        if m:
+            bs.extend(int(x, 16) for x in m.group(1).split())
+    s = []
+    for b in bs[:n]:
+        if b == 0:
+            break
+        s.append(chr(b) if 32 <= b < 127 else "?")
+    return "".join(s)
+
+
+def type_text(h: Hatari, text: str) -> None:
+    for ch in text:
+        if ch == " ":
+            h.key("space", hold=0.05)
+        else:
+            h.key(ch.lower(), hold=0.05)
+        time.sleep(0.04)
+    h.key("Return", hold=0.05)
+
+
 def click_at(h: Hatari, tx: int, ty: int) -> None:
     h.home()
     dx, dy = int(tx * 2.0), int(ty * 2.0)
@@ -242,6 +267,45 @@ def run_3p() -> None:
             assert nodes[i].peekw(0x17A74) == 4, f"Client {i} left State 4 on local desync!"
             assert wait_for(nodes[i], lambda x: x.peekw(heal_ptr + 0x3FE) == canon_owner, 10.0), f"Client {i} owner did not heal"
             assert wait_for(nodes[i], lambda x: peekb(x, 0x678E) == canon_pact, 10.0), f"Client {i} pact did not heal"
+
+        # 3P Chat UI: speech bubble icon -> dropdown -> ALL broadcast + 1-to-1 PM
+        click_at(nodes[0], 307, 8)  # top-right speech bubble icon
+        assert wait_for(nodes[0], lambda x: peekb(x, 0xD53C8) == 0xFF, 4.0), "Chat dropdown did not open"
+        assert peekb(nodes[0], 0xD53CB) == 3, f"Expected 3 rows (ALL+2 humans), got {peekb(nodes[0], 0xD53CB)}"
+        nodes[0].home()
+        time.sleep(0.1)
+        nodes[0].shot(str(BENCH / "games/2-in_progress/mega-lo-mania/work/chat_dropdown.png"))
+
+        click_at(nodes[0], 278, 24)  # ALL row
+        assert wait_for(nodes[0], lambda x: peekb(x, 0xD512C) == 0xFF, 4.0), "Chat typing did not start on ALL"
+        assert peekb(nodes[0], 0xD53C9) == 0x86, f"Expected ALL target $86, got {peekb(nodes[0], 0xD53C9):#x}"
+        type_text(nodes[0], "HI ALL")
+        assert wait_for(nodes[0], lambda x: peekb(x, 0xD512C) == 0, 4.0), "Chat typing did not finish"
+        assert peek_str(nodes[0], 0xD5180) == ">ALL: HI ALL", f"Unexpected local echo: {peek_str(nodes[0], 0xD5180)!r}"
+        for i in (1, 2):
+            assert wait_for(nodes[i], lambda x: peek_str(x, 0xD5180) == "SCARLET: HI ALL", 6.0), (
+                f"Node {i} did not receive ALL broadcast: {peek_str(nodes[i], 0xD5180)!r}"
+            )
+            assert nodes[i].peekw(0xD512E) > 0
+        nodes[1].shot(str(BENCH / "games/2-in_progress/mega-lo-mania/work/chat_banner.png"))
+
+        # Clear CHAT_TIMER and CHAT_DISP on Nodes 1 & 2, then send private whisper to CAESAR (Node 1)
+        for c in (nodes[1], nodes[2]):
+            pokew(c, 0xD512E, 0)
+            pokeb(c, 0xD5180, 0)
+        click_at(nodes[0], 307, 8)
+        assert wait_for(nodes[0], lambda x: peekb(x, 0xD53C8) == 0xFF, 4.0), "Chat dropdown did not reopen"
+        click_at(nodes[0], 278, 35)  # CAESAR row
+        assert wait_for(nodes[0], lambda x: peekb(x, 0xD512C) == 0xFF, 4.0), "Chat typing did not start on CAESAR"
+        assert peekb(nodes[0], 0xD53C9) == 0x02, f"Expected CAESAR target $02, got {peekb(nodes[0], 0xD53C9):#x}"
+        type_text(nodes[0], "SECRET")
+        assert wait_for(nodes[1], lambda x: peek_str(x, 0xD5180) == "SCAR(PM): SECRET", 6.0), (
+            f"Node 1 did not receive PM: {peek_str(nodes[1], 0xD5180)!r}"
+        )
+        time.sleep(0.8)
+        assert nodes[2].peekw(0xD512E) == 0 and peek_str(nodes[2], 0xD5180) == "", (
+            f"Node 2 leaked PM: timer={nodes[2].peekw(0xD512E)}, disp={peek_str(nodes[2], 0xD5180)!r}"
+        )
 
         # Host-authoritative elimination & Skirmish return-to-setup
         for h in nodes:

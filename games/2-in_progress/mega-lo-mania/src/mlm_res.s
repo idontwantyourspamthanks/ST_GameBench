@@ -150,6 +150,9 @@ NET_CL_NONCE   equ V+$3c0       ; 6 B: 3 words for joined Client 1..3 nonces
         bra.w   net_build_tower ; $0d00e4: replaces $00f606 (Host-only tower build/capture)
         bra.w   net_elim_hook   ; $0d00e8: replaces $00ee20 (Host-only elim & win/lose check)
         bra.w   net_god_elim    ; $0d00ec: replaces $00ee54 (Host broadcasts PKT_ELIM)
+        bra.w   midi_tx_pkt     ; $0d00f0: for mlm_chat.s
+        bra.w   plot_px         ; $0d00f4: for mlm_chat.s
+        bra.w   draw_str_c      ; $0d00f8: for mlm_chat.s
 
 ; ---- $0d0000: copy MLM (a0) to $004000, patch, and launch ----
 ; Runs from $0d0000 so it never gets overwritten by the copy to $004000..$026c6c.
@@ -287,6 +290,13 @@ res_launch:
         ; 14. Phase 6 2P MIDI Lockstep & Chat
         move.w  #$4eb9,$00662e.w        ; jsr net_poll_tick
         move.l  #$000d004c,$006630.w
+        move.w  #$4eb9,$00478a.w        ; jsr chat_pre_flip (off-screen back buffer)
+        move.l  #$000cf714,$00478c.w
+        move.w  #$4e71,$004790.w        ; nop
+        move.w  #$4e71,$004792.w        ; nop
+        move.w  #$4eb9,$005c1e.w        ; jsr chat_ikbd_isr (chat key FIFO)
+        move.l  #$000cf718,$005c20.w
+        move.w  #$4e71,$005c24.w        ; nop
         move.w  #$4eb9,$00c0d8.l        ; jsr net_is_human_sec
         move.l  #$000d0050,$00c0da.l
         move.w  #$4e71,$00c0de.l        ; nop
@@ -1128,7 +1138,14 @@ latch_mouse:
         clr.b   $409d.w
         clr.b   $409e.w
         move.w  (a7)+,sr
-        rts
+        tst.b   NET_ACTIVE.l
+        beq.s   .lm_dn
+        cmpi.w  #4,$017a74.l
+        bne.s   .lm_dn
+        tst.b   $40a6.w
+        beq.s   .lm_dn
+        jsr     $0cf700.l
+.lm_dn: rts
 
 ; ---- Phase 3b: Keyboard hotkeys (Space=pause, +/-/1/2/3=speed) ----
 key_hook:
@@ -1140,56 +1157,9 @@ key_hook:
         beq.w   .kh_1p
         cmpi.w  #4,$017a74.l
         bne.w   .kh_1p
-        tst.b   CHAT_TYPING.l
-        beq.w   .kh_not_typ
-        cmpi.w  #$1b,d0                 ; Esc -> cancel chat
-        bne.s   .ct_ret
-        clr.b   CHAT_TYPING.l
-        bra.w   .kh_exit
-.ct_ret:
-        cmpi.w  #$0d,d0                 ; Return -> send chat
-        bne.s   .ct_bs
-        bsr.w   net_send_chat
-        clr.b   CHAT_TYPING.l
-        bra.w   .kh_exit
-.ct_bs: cmpi.w  #$08,d0                 ; Backspace
-        bne.s   .ct_ch
-        moveq   #0,d1
-        move.b  CHAT_LEN.l,d1
-        beq.w   .kh_exit
-        subq.b  #1,CHAT_LEN.l
-        subq.w  #1,d1
-        lea     CHAT_BUF.l,a0
-        clr.b   0(a0,d1.w)
-        bra.w   .kh_exit
-.ct_ch: cmpi.w  #$20,d0
-        blo.w   .kh_exit
-        cmpi.w  #$7a,d0
-        bhi.w   .kh_exit
-        cmpi.w  #$61,d0
-        blo.s   .ct_add
-        subi.w  #$20,d0                 ; fold a..z -> A..Z
-.ct_add:
-        moveq   #0,d1
-        move.b  CHAT_LEN.l,d1
-        cmpi.w  #26,d1
-        bhs.w   .kh_exit
-        lea     CHAT_BUF.l,a0
-        move.b  d0,0(a0,d1.w)
-        clr.b   1(a0,d1.w)
-        addq.b  #1,CHAT_LEN.l
-        bra.w   .kh_exit
-
-.kh_not_typ:
-        cmpi.w  #$54,d0                 ; 'T' -> start chat
-        beq.s   .ct_start
-        cmpi.w  #$74,d0                 ; 't'
-        bne.s   .ct_blk
-.ct_start:
-        st      CHAT_TYPING.l
-        clr.b   CHAT_LEN.l
-        clr.b   CHAT_BUF.l
-        bra.w   .kh_exit
+        jsr     $0cf704.l
+        tst.w   d0
+        bne.w   .kh_exit
 .ct_blk:
         ; Block Pause ($50, $20, 'P', 'p') and Speed ('+', '=', '-', '1'..'3')
         cmpi.w  #$50,d0
@@ -2739,9 +2709,6 @@ str_taken:  dc.b "TAKEN",0
 str_2p_wait_p: dc.b "CHARACTER SELECT",0
 str_2p_wait_s: dc.b "MULTIPLAYER SETUP",0
 str_wait_p1: dc.b "WAITING FOR HOST...",0
-str_say:    dc.b "SAY: ",0
-str_you:    dc.b "YOU: ",0
-str_p2:     dc.b "P2: ",0
 str_cred:   dc.b "ENHANCED BY DAD_PRG V1.0",0
         even
 cust_ep_strs:
@@ -3433,28 +3400,6 @@ midi_rx_poll:
         andi.b  #$fb,ccr                ; Z=0
         rts
 
-; Send CHAT_BUF as PKT_CHAT (4) and show locally as "YOU: ..."
-net_send_chat:
-        movem.l d0-d2/a0-a2,-(a7)
-        moveq   #0,d1
-        move.b  CHAT_LEN.l,d1
-        beq.s   .nsc_dn
-        lea     CHAT_BUF.l,a0
-        moveq   #4,d0                   ; PKT_CHAT
-        bsr.w   midi_tx_pkt
-        lea     str_you(pc),a0
-        lea     CHAT_DISP.l,a1
-.nsc_1: move.b  (a0)+,(a1)+
-        bne.s   .nsc_1
-        subq.l  #1,a1
-        lea     CHAT_BUF.l,a0
-.nsc_2: move.b  (a0)+,(a1)+
-        bne.s   .nsc_2
-        move.w  #250,CHAT_TIMER.l
-.nsc_dn:
-        movem.l (a7)+,d0-d2/a0-a2
-        rts
-
 ; $0d004c: net_poll_tick (replaces $00662e: jsr $22f0a.l)
 net_poll_tick:
         jsr     $022f0a.l
@@ -3506,24 +3451,7 @@ net_poll_tick:
         beq.w   .np_su
         cmpi.b  #4,d0                   ; PKT_CHAT?
         bne.s   .npt_rx
-        lea     str_p2(pc),a1
-        lea     CHAT_DISP.l,a2
-.np_c1: move.b  (a1)+,(a2)+
-        bne.s   .np_c1
-        subq.l  #1,a2
-        moveq   #0,d2
-        move.b  d1,d2
-        cmpi.w  #26,d2
-        bls.s   .np_c2
-        moveq   #26,d2
-.np_c2: subq.w  #1,d2
-        bmi.s   .np_c3
-.np_c4: move.b  (a0)+,(a2)+
-        dbra    d2,.np_c4
-.np_c3: clr.b   (a2)
-        move.w  #250,CHAT_TIMER.l
-        moveq   #0,d0
-        jsr     $0cf008.l
+        jsr     $0cf708.l
         bra.w   .npt_rx
 .np_pl:
         move.b  (a0),d2                 ; d2 = sec_idx
@@ -3710,55 +3638,12 @@ net_poll_tick:
         bsr.w   net_tx_sec_sync
 
 .npt_chat:
-        tst.w   CHAT_TIMER.l
-        beq.s   .npt_chk_t
-        subq.w  #1,CHAT_TIMER.l
-.npt_chk_t:
-        tst.b   CHAT_TYPING.l
-        bne.s   .npt_draw
-        tst.w   CHAT_TIMER.l
-        beq.s   .npt_pop
-.npt_draw:
-        moveq   #0,d0
-        move.b  $ffff8201.w,d0
-        swap    d0
-        move.b  $ffff8203.w,d0
-        lsl.w   #8,d0
-        movea.l d0,a6
-        ; Clear y=189..199 (11 lines * 160 B = 440 longs)
-        lea     189*160(a6),a0
-        move.w  #439,d0
-.nc_cl: clr.l   (a0)+
-        dbra    d0,.nc_cl
-        ; Gold rule at y=189
-        lea     189*160(a6),a1
-        moveq   #0,d3
-        moveq   #6,d4
-.nc_ln: bsr.w   plot_px
-        addq.w  #1,d3
-        cmpi.w  #320,d3
-        blo.s   .nc_ln
-
-        tst.b   CHAT_TYPING.l
-        beq.s   .nc_disp
-        lea     str_say(pc),a0
-        move.w  #8,d5
-        move.w  #192,d2
-        moveq   #15,d4
-        moveq   #1,d1
-        bsr.w   draw_str_c
-        lea     CHAT_BUF.l,a0
-        move.w  #38,d5
-        moveq   #2,d4
-        bsr.w   draw_str_c
+        cmpi.w  #4,$017a74.l
+        bne.s   .npt_crst
+        jsr     $0cf70c.l
         bra.s   .npt_pop
-.nc_disp:
-        lea     CHAT_DISP.l,a0
-        move.w  #8,d5
-        move.w  #192,d2
-        moveq   #13,d4
-        moveq   #1,d1
-        bsr.w   draw_str_c
+.npt_crst:
+        jsr     $0cf710.l
 
 .npt_pop:
         movem.l (a7)+,d0-d7/a0-a6
