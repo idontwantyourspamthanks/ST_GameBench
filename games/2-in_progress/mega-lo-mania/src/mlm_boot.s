@@ -317,7 +317,21 @@ start:
         move.l  #SPL_MAX,d0
         bsr.w   load_data_file
         tst.l   d0
-        ble.s   .spl_skip
+        bgt.s   .spl_chk
+        move.b  local_hdbase(pc),d1
+        cmpi.b  #'B',d1
+        bhi.s   .spl_skip
+        pea     msg_disk2(pc)
+        move.w  #9,-(sp)                ; Cconws
+        trap    #1
+        addq.l  #6,sp
+        move.w  #8,-(sp)                ; Cnecin
+        trap    #1
+        addq.l  #2,sp
+        cmpi.b  #$1b,d0                 ; Esc -> skip speech
+        beq.s   .spl_skip
+        bra.s   .spl_load
+.spl_chk:
         cmpi.l  #'ASPL',(a4)
         bne.s   .spl_skip
         move.l  a4,SPL_BASE.l
@@ -393,6 +407,43 @@ start:
         lea     14(sp),sp
         movem.l (sp)+,d0/a1
 .no_mch:
+        ; On floppy boot (A:\ or B:\), prompt for Disk 3 (DATA\W.MOD) before killing TOS
+        move.b  local_hdbase(pc),d1
+        cmpi.b  #'B',d1
+        bhi.s   .no_d3
+        movem.l d0/a1,-(sp)
+.d3_chk:
+        lea     local_hdbase(pc),a0
+        lea     local_path(pc),a1
+.d3_p1: move.b  (a0)+,(a1)+
+        bne.s   .d3_p1
+        subq.l  #1,a1
+        lea     wmod_name(pc),a0
+.d3_p2: move.b  (a0)+,(a1)+
+        bne.s   .d3_p2
+        clr.w   -(sp)
+        pea     local_path(pc)
+        move.w  #$3d,-(sp)              ; Fopen
+        trap    #1
+        addq.l  #8,sp
+        tst.l   d0
+        bmi.s   .d3_prm
+        move.w  d0,-(sp)
+        move.w  #$3e,-(sp)              ; Fclose
+        trap    #1
+        addq.l  #4,sp
+        movem.l (sp)+,d0/a1
+        bra.s   .no_d3
+.d3_prm:
+        pea     msg_disk3(pc)
+        move.w  #9,-(sp)                ; Cconws
+        trap    #1
+        addq.l  #6,sp
+        move.w  #8,-(sp)                ; Cnecin
+        trap    #1
+        addq.l  #2,sp
+        bra.s   .d3_chk
+.no_d3:
 
         ; Snapshot TOS low RAM R = [$8, RHI) into S (a1)
         move.l  d0,d2
@@ -433,6 +484,9 @@ mlm_name:       dc.b    "MLM",0
 sfx_name:       dc.b    "AMIGASFX.BIN",0
 mod_name:       dc.b    "MODMUSIC.BIN",0
 spl_name:       dc.b    "AMIGASPL.BIN",0
+wmod_name:      dc.b    "W.MOD",0
+msg_disk2:      dc.b    13,10,"Insert Disk 2 (Speech) and press any key (Esc to skip)...",13,10,0
+msg_disk3:      dc.b    13,10,"Insert Disk 3 (Game) and press any key...",13,10,0
 msg_mem:        dc.b    13,10,"MLM HD: out of memory.",13,10,0
 msg_open:       dc.b    13,10,"MLM HD: cannot open DATA file.",13,10,0
 msg_read:       dc.b    13,10,"MLM HD: short read on DATA\\MLM.",13,10,0

@@ -63,4 +63,6 @@ HD_ZIP="$DIST_DIR/MegaLoMania_Enhanced_v1.0_HD.zip"
 echo "Built $HD_ZIP ($(stat -c%s "$HD_ZIP") bytes)"
 
 python3 "$BENCH_DIR/tools/make_game_vhds.py" mega-lo-mania
+python3 "$SCRIPT_DIR/mkfloppy.py"
+python3 "$BENCH_DIR/tools/check_floppy.py" "$DIST_DIR/MegaLoMania_Enhanced_v1.0_Floppy.zip"
 ls -lh "$DIST_DIR"
