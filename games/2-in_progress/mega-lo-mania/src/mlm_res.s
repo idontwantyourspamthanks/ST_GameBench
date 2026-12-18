@@ -27,8 +27,8 @@ HDBASE   equ V+$40              ; 64 B: "C:\...\DATA\"
 PATHBUF  equ V+$80              ; 128 B: full path buffer
 PATCHED_BAK  equ V+$100         ; 20 B: backup of patched slot (16B layout + 4B name)
 
-STKTOP   equ $0d6ffc            ; private stack ($0d6000..$0d6ffc)
-STRM_BUF equ $0d4000            ; 4 KB streaming / chunk buffer ($0d4000..$0d4fff)
+STKTOP   equ $0d7ffc            ; private stack ($0d6400..$0d7ffc)
+STRM_BUF equ $0d5400            ; 4 KB streaming / chunk buffer ($0d5400..$0d63ff)
 STRM_SZ  equ 4096
 MFP      equ $fffffa00
 
@@ -70,7 +70,11 @@ NET_PL_Q       equ V+$1f4       ; 16 B: 4 x 4 B placement queue (god 0..3)
 NET_UART_W     equ V+$204       ; byte: UART RX ring write index (0..255)
 NET_UART_R     equ V+$205       ; byte: UART RX ring read index (0..255)
 NET_ALLY_CACHE equ V+$208       ; 6 B: last synced $678e..$6793 alliance state
+NET_ALLY_ANS   equ V+$20e       ; byte: 0=wait, 1=peer accepted, 2=peer declined
 NET_UART_BUF   equ V+$210       ; 256 B: MFP $0130 RX ring buffer ($210..$30f)
+NET_SYNC_SEC   equ V+$310       ; byte: Host rolling sector sync index (0..15)
+NET_ALLY_HOLD  equ V+$311       ; byte: Follower holdoff frames after local cmd 13
+NET_LOCAL_HOLD equ V+$312       ; byte: Follower holdoff frames after local cmd 10/11/12
 
         org     $0d0000
 
@@ -128,6 +132,9 @@ NET_UART_BUF   equ V+$210       ; 256 B: MFP $0130 RX ring buffer ($210..$30f)
         bra.w   net_cmd_ai_ret  ; $0d00c8: replaces $00d47a (Host AI retarmy)
         bra.w   net_ally_make   ; $0d00cc: replaces $00692c (sync alliance make)
         bra.w   net_ally_break  ; $0d00d0: replaces $00698e (sync alliance break)
+        bra.w   net_ally_eval   ; $0d00d4: replaces $00cb1a (human-to-human alliance offer)
+        bra.w   net_ally_decline ; $0d00d8: replaces $00cc16 (sync human alliance decline)
+        bra.w   net_army_ai     ; $0d00dc: replaces $00d0e6 (2P field-army AI skip)
 
 ; ---- $0d0000: copy MLM (a0) to $004000, patch, and launch ----
 ; Runs from $0d0000 so it never gets overwritten by the copy to $004000..$026c6c.
@@ -337,6 +344,14 @@ res_launch:
         move.l  #$000d00cc,$00692e.w
         move.w  #$4ef9,$00698e.w        ; jmp net_ally_break
         move.l  #$000d00d0,$006990.w
+        move.w  #$4ef9,$00cb1a.l        ; jmp net_ally_eval
+        move.l  #$000d00d4,$00cb1c.l
+        move.w  #$4e71,$00cb20.l        ; nop
+        move.w  #$4ef9,$00cc16.l        ; jmp net_ally_decline
+        move.l  #$000d00d8,$00cc18.l
+        move.w  #$4ef9,$00d0e6.l        ; jmp net_army_ai
+        move.l  #$000d00dc,$00d0e8.l
+        move.w  #$4e71,$00d0ec.l        ; nop
 
         jmp     $004000.w
 
@@ -2888,149 +2903,6 @@ midi_rx_poll:
         andi.b  #$fb,ccr                ; Z=0
         rts
 
-; 2P MIDI Lobby: returns Z=1 to launch 2P game, Z=0 if cancelled
-net_lobby:
-        movem.l d1-d7/a0-a6,-(a7)
-        bsr.w   midi_init
-        clr.b   NET_ACTIVE.l
-        bsr.w   ss_clear_bg
-        lea     str_link_t(pc),a0
-        move.w  #88,d5
-        move.w  #10,d2
-        bsr.w   draw_str_shaded
-        bsr.w   draw_god_portrait
-        lea     str_wait_o(pc),a0
-        move.w  #96,d5
-        move.w  #78,d2
-        moveq   #13,d4
-        moveq   #1,d1
-        bsr.w   draw_str_c
-        move.w  #116,d1
-        move.w  #166,d2
-        move.w  #88,d3
-        move.w  #18,d5
-        moveq   #15,d4
-        moveq   #6,d0
-        bsr.w   draw_bevel_box
-        lea     str_cancel(pc),a0
-        move.w  #142,d5
-        move.w  #173,d2
-        moveq   #2,d4
-        moveq   #1,d1
-        bsr.w   draw_str_c
-        move.w  #1,$40ee.w
-        clr.b   $40a6.w
-        moveq   #1,d6                   ; immediate first HELLO
-
-.nl_lp: move.w  $40c2.w,d0
-.nl_v:  cmp.w   $40c2.w,d0
-        beq.s   .nl_v
-        jsr     $6070.w
-        jsr     $6026.w
-        jsr     $6020.w
-        cmpi.w  #$1b,d0                 ; Esc -> cancel
-        beq.w   .nl_can
-        tst.b   $40a6.w
-        beq.s   .nl_tx
-        move.w  #116,d1
-        move.w  #166,d2
-        move.w  #88,d3
-        move.w  #18,d4
-        jsr     $012406.l
-        tst.l   d0
-        bne.w   .nl_can
-
-.nl_tx: subq.w  #1,d6
-        bgt.s   .nl_rx
-        moveq   #15,d6
-        lea     NET_RX_BUF+32.l,a0      ; scratch 6B tx buf
-        move.w  $6386.w,d0
-        move.b  d0,(a0)
-        move.b  ISLAND_SEL.l,1(a0)
-        move.b  AI_MODE.l,2(a0)
-        move.w  $40c2.w,d0
-        move.w  $6102.l,d1
-        eor.w   d1,d0
-        move.b  d0,3(a0)
-        lsr.w   #8,d0
-        move.b  d0,4(a0)
-        moveq   #1,d0                   ; PKT_HELLO
-        moveq   #5,d1
-        bsr.w   midi_tx_pkt
-
-.nl_rx: bsr.w   midi_rx_poll
-        bne.w   .nl_lp
-        cmpi.b  #2,d0                   ; PKT_START?
-        beq.w   .nl_guest
-        cmpi.b  #1,d0                   ; PKT_HELLO?
-        bne.w   .nl_lp
-
-        ; Tie-break host vs guest: lower god ID (or tie -> local is host)
-        move.b  (a0),d2                 ; peer_god
-        move.w  $6386.w,d3              ; local_god
-        cmp.b   d2,d3
-        bhi.w   .nl_lp                  ; peer has lower ID -> wait for peer's PKT_START
-        cmp.b   d2,d3
-        bne.s   .nl_hst
-        addq.b  #1,d2                   ; equal gods -> assign peer = (local+1)&3
-        andi.b  #3,d2
-.nl_hst:
-        lea     NET_RX_BUF+32.l,a0
-        move.b  d3,(a0)                 ; p1_god
-        move.b  d2,1(a0)                ; p2_god
-        move.b  ISLAND_SEL.l,2(a0)
-        move.b  AI_MODE.l,3(a0)
-        move.w  $40c2.w,d4
-        ori.w   #1,d4
-        move.b  d4,4(a0)
-        move.w  d4,d5
-        lsr.w   #8,d5
-        move.b  d5,5(a0)
-        move.w  d4,$006102.l
-        move.w  d4,NET_SEED.l
-        clr.b   NET_PEER_PLACED.l
-        moveq   #2,d0                   ; PKT_START
-        moveq   #6,d1
-        bsr.w   midi_tx_pkt
-        bsr.w   midi_tx_pkt             ; send twice for reliability
-        move.b  d2,NET_PEER_GOD.l
-        st      NET_IS_HOST.l
-        st      NET_ACTIVE.l
-        moveq   #0,d0
-        jsr     $0cf008.l
-        ori.b   #$04,ccr                ; Z=1
-        movem.l (a7)+,d1-d7/a0-a6
-        rts
-
-.nl_guest:
-        move.b  (a0),NET_PEER_GOD.l     ; p1_god
-        moveq   #0,d0
-        move.b  1(a0),d0                ; p2_god
-        move.w  d0,$6386.w
-        move.b  2(a0),ISLAND_SEL.l
-        move.b  3(a0),AI_MODE.l
-        moveq   #0,d0
-        move.b  5(a0),d0
-        lsl.w   #8,d0
-        move.b  4(a0),d0
-        move.w  d0,$006102.l
-        move.w  d0,NET_SEED.l
-        clr.b   NET_PEER_PLACED.l
-        clr.b   NET_IS_HOST.l
-        st      NET_ACTIVE.l
-        moveq   #0,d0
-        jsr     $0cf008.l
-        ori.b   #$04,ccr                ; Z=1
-        movem.l (a7)+,d1-d7/a0-a6
-        rts
-
-.nl_can:
-        moveq   #0,d0
-        jsr     $0cf008.l
-        andi.b  #$fb,ccr                ; Z=0
-        movem.l (a7)+,d1-d7/a0-a6
-        rts
-
 ; Send CHAT_BUF as PKT_CHAT (4) and show locally as "YOU: ..."
 net_send_chat:
         movem.l d0-d2/a0-a2,-(a7)
@@ -3069,11 +2941,21 @@ net_poll_tick:
         ; Lock default speed & disable pause ("tough titties")
         move.w  #1,$017a88.l
         clr.w   $017a84.l
+        clr.w   $00bf66.l
+        tst.b   NET_ALLY_HOLD.l
+        beq.s   .nah_ok
+        subq.b  #1,NET_ALLY_HOLD.l
+.nah_ok:
+        tst.b   NET_LOCAL_HOLD.l
+        beq.s   .npt_rx
+        subq.b  #1,NET_LOCAL_HOLD.l
 
         ; Poll incoming RS-232 packets
 .npt_rx:
         bsr.w   midi_rx_poll
         bne.w   .npt_tx
+        cmpi.b  #3,d0                   ; PKT_TICK?
+        beq.w   .np_tk
         cmpi.b  #5,d0                   ; PKT_PLACE?
         beq.s   .np_pl
         cmpi.b  #6,d0                   ; PKT_CMD?
@@ -3084,6 +2966,10 @@ net_poll_tick:
         beq.w   .np_py
         cmpi.b  #11,d0                  ; PKT_SKIP?
         beq.w   .np_sk
+        cmpi.b  #12,d0                  ; PKT_SYNC?
+        beq.w   .np_sy
+        cmpi.b  #13,d0                  ; PKT_ARMY?
+        beq.w   .np_ar
         cmpi.b  #4,d0                   ; PKT_CHAT?
         bne.s   .npt_rx
         lea     str_p2(pc),a1
@@ -3104,11 +2990,11 @@ net_poll_tick:
         move.w  #250,CHAT_TIMER.l
         moveq   #0,d0
         jsr     $0cf008.l
-        bra.s   .npt_rx
+        bra.w   .npt_rx
 .np_pl:
         move.b  (a0),d2                 ; d2 = sec_idx
         cmpi.b  #16,d2
-        bhs.s   .npt_rx
+        bhs.w   .npt_rx
         move.b  NET_PEER_GOD.l,d3
         cmpi.b  #3,d1
         blo.s   .np_pl_g
@@ -3158,6 +3044,58 @@ net_poll_tick:
 .np_sk:
         st      NET_SKIP_PEND.l
         bra.w   .npt_rx
+.np_tk:
+        cmpi.w  #4,$017a74.l
+        bne.w   .npt_rx
+        tst.b   NET_IS_HOST.l
+        bne.w   .npt_rx
+        cmpi.b  #8,d1
+        blo.w   .npt_rx
+        tst.b   NET_ALLY_HOLD.l
+        bne.w   .npt_rx
+        move.b  (a0),d0
+        cmp.b   $678e.w,d0
+        bne.s   .np_tk_s
+        move.b  1(a0),d0
+        cmp.b   $678f.w,d0
+        bne.s   .np_tk_s
+        move.b  2(a0),d0
+        cmp.b   $6790.w,d0
+        bne.s   .np_tk_s
+        move.b  3(a0),d0
+        cmp.b   $6791.w,d0
+        bne.s   .np_tk_s
+        move.b  4(a0),d0
+        cmp.b   $6792.w,d0
+        bne.s   .np_tk_s
+        move.b  5(a0),d0
+        cmp.b   $6793.w,d0
+        beq.w   .npt_rx
+.np_tk_s:
+        move.b  (a0),$678e.w
+        move.b  1(a0),$678f.w
+        move.b  2(a0),$6790.w
+        move.b  3(a0),$6791.w
+        move.b  4(a0),$6792.w
+        move.b  5(a0),$6793.w
+        move.l  $678e.w,NET_ALLY_CACHE.l
+        move.w  $6792.w,NET_ALLY_CACHE+4.l
+        move.w  #2,$63ce.w
+        bra.w   .npt_rx
+.np_sy:
+        cmpi.w  #4,$017a74.l
+        bne.w   .npt_rx
+        cmpi.b  #15,d1
+        blo.w   .npt_rx
+        bsr.w   net_apply_sync
+        bra.w   .npt_rx
+.np_ar:
+        cmpi.w  #4,$017a74.l
+        bne.w   .npt_rx
+        cmpi.b  #13,d1
+        blo.w   .npt_rx
+        bsr.w   net_apply_army
+        bra.w   .npt_rx
 
 .npt_tx:
         cmpi.w  #2,$017a74.l
@@ -3168,22 +3106,90 @@ net_poll_tick:
 .npt_chk4:
         cmpi.w  #4,$017a74.l
         bne.w   .npt_pop
+        tst.b   NET_IS_HOST.l
+        beq.w   .npt_chat
         addq.w  #1,NET_TX_DIV.l
-        cmpi.w  #16,NET_TX_DIV.l
-        blo.s   .npt_chat
+        cmpi.w  #12,NET_TX_DIV.l
+        blo.w   .npt_chat
         clr.w   NET_TX_DIV.l
-        lea     NET_RX_BUF+32.l,a0
-        move.w  $40c2.w,d0
-        move.b  d0,(a0)
-        move.w  $006102.l,d0
-        move.b  d0,1(a0)
-        lsr.w   #8,d0
-        move.b  d0,2(a0)
-        move.w  $6386.w,d0
-        move.b  d0,3(a0)
-        moveq   #3,d0                   ; PKT_TICK
-        moveq   #4,d1
+        lea     NET_TX_BUF.l,a0
+        move.b  $678e.w,(a0)
+        move.b  $678f.w,1(a0)
+        move.b  $6790.w,2(a0)
+        move.b  $6791.w,3(a0)
+        move.b  $6792.w,4(a0)
+        move.b  $6793.w,5(a0)
+        move.b  $00882e.l,6(a0)
+        move.b  $00882c+1.l,7(a0)
+        moveq   #3,d0                   ; PKT_TICK (8B Host canonical pacts)
+        moveq   #8,d1
         bsr.w   midi_tx_pkt
+
+        ; Rolling Host->Follower sector & army sync (PKT_SYNC = 12, PKT_ARMY = 13)
+        moveq   #0,d3
+        move.b  NET_SYNC_SEC.l,d3
+        moveq   #15,d4
+.ns_nxt:
+        andi.w  #15,d3
+        move.w  d3,d0
+        bsr.w   sec_idx_to_ptr
+        addq.w  #1,d3
+        btst    #7,$0448(a0)
+        dbne    d4,.ns_nxt
+        andi.b  #15,d3
+        move.b  d3,NET_SYNC_SEC.l
+        btst    #7,$0448(a0)
+        beq.w   .npt_chat
+        subq.w  #1,d3
+        andi.w  #15,d3                  ; d3 = sec_idx
+        movea.l a0,a2                   ; a2 = sec_ptr
+        lea     NET_TX_BUF.l,a1
+        move.b  d3,(a1)
+        move.b  $03fe+1(a2),1(a1)
+        move.b  $0448(a2),2(a1)
+        move.b  $0446(a2),3(a1)
+        move.b  $0418+1(a2),4(a1)
+        move.b  $0404(a2),5(a1)
+        move.b  $0405(a2),6(a1)
+        move.b  $0406(a2),7(a1)
+        move.b  $0407(a2),8(a1)
+        move.b  $02f5(a2),9(a1)
+        move.b  $02f7(a2),10(a1)
+        move.b  $02f9(a2),11(a1)
+        move.b  $02fb(a2),12(a1)
+        move.b  $03d6(a2),13(a1)
+        move.b  $03d7(a2),14(a1)
+        movea.l a1,a0
+        moveq   #12,d0                  ; PKT_SYNC (15B)
+        moveq   #15,d1
+        bsr.w   midi_tx_pkt
+
+        moveq   #0,d4
+.ns_ar:
+        move.w  d4,d2
+        add.w   d2,d2
+        lea     $02f4(a2),a1
+        tst.w   0(a1,d2.w)
+        beq.s   .ns_ar_nx
+        lea     NET_TX_BUF.l,a0
+        move.b  d3,(a0)
+        move.b  d4,1(a0)
+        move.w  d4,d0
+        mulu.w  #11,d0
+        lea     $02c8(a2),a1
+        adda.w  d0,a1
+        lea     2(a0),a3
+        moveq   #10,d1
+.ns_cp:
+        move.b  (a1)+,(a3)+
+        dbra    d1,.ns_cp
+        moveq   #13,d0                  ; PKT_ARMY (13B)
+        moveq   #13,d1
+        bsr.w   midi_tx_pkt
+.ns_ar_nx:
+        addq.w  #1,d4
+        cmpi.w  #4,d4
+        blo.s   .ns_ar
 
 .npt_chat:
         tst.w   CHAT_TIMER.l
@@ -3360,6 +3366,10 @@ net_clr_plq:
         clr.l   NET_PL_Q+12.l
         clr.l   NET_ALLY_CACHE.l
         clr.w   NET_ALLY_CACHE+4.l
+        clr.b   NET_ALLY_ANS.l
+        clr.b   NET_SYNC_SEC.l
+        clr.b   NET_ALLY_HOLD.l
+        clr.b   NET_LOCAL_HOLD.l
         rts
 
 ; Helper: drain all pending PKT_PLACE (5) slots in NET_PL_Q (fastest fingers + Host AI auth)
@@ -3712,6 +3722,10 @@ net_cmd_trash:
         move.b  d2,3(a1)
         moveq   #4,d1
         bsr.w   net_send_txbuf
+        tst.b   NET_IS_HOST.l
+        bne.s   .ncra_p
+        move.b  #40,NET_LOCAL_HOLD.l
+.ncra_p:
         movem.l (a7)+,d0-d2/a0-a1
 .nct_dn:
         rts
@@ -3790,6 +3804,9 @@ net_cmd_deploy:
         move.b  41(a7),14(a0)           ; god_id
         moveq   #15,d1
         bsr.w   net_send_txbuf
+        tst.b   NET_IS_HOST.l
+        bne.s   .ncd_no
+        move.b  #40,NET_LOCAL_HOLD.l
 .ncd_no:
         movem.l (a7)+,d0-d3/a0-a2
         move.w  (a7)+,ccr
@@ -3849,6 +3866,9 @@ net_cmd_move:
         move.b  41(a7),14(a0)           ; god_id
         moveq   #15,d1
         bsr.w   net_send_txbuf
+        tst.b   NET_IS_HOST.l
+        bne.s   .ncmv_no
+        move.b  #40,NET_LOCAL_HOLD.l
 .ncmv_no:
         movem.l (a7)+,d0-d3/a0-a2
         move.w  (a7)+,ccr
@@ -3873,6 +3893,10 @@ net_cmd_retarmy:
         move.b  d0,3(a1)                ; god_id
         moveq   #4,d1
         bsr.w   net_send_txbuf
+        tst.b   NET_IS_HOST.l
+        bne.s   .ncra_p
+        move.b  #40,NET_LOCAL_HOLD.l
+.ncra_p:
         movem.l (a7)+,d0-d2/a0-a1
 .ncra_dn:
         rts
@@ -3894,6 +3918,10 @@ net_cmd_ai_ret:
         move.b  d2,3(a1)
         moveq   #4,d1
         bsr.w   net_send_txbuf
+        tst.b   NET_IS_HOST.l
+        bne.s   .ncra_p
+        move.b  #40,NET_LOCAL_HOLD.l
+.ncra_p:
         movem.l (a7)+,d0-d2/a0-a1
 .ncar_dn:
         rts
@@ -3903,7 +3931,25 @@ net_exec_cmd:
         movem.l d0-d7/a0-a6,-(a7)
         movea.l a0,a5                   ; a5 = pkt payload
         moveq   #0,d4
-        move.b  (a5),d4                 ; cmd id 1..12
+        move.b  (a5),d4                 ; cmd id 1..15
+        beq.w   .nec_dn
+        cmpi.b  #9,d4
+        bhi.s   .nec_disp
+        cmpi.b  #16,1(a5)
+        bhs.w   .nec_dn
+        moveq   #0,d0
+        move.b  1(a5),d0
+        bsr.w   sec_idx_to_ptr
+        move.w  $6386.w,d0
+        cmp.w   $03fe(a0),d0
+        beq.w   .nec_dn                 ; never let remote cmd 1..9 touch local human's sector
+        tst.b   NET_IS_HOST.l
+        beq.s   .nec_disp
+        moveq   #0,d0
+        move.b  NET_PEER_GOD.l,d0
+        cmp.w   $03fe(a0),d0
+        bne.w   .nec_dn                 ; Host only accepts Follower cmd 1..9 for Follower's sector
+.nec_disp:
         cmpi.b  #1,d4
         beq.s   .nec_1
         cmpi.b  #2,d4
@@ -3930,6 +3976,10 @@ net_exec_cmd:
         beq.w   .nec_12
         cmpi.b  #13,d4
         beq.w   .nec_13
+        cmpi.b  #14,d4
+        beq.w   .nec_14
+        cmpi.b  #15,d4
+        beq.w   .nec_15
         bra.w   .nec_dn
 
 .nec_1: moveq   #0,d0
@@ -4062,6 +4112,12 @@ net_exec_cmd:
         bra.w   .nec_dn
 
 .nec_10:
+        cmpi.b  #16,1(a5)
+        bhs.w   .nec_dn
+        moveq   #0,d0
+        move.b  14(a5),d0
+        cmp.w   $6386.w,d0
+        beq.w   .nec_dn
         lea     3(a5),a1                ; army_11B
         cmpi.b  #$ff,2(a5)
         beq.s   .nc10_go
@@ -4107,6 +4163,14 @@ net_exec_cmd:
         bra.w   .nec_dn
 
 .nec_11:
+        cmpi.b  #16,1(a5)
+        bhs.w   .nec_dn
+        cmpi.b  #16,2(a5)
+        bhs.w   .nec_dn
+        moveq   #0,d0
+        move.b  14(a5),d0
+        cmp.w   $6386.w,d0
+        beq.w   .nec_dn
         suba.l  #12,a7
         movea.l a7,a1
         moveq   #0,d0
@@ -4145,9 +4209,17 @@ net_exec_cmd:
         jsr     $00dd88.l               ; update visual army spawn if viewing dst_sec
         jsr     $01192e.l
         adda.l  #12,a7
-        bra.s   .nec_dn
+        bra.w   .nec_dn
 
 .nec_12:
+        cmpi.b  #16,1(a5)
+        bhs.w   .nec_dn
+        cmpi.b  #16,2(a5)
+        bhs.w   .nec_dn
+        moveq   #0,d0
+        move.b  3(a5),d0
+        cmp.w   $6386.w,d0
+        beq.w   .nec_dn
         suba.l  #12,a7
         movea.l a7,a1
         moveq   #0,d0
@@ -4162,7 +4234,7 @@ net_exec_cmd:
         bsr.w   sec_idx_to_ptr          ; a0 = dst_sec
         jsr     $0118c8.l
         adda.l  #12,a7
-        bra.s   .nec_dn
+        bra.w   .nec_dn
 
 .nec_13:
         move.b  1(a5),$678e.w
@@ -4174,6 +4246,43 @@ net_exec_cmd:
         move.l  $678e.w,NET_ALLY_CACHE.l
         move.w  $6792.w,NET_ALLY_CACHE+4.l
         move.w  #2,$63ce.w
+        tst.w   $00bf48.l
+        beq.w   .nec_dn
+        tst.w   $00bf4c.l
+        beq.w   .nec_dn
+        move.b  #1,NET_ALLY_ANS.l
+        bra.w   .nec_dn
+
+.nec_14:
+        tst.w   $00bf48.l
+        beq.s   .nc14_ok
+        lea     NET_TX_BUF.l,a1
+        move.b  #15,(a1)
+        moveq   #1,d1
+        bsr.w   net_send_txbuf
+        bra.s   .nec_dn
+.nc14_ok:
+        moveq   #0,d0
+        move.b  1(a5),d0
+        move.w  d0,$00bf44.l
+        move.b  2(a5),$00bf57.l
+        move.b  3(a5),$00bf56.l
+        move.w  #1,$00bf48.l
+        clr.w   $00bf4c.l
+        clr.w   $00bf4e.l
+        clr.w   $00bf50.l
+        clr.w   $00bf52.l
+        move.w  #1,$00bf54.l
+        clr.w   $00bf4a.l
+        move.w  #2,$63ce.w
+        bra.s   .nec_dn
+
+.nec_15:
+        tst.w   $00bf48.l
+        beq.s   .nec_dn
+        tst.w   $00bf4c.l
+        beq.s   .nec_dn
+        move.b  #2,NET_ALLY_ANS.l
 
 .nec_dn:
         movem.l (a7)+,d0-d7/a0-a6
@@ -4690,16 +4799,16 @@ net_send_ally:
         beq.s   .nsa_dn
         cmpi.w  #4,$017a74.l
         bne.s   .nsa_dn
+        movem.l d0-d1/a0-a1,-(a7)
         move.l  $678e.w,d0
         cmp.l   NET_ALLY_CACHE.l,d0
         bne.s   .nsa_tx
         move.w  $6792.w,d0
         cmp.w   NET_ALLY_CACHE+4.l,d0
-        beq.s   .nsa_dn
+        beq.s   .nsa_pop
 .nsa_tx:
         move.l  $678e.w,NET_ALLY_CACHE.l
         move.w  $6792.w,NET_ALLY_CACHE+4.l
-        movem.l d0-d1/a0-a1,-(a7)
         lea     NET_TX_BUF.l,a1
         move.b  #13,(a1)
         move.b  $678e.w,1(a1)
@@ -4710,6 +4819,10 @@ net_send_ally:
         move.b  $6793.w,6(a1)
         moveq   #7,d1
         bsr.w   net_send_txbuf
+        tst.b   NET_IS_HOST.l
+        bne.s   .nsa_pop
+        move.b  #40,NET_ALLY_HOLD.l
+.nsa_pop:
         movem.l (a7)+,d0-d1/a0-a1
 .nsa_dn:
         rts
@@ -4724,4 +4837,228 @@ net_ally_make:
 net_ally_break:
         bsr.w   net_send_ally
         movem.l (a7)+,d2/a0
+        rts
+
+; $0d00d4: replaces $00cb1a..$00cb21 (human-to-human alliance offer)
+net_ally_eval:
+        cmp.w   $6386.w,d7
+        beq.w   .nae_loc
+        tst.b   NET_ACTIVE.l
+        beq.w   .nae_ai
+        moveq   #0,d0
+        move.b  NET_PEER_GOD.l,d0
+        cmp.w   d0,d7
+        bne.w   .nae_ai
+        move.b  $00bf56.l,d0
+        and.b   $00882e.l,d0
+        bclr    d7,d0
+        tst.b   d0
+        bne.s   .nae_wt
+        tst.w   $00bf4c.l
+        bne.s   .nae_pol
+        clr.b   NET_ALLY_ANS.l
+        move.w  #1,$00bf4c.l
+        movem.l d0-d1/a0-a1,-(a7)
+        lea     NET_TX_BUF.l,a1
+        move.b  #14,(a1)
+        move.b  $00bf44+1.l,1(a1)
+        move.b  $00bf57.l,2(a1)
+        moveq   #0,d0
+        bset    d7,d0
+        move.b  d0,3(a1)
+        moveq   #4,d1
+        bsr.w   net_send_txbuf
+        movem.l (a7)+,d0-d1/a0-a1
+.nae_wt:
+        jmp     $00cdc8.l
+.nae_pol:
+        move.b  NET_ALLY_ANS.l,d0
+        beq.s   .nae_wt
+        clr.b   NET_ALLY_ANS.l
+        cmpi.b  #1,d0
+        beq.s   .nae_yes
+        jmp     $00cd12.l
+.nae_yes:
+        jmp     $00cc30.l
+.nae_loc:
+        jmp     $00cb22.l
+.nae_ai:
+        jmp     $00cc26.l
+
+; $0d00d8: replaces $00cc16..$00cc1b (sync human alliance decline)
+net_ally_decline:
+        clr.w   $00bf4a.l
+        move.w  #2,$63ce.w
+        tst.b   NET_ACTIVE.l
+        beq.s   .nad_dn
+        movem.l d0-d1/a0-a1,-(a7)
+        lea     NET_TX_BUF.l,a1
+        move.b  #15,(a1)
+        moveq   #1,d1
+        bsr.w   net_send_txbuf
+        movem.l (a7)+,d0-d1/a0-a1
+.nad_dn:
+        jmp     $00cd9e.l
+
+; $0d00dc: replaces $00d0e6..$00d0ed (2P field-army AI skip for peer human & Follower)
+net_army_ai:
+        cmp.w   $6386.w,d5
+        beq.s   .naa_sk
+        tst.b   NET_ACTIVE.l
+        beq.s   .naa_ai
+        tst.b   NET_IS_HOST.l
+        beq.s   .naa_sk                 ; Follower skips all AI field-army moves
+        moveq   #0,d0
+        move.b  NET_PEER_GOD.l,d0
+        cmp.w   d0,d5
+        beq.s   .naa_sk                 ; Host skips remote human's field army
+.naa_ai:
+        jmp     $00d0ee.l
+.naa_sk:
+        jmp     $00d2fe.l
+
+; Follower: apply Host canonical PKT_SYNC (12) (a0 = NET_RX_BUF)
+net_apply_sync:
+        tst.b   NET_IS_HOST.l
+        bne.w   .nas_dn
+        cmpi.b  #16,(a0)
+        bhs.w   .nas_dn
+        movem.l d0-d5/a0-a2/a5,-(a7)
+        movea.l a0,a5
+        moveq   #0,d0
+        move.b  (a5),d0
+        bsr.w   sec_idx_to_ptr          ; a0 = sec_ptr
+        moveq   #0,d0
+        move.b  1(a5),d0                ; host owner
+        cmp.w   $03fe(a0),d0
+        beq.s   .nas_same
+        move.w  d0,$03fe(a0)
+        move.b  2(a5),$0448(a0)
+        move.b  3(a5),$0446(a0)
+        moveq   #0,d0
+        move.b  4(a5),d0
+        move.w  d0,$0418(a0)
+        move.b  5(a5),$0404(a0)
+        move.b  6(a5),$0405(a0)
+        move.b  7(a5),$0406(a0)
+        move.b  8(a5),$0407(a0)
+        move.b  13(a5),$03d6(a0)
+        move.b  14(a5),$03d7(a0)
+        move.w  #2,$63ce.w
+        cmpa.l  $017a7c.l,a0
+        bne.s   .nas_gh
+        move.w  #1,$017a86.l
+        bra.s   .nas_gh
+.nas_same:
+        move.b  2(a5),d0
+        cmp.b   $0448(a0),d0
+        bne.s   .nas_rd
+        move.b  3(a5),d0
+        cmp.b   $0446(a0),d0
+        bne.s   .nas_rd
+        move.b  4(a5),d0
+        cmp.b   $0418+1(a0),d0
+        beq.s   .nas_wr
+.nas_rd:
+        move.w  #2,$63ce.w
+.nas_wr:
+        move.b  2(a5),$0448(a0)
+        move.b  3(a5),$0446(a0)
+        moveq   #0,d0
+        move.b  4(a5),d0
+        move.w  d0,$0418(a0)
+        move.b  13(a5),$03d6(a0)
+        move.b  14(a5),$03d7(a0)
+        move.w  $6386.w,d0
+        cmp.w   $03fe(a0),d0
+        beq.s   .nas_gh
+        move.b  5(a5),$0404(a0)
+        move.b  6(a5),$0405(a0)
+        move.b  7(a5),$0406(a0)
+        move.b  8(a5),$0407(a0)
+.nas_gh:
+        moveq   #0,d4
+.nas_gl:
+        tst.b   9(a5,d4.w)
+        bne.s   .nas_gn
+        move.w  d4,d2
+        add.w   d2,d2
+        lea     $02f4(a0),a1
+        tst.w   0(a1,d2.w)
+        beq.s   .nas_gn
+        cmp.w   $6386.w,d4
+        bne.s   .nas_rm
+        tst.b   NET_LOCAL_HOLD.l
+        bne.s   .nas_gn
+.nas_rm:
+        suba.l  #12,a7
+        movea.l a7,a1
+        move.w  d4,d0
+        jsr     $00dda8.l
+        jsr     $011aca.l
+        adda.l  #12,a7
+        move.w  #2,$63ce.w
+.nas_gn:
+        addq.w  #1,d4
+        cmpi.w  #4,d4
+        blo.s   .nas_gl
+        movem.l (a7)+,d0-d5/a0-a2/a5
+.nas_dn:
+        rts
+
+; Follower: apply Host canonical PKT_ARMY (13) (a0 = NET_RX_BUF)
+net_apply_army:
+        tst.b   NET_IS_HOST.l
+        bne.w   .naa_dn
+        cmpi.b  #16,(a0)
+        bhs.w   .naa_dn
+        cmpi.b  #4,1(a0)
+        bhs.w   .naa_dn
+        movem.l d0-d4/a0-a2/a5,-(a7)
+        moveq   #0,d4
+        move.b  1(a0),d4                ; god_id
+        cmp.w   $6386.w,d4
+        bne.s   .naa_go
+        tst.b   NET_LOCAL_HOLD.l
+        bne.s   .naa_pop
+.naa_go:
+        movea.l a0,a5
+        moveq   #0,d0
+        move.b  (a5),d0
+        bsr.w   sec_idx_to_ptr          ; a0 = sec_ptr
+        move.w  d4,d0
+        mulu.w  #11,d0
+        lea     $02c8(a0),a1
+        adda.w  d0,a1
+        lea     2(a5),a2
+        moveq   #10,d1
+.naa_cm:
+        cmpm.b  (a1)+,(a2)+
+        bne.s   .naa_df
+        dbra    d1,.naa_cm
+        bra.s   .naa_pop
+.naa_df:
+        suba.l  #12,a7
+        movea.l a7,a1
+        move.w  d4,d0
+        add.w   d0,d0
+        lea     $02f4(a0),a2
+        tst.w   0(a2,d0.w)
+        beq.s   .naa_in
+        move.w  d4,d0
+        jsr     $00dda8.l
+        jsr     $011aca.l
+.naa_in:
+        moveq   #10,d1
+.naa_cp:
+        move.b  2(a5,d1.w),0(a1,d1.w)
+        dbra    d1,.naa_cp
+        move.w  d4,d0
+        jsr     $00dd88.l
+        jsr     $01192e.l
+        move.w  #2,$63ce.w
+        adda.l  #12,a7
+.naa_pop:
+        movem.l (a7)+,d0-d4/a0-a2/a5
+.naa_dn:
         rts

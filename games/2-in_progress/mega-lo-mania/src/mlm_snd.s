@@ -512,17 +512,11 @@ snd_play_sfx:
         lea     sfx_id_map(pc),a0
         moveq   #0,d1
 .find:  move.w  (a0)+,d2
-        bmi.s   .fallback
+        bmi.s   .done
         cmp.w   d2,d0
         beq.s   .found
         addq.w  #1,d1
         bra.s   .find
-.fallback:
-        andi.l  #$ffff,d0
-        divu.w  #20,d0
-        swap    d0
-        move.w  d0,d1
-        bra.s   .play
 .found:
         lea     sfx_idx_tbl(pc),a0
         move.b  0(a0,d1.w),d1
@@ -551,9 +545,38 @@ snd_play_sfx:
         rts
 
 sfx_id_map:
-        dc.w    $9a,$9b,$9c,$87,$77,$78,$79,$76,$75,$8d,$8e,-1
+        dc.w    $00
+        dc.w    $83,$84,$8b,$8c         ; soldier deaths (epochs 1-6 & unarmed/def)
+        dc.w    $6b,$6c,$6d             ; vehicle/mech deaths & explosions
+        dc.w    $97,$98,$99             ; saucer impact explosions
+        dc.w    $77,$78,$79             ; building/tower destroyed
+        dc.w    $9a,$9b,$9c             ; nuke detonation
+        dc.w    $8d,$8e                 ; melee hits (stick / thud)
+        dc.w    $91,$68,$67             ; bow/sling, catapult, musket
+        dc.w    $70,$71,$72,$73         ; cannon / artillery
+        dc.w    $86                     ; aircraft machine gun
+        dc.w    $7a,$7b,$7c             ; laser / laser defence
+        dc.w    $74,$6a,$6f,$87         ; cannon def, MG def, missile def, missile launch
+        dc.w    $94,$95,$96             ; saucer laser fire
+        dc.w    $76,$75                 ; biplane flyby, jet flyby
+        dc.w    $6e,$92,$93             ; ambient battle grunts/hits
+        dc.w    -1
 sfx_idx_tbl:
-        dc.b    13,14,15,12,0,1,2,6,7,17,18
+        dc.b    6                       ; $00 -> stick1 (UI click)
+        dc.b    8,18,19,8               ; $83,$84,$8b,$8c -> GRUNT1d, harearg2B, harearg3b, GRUNT1d
+        dc.b    1,1,1                   ; $6b,$6c,$6d -> xplo
+        dc.b    1,1,1                   ; $97,$98,$99 -> xplo
+        dc.b    1,1,16                  ; $77,$78,$79 -> xplo, xplo, lomg1b
+        dc.b    1,16,12                 ; $9a,$9b,$9c -> xplo, lomg1b, tymp
+        dc.b    6,17                    ; $8d,$8e -> stick1, stub2
+        dc.b    7,11,9                  ; $91,$68,$67 -> throw, wwind2, musk
+        dc.b    0,0,0,0                 ; $70..$73 -> cannon2
+        dc.b    3                       ; $86 -> machinegun
+        dc.b    4,4,4                   ; $7a..$7c -> laser2b
+        dc.b    0,3,2,2                 ; $74,$6a,$6f,$87 -> cannon2, machinegun, missile1d, missile1d
+        dc.b    4,4,4                   ; $94..$96 -> laser2b
+        dc.b    5,11                    ; $76,$75 -> spit2, wwind2
+        dc.b    8,6,17                  ; $6e,$92,$93 -> GRUNT1d, stick1, stub2
         even
 
 ; ---- $0cf00c: snd_play_speech (a0 = PCM ptr, d0.l = length) ----
