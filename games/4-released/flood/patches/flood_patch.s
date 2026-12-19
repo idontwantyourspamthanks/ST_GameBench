@@ -155,6 +155,7 @@ ptr_water_active:  dc.l 0               ; +220 (DATA $1e7e6)
 ptr_orig_dissolve: dc.l 0               ; +228 (TEXT $14bb4)
         bra.w   patch_load_level_hook   ; +232 (replaces jsr $af1e at text+$0fc4)
 ptr_orig_load_level: dc.l 0             ; +236 (TEXT $1d494 = text+$0af1e)
+ptr_disk_busy:     dc.l 0               ; +240 (DATA $b12a = Flood floppy-busy flag)
 
 ; ============================================================================
 ; 1. patch_init — switch to ST Low (fixes TT Medium / ST Med), call orig init,
@@ -235,16 +236,6 @@ patch_init:
         tst.b   is_falcon
         bne.s   .no_hws_cap
         st.b    has_hwscroll
-        ; Save Timer B vector ($120.w) & MFP IERA/IMRA, install hwscroll_timerb_isr (stopped)
-        move.l  $120.w, orig_tb_vec
-        move.b  $fffffa07.w, orig_iera
-        move.b  $fffffa13.w, orig_imra
-        clr.b   $fffffa1b.w
-        lea     hwscroll_timerb_isr(pc), a0
-        move.l  a0, $120.w
-        bset.b  #0, $fffffa07.w         ; IERA bit 0 = Timer B
-        bset.b  #0, $fffffa13.w         ; IMRA bit 0 = Timer B
-        bclr.b  #0, $fffffa0f.w         ; clear pending ISRA bit 0
 .no_hws_cap:
 
         ; Disable IKBD mouse reporting ($12) so mouse motion never corrupts Joy1/keys!
@@ -255,12 +246,16 @@ patch_init:
 
         move.l  ptr_vbl_cnt(pc), a0
         move.l  (a0), last_frame_vbl
-        clr.b   ikbd_need_resync
+        clr.b   ikbd_state
+        st.b    ikbd_need_resync        ; sample a joystick already held at boot
 
         move.w  (a7)+, sr
 
         ; If STE DMA present, try to load AM_MUS.BIN + AM_SFX.BIN into Malloc RAM
         clr.b   am_dma_ready
+        clr.b   loading_valid
+        clr.b   seen_title
+        clr.l   loading_screen
         clr.l   bg_cache_ptr
         clr.b   bg_valid
         tst.b   has_dma
@@ -268,7 +263,7 @@ patch_init:
 
         ; If has_hwscroll, try 460,800 B (audio + 3 x 74,624 B 22x13 corkscrew ring buffers)
         tst.b   has_hwscroll
-        beq.s   .alloc_std
+        beq.w   .alloc_std
         move.l  #460800, -(a7)
         move.w  #$48, -(a7)             ; GEMDOS Malloc
         trap    #1
@@ -290,6 +285,7 @@ patch_init:
         adda.l  #RING_BUF_BYTES, a5
         move.l  a5, bg_ring             ; 74624 B clean dry-tile ring
         move.l  a5, bg_cache_ptr
+        bsr.w   alloc_loading_snapshot
         bra.w   .load_am_audio
 
 .hws_malloc_fail:
@@ -315,6 +311,7 @@ patch_init:
         move.l  a2, dma_ring_ptr        ; 2000 B (8 x 250B) circular stereo DMA ring
         lea     2048(a2), a2
         move.l  a2, bg_cache_ptr        ; 32256 B (21 tiles = 168B/line x 192 lines)
+        bsr.w   alloc_loading_snapshot  ; also save/restore title screen on TT/Falcon/non-hws STE
         bra.w   .load_am_audio
 
 .try_bg_only:
@@ -996,6 +993,8 @@ patch_cam_x:
         clr.w   spr_prev_cnt
         clr.w   dirty_cnt0
         clr.w   dirty_cnt1
+        clr.l   hud_save0
+        clr.l   hud_save1
         clr.b   pf_front_idx
         move.l  ptr_frontbuf(pc), a0
         move.l  (a0), disp_vbase
@@ -1287,8 +1286,64 @@ start_amiga_sfx:
 ; --- Hook: Title Screen (replaces jsr $14d08) ---
 patch_title_hook:
         bsr.w   hwscroll_disable
+        st.b    ikbd_need_resync        ; refresh joystick state entering title/after high scores
         bsr.w   start_amiga_music
+        ; The return from high scores branches to $0606, skipping the original
+        ; title load at $05d2. Rebuild the menu background off screen. The
+        ; selector overwrites the loading box at exactly the same coordinates.
+        tst.b   loading_valid
+        beq.s   .first_title
+        move.l  loading_screen(pc), a0
+        move.l  ptr_backbuf(pc), a1
+        move.l  (a1), a1
+        bsr.w   copy_loading_screen
+        tst.b   has_hwscroll
+        beq.s   .restore_title_linear
+        move.l  ptr_frontbuf(pc), a0
+        move.l  ptr_backbuf(pc), a1
+        move.l  (a0), d0
+        move.l  (a1), (a0)
+        move.l  d0, (a1)
+        move.l  (a0), disp_vbase
+        clr.b   disp_hscroll
+        clr.b   disp_linewid
+        lea     loading_palette(pc), a0
+        move.l  a0, disp_palette
+        ; Arm only after all registers are ready. Keep the linear display
+        ; active for a complete VBL, then return control to the title code.
+        st.b    hwscroll_active
+        move.l  ptr_vbl_cnt(pc), a0
+        move.l  (a0), d0
+.wait_title:
+        cmp.l   (a0), d0
+        beq.s   .wait_title
+        bsr.w   hwscroll_disable
+        bra.s   .menu
+.restore_title_linear:
+        ; TT030 / Falcon 030 / non-hwscroll fallback: apply palette 3 and flip
+        ; frontbuf<->backbuf via orig_flip, then wait 1 VBL to latch cleanly.
+        move.l  ptr_orig_flip(pc), a0
+        move.w  #3*32, $4c(a0)
+        jsr     (a0)
+        move.l  ptr_vbl_cnt(pc), a0
+        move.l  (a0), d0
+.wait_title_lin:
+        cmp.l   (a0), d0
+        beq.s   .wait_title_lin
+        bra.s   .menu
+.first_title:
+        tst.b   seen_title
+        beq.s   .draw_first_credit
+        ; Low-RAM fallback without snapshot: still restore palette 3 after high scores.
+        move.l  ptr_orig_flip(pc), a0
+        lea     $4e+3*32(a0), a0
+        movem.l (a0), d0-d7
+        movem.l d0-d7, $ffff8240.w
+        bra.s   .menu
+.draw_first_credit:
+        st.b    seen_title
         bsr.w   draw_credit_banner
+.menu:
         move.l  ptr_orig_title(pc), a0
         jsr     (a0)                    ; returns chosen level in d0.w
         ; Pop up native-font "LOADING LEVEL / PLEASE WAIT" box while level loads
@@ -1302,7 +1357,46 @@ patch_title_hook:
         moveq   #$03, d1                ; 4 lines (dbra)
         move.l  ptr_orig_title(pc), a2
         jsr     $130(a2)                ; Flood's native box renderer (text+$28c2)
+        tst.b   loading_valid
+        bne.s   .no_snapshot
+        tst.l   loading_screen
+        beq.s   .no_snapshot
+        move.l  ptr_frontbuf(pc), a0
+        move.l  (a0), a0
+        move.l  loading_screen(pc), a1
+        bsr.w   copy_loading_screen
+        ; Palette 3 is the title palette selected at text+$05c2.
+        move.l  ptr_orig_flip(pc), a0
+        lea     $4e+3*32(a0), a0
+        lea     loading_palette(pc), a1
+        rept    8
+        move.l  (a0)+, (a1)+
+        endr
+        st.b    loading_valid
+.no_snapshot:
         movem.l (a7)+, d0-d4/a0-a2
+        rts
+
+; Interruptible, used only at title selection and between levels.
+copy_loading_screen:
+        move.w  #999, d0
+.copy:
+        rept    8
+        move.l  (a0)+, (a1)+
+        endr
+        dbra    d0, .copy
+        rts
+
+alloc_loading_snapshot:
+        ; Optional snapshot. Keep the renderer on memory-constrained machines.
+        move.l  #32000, -(a7)
+        move.w  #$48, -(a7)
+        trap    #1
+        addq.l  #6, a7
+        tst.l   d0
+        ble.s   .no_snapshot
+        move.l  d0, loading_screen
+.no_snapshot:
         rts
 
 loading_box_str:
@@ -1416,8 +1510,8 @@ draw_credit_banner:
         or.w    d3, (a4)
         rts
 
-credit_str:     dc.b    "enhanced by dad_prg v1.2.2",0
-credit_chars:   dc.b    "enhacdbypgrv1.0_2",0
+credit_str:     dc.b    "enhanced by dad_prg v1.2.3",0
+credit_chars:   dc.b    "enhacdbypgrv1.0_23",0
         even
 ; 5x5 bitmap glyphs (MSB = leftmost pixel, bits 7..3)
 credit_glyphs:
@@ -1438,6 +1532,7 @@ credit_glyphs:
         dc.b    $70,$88,$88,$88,$70     ; 0
         dc.b    $00,$00,$00,$00,$f8     ; _
         dc.b    $f0,$08,$70,$80,$f8     ; 2
+        dc.b    $f0,$08,$70,$08,$f0     ; 3
         even
 
 ; --- Hook: Gameplay Loop (replaces jsr $12dec) ---
@@ -1447,6 +1542,7 @@ patch_game_hook:
         move.l  ptr_orig_game(pc), a0
         jsr     (a0)
         bsr.w   hwscroll_disable
+        st.b    ikbd_need_resync        ; refresh joystick state leaving gameplay
         bsr.w   start_amiga_music       ; resume Amiga music for Ending/High-Score!
         rts
 
@@ -1485,16 +1581,6 @@ patch_sfx_hook:
 ; --- Hook: Clean exit (replaces jsr $1b598) ---
 patch_exit_hook:
         bsr.w   hwscroll_disable
-        tst.b   has_hwscroll
-        beq.s   .no_tb_rest
-        move.w  sr, -(a7)
-        ori.w   #$0700, sr
-        clr.b   $fffffa1b.w
-        move.l  orig_tb_vec(pc), $120.w
-        move.b  orig_iera(pc), $fffffa07.w
-        move.b  orig_imra(pc), $fffffa13.w
-        move.w  (a7)+, sr
-.no_tb_rest:
         ; Disable IKBD joystick reporting ($1a) and re-enable relative mouse ($08) for TOS Desktop
 .ikbd_wait_j:
         btst.b  #1, $fffffc00.w
@@ -1624,10 +1710,9 @@ vpaula_stop_all:
 ; Tracks live STE DMA hardware playback cursor ($ff8909/$0b/$0d) over a 2000-byte
 ; (8 x 250B) ring buffer, so audio NEVER glitches or drifts at 50 Hz, 60 Hz, or 71 Hz!
 patch_vbl_audio:
-        ; STE Hardware Scroll: latch VBASE/HSCROLL/LINEWID & arm Timer B line-192 HUD split
+        ; STE Hardware Scroll: latch VBASE/HSCROLL/LINEWID for the complete 200-line frame
         tst.b   hwscroll_active
-        beq.s   .vbl_no_hws
-        clr.b   $fffffa1b.w             ; stop Timer B
+        beq.w   .vbl_no_hws
         move.l  disp_vbase(pc), d0
         move.b  d0, d2                  ; LO
         lsr.l   #8, d0
@@ -1641,22 +1726,18 @@ patch_vbl_audio:
         move.b  d2, $ffff8209.w         ; VCOUNT LO
         move.b  disp_hscroll(pc), $ffff8265.w
         move.b  disp_linewid(pc), $ffff820f.w
-        move.b  #191, $fffffa21.w       ; Timer B data = 191 (fires end of line 190 -> syncs to HBLANK of 191->192)
-        move.b  #8, $fffffa1b.w         ; Event count mode
-        ; Precompute HUD address (frontbuf + $7800) for zero-register Timer B ISR
-        move.l  ptr_frontbuf(pc), a0
-        move.l  (a0), d0
-        addi.l  #$7800, d0
-        move.b  d0, hud_lo
-        lsr.l   #8, d0
-        move.b  d0, hud_mid
-        lsr.w   #8, d0
-        move.b  d0, hud_hi
+        ; Consume only a palette published with its completed frame.
+        tst.l   disp_palette
+        beq.s   .no_palette
+        move.l  disp_palette(pc), a0
+        movem.l (a0), d0-d7
+        movem.l d0-d7, $ffff8240.w
+        clr.l   disp_palette
+.no_palette:
         bra.s   .vbl_hws_done
 .vbl_no_hws:
         tst.b   has_hwscroll
         beq.s   .vbl_hws_done
-        clr.b   $fffffa1b.w
         clr.b   $ffff8265.w
         clr.b   $ffff820f.w
 .vbl_hws_done:
@@ -1668,6 +1749,31 @@ patch_vbl_audio:
         clr.b   ikbd_need_resync
         move.b  #$16, $fffffc02.w
 .no_ikbd_resync:
+        ; Safe floppy drive deselect (replaces FLO.FIC +$00f2..+$0126 blind $8802 RMW):
+        ; Never touch FDC or YM Port A while TOS _flock ($43e.w) or Flood disk_busy is set.
+        tst.w   $43e.w
+        bne.s   .flop_done
+        move.l  ptr_disk_busy(pc), a0
+        tst.w   (a0)
+        bne.s   .flop_done
+        move.w  sr, -(a7)
+        ori.w   #$0700, sr
+        move.b  #$0e, $ffff8800.w
+        move.b  $ffff8800.w, d0         ; read Port A from $8800 (NOT write-only $8802!)
+        move.b  d0, d1
+        andi.b  #$06, d1
+        cmp.b   #$06, d1
+        beq.s   .flop_sr                ; both drives already deselected -> skip FDC touch
+        move.w  #$80, $ffff8606.w
+        move.w  $ffff8604.w, d1         ; word read of FDC status (never byte $8605)
+        btst    #7, d1                  ; Motor On?
+        bne.s   .flop_sr
+        ori.b   #$06, d0                ; deselect drives A & B, preserving bits 7..3 & 0
+        move.b  #$0e, $ffff8800.w
+        move.b  d0, $ffff8802.w
+.flop_sr:
+        move.w  (a7)+, sr
+.flop_done:
         tst.b   am_dma_ready
         bne.s   .run_dma_vbl
         move.l  ptr_orig_vbl_mus(pc), a0
@@ -2144,15 +2250,14 @@ patch_ikbd_isr:
         lea     $fffffc00.w, a1
 .ikbd_loop:
         move.b  (a1), d2                ; ACIA status
-        btst    #0, d2                  ; RDRF (byte ready)?
+        andi.b  #$21, d2                ; RDRF or latched overrun requires a data read
         beq.w   .ikbd_drain_midi
         move.b  2(a1), d0               ; read ACIA data (also clears OVRN)
         btst    #5, d2                  ; OVRN?
         beq.s   .no_ovrn
         clr.b   ikbd_state              ; resync packet state on overrun
         st.b    ikbd_need_resync        ; schedule 1-shot $16 joystick interrogate in VBL
-        cmp.b   #$f6, d0
-        blo.s   .ikbd_loop              ; discard corrupted non-header byte (never feed to kbd!)
+        bra.s   .ikbd_loop              ; discard ambiguous byte, VBL will request both ports
 .no_ovrn:
         move.b  ikbd_state(pc), d1
         beq.s   .state_idle
@@ -2226,7 +2331,8 @@ patch_ikbd_isr:
         bra.w   .ikbd_loop
 
 .ikbd_drain_midi:
-        btst    #0, $fffffc04.w         ; drain all pending MIDI ACIA bytes (shared MFP GPIP4)
+        move.b  $fffffc04.w, d2
+        andi.b  #$21, d2                ; clear MIDI overruns on shared GPIP4 too
         beq.s   .chk_gpip4
         tst.b   $fffffc06.w
         bra.s   .ikbd_drain_midi
@@ -2265,7 +2371,7 @@ patch_anim_step:
         rts
 
 ; ============================================================================
-; 10. STE 50 Hz Hardware Scrolling + Timer B HUD Split + 50 Hz Interpolation
+; 10. STE 50 Hz Hardware Scrolling + Buffered HUD + 50 Hz Interpolation
 ; ============================================================================
 RING_STRIDE     equ     176             ; 22 tiles x 8 bytes
 RING_ROW_BYTES  equ     2816            ; 16 lines x 176 bytes
@@ -2276,6 +2382,8 @@ MAX_HWS_SPR     equ     96
 ; Disable hardware scroll mode & restore normal ST screen registers
 hwscroll_disable:
         clr.b   hwscroll_active
+        clr.l   disp_palette
+        clr.l   next_palette
         clr.b   hws_pending_swap
         clr.w   hws_25hz_hold
         clr.l   hws_logic_vbl
@@ -2283,7 +2391,6 @@ hwscroll_disable:
         beq.s   .hwd_ret
         move.w  sr, -(a7)
         ori.w   #$0700, sr
-        clr.b   $fffffa1b.w             ; stop Timer B
         clr.b   $ffff8265.w             ; HSCROLL = 0
         clr.b   $ffff820f.w             ; LINEWID = 0
         move.l  ptr_frontbuf(pc), a0
@@ -2298,50 +2405,41 @@ hwscroll_disable:
 .hwd_ret:
         rts
 
-; Timer B HBL ISR: fires at end of scanline 191 (HBLANK before blank line 192)
-; Uses zero registers so VCOUNT + HSCROLL + LINEWID latch well inside HBLANK!
-; Timer B HBL ISR: fires at end of scanline 190, waits for HBLANK of 191->192,
-; then latches HSCROLL=0, LINEWID=0, VCOUNT=frontbuf+$7800 with zero jitter!
-hwscroll_timerb_isr:
-        clr.b   $fffffa1b.w             ; stop Timer B
-        movem.w d0-d1, -(a7)
-        ; Wait until line 191 active display begins ($8209 changes) — bounded so VBLANK never stalls IKBD!
-        move.b  $ffff8209.w, d0
-        moveq   #60, d1
-.tb_w1:
-        cmp.b   $ffff8209.w, d0
-        bne.s   .tb_in_line
-        dbra    d1, .tb_w1
-        bra.s   .tb_done                ; late firing (in VBLANK): skip video latch cleanly
-.tb_in_line:
-        ; Now in line 191 active display: wait until $8209 stops changing (HBLANK!) — bounded
-        moveq   #80, d1
-.tb_w2:
-        move.b  $ffff8209.w, d0
-        nop
-        nop
-        nop
-        cmp.b   $ffff8209.w, d0
-        beq.s   .tb_latch
-        dbra    d1, .tb_w2
-        bra.s   .tb_done
-.tb_latch:
-        ; Guaranteed at start of HBLANK before line 192!
-        clr.b   $ffff8265.w             ; HSCROLL = 0
-        clr.b   $ffff820f.w             ; LINEWID = 0
-        move.b  hud_hi(pc), $ffff8205.w ; VCOUNT HI
-        move.b  hud_mid(pc), $ffff8207.w; VCOUNT MID
-        move.b  hud_lo(pc), $ffff8209.w ; VCOUNT LO
-.tb_done:
-        movem.w (a7)+, d0-d1
-        move.b  #$fe, $fffffa0f.w       ; atomically clear MFP ISRA bit 0
-        rte
-
 ; Hook at $01353a (replaces jsr $af1e before mid-game level disk load)
 patch_load_level_hook:
+        clr.b   bg_valid                ; same tileset address can hold different data
+        tst.b   hwscroll_active
+        beq.w   .load
+        movem.l d0-d7/a0-a6, -(a7)
+        bsr.w   hws_wait_pending_vbl
+        ; Neither linear buffer is guaranteed to contain title pixels. Prepare
+        ; the current one off screen while the Shifter still reads the ring.
+        move.l  ptr_frontbuf(pc), a1
+        move.l  (a1), a1
+        move.l  a1, next_vbase
+        tst.b   loading_valid
+        beq.s   .freeze
+        move.l  loading_screen(pc), a0
+        bsr.w   copy_loading_screen
+        lea     loading_palette(pc), a0
+        move.l  a0, next_palette
+        bra.s   .publish
+.freeze:
+        move.l  disp_vbase(pc), a0
+        moveq   #0, d0
+        move.b  disp_hscroll(pc), d0
+        bsr.w   blit_ring_to_160
+.publish:
+        clr.b   next_hscroll
+        clr.b   next_linewid
+        bsr.w   hws_wait_1vbl_and_publish
         bsr.w   hwscroll_disable
+        movem.l (a7)+, d0-d7/a0-a6
+.load:
         move.l  ptr_orig_load_level(pc), a0
-        jmp     (a0)
+        jsr     (a0)
+        st.b    ikbd_need_resync        ; resync joystick after disk I/O (catches missed releases)
+        rts
 
 ; Hook at $01dbde (sprite draw entry: stack 4(sp)=id.w, 6(sp)=x.w, 8(sp)=y.w)
 patch_spr_entry:
@@ -2372,6 +2470,12 @@ patch_spr_entry:
 patch_hwscroll_flip:
         tst.b   hwscroll_active
         bne.s   .hws_2sub
+        ; The old frame ends at $100c after $0fc4 loads the next level.
+        ; Its back buffer is stale. Leave the new palette queued for rendering.
+        tst.b   has_hwscroll
+        beq.s   .software_flip
+        rts
+.software_flip:
         move.l  ptr_orig_flip(pc), a0
         jmp     (a0)
 
@@ -2383,8 +2487,8 @@ patch_hwscroll_flip:
         lea     $4c(a0), a0
         move.w  (a0), d0
         bmi.s   .hws_no_pal
-        movem.l 2(a0, d0.w), d0-d7
-        movem.l d0-d7, $ffff8240.w
+        lea     2(a0, d0.w), a1
+        move.l  a1, next_palette
         move.w  #$ffff, (a0)
         clr.b   hw_bg_valid0
         clr.b   hw_bg_valid1
@@ -2659,6 +2763,8 @@ blit_ring_to_160:
 hws_wait_1vbl_and_publish:
         move.w  sr, -(a7)
         ori.w   #$0700, sr
+        move.l  next_palette(pc), disp_palette
+        clr.l   next_palette
         move.l  next_vbase(pc), disp_vbase
         move.b  next_hscroll(pc), disp_hscroll
         move.b  next_linewid(pc), disp_linewid
@@ -2675,6 +2781,8 @@ hws_wait_1vbl_and_publish:
 hws_publish_async:
         move.w  sr, -(a7)
         ori.w   #$0700, sr
+        move.l  next_palette(pc), disp_palette
+        clr.l   next_palette
         move.l  next_vbase(pc), disp_vbase
         move.b  next_hscroll(pc), disp_hscroll
         move.b  next_linewid(pc), disp_linewid
@@ -2888,6 +2996,7 @@ render_hws_subframe:
         move.l  a0, next_vbase
 
         ; 1. Restore previous dirty rects on cur_pf_back from bg_ring
+        bsr.w   restore_hud
         bsr.w   restore_dirty_rects
         ; 2. Incremental background & animated/changed tile updates (into bg_ring, pf_buf0, pf_buf1)
         move.w  (a7), d7                ; d7 = 1 (subframe 1) or 0 (subframe 2)
@@ -2899,6 +3008,89 @@ render_hws_subframe:
         bsr.w   draw_sprites_hws
         ; 5. Re-apply translucent water over sprite dirty rects so underwater sprites sit behind water
         bsr.w   overlay_water_on_sprites
+        bra.w   draw_hud
+
+; Keep the HUD in the same scanout as the playfield. No raster interrupt,
+; beam polling or writes to the live buffer. Undo the overlay BEFORE dirty
+; sprite restoration, including when the camera crosses the ring seam.
+hud_slot:
+        lea     hud_save1(pc), a2
+        tst.b   pf_front_idx
+        beq.s   .selected
+        lea     hud_save0(pc), a2
+.selected:
+        lea     BLT_BASE.w, a4
+        move.l  #$ffffffff, BLT_ENDMASK1(a4)
+        move.w  #$ffff, BLT_ENDMASK3(a4)
+        move.w  #$0203, BLT_HOP(a4)
+        move.w  #2, BLT_SRC_XINC(a4)
+        move.w  #2, BLT_DST_XINC(a4)
+        move.w  #84, BLT_XCOUNT(a4)
+        clr.b   BLT_SKEW(a4)
+        rts
+
+restore_hud:
+        bsr.s   hud_slot
+        tst.l   (a2)
+        beq.s   .done
+        move.l  (a2), a1
+        lea     4(a2), a0
+        move.w  #2, BLT_SRC_YINC(a4)
+        move.w  #10, BLT_DST_YINC(a4)
+        bra.s   copy_hud_strip
+.done:
+        rts
+
+; Two 336-word copies keep individual HOG intervals below 0.5 ms.
+copy_hud_strip:
+        move.l  a0, BLT_SRC_ADDR(a4)
+        move.l  a1, BLT_DST_ADDR(a4)
+        rept    2
+        move.w  #4, BLT_YCOUNT(a4)
+        move.b  #$c0, BLT_LINE_NUM(a4)
+        endr
+        rts
+
+draw_hud:
+        bsr.w   hud_slot
+        move.l  next_vbase(pc), a0
+        adda.l  #192*RING_STRIDE, a0
+        move.l  a0, (a2)
+        lea     4(a2), a1
+        move.w  #10, BLT_SRC_YINC(a4)
+        move.w  #2, BLT_DST_YINC(a4)
+        bsr.s   copy_hud_strip
+
+        ; The original renderer has drawn this tick's HUD into backbuf.
+        ; Shift right by the exact amount the Shifter will discard on the
+        ; left. NFSR supplies the spill word without reading past line 199.
+        move.l  ptr_backbuf(pc), a0
+        move.l  (a0), a0
+        lea     $7800(a0), a0
+        move.l  (a2), a1
+        move.b  next_hscroll(pc), d0
+        bne.s   .shift
+        move.w  #80, BLT_XCOUNT(a4)
+        move.w  #2, BLT_SRC_YINC(a4)
+        move.w  #18, BLT_DST_YINC(a4)
+        bra.s   copy_hud_strip
+.shift:
+        ori.b   #$40, d0
+        move.b  d0, BLT_SKEW(a4)
+        move.w  #8, BLT_SRC_XINC(a4)
+        move.w  #8, BLT_DST_XINC(a4)
+        move.w  #8, BLT_SRC_YINC(a4)
+        move.w  #16, BLT_DST_YINC(a4)
+        move.w  #21, BLT_XCOUNT(a4)
+        moveq   #3, d0
+.plane:
+        move.l  a0, BLT_SRC_ADDR(a4)
+        move.l  a1, BLT_DST_ADDR(a4)
+        move.w  #8, BLT_YCOUNT(a4)
+        move.b  #$c0, BLT_LINE_NUM(a4)
+        addq.l  #2, a0
+        addq.l  #2, a1
+        dbra    d0, .plane
         rts
 
 ; Restore dirty rects on cur_pf_back from bg_ring
@@ -3133,30 +3325,32 @@ update_ring_bg:
         movem.w d0/d4, -(a7)
         move.w  d0, d4
         addi.w  #20, d4
-        bsr.s   .draw_col_13
+        bsr.w   .draw_col_13
         movem.w (a7)+, d0/d4
-        move.w  d0, -(a7)
+        movem.w d0/d4, -(a7)
+        move.w  d0, d4                  ; snapshot this step's edge, not the final edge
         bsr.w   shift_wstates_left
         bsr.w   shift_map_left
-        move.w  (a7)+, d0
+        movem.w (a7)+, d0/d4
         bra.s   .cx_lp
 .cx_left:
         subq.w  #1, d0
         movem.w d0/d4, -(a7)
         move.w  d0, d4
-        bsr.s   .draw_col_13
+        bsr.w   .draw_col_13
         movem.w (a7)+, d0/d4
-        move.w  d0, -(a7)
+        movem.w d0/d4, -(a7)
+        move.w  d0, d4                  ; snapshot this step's edge, not the final edge
         bsr.w   shift_wstates_right
         bsr.w   shift_map_right
-        move.w  (a7)+, d0
+        movem.w (a7)+, d0/d4
         bra.s   .cx_lp
 .chk_cy:
         move.l  cur_last_cy_p(pc), a0
         move.w  (a0), d0                ; d0 = working last_cy
 .cy_lp:
         cmp.w   d0, d5
-        beq.s   .chk_anim
+        beq.w   .chk_anim
         blt.s   .cy_up
         addq.w  #1, d0
         movem.w d0/d5, -(a7)
@@ -3164,10 +3358,11 @@ update_ring_bg:
         addi.w  #12, d5
         bsr.s   .draw_row_21
         movem.w (a7)+, d0/d5
-        move.w  d0, -(a7)
+        movem.w d0/d5, -(a7)
+        move.w  d0, d5                  ; snapshot this step's edge, not the final edge
         bsr.w   shift_wstates_up
         bsr.w   shift_map_up
-        move.w  (a7)+, d0
+        movem.w (a7)+, d0/d5
         bra.s   .cy_lp
 .cy_up:
         subq.w  #1, d0
@@ -3175,10 +3370,11 @@ update_ring_bg:
         move.w  d0, d5
         bsr.s   .draw_row_21
         movem.w (a7)+, d0/d5
-        move.w  d0, -(a7)
+        movem.w d0/d5, -(a7)
+        move.w  d0, d5                  ; snapshot this step's edge, not the final edge
         bsr.w   shift_wstates_down
         bsr.w   shift_map_down
-        move.w  (a7)+, d0
+        movem.w (a7)+, d0/d5
         bra.s   .cy_lp
 
 .draw_col_13:
@@ -4379,17 +4575,22 @@ disp_hscroll:   dc.b    0
 disp_linewid:   dc.b    0
 next_hscroll:   dc.b    0
 next_linewid:   dc.b    0
-orig_iera:      dc.b    0
-orig_imra:      dc.b    0
-hud_hi:         dc.b    0
-hud_mid:        dc.b    0
-hud_lo:         dc.b    0
 hws_pending_swap: dc.b  0
+loading_valid:  dc.b    0
+seen_title:     dc.b    0
         even
+loading_screen: dc.l    0
+loading_palette: ds.w   16
+next_palette:   dc.l    0
+disp_palette:   dc.l    0
 hws_pending_vbl: dc.l   0
 hws_logic_vbl:  dc.l    0
 hws_25hz_hold:  dc.w    0
-orig_tb_vec:    dc.l    0
+; Each playfield owns its own saved 8-line strip (168 bytes/line).
+hud_save0:      dc.l    0
+                ds.b    8*168
+hud_save1:      dc.l    0
+                ds.b    8*168
 pf_buf0:        dc.l    0
 pf_buf1:        dc.l    0
 bg_ring:        dc.l    0

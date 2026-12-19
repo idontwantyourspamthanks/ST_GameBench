@@ -1,0 +1,234 @@
+hwscan 3DKIT.PRG  range $10000-$49b5c  code: 11230 instrs reached (H) + 13281 unreached-run (L), 99736 of 236380 bytes (42%)
+
+   addr c rw  lvl   instruction                        register(s)                    via            risk
+01007e  H W   warn  move.l a0, $14.l                   VECTOR $14                                    writes the divide by zero vector: replaces TOS's handler; restore it on exit
+0104ca  H P   info  movea.l #$ff8240, a2               PAL0                                          pointer to PAL0 loaded: ST palette (STE: 4 bits, LSB extra): all machines; a movem past $ff825e runs into the shift mode
+0106c4  H P   info  movea.l #$ff8240, a0               PAL0                                          pointer to PAL0 loaded: ST palette (STE: 4 bits, LSB extra): all machines; a movem past $ff825e runs into the shift mode
+0106ca  H W   info  clr.l (a0)+                        PAL0+PAL1                      a0=$ff8240@106c4 ST palette (STE: 4 bits, LSB extra): all machines; a movem past $ff825e runs into the shift mode
+0106cc  H W   info  clr.l (a0)+                        PAL2+PAL3                      a0=$ff8244@106c4 ST palette (STE: 4 bits, LSB extra): all machines; a movem past $ff825e runs into the shift mode
+0106ce  H W   info  clr.l (a0)+                        PAL4+PAL5                      a0=$ff8248@106c4 ST palette (STE: 4 bits, LSB extra): all machines; a movem past $ff825e runs into the shift mode
+0106d0  H W   info  clr.l (a0)+                        PAL6+PAL7                      a0=$ff824c@106c4 ST palette (STE: 4 bits, LSB extra): all machines; a movem past $ff825e runs into the shift mode
+0106d2  H W   info  clr.l (a0)+                        PAL8+PAL9                      a0=$ff8250@106c4 ST palette (STE: 4 bits, LSB extra): all machines; a movem past $ff825e runs into the shift mode
+0106d4  H W   info  clr.l (a0)+                        PAL10+PAL11                    a0=$ff8254@106c4 ST palette (STE: 4 bits, LSB extra): all machines; a movem past $ff825e runs into the shift mode
+0106d6  H W   info  clr.l (a0)+                        PAL12+PAL13                    a0=$ff8258@106c4 ST palette (STE: 4 bits, LSB extra): all machines; a movem past $ff825e runs into the shift mode
+0106d8  H W   info  clr.l (a0)+                        PAL14+PAL15                    a0=$ff825c@106c4 ST palette (STE: 4 bits, LSB extra): all machines; a movem past $ff825e runs into the shift mode
+010824  H W   warn  move.l #$10854, $8c.l              VECTOR $8c                                    writes the trap #3 vector: replaces TOS's handler; restore it on exit
+01083a  H W   warn  move.l $10320.l, $8c.l             VECTOR $8c                                    writes the trap #3 vector: replaces TOS's handler; restore it on exit
+010968  H W   info  move.w #$700, $ffff8240.l          PAL0                                          ST palette (STE: 4 bits, LSB extra): all machines; a movem past $ff825e runs into the shift mode
+0181d2  ? P   info  movea.l #$ff8240, a1               PAL0                                          pointer to PAL0 loaded: ST palette (STE: 4 bits, LSB extra): all machines; a movem past $ff825e runs into the shift mode
+022326  H P   warn  lea.l $fa07.w, a0                  MFP_IERA                                      pointer to MFP_IERA loaded: MFP interrupt enable/pending/mask: leave TOS's bits alone and restore them on exit
+02232a  H W   warn  movep.w d0, $0(a0)                 MFP_IERA+MFP_IERB              a0=$fffffa07@22326 MFP interrupt enable/pending/mask: leave TOS's bits alone and restore them on exit
+022334  H R   warn  btst.b #$5, $fa11.w                MFP_ISRB                                      MFP interrupt enable/pending/mask: leave TOS's bits alone and restore them on exit
+022340  H P   warn  lea.l $fa07.w, a0                  MFP_IERA                                      pointer to MFP_IERA loaded: MFP interrupt enable/pending/mask: leave TOS's bits alone and restore them on exit
+022348  H W   warn  movep.w d0, $0(a0)                 MFP_IERA+MFP_IERB              a0=$fffffa07@22340 MFP interrupt enable/pending/mask: leave TOS's bits alone and restore them on exit
+02c6e2  H W   warn  move.l #$2c74a, $70.l              VECTOR $70                                    writes the VBL (autovector 4) vector: replaces TOS's handler; restore it on exit
+02c762  ? W   info  move.l #$f0906, $825c.w            PAL14+PAL15                                   ST palette (STE: 4 bits, LSB extra): all machines; a movem past $ff825e runs into the shift mode
+02c76a  ? W   info  move.l #$f0078f, $8258.w           PAL12+PAL13                                   ST palette (STE: 4 bits, LSB extra): all machines; a movem past $ff825e runs into the shift mode
+02c772  ? W   info  move.l #$c870086, $8254.w          PAL10+PAL11                                   ST palette (STE: 4 bits, LSB extra): all machines; a movem past $ff825e runs into the shift mode
+02c77a  ? W   info  move.l #$f8a0954, $8250.w          PAL8+PAL9                                     ST palette (STE: 4 bits, LSB extra): all machines; a movem past $ff825e runs into the shift mode
+02c782  ? W   info  move.l #$f900ff0, $824c.w          PAL6+PAL7                                     ST palette (STE: 4 bits, LSB extra): all machines; a movem past $ff825e runs into the shift mode
+02c78a  ? W   info  move.l #$f00, $8248.w              PAL4+PAL5                                     ST palette (STE: 4 bits, LSB extra): all machines; a movem past $ff825e runs into the shift mode
+02c792  ? W   info  move.l #$aaa0666, $8244.w          PAL2+PAL3                                     ST palette (STE: 4 bits, LSB extra): all machines; a movem past $ff825e runs into the shift mode
+02c79a  ? W   info  move.l #$fff, $8240.w              PAL0+PAL1                                     ST palette (STE: 4 bits, LSB extra): all machines; a movem past $ff825e runs into the shift mode
+02c7a2  ? W   warn  move.b #$0, $fa1b.w                MFP_TBCR                                      MFP timers: C = TOS 200 Hz tick, D = RS-232, B = HBL; changing them skews TOS timing
+02c7a8  ? W   warn  move.b #$ff, $fa21.w               MFP_TBDR                                      MFP timers: C = TOS 200 Hz tick, D = RS-232, B = HBL; changing them skews TOS timing
+02c7ae  ? W   warn  move.l #$2d020, $120.w             VECTOR $120                                   writes the MFP timer B (HBL counter) vector: replaces TOS's handler; restore it on exit
+02c7b6  ? W   warn  move.b #$8, $fa1b.w                MFP_TBCR                                      MFP timers: C = TOS 200 Hz tick, D = RS-232, B = HBL; changing them skews TOS timing
+02c7e4  H W   info  move.b $31a1b.l, $ffff8203.l       VBASE_MID                                     screen base high/mid (TT/Falcon follow the live register at once; an ST/STE latches per frame)
+02c7ee  H W   info  move.b $31a1a.l, $ffff8201.l       VBASE_HI                                      screen base high/mid (TT/Falcon follow the live register at once; an ST/STE latches per frame)
+02c7fc  H W   info  move.b $31a1d.l, $ffff8203.l       VBASE_MID                                     screen base high/mid (TT/Falcon follow the live register at once; an ST/STE latches per frame)
+02c806  H W   info  move.b $31a1c.l, $ffff8201.l       VBASE_HI                                      screen base high/mid (TT/Falcon follow the live register at once; an ST/STE latches per frame)
+02cf08  H W   warn  move.l $2cf04.l, $70.l             VECTOR $70                                    writes the VBL (autovector 4) vector: replaces TOS's handler; restore it on exit
+02cf7e  H RW  warn  bset.b #$0, $fa07.w                MFP_IERA                                      MFP interrupt enable/pending/mask: leave TOS's bits alone and restore them on exit
+02cf84  H RW  warn  bset.b #$0, $fa13.w                MFP_IMRA                                      MFP interrupt enable/pending/mask: leave TOS's bits alone and restore them on exit
+02cfe8  ? W   info  move.l #$f0906, $825c.w            PAL14+PAL15                                   ST palette (STE: 4 bits, LSB extra): all machines; a movem past $ff825e runs into the shift mode
+02cff0  ? W   info  move.l #$f0078f, $8258.w           PAL12+PAL13                                   ST palette (STE: 4 bits, LSB extra): all machines; a movem past $ff825e runs into the shift mode
+02cff8  ? W   info  move.l #$c870086, $8254.w          PAL10+PAL11                                   ST palette (STE: 4 bits, LSB extra): all machines; a movem past $ff825e runs into the shift mode
+02d000  ? W   info  move.l #$f8a0954, $8250.w          PAL8+PAL9                                     ST palette (STE: 4 bits, LSB extra): all machines; a movem past $ff825e runs into the shift mode
+02d008  ? W   info  move.l #$f900ff0, $824c.w          PAL6+PAL7                                     ST palette (STE: 4 bits, LSB extra): all machines; a movem past $ff825e runs into the shift mode
+02d010  ? W   info  move.l #$f00, $8248.w              PAL4+PAL5                                     ST palette (STE: 4 bits, LSB extra): all machines; a movem past $ff825e runs into the shift mode
+02d018  ? W   info  move.l #$aaa0666, $8244.w          PAL2+PAL3                                     ST palette (STE: 4 bits, LSB extra): all machines; a movem past $ff825e runs into the shift mode
+02d020  ? W   info  move.l #$fff, $8240.w              PAL0+PAL1                                     ST palette (STE: 4 bits, LSB extra): all machines; a movem past $ff825e runs into the shift mode
+02d028  ? W   warn  move.b #$0, $fa1b.w                MFP_TBCR                                      MFP timers: C = TOS 200 Hz tick, D = RS-232, B = HBL; changing them skews TOS timing
+02d02e  ? W   warn  move.b #$ff, $fa21.w               MFP_TBDR                                      MFP timers: C = TOS 200 Hz tick, D = RS-232, B = HBL; changing them skews TOS timing
+02d034  ? W   warn  move.l #$2d082, $120.w             VECTOR $120                                   writes the MFP timer B (HBL counter) vector: replaces TOS's handler; restore it on exit
+02d03c  ? W   warn  move.b #$8, $fa1b.w                MFP_TBCR                                      MFP timers: C = TOS 200 Hz tick, D = RS-232, B = HBL; changing them skews TOS timing
+02d042  ? RW  warn  bclr.b #$0, $fa0f.w                MFP_ISRA                                      MFP interrupt enable/pending/mask: leave TOS's bits alone and restore them on exit
+02d04a  ? W   info  move.l #$f0906, $825c.w            PAL14+PAL15                                   ST palette (STE: 4 bits, LSB extra): all machines; a movem past $ff825e runs into the shift mode
+02d052  ? W   info  move.l #$f0078f, $8258.w           PAL12+PAL13                                   ST palette (STE: 4 bits, LSB extra): all machines; a movem past $ff825e runs into the shift mode
+02d05a  ? W   info  move.l #$c870086, $8254.w          PAL10+PAL11                                   ST palette (STE: 4 bits, LSB extra): all machines; a movem past $ff825e runs into the shift mode
+02d062  ? W   info  move.l #$f8a0954, $8250.w          PAL8+PAL9                                     ST palette (STE: 4 bits, LSB extra): all machines; a movem past $ff825e runs into the shift mode
+02d06a  ? W   info  move.l #$f900ff0, $824c.w          PAL6+PAL7                                     ST palette (STE: 4 bits, LSB extra): all machines; a movem past $ff825e runs into the shift mode
+02d072  ? W   info  move.l #$f00, $8248.w              PAL4+PAL5                                     ST palette (STE: 4 bits, LSB extra): all machines; a movem past $ff825e runs into the shift mode
+02d07a  ? W   info  move.l #$aaa0666, $8244.w          PAL2+PAL3                                     ST palette (STE: 4 bits, LSB extra): all machines; a movem past $ff825e runs into the shift mode
+02d082  ? W   info  move.l #$5000600, $8240.w          PAL0+PAL1                                     ST palette (STE: 4 bits, LSB extra): all machines; a movem past $ff825e runs into the shift mode
+02d08a  ? W   warn  move.b #$0, $fa1b.w                MFP_TBCR                                      MFP timers: C = TOS 200 Hz tick, D = RS-232, B = HBL; changing them skews TOS timing
+02d090  ? W   warn  move.b #$ff, $fa21.w               MFP_TBDR                                      MFP timers: C = TOS 200 Hz tick, D = RS-232, B = HBL; changing them skews TOS timing
+02d096  ? W   warn  move.l #$2d0e4, $120.w             VECTOR $120                                   writes the MFP timer B (HBL counter) vector: replaces TOS's handler; restore it on exit
+02d09e  ? W   warn  move.b #$8, $fa1b.w                MFP_TBCR                                      MFP timers: C = TOS 200 Hz tick, D = RS-232, B = HBL; changing them skews TOS timing
+02d0a4  ? RW  warn  bclr.b #$0, $fa0f.w                MFP_ISRA                                      MFP interrupt enable/pending/mask: leave TOS's bits alone and restore them on exit
+02d0ac  ? W   info  move.l #$f0906, $825c.w            PAL14+PAL15                                   ST palette (STE: 4 bits, LSB extra): all machines; a movem past $ff825e runs into the shift mode
+02d0b4  ? W   info  move.l #$f0078f, $8258.w           PAL12+PAL13                                   ST palette (STE: 4 bits, LSB extra): all machines; a movem past $ff825e runs into the shift mode
+02d0bc  ? W   info  move.l #$c870086, $8254.w          PAL10+PAL11                                   ST palette (STE: 4 bits, LSB extra): all machines; a movem past $ff825e runs into the shift mode
+02d0c4  ? W   info  move.l #$f8a0954, $8250.w          PAL8+PAL9                                     ST palette (STE: 4 bits, LSB extra): all machines; a movem past $ff825e runs into the shift mode
+02d0cc  ? W   info  move.l #$f900ff0, $824c.w          PAL6+PAL7                                     ST palette (STE: 4 bits, LSB extra): all machines; a movem past $ff825e runs into the shift mode
+02d0d4  ? W   info  move.l #$f00, $8248.w              PAL4+PAL5                                     ST palette (STE: 4 bits, LSB extra): all machines; a movem past $ff825e runs into the shift mode
+02d0dc  ? W   info  move.l #$aaa0666, $8244.w          PAL2+PAL3                                     ST palette (STE: 4 bits, LSB extra): all machines; a movem past $ff825e runs into the shift mode
+02d0e4  ? W   info  move.l #$5000600, $8240.w          PAL0+PAL1                                     ST palette (STE: 4 bits, LSB extra): all machines; a movem past $ff825e runs into the shift mode
+02d0ec  ? W   warn  move.b #$0, $fa1b.w                MFP_TBCR                                      MFP timers: C = TOS 200 Hz tick, D = RS-232, B = HBL; changing them skews TOS timing
+02d0f2  ? W   warn  move.b #$ff, $fa21.w               MFP_TBDR                                      MFP timers: C = TOS 200 Hz tick, D = RS-232, B = HBL; changing them skews TOS timing
+02d0f8  ? W   warn  move.l #$2d146, $120.w             VECTOR $120                                   writes the MFP timer B (HBL counter) vector: replaces TOS's handler; restore it on exit
+02d100  ? W   warn  move.b #$8, $fa1b.w                MFP_TBCR                                      MFP timers: C = TOS 200 Hz tick, D = RS-232, B = HBL; changing them skews TOS timing
+02d106  ? RW  warn  bclr.b #$0, $fa0f.w                MFP_ISRA                                      MFP interrupt enable/pending/mask: leave TOS's bits alone and restore them on exit
+02d10e  ? W   info  move.l #$f0906, $825c.w            PAL14+PAL15                                   ST palette (STE: 4 bits, LSB extra): all machines; a movem past $ff825e runs into the shift mode
+02d116  ? W   info  move.l #$f0078f, $8258.w           PAL12+PAL13                                   ST palette (STE: 4 bits, LSB extra): all machines; a movem past $ff825e runs into the shift mode
+02d11e  ? W   info  move.l #$c870086, $8254.w          PAL10+PAL11                                   ST palette (STE: 4 bits, LSB extra): all machines; a movem past $ff825e runs into the shift mode
+02d126  ? W   info  move.l #$f8a0954, $8250.w          PAL8+PAL9                                     ST palette (STE: 4 bits, LSB extra): all machines; a movem past $ff825e runs into the shift mode
+02d12e  ? W   info  move.l #$f900ff0, $824c.w          PAL6+PAL7                                     ST palette (STE: 4 bits, LSB extra): all machines; a movem past $ff825e runs into the shift mode
+02d136  ? W   info  move.l #$f00, $8248.w              PAL4+PAL5                                     ST palette (STE: 4 bits, LSB extra): all machines; a movem past $ff825e runs into the shift mode
+02d13e  ? W   info  move.l #$aaa0666, $8244.w          PAL2+PAL3                                     ST palette (STE: 4 bits, LSB extra): all machines; a movem past $ff825e runs into the shift mode
+02d146  ? W   info  move.l #$5000600, $8240.w          PAL0+PAL1                                     ST palette (STE: 4 bits, LSB extra): all machines; a movem past $ff825e runs into the shift mode
+02d14e  ? W   warn  move.b #$0, $fa1b.w                MFP_TBCR                                      MFP timers: C = TOS 200 Hz tick, D = RS-232, B = HBL; changing them skews TOS timing
+02d154  ? RW  warn  bclr.b #$0, $fa0f.w                MFP_ISRA                                      MFP interrupt enable/pending/mask: leave TOS's bits alone and restore them on exit
+02d15c  H W   warn  move.b #$0, $fa1b.w                MFP_TBCR                                      MFP timers: C = TOS 200 Hz tick, D = RS-232, B = HBL; changing them skews TOS timing
+02d162  H RW  warn  bclr.b #$0, $fa0f.w                MFP_ISRA                                      MFP interrupt enable/pending/mask: leave TOS's bits alone and restore them on exit
+02ffae  H RW  warn  bclr.b #$5, $fa13.w                MFP_IMRA                                      MFP interrupt enable/pending/mask: leave TOS's bits alone and restore them on exit
+02ffb4  H RW  warn  bclr.b #$5, $fa07.w                MFP_IERA                                      MFP interrupt enable/pending/mask: leave TOS's bits alone and restore them on exit
+030002  H W   warn  clr.b $fa19.w                      MFP_TACR                                      MFP timers: C = TOS 200 Hz tick, D = RS-232, B = HBL; changing them skews TOS timing
+03003a  H RW  warn  bset.b #$5, $fa07.w                MFP_IERA                                      MFP interrupt enable/pending/mask: leave TOS's bits alone and restore them on exit
+030040  H RW  warn  bset.b #$5, $fa13.w                MFP_IMRA                                      MFP interrupt enable/pending/mask: leave TOS's bits alone and restore them on exit
+03004c  H W   warn  move.b d1, $fa1f.w                 MFP_TADR                                      MFP timers: C = TOS 200 Hz tick, D = RS-232, B = HBL; changing them skews TOS timing
+030050  H W   warn  move.b #$3, $fa19.w                MFP_TACR                                      MFP timers: C = TOS 200 Hz tick, D = RS-232, B = HBL; changing them skews TOS timing
+03005c  H RW  warn  bclr.b #$5, $fa13.w                MFP_IMRA                                      MFP interrupt enable/pending/mask: leave TOS's bits alone and restore them on exit
+030062  H W   warn  move.l #$3009e, $134.w             VECTOR $134                                   writes the MFP timer A vector: replaces TOS's handler; restore it on exit
+03006a  H P   info  lea.l $8800.w, a0                  YM_SELECT                                     pointer to YM_SELECT loaded: YM2149 register select/read: plain access, fine everywhere
+030072  H W   info  movep.w d0, $0(a0)                 YM_SELECT+YM_DATA              a0=$ffff8800@3006a YM2149 register select/read: plain access, fine everywhere
+030076  H W   warn  move.b #$3, $fa19.w                MFP_TACR                                      MFP timers: C = TOS 200 Hz tick, D = RS-232, B = HBL; changing them skews TOS timing
+03007c  H W   warn  move.b #$11, $fa1f.w               MFP_TADR                                      MFP timers: C = TOS 200 Hz tick, D = RS-232, B = HBL; changing them skews TOS timing
+03009e  H RW  warn  bclr.b #$5, $fa0f.w                MFP_ISRA                                      MFP interrupt enable/pending/mask: leave TOS's bits alone and restore them on exit
+0300d0  H P   info  lea.l $8800.w, a0                  YM_SELECT                                     pointer to YM_SELECT loaded: YM2149 register select/read: plain access, fine everywhere
+0300da  H W   info  movep.w d1, $0(a0)                 YM_SELECT+YM_DATA              a0=$ffff8800@300d0 YM2149 register select/read: plain access, fine everywhere
+0300e6  H W   info  movep.w d1, $0(a0)                 YM_SELECT+YM_DATA              a0=$ffff8800@300d0 YM2149 register select/read: plain access, fine everywhere
+0300ec  H W   info  move.b #$a, (a0)                   YM_SELECT                      a0=$ffff8800@300d0 YM2149 register select/read: plain access, fine everywhere
+0300f0  H W   info  move.b d0, $2(a0)                  YM_DATA                        a0=$ffff8800@300d0 YM2149 data write: plain access, fine everywhere
+030128  H RW  warn  bclr.b #$5, $fa07.w                MFP_IERA                                      MFP interrupt enable/pending/mask: leave TOS's bits alone and restore them on exit
+030130  H P   info  lea.l $8800.w, a1                  YM_SELECT                                     pointer to YM_SELECT loaded: YM2149 register select/read: plain access, fine everywhere
+030134  H W   info  move.b #$7, (a1)                   YM_SELECT                      a1=$ffff8800@30130 YM2149 register select/read: plain access, fine everywhere
+030138  H R   info  move.b (a1), d0                    YM_SELECT                      a1=$ffff8800@30130 YM2149 register select/read: plain access, fine everywhere
+03013e  H W   info  move.b d0, $2(a1)                  YM_DATA                        a1=$ffff8800@30130 YM2149 data write: plain access, fine everywhere
+030146  H W   info  movep.w d0, $0(a1)                 YM_SELECT+YM_DATA              a1=$ffff8800@30130 YM2149 register select/read: plain access, fine everywhere
+03016e  H RW  warn  bclr.b #$5, $fa13.w                MFP_IMRA                                      MFP interrupt enable/pending/mask: leave TOS's bits alone and restore them on exit
+030174  H RW  warn  bclr.b #$5, $fa07.w                MFP_IERA                                      MFP interrupt enable/pending/mask: leave TOS's bits alone and restore them on exit
+0303a8  H P   info  lea.l $8800.w, a1                  YM_SELECT                                     pointer to YM_SELECT loaded: YM2149 register select/read: plain access, fine everywhere
+0303cc  H W   info  movep.w d0, $0(a1)                 YM_SELECT+YM_DATA              a1=$ffff8800@303a8 YM2149 register select/read: plain access, fine everywhere
+0303d4  H W   info  movep.w d0, $0(a1)                 YM_SELECT+YM_DATA              a1=$ffff8800@303a8 YM2149 register select/read: plain access, fine everywhere
+0303e8  H W   info  movep.w d0, $0(a1)                 YM_SELECT+YM_DATA              a1=$ffff8800@303a8 YM2149 register select/read: plain access, fine everywhere
+0303f2  H W   info  movep.w d1, $0(a1)                 YM_SELECT+YM_DATA              a1=$ffff8800@303a8 YM2149 register select/read: plain access, fine everywhere
+03040c  H W   info  movep.w d0, $0(a1)                 YM_SELECT+YM_DATA              a1=$ffff8800@303a8 YM2149 register select/read: plain access, fine everywhere
+030414  H W   info  movep.w d0, $0(a1)                 YM_SELECT+YM_DATA              a1=$ffff8800@303a8 YM2149 register select/read: plain access, fine everywhere
+030428  H W   info  movep.w d0, $0(a1)                 YM_SELECT+YM_DATA              a1=$ffff8800@303a8 YM2149 register select/read: plain access, fine everywhere
+030432  H W   info  movep.w d1, $0(a1)                 YM_SELECT+YM_DATA              a1=$ffff8800@303a8 YM2149 register select/read: plain access, fine everywhere
+03044c  H W   info  movep.w d0, $0(a1)                 YM_SELECT+YM_DATA              a1=$ffff8800@303a8 YM2149 register select/read: plain access, fine everywhere
+030454  H W   info  movep.w d0, $0(a1)                 YM_SELECT+YM_DATA              a1=$ffff8800@303a8 YM2149 register select/read: plain access, fine everywhere
+030468  H W   info  movep.w d0, $0(a1)                 YM_SELECT+YM_DATA              a1=$ffff8800@303a8 YM2149 register select/read: plain access, fine everywhere
+030472  H W   info  movep.w d1, $0(a1)                 YM_SELECT+YM_DATA              a1=$ffff8800@303a8 YM2149 register select/read: plain access, fine everywhere
+03049e  H W   warn  move.b #$0, $fa19.w                MFP_TACR                                      MFP timers: C = TOS 200 Hz tick, D = RS-232, B = HBL; changing them skews TOS timing
+0304a4  H W   warn  move.b d1, $fa1f.w                 MFP_TADR                                      MFP timers: C = TOS 200 Hz tick, D = RS-232, B = HBL; changing them skews TOS timing
+0304a8  H W   warn  move.b #$3, $fa19.w                MFP_TACR                                      MFP timers: C = TOS 200 Hz tick, D = RS-232, B = HBL; changing them skews TOS timing
+0304d8  H W   info  movep.w d1, $0(a1)                 YM_SELECT+YM_DATA              a1=$ffff8800@303a8 YM2149 register select/read: plain access, fine everywhere
+0304f8  H W   info  movep.w d1, $0(a1)                 YM_SELECT+YM_DATA              a1=$ffff8800@303a8 YM2149 register select/read: plain access, fine everywhere
+030510  H W   info  movep.w d1, $0(a1)                 YM_SELECT+YM_DATA              a1=$ffff8800@303a8 YM2149 register select/read: plain access, fine everywhere
+030526  H W   info  move.b #$7, (a1)                   YM_SELECT                      a1=$ffff8800@303a8 YM2149 register select/read: plain access, fine everywhere
+03052a  H R   info  move.b (a1), d0                    YM_SELECT                      a1=$ffff8800@303a8 YM2149 register select/read: plain access, fine everywhere
+030530  H W   info  move.b d0, $2(a1)                  YM_DATA                        a1=$ffff8800@303a8 YM2149 data write: plain access, fine everywhere
+030538  H W   info  movep.w d0, $0(a1)                 YM_SELECT+YM_DATA              a1=$ffff8800@303a8 YM2149 register select/read: plain access, fine everywhere
+0305ce  H W   info  movep.w d0, $0(a1)                 YM_SELECT+YM_DATA              a1=$ffff8800@303a8 YM2149 register select/read: plain access, fine everywhere
+030646  H W   info  move.b #$7, (a1)                   YM_SELECT                      a1=$ffff8800@303a8 YM2149 register select/read: plain access, fine everywhere
+03064a  H R   info  move.b (a1), d0                    YM_SELECT                      a1=$ffff8800@303a8 YM2149 register select/read: plain access, fine everywhere
+030650  H W   info  move.b d0, $2(a1)                  YM_DATA                        a1=$ffff8800@303a8 YM2149 data write: plain access, fine everywhere
+030666  H W   info  movep.w d1, $0(a1)                 YM_SELECT+YM_DATA              a1=$ffff8800@303a8 YM2149 register select/read: plain access, fine everywhere
+03066a  H W   info  move.b #$7, (a1)                   YM_SELECT                      a1=$ffff8800@303a8 YM2149 register select/read: plain access, fine everywhere
+03066e  H R   info  move.b (a1), d0                    YM_SELECT                      a1=$ffff8800@303a8 YM2149 register select/read: plain access, fine everywhere
+030674  H W   info  move.b d0, $2(a1)                  YM_DATA                        a1=$ffff8800@303a8 YM2149 data write: plain access, fine everywhere
+0306a2  H P   info  lea.l $8800.w, a1                  YM_SELECT                                     pointer to YM_SELECT loaded: YM2149 register select/read: plain access, fine everywhere
+0306aa  H W   info  movep.w d0, $0(a1)                 YM_SELECT+YM_DATA              a1=$ffff8800@306a2 YM2149 register select/read: plain access, fine everywhere
+0306b2  H W   info  movep.w d0, $0(a1)                 YM_SELECT+YM_DATA              a1=$ffff8800@306a2 YM2149 register select/read: plain access, fine everywhere
+0306bc  H RW  warn  bclr.b #$5, $fa13.w                MFP_IMRA                                      MFP interrupt enable/pending/mask: leave TOS's bits alone and restore them on exit
+0306c2  H RW  warn  bclr.b #$5, $fa07.w                MFP_IERA                                      MFP interrupt enable/pending/mask: leave TOS's bits alone and restore them on exit
+030c8a  ? W   info  move.b #$e, $ff8800.l              YM_SELECT                                     YM2149 register select/read: plain access, fine everywhere
+030c92  ? R   info  move.b $ff8800.l, d1               YM_SELECT                                     YM2149 register select/read: plain access, fine everywhere
+030ca0  ? W   info  move.b d1, $ff8802.l               YM_DATA                                       YM2149 data write: plain access, fine everywhere
+031416  H RW  warn  bclr.b #$6, $fffffa15.l            MFP_IMRB                                      MFP interrupt enable/pending/mask: leave TOS's bits alone and restore them on exit
+03141e  H RW  warn  bclr.b #$6, $fffffa09.l            MFP_IERB                                      MFP interrupt enable/pending/mask: leave TOS's bits alone and restore them on exit
+031426  H W   warn  move.l #$31444, $118.l             VECTOR $118                                   writes the MFP ACIA (IKBD/MIDI) vector: replaces TOS's handler; restore it on exit
+031430  H RW  warn  bset.b #$6, $fffffa09.l            MFP_IERB                                      MFP interrupt enable/pending/mask: leave TOS's bits alone and restore them on exit
+031438  H RW  warn  bset.b #$6, $fffffa15.l            MFP_IMRB                                      MFP interrupt enable/pending/mask: leave TOS's bits alone and restore them on exit
+031444  H RW  warn  bclr.b #$6, $fffffa11.l            MFP_ISRB                                      MFP interrupt enable/pending/mask: leave TOS's bits alone and restore them on exit
+031450  H R   info  btst.b #$0, $fffffc00.l            IKBD_CTRL                                     keyboard/mouse ACIA: shared with TOS's handler; blitter HOG bursts and long IRQ-off sections lose bytes
+031468  H R   info  move.b $fffffc02.l, d0             IKBD_DATA                                     keyboard/mouse ACIA: shared with TOS's handler; blitter HOG bursts and long IRQ-off sections lose bytes
+031542  H R   info  move.b $fffffc06.l, d0             MIDI_DATA                                     MIDI ACIA
+03154a  H RW  warn  bclr.b #$6, $fffffa11.l            MFP_ISRB                                      MFP interrupt enable/pending/mask: leave TOS's bits alone and restore them on exit
+03165a  H RW  warn  bclr.b #$6, $fffffa09.l            MFP_IERB                                      MFP interrupt enable/pending/mask: leave TOS's bits alone and restore them on exit
+031662  H RW  warn  bclr.b #$6, $fffffa15.l            MFP_IMRB                                      MFP interrupt enable/pending/mask: leave TOS's bits alone and restore them on exit
+03166a  H W   warn  move.l $31556.l, $118.l            VECTOR $118                                   writes the MFP ACIA (IKBD/MIDI) vector: replaces TOS's handler; restore it on exit
+031674  H RW  warn  bset.b #$6, $fffffa09.l            MFP_IERB                                      MFP interrupt enable/pending/mask: leave TOS's bits alone and restore them on exit
+03167c  H RW  warn  bset.b #$6, $fffffa15.l            MFP_IMRB                                      MFP interrupt enable/pending/mask: leave TOS's bits alone and restore them on exit
+0317d8  H RW  warn  bclr.b #$6, $fffffa11.l            MFP_ISRB                                      MFP interrupt enable/pending/mask: leave TOS's bits alone and restore them on exit
+031b6a  H P   info  lea.l $ffff8240.l, a0              PAL0                                          pointer to PAL0 loaded: ST palette (STE: 4 bits, LSB extra): all machines; a movem past $ff825e runs into the shift mode
+031b76  H R   info  move.l (a0)+, (a1)+                PAL0+PAL1                      a0=$ffff8240@31b6a ST palette (STE: 4 bits, LSB extra): all machines; a movem past $ff825e runs into the shift mode
+031b78  H R   info  move.l (a0)+, (a1)+                PAL2+PAL3                      a0=$ffff8244@31b6a ST palette (STE: 4 bits, LSB extra): all machines; a movem past $ff825e runs into the shift mode
+031b7a  H R   info  move.l (a0)+, (a1)+                PAL4+PAL5                      a0=$ffff8248@31b6a ST palette (STE: 4 bits, LSB extra): all machines; a movem past $ff825e runs into the shift mode
+031b7c  H R   info  move.l (a0)+, (a1)+                PAL6+PAL7                      a0=$ffff824c@31b6a ST palette (STE: 4 bits, LSB extra): all machines; a movem past $ff825e runs into the shift mode
+031b7e  H R   info  move.l (a0)+, (a1)+                PAL8+PAL9                      a0=$ffff8250@31b6a ST palette (STE: 4 bits, LSB extra): all machines; a movem past $ff825e runs into the shift mode
+031b80  H R   info  move.l (a0)+, (a1)+                PAL10+PAL11                    a0=$ffff8254@31b6a ST palette (STE: 4 bits, LSB extra): all machines; a movem past $ff825e runs into the shift mode
+031b82  H R   info  move.l (a0)+, (a1)+                PAL12+PAL13                    a0=$ffff8258@31b6a ST palette (STE: 4 bits, LSB extra): all machines; a movem past $ff825e runs into the shift mode
+031b84  H R   info  move.l (a0)+, (a1)+                PAL14+PAL15                    a0=$ffff825c@31b6a ST palette (STE: 4 bits, LSB extra): all machines; a movem past $ff825e runs into the shift mode
+031bb8  H R   info  move.b $ffff8203.l, $31a19.l       VBASE_MID                                     screen base high/mid (TT/Falcon follow the live register at once; an ST/STE latches per frame)
+031bc2  H R   info  move.b $ffff8201.l, $31a18.l       VBASE_HI                                      screen base high/mid (TT/Falcon follow the live register at once; an ST/STE latches per frame)
+031bd4  H W   info  move.b d0, $ffff8203.l             VBASE_MID                                     screen base high/mid (TT/Falcon follow the live register at once; an ST/STE latches per frame)
+031be2  H W   info  move.b d0, $ffff8201.l             VBASE_HI                                      screen base high/mid (TT/Falcon follow the live register at once; an ST/STE latches per frame)
+031c28  H R   info  move.b $ffff8260.l, $31a17.l       SHIFT                                         resolution: TT/Falcon map the ST modes; a monochrome ST can only run mode 2
+031c32  H W   info  move.b #$0, $ffff8260.l            SHIFT                                         resolution: TT/Falcon map the ST modes; a monochrome ST can only run mode 2
+031d88  H W   warn  move.l #$31fb6, $80.l              VECTOR $80                                    writes the trap #0 vector: replaces TOS's handler; restore it on exit
+031e7e  H W   info  move.b $31a17.l, $ffff8260.l       SHIFT                                         resolution: TT/Falcon map the ST modes; a monochrome ST can only run mode 2
+031e88  H W   info  move.b $31a18.l, $ffff8201.l       VBASE_HI                                      screen base high/mid (TT/Falcon follow the live register at once; an ST/STE latches per frame)
+031e92  H W   info  move.b $31a19.l, $ffff8203.l       VBASE_MID                                     screen base high/mid (TT/Falcon follow the live register at once; an ST/STE latches per frame)
+031e9c  H P   info  lea.l $ffff8240.l, a1              PAL0                                          pointer to PAL0 loaded: ST palette (STE: 4 bits, LSB extra): all machines; a movem past $ff825e runs into the shift mode
+031ea8  H W   info  move.l (a0)+, (a1)+                PAL0+PAL1                      a1=$ffff8240@31e9c ST palette (STE: 4 bits, LSB extra): all machines; a movem past $ff825e runs into the shift mode
+031eaa  H W   info  move.l (a0)+, (a1)+                PAL2+PAL3                      a1=$ffff8244@31e9c ST palette (STE: 4 bits, LSB extra): all machines; a movem past $ff825e runs into the shift mode
+031eac  H W   info  move.l (a0)+, (a1)+                PAL4+PAL5                      a1=$ffff8248@31e9c ST palette (STE: 4 bits, LSB extra): all machines; a movem past $ff825e runs into the shift mode
+031eae  H W   info  move.l (a0)+, (a1)+                PAL6+PAL7                      a1=$ffff824c@31e9c ST palette (STE: 4 bits, LSB extra): all machines; a movem past $ff825e runs into the shift mode
+031eb0  H W   info  move.l (a0)+, (a1)+                PAL8+PAL9                      a1=$ffff8250@31e9c ST palette (STE: 4 bits, LSB extra): all machines; a movem past $ff825e runs into the shift mode
+031eb2  H W   info  move.l (a0)+, (a1)+                PAL10+PAL11                    a1=$ffff8254@31e9c ST palette (STE: 4 bits, LSB extra): all machines; a movem past $ff825e runs into the shift mode
+031eb4  H W   info  move.l (a0)+, (a1)+                PAL12+PAL13                    a1=$ffff8258@31e9c ST palette (STE: 4 bits, LSB extra): all machines; a movem past $ff825e runs into the shift mode
+031eb6  H W   info  move.l (a0)+, (a1)+                PAL14+PAL15                    a1=$ffff825c@31e9c ST palette (STE: 4 bits, LSB extra): all machines; a movem past $ff825e runs into the shift mode
+031ed8  H W   warn  move.b #$0, $fa1b.w                MFP_TBCR                                      MFP timers: C = TOS 200 Hz tick, D = RS-232, B = HBL; changing them skews TOS timing
+031ede  H RW  warn  bclr.b #$0, $fa0f.w                MFP_ISRA                                      MFP interrupt enable/pending/mask: leave TOS's bits alone and restore them on exit
+031f0c  H P   warn  lea.l $fa07.w, a0                  MFP_IERA                                      pointer to MFP_IERA loaded: MFP interrupt enable/pending/mask: leave TOS's bits alone and restore them on exit
+031f10  H W   warn  movep.w d0, $0(a0)                 MFP_IERA+MFP_IERB              a0=$fffffa07@31f0c MFP interrupt enable/pending/mask: leave TOS's bits alone and restore them on exit
+031fa4  H P   warn  lea.l $fa07.w, a0                  MFP_IERA                                      pointer to MFP_IERA loaded: MFP interrupt enable/pending/mask: leave TOS's bits alone and restore them on exit
+031fac  H W   warn  movep.w d0, $0(a0)                 MFP_IERA+MFP_IERB              a0=$fffffa07@31fa4 MFP interrupt enable/pending/mask: leave TOS's bits alone and restore them on exit
+031fe2  H W   warn  move.l $31b4c.l, $80.l             VECTOR $80                                    writes the trap #0 vector: replaces TOS's handler; restore it on exit
+0320a8  H W   warn  move.l #$320e6, $60.l              VECTOR $60                                    writes the spurious vector: replaces TOS's handler; restore it on exit
+0320b2  H P   warn  lea.l $fa07.w, a0                  MFP_IERA                                      pointer to MFP_IERA loaded: MFP interrupt enable/pending/mask: leave TOS's bits alone and restore them on exit
+0320b6  H R   warn  movep.w $0(a0), d0                 MFP_IERA+MFP_IERB              a0=$fffffa07@320b2 MFP interrupt enable/pending/mask: leave TOS's bits alone and restore them on exit
+0320ca  H W   warn  movep.w d1, $0(a0)                 MFP_IERA+MFP_IERB              a0=$fffffa07@320b2 MFP interrupt enable/pending/mask: leave TOS's bits alone and restore them on exit
+0320d2  H P   warn  lea.l $fa07.w, a0                  MFP_IERA                                      pointer to MFP_IERA loaded: MFP interrupt enable/pending/mask: leave TOS's bits alone and restore them on exit
+0320dc  H W   warn  movep.w d0, $0(a0)                 MFP_IERA+MFP_IERB              a0=$fffffa07@320d2 MFP interrupt enable/pending/mask: leave TOS's bits alone and restore them on exit
+
+summary (level, group, machines: findings, first address):
+  warn  MFP_IRQ            all                                    38                  first $2232a
+  warn  MFP_IRQ            all                                     6 (pointer loads)  first $22326
+  warn  MFP_TIMER          all                                    23                  first $2c7a2
+  warn  VECTOR             all                                    15                  first $1007e
+  info  ACIA_IKBD          all                                     2                  first $31450
+  info  ACIA_MIDI          all                                     1                  first $31542
+  info  PALETTE            all                                    65                  first $106ca
+  info  PALETTE            all                                     5 (pointer loads)  first $104ca
+  info  SHIFT_MODE         all                                     3                  first $31c28
+  info  VIDEO_BASE         all                                    10                  first $2c7e4
+  info  YM_DATA            all                                     6                  first $300f0
+  info  YM_SELECT          all                                    35                  first $30072
+  info  YM_SELECT          all                                     5 (pointer loads)  first $3006a
+
+total 214 lines: 198 accesses/vector writes (64 low-confidence), 16 pointer loads; 0 crit

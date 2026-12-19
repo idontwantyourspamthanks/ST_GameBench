@@ -1,9 +1,5 @@
 #!/usr/bin/env python3
-"""
-Package Flood STE Enhanced v1.1 into:
-  - dist/Flood_hd_v1.1.zip      (Hard-drive folder: FLO.PRG + AM_MUS.BIN + AM_SFX.BIN + game data)
-  - dist/Flood_floppy_v1.1.zip  (Auto-booting 720 KB Atari ST/STE floppy image Flood_v1.1.st)
-"""
+"""Build local Flood HD, floppy and standalone hard disk packages."""
 import argparse
 import os
 import shutil
@@ -26,29 +22,26 @@ def make_readme(version: str) -> str:
 ======================================
 
 Original game: Bullfrog Productions / Electronic Arts (1990)
-Target: 1 MB Atari STE (also runs cleanly on ST, Mega ST, Mega STE, TT, Falcon)
+Target: Atari STE with 1 MB or more
 
 What's new in {version}:
-- True 50.0 Hz STE hardware 1-pixel scrolling (VBASE + HSCROLL + LINEWID) with
-  corkscrew ring buffers, Timer B line-191 HBLANK-synced HUD split, 50 Hz sprite
-  interpolation, and smoothly damped 1-pixel camera (authentic 25.0 Hz physics).
+- The STE renderer prepares the HUD in each off-screen playfield. It no longer
+  depends on Timer B or a mid-scanout screen address change.
+- Level changes restore the loading screen and palette together. If the
+  extra 32 KB is unavailable, the last playfield stays visible during loading.
+- Gameplay targets 25 updates per second at PAL refresh with interpolated
+  frames when time permits. Joystick event reporting includes overrun recovery.
 - STE Blitter acceleration for tilemap redraw (with 21-tile cached-background
   fast path) and 32x32 masked sprites (automatic CPU fallback on plain ST).
 - Smooth 1-pixel horizontal scrolling following Quiffy continuously via the
   STE Blitter barrel shifter (FXSR) + pixel-aligned water overlay (replaces
   the ST original's jerky 128-pixel chunk jumps).
-- Fixed 25.0 Hz VBL frame pacing: eliminates 8 MHz slowdowns (17.5 -> 25.0 fps)
-  and caps fast machines (16 MHz Mega STE, 32 MHz TT, Falcon) to authentic speed
-  instead of running at 2.5x-2.9x speed.
 - Full Amiga 4-channel stereo audio on STE DMA (12,517 Hz):
   * Authentic Amiga title, high-score, and ending music (TRACK.DA + INSTR.DA)
   * Authentic Amiga 4-channel stereo in-game SFX (FLDFX.DU + FLDFX.IN)
   * Automatic fallback to ST YM audio on plain ST (with Falcon YM-mirror fix).
 - Restored Amiga 12-bit STE palettes for tilesets B and C (ST originally
   duplicated tileset A's palette across all three slots).
-- Zero-lag IKBD Joystick Event Reporting ($14) with overrun-safe ISR and
-  shorter Blitter HOG chunks (eliminates 1-frame polling lag when exiting
-  water / wrapping ledges, matching Amiga responsiveness).
 - Fixed staircase walk-animation aliasing (pauses walk-cycle counter during
   dry mid-air drops so Quiffy animates cleanly on every step).
 
@@ -58,7 +51,7 @@ How to run:
 """
 
 
-def package(version: str = "v1.1.1"):
+def package(version: str = "v1.2.3"):
     # Ensure fresh build
     subprocess.run(["python3", str(ROOT / "tools" / "build_flood.py")], check=True)
     DIST.mkdir(parents=True, exist_ok=True)
@@ -143,6 +136,6 @@ Recommended:
 
 if __name__ == "__main__":
     ap = argparse.ArgumentParser()
-    ap.add_argument("--version", default="v1.2.2")
+    ap.add_argument("--version", default="v1.2.3")
     args = ap.parse_args()
     package(args.version)

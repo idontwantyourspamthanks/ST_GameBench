@@ -1,0 +1,4 @@
+interface:
+  display_name: "Atari ST on MiSTer"
+  short_description: "Test ST games and diagnose MiSTer crashes and stutter"
+  default_prompt: "Use $st-mister-test to reproduce and diagnose this Atari ST game failure on MiSTer."

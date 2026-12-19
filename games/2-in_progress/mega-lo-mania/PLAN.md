@@ -89,3 +89,14 @@
   - Blitter HOG <= 0.5 ms vs. IKBD ACIA stability.
   - Falcon 030 TOS 4.02 (14 MB) VIDEL, crossbar (`$ff8930`), and 68030 (`rte` / `cflush`) verification.
 - Package HD zip, standalone auto-booting `.vhd` (via `tools/make_game_vhds.py`), and `.st`/`.msa` floppy set (verified via `tools/check_floppy.py`).
+
+---
+
+## 9. Evaluated & Declined — STinG (TCP/IP)
+
+Direct STinG UDP/TCP support is **not worth implementing** for Mega Lo Mania due to low-RAM and TOS conflicts:
+
+- `STING.PRG` and its `.STX` drivers load into low TPA RAM (`~$018000..$050000`) and rely on TOS's 200 Hz Timer C (`$114` / `etv_timer`) chain to poll network hardware (EtherNEC, NetUSBee, SLIP/PPP).
+- Mega Lo Mania is a non-relocatable bare-metal binary hard-wired to `$004000..$0a5fff` that kills TOS and swaps TOS low RAM (including `STING.PRG`) out to `$180000` during gameplay via `tos_in`/`tos_out`.
+- Swapping 100+ KB of RAM back and forth during gameplay to poll STinG would take ~10–15 ms per swap, stalling 12.5 kHz STE DMA audio and tanking FPS.
+- If LAN/Internet play is ever desired for Mega Lo Mania, use an **external MIDI-over-UDP bridge** (leaving the existing 31,250 baud MIDI Ring code unchanged) or a **bare-metal RS-232 WiFi-modem driver** instead.

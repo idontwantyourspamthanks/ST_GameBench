@@ -198,9 +198,11 @@ def build(out_dir: Path, disable_blitter: bool = False):
 
     # 2. Assemble flood_patch.s -> TOS .PRG
     tmp_tos = ROOT / "work" / "flood_patch.tos"
-    tmp_tos.parent.mkdir(parents=True, exist_ok=True)
+    listing = ROOT / "work/dumps/flood_patch.lst"
+    listing.parent.mkdir(parents=True, exist_ok=True)
     subprocess.run(
-        ["vasmm68k_mot", "-Ftos", "-m68000", "-spaces", "-quiet", "-o", str(tmp_tos), str(PATCH_ASM)],
+        ["vasmm68k_mot", "-Ftos", "-m68000", "-spaces", "-quiet",
+         "-L", str(listing), "-o", str(tmp_tos), str(PATCH_ASM)],
         check=True,
     )
     ptos = tmp_tos.read_bytes()
@@ -291,6 +293,7 @@ def build(out_dir: Path, disable_blitter: bool = False):
         (220, 0x0C270),                      # ptr_water_active (DATA, RAM $1e7e6)
         (228, 0x0263E),                      # ptr_orig_dissolve (TEXT, RAM $14bb4)
         (236, 0x0AF1E),                      # ptr_orig_load_level (TEXT, RAM $1d494)
+        (240, 0x0B12A),                      # ptr_disk_busy (DATA, set during GEMDOS Fread helper)
     ]
     for slot_off, target in ptrs:
         struct.pack_into(">I", pt_body, slot_off, target)
@@ -307,6 +310,32 @@ def build(out_dir: Path, disable_blitter: bool = False):
 
     def remove_relocs_in(start: int, end: int):
         relocs[:] = [r for r in relocs if not (start <= r < end)]
+
+    # Replace original FLO.FIC broken VBL floppy motor-off at text+$00f2..+$0126:
+    # `ori.b #$6,$8802.w` read $FF from write-only $8802 and fired blindly at VBL 50
+    # ignoring _flock ($43e.w) and disk_busy, deselecting drive A mid-seek on Falcon!
+    # Safe replacement runs inside patch_vbl_audio.
+    remove_relocs_in(0x00F2, 0x0126)
+    patch_bytes(0x00F2, bytes([0x60, 0x32]) + b"\x4e\x71" * 25)
+
+    # Fix 24-bit frontbuf init at text+$0092..+$00a4:
+    # Original `move.l $8200.w, d0; move.l d0, $c5c2.l; lsl.w #8, d0` left the
+    # unused top byte $ffff8200.b ($FF on real STE & MiSTer) in frontbuf, yielding
+    # $FF3F8000 instead of $003F8000. HDDRIVER rejected $FF3F8000 on HSS.SCR Fread.
+    saved_vbase_off = 0x0000C5C2 + patch_size
+    assert struct.unpack(">I", full_body[0x009E:0x00A2])[0] == saved_vbase_off
+    remove_relocs_in(0x0092, 0x00A4)
+    patch_bytes(
+        0x0092,
+        struct.pack(">HHHIHHI", 0x2038, 0x8200, 0x23C0, saved_vbase_off, 0xE148, 0x0280, 0x00FFFFFF),
+        reloc_offsets=(6,),
+    )
+
+    # Harden bf_unpack loop termination at text+$2634:
+    # Change `bne.b $2600` (66 ca) to `bhi.b $2600` (62 ca) so `cmp.w d3, d2`
+    # stops as soon as d3 >= d2 instead of wrapping past end-of-RAM on corrupt input.
+    assert full_body[0x2634:0x2636] == b"\x66\xca"
+    patch_bytes(0x2634, b"\x62\xca")
 
     # Hook 0: Copy-protection bypass (text+$0c64: bra.b +$48)
     patch_bytes(0x0C64, bytes([0x60, 0x48]))
@@ -360,7 +389,7 @@ def build(out_dir: Path, disable_blitter: bool = False):
         remove_relocs_in(0x0FEA, 0x0FF0)
         patch_bytes(0x0FEA, struct.pack(">HI", 0x4EB9, patch_base + 224), reloc_offsets=(2,))
 
-        # Hook 10d: Disable HW Scroll / Timer B during mid-game level disk load (text+$0fc4 = RAM $01353a, 6 bytes)
+        # Hook 10d: Publish the loading screen before mid-game disk access (text+$0fc4 = RAM $01353a, 6 bytes)
         remove_relocs_in(0x0FC4, 0x0FCA)
         patch_bytes(0x0FC4, struct.pack(">HI", 0x4EB9, patch_base + 232), reloc_offsets=(2,))
 
