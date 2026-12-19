@@ -162,6 +162,8 @@ ptr_orig_victory:  dc.l 0               ; +336 (FLO.FIC +$2a5c)
 ptr_orig_hss_draw: dc.l 0               ; +340 (FLO.FIC +$64e8)
         bra.w   patch_hss_vbl_sync      ; +344 (FLO.FIC +$6528: live HSS name-entry sync)
 ptr_orig_wait_vbl: dc.l 0               ; +348 (FLO.FIC +$0166)
+ptr_hss_names:     dc.l 0               ; +352 (FLO.FIC DATA +$c1a8, 60 B)
+ptr_hss_scores:    dc.l 0               ; +356 (FLO.FIC DATA +$c1ee, 20 B)
 
 ; ============================================================================
 ; 1. Machine Init — _MCH cookie, ST-Low switch, Mxalloc, 25 kHz DMA, 50 Hz Lin
@@ -487,6 +489,13 @@ patch_init:
 .init_cache_flush:
         bsr.w   cache_flush_030
         bset.b  #7, diag_flags+3
+        ; Load persistent High-Score table (FLOOD030.HIS) if present & valid
+        bsr.w   hss_load_file
+        ; Try Falcon 030 DSP 56001 49,170 Hz 16-bit stereo audio engine (falls back cleanly to DMA)
+        tst.b   is_falcon
+        beq.s   .init_no_dsp
+        bsr.w   am_dsp_init
+.init_no_dsp:
         ; Initialize Milestone 2/3 256-color engine (loads AM_GFX.BIN, switches TT Low / Falcon VIDEL 256c)
         bsr.w   gfx256_init
         movem.l (a7)+, d0-d7/a0-a6
@@ -958,12 +967,12 @@ draw_credit_banner:
         addq.w  #1, d0
         move.w  d5, d1
         addq.w  #5, d1
-        bsr.s   .plot_black
+        bsr.w   st_plot_black
         move.w  d4, d0
         add.w   d7, d0
         move.w  d5, d1
         addq.w  #4, d1
-        bsr.s   .plot_white
+        bsr.w   st_plot_white
 .cb_next_px:
         add.b   d6, d6
         addq.w  #1, d7
@@ -979,7 +988,7 @@ draw_credit_banner:
         movem.l (a7)+, d0-d7/a0-a4
         rts
 
-.plot_black:
+st_plot_black:
         mulu.w  #160, d1
         move.w  d0, d2
         lsr.w   #4, d2
@@ -998,7 +1007,7 @@ draw_credit_banner:
         and.w   d3, (a4)
         rts
 
-.plot_white:
+st_plot_white:
         mulu.w  #160, d1
         move.w  d0, d2
         lsr.w   #4, d2
@@ -1016,32 +1025,246 @@ draw_credit_banner:
         or.w    d3, (a4)
         rts
 
-credit_str:     dc.b    "enhanced by dad_prg 030 v0.6",0
-credit_chars:   dc.b    "enhacdbypgrv1.0_23456",0
+credit_str:     dc.b    "enhanced by dad_prg 030 v0.7",0
+credit_chars:   dc.b    "ABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789._",0
         even
 credit_glyphs:
-        dc.b    $70,$88,$f8,$80,$78     ; e
-        dc.b    $00,$f0,$88,$88,$88     ; n
-        dc.b    $80,$f0,$88,$88,$88     ; h
-        dc.b    $00,$78,$88,$88,$78     ; a
-        dc.b    $00,$78,$80,$80,$78     ; c
-        dc.b    $08,$78,$88,$88,$78     ; d
-        dc.b    $80,$f0,$88,$88,$f0     ; b
-        dc.b    $88,$88,$78,$08,$70     ; y
-        dc.b    $00,$f0,$88,$f0,$80     ; p
-        dc.b    $78,$88,$78,$08,$70     ; g
-        dc.b    $00,$70,$80,$80,$80     ; r
-        dc.b    $00,$88,$88,$50,$20     ; v
-        dc.b    $20,$60,$20,$20,$70     ; 1
-        dc.b    $00,$00,$00,$00,$20     ; .
+        dc.b    $70,$88,$f8,$88,$88     ; A
+        dc.b    $f0,$88,$f0,$88,$f0     ; B
+        dc.b    $78,$80,$80,$80,$78     ; C
+        dc.b    $f0,$88,$88,$88,$f0     ; D
+        dc.b    $f8,$80,$f0,$80,$f8     ; E
+        dc.b    $f8,$80,$f0,$80,$80     ; F
+        dc.b    $78,$80,$98,$88,$78     ; G
+        dc.b    $88,$88,$f8,$88,$88     ; H
+        dc.b    $70,$20,$20,$20,$70     ; I
+        dc.b    $38,$10,$10,$90,$60     ; J
+        dc.b    $88,$90,$e0,$90,$88     ; K
+        dc.b    $80,$80,$80,$80,$f8     ; L
+        dc.b    $88,$d8,$a8,$88,$88     ; M
+        dc.b    $88,$c8,$a8,$98,$88     ; N
+        dc.b    $70,$88,$88,$88,$70     ; O
+        dc.b    $f0,$88,$f0,$80,$80     ; P
+        dc.b    $70,$88,$a8,$90,$68     ; Q
+        dc.b    $f0,$88,$f0,$90,$88     ; R
+        dc.b    $78,$80,$70,$08,$f0     ; S
+        dc.b    $f8,$20,$20,$20,$20     ; T
+        dc.b    $88,$88,$88,$88,$70     ; U
+        dc.b    $88,$88,$88,$50,$20     ; V
+        dc.b    $88,$88,$a8,$d8,$88     ; W
+        dc.b    $88,$50,$20,$50,$88     ; X
+        dc.b    $88,$50,$20,$20,$20     ; Y
+        dc.b    $f8,$10,$20,$40,$f8     ; Z
         dc.b    $70,$88,$88,$88,$70     ; 0
-        dc.b    $00,$00,$00,$00,$f8     ; _
+        dc.b    $20,$60,$20,$20,$70     ; 1
         dc.b    $f0,$08,$70,$80,$f8     ; 2
         dc.b    $f0,$08,$70,$08,$f0     ; 3
         dc.b    $90,$90,$f8,$10,$10     ; 4
         dc.b    $f8,$80,$f0,$08,$f0     ; 5
         dc.b    $78,$80,$f0,$88,$70     ; 6
+        dc.b    $f8,$08,$10,$20,$20     ; 7
+        dc.b    $70,$88,$70,$88,$70     ; 8
+        dc.b    $70,$88,$78,$08,$70     ; 9
+        dc.b    $00,$00,$00,$00,$20     ; .
+        dc.b    $00,$00,$00,$00,$f8     ; _
         even
+
+toast_str_scan_on:  dc.b "SCANLINES ON",0
+toast_str_scan_off: dc.b "SCANLINES OFF",0
+toast_str_256_on:   dc.b "256 COLOR MODE",0
+toast_str_stlow:    dc.b "ST LOW FAST",0
+toast_str_aud_50k:  dc.b "AUDIO 50 KHZ",0
+toast_str_aud_25k:  dc.b "AUDIO 25 KHZ",0
+toast_str_dsp_49k:  dc.b "DSP 49 KHZ 16B",0
+toast_str_his_save: dc.b "SAVED SCORES",0
+fn_his_file:        dc.b "FLOOD030.HIS",0
+        even
+toast_timer:    dc.w    0
+toast_ptr:      dc.l    0
+
+; set_toast(a0 = string ptr) — show toast for ~1.5s (75 frames)
+set_toast:
+        move.l  a0, toast_ptr
+        move.w  #75, toast_timer
+        rts
+
+; draw_toast_stlow — draw active toast onto ST-Low cur_lin_back (160 B/line)
+draw_toast_stlow:
+        tst.w   toast_timer
+        beq.w   .dts_ret
+        subq.w  #1, toast_timer
+        movem.l d0-d7/a0-a4, -(a7)
+        move.l  cur_lin_back(pc), a3
+        move.l  toast_ptr(pc), a2
+        move.l  a2, d0
+        beq.s   .dts_done
+        moveq   #4, d4
+.dts_ch:
+        moveq   #0, d0
+        move.b  (a2)+, d0
+        beq.s   .dts_done
+        cmp.b   #'a', d0
+        blo.s   .dts_up
+        cmp.b   #'z', d0
+        bhi.s   .dts_up
+        subi.b  #32, d0
+.dts_up:
+        lea     credit_chars(pc), a0
+        moveq   #0, d1
+.dts_fd:
+        move.b  (a0)+, d2
+        beq.s   .dts_sp
+        cmp.b   d2, d0
+        beq.s   .dts_hit
+        addq.w  #1, d1
+        bra.s   .dts_fd
+.dts_hit:
+        move.w  d1, d2
+        add.w   d1, d1
+        add.w   d1, d1
+        add.w   d2, d1
+        lea     credit_glyphs(pc), a1
+        adda.w  d1, a1
+        moveq   #0, d5
+.dts_row:
+        move.b  (a1)+, d6
+        moveq   #0, d7
+.dts_col:
+        btst    #7, d6
+        beq.s   .dts_npx
+        move.w  d4, d0
+        add.w   d7, d0
+        addq.w  #1, d0
+        move.w  d5, d1
+        addq.w  #5, d1
+        bsr.w   st_plot_black
+        move.w  d4, d0
+        add.w   d7, d0
+        move.w  d5, d1
+        addq.w  #4, d1
+        bsr.w   st_plot_white
+.dts_npx:
+        add.b   d6, d6
+        addq.w  #1, d7
+        cmp.w   #5, d7
+        blt.s   .dts_col
+        addq.w  #1, d5
+        cmp.w   #5, d5
+        blt.s   .dts_row
+.dts_sp:
+        addq.w  #6, d4
+        bra.s   .dts_ch
+.dts_done:
+        movem.l (a7)+, d0-d7/a0-a4
+.dts_ret:
+        rts
+
+; ----------------------------------------------------------------------------
+; Persistent High-Score Table: FLOOD030.HIS (88 B = "FLHS" + 60B names + 20B scores + 4B sum)
+; ----------------------------------------------------------------------------
+hss_load_file:
+        movem.l d0-d3/a0-a3, -(a7)
+        move.l  ptr_hss_names(pc), d0
+        beq.w   .hlf_ret
+        move.l  ptr_hss_scores(pc), d0
+        beq.w   .hlf_ret
+        clr.w   -(a7)                   ; Fopen read-only
+        pea     fn_his_file(pc)
+        move.w  #$3d, -(a7)
+        trap    #1
+        addq.l  #8, a7
+        tst.l   d0
+        bmi.w   .hlf_ret
+        move.w  d0, d3
+        pea     his_buf(pc)
+        move.l  #88, -(a7)
+        move.w  d3, -(a7)
+        move.w  #$3f, -(a7)             ; Fread
+        trap    #1
+        lea     12(a7), a7
+        move.l  d0, d2
+        move.w  d3, -(a7)
+        move.w  #$3e, -(a7)             ; Fclose
+        trap    #1
+        addq.l  #4, a7
+        cmp.l   #88, d2
+        bne.s   .hlf_ret
+        lea     his_buf(pc), a0
+        cmp.l   #'FLHS', (a0)
+        bne.s   .hlf_ret
+        ; Verify 32-bit additive checksum of bytes 0..83
+        moveq   #0, d0
+        moveq   #20, d1
+        move.l  a0, a1
+.hlf_sum:
+        add.l   (a1)+, d0
+        dbra    d1, .hlf_sum
+        cmp.l   84(a0), d0
+        bne.s   .hlf_ret
+        ; Valid! Copy 60 B names + 20 B scores into live game tables
+        addq.l  #4, a0
+        move.l  ptr_hss_names(pc), a1
+        moveq   #14, d1
+.hlf_cn:
+        move.l  (a0)+, (a1)+
+        dbra    d1, .hlf_cn
+        move.l  ptr_hss_scores(pc), a1
+        moveq   #4, d1
+.hlf_cs:
+        move.l  (a0)+, (a1)+
+        dbra    d1, .hlf_cs
+.hlf_ret:
+        movem.l (a7)+, d0-d3/a0-a3
+        rts
+
+hss_save_file:
+        movem.l d0-d3/a0-a3, -(a7)
+        move.l  ptr_hss_names(pc), d0
+        beq.w   .hsf_ret
+        move.l  ptr_hss_scores(pc), d0
+        beq.w   .hsf_ret
+        lea     his_buf(pc), a0
+        move.l  #'FLHS', (a0)+
+        move.l  ptr_hss_names(pc), a1
+        moveq   #14, d1
+.hsf_cn:
+        move.l  (a1)+, (a0)+
+        dbra    d1, .hsf_cn
+        move.l  ptr_hss_scores(pc), a1
+        moveq   #4, d1
+.hsf_cs:
+        move.l  (a1)+, (a0)+
+        dbra    d1, .hsf_cs
+        lea     his_buf(pc), a1
+        moveq   #0, d0
+        moveq   #20, d1
+.hsf_sum:
+        add.l   (a1)+, d0
+        dbra    d1, .hsf_sum
+        move.l  d0, (a0)
+        clr.w   -(a7)                   ; normal file
+        pea     fn_his_file(pc)
+        move.w  #$3c, -(a7)             ; Fcreate
+        trap    #1
+        addq.l  #8, a7
+        tst.l   d0
+        bmi.s   .hsf_ret
+        move.w  d0, d3
+        pea     his_buf(pc)
+        move.l  #88, -(a7)
+        move.w  d3, -(a7)
+        move.w  #$40, -(a7)             ; Fwrite
+        trap    #1
+        lea     12(a7), a7
+        move.w  d3, -(a7)
+        move.w  #$3e, -(a7)             ; Fclose
+        trap    #1
+        addq.l  #4, a7
+.hsf_ret:
+        movem.l (a7)+, d0-d3/a0-a3
+        rts
+
+his_buf:        ds.b    88
 
 ; --- Hook: High-Score screen (FLO.FIC +$06a2: replaces jsr set_pal(4)) ---
 ; Note: Skip ST set_pal(4) in 256-color mode so ST $ff8240 -> TT $ff8400
@@ -1066,10 +1289,12 @@ patch_hss_sync_hook:
         move.l  ptr_orig_hss_draw(pc), a0
         jsr     (a0)
         bsr.w   gfx256_sync_hss_text
+        bsr.w   hss_save_file
         rts
 .phs_st:
         move.l  ptr_orig_hss_draw(pc), a0
         jsr     (a0)
+        bsr.w   hss_save_file
         rts
 
 ; --- Hook: Live HSS name-entry VBL wait (FLO.FIC +$6528: jsr $0166) ---
@@ -1154,6 +1379,14 @@ patch_exit_hook:
         clr.b   DMA_CTRL.w
         clr.b   am_dma_ready
 .no_dma_stop:
+        tst.b   is_falcon
+        beq.s   .no_xbar_rst
+        clr.b   dsp_audio_active
+        move.w  #$0001, $ffff8930.w
+        clr.w   $ffff8932.w
+        clr.b   $ffff8935.w
+        clr.b   $ffff8921.w
+.no_xbar_rst:
         tst.b   has_256
         beq.s   .exit_st_rez
         bsr.w   gfx256_exit
@@ -1265,6 +1498,11 @@ vpaula_stop_all:
 ;                and 25,033 Hz linearly interpolated stereo DMA mixer!
 ; ============================================================================
 patch_vbl_audio:
+        ; Poll Falcon 030 Jaguar Joypad Port A ($ffff9200/$ffff9202) — never touches TT030!
+        tst.b   is_falcon
+        beq.s   .vbl_no_jag
+        bsr.w   poll_jagpad_falcon
+.vbl_no_jag:
         tst.b   v256_title_mode
         beq.s   .vbl_no_t256
         bsr.w   gfx256_sync_title_menu
@@ -1342,6 +1580,8 @@ patch_vbl_audio:
         jmp     (a0)
 
 .run_dma_vbl:
+        tst.b   dsp_audio_active
+        bne.w   vbl_dsp_audio
         ; Atomically read 24-bit live DMA playback cursor
 .rd_cnt:
         moveq   #0, d0
@@ -1404,6 +1644,11 @@ patch_vbl_audio:
         bsr.s   run_am_tick
         move.l  4(a7), a4
         bsr.s   mix_250_stereo_interp
+        ; Fast 1-pole underwater low-pass filter on TT030/Falcon DMA when submerged!
+        tst.b   underwater_audio
+        beq.s   .no_dma_lpf
+        bsr.w   apply_dma_underwater_lpf
+.no_dma_lpf:
         move.l  (a7)+, a5
         addq.l  #4, a7
         addq.l  #1, diag_dma_slots
@@ -1813,6 +2058,8 @@ patch_ikbd_isr:
         move.b  d1, ikbd_state
         bra.s   .ikbd_loop
 .state_joy1:
+        move.b  d0, ikbd_joy1_byte
+        or.b    jag_joy_byte(pc), d0
         move.l  ptr_joy_byte(pc), a0
         move.b  d0, (a0)
         clr.b   ikbd_state
@@ -1913,6 +2160,7 @@ patch_anim_step:
 ; ============================================================================
 lin50_disable:
         clr.b   lin50_active
+        clr.b   underwater_audio
         clr.l   disp_palette
         clr.l   next_palette
         clr.b   lin_pending_swap
@@ -1942,8 +2190,23 @@ patch_load_level_hook:
         clr.b   bg_valid
         tst.b   has_256
         beq.s   .pl_st
+        movem.l d0-d7/a0-a6, -(a7)
         bsr.w   lin50_disable
+        ; Pre-draw native gold "LOADING LEVEL / PLEASE WAIT" box into frontbuf BEFORE
+        ; gfx256_show_title displays TITLE.SC so VBL can never paint a black rectangle!
+        lea     loading_box_str(pc), a0
+        move.l  ptr_frontbuf(pc), a1
+        move.l  (a1), a1
+        moveq   #$50, d2
+        moveq   #$12, d3
+        moveq   #$0a, d4
+        moveq   #$03, d1
+        move.l  ptr_orig_title(pc), a2
+        jsr     $130(a2)
         bsr.w   gfx256_show_title
+        bsr.w   gfx256_sync_title_menu
+        clr.b   v256_title_mode
+        movem.l (a7)+, d0-d7/a0-a6
         bra.w   .load
 .pl_st:
         tst.b   lin50_active
@@ -2013,6 +2276,13 @@ patch_lin50_flip:
         beq.s   .no_f7_tog
         clr.b   tog_scan_req
         bsr.w   gfx256_toggle_tt_scanlines
+        tst.b   is_tt
+        beq.s   .no_f7_tog
+        lea     toast_str_scan_off(pc), a0
+        tst.b   v256_tt_scanlines
+        beq.s   .f7_tst
+        lea     toast_str_scan_on(pc), a0
+.f7_tst: bsr.w  set_toast
 .no_f7_tog:
         ; Handle F8 live toggle: 256-color Deluxe <-> Fast ST-Low
         tst.b   tog_v256_req
@@ -2022,8 +2292,12 @@ patch_lin50_flip:
         beq.s   .f8_on
         bsr.w   gfx256_soft_exit_to_stlow
         clr.b   bg_valid
+        lea     toast_str_stlow(pc), a0
+        bsr.w   set_toast
         bra.s   .no_f8_tog
 .f8_on: bsr.w   gfx256_reenter
+        lea     toast_str_256_on(pc), a0
+        bsr.w   set_toast
 .no_f8_tog:
         ; Handle F9 live toggle: 25,033 Hz <-> 50,066 Hz stereo DMA
         tst.b   tog_50k_req
@@ -2234,17 +2508,34 @@ patch_lin50_dissolve:
         movem.l (a7)+, d0-d7/a0-a6
         rts
 
+; Write 24-bit ST-RAM address in d0.l directly to VBASE HW regs ($ff8201/$03/$0d).
+; Caller must hold SR >= $0700 so HI->MID->LO is atomic before next VBL latches it.
+latch_vbase_hw:
+        movem.l d0-d2, -(a7)
+        move.b  d0, d2
+        lsr.l   #8, d0
+        move.b  d0, d1
+        lsr.w   #8, d0
+        move.b  d0, $ffff8201.w         ; VBASE HI
+        move.b  d1, $ffff8203.w         ; VBASE MID (clears LO!)
+        move.b  d2, $ffff820d.w         ; VBASE LO (after MID!)
+        movem.l (a7)+, d0-d2
+        rts
+
 lin_wait_pending_vbl:
         tst.b   lin_pending_swap
         beq.s   .no_wait
         move.l  ptr_vbl_cnt(pc), a0
         move.l  lin_pending_vbl(pc), d1
         move.l  (a0), d0
-        cmp.l   d1, d0
+        sub.l   d1, d0
+        cmp.l   #1, d0
+        beq.s   .on_time
         bgt.s   .overran
 .wait_lp:
         cmp.l   (a0), d1
         bge.s   .wait_lp
+.on_time:
         clr.b   lin_pending_swap
         moveq   #0, d0
         rts
@@ -2259,7 +2550,9 @@ lin_wait_pending_vbl:
 lin_wait_1vbl_and_publish:
         move.w  sr, -(a7)
         ori.w   #$0700, sr
-        move.l  next_vbase(pc), disp_vbase
+        move.l  next_vbase(pc), d0
+        move.l  d0, disp_vbase
+        bsr.w   latch_vbase_hw          ; latch HW BEFORE VBL start reads $ff8201/$03/$0d!
         tst.l   next_palette
         beq.s   .lwp_np
         move.l  next_palette(pc), disp_palette
@@ -2278,7 +2571,9 @@ lin_wait_1vbl_and_publish:
 lin_publish_async:
         move.w  sr, -(a7)
         ori.w   #$0700, sr
-        move.l  next_vbase(pc), disp_vbase
+        move.l  next_vbase(pc), d0
+        move.l  d0, disp_vbase
+        bsr.w   latch_vbase_hw          ; latch HW BEFORE VBL start reads $ff8201/$03/$0d!
         tst.l   next_palette
         beq.s   .lpa_np
         move.l  next_palette(pc), disp_palette
@@ -2441,6 +2736,7 @@ render_lin50_subframe:
         bsr.w   render_lin50_sprites
         bsr.w   render_lin50_water
         bsr.w   copy_hud_linear
+        bsr.w   draw_toast_stlow
         rts
 
 ; --- Step 1a: Rebuild bg_cache (+ bg_air_cache) only, skip shift-out ---
@@ -2464,14 +2760,21 @@ render_lin50_bg:
         move.w  cur_fine_y(pc), d6      ; d6 = fine_y (0..15)
 
         tst.b   bg_valid
-        beq.s   .rb_rebuild
-        cmp.l   bg_last_a6(pc), a6
-        bne.s   .rb_rebuild
+        beq.w   .rb_rebuild
         cmp.w   bg_last_d6(pc), d6
-        bne.s   .rb_rebuild
+        bne.w   .rb_rebuild
         cmp.l   bg_last_d1(pc), d1
-        bne.s   .rb_rebuild
+        bne.w   .rb_rebuild
+        move.l  a6, d0
+        sub.l   bg_last_a6(pc), d0
+        beq.s   .rb_cmp_same
+        cmp.l   #1, d0
+        beq.w   .rb_inc_right
+        cmp.l   #-1, d0
+        beq.w   .rb_inc_left
+        bra.w   .rb_rebuild
 
+.rb_cmp_same:
         ; Byte-safe compare 13 x 21 visible tile IDs (catches animated/destroyed tiles!)
         move.l  a6, a0
         lea     bg_map_copy(pc), a1
@@ -2479,11 +2782,186 @@ render_lin50_bg:
 .rb_cmp_row:
         rept    21
         cmpm.b  (a0)+, (a1)+
-        bne.s   .rb_rebuild
+        bne.w   .rb_rebuild
         endr
         lea     $6b(a0), a0
         dbra    d3, .rb_cmp_row
         bra.w   .rb_shift_out
+
+; --- Incremental +1 column scroll right (shift cached 20 cols left, draw ONLY col 20) ---
+.rb_inc_right:
+        move.l  a6, a0
+        lea     bg_map_copy+1(pc), a1
+        moveq   #12, d3
+.rb_cr_row:
+        rept    20
+        cmpm.b  (a0)+, (a1)+
+        bne.w   .rb_rebuild
+        endr
+        lea     $6c(a0), a0             ; 128 - 20 = 108 ($6c)
+        addq.l  #1, a1                  ; 21 - 20 = 1
+        dbra    d3, .rb_cr_row
+        ; Snapshot new 13x21 map copy
+        move.l  a6, a0
+        lea     bg_map_copy(pc), a1
+        moveq   #12, d3
+.rb_sr_row:
+        rept    21
+        move.b  (a0)+, (a1)+
+        endr
+        lea     $6b(a0), a0
+        dbra    d3, .rb_sr_row
+        move.l  a6, bg_last_a6
+        ; Shift bg_cache left by 8 bytes (col 1..20 -> col 0..19)
+        movem.l d1/d6/a6, -(a7)
+        move.l  bg_cache_ptr(pc), a1
+        tst.b   has_blitter
+        beq.s   .rb_sr_cpu
+        lea     BLT_BASE.w, a4
+        move.l  #$ffffffff, BLT_ENDMASK1(a4)
+        move.w  #$ffff, BLT_ENDMASK3(a4)
+        move.w  #80, BLT_XCOUNT(a4)
+        move.w  #2, BLT_SRC_XINC(a4)
+        move.w  #2, BLT_DST_XINC(a4)
+        move.w  #10, BLT_SRC_YINC(a4)   ; 168 - 79*2 = 10
+        move.w  #10, BLT_DST_YINC(a4)
+        move.w  #$0203, BLT_HOP(a4)
+        clr.b   BLT_SKEW(a4)
+        lea     8(a1), a0
+        move.l  a0, BLT_SRC_ADDR(a4)
+        move.l  a1, BLT_DST_ADDR(a4)
+        moveq   #31, d3                 ; 32 x 6-line HOG chunks (<=0.25 ms!)
+.rb_sr_blt:
+        move.w  #6, BLT_YCOUNT(a4)
+        move.b  #$c0, BLT_LINE_NUM(a4)
+        dbra    d3, .rb_sr_blt
+        bra.s   .rb_sr_col
+.rb_sr_cpu:
+        lea     8(a1), a0
+        move.w  #191, d3
+.rb_sr_ln:
+        movem.l (a0)+, d0-d2/d4-d7/a2-a4
+        movem.l d0-d2/d4-d7/a2-a4, (a1)
+        movem.l (a0)+, d0-d2/d4-d7/a2-a4
+        movem.l d0-d2/d4-d7/a2-a4, 40(a1)
+        movem.l (a0)+, d0-d2/d4-d7/a2-a4
+        movem.l d0-d2/d4-d7/a2-a4, 80(a1)
+        movem.l (a0)+, d0-d2/d4-d7/a2-a4
+        movem.l d0-d2/d4-d7/a2-a4, 120(a1)
+        addq.l  #8, a0
+        lea     168(a1), a1
+        dbra    d3, .rb_sr_ln
+.rb_sr_col:
+        movem.l (a7)+, d1/d6/a6
+        move.l  bg_cache_ptr(pc), a5
+        lea     160(a5), a5             ; col 20
+        lea     20(a6), a6              ; col 20 in map
+        bsr.w   .rb_draw_col
+        tst.b   has_256
+        beq.w   .rb_shift_out
+        bsr.w   gfx256_shift_air_right
+        bra.w   .rb_shift_out
+
+; --- Incremental -1 column scroll left (shift cached 20 cols right, draw ONLY col 0) ---
+.rb_inc_left:
+        move.l  a6, a0
+        addq.l  #1, a0
+        lea     bg_map_copy(pc), a1
+        moveq   #12, d3
+.rb_cl_row:
+        rept    20
+        cmpm.b  (a0)+, (a1)+
+        bne.w   .rb_rebuild
+        endr
+        lea     $6c(a0), a0
+        addq.l  #1, a1
+        dbra    d3, .rb_cl_row
+        ; Snapshot new 13x21 map copy
+        move.l  a6, a0
+        lea     bg_map_copy(pc), a1
+        moveq   #12, d3
+.rb_sl_row:
+        rept    21
+        move.b  (a0)+, (a1)+
+        endr
+        lea     $6b(a0), a0
+        dbra    d3, .rb_sl_row
+        move.l  a6, bg_last_a6
+        ; Shift bg_cache right by 8 bytes (col 0..19 -> col 1..20, backwards!)
+        ; Use 32-bit backwards movem.l on both Falcon & TT030 (avoids Blitter negative-XINC
+        ; barrel-shifter +2B offset with SKEW=0!). Flush D-cache first on Falcon.
+        movem.l d1/d6/a6, -(a7)
+        bsr.w   dcache_flush_030
+        move.l  bg_cache_ptr(pc), a0
+        move.w  #191, d3
+.rb_sl_ln:
+        movem.l 120(a0), d0-d2/d4-d7/a2-a4
+        movem.l d0-d2/d4-d7/a2-a4, 128(a0)
+        movem.l 80(a0), d0-d2/d4-d7/a2-a4
+        movem.l d0-d2/d4-d7/a2-a4, 88(a0)
+        movem.l 40(a0), d0-d2/d4-d7/a2-a4
+        movem.l d0-d2/d4-d7/a2-a4, 48(a0)
+        movem.l (a0), d0-d2/d4-d7/a2-a4
+        movem.l d0-d2/d4-d7/a2-a4, 8(a0)
+        lea     168(a0), a0
+        dbra    d3, .rb_sl_ln
+.rb_sl_col:
+        movem.l (a7)+, d1/d6/a6
+        move.l  bg_cache_ptr(pc), a5    ; col 0
+        bsr.w   .rb_draw_col
+        tst.b   has_256
+        beq.w   .rb_shift_out
+        bsr.w   gfx256_shift_air_left
+        bra.w   .rb_shift_out
+
+; --- Draw ONE vertical tile column (a5=bg_cache+col*8, a6=map+col, d1=tset, d6=fine_y) ---
+.rb_draw_col:
+        movem.l d0-d6/a0-a1/a5-a6, -(a7)
+        tst.w   d6
+        beq.s   .rdc_full12
+        ; Top partial tile: h = 16 - fine_y
+        move.w  d6, d0
+        lsl.w   #3, d0
+        ext.l   d0
+        move.l  d1, d2
+        add.l   d0, d2
+        moveq   #16, d5
+        sub.w   d6, d5
+        bsr.s   .rdc_one
+        lea     128(a6), a6
+        moveq   #10, d4
+        bra.s   .rdc_mid
+.rdc_full12:
+        moveq   #11, d4
+.rdc_mid:
+        move.l  d1, d2
+        moveq   #16, d5
+.rdc_mid_lp:
+        bsr.s   .rdc_one
+        lea     128(a6), a6
+        dbra    d4, .rdc_mid_lp
+        tst.w   d6
+        beq.s   .rdc_done
+        move.l  d1, d2
+        move.w  d6, d5
+        bsr.s   .rdc_one
+.rdc_done:
+        movem.l (a7)+, d0-d6/a0-a1/a5-a6
+        rts
+.rdc_one:
+        moveq   #0, d0
+        move.b  (a6), d0
+        lsl.w   #7, d0
+        add.l   d2, d0
+        move.l  d0, a0
+        move.w  d5, d3
+        subq.w  #1, d3
+.rdc_ln:
+        move.l  (a0)+, (a5)
+        move.l  (a0)+, 4(a5)
+        lea     168(a5), a5
+        dbra    d3, .rdc_ln
+        rts
 
 .rb_rebuild:
         move.l  a6, a0
@@ -3158,6 +3636,7 @@ blit_one_16px_row_v256:
         and.w   d4, 4(a1)
         and.w   d4, 6(a1)
         and.w   d4, 10(a1)              ; clear p5 (air/gradient bit!)
+        and.w   d4, 14(a1)              ; clear p7 (bottom-half 32-step bank bit!)
         move.l  (a0)+, d5
         or.l    d5, (a1)+
         move.l  (a0)+, d5
@@ -3167,6 +3646,7 @@ blit_one_16px_row_v256:
         move.l  (a0)+, (a1)+
         move.l  (a0)+, (a1)
         clr.w   6(a1)                   ; a1 is at +4, so +6 = +10 (p5!)
+        clr.w   10(a1)                  ; +10 = +14 (p7!)
 .bv_ret:
         rts
 
@@ -3190,12 +3670,14 @@ blit_one_16px_row_v256:
         and.w   d4, 4(a1)
         and.w   d4, 6(a1)
         and.w   d4, 10(a1)              ; clear left p5
+        and.w   d4, 14(a1)              ; clear left p7
         swap    d4
         and.w   d4, 16(a1)
         and.w   d4, 18(a1)
         and.w   d4, 20(a1)
         and.w   d4, 22(a1)
         and.w   d4, 26(a1)              ; clear right p5
+        and.w   d4, 30(a1)              ; clear right p7
         rept    4
         moveq   #0, d5
         move.w  (a0)+, d5
@@ -3213,6 +3695,7 @@ blit_one_16px_row_v256:
         and.w   d4, 4(a1)
         and.w   d4, 6(a1)
         and.w   d4, 10(a1)              ; clear left p5
+        and.w   d4, 14(a1)              ; clear left p7
         rept    4
         move.w  (a0)+, d5
         lsr.w   d3, d5
@@ -3226,6 +3709,7 @@ blit_one_16px_row_v256:
         and.w   d4, 4(a1)
         and.w   d4, 6(a1)
         and.w   d4, 10(a1)              ; clear right p5
+        and.w   d4, 14(a1)              ; clear right p7
         rept    4
         moveq   #0, d5
         move.w  (a0)+, d5
@@ -3430,8 +3914,491 @@ cur_slot_bytes:  dc.w   500
 cur_ring_bytes:  dc.w   4000
 cur_step_num:    dc.l   9285715
 
-; Toggle live DMA sample rate between 25,033 Hz ($02) and 50,066 Hz ($03)
+; 1-pole underwater low-pass filter on DMA buffer a4 (cur_slot_frames stereo byte pairs)
+apply_dma_underwater_lpf:
+        movem.l d0-d4/a0, -(a7)
+        move.l  a4, a0
+        move.w  cur_slot_frames(pc), d2
+        subq.w  #1, d2
+        move.w  lpf_l(pc), d3
+        move.w  lpf_r(pc), d4
+.lpf_lp:
+        move.b  (a0), d0
+        ext.w   d0
+        move.w  d3, d1
+        add.w   d3, d1
+        add.w   d3, d1                  ; lpf_l * 3
+        add.w   d0, d1
+        asr.w   #2, d1                  ; / 4
+        move.w  d1, d3
+        move.b  d1, (a0)+
+        move.b  (a0), d0
+        ext.w   d0
+        move.w  d4, d1
+        add.w   d4, d1
+        add.w   d4, d1                  ; lpf_r * 3
+        add.w   d0, d1
+        asr.w   #2, d1
+        move.w  d1, d4
+        move.b  d1, (a0)+
+        dbra    d2, .lpf_lp
+        move.w  d3, lpf_l
+        move.w  d4, lpf_r
+        movem.l (a7)+, d0-d4/a0
+        rts
+
+; Falcon 030 Jaguar Joypad Port A poll ($ffff9200/$ffff9202) — never called on TT030!
+poll_jagpad_falcon:
+        movem.l d0-d3/a0, -(a7)
+        moveq   #0, d2                  ; d2 = jag_joy_byte
+        ; Row 0: $fffe -> D-pad (b8=Up,b9=Dn,b10=Lt,b11=Rt) + Pause (b0) + Fire A (b1)
+        move.w  #$fffe, $ffff9202.w
+        move.w  $ffff9202.w, d0
+        move.w  $ffff9200.w, d1
+        not.w   d0
+        lsr.w   #8, d0
+        andi.w  #$0f, d0
+        move.b  d0, d2
+        moveq   #0, d3                  ; d3 = special buttons (b0=Pause,b1=Opt,b2=*,b3=9)
+        btst    #0, d1
+        bne.s   .pjf_na
+        bset    #0, d3                  ; Pause
+.pjf_na: btst   #1, d1
+        bne.s   .pjf_r1
+        bset    #7, d2                  ; Fire A
+.pjf_r1:
+        ; Row 1: $fffd -> Fire B (b1 of $9200) + '*' (b11 of $9202)
+        move.w  #$fffd, $ffff9202.w
+        move.w  $ffff9200.w, d1
+        move.w  $ffff9202.w, d0
+        btst    #1, d1
+        bne.s   .pjf_ns
+        bset    #7, d2                  ; Fire B
+.pjf_ns: btst   #11, d0
+        bne.s   .pjf_r2
+        bset    #2, d3                  ; '*' -> Restart
+.pjf_r2:
+        ; Row 2: $fffb -> Fire C (b1 of $9200)
+        move.w  #$fffb, $ffff9202.w
+        move.w  $ffff9200.w, d1
+        btst    #1, d1
+        bne.s   .pjf_r3
+        bset    #7, d2                  ; Fire C
+.pjf_r3:
+        ; Row 3: $fff7 -> Option (b1 of $9200) + '9' (b10 of $9202)
+        move.w  #$fff7, $ffff9202.w
+        move.w  $ffff9200.w, d1
+        move.w  $ffff9202.w, d0
+        btst    #1, d1
+        bne.s   .pjf_n9
+        bset    #1, d3                  ; Option -> F8
+.pjf_n9: btst   #10, d0
+        bne.s   .pjf_done
+        bset    #3, d3                  ; '9' -> F9
+.pjf_done:
+        move.w  #$ffff, $ffff9202.w
+        move.b  d2, jag_joy_byte
+        or.b    ikbd_joy1_byte(pc), d2
+        move.l  ptr_joy_byte(pc), a0
+        move.b  d2, (a0)
+        ; Rising-edge special buttons
+        move.b  jag_prev_special(pc), d0
+        move.b  d3, jag_prev_special
+        not.b   d0
+        and.b   d0, d3
+        beq.s   .pjf_ret
+        btst    #0, d3
+        beq.s   .pjf_npo
+        move.b  #$19, d0                ; P = Pause
+        move.l  ptr_orig_kbd_key(pc), a0
+        jsr     (a0)
+.pjf_npo: btst  #1, d3
+        beq.s   .pjf_nopt
+        st.b    tog_v256_req
+.pjf_nopt: btst #2, d3
+        beq.s   .pjf_nr
+        move.b  #$13, d0                ; R = Restart life
+        move.l  ptr_orig_kbd_key(pc), a0
+        jsr     (a0)
+.pjf_nr: btst   #3, d3
+        beq.s   .pjf_ret
+        st.b    tog_50k_req
+.pjf_ret:
+        movem.l (a7)+, d0-d3/a0
+        rts
+
+underwater_audio: dc.b  0
+ikbd_joy1_byte:   dc.b  0
+jag_joy_byte:     dc.b  0
+jag_prev_special: dc.b  0
+has_dsp:          dc.b  0
+dsp_audio_active: dc.b  0
+lpf_l:            dc.w  0
+lpf_r:            dc.w  0
+fn_am_dsp:        dc.b  "AM_DSP.BIN",0
+        even
+dsp_tmp_buf:      ds.b  1536
+
+; ----------------------------------------------------------------------------
+; Falcon 030 Motorola DSP 56001 49,170 Hz 16-bit Stereo Audio Driver
+; ----------------------------------------------------------------------------
+am_dsp_init:
+        movem.l d0-d3/a0-a2, -(a7)
+        clr.b   has_dsp
+        clr.b   dsp_audio_active
+        ; Open AM_DSP.BIN
+        clr.w   -(a7)
+        pea     fn_am_dsp(pc)
+        move.w  #$3d, -(a7)             ; Fopen
+        trap    #1
+        addq.l  #8, a7
+        tst.l   d0
+        bmi.w   .adi_ret
+        move.w  d0, d3
+        pea     dsp_tmp_buf(pc)
+        move.l  #1536, -(a7)
+        move.w  d3, -(a7)
+        move.w  #$3f, -(a7)             ; Fread
+        trap    #1
+        lea     12(a7), a7
+        move.l  d0, d2
+        move.w  d3, -(a7)
+        move.w  #$3e, -(a7)             ; Fclose
+        trap    #1
+        addq.l  #4, a7
+        cmp.l   #192, d2
+        blt.w   .adi_ret
+        divu.w  #3, d2
+        and.l   #$0000ffff, d2          ; d2 = DSP word count (512)
+        ; Load & execute at P:$0000 via TOS 4.02 XBIOS Dsp_ExecBoot(buf, n_words, ability=1)
+        move.w  #1, -(a7)
+        move.l  d2, -(a7)
+        pea     dsp_tmp_buf(pc)
+        move.w  #110, -(a7)
+        trap    #14
+        lea     12(a7), a7
+        ; Bounded wait for DSP boot handshake "F03" ($00463033)
+        move.w  #65000, d3
+.adi_wait:
+        btst.b  #0, $ffffa202.w         ; RXDF
+        bne.s   .adi_got
+        dbra    d3, .adi_wait
+        bra.s   .adi_ret                ; --dsp none or no response -> fallback to DMA
+.adi_got:
+        move.l  $ffffa204.w, d0
+        and.l   #$00ffffff, d0
+        cmp.l   #$00463033, d0
+        bne.s   .adi_ret
+        ; Handshake OK! Enable Falcon DSP 56001 49,170 Hz 16-bit stereo!
+        st.b    has_dsp
+        st.b    dsp_audio_active
+        bset.b  #2, diag_flags+2        ; bit 10 ($0400) = DSP 56001 active
+        move.l  #49170, diag_audio_rate
+        move.l  #4726925, cur_step_num  ; (3546895 << 16) / 49170
+        bsr.s   dsp_route_crossbar_on
+.adi_ret:
+        movem.l (a7)+, d0-d3/a0-a2
+        rts
+
+dsp_route_crossbar_on:
+        clr.b   DMA_CTRL.w
+        move.w  #$0090, $ffff8930.w     ; DSP XMIT -> Matrix
+        move.w  #$2000, $ffff8932.w     ; Matrix -> DAC
+        clr.b   $ffff8934.w
+        move.b  #$01, $ffff8935.w       ; 49,170 Hz internal clock
+        clr.w   $ffff8920.w
+        move.b  #$40, $ffff8921.w       ; 16-bit stereo
+        clr.b   $ffff8936.w
+        move.b  #$03, $ffff8937.w
+        clr.w   $ffff893a.w
+        rts
+
+; Bounded Host TX helper: sends d0.l (24-bit) to $ffffa204.w (Z=1 ok, Z=0 timeout)
+dsp_tx:
+        move.w  #16383, d6
+.dtx_w: btst.b  #1, $ffffa202.w         ; TXDE
+        bne.s   .dtx_go
+        dbra    d6, .dtx_w
+        moveq   #1, d6                  ; timeout (Z=0)
+        rts
+.dtx_go:
+        move.l  d0, $ffffa204.w
+        moveq   #0, d6                  ; OK (Z=1)
+        rts
+
+; Bounded Host RX helper: reads 24-bit word into d0.l (Z=1 ok, Z=0 timeout)
+dsp_rx:
+        move.w  #16383, d6
+.drx_w: btst.b  #0, $ffffa202.w         ; RXDF
+        bne.s   .drx_go
+        dbra    d6, .drx_w
+        moveq   #1, d6
+        rts
+.drx_go:
+        move.l  $ffffa204.w, d0
+        and.l   #$00ffffff, d0
+        moveq   #0, d6
+        rts
+
+; VBL DSP 56001 Feed — up to 3 x 492-frame (10 ms) slots per VBL
+vbl_dsp_audio:
+        moveq   #2, d7                  ; max 3 slots
+.vda_sl:
+        ; Drain up to 4 stale RXDF words before sending Cmd 1
+        moveq   #3, d6
+.vda_drain:
+        btst.b  #0, $ffffa202.w
+        beq.s   .vda_drained
+        tst.l   $ffffa204.w
+        dbra    d6, .vda_drain
+.vda_drained:
+        moveq   #1, d0                  ; Cmd 1: Query free space
+        bsr.s   dsp_tx
+        bne.w   .vda_done
+        bsr.s   dsp_rx
+        bne.w   .vda_done
+        tst.l   d0
+        beq.w   .vda_done               ; ring full -> wait next VBL
+
+        tst.b   am_mode
+        beq.s   .vda_notk
+        move.w  d7, -(a7)
+        bsr.w   run_am_tick
+        move.w  (a7)+, d7
+.vda_notk:
+        moveq   #2, d0                  ; Cmd 2: Mix one 492-frame stereo slot
+        bsr.w   dsp_tx
+        bne.w   .vda_done
+        move.l  #$007fffff, d0          ; dry bypass
+        tst.b   underwater_audio
+        beq.s   .vda_al
+        move.l  #$00080000, d0          ; ~500 Hz underwater muffle!
+.vda_al:
+        bsr.w   dsp_tx
+        bne.w   .vda_done
+
+        lea     vch_table(pc), a1
+        moveq   #0, d5                  ; channel index 0..3
+.vda_ch:
+        tst.b   am_mode
+        beq.w   .vda_skip
+        tst.b   VCH_ACTIVE(a1)
+        beq.w   .vda_skip
+        move.w  VCH_VOL(a1), d1
+        beq.w   .vda_skip
+        cmp.w   #64, d1
+        ble.s   .vda_vok
+        moveq   #64, d1
+.vda_vok:
+        moveq   #1, d0                  ; channel active
+        bsr.w   dsp_tx
+        bne.w   .vda_done
+
+        ; Compute stereo gains (vol_l, vol_r) — keep 4-ch sum <= 0.49 so A->X0 never saturates
+        cmp.b   #2, am_mode
+        bne.s   .vda_mus_pan
+        move.w  d1, d0
+        mulu.w  #36000, d0              ; SFX center
+        move.l  d0, d2
+        bra.s   .vda_send_v
+.vda_mus_pan:
+        move.w  d1, d0
+        mulu.w  #48000, d0              ; primary ear
+        move.w  d1, d2
+        mulu.w  #16000, d2              ; 33% crossfeed
+        cmp.w   #1, d5
+        beq.s   .vda_swap_p
+        cmp.w   #2, d5
+        bne.s   .vda_send_v
+.vda_swap_p:
+        exg     d0, d2
+.vda_send_v:
+        bsr.w   dsp_tx                  ; vol_l
+        bne.w   .vda_done
+        move.l  d2, d0
+        bsr.w   dsp_tx                  ; vol_r
+        bne.w   .vda_done
+
+        ; Step & frac parameters
+        moveq   #0, d0
+        move.w  VCH_STEP_INT(a1), d0
+        move.w  d0, d2                  ; save step_int
+        bsr.w   dsp_tx                  ; step_int
+        bne.w   .vda_done
+        moveq   #0, d0
+        move.w  VCH_STEP_FRAC(a1), d0
+        move.w  d0, d3                  ; save step_frac16
+        lsl.l   #7, d0                  ; -> 23-bit frac
+        bsr.w   dsp_tx                  ; step_frac23
+        bne.w   .vda_done
+        moveq   #0, d0
+        move.w  VCH_POS_FRAC(a1), d0
+        moveq   #0, d4
+        move.w  d0, d4                  ; save init_frac16 (zero-extended)
+        lsl.l   #7, d0                  ; -> 23-bit frac
+        bsr.w   dsp_tx                  ; init_frac23
+        bne.w   .vda_done
+
+        ; Compute total advance across 492 frames (exact Q16)
+        move.w  d2, d0
+        mulu.w  #492, d0
+        swap    d0
+        clr.w   d0                      ; (492 * step_int) << 16
+        move.w  d3, d1
+        mulu.w  #492, d1                ; 492 * step_frac16
+        add.l   d1, d0
+        moveq   #0, d1
+        move.w  d4, d1
+        add.l   d1, d0                  ; + init_frac16
+        move.w  d0, VCH_POS_FRAC(a1)    ; save next-slot frac16!
+        clr.w   d0
+        swap    d0                      ; d0 = n_adv (integer samples advanced)
+        moveq   #0, d4
+        move.w  d0, d4                  ; save n_adv (zero-extended)
+        addq.w  #2, d0                  ; n_src = n_adv + 2 (guard sample for interp)
+        cmp.w   #1020, d0
+        bls.s   .vda_ns_ok
+        move.w  #1020, d0
+.vda_ns_ok:
+        move.w  d0, d3                  ; save n_src
+        moveq   #0, d0
+        move.w  d3, d0                  ; ensure clean 24-bit host word
+        bsr.w   dsp_tx                  ; send n_src
+        bne.w   .vda_done
+
+        ; Stream n_src signed bytes shifted <<16 (handling loop wrap cleanly!)
+        move.l  VCH_SAMP_PTR(a1), a0
+        move.l  VCH_POS_INT(a1), d2
+        move.l  VCH_SAMP_LEN(a1), a2
+        move.w  d3, -(a7)
+        move.w  d4, -(a7)
+        subq.w  #1, d3
+.vda_up:
+        cmp.l   a2, d2
+        blo.s   .vda_in
+        move.l  VCH_LOOP_LEN(a1), d1
+        cmp.l   #4, d1
+        ble.s   .vda_z
+        sub.l   a2, d2
+        move.l  VCH_LOOP_PTR(a1), a0
+        move.l  d1, a2
+        cmp.l   a2, d2
+        blo.s   .vda_in
+        moveq   #0, d2
+.vda_in:
+        move.b  (a0, d2.l), d0
+        ext.w   d0
+        ext.l   d0
+        lsl.l   #8, d0
+        lsl.l   #7, d0                  ; signed 8-bit -> <<15 ([-0.5, +0.496]) so s1-s0 never saturates
+        and.l   #$00ffffff, d0
+        bra.s   .vda_sb
+.vda_z: moveq   #0, d0
+.vda_sb:
+        bsr.w   dsp_tx
+        bne.s   .vda_up_ab
+        addq.l  #1, d2
+        dbra    d3, .vda_up
+
+        ; Advance VCH_POS_INT by exact n_adv (32-bit zero-extended; O(1) loop wrap!)
+        moveq   #0, d4
+        move.w  (a7)+, d4               ; n_adv (0..1018)
+        addq.w  #2, a7                  ; pop n_src
+        move.l  VCH_POS_INT(a1), d2
+        add.l   d4, d2
+        move.l  VCH_SAMP_LEN(a1), d1
+        cmp.l   d1, d2
+        blo.s   .vda_sv
+        move.l  VCH_LOOP_LEN(a1), d0
+        cmp.l   #4, d0
+        ble.s   .vda_stp
+        sub.l   d1, d2
+        move.l  VCH_LOOP_PTR(a1), VCH_SAMP_PTR(a1)
+        move.l  d0, VCH_SAMP_LEN(a1)
+        cmp.l   d0, d2
+        blo.s   .vda_sv
+        moveq   #0, d1
+        divul.l d0, d1:d2               ; O(1) unsigned remainder -> d1 (NEVER loops!)
+        move.l  d1, d2
+        bra.s   .vda_sv
+.vda_stp:
+        clr.b   VCH_ACTIVE(a1)
+        bra.s   .vda_next
+.vda_sv:
+        move.l  d2, VCH_POS_INT(a1)
+        bra.s   .vda_next
+.vda_up_ab:
+        addq.l  #4, a7
+        bra.s   .vda_done
+
+.vda_skip:
+        moveq   #0, d0
+        bsr.w   dsp_tx
+        bne.s   .vda_done
+.vda_next:
+        lea     VCH_SIZE(a1), a1
+        addq.w  #1, d5
+        cmp.w   #4, d5
+        blt.w   .vda_ch
+
+        addq.l  #1, diag_dma_slots
+        dbra    d7, .vda_sl
+.vda_done:
+        rts
+
+; Toggle live audio rate:
+;   - Falcon w/ DSP: DSP 49,170 Hz 16-bit <-> DMA 25,033 Hz 8-bit
+;   - TT030 / no DSP: DMA 25,033 Hz <-> DMA 50,066 Hz
 toggle_audio_rate:
+        tst.b   has_dsp
+        beq.w   .tar_dma_only
+        move.w  sr, -(a7)
+        ori.w   #$0700, sr
+        not.b   dsp_audio_active
+        beq.s   .tar_dsp_off
+        ; Switch DMA 25k -> DSP 49k 16-bit
+        move.l  #4726925, cur_step_num
+        move.l  #49170, diag_audio_rate
+        lea     vch_table(pc), a0
+        moveq   #3, d0
+.tar_d2s:
+        move.l  VCH_STEP_INT(a0), d1
+        lsr.l   #1, d1
+        move.l  d1, VCH_STEP_INT(a0)
+        lea     VCH_SIZE(a0), a0
+        dbra    d0, .tar_d2s
+        bsr.w   dsp_route_crossbar_on
+        move.w  (a7)+, sr
+        lea     toast_str_dsp_49k(pc), a0
+        bra.w   set_toast
+.tar_dsp_off:
+        ; Switch DSP 49k -> DMA 25k 8-bit
+        move.w  #250, cur_slot_frames
+        move.w  #500, cur_slot_bytes
+        move.w  #4000, cur_ring_bytes
+        move.l  #9285715, cur_step_num
+        move.l  #25033, diag_audio_rate
+        lea     vch_table(pc), a0
+        moveq   #3, d0
+.tar_s2d:
+        move.l  VCH_STEP_INT(a0), d1
+        add.l   d1, d1
+        move.l  d1, VCH_STEP_INT(a0)
+        lea     VCH_SIZE(a0), a0
+        dbra    d0, .tar_s2d
+        move.w  #$0001, $ffff8930.w
+        clr.w   $ffff8932.w
+        clr.b   $ffff8935.w
+        move.b  #$02, DMA_MODE.w
+        move.l  dma_ring_ptr(pc), d0
+        bsr.w   set_dma_ring
+        move.w  #4, dma_wr_slot
+        move.b  #$03, DMA_CTRL.w
+        move.w  (a7)+, sr
+        lea     toast_str_aud_25k(pc), a0
+        bra.w   set_toast
+
+.tar_dma_only:
         tst.b   am_dma_ready
         beq.w   .tar_ret
         move.w  sr, -(a7)
@@ -3486,6 +4453,11 @@ toggle_audio_rate:
         move.w  #4, dma_wr_slot
         move.b  #$03, DMA_CTRL.w
         move.w  (a7)+, sr
+        lea     toast_str_aud_25k(pc), a0
+        tst.b   audio_50k
+        beq.s   .tar_tst
+        lea     toast_str_aud_50k(pc), a0
+.tar_tst: bsr.w set_toast
 .tar_ret:
         rts
 cam_x:          dc.w    0

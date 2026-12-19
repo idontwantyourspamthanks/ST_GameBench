@@ -29,11 +29,12 @@ FGX_OFF_GAME_PALS   equ     40
 FGX_OFF_END_PAL     equ     48          ; 16w = 32B true Amiga END_SCREEN palette (RUN_PROG+$cf28)
 FGX_OFF_BIG_PAL     equ     52          ; 32w = 64B true Amiga BIG_PIC. palette (RUN_PROG+$20de)
 FGX_OFF_AIR_MASKS   equ     56          ; 3x256x16w = 24,576B morphological open-air masks
+FGX_OFF_GRAD18      equ     60          ; 3x64 longs = 768B true 18-bit Falcon VIDEL gradients
 
 V256_STRIDE         equ     320         ; 20 word-cols x 16 B/col (8 bitplanes)
 V256_TT_YOFF        equ     40*320      ; center 400 lines inside 320x480 TT Low
 V256_MAX_PARTS      equ     32
-P6_MAX_DIRTY        equ     128
+P6_MAX_DIRTY        equ     256
 
 ; Falcon VIDEL mode constants
 FALC_RGB_256        equ     $0023       ; PAL | COL40 | BPS8 = 320x200x256
@@ -1054,7 +1055,30 @@ gfx256_sync_hss_text:
         rts
 
 ; ----------------------------------------------------------------------------
-; gfx256_draw_credit — Draw "enhanced by dad_prg 030 v0.2" in color 15 + shadow
+; gfx256_draw_toast — Draw active toast_ptr string at (4,4) while toast_timer > 0
+; ----------------------------------------------------------------------------
+gfx256_draw_toast:
+        tst.w   toast_timer
+        beq.s   .gdt_ret
+        subq.w  #1, toast_timer
+        movem.l d0-d7/a0-a4, -(a7)
+        move.l  cur_v256_back(pc), a3
+        tst.b   is_tt
+        beq.s   .gdt_nott
+        adda.l  #V256_TT_YOFF, a3
+.gdt_nott:
+        move.l  toast_ptr(pc), a2
+        move.l  a2, d0
+        beq.s   .gdt_done
+        moveq   #4, d4
+        bsr.s   gfx256_draw_str
+.gdt_done:
+        movem.l (a7)+, d0-d7/a0-a4
+.gdt_ret:
+        rts
+
+; ----------------------------------------------------------------------------
+; gfx256_draw_credit — Draw credit_str256 in color 15 + shadow on v256_buf0
 ; ----------------------------------------------------------------------------
 gfx256_draw_credit:
         movem.l d0-d7/a0-a4, -(a7)
@@ -1065,10 +1089,21 @@ gfx256_draw_credit:
 .gc_nott:
         lea     credit_str256(pc), a2
         moveq   #4, d4                  ; x = 4 px
+        bsr.s   gfx256_draw_str
+        movem.l (a7)+, d0-d7/a0-a4
+        rts
+
+gfx256_draw_str:
 .gc_char:
         moveq   #0, d0
         move.b  (a2)+, d0
         beq.s   .gc_done
+        cmp.b   #'a', d0
+        blo.s   .gc_up
+        cmp.b   #'z', d0
+        bhi.s   .gc_up
+        subi.b  #32, d0
+.gc_up:
         lea     credit_chars(pc), a0
         moveq   #0, d1
 .gc_find:
@@ -1119,7 +1154,6 @@ gfx256_draw_credit:
         addq.w  #6, d4
         bra.s   .gc_char
 .gc_done:
-        movem.l (a7)+, d0-d7/a0-a4
         rts
 
 ; Plot pixel (d0=x, d1=y, d2=col 0..15) onto 8-plane buffer a3 (doubles y on TT)
@@ -1233,8 +1267,9 @@ gfx256_rebuild_air_cache:
 .rac_bake:
         tst.b   has_blitter
         beq.w   .rac_done
-        ; Falcon 030: bake 16-band cavern depth gradient once into bg_cache (21 cols x 192 lines)
+        ; Falcon 030: bake 32-step cavern depth gradient once into bg_cache (21 cols x 192 lines)
         ; using Blitter OR from bg_air_cache (strictly open-air color-0 pixels!).
+        ; Bands 0..15 (y=0..95) map to Bank 2/3, bands 16..31 (y=96..191) map to Bank 10/11 (p7=1).
         lea     BLT_BASE.w, a4
         move.l  #$ffffffff, BLT_ENDMASK1(a4)
         move.w  #$ffff, BLT_ENDMASK3(a4)
@@ -1246,30 +1281,32 @@ gfx256_rebuild_air_cache:
         move.w  #$0207, BLT_HOP(a4)     ; SRC | DST
         clr.b   BLT_SKEW(a4)
         move.l  bg_air_cache(pc), a3
-        adda.w  #12*42, a3              ; band 1 (band 0 = p0..p3 all 0)
         move.l  bg_cache_ptr(pc), a2
-        adda.w  #12*168, a2
-        moveq   #1, d2                  ; g = 1..15
+        moveq   #0, d2                  ; band 0..31 (6 lines/band)
 .rac_b_band:
+        move.w  d2, d1
+        andi.w  #15, d1                 ; 4-bit color index within bank (skip 0!)
+        beq.s   .rac_b_next
         moveq   #0, d3                  ; bit b = 0..3
 .rac_b_bit:
-        btst    d3, d2
+        btst    d3, d1
         beq.s   .rac_b_nb
         move.w  d3, d4
         add.w   d4, d4
         lea     (a2, d4.w), a1
         move.l  a3, BLT_SRC_ADDR(a4)
         move.l  a1, BLT_DST_ADDR(a4)
-        move.w  #12, BLT_YCOUNT(a4)
+        move.w  #6, BLT_YCOUNT(a4)
         move.b  #$c0, BLT_LINE_NUM(a4)
 .rac_b_nb:
         addq.w  #1, d3
         cmp.w   #4, d3
         blt.s   .rac_b_bit
-        adda.w  #12*42, a3
-        adda.w  #12*168, a2
+.rac_b_next:
+        adda.w  #6*42, a3
+        adda.w  #6*168, a2
         addq.w  #1, d2
-        cmp.w   #16, d2
+        cmp.w   #32, d2
         blt.s   .rac_b_band
 .rac_done:
         movem.l (a7)+, d0-d7/a0-a6
@@ -1294,6 +1331,187 @@ gfx256_rebuild_air_cache:
         addq.l  #2, a1
         dbra    d4, .rac_col
         movem.l (a7)+, d3-d4/a1
+        rts
+
+; ----------------------------------------------------------------------------
+; gfx256_shift_air_right — Incremental +1 col shift (col 1..20 -> col 0..19)
+;   Shifts bg_air_cache left by 2 B, draws ONLY col 20 masks, and on Falcon
+;   bakes the 32-step gradient for ONLY col 20!
+; ----------------------------------------------------------------------------
+gfx256_shift_air_right:
+        tst.b   has_256
+        beq.w   .sar_ret
+        movem.l d0-d7/a0-a6, -(a7)
+        move.l  bg_air_cache(pc), a1
+        tst.b   has_blitter
+        beq.s   .sar_cpu
+        lea     BLT_BASE.w, a4
+        move.l  #$ffffffff, BLT_ENDMASK1(a4)
+        move.w  #$ffff, BLT_ENDMASK3(a4)
+        move.w  #20, BLT_XCOUNT(a4)
+        move.w  #2, BLT_SRC_XINC(a4)
+        move.w  #2, BLT_DST_XINC(a4)
+        move.w  #4, BLT_SRC_YINC(a4)    ; 42 - 19*2 = 4
+        move.w  #4, BLT_DST_YINC(a4)
+        move.w  #$0203, BLT_HOP(a4)
+        clr.b   BLT_SKEW(a4)
+        lea     2(a1), a0
+        move.l  a0, BLT_SRC_ADDR(a4)
+        move.l  a1, BLT_DST_ADDR(a4)
+        moveq   #11, d3                 ; 12 x 16-line chunks
+.sar_blt:
+        move.w  #16, BLT_YCOUNT(a4)
+        move.b  #$c0, BLT_LINE_NUM(a4)
+        dbra    d3, .sar_blt
+        bra.s   .sar_col
+.sar_cpu:
+        move.l  a1, a0
+        move.w  #191, d7                ; d7 loop counter (NOT clobbered by movem!)
+.sar_ln:
+        movem.l 2(a0), d0-d6/a2-a4      ; 10 regs = 40 B
+        movem.l d0-d6/a2-a4, (a0)
+        lea     42(a0), a0
+        dbra    d7, .sar_ln
+.sar_col:
+        moveq   #20, d4                 ; col 20
+        bsr.w   sac_draw_col
+        tst.b   has_blitter
+        beq.s   .sar_done
+        move.l  bg_air_cache(pc), a3
+        lea     40(a3), a3              ; col 20 air
+        move.l  bg_cache_ptr(pc), a2
+        lea     160(a2), a2             ; col 20 bg_cache
+        bsr.w   sac_bake_col
+.sar_done:
+        movem.l (a7)+, d0-d7/a0-a6
+.sar_ret:
+        rts
+
+; ----------------------------------------------------------------------------
+; gfx256_shift_air_left — Incremental -1 col shift (col 0..19 -> col 1..20)
+;   Shifts bg_air_cache right by 2 B, draws ONLY col 0 masks, and on Falcon
+;   bakes the 32-step gradient for ONLY col 0!
+; ----------------------------------------------------------------------------
+gfx256_shift_air_left:
+        tst.b   has_256
+        beq.w   .sal_ret
+        movem.l d0-d7/a0-a6, -(a7)
+        ; Use 32-bit movem.l on both Falcon & TT030 (avoids Blitter negative-XINC +2B shift!).
+        bsr.w   dcache_flush_030
+        move.l  bg_air_cache(pc), a0
+        move.w  #191, d7                ; d7 loop counter (NOT clobbered by movem!)
+.sal_ln:
+        movem.l (a0), d0-d6/a2-a4       ; 10 regs = 40 B (read all before write)
+        movem.l d0-d6/a2-a4, 2(a0)
+        lea     42(a0), a0
+        dbra    d7, .sal_ln
+.sal_col:
+        moveq   #0, d4                  ; col 0
+        bsr.w   sac_draw_col
+        tst.b   has_blitter
+        beq.s   .sal_done
+        move.l  bg_air_cache(pc), a3    ; col 0 air
+        move.l  bg_cache_ptr(pc), a2    ; col 0 bg_cache
+        bsr.w   sac_bake_col
+.sal_done:
+        movem.l (a7)+, d0-d7/a0-a6
+.sal_ret:
+        rts
+
+; Draw 1 column (d4 = 0 or 20) of open-air masks into bg_air_cache
+sac_draw_col:
+        move.l  gfx_buf_ptr(pc), a5
+        move.l  FGX_OFF_AIR_MASKS(a5), d0
+        adda.l  d0, a5
+        moveq   #0, d0
+        move.b  v256_cur_tset(pc), d0
+        lsl.w   #8, d0
+        lsl.l   #5, d0                  ; * 8,192 B/tileset
+        adda.l  d0, a5
+        lea     bg_map_copy(pc), a6
+        adda.w  d4, a6                  ; col offset in 21-B/row bg_map_copy
+        move.l  bg_air_cache(pc), a1
+        add.w   d4, d4                  ; col * 2 bytes in 42-B/row bg_air_cache
+        adda.w  d4, a1
+        move.w  cur_fine_y(pc), d6
+        beq.s   .sdc_full12
+        move.w  d6, d0
+        add.w   d0, d0
+        move.l  a5, a2
+        adda.w  d0, a2
+        moveq   #16, d5
+        sub.w   d6, d5
+        bsr.s   .sdc_one
+        lea     21(a6), a6
+        moveq   #10, d3
+        bra.s   .sdc_mid
+.sdc_full12:
+        moveq   #11, d3
+.sdc_mid:
+        move.l  a5, a2
+        moveq   #16, d5
+.sdc_mid_lp:
+        bsr.s   .sdc_one
+        lea     21(a6), a6
+        dbra    d3, .sdc_mid_lp
+        tst.w   d6
+        beq.s   .sdc_end
+        move.l  a5, a2
+        move.w  d6, d5
+        bsr.s   .sdc_one
+.sdc_end:
+        rts
+.sdc_one:
+        moveq   #0, d0
+        move.b  (a6), d0
+        lsl.w   #5, d0                  ; * 32 B/tile
+        lea     (a2, d0.w), a0
+        move.w  d5, d1
+        subq.w  #1, d1
+.sdc_ln:
+        move.w  (a0)+, (a1)
+        lea     42(a1), a1
+        dbra    d1, .sdc_ln
+        rts
+
+; Falcon Blitter: bake 32-step gradient on ONLY 1 column (a3=air col, a2=bg_cache col)
+sac_bake_col:
+        lea     BLT_BASE.w, a4
+        move.l  #$ffffffff, BLT_ENDMASK1(a4)
+        move.w  #$ffff, BLT_ENDMASK3(a4)
+        move.w  #1, BLT_XCOUNT(a4)
+        move.w  #2, BLT_SRC_XINC(a4)
+        move.w  #42, BLT_SRC_YINC(a4)
+        move.w  #8, BLT_DST_XINC(a4)
+        move.w  #168, BLT_DST_YINC(a4)
+        move.w  #$0207, BLT_HOP(a4)     ; SRC | DST
+        clr.b   BLT_SKEW(a4)
+        moveq   #0, d2                  ; band 0..31 (6 lines/band)
+.sbc_band:
+        move.w  d2, d1
+        andi.w  #15, d1
+        beq.s   .sbc_next
+        moveq   #0, d3
+.sbc_bit:
+        btst    d3, d1
+        beq.s   .sbc_nb
+        move.w  d3, d4
+        add.w   d4, d4
+        lea     (a2, d4.w), a1
+        move.l  a3, BLT_SRC_ADDR(a4)
+        move.l  a1, BLT_DST_ADDR(a4)
+        move.w  #6, BLT_YCOUNT(a4)
+        move.b  #$c0, BLT_LINE_NUM(a4)
+.sbc_nb:
+        addq.w  #1, d3
+        cmp.w   #4, d3
+        blt.s   .sbc_bit
+.sbc_next:
+        adda.w  #6*42, a3
+        adda.w  #6*168, a2
+        addq.w  #1, d2
+        cmp.w   #32, d2
+        blt.s   .sbc_band
         rts
 
 ; ----------------------------------------------------------------------------
@@ -1384,6 +1602,16 @@ gfx256_clear_hud_hi_planes:
 .chhp_one:
         tst.b   is_tt
         bne.s   .chhp_tt
+        ; Also clear p7 (+14) on top half (lines 0..95) so 32-step Bank 10/11 stays strictly y>=96!
+        move.l  a0, a1
+        moveq   #95, d1
+.chhp_fa_t7:
+        moveq   #19, d0
+.chhp_fa_t7c:
+        clr.w   14(a1)
+        lea     16(a1), a1
+        dbra    d0, .chhp_fa_t7c
+        dbra    d1, .chhp_fa_t7
         adda.l  #192*320, a0
         moveq   #7, d1
 .chhp_fa_ln:
@@ -1396,6 +1624,16 @@ gfx256_clear_hud_hi_planes:
         dbra    d1, .chhp_fa_ln
         rts
 .chhp_tt:
+        move.l  a0, a1
+        adda.l  #V256_TT_YOFF, a1
+        move.w  #191, d1                ; 96 lines x 2 doubled
+.chhp_tt_t7:
+        moveq   #19, d0
+.chhp_tt_t7c:
+        clr.w   14(a1)
+        lea     16(a1), a1
+        dbra    d0, .chhp_tt_t7c
+        dbra    d1, .chhp_tt_t7
         adda.l  #V256_TT_YOFF+192*640, a0
         moveq   #15, d1                 ; 8 HUD lines x 2 doubled
 .chhp_tt_ln:
@@ -1550,7 +1788,21 @@ gfx256_render_falcon_direct:
         move.b  #$c0, BLT_LINE_NUM(a4)
         dbra    d3, .fd_p2_st
 
-        ; Pass 3 eliminated: 16-band gradient is pre-baked into bg_cache on rebuild!
+        ; Pass 2b: bg_air_cache bottom half (y=96..191) -> v256_back plane 7 (+14)
+        ; Selects Bank 10/11 (steps 16..31) for the 32-step 18-bit cavern gradient!
+        move.l  bg_air_cache(pc), a0
+        adda.w  #96*42, a0
+        move.l  cur_v256_back(pc), a1
+        adda.l  #96*320+14, a1
+        move.l  a0, BLT_SRC_ADDR(a4)
+        move.l  a1, BLT_DST_ADDR(a4)
+        moveq   #5, d3
+.fd_p2b_st:
+        move.w  #16, BLT_YCOUNT(a4)
+        move.b  #$c0, BLT_LINE_NUM(a4)
+        dbra    d3, .fd_p2b_st
+
+        ; Pass 3 eliminated: 32-step gradient is pre-baked into bg_cache on rebuild!
 
         ; Pass 4: Clear p4 (+8) ONLY if this buffer was previously tinted by water/TITLE.SC!
         tst.b   v256_front_idx
@@ -1605,9 +1857,10 @@ gfx256_render_falcon_direct:
         addq.l  #2, a1
         dbra    d2, .fd_hud_pl
 
-        ; Orthogonal water tint + underwater-only rising bubbles!
+        ; Orthogonal water tint + underwater-only rising bubbles + toast!
         bsr.w   gfx256_water_tint
         bsr.w   gfx256_update_particles
+        bsr.w   gfx256_draw_toast
 
         move.l  cur_v256_back(pc), a0
         movem.l (a7)+, d0-d7/a1-a6
@@ -1683,8 +1936,10 @@ gfx256_present_gameplay:
         move.l  d0, (a1)+
         move.l  d1, (a1)+
         move.w  d6, (a1)+               ; p4 = 0
-        move.w  d2, (a1)+               ; p5 = vis_air (Bank 2)
-        addq.l  #4, a1                  ; skip untouched p6:p7!
+        move.w  d2, (a1)+               ; p5 = vis_air (Bank 2/10)
+        cmp.w   #96, d5
+        blt.s   .pg_td_b7
+        addq.l  #4, a1                  ; top half: skip untouched p6:p7!
         move.l  d0, (a2)+
         move.l  d1, (a2)+
         move.w  d6, (a2)+
@@ -1695,15 +1950,42 @@ gfx256_present_gameplay:
         lea     320(a2), a2
         dbra    d5, .pg_tt_dbl_ln
         bra.s   .pg_hud_td
+.pg_td_b7:
+        move.w  d6, (a1)+               ; p6 = 0
+        move.w  d2, (a1)+               ; p7 = vis_air (Bank 10/11!)
+        move.l  d0, (a2)+
+        move.l  d1, (a2)+
+        move.w  d6, (a2)+
+        move.w  d2, (a2)+
+        move.w  d6, (a2)+
+        move.w  d2, (a2)+
+        dbra    d4, .pg_td_col
+        lea     320(a1), a1
+        lea     320(a2), a2
+        dbra    d5, .pg_tt_dbl_ln
+        bra.s   .pg_hud_td
 .pg_td_op:
         move.l  d0, (a1)+
         move.l  d1, (a1)+
         move.l  d6, (a1)+               ; p4:p5 = 0
+        cmp.w   #96, d5
+        blt.s   .pg_td_op7
         addq.l  #4, a1                  ; skip p6:p7
         move.l  d0, (a2)+
         move.l  d1, (a2)+
         move.l  d6, (a2)+
         addq.l  #4, a2
+        dbra    d4, .pg_td_col
+        lea     320(a1), a1
+        lea     320(a2), a2
+        dbra    d5, .pg_tt_dbl_ln
+        bra.s   .pg_hud_td
+.pg_td_op7:
+        move.l  d6, (a1)+               ; p6:p7 = 0
+        move.l  d0, (a2)+
+        move.l  d1, (a2)+
+        move.l  d6, (a2)+
+        move.l  d6, (a2)+
         dbra    d4, .pg_td_col
         lea     320(a1), a1
         lea     320(a2), a2
@@ -1768,7 +2050,16 @@ gfx256_present_gameplay:
         move.l  d1, (a1)+
         move.w  d6, (a1)+
         move.w  d2, (a1)+
+        cmp.w   #96, d5
+        blt.s   .pg_ts_b7
         addq.l  #4, a1
+        dbra    d4, .pg_ts_col
+        lea     320(a1), a1
+        dbra    d5, .pg_tt_scan_ln
+        bra.s   .pg_hud_ts
+.pg_ts_b7:
+        move.w  d6, (a1)+
+        move.w  d2, (a1)+
         dbra    d4, .pg_ts_col
         lea     320(a1), a1
         dbra    d5, .pg_tt_scan_ln
@@ -1777,7 +2068,15 @@ gfx256_present_gameplay:
         move.l  d0, (a1)+
         move.l  d1, (a1)+
         move.l  d6, (a1)+
+        cmp.w   #96, d5
+        blt.s   .pg_ts_op7
         addq.l  #4, a1
+        dbra    d4, .pg_ts_col
+        lea     320(a1), a1
+        dbra    d5, .pg_tt_scan_ln
+        bra.s   .pg_hud_ts
+.pg_ts_op7:
+        move.l  d6, (a1)+
         dbra    d4, .pg_ts_col
         lea     320(a1), a1
         dbra    d5, .pg_tt_scan_ln
@@ -1797,6 +2096,7 @@ gfx256_present_gameplay:
 .pg_post:
         bsr.w   gfx256_water_tint
         bsr.w   gfx256_update_particles
+        bsr.w   gfx256_draw_toast
         move.l  cur_v256_back(pc), a0
         movem.l (a7)+, d0-d7/a1-a6
         rts
@@ -1926,6 +2226,13 @@ gfx256_water_tint:
 .wtf_2n: lea    320(a5), a5
         dbra    d1, .wtf_c20
 .wtf_nc:
+        ; Scroll-safe subtle cyan surface shimmer on actual waterline of pool tiles
+        cmpi.b  #20, -1(a6)
+        blo.s   .wtf_nsh
+        tst.b   -129(a6)
+        bne.s   .wtf_nsh
+        bsr.w   .wt_do_shimmer_fa
+.wtf_nsh:
         lea     16(a1), a1
         addq.w  #1, d4
         cmp.w   #21, d4
@@ -2033,11 +2340,155 @@ gfx256_water_tint:
 .wtt_2n: lea    640(a5), a5
         dbra    d1, .wtt_c20
 .wtt_nc:
+        ; Scroll-safe subtle cyan surface shimmer on actual waterline of pool tiles
+        cmpi.b  #20, -1(a6)
+        blo.s   .wtt_nsh
+        tst.b   -129(a6)
+        bne.s   .wtt_nsh
+        bsr.w   .wt_do_shimmer_tt
+.wtt_nsh:
         lea     16(a1), a1
         addq.w  #1, d4
         cmp.w   #21, d4
         blt.w   .wtt_col
         movem.l (a7)+, d3-d6/a1
+        rts
+
+; ----------------------------------------------------------------------------
+; Scroll-safe subtle surface shimmer helpers (color 99 pale cyan, open-air p5 ONLY!)
+;   Finds the topmost non-zero wet line in the current surface tile (id>=20, above==0),
+;   masks with sparse animated foam_pats and open-air p5, shifts for fine_x!=0.
+;   Preserves d2-d7/a1/a4/a6.
+; ----------------------------------------------------------------------------
+.wt_do_shimmer_fa:
+        movem.l d0-d3/a0/a3-a5, -(a7)
+        moveq   #0, d0
+        move.b  -1(a6), d0
+        lsl.w   #5, d0
+        lea     (a4, d0.w), a0
+        adda.w  d2, a0
+        move.l  a1, a5
+        move.w  d5, d1
+        subq.w  #1, d1
+.wsf_find:
+        move.w  (a0)+, d0
+        bne.s   .wsf_hit
+        lea     320(a5), a5
+        dbra    d1, .wsf_find
+        bra.s   .wsf_end
+.wsf_hit:
+        move.l  diag_lin_flips(pc), d3
+        lsr.w   #3, d3
+        andi.w  #3, d3
+        add.w   d3, d3
+        lea     foam_pats(pc), a3
+        and.w   (a3, d3.w), d0
+        beq.s   .wsf_end
+        tst.w   d7
+        bne.s   .wsf_sh
+        cmp.w   #20, d4
+        beq.s   .wsf_end
+        bsr.w   .wt_plot_shimmer
+        bra.s   .wsf_end
+.wsf_sh:
+        moveq   #0, d1
+        move.w  d0, d1
+        lsl.l   d7, d1
+        cmp.w   #20, d4
+        beq.s   .wsf_hi
+        move.w  d1, d0
+        bsr.w   .wt_plot_shimmer
+.wsf_hi:
+        tst.w   d4
+        beq.s   .wsf_end
+        swap    d1
+        move.w  d1, d0
+        beq.s   .wsf_end
+        lea     -16(a5), a5
+        bsr.w   .wt_plot_shimmer
+.wsf_end:
+        movem.l (a7)+, d0-d3/a0/a3-a5
+        rts
+
+.wt_do_shimmer_tt:
+        movem.l d0-d3/a0/a3-a5, -(a7)
+        moveq   #0, d0
+        move.b  -1(a6), d0
+        lsl.w   #5, d0
+        lea     (a4, d0.w), a0
+        adda.w  d2, a0
+        move.l  a1, a5
+        move.w  d5, d1
+        subq.w  #1, d1
+.wst_find:
+        move.w  (a0)+, d0
+        bne.s   .wst_hit
+        lea     640(a5), a5
+        dbra    d1, .wst_find
+        bra.s   .wst_end
+.wst_hit:
+        move.l  diag_lin_flips(pc), d3
+        lsr.w   #3, d3
+        andi.w  #3, d3
+        add.w   d3, d3
+        lea     foam_pats(pc), a3
+        and.w   (a3, d3.w), d0
+        beq.s   .wst_end
+        tst.w   d7
+        bne.s   .wst_sh
+        cmp.w   #20, d4
+        beq.s   .wst_end
+        bsr.w   .wt_plot_shimmer
+        bra.s   .wst_end
+.wst_sh:
+        moveq   #0, d1
+        move.w  d0, d1
+        lsl.l   d7, d1
+        cmp.w   #20, d4
+        beq.s   .wst_hi
+        move.w  d1, d0
+        bsr.w   .wt_plot_shimmer
+.wst_hi:
+        tst.w   d4
+        beq.s   .wst_end
+        swap    d1
+        move.w  d1, d0
+        beq.s   .wst_end
+        lea     -16(a5), a5
+        bsr.w   .wt_plot_shimmer
+.wst_end:
+        movem.l (a7)+, d0-d3/a0/a3-a5
+        rts
+
+; Plot subtle pale-cyan shimmer (color 99: p0=1, p1=1, p5=1, p6=1) strictly on open-air (p5=1)!
+.wt_plot_shimmer:
+        and.w   10(a5), d0              ; NEVER overwrite rock, grass, or tap!
+        beq.s   .wps_ret
+        move.w  d0, d3
+        not.w   d3
+        and.w   d3, 4(a5)               ; p2 = 0
+        and.w   d3, 6(a5)               ; p3 = 0
+        and.w   d3, 8(a5)               ; p4 = 0
+        and.w   d3, 14(a5)              ; p7 = 0
+        or.w    d0, (a5)                ; p0 = 1
+        or.w    d0, 2(a5)               ; p1 = 1
+        or.w    d0, 10(a5)              ; p5 = 1
+        or.w    d0, 12(a5)              ; p6 = 1 -> color 99 (pale cyan glint)
+        move.l  a5, a4
+        bsr.w   gfx256_mark_p6_dirty
+        tst.b   is_tt
+        beq.s   .wps_ret
+        tst.b   v256_tt_scanlines
+        bne.s   .wps_ret
+        and.w   d3, 324(a5)
+        and.w   d3, 326(a5)
+        and.w   d3, 328(a5)
+        and.w   d3, 334(a5)
+        or.w    d0, 320(a5)
+        or.w    d0, 322(a5)
+        or.w    d0, 330(a5)
+        or.w    d0, 332(a5)
+.wps_ret:
         rts
 
 ; ----------------------------------------------------------------------------
@@ -2065,7 +2516,7 @@ gfx256_update_game_pal:
         tst.b   v256_game_mode
         beq.s   .ugp_load
         cmp.b   v256_cur_tset(pc), d1
-        beq.s   .ugp_ret
+        beq.w   .ugp_ret
 .ugp_load:
         move.b  d1, v256_cur_tset
         clr.b   bg_valid                ; force bg_air_cache rebuild for new tileset!
@@ -2079,11 +2530,38 @@ gfx256_update_game_pal:
         move.l  gfx_buf_ptr(pc), a0
         move.l  FGX_OFF_GAME_PALS(a0), d0
         adda.l  d0, a0
-        lsl.w   #8, d1                  ; * 256 bytes (128 words)
+        move.w  d1, d2                  ; save tileset index 0..2
+        lsl.w   #8, d1
+        add.w   d1, d1                  ; * 512 bytes (256 words)
         adda.w  d1, a0
         moveq   #0, d0
-        move.w  #128, d1
+        move.w  #256, d1
         bsr.w   gfx256_set_pal
+        ; Falcon 030: overwrite Banks 2/3/10/11 with true 18-bit VIDEL RGB longs!
+        tst.b   is_falcon
+        beq.w   .ugp_ret
+        move.l  gfx_buf_ptr(pc), a0
+        move.l  FGX_OFF_GRAD18(a0), d0
+        beq.w   .ugp_ret
+        adda.l  d0, a0
+        lsl.w   #8, d2                  ; * 256 bytes (64 longs per tileset)
+        adda.w  d2, a0
+        lea     $ffff9880.w, a1         ; Bank 2 (32..47): dry 0..15
+        moveq   #15, d0
+.ugp_g0: move.l (a0)+, (a1)+
+        dbra    d0, .ugp_g0
+        lea     $ffff9a80.w, a1         ; Bank 10 (160..175): dry 16..31
+        moveq   #15, d0
+.ugp_g1: move.l (a0)+, (a1)+
+        dbra    d0, .ugp_g1
+        lea     $ffff98c0.w, a1         ; Bank 3 (48..63): wet 0..15
+        moveq   #15, d0
+.ugp_g2: move.l (a0)+, (a1)+
+        dbra    d0, .ugp_g2
+        lea     $ffff9ac0.w, a1         ; Bank 11 (176..191): wet 16..31
+        moveq   #15, d0
+.ugp_g3: move.l (a0)+, (a1)+
+        dbra    d0, .ugp_g3
 .ugp_ret:
         rts
 
@@ -2114,6 +2592,7 @@ gfx256_update_particles:
         addq.w  #5, d1
         bsr.w   .pt_is_wet
         beq.s   .pt_no_spawn            ; Quiffy's head is in dry air -> NO bubbles!
+        st.b    underwater_audio        ; Trigger live underwater LPF on DSP/DMA audio!
 
         ; Submerged! Emit rising snorkel bubble when moving OR every 8th frame
         move.w  curr_px(pc), d0
@@ -2146,6 +2625,7 @@ gfx256_update_particles:
         bra.s   .pt_step
 
 .pt_no_spawn:
+        clr.b   underwater_audio
         move.w  curr_px(pc), part_last_px
         move.w  curr_py(pc), part_last_py
 
@@ -2226,6 +2706,7 @@ gfx256_update_particles:
         rts
 
 .pt_clear_all:
+        clr.b   underwater_audio
         move.w  curr_px(pc), part_last_px
         move.w  curr_py(pc), part_last_py
         lea     part_arr(pc), a2
@@ -2321,7 +2802,7 @@ gfx256_update_particles:
 ; ----------------------------------------------------------------------------
         even
 fn_am_gfx:      dc.b    "AM_GFX.BIN",0
-credit_str256:  dc.b    "enhanced by dad_prg 030 v0.6",0
+credit_str256:  dc.b    "enhanced by dad_prg 030 v0.7",0
         even
 has_256:        dc.b    0
 v256_user_off:  dc.b    0
@@ -2361,26 +2842,42 @@ dup_byte_tbl:   ds.w    256
 part_arr:       ds.b    V256_MAX_PARTS*8
 p6_dirty_0:     ds.l    P6_MAX_DIRTY
 p6_dirty_1:     ds.l    P6_MAX_DIRTY
-foam_pats:      dc.w    $d5aa,$aaaa,$55d5,$ee77
+foam_pats:      dc.w    $8421,$4210,$2108,$1084
 
-; y (0..191) -> gradient index (0..15) = y / 12
+; y (0..191) -> 4-bit gradient index within bank (0..15 for y=0..95, 0..15 for y=96..191 with p7=1)
 grad_y_tbl:
-        dcb.b 12,0
-        dcb.b 12,1
-        dcb.b 12,2
-        dcb.b 12,3
-        dcb.b 12,4
-        dcb.b 12,5
-        dcb.b 12,6
-        dcb.b 12,7
-        dcb.b 12,8
-        dcb.b 12,9
-        dcb.b 12,10
-        dcb.b 12,11
-        dcb.b 12,12
-        dcb.b 12,13
-        dcb.b 12,14
-        dcb.b 12,15
+        dcb.b 6,0
+        dcb.b 6,1
+        dcb.b 6,2
+        dcb.b 6,3
+        dcb.b 6,4
+        dcb.b 6,5
+        dcb.b 6,6
+        dcb.b 6,7
+        dcb.b 6,8
+        dcb.b 6,9
+        dcb.b 6,10
+        dcb.b 6,11
+        dcb.b 6,12
+        dcb.b 6,13
+        dcb.b 6,14
+        dcb.b 6,15
+        dcb.b 6,0
+        dcb.b 6,1
+        dcb.b 6,2
+        dcb.b 6,3
+        dcb.b 6,4
+        dcb.b 6,5
+        dcb.b 6,6
+        dcb.b 6,7
+        dcb.b 6,8
+        dcb.b 6,9
+        dcb.b 6,10
+        dcb.b 6,11
+        dcb.b 6,12
+        dcb.b 6,13
+        dcb.b 6,14
+        dcb.b 6,15
 ; Pre-packed 4-plane fill words for gradient indices 0..15
 grad_masks:
         dc.w $0000,$0000,$0000,$0000    ; 0

@@ -1,6 +1,15 @@
-# Flood v1.2.3 (verified on Hatari, Steem SSE, MiSTer)
+# Flood v1.2.4 (verified on Hatari; v1.2.3 on Steem SSE & MiSTer)
 
 Bullfrog Productions / Electronic Arts (1990). The target for this revision is a PAL STE with 1 MB or more. No physical STE is connected for hardware sign-off.
+
+## Changes in v1.2.4
+
+- Adds native **Jaguar Joypad Port A** (`$ffff9200`/`$ffff9202`) support strictly gated on `_MCH == $00010000` (STE) or `$00030000` (Falcon) plus a bus-error probe (`has_jagpad = 0` on STFM, Mega STE, and TT030). Title credit bumped to `enhanced by dad_prg v1.2.4`.
+- **v1.2.4 release artifacts** (`FLO.PRG` `78,370 B`, SHA-256 `809b11235edd14ea084e0b03b2295e9cda09e278d3cc8e9bb7c11589f3043f03`):
+  - `dist/Flood_hd_v1.2.4.zip` (`496,870 B`)
+  - `dist/Flood_floppy_v1.2.4.zip` (`980,236 B`) — `check_floppy.py` **PASS**, `check_flood_media.py --restart` **PASS** (1 MB STE dual-parity HSS `$f8000`/`$1d700`, levels 1–3, neutral joystick, `PSGCHECK PASS` 0 violations / 0 warnings / 1,869 FDC commands)
+  - `dist/Flood_vhd_v1.2.4.zip` (`514,720 B`) — `check_flood_media.py --restart` **PASS** (4 MB STE dual-parity HSS `$3f8000`/`$2da00`, levels 1–3, neutral joystick)
+- **Hatari Jagpad & gating checks**: STE (`--joy1 none --joy2 keys`) reports `has_jagpad=$ff`, Fire `$80` starts Level 1, Right `$08` moves Quiffy (`px 96→136`); STFM and Mega STE report `has_jagpad=$00` with zero unexpected exceptions.
 
 ## Changes since v1.2.2
 

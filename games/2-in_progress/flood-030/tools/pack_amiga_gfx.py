@@ -199,6 +199,15 @@ def compute_tile_air_mask(tile_bytes: bytes) -> list[int]:
                 for px, py in pts:
                     air[py][px] = 1
 
+    # Clean remaining exterior pockets on partial-air tiles (arch/platforms/tap).
+    # Solid rock tiles have total_air == 0 so mortar cracks stay 100% opaque!
+    total_air = sum(sum(r) for r in air)
+    if total_air >= 24:
+        for pts, bpts in comps:
+            if bpts >= 2 and len(pts) >= 2:
+                for px, py in pts:
+                    air[py][px] = 1
+
     rows = []
     for y in range(16):
         w = 0
@@ -209,42 +218,68 @@ def compute_tile_air_mask(tile_bytes: bytes) -> list[int]:
     return rows
 
 
-def make_game_pal128(base16: tuple[int, ...],
-                     sky_top: int, sky_bot: int, water_tint: int) -> list[int]:
+def rgb6_lerp(c1: tuple[int, int, int], c2: tuple[int, int, int], t: float) -> tuple[int, int, int]:
+    return (
+        max(0, min(63, round(c1[0] * (1.0 - t) + c2[0] * t))),
+        max(0, min(63, round(c1[1] * (1.0 - t) + c2[1] * t))),
+        max(0, min(63, round(c1[2] * (1.0 - t) + c2[2] * t))),
+    )
+
+
+def rgb6_to_videl(c: tuple[int, int, int]) -> int:
+    """Pack 6-bit RGB (0..63) into Falcon VIDEL $ffff9800 32-bit register: RRRRRR00 GGGGGG00 00000000 BBBBBB00."""
+    return ((c[0] & 0x3F) << 26) | ((c[1] & 0x3F) << 18) | ((c[2] & 0x3F) << 2)
+
+
+def rgb6_to_12(c: tuple[int, int, int]) -> int:
+    return ((c[0] >> 2) << 8) | ((c[1] >> 2) << 4) | (c[2] >> 2)
+
+
+def make_game_pal256(base16: tuple[int, ...],
+                     sky_top6: tuple[int, int, int],
+                     sky_bot6: tuple[int, int, int],
+                     water_tint6: tuple[int, int, int]) -> tuple[list[int], list[int]]:
     """Orthogonal 8-bitplane gameplay palette (plane 4 = sole UNDERWATER bit!).
 
-      Bank 0 (  0.. 15): Dry foreground
-      Bank 1 ( 16.. 31): Underwater foreground (base16 tinted with water_tint)
-      Bank 2 ( 32.. 47): Smooth dark cavern depth gradient (16 steps)
-      Bank 3 ( 48.. 63): Underwater cavern depth gradient (smooth blue/jade/violet)
-      Bank 4..5 (64..95): Unused (0) — parallax removed
-      Bank 6 ( 96..111): Underwater bubbles & water surface foam crest (p5=1, p6=1, p4=0)
-      Bank 7 (112..127): Unused (0)
+      Bank 0  (  0.. 15): Dry foreground
+      Bank 1  ( 16.. 31): Underwater foreground (base16 tinted with water_tint)
+      Bank 2  ( 32.. 47): Smooth dark cavern gradient steps 0..15 (y=0..95, p5=1, p7=0)
+      Bank 3  ( 48.. 63): Underwater cavern gradient steps 0..15 (y=0..95, p4=1, p5=1, p7=0)
+      Bank 6  ( 96..111): Bubbles (97,99) & subtle surface shimmer (98,100) (p5=1, p6=1, p4=0, p7=0)
+      Bank 10 (160..175): Smooth dark cavern gradient steps 16..31 (y=96..191, p5=1, p7=1)
+      Bank 11 (176..191): Underwater cavern gradient steps 16..31 (y=96..191, p4=1, p5=1, p7=1)
+
+    Returns (pal256_12bit_words, grad18_64_videl_longs).
     """
-    pal = [0] * 128
+    pal = [0] * 256
+    water_tint12 = rgb6_to_12(water_tint6)
+    sky_bot12 = rgb6_to_12(sky_bot6)
     # Bank 0 (0..15): Dry foreground
     for i in range(16):
         pal[i] = base16[i]
     # Bank 1 (16..31): Underwater foreground
     for i in range(16):
         if i == 0:
-            pal[16] = rgb12_lerp(sky_bot, water_tint, 0.55)
+            pal[16] = rgb12_lerp(sky_bot12, water_tint12, 0.55)
         else:
-            pal[16 + i] = rgb12_lerp(base16[i], water_tint, 0.48)
-    # Bank 2 (32..47): Smooth dark cavern depth gradient
+            pal[16 + i] = rgb12_lerp(base16[i], water_tint12, 0.48)
+    # 32-step smooth gradient (12-bit for TT030 + true 18-bit VIDEL longs for Falcon)
+    dry32_6 = [rgb6_lerp(sky_top6, sky_bot6, s / 31.0) for s in range(32)]
+    wet32_6 = [rgb6_lerp(c, water_tint6, 0.58) for c in dry32_6]
     for i in range(16):
-        pal[32 + i] = rgb12_lerp(sky_top, sky_bot, i / 15.0)
-    # Bank 3 (48..63): Underwater cavern depth gradient
-    for i in range(16):
-        pal[48 + i] = rgb12_lerp(pal[32 + i], water_tint, 0.58)
-    # Bank 6 (96..111): Crisp underwater bubble / foam crest highlights
+        pal[32 + i] = rgb6_to_12(dry32_6[i])
+        pal[48 + i] = rgb6_to_12(wet32_6[i])
+        pal[160 + i] = rgb6_to_12(dry32_6[16 + i])
+        pal[176 + i] = rgb6_to_12(wet32_6[16 + i])
+    # Bank 6 (96..111): Crisp underwater bubble & subtle surface shimmer highlights
     particle_colors = [
-        0x000, 0xfff, 0xdef, 0x8cf, 0x4ae, 0x28c, 0xfe8, 0xfb4,
+        0x000, 0xfff, 0xdef, 0x8cf, 0x5bd, 0x28c, 0xfe8, 0xfb4,
         0xf72, 0xd40, 0xbfb, 0x7e8, 0x3b6, 0xeee, 0xaaa, 0x666,
     ]
     for i in range(16):
         pal[96 + i] = particle_colors[i]
-    return pal
+    grad18_longs = [rgb6_to_videl(c) for c in dry32_6] + [rgb6_to_videl(c) for c in wet32_6]
+    return pal, grad18_longs
 
 
 def build():
@@ -385,13 +420,14 @@ def build():
     for i, s in enumerate(end_strips_idx):
         save_preview(s, 320, 48, pal_end, PREV_DIR / f"end_s{i}.png")
 
-    # 5. Three orthogonal 128-color gameplay palettes (BLOCKA / BLOCKB / BLOCKC)
-    game_pals = (
-        make_game_pal128(pal_blockA, 0x001, 0x024, 0x16b),  # BLOCKA: deep slate-blue cavern + cyan-blue water
-        make_game_pal128(pal_blockB, 0x010, 0x132, 0x186),  # BLOCKB: mossy emerald cavern + jade water
-        make_game_pal128(pal_blockC, 0x101, 0x214, 0x36a),  # BLOCKC: moody crimson-indigo + deep violet-blue water
+    # 5. Three orthogonal 256-color gameplay palettes + true 18-bit Falcon VIDEL gradients
+    gp_results = (
+        make_game_pal256(pal_blockA, (1, 2, 7), (4, 14, 24), (8, 28, 48)),    # BLOCKA: deep slate-blue cavern + cyan-blue water
+        make_game_pal256(pal_blockB, (1, 5, 2), (6, 18, 12), (8, 36, 26)),    # BLOCKB: mossy emerald cavern + jade water
+        make_game_pal256(pal_blockC, (6, 2, 7), (16, 8, 22), (16, 24, 46)),   # BLOCKC: moody crimson-indigo + deep violet-blue water
     )
-    game_pals_bytes = b"".join(struct.pack(">128H", *p) for p in game_pals)
+    game_pals_bytes = b"".join(struct.pack(">256H", *p[0]) for p in gp_results)
+    game_grad18_bytes = b"".join(struct.pack(">64I", *p[1]) for p in gp_results)
 
     # 6. Precomputed morphological open-air masks for ST BLOCKA/B/C (3 x 256 x 32 B = 24,576 B)
     air_masks_chunks = []
@@ -436,9 +472,10 @@ def build():
     off_end_pal = add(struct.pack(">16H", *pal_end))
     off_big_pal = add(struct.pack(">32H", *pal_big))
     off_air_masks = add(air_masks_bytes)
+    off_grad18 = add(game_grad18_bytes)
 
     hdr = struct.pack(
-        ">4s10I4I",
+        ">4s10I5I",
         b"FGX1",
         off_title_pal,
         off_title_gfx,
@@ -454,6 +491,7 @@ def build():
         off_end_pal,
         off_big_pal,
         off_air_masks,
+        off_grad18,
     )
     hdr = hdr + b"\x00" * (header_sz - len(hdr))
     assert len(hdr) == 64

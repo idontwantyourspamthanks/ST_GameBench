@@ -293,6 +293,8 @@ def build(out_dir: Path):
         (336, 0x02A5C),
         (340, 0x064E8),
         (348, 0x00166),
+        (352, 0x0C1A8),
+        (356, 0x0C1EE),
     ]
     for slot_off, target in ptrs:
         struct.pack_into(">I", pt_body, slot_off, target)
@@ -428,7 +430,9 @@ def build(out_dir: Path):
     out_path.write_bytes(out_prg)
     print(f"Built {out_path} ({len(out_prg)} B, patch={patch_size} B at +0x{patch_base:x}, "
           f"diag=+0x{patch_base + 244:x}, {len(set(relocs))} relocs)")
-    print(f"Wrote {out_dir / 'AM_MUS.BIN'} (129920 B) and {out_dir / 'AM_SFX.BIN'} (99460 B)")
+    # Build Falcon 030 DSP 56001 49,170 Hz 16-bit stereo mixer (AM_DSP.BIN)
+    subprocess.run(["python3", str(ROOT / "tools" / "build_dsp_mixer.py")], check=True)
+    print(f"Wrote {out_dir / 'AM_MUS.BIN'} (129920 B), {out_dir / 'AM_SFX.BIN'} (99460 B), and {out_dir / 'AM_DSP.BIN'} (1536 B)")
 
 
 if __name__ == "__main__":

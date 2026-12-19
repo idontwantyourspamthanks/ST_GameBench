@@ -30,22 +30,35 @@ Features in {version}:
   * TT030: TT Low 320x480x256 (EsetShift $0700), 200->400 doubled & centered
   * Falcon 030: VIDEL 320x200x256 RGB ($0023) / 320x240x256 VGA ($0113)
 - Restored Amiga Deluxe Artwork (AM_GFX.BIN):
-  * Skippable 8-frame 32-color BIG_PIC. Quiffy intro
-  * Full 32-color TITLE.SC with seamless interactive gold menu box
-  * Live 16-color TEMPFILE High-Score backdrop with chrome/purple score overlay
+  * Skippable 8-frame 32-color BIG_PIC. Quiffy intro (true Amiga palette)
+  * Full 32-color TITLE.SC with seamless interactive gold menu box &
+    gold LOADING LEVEL / PLEASE WAIT box between levels
+  * Live 16-color greyscale TEMPFILE High-Score backdrop with persistent
+    FLOOD030.HIS (88 B, checksummed) save/load across sessions
   * Restored END_SCRE steamroller squish ending on Level 42 completion
     (using the authentic Amiga END_SCREEN palette at RUN_PROG+$cf28)
 - Enhanced 256-color gameplay:
-  * 16-band atmospheric cavern depth gradient + 0.5x sculpted stone arches, fluted columns & riveted pipes
-  * True 48% RGB alpha-blended translucent tinted water overlay + animated surface foam crests
-  * Live splash arcs, dust, and cyan/white/gold ambient sparkle particles (32 max)
-  * Per-tileset 128-color BLOCKA / BLOCKB / BLOCKC palettes
-- 25,033 Hz linearly interpolated stereo Virtual Paula DMA audio (Falcon crossbar
-  configured automatically at $ffff8930=$0001; no FPATCH.PRG needed).
-- Power-user runtime toggles (in-game):
-  * F8: toggle 256-color Deluxe <-> Classic ST-Low Fast (~48-57 fps) live
-  * F9: toggle 25,033 Hz <-> 50,066 Hz stereo DMA audio live (8 KB ST-RAM ring)
-- All Flood STE v1.2.3 stability fixes (24-bit frontbuf, bf_unpack fix,
+  * 32-step smooth dark cavern depth gradient (true 18-bit VIDEL longs on Falcon,
+    12-bit Banks 2/3/10/11 on TT030) with opaque rock mortar & clean exit arch
+  * Orthogonal translucent tinted water, scroll-safe pale-cyan surface shimmer,
+    and underwater-only rising bubbles (exact-pixel W_BLOCKS test)
+  * Incremental +/-1-column horizontal scroll cache & immediate VBASE hardware
+    latching (locked 49.9 fps Falcon RGB / 59.8 fps TT030, zero flicker/hitch)
+  * Per-tileset 256-color BLOCKA / BLOCKB / BLOCKC palettes
+- Audio:
+  * Falcon 030: Motorola DSP 56001 49,170 Hz 16-bit stereo 4-ch linearly
+    interpolated Virtual Paula mixer (AM_DSP.BIN, 4,096-word SSI TX ring,
+    O(1) loop wrap, live 1-pole underwater low-pass filter, crossbar routed
+    automatically; falls back cleanly to 25,033 Hz DMA if DSP absent/disabled)
+  * TT030 / non-DSP: 25,033 Hz / 50,066 Hz (F9) linearly interpolated stereo DMA
+    with matching 1-pole underwater low-pass filter
+- Native Falcon 030 Jaguar Joypad Port A ($ffff9200/$ffff9202; never polled on TT030):
+  * D-pad + Fire A/B/C, Pause -> P, * -> Restart life, Option -> F8, 9 -> F9
+- Power-user runtime toggles (in-game, with on-screen toasts):
+  * F7 (TT030): toggle 320x480 line-doubled <-> crisp CRT scanlines
+  * F8: toggle 256-color Deluxe <-> Classic ST-Low Fast live
+  * F9: toggle DSP 49 kHz 16-bit <-> DMA 25 kHz (Falcon) / 25 kHz <-> 50 kHz (TT030)
+- All Flood STE v1.2.4 stability fixes (24-bit frontbuf, bf_unpack fix,
   copy-protection bypass, IKBD event mode + overrun recovery, TOS-safe YM Port A,
   staircase walk-animation fix).
 
@@ -56,12 +69,12 @@ How to run:
   Flood030_{version}.vhd as ACSI 0. It auto-boots directly from C:\\AUTO\\FLO_030.PRG.
   (Falcon 030 has no ACSI port — copy the FLOOD030 folder to IDE/SCSI/CF.)
 
-Note on floppy: Flood 030's restored Amiga assets (~912 KB total with game data)
+Note on floppy: Flood 030's restored Amiga assets (~915 KB total with game data)
 exceed a standard 720 KB DS/DD floppy, so releases ship as HD zip + ACSI VHD.
 """.replace("\n", "\r\n")
 
 
-def package(version: str = "v0.4"):
+def package(version: str = "v0.7"):
     subprocess.run(["python3", str(ROOT / "tools" / "build_flood_030.py")], check=True)
     DIST.mkdir(parents=True, exist_ok=True)
 
@@ -71,6 +84,7 @@ def package(version: str = "v0.4"):
         OVERLAY / "AM_GFX.BIN",
         OVERLAY / "AM_MUS.BIN",
         OVERLAY / "AM_SFX.BIN",
+        OVERLAY / "AM_DSP.BIN",
     ]
     for p in overlay_files:
         assert p.exists(), f"Missing built file: {p}"
@@ -88,6 +102,6 @@ def package(version: str = "v0.4"):
 
 if __name__ == "__main__":
     ap = argparse.ArgumentParser()
-    ap.add_argument("--version", default="v0.4")
+    ap.add_argument("--version", default="v0.7")
     args = ap.parse_args()
     package(args.version)

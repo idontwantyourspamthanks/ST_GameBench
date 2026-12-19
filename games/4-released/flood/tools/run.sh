@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# Launch Flood v1.2.3 GEMDOS HD overlay (or original) in Hatari.
+# Launch Flood v1.2.4 GEMDOS HD overlay (or original) in Hatari.
 # Usage: ./run.sh [ste|st|megaste|tt|falcon|orig] [extra hatari args...]
 set -euo pipefail
 

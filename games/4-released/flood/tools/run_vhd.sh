@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# Launch Flood v1.2.3 standalone ACSI hard-disk image (.vhd) in Hatari.
+# Launch Flood v1.2.4 standalone ACSI hard-disk image (.vhd) in Hatari.
 # Usage: ./run_vhd.sh [ste|megaste|tt] [extra hatari args...]
 # Note: Falcon 030 has no ACSI port; use run_falcon.sh (floppy) or run.sh falcon (HD/GEMDOS).
 set -euo pipefail
@@ -8,14 +8,14 @@ SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 FLOOD_DIR="$(cd "$SCRIPT_DIR/.." && pwd)"
 BENCH_DIR="$(cd "$FLOOD_DIR/../../.." && pwd)"
 TOS_DIR="$BENCH_DIR/tos"
-ZIP="$FLOOD_DIR/dist/Flood_vhd_v1.2.3.zip"
+ZIP="$FLOOD_DIR/dist/Flood_vhd_v1.2.4.zip"
 HATARI="${HATARI:-/home/ryan/Code/AtariST/hattari/build/src/hatari}"
 if ! command -v "$HATARI" >/dev/null 2>&1 && [[ ! -x "$HATARI" ]]; then
     HATARI="$(command -v hatari)"
 fi
 
 if [[ ! -f "$ZIP" ]]; then
-    echo "Missing $ZIP — run: python3 $SCRIPT_DIR/package_flood.py --version v1.2.3" >&2
+    echo "Missing $ZIP — run: python3 $SCRIPT_DIR/package_flood.py --version v1.2.4" >&2
     exit 1
 fi
 

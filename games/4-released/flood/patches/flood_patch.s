@@ -226,6 +226,34 @@ patch_init:
         move.l  a1, a7
         move.l  a2, $8.w
 
+        ; Detect Jaguar Joypad port ($ffff9200/$ffff9202) safely via _MCH cookie:
+        ; ONLY enable on STE ($00010000) or Falcon ($00030000) — NEVER Mega STE ($00010010), TT ($00020000), or STFM!
+        clr.b   has_jagpad
+        move.l  $5a0.w, d0
+        beq.s   .no_jagpad
+        move.l  d0, a0
+.jag_ck_lp:
+        move.l  (a0)+, d0
+        beq.s   .no_jagpad
+        cmp.l   #'_MCH', d0
+        beq.s   .jag_ck_hit
+        addq.l  #4, a0
+        bra.s   .jag_ck_lp
+.jag_ck_hit:
+        move.l  (a0), d0
+        cmp.l   #$00010000, d0
+        beq.s   .jag_probe
+        cmp.l   #$00030000, d0
+        bne.s   .no_jagpad
+.jag_probe:
+        lea     .no_jagpad(pc), a0
+        move.l  a0, $8.w
+        tst.w   $ffff9200.w
+        st.b    has_jagpad
+.no_jagpad:
+        move.l  a1, a7
+        move.l  a2, $8.w
+
         ; STE Hardware Scroll capability: has_blitter && has_dma && !is_falcon
         clr.b   has_hwscroll
         clr.b   hwscroll_active
@@ -1510,8 +1538,8 @@ draw_credit_banner:
         or.w    d3, (a4)
         rts
 
-credit_str:     dc.b    "enhanced by dad_prg v1.2.3",0
-credit_chars:   dc.b    "enhacdbypgrv1.0_23",0
+credit_str:     dc.b    "enhanced by dad_prg v1.2.4",0
+credit_chars:   dc.b    "enhacdbypgrv1.0_234",0
         even
 ; 5x5 bitmap glyphs (MSB = leftmost pixel, bits 7..3)
 credit_glyphs:
@@ -1533,6 +1561,7 @@ credit_glyphs:
         dc.b    $00,$00,$00,$00,$f8     ; _
         dc.b    $f0,$08,$70,$80,$f8     ; 2
         dc.b    $f0,$08,$70,$08,$f0     ; 3
+        dc.b    $90,$90,$f8,$10,$10     ; 4
         even
 
 ; --- Hook: Gameplay Loop (replaces jsr $12dec) ---
@@ -1710,6 +1739,11 @@ vpaula_stop_all:
 ; Tracks live STE DMA hardware playback cursor ($ff8909/$0b/$0d) over a 2000-byte
 ; (8 x 250B) ring buffer, so audio NEVER glitches or drifts at 50 Hz, 60 Hz, or 71 Hz!
 patch_vbl_audio:
+        ; Poll Jaguar Joypad Port A ($ffff9200/$ffff9202) on STE / Falcon only
+        tst.b   has_jagpad
+        beq.s   .vbl_no_jag
+        bsr.w   poll_jagpad_ste
+.vbl_no_jag:
         ; STE Hardware Scroll: latch VBASE/HSCROLL/LINEWID for the complete 200-line frame
         tst.b   hwscroll_active
         beq.w   .vbl_no_hws
@@ -2276,6 +2310,8 @@ patch_ikbd_isr:
         bra.s   .ikbd_loop
 
 .state_joy1:
+        move.b  d0, ikbd_joy1_byte
+        or.b    jag_joy_byte(pc), d0
         move.l  ptr_joy_byte(pc), a0
         move.b  d0, (a0)                ; live Joy 1 state -> $26a68
         clr.b   ikbd_state
@@ -4562,6 +4598,70 @@ bg_map_copy:    dcb.b   280, 0
 vch_table:      dcb.b   4*VCH_SIZE, 0
 has_blitter:    dc.b    0
 has_dma:        dc.b    0
+has_jagpad:     dc.b    0
+ikbd_joy1_byte: dc.b    0
+jag_joy_byte:   dc.b    0
+jag_prev_spec:  dc.b    0
+        even
+; STE / Falcon Jaguar Joypad Port A poll ($ffff9200/$ffff9202)
+poll_jagpad_ste:
+        movem.l d0-d3/a0, -(a7)
+        moveq   #0, d2
+        moveq   #0, d3
+        move.w  #$fffe, $ffff9202.w
+        move.w  $ffff9202.w, d0
+        move.w  $ffff9200.w, d1
+        not.w   d0
+        lsr.w   #8, d0
+        andi.w  #$0f, d0
+        move.b  d0, d2
+        btst    #0, d1
+        bne.s   .pjs_na
+        bset    #0, d3                  ; Pause -> P
+.pjs_na: btst   #1, d1
+        bne.s   .pjs_r1
+        bset    #7, d2                  ; Fire A
+.pjs_r1:
+        move.w  #$fffd, $ffff9202.w
+        move.w  $ffff9200.w, d1
+        move.w  $ffff9202.w, d0
+        btst    #1, d1
+        bne.s   .pjs_ns
+        bset    #7, d2                  ; Fire B
+.pjs_ns: btst   #11, d0
+        bne.s   .pjs_r2
+        bset    #1, d3                  ; '*' -> R
+.pjs_r2:
+        move.w  #$fffb, $ffff9202.w
+        move.w  $ffff9200.w, d1
+        btst    #1, d1
+        bne.s   .pjs_done
+        bset    #7, d2                  ; Fire C
+.pjs_done:
+        move.w  #$ffff, $ffff9202.w
+        move.b  d2, jag_joy_byte
+        or.b    ikbd_joy1_byte(pc), d2
+        move.l  ptr_joy_byte(pc), a0
+        move.b  d2, (a0)
+        move.b  jag_prev_spec(pc), d0
+        move.b  d3, jag_prev_spec
+        not.b   d0
+        and.b   d0, d3
+        beq.s   .pjs_ret
+        btst    #0, d3
+        beq.s   .pjs_nr
+        move.b  #$19, d0                ; P = Pause
+        move.l  ptr_orig_kbd_key(pc), a0
+        jsr     (a0)
+.pjs_nr: btst   #1, d3
+        beq.s   .pjs_ret
+        move.b  #$13, d0                ; R = Restart life
+        move.l  ptr_orig_kbd_key(pc), a0
+        jsr     (a0)
+.pjs_ret:
+        movem.l (a7)+, d0-d3/a0
+        rts
+
 is_falcon:      dc.b    0
 has_hwscroll:   dc.b    0
 hwscroll_active: dc.b   0

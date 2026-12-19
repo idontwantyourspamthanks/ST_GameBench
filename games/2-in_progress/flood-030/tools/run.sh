@@ -49,7 +49,7 @@ case "$MACHINE" in
             "${COMMON[@]}" "$@"
         ;;
     falcon)
-        "$HATARI" --machine falcon --memsize 14336 --data-cache yes \
+        "$HATARI" --machine falcon --memsize 14336 --data-cache yes --dsp emu \
             --tos "$TOS_DIR/TOS_4_02.img" --monitor rgb --fast-boot yes \
             "${COMMON[@]}" "$@"
         ;;

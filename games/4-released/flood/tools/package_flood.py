@@ -44,6 +44,9 @@ What's new in {version}:
   duplicated tileset A's palette across all three slots).
 - Fixed staircase walk-animation aliasing (pauses walk-cycle counter during
   dry mid-air drops so Quiffy animates cleanly on every step).
+- Native Atari Jaguar Joypad (Port A, $ffff9200/$ffff9202) support strictly
+  gated to STE and Falcon 030 via _MCH + bus-error probe (safely disabled on
+  STFM, Mega STE, and TT030).
 
 How to run:
 - Hard drive: copy the FLOOD folder anywhere on your hard drive and run FLO.PRG.
@@ -51,7 +54,7 @@ How to run:
 """
 
 
-def package(version: str = "v1.2.3"):
+def package(version: str = "v1.2.4"):
     # Ensure fresh build
     subprocess.run(["python3", str(ROOT / "tools" / "build_flood.py")], check=True)
     DIST.mkdir(parents=True, exist_ok=True)
@@ -136,6 +139,6 @@ Recommended:
 
 if __name__ == "__main__":
     ap = argparse.ArgumentParser()
-    ap.add_argument("--version", default="v1.2.3")
+    ap.add_argument("--version", default="v1.2.4")
     args = ap.parse_args()
     package(args.version)
