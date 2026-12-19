@@ -24,6 +24,15 @@ Before packaging or releasing any floppy image, read `.omp/skills/st-floppy-pack
 - **Distinct Atari ST TOS 24-bit disk serials (`$08..$0A`)** on every disk in a multi-disk set (`mformat -N` only sets the DOS serial at `$27..$2A` and leaves `$08..$0A` identical as `"049"`, breaking TOS `Mediach()` disk-change detection). Ensure non-bootable/mformat boot sectors do not sum to `$1234`.
 - **Head placement & FDC hardware safety**: for custom-FDC or HAGA-on-floppy titles, park the head on track 0 (or assert exact alignment with HAGA's TOS snapshot track), verify 16 MHz Mega STE / TOS 2.06, and never clobber YM2149 Port A drive-select bits during floppy access.
 
+### Run Scripts (`tools/run*.sh`)
+
+Every game project must include a standard Hatari launcher suite in `games/<stage>/<slug>/tools/` (created automatically without needing to be asked):
+
+- **`tools/run.sh`**: dispatcher accepting `[ste|st|megaste|tt|falcon|orig] [extra hatari args...]` (default `ste`). Uses `HATARI="${HATARI:-/home/ryan/Code/AtariST/hattari/build/src/hatari}"` with fallback to `$(command -v hatari)` (preserving `HATARI=echo` for dry runs). Builds the patched tree for non-`orig` targets and boots `originals/` (or extracted `work/orig/`) for `orig`.
+- **Thin wrappers** delegating to `run.sh`: `tools/run_st.sh`, `tools/run_ste.sh`, `tools/run_megaste.sh`, `tools/run_tt.sh`, `tools/run_falcon.sh`, and `tools/run_orig.sh`.
+- **Media launchers**: `tools/run_vhd.sh` (extracts the latest `dist/*_vhd*.zip` `.vhd` and boots with `--gemdos-drive skip --acsi 0=<vhd>`) and, for floppy releases, `tools/run_floppy.sh` (extracts the latest `dist/*_floppy*.zip` `.st` and boots with `--gemdos-drive skip --disk-a <st> --fastfdc yes`).
+- Mark all scripts executable (`chmod +x`) and verify with `bash -n` plus `HATARI=echo` dry-runs (confirming valid TOS ROM filenames in `tos/` and expected flags). Document them in the game's `README.md`.
+
 ## General Rules
 
 - Never modify anything under `originals/`.

@@ -370,6 +370,19 @@ SPECS: tuple[GameSpec, ...] = (
         autorun="C:\\OPSTEAL\\OPSTEAL.PRG",
         notes="1 MB+ Atari STE Enhanced Edition: 12.5 kHz stereo DMA 4-channel Amiga SoundFX music & full Amiga SFX, non-HOG Blitter 32 KB screen copies, 4096-color 16-step smooth fades, auto-coloured copy protection, HD save/load, and toggleable Story Mode minigame fixes (F6=Skip Maze, F7=Story/Full Mode, F8=Audio toggle).",
     ),
+    GameSpec(
+        slug="powerdrome",
+        title="Powerdrome",
+        version="1.3",
+        hd_zip="Powerdrome_v1.3_patched_{date}.zip",
+        zip_root="POWERDROME",
+        vhd_name="Powerdrome_v1.3.vhd",
+        out_zip_tmpl="Powerdrome_v1.3_patched_vhd_{date}.zip",
+        volume="POWERDROME",
+        autorun=None,
+        root_install=True,
+        notes="ST/STE/Mega STE/TT/Falcon Enhanced v1.3: Amiga controls (C/X/Z Force Field 0-9, Right Shift Autopilot, LMB+RMB or Fire-alone afterburners, fixed joystick clamping & X self-centering), hover tooltips & centered pause controls card, 3-band Timer-B LoadScrn32 title screen (PS.PCC, STE/Mega STE; plain ST/TT/Falcon use P1.PCC), 12-bit STE palettes & smooth fades, upgraded 15-SFX STE/Falcon DMA PCM audio (89.4 KB, maps $2dca x7, $2d88, $34d4), Bonus Track 6 (ESTORICA) with dedicated native-style mini-map, Falcon 030 pit-loop fix, decoupled 12.5 Hz physics with smooth interpolated rendering, 32-bit I/O fixes, and auto ST-Low on TT030/Falcon 030.",
+    ),
 )
 
 
