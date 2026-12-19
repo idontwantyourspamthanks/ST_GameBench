@@ -26,7 +26,7 @@ BUILD_M = GAME_DIR / "build" / "game" / "M.PRG"
 PAYLOAD_SRC = GAME_DIR / "patches" / "cm_payload.s"
 VASM = "/usr/local/bin/vasmm68k_mot"
 
-ALL_PATCHES = ("spirit", "zsort", "span", "sky", "horizon", "objlut", "copy", "fal_ym")
+ALL_PATCHES = ("spirit", "zsort", "span", "sky", "horizon", "objlut", "copy", "fal_ym", "fal_vid", "pace")
 
 # Hook sites: (text_offset, total_bytes, expected_orig_bytes)
 HOOKS: dict[str, tuple[int, int, bytes]] = {
@@ -39,6 +39,11 @@ HOOKS: dict[str, tuple[int, int, bytes]] = {
     "objlut":  (0x2D638, 6,  bytes.fromhex("207900026c2c")),
     "copy":    (0x005DC, 6,  bytes.fromhex("4eb900001a96")),
     "fal_ym":  (0x0C492, 14, bytes.fromhex("203b104801c80000303b10440188")),
+    "fal_res": (0x0024C, 8,  bytes.fromhex("13fc000000ff8260")),
+    "fal_pal":   (0x2E6E6, 6,  bytes.fromhex("2218e28922c1")),
+    "pace":      (0x26A4A, 6,  bytes.fromhex("4eb90002f022")),
+    "pace_walk": (0x2B716, 10, bytes.fromhex("33f900026b8200026d42")),
+    "pace_turn": (0x2B7DA, 6,  bytes.fromhex("323900026b9c")),
 }
 
 
@@ -157,7 +162,7 @@ def assemble_payload(payload_off: int, enabled: set[str]) -> tuple[bytes, list[i
             else:
                 i += 2
 
-        fields = struct.unpack_from(">11I", d0, 0)
+        fields = struct.unpack_from(">18I", d0, 0)
         magic = fields[0]
         assert magic == 0x434D5031, f"bad payload magic {magic:#x}"
         entries = {
@@ -171,6 +176,13 @@ def assemble_payload(payload_off: int, enabled: set[str]) -> tuple[bytes, list[i
             "copy": fields[8],
             "fal_ym": fields[9],
             "cm_is_ste": fields[10],
+            "fal_res": fields[11],
+            "fal_pal": fields[12],
+            "pace": fields[13],
+            "cm_is_falcon": fields[14],
+            "cm_tick_vbls": fields[15],
+            "pace_walk": fields[16],
+            "pace_turn": fields[17],
         }
         return d0, relocs, entries
 
@@ -213,7 +225,18 @@ def build(enabled: set[str]) -> None:
 
     patch_hook("init", b"\x4e\xb9", entries["init"])
     for name in ALL_PATCHES:
-        if name in enabled:
+        if name not in enabled:
+            continue
+        if name == "fal_vid":
+            assert entries["fal_res"] != 0 and entries["fal_pal"] != 0
+            patch_hook("fal_res", b"\x4e\xb9", entries["fal_res"])
+            patch_hook("fal_pal", b"\x4e\xb9", entries["fal_pal"])
+        elif name == "pace":
+            assert entries["pace"] != 0 and entries["pace_walk"] != 0 and entries["pace_turn"] != 0
+            patch_hook("pace", b"\x4e\xb9", entries["pace"])
+            patch_hook("pace_walk", b"\x4e\xb9", entries["pace_walk"])
+            patch_hook("pace_turn", b"\x4e\xb9", entries["pace_turn"])
+        else:
             assert entries[name] != 0, f"missing entry for {name}"
             patch_hook(name, b"\x4e\xf9", entries[name])
 
@@ -228,7 +251,8 @@ def build(enabled: set[str]) -> None:
     print(
         f"Patched M.PRG ({','.join(sorted(enabled)) or 'init-only'}): "
         f"{len(raw)} -> {len(out)} B (+{len(payload)} B payload, "
-        f"new_tlen=${vt:x}, relocs={nr}, cm_is_ste=TEXT+${entries['cm_is_ste']:x})"
+        f"new_tlen=${vt:x}, relocs={nr}, cm_is_ste=TEXT+${entries['cm_is_ste']:x}, "
+        f"cm_is_falcon=TEXT+${entries['cm_is_falcon']:x}, cm_tick_vbls=TEXT+${entries['cm_tick_vbls']:x})"
     )
 
 

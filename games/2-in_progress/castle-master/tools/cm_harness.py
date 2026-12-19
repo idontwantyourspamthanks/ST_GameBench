@@ -70,11 +70,21 @@ class CastleHatari(Hatari):
         return b[0] if b else 0
 
     def detect_text_base(self) -> tuple[int, dict[str, int]]:
-        v70 = self.peekl(0x70)
-        v118 = self.peekl(0x118)
-        v120 = self.peekl(0x120)
-        v134 = self.peekl(0x134)
-        base = v120 - OFF_TIMERB_ISR if v120 else (v70 - OFF_VBL_ISR)
+        def rd32(addr: int) -> int:
+            b = self.read_bytes(addr, 4, wait=0.45)
+            return int.from_bytes(b, "big") if len(b) == 4 else 0
+
+        v70 = rd32(0x70)
+        v118 = rd32(0x118)
+        v120 = rd32(0x120)
+        v134 = rd32(0x134)
+        # $118 (IKBD) is always TEXT+$26362 once M.PRG initializes
+        if v118 and v118 < 0xE00000:
+            base = v118 - 0x26362
+        elif v120 and v120 < 0xE00000:
+            base = v120 - OFF_TIMERB_ISR
+        else:
+            base = v70 - OFF_VBL_ISR
         self.text_base = base
         return base, {
             "v70": v70,

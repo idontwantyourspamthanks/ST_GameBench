@@ -42,6 +42,8 @@ CM_FAL_YM_CONT  equ ORG_BASE+$0c4a2
 
 CM_IKBD_INIT    equ ORG_BASE+$26322
 CM_MOUSE_X      equ ORG_BASE+$264a6
+CM_PLAYER_Y     equ ORG_BASE+$26b82
+CM_TURN_STEP    equ ORG_BASE+$26b9c
 CM_PITCH        equ ORG_BASE+$26bba
 CM_YAW          equ ORG_BASE+$26bbc
 CM_OBJ_CNT      equ ORG_BASE+$26c2a
@@ -49,7 +51,11 @@ CM_OBJ_PTR      equ ORG_BASE+$26c2c
 CM_HORIZ_FLAG   equ ORG_BASE+$26c5a
 CM_SKY_COLORS   equ ORG_BASE+$26c5c
 CM_SPIRIT_TGT   equ ORG_BASE+$26c60
+CM_AREA_ID      equ ORG_BASE+$26c6a
 CM_POLY_LIST    equ ORG_BASE+$26d8a
+CM_VBL_LONG     equ ORG_BASE+$26d58
+CM_TARGET_Y     equ ORG_BASE+$26d42
+CM_WORLD_ANIM   equ ORG_BASE+$2f022
 CM_POLY_NVERT   equ ORG_BASE+$27008
 CM_OBJ_FIND_ID  equ ORG_BASE+$27078
 CM_MODE         equ ORG_BASE+$27120
@@ -127,16 +133,38 @@ payload_start:
         dc.l    0
     endif
         dc.l    cm_is_ste                     ; +28 pointer to STE flag byte for harness check
+    if OPT_FAL_VID
+        dc.l    fix_fal_res                   ; +2c
+        dc.l    fix_fal_pal                   ; +30
+    else
+        dc.l    0
+        dc.l    0
+    endif
+    if OPT_PACE
+        dc.l    fast_world_pace               ; +34
+    else
+        dc.l    0
+    endif
+        dc.l    cm_is_falcon                  ; +38
+        dc.l    cm_tick_vbls                  ; +3c
+    if OPT_PACE
+        dc.l    pace_walk                     ; +40
+        dc.l    pace_turn                     ; +44
+    else
+        dc.l    0
+        dc.l    0
+    endif
 
 ; ===========================================================================
-; INIT: Detect STE / Mega STE via _MCH cookie and reset caches
+; INIT: Detect STE (plain only, not Mega STE) & Falcon via cookies, init pacing
 ; Replaces jsr $26322.l at TEXT+$2666c
 ; ===========================================================================
 cm_init:
         jsr     CM_IKBD_INIT
-        movem.l d0-d2/a0,-(a7)
+        movem.l d0-d3/a0-a2,-(a7)
         trap    #9                            ; enter supervisor mode
         clr.b   cm_is_ste
+        clr.b   cm_is_falcon
         move.l  $5a0.l,d0                     ; _p_cookies
         beq.s   .no_cookie
         movea.l d0,a0
@@ -145,17 +173,61 @@ cm_init:
         beq.s   .no_cookie
         move.l  (a0)+,d1
         cmp.l   #$5f4d4348,d0                 ; '_MCH'
+        bne.s   .not_mch
+        cmp.l   #$00010000,d1                 ; plain 8 MHz STE only (Mega STE=$00010010 uses movem.l)
         bne.s   .ck_loop
-        swap    d1
-        cmp.w   #1,d1                         ; 1 = STE / Mega STE
-        bne.s   .no_cookie
         move.b  #1,cm_is_ste
+        bra.s   .ck_loop
+.not_mch:
+        cmp.l   #$5f56444f,d0                 ; '_VDO'
+        bne.s   .ck_loop
+        cmp.l   #$00030000,d1                 ; Falcon 030 VIDEL
+        bne.s   .ck_loop
+        move.b  #1,cm_is_falcon
+        bra.s   .ck_loop
 .no_cookie:
+        move.w  #5,cm_tick_vbls               ; 50 Hz PAL -> 10.0 Hz nominal
+        btst.b  #1,$ff820a.l                  ; bit 1: 1 = 50 Hz PAL, 0 = 60 Hz
+        bne.s   .is_pal
+        move.w  #6,cm_tick_vbls               ; 60 Hz -> 10.0 Hz nominal
+.is_pal:
+        move.l  CM_VBL_LONG,d0
+        move.l  d0,cm_frame_vbl
+        move.l  d0,cm_turn_last_vbl
+        move.w  cm_tick_vbls,d0
+        move.w  d0,cm_frame_dt
+        move.w  d0,cm_anim_acc
+        clr.l   cm_walk_rem
+        clr.w   cm_turn_acc
+        clr.b   cm_turn_last_dir
+        move.w  #-1,cm_last_area
         trap    #9                            ; exit supervisor mode
+    if OPT_FAL_VID
+        tst.b   cm_is_falcon
+        beq.s   .init_done
+        move.w  #-1,-(a7)
+        move.w  #$58,-(a7)                    ; VsetMode(-1)
+        trap    #14
+        addq.l  #4,a7
+        andi.w  #$0030,d0                     ; keep VGA ($10) + PAL ($20)
+        btst    #4,d0                         ; VGA monitor?
+        beq.s   .not_vga
+        ori.w   #$0100,d0                     ; set VERTFLAG for 320x200 on VGA
+.not_vga:
+        ori.w   #$0082,d0                     ; STMODES | BPS4 (ST-Low)
+        move.w  d0,-(a7)
+        move.w  #3,-(a7)                      ; use modecode
+        move.l  #-1,-(a7)
+        move.l  #-1,-(a7)
+        move.w  #5,-(a7)                      ; VsetScreen(-1,-1,3,mode)
+        trap    #14
+        lea     14(a7),a7
+.init_done:
+    endif
         move.w  #-1,cm_spirit_last
         clr.l   cm_objlut_ptr
         clr.w   cm_objlut_cnt
-        movem.l (a7)+,d0-d2/a0
+        movem.l (a7)+,d0-d3/a0-a2
         rts
 
 ; ===========================================================================
@@ -742,7 +814,6 @@ fast_horizon:
         adda.w  d1,a0
         andi.w  #$0f,d0                       ; d0 = pixel shift (0..15)
         move.w  CM_HORIZ_H,d5                 ; row count - 1
-        move.w  CM_HORIZ_TMP0,d4              ; total chunks - 1
 
         tst.w   d0
         beq.w   .row_noshift
@@ -756,7 +827,7 @@ fast_horizon:
         move.l  a6,-(a7)
         move.l  a0,-(a7)
         move.w  d7,-(a7)
-        move.w  d4,d6
+        move.w  CM_HORIZ_TMP0,d6
         move.w  a5,d0
         tst.w   d7
         bmi.w   .swrap
@@ -810,8 +881,10 @@ fast_horizon:
         move.w  d3,(a6)+
         move.w  d4,(a6)+
         move.w  d5,(a6)+
+        bra.s   .s1_adv
 .s1_skip:
         addq.w  #8,a6
+.s1_adv:
         addq.w  #8,a0
         subq.w  #1,d6
         bmi.w   .srow_end
@@ -877,8 +950,10 @@ fast_horizon:
         move.w  d3,(a6)+
         move.w  d4,(a6)+
         move.w  d5,(a6)+
+        bra.s   .s2_adv
 .s2_skip:
         addq.w  #8,a6
+.s2_adv:
         addq.w  #8,a0
         dbra    d6,.s2_loop
 .srow_end:
@@ -897,7 +972,7 @@ fast_horizon:
         move.l  a6,-(a7)
         move.l  a0,-(a7)
         move.w  d7,-(a7)
-        move.w  d4,d6
+        move.w  CM_HORIZ_TMP0,d6
         tst.w   d7
         bmi.s   .nwrap
 .n1_loop:
@@ -1036,7 +1111,7 @@ fast_objlut:
         cmp.w   cm_objlut_cnt,d6
         beq.s   .lookup
 .rebuild:
-        movem.l d0-d2/a0-a2,-(a7)
+        movem.l d0-d2/d6/a0-a2,-(a7)
         move.l  a0,cm_objlut_ptr
         move.w  d6,cm_objlut_cnt
         lea     cm_objlut_tbl,a1
@@ -1061,7 +1136,7 @@ fast_objlut:
         add.w   d2,d2
         adda.w  d2,a0
         dbra    d6,.bld
-        movem.l (a7)+,d0-d2/a0-a2
+        movem.l (a7)+,d0-d2/d6/a0-a2
 .lookup:
         move.w  CM_OBJ_FIND_ID,d1
         cmp.w   #$100,d1
@@ -1070,6 +1145,7 @@ fast_objlut:
         lea     cm_objlut_tbl,a0
         move.l  (a0,d1.w),d1
         beq.s   .miss
+        movea.l d1,a0
         move.l  d1,d0
         rts
 .miss:
@@ -1178,6 +1254,165 @@ fix_fal_ym:
         jmp     CM_FAL_YM_CONT
     endif
 
+; ===========================================================================
+; PATCH 9: Falcon 030 VIDEL ST-Low safety + palette nibble-bleed fix
+; ===========================================================================
+    if OPT_FAL_VID
+; Replaces move.b #0,$ff8260.l (8 B) at TEXT+$0024c
+fix_fal_res:
+        tst.b   cm_is_falcon
+        bne.s   .skip
+        move.b  #0,$ff8260.l
+.skip:
+        rts
+
+; Replaces move.l (a0)+,d1; lsr.l #1,d1; move.l d1,(a1)+ (6 B) at TEXT+$2e6e6
+fix_fal_pal:
+        move.l  (a0)+,d1
+        lsr.l   #1,d1
+        tst.b   cm_is_falcon
+        beq.s   .ok
+        andi.l  #$07770777,d1                 ; prevent bit-0 leak into STE/Falcon nibbles
+.ok:
+        move.l  d1,(a1)+
+        rts
+    endif
+
+; ===========================================================================
+; PATCH 10: Decoupled dt-scaled smooth movement/turning + 10 Hz world anim
+; Lets 16/32 MHz machines render at full unthrottled FPS (up to 50/60 Hz)
+; while walking, turning (5 deg steps), and $2f022 object anims stay at 10 Hz.
+; 8 MHz STE (dt >= cm_tick_vbls) runs completely untouched.
+; ===========================================================================
+    if OPT_PACE
+; Replaces jsr $2f022.l at TEXT+$26a4a
+fast_world_pace:
+        movem.l d0-d1,-(a7)
+        move.l  cm_frame_vbl,d1
+.wait_vbl:
+        move.l  CM_VBL_LONG,d0
+        cmp.l   d1,d0
+        beq.s   .wait_vbl                     ; cap peak rate to vsync (dt >= 1)
+        sub.l   d1,d0                         ; d0.l = elapsed VBLs (dt)
+        cmp.l   #25,d0                        ; clamp menu/load/wrap gaps
+        bls.s   .dt_ok
+        moveq   #0,d0
+        move.w  cm_tick_vbls,d0
+.dt_ok:
+        move.l  CM_VBL_LONG,cm_frame_vbl
+        move.w  d0,cm_frame_dt
+
+        ; Reset accumulators on room transition so $2f022 always runs on entry
+        move.w  CM_AREA_ID,d1
+        cmp.w   cm_last_area,d1
+        beq.s   .same_area
+        move.w  d1,cm_last_area
+        clr.l   cm_walk_rem
+        clr.w   cm_turn_acc
+        move.w  cm_tick_vbls,cm_anim_acc
+.same_area:
+        add.w   cm_anim_acc,d0
+        move.w  cm_tick_vbls,d1
+        cmp.w   d1,d0
+        blt.s   .skip_anim
+        sub.w   d1,d0
+        cmp.w   d1,d0                         ; no spiral-of-death catch-up
+        blt.s   .acc_ok
+        moveq   #0,d0
+.acc_ok:
+        move.w  d0,cm_anim_acc
+        movem.l (a7)+,d0-d1
+        jmp     CM_WORLD_ANIM
+.skip_anim:
+        move.w  d0,cm_anim_acc
+        movem.l (a7)+,d0-d1
+        rts
+
+; Replaces move.w $26b82.l,$26d42.l (10 B) at TEXT+$2b716
+; Scales walk step d2.w by dt/cm_tick_vbls with fractional remainder.
+; Preserves all regs except d2.
+pace_walk:
+        move.w  CM_PLAYER_Y,CM_TARGET_Y
+        tst.w   d2
+        beq.s   .pw_ret
+        move.l  d1,-(a7)
+        move.w  cm_frame_dt,d1
+        cmp.w   cm_tick_vbls,d1
+        bhs.s   .pw_unscaled                  ; 8 MHz STE: leave d2 untouched
+        andi.l  #$0000ffff,d2
+        mulu.w  d1,d2                         ; d2.l = orig_d2 * dt
+        add.l   cm_walk_rem,d2
+        divu.w  cm_tick_vbls,d2               ; lo = step, hi = rem
+        move.w  d2,d1
+        clr.w   d2
+        swap    d2
+        move.l  d2,cm_walk_rem
+        move.w  d1,d2
+        bne.s   .pw_done
+        moveq   #1,d2                         ; guarantee forward progress
+.pw_done:
+        move.l  (a7)+,d1
+.pw_ret:
+        rts
+.pw_unscaled:
+        clr.l   cm_walk_rem
+        move.l  (a7)+,d1
+        rts
+
+; Replaces move.w $26b9c.l,d1 (6 B) at TEXT+$2b7da
+; Smoothly paces continuous yaw/pitch turns (d0.b in 5..10) into 5 deg steps.
+; Preserves all regs except d1 (and clears d7 when 0 steps emitted).
+pace_turn:
+        move.w  CM_TURN_STEP,d1
+        cmp.b   #5,d0
+        bcs.w   .pt_ret
+        cmp.b   #10,d0
+        bhi.w   .pt_ret
+        movem.l d2-d3,-(a7)
+        move.w  cm_frame_dt,d2
+        cmp.w   cm_tick_vbls,d2
+        bhs.s   .pt_unscaled                  ; 8 MHz STE: leave d1 untouched
+
+        ; Fresh tap or direction change: pre-charge for zero-lag first step
+        move.l  CM_VBL_LONG,d3
+        cmp.b   cm_turn_last_dir,d0
+        bne.s   .pt_fresh
+        sub.l   cm_turn_last_vbl,d3
+        moveq   #0,d1
+        move.w  d2,d1
+        addq.w  #2,d1
+        cmp.l   d1,d3
+        bhi.s   .pt_fresh
+        bra.s   .pt_accum
+.pt_fresh:
+        move.w  cm_tick_vbls,cm_turn_acc
+        move.b  d0,cm_turn_last_dir
+.pt_accum:
+        move.l  CM_VBL_LONG,cm_turn_last_vbl
+        move.w  CM_TURN_STEP,d1
+        mulu.w  d2,d1                         ; d1.l = raw_turn * dt
+        moveq   #0,d3
+        move.w  cm_turn_acc,d3
+        add.l   d3,d1
+        divu.w  cm_tick_vbls,d1               ; lo = steps, hi = rem
+        swap    d1
+        move.w  d1,cm_turn_acc
+        clr.w   d1
+        swap    d1
+        tst.w   d1
+        bne.s   .pt_done
+        clr.w   d7                            ; skip redundant redraw at same angle
+.pt_done:
+        movem.l (a7)+,d2-d3
+.pt_ret:
+        rts
+.pt_unscaled:
+        clr.w   cm_turn_acc
+        clr.b   cm_turn_last_dir
+        movem.l (a7)+,d2-d3
+        rts
+    endif
+
 ; ---------------------------------------------------------------------------
 ; Payload variables (appended inside TEXT so new_tlen covers them cleanly)
 ; ---------------------------------------------------------------------------
@@ -1186,9 +1421,19 @@ span_pat_odd:   dc.l    0,0,0,0
 span_save:      dc.l    0,0
 hz_save:        dc.l    0
 cm_objlut_ptr:  dc.l    0
+cm_frame_vbl:   dc.l    0
+cm_walk_rem:    dc.l    0
+cm_turn_last_vbl: dc.l  0
 cm_spirit_last: dc.w    -1
 cm_objlut_cnt:  dc.w    0
+cm_frame_dt:    dc.w    5
+cm_anim_acc:    dc.w    5
+cm_turn_acc:    dc.w    0
+cm_last_area:   dc.w    -1
+cm_tick_vbls:   dc.w    5
+cm_turn_last_dir: dc.b  0
 cm_is_ste:      dc.b    0
+cm_is_falcon:   dc.b    0
         even
     if OPT_OBJLUT
 cm_objlut_tbl:  dcb.l   256,0
