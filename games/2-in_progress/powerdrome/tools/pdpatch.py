@@ -420,6 +420,67 @@ def build_prg() -> bytes:
         "Race Control Mouse icon cycles sensitivity 1-5 (dispatch 2)",
     )
 
+    # --- 14. Redirect native 2P datalink BIOS calls from AUX (1) to MIDI (3) ---
+    aux_sites = [
+        (0x04D68, "0001"), (0x04DBA, "0001"), (0x04DCA, "0002"),
+        (0x04DF0, "0001"), (0x04E00, "0002"), (0x04E18, "0001"), (0x04E28, "0002"),
+        (0x04E50, "0008"), (0x04E66, "0003"), (0x05586, "0008"), (0x0559E, "0003"),
+        (0x055C2, "0001"), (0x055D2, "0002"),
+    ]
+    for off, fn_hex in aux_sites:
+        verify_and_patch(
+            text, off,
+            bytes.fromhex(f"3f3c00013f3c{fn_hex}4e4d"),
+            bytes.fromhex(f"3f3c00033f3c{fn_hex}4e4d"),
+            f"BIOS AUX(1)->MIDI(3) fn=${fn_hex} at 0x{off:05x}",
+        )
+    # $04d7a also clears dirty upper byte of d0.w returned by TOS 1.x Bconin(MIDI=3)
+    patch_abs_branch(
+        text, relocs, 0x04D7A,
+        bytes.fromhex("3f3c00013f3c00024e4d588f"),
+        JSR_L, sym("pd_midi_bconin"),
+        "BIOS Bconin(AUX=1)->pd_midi_bconin (masks d0.w to $00ff)",
+    )
+    print(f"Patched {len(aux_sites)+1} datalink BIOS sites AUX(1) -> MIDI(3)")
+
+    # --- 15. In-game 32-color 12-bit STE palettes (Amiga COCKPIT + track atmospheres + STE-safe $f9b2) ---
+    patch_abs_branch(
+        text, relocs, 0x0F9B2,
+        bytes.fromhex("246e042247f900003714"),
+        JMP_L, sym("pd_f9b2_ste"),
+        "STE linear-brightness darkening in $f9b2 (prevents bit-3 flash)",
+    )
+    # Upgrade cockpit ($9a2, exact Amiga COCKPIT CMAP) and track palettes ($a66..$ae6)
+    ste_pals = [
+        (0x009A2, "000002220bbb0f000ccc00bf0c000fcc0ddd07770ff00f2000c001110cc00fff", "Cockpit / Track 0,1,4 (Amiga COCKPIT 12-bit STE)"),
+        (0x00A66, "0000020003000f000400020204000f33050006000ff00f400250010004400fff", "In-game palette $a66 (12-bit STE)"),
+        (0x00A86, "0000030004000f0005100f4404000f3306320f430ff00f400250020004400fff", "In-game palette $a86 (12-bit STE)"),
+        (0x00AA6, "0000011202230f000334000104000f330556066f0ff00f400250000204400fff", "Track 5 twilight blue/steel (12-bit STE)"),
+        (0x00AC6, "0000012102320f000343044404000f33056506f60ff00f400250001004400fff", "Track 2 emerald (12-bit STE)"),
+        (0x00AE6, "0000022103320f000442045f04000f3306630ff40ff00f400250011004400fff", "Track 3 desert ochre (12-bit STE)"),
+    ]
+    for off, hex_pal, desc in ste_pals:
+        pal_b = bytes.fromhex(hex_pal)
+        assert len(pal_b) == 32
+        text[off : off + 32] = pal_b
+    print(f"Upgraded {len(ste_pals)} in-game palettes to 12-bit STE (+ Track 6 ESTORICA twilight)")
+
+    # --- 16. Fast 68000 polygon rasterizer (add.w/addx.w edge-walk + unrolled span fill) ---
+    patch_abs_branch(
+        text, relocs, 0x10F5C,
+        bytes.fromhex("24790001eaca"),
+        JMP_L, sym("pd_fast_poly"),
+        "Fast 68000 polygon rasterizer (pd_fast_poly)",
+    )
+
+    # --- 17. Persistent lean/bank target in Direct Mouse mode ($088d8) ---
+    patch_abs_branch(
+        text, relocs, 0x088D8,
+        bytes.fromhex("3d40016a3d41016e3d42016c"),
+        JSR_L, sym("pd_set_angles"),
+        "Hold persistent ship lean/bank in Direct Mouse mode",
+    )
+
     # Check none of the new reloc offsets collide with existing ones
     pad_len = PAYLOAD_ORG - ORIG_TLEN
     new_text = bytes(text) + (b"\x00" * pad_len) + payload

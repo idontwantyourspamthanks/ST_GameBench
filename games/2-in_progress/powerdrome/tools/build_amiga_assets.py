@@ -421,7 +421,7 @@ def build_ste_dat(out_path: Path) -> None:
         (5,  "Countdown beep ($2f8e)",  s1[12][0], s1[12][1], 0.15),
         (6,  "Starter GO ($2fa0)",      s1[14][0], s1[14][1], 0.25),
         (7,  "Crowd cheer ($2fb2)",     cheer,     7552.0,    1.00),
-        (8,  "Thunder/crash ($2ede)",   thunder,   7552.0,    1.15),
+        (8,  "Thunder/crash ($2ede)",   thunder,   7552.0,    1.35),
         (9,  "Pit chime ($2ea0)",       s1[15][0], s1[15][1], 0.25),
         (10, "Pit dock ($2eb0)",        s1[16][0], s1[16][1], 0.25),
         (11, "Misc FX ($2d88 fallback)", s2[6][0], s2[6][1],  0.40),

@@ -33,7 +33,18 @@ pd_menu_hover:  dc.w -2         ; last hovered Race Control button (-2=force red
 pd_tune_hover:  dc.w -2         ; last hovered Tune-Up button (-2=force redraw, -1=none, 0..10)
 pd_pit_shown:   dc.w 0          ; 1 once pit launch hint has been drawn for this pit visit
 pd_mouse_sens:  dc.w 3          ; Mouse sensitivity: 1=0.25x, 2=0.5x, 3=1.0x (default), 4=1.5x, 5=2.0x
-ms_mult_tbl:    dc.w 2,4,8,12,16 ; fixed-point /8 multipliers for levels 1..5
+ms_mult_tbl:    dc.w 2,4,8,12,16 ; fixed-point /8 multipliers for Yoke mode levels 1..5
+ms_direct_tbl:  dc.w 2,4,8,12,16 ; /16 deg/px for Direct mode levels 1..5 (0.125,0.25,0.5,0.75,1.0)
+pd_rem_x:       dc.w 0          ; signed sub-degree remainder (-15..+15) for Direct Mouse X
+pd_rem_y:       dc.w 0          ; signed sub-degree remainder (-15..+15) for Direct Mouse Y
+pd_bank_target: dc.w 0          ; persistent target lean/bank (-160..+160) for Direct Mouse
+pd_mouse_direct: dc.w 1         ; 1=Direct mouse control (default), 0=classic Yoke
+pd_inv_y:       dc.w 0          ; 0=normal pitch, 1=inverted Y pitch (mouse & joystick)
+pd_audio_dma:   dc.w 1          ; 1=DMA PCM audio (when available), 0=force YM2149
+pd_cfg_dirty:   dc.w 0          ; 1 when pause overlay changed a persistent setting
+cfg_path:       dc.b "\AWK\PD.CFG",0
+                even
+cfg_buf:        dcb.b 16,0      ; persistent config buffer ("PD14" + 4 words + reserved)
 pd_vdo_cookie:  dc.l 0          ; _VDO cookie (0=ST, $10000=STE, $20000=TT, $30000=Falcon)
 pd_snd_cookie:  dc.l 0          ; _SND cookie (bit 1 = STE/TT/Falcon DMA sound)
 pd_ste_buf:     dc.l 0          ; pointer to loaded AWK\STE.DAT buffer (0 if unavailable)
@@ -42,6 +53,9 @@ pd_dma_start:   dc.l 0          ; temp start address for Supexec DMA trigger
 pd_dma_end:     dc.l 0          ; temp end address for Supexec DMA trigger
 pd_use_p1_raster: dc.w 0        ; 1 on STE/MegaSTE/Falcon (loads PS.PCC + 3-band Timer-B)
 pd_raster_on:   dc.w 0          ; 1 while title-screen Timer-B raster split is installed
+pd_race_raster_on: dc.w 0       ; 1 while in-game y=150 cockpit Timer-B split is installed
+pd_race_a6:     dc.l 0          ; saved a6 for in-game VBL palette lookup
+pd_tunnel_pal:  dc.l 0          ; saved TEXT+$3714 for tunnel darkened palette
 pd_old_vbl:     dc.l 0          ; saved $70 VBL vector
 pd_old_tb:      dc.l 0          ; saved $120 Timer-B vector
 pd_old_iera:    dc.b 0
@@ -305,6 +319,17 @@ restore_interp:
 ; =============================================================================
 pd_race_tick:
                 movem.l d0-d7/a0-a5, -(a7)
+                ; Install y=150 32-color STE/MegaSTE cockpit split once in live flight
+                lea     pd_use_p1_raster(pc), a0
+                tst.w   (a0)
+                beq.b   .no_rsplit
+                lea     pd_race_raster_on(pc), a0
+                tst.w   (a0)
+                bne.b   .no_rsplit
+                tst.w   $29c(a6)
+                bne.b   .no_rsplit
+                bsr.w   pd_race_split_on
+.no_rsplit:
                 ; Original check at $75da: if $a8(a6) != 0, call $4d2e
                 tst.w   $a8(a6)
                 beq.b   .no_4d2e
@@ -1121,11 +1146,20 @@ pd_init_video:
                 lea     12(a7), a7
 
 .vid_check_dma:
+                ; Configure STE LMC1992 Microwire mix (DMA+YM, 0dB master, +2dB bass, 0dB treble)
+                lea     pd_vdo_cookie(pc), a0
+                cmp.l   #$00010000, (a0)
+                bne.b   .vid_skip_mw
+                pea     pd_mw_init(pc)
+                move.w  #38, -(a7)          ; Supexec
+                trap    #14
+                addq.l  #6, a7
+.vid_skip_mw:
                 ; Only attempt to load STE.DAT if _SND bit 1 (DMA sound) is set
                 lea     pd_snd_cookie(pc), a0
                 move.l  (a0), d0
                 btst    #1, d0
-                beq.w   .vid_done
+                beq.w   .vid_load_cfg
 
                 ; Fopen("\AWK\STE.DAT", 0)
                 clr.w   -(a7)
@@ -1134,7 +1168,7 @@ pd_init_video:
                 trap    #1
                 addq.l  #8, a7
                 tst.l   d0
-                bmi.w   .vid_done
+                bmi.w   .vid_load_cfg
                 move.w  d0, d6              ; d6 = file handle
 
                 ; Fseek(0, handle, 2) -> file size in d7
@@ -1197,6 +1231,9 @@ pd_init_video:
                 trap    #1
                 addq.l  #4, a7
 
+.vid_load_cfg:
+                bsr.w   pd_load_cfg
+
 .vid_done:
                 movem.l (a7)+, d0-d7/a0-a6
                 ; Jump to original startup target $1c2f4
@@ -1229,6 +1266,19 @@ pd_init_video:
 ste_dat_path:   dc.b "\AWK\STE.DAT",0
                 even
 
+; Supervisor: STE LMC1992 Microwire tone/mix setup (bounded poll so it can never hang)
+pd_mw_init:     lea     mw_cmds(pc), a0
+                moveq   #3, d2
+.mw_next:       move.w  #$07ff, $ffff8924.w
+                move.w  (a0)+, $ffff8922.w
+                move.w  #4095, d1
+.mw_wait:       cmp.w   #$07ff, $ffff8924.w
+                beq.b   .mw_ok
+                dbra    d1, .mw_wait
+.mw_ok:         dbra    d2, .mw_next
+                rts
+mw_cmds:        dc.w $0401,$04e8,$0448,$0486 ; mix DMA+YM, master 0dB, bass +2dB, treble 0dB
+
 ; =============================================================================
 ; UX HOOKS: Race Control Tooltips, Tune-Up Tooltips, Pit Hint & Pause Controls
 ; =============================================================================
@@ -1248,7 +1298,7 @@ tt_ms_3:        dc.b "MOUSE SENS: 3 NORM",$d,"CLICK TO CYCLE 1-5",$d,"RMB GAS / 
 tt_ms_4:        dc.b "MOUSE SENS: 4 HIGH",$d,"CLICK TO CYCLE 1-5",$d,"RMB GAS / LMB BRAKE",$d,"BOTH = AFTERBURNER",3
 tt_ms_5:        dc.b "MOUSE SENS: 5 V.HIGH",$d,"CLICK TO CYCLE 1-5",$d,"RMB GAS / LMB BRAKE",$d,"BOTH = AFTERBURNER",3
 tt_m_7:         dc.b "JOYSTICK CONTROL",$d,"FIRE+UP GAS/DN BRK",$d,"FIRE ALONE = BOOST",3
-tt_m_8:         dc.b "DATALINK",$d,"2-PLAYER SERIAL",$d,"CABLE LINK",3
+tt_m_8:         dc.b "DATALINK",$d,"2-PLAYER MIDI",$d,"CABLE LINK",3
 
 ; --- Tooltip strings (Tune-Up, max 12 cols x 3 lines in panel under OK, ETX=$03) ---
 tt_t_idle:      dc.b "HOVER ICON",$d,"FOR HELP",3
@@ -1271,7 +1321,7 @@ msg_pit_launch: dc.b "PRESS SPACE",$d,"TO LAUNCH",3
 msg_pause_ctl:  dc.b "PAUSED - CONTROLS",$d,$d
                 dc.b "MOUSE: PITCH / ROLL",$d
                 dc.b " RMB=GAS LMB=BRK",$d
-                dc.b " BOTH=AFTERBURNER",$d,$d
+                dc.b " BOTH=AFTERBURNER",$d
                 dc.b "JOY: PITCH / ROLL",$d
                 dc.b " FIRE+UP/DN=GAS/BRK",$d
                 dc.b " FIRE ALONE=BOOST",$d,$d
@@ -1282,6 +1332,15 @@ msg_pause_ctl:  dc.b "PAUSED - CONTROLS",$d,$d
                 dc.b "-/+: MOUSE SENS ("
 msg_pause_sens_digit:
                 dc.b "3)",$d
+                dc.b "M: MOUSE ("
+msg_pause_mmode:
+                dc.b "DIRECT)",$d
+                dc.b "I: INVERT Y ("
+msg_pause_invy:
+                dc.b "OFF)",$d
+                dc.b "A: AUDIO ("
+msg_pause_audio:
+                dc.b "DMA)",$d
                 dc.b "S/ESC: RESUME",$d
                 dc.b "SHIFT+Q: QUIT",3
                 even
@@ -1357,6 +1416,11 @@ pd_draw_textbox:
 ; Forces tooltip redraw on the next cursor loop iteration after menu text updates.
 ; =============================================================================
 pd_menu_refresh:
+                lea     pd_race_raster_on(pc), a0
+                tst.w   (a0)
+                beq.b   .mr_no_rs
+                bsr.w   pd_race_split_off
+.mr_no_rs:
                 movea.l $25a(a6), a3
                 bsr.w   get_text_base
                 adda.l  #$e126, a0
@@ -1483,6 +1547,11 @@ pd_tune_tooltip:
 pd_pit_hint:
                 addq.l  #1, $58(a6)
                 move.l  a0, -(a7)
+                lea     pd_race_raster_on(pc), a0
+                tst.w   (a0)
+                beq.b   .ph_no_rs
+                bsr.w   pd_race_split_off
+.ph_no_rs:
                 lea     pd_pit_shown(pc), a0
                 move.w  (a0), d0
                 beq.b   .ph_draw
@@ -1518,6 +1587,12 @@ pd_pit_hint:
                 move.w  #-2, (a0)
                 lea     pd_tune_hover(pc), a0
                 move.w  #-2, (a0)
+                lea     pd_rem_x(pc), a0
+                clr.w   (a0)
+                lea     pd_rem_y(pc), a0
+                clr.w   (a0)
+                lea     pd_bank_target(pc), a0
+                clr.w   (a0)
 .ph_skip:
                 movea.l (a7)+, a0
                 tst.w   $29c(a6)            ; restore CCR for following bne.w $e8a6
@@ -1532,16 +1607,54 @@ pd_pause_overlay:
                 movem.l d0-d7/a0-a5, -(a7)
                 bsr.w   pd_stop_dma
 .po_redraw:
+                ; Update sensitivity digit
                 lea     pd_mouse_sens(pc), a0
                 move.w  (a0), d0
                 add.b   #'0', d0
                 lea     msg_pause_sens_digit(pc), a0
                 move.b  d0, (a0)
+                ; Update mouse mode (6 chars: "DIRECT" or "YOKE  ")
+                lea     pd_mouse_direct(pc), a0
+                lea     str_mm_direct(pc), a1
+                tst.w   (a0)
+                bne.b   .po_set_mm
+                lea     str_mm_yoke(pc), a1
+.po_set_mm:     lea     msg_pause_mmode(pc), a2
+                move.b  (a1)+, (a2)+
+                move.b  (a1)+, (a2)+
+                move.b  (a1)+, (a2)+
+                move.b  (a1)+, (a2)+
+                move.b  (a1)+, (a2)+
+                move.b  (a1), (a2)
+                ; Update invert Y (3 chars: "ON " or "OFF")
+                lea     pd_inv_y(pc), a0
+                lea     str_off3(pc), a1
+                tst.w   (a0)
+                beq.b   .po_set_iy
+                lea     str_on3(pc), a1
+.po_set_iy:     lea     msg_pause_invy(pc), a2
+                move.b  (a1)+, (a2)+
+                move.b  (a1)+, (a2)+
+                move.b  (a1), (a2)
+                ; Update audio mode (3 chars: "DMA" or "YM ")
+                lea     pd_has_dma(pc), a0
+                lea     str_aud_ym(pc), a1
+                tst.w   (a0)
+                beq.b   .po_set_au
+                lea     pd_audio_dma(pc), a0
+                tst.w   (a0)
+                beq.b   .po_set_au
+                lea     str_aud_dma(pc), a1
+.po_set_au:     lea     msg_pause_audio(pc), a2
+                move.b  (a1)+, (a2)+
+                move.b  (a1)+, (a2)+
+                move.b  (a1), (a2)
+
                 lea     msg_pause_ctl(pc), a3
                 movea.l $348(a6), a4        ; currently displayed screen
-                ; Centered card in 3D viewport (x=112..207, y=26..136; center x=159.5)
-                move.w  #$0020, d0          ; y1 = 32 (clear starts y=26, glyph 28..128)
-                move.w  #$0088, d1          ; y2 = 136
+                ; Centered card in 3D viewport (y=18..140, center x=159.5)
+                move.w  #$0018, d0          ; y1 = 24 (clear starts y=18)
+                move.w  #$008c, d1          ; y2 = 140
                 move.w  #$001e, d2          ; col 30 (text x=120)
                 move.w  #$0034, d3          ; col 52 (clear ends x=207)
                 bsr.w   pd_draw_textbox
@@ -1566,24 +1679,86 @@ pd_pause_overlay:
                 beq.b   .po_ms_inc
                 cmp.b   #']', d0
                 beq.b   .po_ms_inc
+                cmp.b   #'m', d0
+                beq.b   .po_mm_tog
+                cmp.b   #'M', d0
+                beq.b   .po_mm_tog
+                cmp.b   #'i', d0
+                beq.b   .po_iy_tog
+                cmp.b   #'I', d0
+                beq.b   .po_iy_tog
+                cmp.b   #'a', d0
+                beq.b   .po_au_tog
+                cmp.b   #'A', d0
+                beq.b   .po_au_tog
                 bra.b   .po_wait
 .po_ms_dec:
                 lea     pd_mouse_sens(pc), a0
                 cmp.w   #1, (a0)
                 ble.b   .po_wait
                 subq.w  #1, (a0)
-                bra.b   .po_redraw
+                lea     pd_cfg_dirty(pc), a0
+                move.w  #1, (a0)
+                bra.w   .po_redraw
 .po_ms_inc:
                 lea     pd_mouse_sens(pc), a0
                 cmp.w   #5, (a0)
                 bge.b   .po_wait
                 addq.w  #1, (a0)
-                bra.b   .po_redraw
+                lea     pd_cfg_dirty(pc), a0
+                move.w  #1, (a0)
+                bra.w   .po_redraw
+.po_mm_tog:
+                lea     pd_mouse_direct(pc), a0
+                eor.w   #1, (a0)
+                lea     pd_cfg_dirty(pc), a0
+                move.w  #1, (a0)
+                bra.w   .po_redraw
+.po_iy_tog:
+                lea     pd_inv_y(pc), a0
+                eor.w   #1, (a0)
+                lea     pd_cfg_dirty(pc), a0
+                move.w  #1, (a0)
+                bra.w   .po_redraw
+.po_au_tog:
+                lea     pd_has_dma(pc), a0
+                tst.w   (a0)
+                beq.b   .po_wait
+                lea     pd_audio_dma(pc), a0
+                eor.w   #1, (a0)
+                lea     pd_cfg_dirty(pc), a0
+                move.w  #1, (a0)
+                bra.w   .po_redraw
 .po_resume:
-                lea     pd_valid(pc), a0
+                lea     pd_cfg_dirty(pc), a0
+                tst.w   (a0)
+                beq.b   .po_no_save
+                clr.w   (a0)
+                bsr.w   pd_save_cfg
+.po_no_save:    ; Clear accumulated mouse delta in Direct mode so pause movement won't jerk
+                tst.w   $3a8(a6)
+                bne.b   .po_rst_ts
+                lea     pd_mouse_direct(pc), a0
+                tst.w   (a0)
+                beq.b   .po_rst_ts
+                clr.w   $3b0(a6)
+                clr.w   $3b2(a6)
+                lea     pd_rem_x(pc), a0
+                clr.w   (a0)
+                lea     pd_rem_y(pc), a0
+                clr.w   (a0)
+.po_rst_ts:     lea     pd_valid(pc), a0
                 clr.w   (a0)                ; reset fixed-timestep accumulator on resume
                 movem.l (a7)+, d0-d7/a0-a5
                 rts
+
+str_mm_direct:  dc.b "DIRECT"
+str_mm_yoke:    dc.b "YOKE  "
+str_on3:        dc.b "ON "
+str_off3:       dc.b "OFF"
+str_aud_dma:    dc.b "DMA"
+str_aud_ym:     dc.b "YM "
+                even
 
 ; =============================================================================
 ; STE DMA AUDIO HOOKS: pd_dosound (replaces all 51 Dosound trap #14 sites)
@@ -1594,6 +1769,9 @@ pd_pause_overlay:
 pd_dosound:
                 movem.l d0-d3/a0-a3, -(a7)
                 lea     pd_has_dma(pc), a1
+                tst.w   (a1)
+                beq.b   .ds_ym_only
+                lea     pd_audio_dma(pc), a1
                 tst.w   (a1)
                 beq.b   .ds_ym_only
 
@@ -1794,10 +1972,75 @@ msg_track6_desc:
 ; Uses palette 0 (Terra/Oxygen blue sky) for Track 6 (ESTORICA) so table[6] isn't OOB.
 pd_track_pal:
                 cmp.w   #6, d0
-                blt.b   .tp_ok
+                bne.b   .tp_not6
+                lea     t6_ste_pal(pc), a2  ; dedicated 12-bit STE twilight palette for ESTORICA
+                rts
+.tp_not6:       blt.b   .tp_ok
                 moveq   #0, d0
 .tp_ok:         asl.w   #2, d0
                 movea.l (a0, d0.w), a2
+                rts
+
+; Dedicated 12-bit STE copper/indigo twilight palette for Bonus Track 6 (ESTORICA)
+t6_ste_pal:     dc.w $0000,$029a,$0323,$0f00,$0c3a,$082d,$0d00,$0fdd
+                dc.w $0dba,$0e5b,$0ff0,$0fa0,$00d0,$0189,$0dd0,$0fff
+
+; HOOK: pd_f9b2_ste (TEXT+$0f9b2, JMP)
+; Copies $422(a6) -> $3714 and darkens the 8 slots listed in $9c6 by 2 steps
+; in STE linear brightness order (so STE bit-3 nibbles never flash bright!).
+pd_f9b2_ste:
+                movem.l d0-d7/a0-a4, -(a7)
+                bsr.w   get_text_base
+                movea.l $422(a6), a2
+                lea     $3714(a0), a3
+                lea     $9c6(a0), a1
+                moveq   #7, d7
+.f9_cpy:        move.l  (a2)+, (a3)+
+                dbra    d7, .f9_cpy
+                lea     $3714(a0), a3
+                lea     ste_to_lin(pc), a4
+                lea     lin_to_ste(pc), a0
+                moveq   #0, d6
+.f9_lp:         move.w  (a1, d6.w), d7
+                move.w  (a3, d7.w), d3
+                ; Blue nibble
+                move.w  d3, d0
+                and.w   #$000f, d0
+                moveq   #0, d1
+                move.b  (a4, d0.w), d1
+                subq.w  #2, d1
+                bpl.b   .f9_bok
+                moveq   #0, d1
+.f9_bok:        move.b  (a0, d1.w), d2
+                ; Green nibble
+                move.w  d3, d0
+                lsr.w   #4, d0
+                and.w   #$000f, d0
+                moveq   #0, d1
+                move.b  (a4, d0.w), d1
+                subq.w  #2, d1
+                bpl.b   .f9_gok
+                moveq   #0, d1
+.f9_gok:        move.b  (a0, d1.w), d1
+                lsl.w   #4, d1
+                or.w    d1, d2
+                ; Red nibble
+                move.w  d3, d0
+                lsr.w   #8, d0
+                and.w   #$000f, d0
+                moveq   #0, d1
+                move.b  (a4, d0.w), d1
+                subq.w  #2, d1
+                bpl.b   .f9_rok
+                moveq   #0, d1
+.f9_rok:        move.b  (a0, d1.w), d1
+                lsl.w   #8, d1
+                or.w    d1, d2
+                move.w  d2, (a3, d7.w)
+                addq.w  #2, d6
+                cmp.w   #16, d6
+                blt.b   .f9_lp
+                movem.l (a7)+, d0-d7/a0-a4
                 rts
 
 ; HOOK: pd_mshrink_reserve (TEXT+$00118, replaces `subi.l #$1000, d3`, 6 B)
@@ -2283,22 +2526,130 @@ pd_tb_band2:
 ; =============================================================================
 
 ; HOOK: pd_mouse_scale (TEXT+$08794, replaces `move.w d2,$3b6(a6); move.w d3,$3b8(a6); neg.w d2`, 10 B)
-; Stores unscaled $3b6/$3b8 for wall-reset decay, then scales d2/d3 in Mouse mode ($3a8==0).
+; Supports Direct Mouse (Midwinter-style delta consumption) or classic Yoke, plus Y-axis pitch invert.
 pd_mouse_scale:
-                move.w  d2, $3b6(a6)
-                move.w  d3, $3b8(a6)
-                tst.w   $3a8(a6)            ; Joystick mode? Leave unscaled.
-                bne.b   .ms_done
-                movem.l d0/a0, -(a7)
+                tst.w   $3a8(a6)            ; Joystick mode?
+                bne.b   .ms_joy
+                move.l  a0, -(a7)
+                lea     pd_mouse_direct(pc), a0
+                tst.w   (a0)
+                movea.l (a7)+, a0
+                beq.b   .ms_yoke
+
+                ; --- Direct Mouse Mode (exact 1:1 displacement -> degrees with remainder carry) ---
+                ; Atomically consume exact delta read at $0878c/$08790
+                sub.w   d2, $3b0(a6)
+                sub.w   d3, $3b2(a6)
+                clr.w   $3b6(a6)            ; prevent stale yoke on wall bounce
+                clr.w   $3b8(a6)
+                movem.l d0-d1/a0, -(a7)
+
+                ; Look up sensitivity multiplier (2, 4, 8, 12, 16 -> /16 deg/px)
                 lea     pd_mouse_sens(pc), a0
                 move.w  (a0), d0
                 subq.w  #1, d0
                 cmp.w   #4, d0
+                bls.b   .md_idx_ok
+                moveq   #2, d0              ; fallback to level 3 (0.50 deg/px)
+.md_idx_ok:     add.w   d0, d0
+                lea     ms_direct_tbl(pc), a0
+                move.w  (a0, d0.w), d0      ; d0.w = mult (2..16)
+
+                ; Clamp raw deltas to -512..+512 so divs.w #16 can never overflow
+                cmp.w   #512, d2
+                ble.b   .md_rx_hi
+                move.w  #512, d2
+.md_rx_hi:      cmp.w   #-512, d2
+                bge.b   .md_rx_ok
+                move.w  #-512, d2
+.md_rx_ok:      cmp.w   #512, d3
+                ble.b   .md_ry_hi
+                move.w  #512, d3
+.md_ry_hi:      cmp.w   #-512, d3
+                bge.b   .md_ry_ok
+                move.w  #-512, d3
+.md_ry_ok:
+                ; --- Persistent lean/bank target (stays leaned until mouse moves again!) ---
+                tst.w   $210(a6)            ; crashed? reset lean to level
+                beq.b   .md_bank_ok
+                lea     pd_bank_target(pc), a0
+                clr.w   (a0)
+                bra.b   .md_bank_done
+.md_bank_ok:    move.w  d2, d1
+                muls.w  d0, d1
+                asr.l   #2, d1              ; dx=-30, sens3(d0=8) -> -60 -> +60 (~18 deg lean)
+                lea     pd_bank_target(pc), a0
+                sub.w   d1, (a0)            ; neg sign matches Powerdrome left/right bank
+                cmp.w   #160, (a0)
+                ble.b   .md_bk_lo
+                move.w  #160, (a0)
+.md_bk_lo:      cmp.w   #-160, (a0)
+                bge.b   .md_bank_done
+                move.w  #-160, (a0)
+.md_bank_done:
+                ; --- X axis (yaw): (d2 * mult + pd_rem_x) / 16 -> exact int deg + carry ---
+                muls.w  d0, d2
+                lea     pd_rem_x(pc), a0
+                move.w  (a0), d1
+                ext.l   d1
+                add.l   d1, d2
+                divs.w  #16, d2
+                swap    d2
+                move.w  d2, (a0)            ; save exact signed remainder (-15..+15)
+                swap    d2                  ; d2.w = integer yaw degrees
+                cmp.w   #20, d2
+                ble.b   .md_x_hi
+                move.w  #20, d2
+.md_x_hi:       cmp.w   #-20, d2
+                bge.b   .md_x_ok
+                move.w  #-20, d2
+.md_x_ok:       ; Pre-multiply by $1ac(a6) so $08824 divs.w $1ac recovers exact yaw deg
+                move.w  $1ac(a6), d1
+                beq.b   .md_y
+                muls.w  d1, d2
+
+.md_y:          ; --- Y axis (pitch): (d3 * mult + pd_rem_y) / 16 -> exact int deg + carry ---
+                muls.w  d0, d3
+                lea     pd_rem_y(pc), a0
+                move.w  (a0), d1
+                ext.l   d1
+                add.l   d1, d3
+                divs.w  #16, d3
+                swap    d3
+                move.w  d3, (a0)            ; save exact signed remainder (-15..+15)
+                swap    d3                  ; d3.w = integer pitch degrees
+                cmp.w   #15, d3
+                ble.b   .md_y_hi
+                move.w  #15, d3
+.md_y_hi:       cmp.w   #-15, d3
+                bge.b   .md_y_ok
+                move.w  #-15, d3
+.md_y_ok:       ; Pre-multiply by $1ae(a6) so $0881e divs.w $1ae recovers exact pitch deg
+                move.w  $1ae(a6), d1
+                beq.b   .md_done
+                muls.w  d1, d3
+.md_done:       movem.l (a7)+, d0-d1/a0
+                bra.b   .ms_invy
+
+.ms_joy:        move.w  d2, $3b6(a6)
+                move.w  d3, $3b8(a6)
+                bra.b   .ms_invy
+
+.ms_yoke:       move.w  d2, $3b6(a6)
+                move.w  d3, $3b8(a6)
+                movem.l d0/a0, -(a7)
+                lea     ms_mult_tbl(pc), a0
+
+.ms_apply:      move.l  a1, -(a7)
+                lea     pd_mouse_sens(pc), a1
+                move.w  (a1), d0
+                movea.l (a7)+, a1
+                subq.w  #1, d0
+                cmp.w   #4, d0
                 bls.b   .ms_idx_ok
-                moveq   #2, d0              ; fallback to 3 (1.00x)
-.ms_idx_ok:     lea     ms_mult_tbl(pc), a0
-                add.w   d0, d0
-                move.w  (a0, d0.w), d0      ; d0 = 2, 4, 8, 12, or 16 (/8 scale)
+                moveq   #2, d0              ; fallback to 3 (default)
+.ms_idx_ok:     add.w   d0, d0
+                move.w  (a0, d0.w), d0      ; fixed-point /8 multiplier
                 ; Scale X (d2), clamp -160..+160
                 muls.w  d0, d2
                 asr.l   #3, d2
@@ -2318,7 +2669,130 @@ pd_mouse_scale:
                 bge.b   .my_ok
                 move.w  #-120, d3
 .my_ok:         movem.l (a7)+, d0/a0
+
+.ms_invy:       move.l  a0, -(a7)
+                lea     pd_inv_y(pc), a0
+                tst.w   (a0)
+                movea.l (a7)+, a0
+                beq.b   .ms_done
+                neg.w   d3
 .ms_done:       neg.w   d2
+                rts
+
+; HOOK: pd_set_angles (TEXT+$088d8, replaces 12 B: $16a/$16e/$16c writes)
+; Holds persistent lean/bank target ($16c) in Direct Mouse mode when mouse stops!
+pd_set_angles:
+                move.w  d0, $16a(a6)        ; pitch delta
+                move.w  d1, $16e(a6)        ; yaw delta
+                tst.w   $3a8(a6)            ; Joystick mode?
+                bne.b   .sa_orig
+                move.l  a0, -(a7)
+                lea     pd_mouse_direct(pc), a0
+                tst.w   (a0)
+                beq.b   .sa_pop_orig
+                lea     pd_bank_target(pc), a0
+                move.w  (a0), $16c(a6)      ; hold persistent lean angle!
+                movea.l (a7)+, a0
+                rts
+.sa_pop_orig:   movea.l (a7)+, a0
+.sa_orig:       move.w  d2, $16c(a6)
+                rts
+
+; =============================================================================
+; PERSISTENT CONFIG (\AWK\PD.CFG): 16 bytes = 'PD14' + 4 words + 4 zero bytes
+;   +0: 'PD14' magic
+;   +4: pd_mouse_sens   (1..5)
+;   +6: pd_mouse_direct (0..1)
+;   +8: pd_inv_y        (0..1)
+;  +10: pd_audio_dma    (0..1)
+; =============================================================================
+pd_load_cfg:
+                movem.l d0-d2/d6/a0-a2, -(a7)
+                clr.w   -(a7)               ; read-only
+                pea     cfg_path(pc)
+                move.w  #$3d, -(a7)         ; Fopen
+                trap    #1
+                addq.l  #8, a7
+                tst.l   d0
+                bmi.b   .lc_done
+                move.w  d0, d6              ; handle
+                pea     cfg_buf(pc)
+                move.l  #16, -(a7)
+                move.w  d6, -(a7)
+                move.w  #$3f, -(a7)         ; Fread
+                trap    #1
+                lea     12(a7), a7
+                move.l  d0, d2              ; bytes read
+                move.w  d6, -(a7)
+                move.w  #$3e, -(a7)         ; Fclose
+                trap    #1
+                addq.l  #4, a7
+                cmp.l   #16, d2
+                bne.b   .lc_done
+                lea     cfg_buf(pc), a0
+                cmp.l   #'PD14', (a0)
+                bne.b   .lc_done
+                ; Validate & apply pd_mouse_sens (1..5)
+                move.w  4(a0), d0
+                cmp.w   #1, d0
+                blt.b   .lc_mm
+                cmp.w   #5, d0
+                bgt.b   .lc_mm
+                lea     pd_mouse_sens(pc), a1
+                move.w  d0, (a1)
+.lc_mm:         ; Validate & apply pd_mouse_direct (0..1)
+                move.w  6(a0), d0
+                cmp.w   #1, d0
+                bhi.b   .lc_iy
+                lea     pd_mouse_direct(pc), a1
+                move.w  d0, (a1)
+.lc_iy:         ; Validate & apply pd_inv_y (0..1)
+                move.w  8(a0), d0
+                cmp.w   #1, d0
+                bhi.b   .lc_au
+                lea     pd_inv_y(pc), a1
+                move.w  d0, (a1)
+.lc_au:         ; Validate & apply pd_audio_dma (0..1)
+                move.w  10(a0), d0
+                cmp.w   #1, d0
+                bhi.b   .lc_done
+                lea     pd_audio_dma(pc), a1
+                move.w  d0, (a1)
+.lc_done:       movem.l (a7)+, d0-d2/d6/a0-a2
+                rts
+
+pd_save_cfg:
+                movem.l d0-d2/d6/a0-a2, -(a7)
+                lea     cfg_buf(pc), a0
+                move.l  #'PD14', (a0)
+                lea     pd_mouse_sens(pc), a1
+                move.w  (a1), 4(a0)
+                lea     pd_mouse_direct(pc), a1
+                move.w  (a1), 6(a0)
+                lea     pd_inv_y(pc), a1
+                move.w  (a1), 8(a0)
+                lea     pd_audio_dma(pc), a1
+                move.w  (a1), 10(a0)
+                clr.l   12(a0)
+                clr.w   -(a7)               ; attr 0
+                pea     cfg_path(pc)
+                move.w  #$3c, -(a7)         ; Fcreate
+                trap    #1
+                addq.l  #8, a7
+                tst.l   d0
+                bmi.b   .sc_done            ; silently ignore read-only media
+                move.w  d0, d6
+                pea     cfg_buf(pc)
+                move.l  #16, -(a7)
+                move.w  d6, -(a7)
+                move.w  #$40, -(a7)         ; Fwrite
+                trap    #1
+                lea     12(a7), a7
+                move.w  d6, -(a7)
+                move.w  #$3e, -(a7)         ; Fclose
+                trap    #1
+                addq.l  #4, a7
+.sc_done:       movem.l (a7)+, d0-d2/d6/a0-a2
                 rts
 
 ; HOOK: pd_mouse_btn (TEXT+$0cc26 -> $cbe8) & pd_mouse_btn2 (TEXT+$0ccba -> $cc84)
@@ -2348,6 +2822,7 @@ pd_mouse_toggle:
                 ble.b   .mb_store
                 moveq   #1, d0
 .mb_store:      move.w  d0, (a0)
+                bsr.w   pd_save_cfg
                 bra.b   .mb_refresh
 .mb_select:     bsr.w   get_text_base
                 adda.l  #$dc7c, a0
@@ -2356,5 +2831,608 @@ pd_mouse_toggle:
                 move.w  #-2, (a0)           ; force tooltip redraw with updated level
                 movem.l (a7)+, d0/a0-a1
                 rts
+
+; =============================================================================
+; HOOK: pd_midi_bconin (TEXT+$04d7a, replaces 12-byte Bconin(1) + addq #4,a7)
+; Calls Bconin(MIDI=3) and masks dirty upper byte of d0.w returned by TOS 1.x.
+; =============================================================================
+pd_midi_bconin:
+                move.w  #3, -(a7)
+                move.w  #2, -(a7)           ; Bconin(MIDI)
+                trap    #13
+                addq.l  #4, a7
+                and.w   #$00ff, d0
+                rts
+
+; =============================================================================
+; IN-GAME 32-COLOR STE/MEGA STE COCKPIT TIMER-B SPLIT (y=150)
+; Top band (y=0..149): active 3D viewport palette ($422(a6) or tunnel $3714)
+; Bottom band (y=150..199): crisp metallic Amiga COCKPIT 12-bit STE palette
+; =============================================================================
+cockpit_ste_pal:
+                dc.w $0000,$0222,$0bbb,$0f00,$0ccc,$00bf,$0c00,$0fcc
+                dc.w $0ddd,$0777,$0ff0,$0f20,$00c0,$0111,$0cc0,$0fff
+
+pd_race_split_on:
+                movem.l d0-d2/a0-a2, -(a7)
+                lea     pd_race_a6(pc), a0
+                move.l  a6, (a0)
+                bsr.w   get_text_base
+                adda.l  #$3714, a0
+                lea     pd_tunnel_pal(pc), a1
+                move.l  a0, (a1)
+                pea     .rso_sup(pc)
+                move.w  #38, -(a7)          ; Supexec
+                trap    #14
+                addq.l  #6, a7
+                movem.l (a7)+, d0-d2/a0-a2
+                rts
+.rso_sup:       move.w  sr, -(a7)
+                ori.w   #$0700, sr
+                lea     pd_old_vbl(pc), a0
+                move.l  $70.w, (a0)
+                lea     pd_old_tb(pc), a0
+                move.l  $120.w, (a0)
+                lea     pd_old_iera(pc), a0
+                move.b  $fffffa07.w, (a0)
+                lea     pd_old_imra(pc), a0
+                move.b  $fffffa13.w, (a0)
+                lea     pd_old_tbcr(pc), a0
+                move.b  $fffffa1b.w, (a0)
+                lea     pd_old_tbdr(pc), a0
+                move.b  $fffffa21.w, (a0)
+
+                clr.b   $fffffa1b.w
+                lea     pd_race_vbl(pc), a0
+                move.l  a0, $70.w
+                lea     pd_race_raster_on(pc), a0
+                move.w  #1, (a0)
+                bset    #0, $fffffa07.w
+                bset    #0, $fffffa13.w
+                move.w  (a7)+, sr
+                rts
+
+pd_race_split_off:
+                movem.l d0-d2/a0-a2, -(a7)
+                pea     .rsf_sup(pc)
+                move.w  #38, -(a7)          ; Supexec
+                trap    #14
+                addq.l  #6, a7
+                movem.l (a7)+, d0-d2/a0-a2
+                rts
+.rsf_sup:       move.w  sr, -(a7)
+                ori.w   #$0700, sr
+                lea     pd_race_raster_on(pc), a0
+                clr.w   (a0)
+                clr.b   $fffffa1b.w
+                lea     pd_old_tb(pc), a0
+                move.l  (a0), $120.w
+                lea     pd_old_vbl(pc), a0
+                move.l  (a0), $70.w
+                lea     pd_old_iera(pc), a0
+                move.b  (a0), $fffffa07.w
+                lea     pd_old_imra(pc), a0
+                move.b  (a0), $fffffa13.w
+                lea     pd_old_tbcr(pc), a0
+                move.b  (a0), $fffffa1b.w
+                lea     pd_old_tbdr(pc), a0
+                move.b  (a0), $fffffa21.w
+                bclr    #0, $fffffa0f.w
+                move.w  (a7)+, sr
+                rts
+
+pd_race_vbl:
+                movem.l d0/a0-a1, -(a7)
+                clr.b   $fffffa1b.w
+                movea.l pd_race_a6(pc), a1
+                movea.l $422(a1), a0
+                tst.w   $e8(a1)             ; tunnel darkened?
+                beq.b   .rv_pal_ok
+                movea.l pd_tunnel_pal(pc), a0
+.rv_pal_ok:     move.l  a0, d0              ; guard null palette ptr
+                beq.b   .rv_no_pal
+                lea     $ffff8240.w, a1
+                move.l  (a0)+, (a1)+
+                move.l  (a0)+, (a1)+
+                move.l  (a0)+, (a1)+
+                move.l  (a0)+, (a1)+
+                move.l  (a0)+, (a1)+
+                move.l  (a0)+, (a1)+
+                move.l  (a0)+, (a1)+
+                move.l  (a0)+, (a1)+
+.rv_no_pal:     lea     pd_tb_cockpit(pc), a0
+                move.l  a0, $120.w
+                move.b  #150, $fffffa21.w   ; exact cockpit bezel scanline
+                move.b  #8, $fffffa1b.w
+                movem.l (a7)+, d0/a0-a1
+                move.l  pd_old_vbl(pc), -(a7)
+                rts
+
+pd_tb_cockpit:
+                movem.l a0-a1, -(a7)
+                clr.b   $fffffa1b.w
+                lea     cockpit_ste_pal(pc), a0
+                lea     $ffff8240.w, a1
+                move.l  (a0)+, (a1)+
+                move.l  (a0)+, (a1)+
+                move.l  (a0)+, (a1)+
+                move.l  (a0)+, (a1)+
+                move.l  (a0)+, (a1)+
+                move.l  (a0)+, (a1)+
+                move.l  (a0)+, (a1)+
+                move.l  (a0)+, (a1)+
+                bclr    #0, $fffffa0f.w
+                movem.l (a7)+, a0-a1
+                rte
+
+; =============================================================================
+; HOOK: pd_fast_poly (TEXT+$10f5c, JMP)
+; Fast 68000 polygon rasterizer:
+;   - Edge-walker uses add.w/addx.w + (a2) walk (34c/row vs 64c/row = ~1.9x faster)
+;   - Span filler uses 20-chunk unrolled move.l d2,(a0)+; move.l d3,(a0)+ (24c/16px vs 56c/16px!)
+;   - Zero self-modifying code, bit-for-bit identical 8.8 edge math.
+;   in: d0.w = vertex count, a0 = X array (.w), a1 = Y array (.w), a6 = state
+; =============================================================================
+poly_fill_tbl:
+                dc.l $00000000,$00000000    ; color 0
+                dc.l $ffff0000,$00000000    ; color 1
+                dc.l $0000ffff,$00000000    ; color 2
+                dc.l $ffffffff,$00000000    ; color 3
+                dc.l $00000000,$ffff0000    ; color 4
+                dc.l $ffff0000,$ffff0000    ; color 5
+                dc.l $0000ffff,$ffff0000    ; color 6
+                dc.l $ffffffff,$ffff0000    ; color 7
+                dc.l $00000000,$0000ffff    ; color 8
+                dc.l $ffff0000,$0000ffff    ; color 9
+                dc.l $0000ffff,$0000ffff    ; color 10
+                dc.l $ffffffff,$0000ffff    ; color 11
+                dc.l $00000000,$ffffffff    ; color 12
+                dc.l $ffff0000,$ffffffff    ; color 13
+                dc.l $0000ffff,$ffffffff    ; color 14
+                dc.l $ffffffff,$ffffffff    ; color 15
+
+pd_fast_poly:
+                movem.l d0-d7/a0-a5, -(a7)
+                bsr.w   get_text_base
+                move.l  a0, -(a7)           ; save TEXT base on stack
+                movea.l a0, a2
+                adda.l  #$1eaca, a2
+                movea.l (a2), a2            ; a2 = edge buffer base (200 * 4 B)
+                ; Stack right now: (a7)=tbase, 4(a7)=d0..d7 (32B), 36(a7)=a0..a5 (24B)
+                movea.l 36(a7), a0          ; caller X array
+                movea.l 40(a7), a1          ; caller Y array
+                move.w  6(a7), d7           ; vertex count
+                move.l  a2, -(a7)           ; save edge_buf base at (a7); tbase now at 4(a7)
+                movea.w d7, a5              ; a5 = remaining vertices
+                movea.w #0, a4              ; ymax = 0
+                movea.w #200, a3            ; ymin = 200
+                move.w  (a0)+, d0           ; first x
+                move.w  (a1)+, d1           ; first y
+                move.w  d0, -(a7)           ; push first x
+                move.w  d1, -(a7)           ; push first y
+                ; Stack: (a7)=y_first.w, 2(a7)=x_first.w, 4(a7)=edge_buf.l, 8(a7)=tbase.l
+
+.fp_next_v:     subq.w  #1, a5
+                move.w  a5, d7
+                bne.b   .fp_load_v
+                move.w  (a7)+, d3           ; wrap to first y
+                move.w  (a7)+, d2           ; wrap to first x
+                bra.b   .fp_have_edge
+.fp_load_v:     move.w  (a0)+, d2
+                move.w  (a1)+, d3
+.fp_have_edge:  cmp.w   d1, d3
+                beq.b   .fp_edge_done
+                blt.w   .fp_right_edge
+
+                ; --- Left edge (d1 < d3, writes edge_buf[y*4]) ---
+                cmp.w   a3, d1
+                bge.b   .fl_ymin_ok
+                movea.w d1, a3
+.fl_ymin_ok:    cmp.w   a4, d3
+                ble.b   .fl_ymax_ok
+                movea.w d3, a4
+.fl_ymax_ok:    move.w  d2, d6
+                sub.w   d0, d6              ; dx = x1 - x0
+                ext.l   d6
+                asl.l   #8, d6              ; dx8 = dx << 8
+                move.w  d3, d5
+                sub.w   d1, d5              ; dy = y1 - y0 (> 0)
+                move.l  a0, -(a7)           ; save X ptr
+                move.l  a1, -(a7)           ; save Y ptr
+                move.w  a5, d7              ; if wrapped, edge_buf is at 8(a7); else at 12(a7)
+                beq.b   .fl_eb_w
+                movea.l 12(a7), a2
+                bra.b   .fl_eb_ok
+.fl_eb_w:       movea.l 8(a7), a2
+.fl_eb_ok:      move.w  d1, d7
+                asl.w   #2, d7
+                adda.w  d7, a2              ; a2 = &edge_buf[y0].left
+                move.w  d0, d7              ; cur_x = x0
+                divs.w  d5, d6
+                bvs.b   .fl_ovf
+                ext.l   d6
+                beq.b   .fl_flat
+.fl_run:        move.l  d6, d4
+                asr.l   #8, d4              ; d4.w = signed int step (from exact 8.8)
+                lsl.w   #8, d6              ; d6.w = unsigned frac step
+                move.l  d3, -(a7)           ; save d3 (y1)
+                move.w  d4, d3              ; d3.w = int step
+                moveq   #0, d4              ; d4.w = frac acc = 0
+.fl_lp:         move.w  d7, (a2)            ; 8c
+                addq.l  #4, a2              ; 8c
+                add.w   d6, d4              ; 4c
+                addx.w  d3, d7              ; 4c
+                dbra    d5, .fl_lp          ; 10c -> 34c/row!
+                move.l  (a7)+, d3
+                movea.l (a7)+, a1
+                movea.l (a7)+, a0
+                bra.b   .fp_edge_done
+.fl_ovf:        asr.l   #2, d6
+                divs.w  d5, d6
+                ext.l   d6
+                asl.l   #2, d6
+                bra.b   .fl_run
+.fl_flat:       move.w  d7, (a2)            ; 8c
+                addq.l  #4, a2              ; 8c
+                dbra    d5, .fl_flat        ; 10c -> 26c/row!
+                movea.l (a7)+, a1
+                movea.l (a7)+, a0
+
+.fp_edge_done:  move.w  a5, d7
+                beq.w   .fp_fill_start
+                move.w  d2, d0
+                move.w  d3, d1
+                bra.w   .fp_next_v
+
+                ; --- Right edge (d3 < d1, writes edge_buf[y*4 + 2]) ---
+.fp_right_edge: cmp.w   a3, d3
+                bge.b   .fr_ymin_ok
+                movea.w d3, a3
+.fr_ymin_ok:    cmp.w   a4, d1
+                ble.b   .fr_ymax_ok
+                movea.w d1, a4
+.fr_ymax_ok:    move.w  d0, d6
+                sub.w   d2, d6              ; dx = x0 - x1
+                ext.l   d6
+                asl.l   #8, d6
+                move.w  d1, d5
+                sub.w   d3, d5              ; dy = y0 - y1 (> 0)
+                move.l  a0, -(a7)
+                move.l  a1, -(a7)
+                move.w  a5, d7
+                beq.b   .fr_eb_w
+                movea.l 12(a7), a2
+                bra.b   .fr_eb_ok
+.fr_eb_w:       movea.l 8(a7), a2
+.fr_eb_ok:      move.w  d3, d7
+                asl.w   #2, d7
+                adda.w  d7, a2
+                addq.l  #2, a2              ; a2 = &edge_buf[y1].right
+                move.w  d2, d7              ; cur_x = x1
+                divs.w  d5, d6
+                bvs.b   .fr_ovf
+                ext.l   d6
+                beq.b   .fr_flat
+.fr_run:        move.l  d6, d4
+                asr.l   #8, d4
+                lsl.w   #8, d6
+                move.l  d3, -(a7)
+                move.w  d4, d3
+                moveq   #0, d4
+.fr_lp:         move.w  d7, (a2)            ; 8c
+                addq.l  #4, a2              ; 8c
+                add.w   d6, d4              ; 4c
+                addx.w  d3, d7              ; 4c
+                dbra    d5, .fr_lp          ; 10c -> 34c/row!
+                move.l  (a7)+, d3
+                movea.l (a7)+, a1
+                movea.l (a7)+, a0
+                bra.b   .fp_edge_done
+.fr_ovf:        asr.l   #2, d6
+                divs.w  d5, d6
+                ext.l   d6
+                asl.l   #2, d6
+                bra.b   .fr_run
+.fr_flat:       move.w  d7, (a2)
+                addq.l  #4, a2
+                dbra    d5, .fr_flat
+                movea.l (a7)+, a1
+                movea.l (a7)+, a0
+                bra.b   .fp_edge_done
+
+                ; --- Span filler ---
+                ; Stack right now: (a7)=edge_buf.l, 4(a7)=tbase.l
+.fp_fill_start: movea.l (a7)+, a5           ; a5 = edge_buf base
+                movea.l (a7)+, a1           ; a1 = tbase
+                move.w  a4, d4
+                sub.w   a3, d4              ; d4 = ymax - ymin
+                ble.w   .fp_ret
+
+                movea.l a1, a0
+                adda.l  #$1eb3e, a0
+                movea.l (a0), a0            ; y*160 table
+                move.w  a3, d0
+                add.w   d0, d0
+                movea.l $34c(a6), a2        ; screen ptr
+                adda.w  (a0, d0.w), a2      ; a2 = screen row ptr
+                add.w   d0, d0
+                adda.w  d0, a5              ; a5 = &edge_buf[ymin]
+                lea     $105ee(a1), a4      ; a4 = left/right mask table (+$20 for right)
+
+                ; Load 4-plane color fill longs into d2 (p0|p1), d3 (p2|p3)
+                ; and save color*10 offset in top half? Better: color (0..15) in d7 ->
+                ; compute mask-table byte offset (color * 12) and keep in upper word of a5? No, save on stack!
+                move.w  $47a(a6), d7
+                bmi.b   .fp_col0
+                cmp.w   #16, d7
+                blt.b   .fp_col_ok
+.fp_col0:       moveq   #0, d7
+.fp_col_ok:     lsl.w   #3, d7
+                lea     poly_fill_tbl(pc), a0
+                move.l  (a0, d7.w), d2
+                move.l  4(a0, d7.w), d3
+                ; Precompute left/right color-specialized word-fill addresses ONCE per polygon
+                ; (d7 currently = color * 8 -> shift down to color * 2 for word offset tables)
+                lsr.w   #2, d7              ; d7 = color * 2
+                lea     .pf_r_offs(pc), a0
+                move.w  (a0, d7.w), d0
+                adda.w  d0, a0
+                move.l  a0, -(a7)           ; 4(a7) after next push = r_fn
+                lea     .pf_l_offs(pc), a0
+                move.w  (a0, d7.w), d0
+                adda.w  d0, a0
+                move.l  a0, -(a7)           ; (a7) = l_fn
+                movea.w d4, a1              ; keep row count in a1!
+
+.pf_row:        move.w  (a5)+, d0           ; x0
+                move.w  (a5)+, d1           ; x1
+                cmp.w   d0, d1
+                bgt.b   .pf_ord_ok
+                beq.w   .pf_next_row2
+                exg.l   d0, d1
+.pf_ord_ok:     move.w  d0, d7
+                andi.w  #$f, d7
+                add.w   d7, d7
+                move.w  (a4, d7.w), d5      ; left mask (1s inside span)
+                lsr.w   #1, d0
+                andi.w  #$f8, d0
+                movea.l a2, a0
+                adda.w  d0, a0              ; left word addr
+
+                move.w  d1, d7
+                andi.w  #$f, d7
+                add.w   d7, d7
+                move.w  $20(a4, d7.w), d6   ; right mask (1s inside span)
+                lsr.w   #1, d1
+                andi.w  #$f8, d1
+                movea.l a2, a3
+                adda.w  d1, a3              ; right word addr
+
+                cmpa.l  a0, a3
+                beq.b   .pf_single
+
+                ; Left partial word via precomputed color-specialized 4-plane or.w/and.w
+                move.w  d5, d0
+                not.w   d0
+                move.w  a1, d4
+                movea.l (a7), a1
+                jmp     (a1)
+
+.pf_mid:        movea.w d4, a1              ; restore row count
+                ; Unrolled middle fill (20 chunks x 4 bytes = 80 bytes; 24c per 16 px!)
+                move.l  a3, d7
+                sub.l   a0, d7              ; n * 8
+                beq.b   .pf_right
+                cmp.w   #160, d7
+                bhi.b   .pf_right
+                lsr.w   #1, d7              ; n * 4
+                neg.w   d7
+                jmp     .pf_unroll_end(pc, d7.w)
+                rept    20
+                move.l  d2, (a0)+           ; 2 B, 12c
+                move.l  d3, (a0)+           ; 2 B, 12c
+                endr
+.pf_unroll_end:
+
+.pf_right:      ; Right partial word via precomputed color-specialized 4-plane or.w/and.w
+                move.w  d6, d5
+                move.w  d6, d0
+                not.w   d0
+                movea.l a3, a0
+                move.w  a1, d4
+                movea.l 4(a7), a1
+                jmp     (a1)
+
+.pf_single:     and.w   d6, d5              ; combined mask
+                move.w  d5, d0
+                not.w   d0
+                move.w  a1, d4
+                movea.l 4(a7), a1
+                jmp     (a1)
+
+.pf_next_row:   movea.w d4, a1
+.pf_next_row2:  lea     160(a2), a2
+                move.w  a1, d4
+                subq.w  #1, d4
+                movea.w d4, a1
+                bge.w   .pf_row
+
+                addq.l  #8, a7              ; pop l_fn, r_fn
+.fp_ret:        movem.l (a7)+, d0-d7/a0-a5
+                rts
+
+.pf_l_offs:     dc.w .l0-.pf_l_offs, .l1-.pf_l_offs, .l2-.pf_l_offs, .l3-.pf_l_offs
+                dc.w .l4-.pf_l_offs, .l5-.pf_l_offs, .l6-.pf_l_offs, .l7-.pf_l_offs
+                dc.w .l8-.pf_l_offs, .l9-.pf_l_offs, .l10-.pf_l_offs, .l11-.pf_l_offs
+                dc.w .l12-.pf_l_offs, .l13-.pf_l_offs, .l14-.pf_l_offs, .l15-.pf_l_offs
+
+.pf_r_offs:     dc.w .r0-.pf_r_offs, .r1-.pf_r_offs, .r2-.pf_r_offs, .r3-.pf_r_offs
+                dc.w .r4-.pf_r_offs, .r5-.pf_r_offs, .r6-.pf_r_offs, .r7-.pf_r_offs
+                dc.w .r8-.pf_r_offs, .r9-.pf_r_offs, .r10-.pf_r_offs, .r11-.pf_r_offs
+                dc.w .r12-.pf_r_offs, .r13-.pf_r_offs, .r14-.pf_r_offs, .r15-.pf_r_offs
+
+; --- Left partial-word routines (jumps to .pf_mid) ---
+.l0:            and.w d0,(a0)+
+                and.w d0,(a0)+
+                and.w d0,(a0)+
+                and.w d0,(a0)+
+                bra.w .pf_mid
+.l1:            or.w  d5,(a0)+
+                and.w d0,(a0)+
+                and.w d0,(a0)+
+                and.w d0,(a0)+
+                bra.w .pf_mid
+.l2:            and.w d0,(a0)+
+                or.w  d5,(a0)+
+                and.w d0,(a0)+
+                and.w d0,(a0)+
+                bra.w .pf_mid
+.l3:            or.w  d5,(a0)+
+                or.w  d5,(a0)+
+                and.w d0,(a0)+
+                and.w d0,(a0)+
+                bra.w .pf_mid
+.l4:            and.w d0,(a0)+
+                and.w d0,(a0)+
+                or.w  d5,(a0)+
+                and.w d0,(a0)+
+                bra.w .pf_mid
+.l5:            or.w  d5,(a0)+
+                and.w d0,(a0)+
+                or.w  d5,(a0)+
+                and.w d0,(a0)+
+                bra.w .pf_mid
+.l6:            and.w d0,(a0)+
+                or.w  d5,(a0)+
+                or.w  d5,(a0)+
+                and.w d0,(a0)+
+                bra.w .pf_mid
+.l7:            or.w  d5,(a0)+
+                or.w  d5,(a0)+
+                or.w  d5,(a0)+
+                and.w d0,(a0)+
+                bra.w .pf_mid
+.l8:            and.w d0,(a0)+
+                and.w d0,(a0)+
+                and.w d0,(a0)+
+                or.w  d5,(a0)+
+                bra.w .pf_mid
+.l9:            or.w  d5,(a0)+
+                and.w d0,(a0)+
+                and.w d0,(a0)+
+                or.w  d5,(a0)+
+                bra.w .pf_mid
+.l10:           and.w d0,(a0)+
+                or.w  d5,(a0)+
+                and.w d0,(a0)+
+                or.w  d5,(a0)+
+                bra.w .pf_mid
+.l11:           or.w  d5,(a0)+
+                or.w  d5,(a0)+
+                and.w d0,(a0)+
+                or.w  d5,(a0)+
+                bra.w .pf_mid
+.l12:           and.w d0,(a0)+
+                and.w d0,(a0)+
+                or.w  d5,(a0)+
+                or.w  d5,(a0)+
+                bra.w .pf_mid
+.l13:           or.w  d5,(a0)+
+                and.w d0,(a0)+
+                or.w  d5,(a0)+
+                or.w  d5,(a0)+
+                bra.w .pf_mid
+.l14:           and.w d0,(a0)+
+                or.w  d5,(a0)+
+                or.w  d5,(a0)+
+                or.w  d5,(a0)+
+                bra.w .pf_mid
+.l15:           or.w  d5,(a0)+
+                or.w  d5,(a0)+
+                or.w  d5,(a0)+
+                or.w  d5,(a0)+
+                bra.w .pf_mid
+
+; --- Right/single partial-word routines (jumps to .pf_next_row) ---
+.r0:            and.w d0,(a0)+
+                and.w d0,(a0)+
+                and.w d0,(a0)+
+                and.w d0,(a0)+
+                bra.w .pf_next_row
+.r1:            or.w  d5,(a0)+
+                and.w d0,(a0)+
+                and.w d0,(a0)+
+                and.w d0,(a0)+
+                bra.w .pf_next_row
+.r2:            and.w d0,(a0)+
+                or.w  d5,(a0)+
+                and.w d0,(a0)+
+                and.w d0,(a0)+
+                bra.w .pf_next_row
+.r3:            or.w  d5,(a0)+
+                or.w  d5,(a0)+
+                and.w d0,(a0)+
+                and.w d0,(a0)+
+                bra.w .pf_next_row
+.r4:            and.w d0,(a0)+
+                and.w d0,(a0)+
+                or.w  d5,(a0)+
+                and.w d0,(a0)+
+                bra.w .pf_next_row
+.r5:            or.w  d5,(a0)+
+                and.w d0,(a0)+
+                or.w  d5,(a0)+
+                and.w d0,(a0)+
+                bra.w .pf_next_row
+.r6:            and.w d0,(a0)+
+                or.w  d5,(a0)+
+                or.w  d5,(a0)+
+                and.w d0,(a0)+
+                bra.w .pf_next_row
+.r7:            or.w  d5,(a0)+
+                or.w  d5,(a0)+
+                or.w  d5,(a0)+
+                and.w d0,(a0)+
+                bra.w .pf_next_row
+.r8:            and.w d0,(a0)+
+                and.w d0,(a0)+
+                and.w d0,(a0)+
+                or.w  d5,(a0)+
+                bra.w .pf_next_row
+.r9:            or.w  d5,(a0)+
+                and.w d0,(a0)+
+                and.w d0,(a0)+
+                or.w  d5,(a0)+
+                bra.w .pf_next_row
+.r10:           and.w d0,(a0)+
+                or.w  d5,(a0)+
+                and.w d0,(a0)+
+                or.w  d5,(a0)+
+                bra.w .pf_next_row
+.r11:           or.w  d5,(a0)+
+                or.w  d5,(a0)+
+                and.w d0,(a0)+
+                or.w  d5,(a0)+
+                bra.w .pf_next_row
+.r12:           and.w d0,(a0)+
+                and.w d0,(a0)+
+                or.w  d5,(a0)+
+                or.w  d5,(a0)+
+                bra.w .pf_next_row
+.r13:           or.w  d5,(a0)+
+                and.w d0,(a0)+
+                or.w  d5,(a0)+
+                or.w  d5,(a0)+
+                bra.w .pf_next_row
+.r14:           and.w d0,(a0)+
+                or.w  d5,(a0)+
+                or.w  d5,(a0)+
+                or.w  d5,(a0)+
+                bra.w .pf_next_row
+.r15:           or.w  d5,(a0)+
+                or.w  d5,(a0)+
+                or.w  d5,(a0)+
+                or.w  d5,(a0)+
+                bra.w .pf_next_row
 
 pd_payload_end:

@@ -59,7 +59,7 @@ def msa_to_st(msa: bytes) -> bytes:
     return bytes(out)
 
 
-def build_floppy(game_dir: Path, out_dir: Path, stem: str = "Powerdrome_v1.3") -> tuple[Path, Path]:
+def build_floppy(game_dir: Path, out_dir: Path, stem: str = "Powerdrome_v1.4") -> tuple[Path, Path]:
     out_dir.mkdir(parents=True, exist_ok=True)
     st_path = out_dir / f"{stem}.st"
     msa_path = out_dir / f"{stem}.msa"
@@ -96,6 +96,6 @@ if __name__ == "__main__":
     root = Path(__file__).resolve().parent.parent
     gdir = Path(sys.argv[1]) if len(sys.argv) > 1 else root / "build" / "game"
     odir = Path(sys.argv[2]) if len(sys.argv) > 2 else root / "build" / "floppy"
-    stem = sys.argv[3] if len(sys.argv) > 3 else "Powerdrome_v1.3"
+    stem = sys.argv[3] if len(sys.argv) > 3 else "Powerdrome_v1.4"
     st_p, msa_p = build_floppy(gdir, odir, stem)
     print(f"Built {st_p} ({st_p.stat().st_size} B) and {msa_p} ({msa_p.stat().st_size} B) — round-trip OK")
