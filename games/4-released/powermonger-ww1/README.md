@@ -46,6 +46,10 @@ python3 tools/stx2st.py <EA .stx> disks/ea.st
 python3 tools/wwpatch.py verify
 python3 tools/wwpatch.py build --floppy --out build/default
 python3 tools/wwpatch.py build --hd --out build/hd
+tools/run.sh [ste|st|megaste|tt|falcon|orig]
+tools/run_ste.sh                                # or run_st.sh, run_megaste.sh, run_tt.sh, run_falcon.sh, run_orig.sh
+tools/run_vhd.sh [ste|ste4|st|megaste|tt|falcon]
+tools/run_floppy.sh [ste|st|megaste|tt|falcon]
 tools/play.sh [--machine st|megast|ste|megaste|tt|falcon] [--ram KiB] [--mhz] [--original] [--fresh]
 tools/package.sh
 python3 ../../../tools/make_game_vhds.py powermonger-ww1   # standalone 8 MB .vhd

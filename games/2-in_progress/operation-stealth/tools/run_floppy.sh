@@ -1,27 +1,38 @@
 #!/usr/bin/env bash
-# Launch Operation Stealth STe Enhanced v1.0 4-disk floppy build in Hatari.
-# Usage: ./run_floppy.sh [ste|megaste|tt|falcon] [extra hatari args...]
+# Launch Operation Stealth STe Enhanced 4-disk floppy build in Hatari.
+# Usage: ./run_floppy.sh [ste|st|megaste|tt|falcon] [extra hatari args...]
 set -euo pipefail
-GAME="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
-ROOT="$(cd "$GAME/../../.." && pwd)"
-TOS_DIR="$ROOT/tos"
-HATARI="${HATARI:-/home/ryan/Code/AtariST/hattari/build/src/hatari}"
-[[ -x "$HATARI" ]] || HATARI="$(command -v hatari)"
 
-FLOPPY_ZIP="$GAME/dist/OperationStealth_STe_v1.0_Floppy.zip"
-if [[ ! -f "$FLOPPY_ZIP" ]]; then
-    echo "Missing $FLOPPY_ZIP — run: $GAME/tools/package.sh" >&2
+SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
+GAME_DIR="$(cd "$SCRIPT_DIR/.." && pwd)"
+BENCH_DIR="$(cd "$GAME_DIR/../../.." && pwd)"
+TOS_DIR="$BENCH_DIR/tos"
+
+HATARI="${HATARI:-/home/ryan/Code/AtariST/hattari/build/src/hatari}"
+if [[ "$HATARI" != "echo" ]] && [[ ! -x "$HATARI" ]]; then
+    HATARI="$(command -v hatari)"
+fi
+
+FLOPPY_ZIP="$(ls -1t "$GAME_DIR"/dist/OperationStealth_STe_v*_Floppy.zip 2>/dev/null | head -n 1 || true)"
+if [[ -z "$FLOPPY_ZIP" || ! -f "$FLOPPY_ZIP" ]]; then
+    echo "Missing dist/OperationStealth_STe_v*_Floppy.zip — run: $SCRIPT_DIR/package.sh" >&2
     exit 1
 fi
 
-FLOPPY_DIR="$GAME/work/floppy"
-DISK1="$FLOPPY_DIR/OpStealth_STe_v1.0_Disk1.st"
-if [[ ! -f "$DISK1" || "$FLOPPY_ZIP" -nt "$DISK1" ]]; then
+FLOPPY_DIR="$GAME_DIR/work/floppy"
+DISK1="$(ls -1t "$FLOPPY_DIR"/*Disk1.st 2>/dev/null | head -n 1 || true)"
+if [[ "$HATARI" != "echo" ]]; then
     mkdir -p "$FLOPPY_DIR"
-    unzip -qo "$FLOPPY_ZIP" '*.st' -d "$FLOPPY_DIR"
+    if [[ -z "$DISK1" || "$FLOPPY_ZIP" -nt "$DISK1" ]]; then
+        rm -f "$FLOPPY_DIR"/*.st
+        unzip -j -qo "$FLOPPY_ZIP" '*.st' -d "$FLOPPY_DIR"
+        DISK1="$(ls -1t "$FLOPPY_DIR"/*Disk1.st | head -n 1)"
+    fi
+elif [[ -z "$DISK1" || "$FLOPPY_ZIP" -nt "$DISK1" ]]; then
+    DISK1="$FLOPPY_DIR/$(basename "$(unzip -Z1 "$FLOPPY_ZIP" '*Disk1.st' | head -n 1)")"
 fi
 
-echo "Floppy images extracted in: $FLOPPY_DIR (swap Disk 2-4 via Hatari F12 menu)"
+echo "Floppy images extracted in: $FLOPPY_DIR (swap Disk 2-4 via Hatari F12 menu)" >&2
 
 MACHINE="ste"
 if [[ $# -gt 0 && "$1" != -* ]]; then
@@ -39,7 +50,11 @@ COMMON=(
 
 case "$MACHINE" in
     ste)
-        exec "$HATARI" --machine ste --memsize 1024 --tos "$TOS_DIR/TOS_1_62.img" \
+        exec "$HATARI" --machine ste --memsize 1024 --cpuclock 8 --tos "$TOS_DIR/TOS_1_62.img" \
+            --monitor rgb --fast-boot yes "${COMMON[@]}" "$@"
+        ;;
+    st)
+        exec "$HATARI" --machine st --memsize 1024 --cpuclock 8 --tos "$TOS_DIR/TOS_1_04.img" \
             --monitor rgb --fast-boot yes "${COMMON[@]}" "$@"
         ;;
     megaste)
@@ -47,15 +62,15 @@ case "$MACHINE" in
             --monitor rgb --fast-boot no "${COMMON[@]}" "$@"
         ;;
     tt)
-        exec "$HATARI" --machine tt --memsize 4096 --mmu true --tos "$TOS_DIR/TOS_3_06_uk.img" \
+        exec "$HATARI" --machine tt --memsize 4096 --cpuclock 32 --mmu true --tos "$TOS_DIR/TOS_3_06_uk.img" \
             --monitor vga --fast-boot yes "${COMMON[@]}" "$@"
         ;;
     falcon)
-        exec "$HATARI" --machine falcon --memsize 14336 --tos "$TOS_DIR/TOS_4_02.img" \
+        exec "$HATARI" --machine falcon --memsize 14336 --cpuclock 16 --tos "$TOS_DIR/TOS_4_02.img" \
             --monitor rgb --fast-boot yes "${COMMON[@]}" "$@"
         ;;
     *)
-        echo "Usage: $0 [ste|megaste|tt|falcon] [extra hatari args...]" >&2
+        echo "Usage: $0 [ste|st|megaste|tt|falcon] [extra hatari args...]" >&2
         exit 1
         ;;
 esac

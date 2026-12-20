@@ -1,5 +1,9 @@
 # Gamebench Agent Guidelines
 
+## Game missions
+
+When working on a game mission, use [the workflow](tools/gamebench/README.md). Discover the existing stage with `./gb list`. For a configured title, read its `gamebench.json` and run `./gb next <slug> --json` before choosing work. Follow the user's current mission if it changes. Use `./gb autopilot <slug>` to resume trusted checks. Investigate failures from the recorded evidence and turn open goals into repeatable checks as you implement them. Keep manual review and hardware limitations explicit. Passing automated checks never authorizes promotion or release.
+
 ## Release Artifacts
 
 ### Pre-Release Hardware Check

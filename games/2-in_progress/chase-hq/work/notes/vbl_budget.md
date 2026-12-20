@@ -199,3 +199,77 @@ Assembled with `vasmm68k_mot` to `$0aa000` ([`work/scratch/chq_bench.s`](../scra
   - **1 MB 8 MHz STE**: Current heavy-curve active work is **417,384 cyc/frm (2.90 VBLs)** vs the real 2-VBL ceiling of **~287,668 cyc/frm** (**~130,000 cyc/frm gap**).
   - Realistic remaining **pixel-identical** STE gains (`2w` Blitter −10–12k, cached masks −5k, tighter `road_proj` −6–8k, road setup/kerb −15–25k, bg/grass Blitter −6–8k) total **~42–58k cyc/frm** → **~360–375k cyc/frm (~2.5 VBLs)** — **not enough for pure pixel-identical 2 VBLs on 8 MHz STE**.
   - **Path to true 25 fps (2 VBLs) on 8 MHz STE** requires either **visual tradeoffs** (e.g. half-height doubled road scanlines saving ~60–75k+ cyc/frm) or finding major algorithmic culling; **otherwise**: ship **locked 3 VBLs (16.67 fps, +33%)** on 8 MHz ST/STE and **locked 2 VBLs (25.0 fps, +100%)** on 16 MHz+ Mega STE/TT/Falcon (with exact 2/3× step scaling!).
+
+## 8. Milestone 5: Horizon-Flash & Stage 2 Fixes + Bottom-Dashboard Layout (`bar_mode=1`, 25.0 fps on 1 MB STE)
+
+### A. Root Causes & Fixes
+- **Horizon flashing**:
+  1. Replaced all Blitter HOG `$c0` writes (`spr_blt_common`, `city_blt`, `blt_aligned_4mask`, `turbo_stamp`, `car_comp`) with interrupt-safe non-HOG helper `blt_run` (`$80` + `bset #7` restart loop, yielding every 64 bus accesses ≈ 256 cyc / 0.50 scanlines so Timer B HBL sky-gradient splits, VBL, and IKBD ACIA are never starved). Removed `city_blt`'s 6-row chunk loop.
+  2. Synchronized per-buffer `disp_21ac`/`disp_21ae`/`back_21ac`/`back_21ae` between `sky_clear_dirty` and `tb_flip`.
+  3. Fixed `sky_clear_dirty` 1-frame-late clear bug (`d2 = min(sky_dirty_top[buf], buf_spr_min_y[buf])`, clamped `>= 0` in bar mode / `>= 20` in classic mode) and moved `buf_spr_min_y` tracking in `spr_blt_common` before the `cfg_flags2`/`has_blitter` fallback (negative-Y clamped to 0) so ST and Mega STE track tall sprites too.
+- **Stage 2 glitches** (stale sprites, black HUD flash, black top-sky flash):
+  1. Added `flush_blt_caches` + `last_cache_stage` check in `road_entry` (flushes `BLT_CACHE1/2`, clears `tb_init_done`, resets `stg_cached_num=-1`, `turbo_valid=0`, `turbo_bar_cnt[0..2]=-1` on stage change).
+  2. Fixed `tb_flip` `BUF2` init to copy `$0018f2` (freshly drawn frame with new stage HUD) instead of `$0018ee` (black briefing).
+  3. Bumped static HUD init dirty counters `$7d54` and `$7dd2` (`7002` → `7003`) in `chqpatch.py`.
+  4. Added `y = 0..79` (`$3200(a5)` down to `$0000(a5)`) sky color 9 (`$ffff0000`/`$0000ffff`) fill in `bar_init_one` before filling the bottom bar so `BUF0`/`BUF1`/`BUF2` never retain black briefing pixels in the upper sky on stage start. *(Verified: `BUF0/1/2` at `y=10` and `y=34` all `ff ff 00 00 00 00 ff ff`; ST `y=0..33` `(136,136,136)` on all 6 consecutive Stage 2 frames with identical center transitions `[34, 38, 42, 46, 50, 54, 58]`.)*
+
+### B. 32-Row Solid Black Bottom-Dashboard Layout (`cfg_flags2` bit 4 = `$0010`, `--no-bar` to disable)
+- **Bar region**: `y = 168..199` (32 rows × 160 B = 5,120 B) filled with color 1 (black on all 5 stages and tunnels).
+- **HUD positions**:
+  - Turbo icons (0..3): `x=8,28,48`, `y=177..190` (static per-buffer `turbo_bar_cnt[3]` cache with Blitter + CPU fallback)
+  - `SCORE` label: `x=80, y=174` (`$6ce8`); digits (`$861c`): `x=72, y=185` (`$73c1`)
+  - Big `TIME` (`$8620`): `x=144, y=173` (`$6c68`)
+  - `SPEED` (`$8624`): `x=184, y=176` (`$6e59`); `km/h` (`$8494`): `x=216, y=176` (`$6e69`)
+  - Compact `DIST` label: `x=248, y=174` (`$6d39`); digits (`$8622`): `x=288, y=174` (`$6d50`)
+  - `STAGE`: `x=256, y=186` (`$74c0`); digit: `x=304, y=186` (`$74d8`, static init, 0 cyc/frm runtime)
+- **Viewport & clipping**:
+  - `car_comp` + 5 attached effects (`$3fb4,$3fce,$3fe8,$406a,$4084`) shifted `−30 px`.
+  - 32-row bottom clip on normal road (`$b088`), fork (`$b4ac`), tunnel entry (`$10f48`), tunnel interior (`$11f4a`), tunnel exit (`$12382`), and sprites (`$538c/$539c/$5284/$528e`: `$c8/$c7` → `$a8/$a7`).
+  - Auto `cfg_tick_vbls = 2` on 8 MHz STE when `has_blitter = 1` and `bar_mode = 1`.
+  - `road_proj_fast` left untouched (its `$96(a2)`/`$12e(a2)` outputs are read by sprite projection).
+
+### C. Option A Expanded 12 KB Payload Memory Map (`payload=9,302 / 12,280 B`)
+- `$0a2000..$0a9fff`: `BUF2` (32 KB)
+- `$0aa000..$0acff7`: payload (`9,302 / 12,280 B`, 2,978 B free; floppy BSS `CHQ[$00e400..$011c33]`)
+- `$0acff8..$0acfff`: `'CHQO'` init marker *(moved from `$0abff8`)*
+- `$0ad000..$0adfff`: `BLT_CACHE1` (4 KB: 16 × 256 B)
+- `$0ae000..$0aefff`: `BLT_CACHE2` (4 KB: 2 × 2,048 B)
+- `$0af000..$0b0fff`: LIVE DATA — DO NOT TOUCH
+- `$0b9000..$0bcfff`: `KERB_R_TBL` (16 KB)
+- `$0bd000..$0bdfff`: `CAR_COMP_BUF` (4 KB)
+- `$0be000..$0bffff`: `TURBO_STAMP`, `HUD_CACHE_BUF`, `SKY_STATE_BUF`, `STG_SCRATCH`
+
+### D. Verified Multi-Machine Matrix & Performance
+| Target | Config | Marker | `tv` / `blt` | Performance | Status |
+|---|---|---|---:|---|---|
+| **1 MB 8 MHz STE HD** (Stage 1, TOS 1.62) | `flags=$07 flags2=$1f` | `'CHQO'` (`$0acff8`) | `2` / `1` | **25.00 fps (2.00 VBL/f)** locked @ 197 km/h; sky tears = 0 (`[68..116]`) | PASS ([m5_ste_s1.png](../shots/m5_ste_s1.png)) |
+| **1 MB 8 MHz STE HD** (Stage 2, TOS 1.62) | hot Stage 1 caches | `'CHQO'` (`$0acff8`) | `2` / `1` | **18.5 fps (2.70 VBL/f)**; `BUF0/1/2` sky OK, 0 black flashes | PASS ([m5_ste_s2.png](../shots/m5_ste_s2.png)) |
+| **4 MB 8 MHz STE HD** (`--fast-boot no`, TOS 1.62) | `flags=$07 flags2=$1f` | `'CHQO'` (`$0acff8`) | `2` / `1` | 3s Up: `SCORE 0→$00012100`, `DIST $1013→$1003` | PASS ([m5_ste4mb_s1.png](../shots/m5_ste4mb_s1.png)) |
+| **1 MB 8 MHz ST HD** (TOS 1.04) | CPU fallback | `'CHQO'` (`$0acff8`) | `3` / `0` | **16.75 fps (2.99 VBL/f)**; 3s Up: `SCORE 0→$00012200`, `DIST $1008→$0993` | PASS ([m5_st_s1.png](../shots/m5_st_s1.png)) |
+| **2 MB 16 MHz Mega STE HD** (TOS 2.06) | 16 KB cache warm (`$ff8e21=$ff`) | `'CHQO'` (`$0acff8`) | `2` / `0` | **26.25 fps (1.90 VBL/f)** (`fps(200)=105 flips`) | PASS ([m5_megaste_s1.png](../shots/m5_megaste_s1.png)) |
+| **1 MB 8 MHz STE Floppy** (`chasehq_floppy.st`) | standalone 400 KB | `'CHQO'` (`$0acff8`) | `2` / `1` | Cold boot → live Stage 1 spotless | PASS ([m5_floppy_s1.png](../shots/m5_floppy_s1.png)) |
+
+- **Originals integrity**: `chqpatch.py verify` passed for all 6 files under `originals/CHASEHQ/`.
+
+### E. Milestone 5B Fixes (Stage 1 Fork Crash, Floating Treetops, Box-Wipe Flicker & Stage 3 Bar)
+- **Payload**: `9,372 / 12,280 B` (0 errors/warnings; `chqpatch.py verify` passed for all 6 files in `originals/CHASEHQ/`).
+- **1. Fork / criminal crash (`illegal` @ `$0087fa`)**:
+  - Root cause: `phys_traf_spd` (`$0087f6..$0087fb`) and `phys_crim_spd` (`$008b8a..$008b91`) were hooked mid-branch (`$87f4: bra.b $87fa`, `$8b88: bge.b $8b8e`), jumping straight into the middle of our `jmp` opcodes.
+  - Fix: moved hooks cleanly to **`$0087e2`** and **`$008b84`** in `chqpatch.py` and handled both branches in `chq_patch.s` (`subi.w #$25,d1` at 25 fps when `$a820 != 0` or `$92d8 != 0`).
+  - Whole-binary branch-target audit across all **56 patch sites** in `CHQ` (`$0400..$1e000`): **0** external branches land inside any patch range (only the 7 known replaced/self-contained loop bodies).
+- **2. Flickering floating treetops above building level (and Stage 2 `BUF1` top sky)**:
+  - Root cause: `$0021ae` is **`Y_a0 - 37`** (not `Y_a0`), leaving rows above the horizon uncleared (including `y=0..35` on Stage 2 `BUF1`), and `spr_blt_common` only tracked `buf_spr_min_y` when `d5 < 80`.
+  - Fix: converted `d7` to `Y_a0 = $0021ae + 37` in `sky_clear_dirty` (keeping raw `$0021ae` in `back_21ae` for Timer B), computed `dbra` count `(Y_a0 - d2) - 1`, fixed `.sc_full` bar mode to `addi.w #36,d7`, and raised `spr_blt_common` tracking threshold to `cmp.w #120,d5`. Removed the now-unnecessary `y=0..79` fill from `bar_init_one`.
+- **3. Level-start box-wipe flickering & Stage 2 → 3 blank bar**:
+  - Root causes: (a) `bar_init_hud` overwrote all 3 buffers (including live `$0018ee`) during `$2d5e != 0` wipe frames; (b) `.double_orig` in `tb_flip` could alias `$18ee == $18f2`; (c) slow Stage 2 frames (2.70 VBL/f) could leave `$0018fa = $ff` (skip-render flag) armed entering Stage 3's wipe loop, skipping every `$29d8` flip until `$2af4` copied the zeroed `$18ee` over `$18f2`.
+  - Fix: added `sf.b $0018fa` at entry of `bar_init_hud`, restricted `bar_init_hud` to `$0018f2` only while `$2d5e != 0` (clearing `tb_init_done`), and rewrote `.double_orig` to reset `BUF0`/`BUF1` together cleanly whenever either equals `BUF2`.
+- **4. Latent crash guards & trailing score digit**:
+  - `spr_blt_common`: bounds checks (`x <= -16*W`, `d7 < 0`, `x >= 320`) and top-edge clip (`d5 < 0`) moved **before** `buf_spr_min_y` tracking and Blitter/CPU fallback (so neither path ever writes below `BUF0`).
+  - `car_attached_fx`: guarded `y >= 30` before subtracting `30`.
+  - `tunnel_entry_clip` / `tunnel_int_clip`: changed `d6` `$63 → $43`, handled `$10c40+$10c3e <= 32` cleanly via `$011bc0`/`$011c42`, and removed bogus `subi.w #32,d7`.
+  - `hud_bonus_pos`: clears `10(a1)` in bar mode so trailing `'0'` redraws in white after yellow bonus flashes.
+- **Verified**:
+  - Stage 1 trees & fork (`$a820=1`, steering through tree): ZERO crash, ZERO floating treetops, white `'0'` in `SCORE 10540` ([m5_ste_s1.png](../shots/m5_ste_s1.png)).
+  - Stage 2 (from hot Stage 1 caches): `BUF0/1/2` `y=10`/`34` all `ff ff 00 00 00 00 ff ff` without any `bar_init_one` sky fill ([m5_ste_s2.png](../shots/m5_ste_s2.png)).
+  - Stage 1 → 2 → 3 → tunnel (`$10c14=1`): `BUF0/1/2` `$6ce8` (`SCORE` label) all `ff ff 00 00 78 3c 00` on Stage 2, Stage 3, and tunnel entry; zero crash across tunnel states `1, 2, 3`.
+  - ST 1 MB (`TOS 1.04`, CPU fallback): live Stage 1 + fork=1 spotless ([m5_st_s1.png](../shots/m5_st_s1.png)).

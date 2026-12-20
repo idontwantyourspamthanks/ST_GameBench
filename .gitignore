@@ -128,3 +128,6 @@ games/**/*.DIF
 **/work/**/st_*.json
 **/*.avi
 
+
+# Local Gamebench evidence, scratch builds and captures
+/.gamebench/

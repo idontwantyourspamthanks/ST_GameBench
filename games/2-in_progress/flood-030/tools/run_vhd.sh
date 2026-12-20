@@ -10,7 +10,7 @@ BENCH_DIR="$(cd "$GAME_DIR/../../.." && pwd)"
 TOS_DIR="$BENCH_DIR/tos"
 ZIP="$(ls -t "$GAME_DIR"/dist/*_vhd*.zip 2>/dev/null | head -n 1 || true)"
 HATARI="${HATARI:-/home/ryan/Code/AtariST/hattari/build/src/hatari}"
-if ! command -v "$HATARI" >/dev/null 2>&1 && [[ ! -x "$HATARI" ]]; then
+if [[ "$HATARI" != "echo" ]] && [[ ! -x "$HATARI" ]]; then
     HATARI="$(command -v hatari)"
 fi
 
@@ -19,13 +19,20 @@ if [[ -z "$ZIP" || ! -f "$ZIP" ]]; then
     exit 1
 fi
 
-TARGET="${1:-tt}"
-shift || true
+TARGET="tt"
+if [[ $# -gt 0 && "$1" != -* ]]; then
+    TARGET="$1"
+    shift
+fi
 
-TMPDIR_IMG="$(mktemp -d /tmp/flood030_vhd.XXXXXX)"
-trap 'rm -rf "$TMPDIR_IMG"' EXIT
-unzip -q -o "$ZIP" '*.vhd' -d "$TMPDIR_IMG"
-IMG="$(ls "$TMPDIR_IMG"/*.vhd | head -n 1)"
+if [[ "$HATARI" != "echo" ]]; then
+    TMPDIR_IMG="$(mktemp -d /tmp/flood030_vhd.XXXXXX)"
+    trap 'rm -rf "$TMPDIR_IMG"' EXIT
+    unzip -q -o "$ZIP" '*.vhd' -d "$TMPDIR_IMG"
+    IMG="$(ls "$TMPDIR_IMG"/*.vhd | head -n 1)"
+else
+    IMG="$GAME_DIR/work/$(unzip -Z1 "$ZIP" '*.vhd' | head -n 1)"
+fi
 
 COMMON=(
     --gemdos-drive skip

@@ -64,6 +64,10 @@ python3 tools/huntpatch.py verify
 python3 tools/snd_build.py --out build/hunter_snd.bin
 python3 tools/huntpatch.py build --samples build/hunter_snd.bin --out build/game
 python3 tools/huntpatch.py build --floppy [--two-disk] --samples build/hunter_snd.bin --out build/floppy
+tools/run.sh [ste|st|megaste|tt|falcon|orig]
+tools/run_ste.sh                                # or run_st.sh, run_megaste.sh, run_tt.sh, run_falcon.sh, run_orig.sh
+tools/run_vhd.sh [ste|ste4|st|megaste|tt]       # standalone auto-booting .vhd from dist/
+tools/run_floppy.sh [ste|st|megaste|tt|falcon]  # single-disk floppy from dist/
 tools/play.sh [--floppy] [--original] [--machine st|megast|ste|megaste|tt|falcon] [--ram KiB] [--fresh]
 tools/package.sh
 python3 ../../../tools/make_game_vhds.py hunter   # standalone 8 MB .vhd

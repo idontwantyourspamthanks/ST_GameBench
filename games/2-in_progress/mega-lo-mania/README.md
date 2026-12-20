@@ -28,3 +28,14 @@
 ## Requests
 
 - Request: have all the audio and music enabled at the same time.
+
+## Run
+
+```sh
+tools/run.sh [ste|st|megaste|tt|falcon|orig]    # standard Hatari launcher (default: ste)
+tools/run_ste.sh                                # or run_st.sh, run_megaste.sh, run_tt.sh, run_falcon.sh, run_orig.sh
+tools/run_vhd.sh [ste|ste4|st|megaste|tt|falcon]   # standalone auto-booting .vhd from dist/
+tools/run_floppy.sh [ste|st|megaste|tt|falcon]     # 3-disk floppy set from dist/
+tools/run_2p.sh                                 # 2-player MIDI ring
+tools/run_4p.sh                                 # 4-player MIDI ring
+```

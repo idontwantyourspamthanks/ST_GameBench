@@ -58,6 +58,10 @@
 python3 tools/msrpatch.py verify
 python3 tools/msrpatch.py build --zip                 # HD zip (add --fast for 2x speed)
 python3 tools/msrpatch.py build --floppy --zip        # Floppy zip (add --fast for 2x speed)
+tools/run.sh [ste|st|megaste|tt|falcon|orig]
+tools/run_ste.sh                                # or run_st.sh, run_megaste.sh, run_tt.sh, run_falcon.sh, run_orig.sh
+tools/run_vhd.sh [ste|ste4|st|megaste|tt|falcon]   # standalone auto-booting .vhd from dist/
+tools/run_floppy.sh [ste|st|megaste|tt|falcon]     # 2-disk floppy set from dist/
 tools/play.sh [--original] [--floppy] [--fast] [--machine ste|megaste|st] [--ram 1024|4096]
 python3 ../../../tools/make_game_vhds.py moonshine-racers      # standalone 8 MB .vhd
 python3 ../../../tools/make_game_vhds.py moonshine-racers-2x   # 2x speed .vhd

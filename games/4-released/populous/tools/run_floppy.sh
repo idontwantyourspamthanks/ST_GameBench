@@ -1,19 +1,31 @@
 #!/usr/bin/env bash
-# Launch Populous v1.1 floppy build in Hatari.
-# Usage: ./run_floppy.sh [ste|megaste|tt|falcon] [extra hatari args...]
+# Launch Populous floppy build in Hatari (boot disk in Drive A, save disk in Drive B).
+# Usage: ./run_floppy.sh [ste|st|megaste|tt|falcon] [extra hatari args...]
 set -euo pipefail
 
-ROOT="$(cd "$(dirname "${BASH_SOURCE[0]}")/../../../.." && pwd)"
-GAME="$ROOT/games/done/populous"
-TOS_DIR="$ROOT/tos"
-HATARI="${HATARI:-/home/ryan/Code/AtariST/hattari/build/src/hatari}"
-[[ -x "$HATARI" ]] || HATARI="$(command -v hatari)"
+SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
+GAME_DIR="$(cd "$SCRIPT_DIR/.." && pwd)"
+BENCH_DIR="$(cd "$GAME_DIR/../../.." && pwd)"
+TOS_DIR="$BENCH_DIR/tos"
 
-BOOT_ST="$GAME/build/dist_floppy/Populous_boot.st"
-SAVE_ST="$GAME/build/dist_floppy/Populous_save.st"
-if [[ ! -f "$BOOT_ST" ]]; then
-    echo "Missing $BOOT_ST — run: $GAME/tools/package.sh" >&2
+HATARI="${HATARI:-/home/ryan/Code/AtariST/hattari/build/src/hatari}"
+if [[ "$HATARI" != "echo" ]] && [[ ! -x "$HATARI" ]]; then
+    HATARI="$(command -v hatari)"
+fi
+
+FLOPPY_ZIP="$(ls -1t "$GAME_DIR"/dist/Populous_v*_patched_floppy_*.zip 2>/dev/null | head -n 1 || true)"
+if [[ -z "$FLOPPY_ZIP" || ! -f "$FLOPPY_ZIP" ]]; then
+    echo "Missing dist/Populous_v*_patched_floppy_*.zip — run: $SCRIPT_DIR/package.sh" >&2
     exit 1
+fi
+
+FLOPPY_DIR="$GAME_DIR/work/floppy"
+BOOT_ST="$FLOPPY_DIR/Populous_boot.st"
+SAVE_ST="$FLOPPY_DIR/Populous_save.st"
+if [[ "$HATARI" != "echo" ]] && [[ ! -f "$BOOT_ST" || "$FLOPPY_ZIP" -nt "$BOOT_ST" ]]; then
+    mkdir -p "$FLOPPY_DIR"
+    rm -f "$FLOPPY_DIR"/*.st
+    unzip -j -qo "$FLOPPY_ZIP" '*.st' -d "$FLOPPY_DIR"
 fi
 
 MACHINE="ste"
@@ -24,15 +36,20 @@ fi
 
 COMMON=(
     --disk-a "$BOOT_ST"
+    --disk-b "$SAVE_ST"
+    --gemdos-drive skip
     --fastfdc yes
     --sound 50066
     --confirm-quit no
 )
-[[ -f "$SAVE_ST" ]] && COMMON+=(--disk-b "$SAVE_ST")
 
 case "$MACHINE" in
     ste)
-        exec "$HATARI" --machine ste --memsize 1024 --tos "$TOS_DIR/TOS_1_62.img" \
+        exec "$HATARI" --machine ste --memsize 1024 --cpuclock 8 --tos "$TOS_DIR/TOS_1_62.img" \
+            --monitor rgb --fast-boot yes "${COMMON[@]}" "$@"
+        ;;
+    st)
+        exec "$HATARI" --machine st --memsize 1024 --cpuclock 8 --tos "$TOS_DIR/TOS_1_04.img" \
             --monitor rgb --fast-boot yes "${COMMON[@]}" "$@"
         ;;
     megaste)
@@ -40,15 +57,15 @@ case "$MACHINE" in
             --monitor rgb --fast-boot no "${COMMON[@]}" "$@"
         ;;
     tt)
-        exec "$HATARI" --machine tt --memsize 4096 --mmu true --tos "$TOS_DIR/TOS_3_06_uk.img" \
+        exec "$HATARI" --machine tt --memsize 4096 --cpuclock 32 --mmu true --tos "$TOS_DIR/TOS_3_06_uk.img" \
             --monitor vga --fast-boot yes "${COMMON[@]}" "$@"
         ;;
     falcon)
-        exec "$HATARI" --machine falcon --memsize 4096 --tos "$TOS_DIR/TOS_4_04.img" \
+        exec "$HATARI" --machine falcon --memsize 4096 --cpuclock 16 --tos "$TOS_DIR/TOS_4_04.img" \
             --monitor rgb --fast-boot yes "${COMMON[@]}" "$@"
         ;;
     *)
-        echo "Usage: $0 [ste|megaste|tt|falcon] [extra hatari args...]" >&2
+        echo "Usage: $0 [ste|st|megaste|tt|falcon] [extra hatari args...]" >&2
         exit 1
         ;;
 esac

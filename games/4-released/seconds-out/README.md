@@ -41,9 +41,12 @@ Place the original Atari ST floppy image under `originals/` (git-ignored):
 ## Build, Run & Package
 
 ```sh
-python3 games/done/seconds-out/tools/build_so.py        # build HD + floppy .st
-bash games/done/seconds-out/tools/package.sh            # HD + Floppy + standalone 8 MB .vhd
-bash games/done/seconds-out/tools/run_ste.sh            # or run_megaste.sh, run_floppy.sh, run_vhd.sh
+python3 games/4-released/seconds-out/tools/build_so.py        # build HD + floppy .st
+bash games/4-released/seconds-out/tools/package.sh            # HD + Floppy + standalone 8 MB .vhd
+bash games/4-released/seconds-out/tools/run.sh [ste|st|megaste|tt|falcon|orig]
+bash games/4-released/seconds-out/tools/run_ste.sh            # or run_st.sh, run_megaste.sh, run_tt.sh, run_falcon.sh, run_orig.sh
+bash games/4-released/seconds-out/tools/run_vhd.sh [ste|ste4|st|megaste|tt|falcon]
+bash games/4-released/seconds-out/tools/run_floppy.sh [ste|st|megaste|tt|falcon]
 ```
 
 Outputs in `dist/`: `SecondsOut_Enhanced_v1.4_HD.zip`, `SecondsOut_Enhanced_v1.4_Floppy.zip`, `SecondsOut_Enhanced_v1.4_VHD.zip`.

@@ -9,22 +9,27 @@ BENCH_DIR="$(cd "$GAME_DIR/../../.." && pwd)"
 TOS_DIR="$BENCH_DIR/tos"
 
 HATARI="${HATARI:-/home/ryan/Code/AtariST/hattari/build/src/hatari}"
-if [[ ! -x "$HATARI" ]] && [[ "$HATARI" != "echo" ]]; then
+if [[ "$HATARI" != "echo" ]] && [[ ! -x "$HATARI" ]]; then
     HATARI="$(command -v hatari)"
 fi
 
-TARGET="${1:-ste}"
-shift || true
+TARGET="ste"
+if [[ $# -gt 0 && "$1" != -* ]]; then
+    TARGET="$1"
+    shift
+fi
 
 MACHINE="$TARGET"
 if [[ "$TARGET" == "orig" ]]; then
     MACHINE="ste"
-    if [[ ! -f "$GAME_DIR/work/orig/AUTO/ACTARUS.PRG" ]]; then
+    if [[ "$HATARI" != "echo" ]] && [[ ! -f "$GAME_DIR/work/orig/AUTO/ACTARUS.PRG" ]]; then
         python3 "$SCRIPT_DIR/extract_original.py" >/dev/null
     fi
     GAME_SRC="$GAME_DIR/work/orig"
 else
-    python3 "$SCRIPT_DIR/pdpatch.py" build >/dev/null
+    if [[ "$HATARI" != "echo" ]]; then
+        python3 "$SCRIPT_DIR/pdpatch.py" build >/dev/null
+    fi
     GAME_SRC="$GAME_DIR/build/game"
 fi
 

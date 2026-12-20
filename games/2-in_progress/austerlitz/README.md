@@ -17,3 +17,10 @@ MirrorSoft, 1990. Source: floppy images supplied by the user (not from the VHD).
 ## Contents
 
 - `Austerlitz (1990)(MirrorSoft)[cr Medway Boys].st`: `MEDWAY.PRG`, `ALITZ.ART`, `ZAREA.DAT`, `ZALLIES.GEN`, `ZFRENCH.GEN`, `Z138.MAP`, `ZALLIES.ORD`, `ZFRENCH.ORD`, `PARSE.TAB`, `ZLEX.TAB`, `DESKTOP.INF`, `ZIPPY.PRG`
+
+## Run
+
+```sh
+tools/run.sh [ste|st|megaste|tt|falcon|orig]    # standard Hatari launcher (default: ste)
+tools/run_ste.sh                                # or run_st.sh, run_megaste.sh, run_tt.sh, run_falcon.sh, run_orig.sh
+```

@@ -134,7 +134,7 @@ python3 - "$ROOT" "$HDSRC" "$PLAY/hd.img" <<'PY'
 import sys
 from pathlib import Path
 root = sys.argv[1]
-sys.path.insert(0, root + "/../../done/hunter/tools")
+sys.path.insert(0, root + "/../../4-released/hunter/tools")
 from hunter import build_hd
 build_hd(Path(sys.argv[3]), game=Path(sys.argv[2]), autorun="C:\\NONE.TOS")
 PY

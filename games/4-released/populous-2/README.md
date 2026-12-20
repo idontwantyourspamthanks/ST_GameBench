@@ -57,6 +57,10 @@ python3 tools/pop2patch.py verify                          # or --base ics
 python3 tools/pop2patch.py build --out build/hd
 python3 tools/pop2patch.py build --floppy --out build/floppy
 python3 tools/pop2patch.py build --base ics --out build/ics
+tools/run.sh [ste|st|megaste|tt|falcon|orig]
+tools/run_ste.sh                                # or run_st.sh, run_megaste.sh, run_tt.sh, run_falcon.sh, run_orig.sh
+tools/run_vhd.sh [ste|ste4|st|megaste|tt|falcon]
+tools/run_floppy.sh [ste|st|megaste|tt|falcon]
 tools/package.sh                                           # or: tools/package.sh lowram
 python3 ../../../tools/make_game_vhds.py populous-2        # standalone 8 MB .vhd
 ```

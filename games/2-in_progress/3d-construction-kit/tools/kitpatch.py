@@ -27,7 +27,7 @@ BUILD_DIR = GAME_DIR / "build" / "game"
 PAYLOAD_SRC = GAME_DIR / "patches" / "kit_payload.s"
 VASM = "vasmm68k_mot"
 
-ALL_PATCHES = ("span", "cursor", "text", "fcl", "dma")
+ALL_PATCHES = ("span", "cursor", "text", "fcl", "dma", "gizmo")
 
 TARGETS = {
     "3DKIT.PRG": {
@@ -43,6 +43,13 @@ TARGETS = {
             "dma_play": (0x1FFDC, 8, bytes.fromhex("38014a790001ff36")),
             "dma_stop": (0x1FFAE, 12, bytes.fromhex("08b80005fa1308b80005fa07")),
             "dma_dis": (0x20162, 6, bytes.fromhex("50f90001ff36")),
+            "gizmo_render": (0x14A14, 6, bytes.fromhex("4eb900016b6e")),
+            "gizmo_vp_click": (0x0568A, 8, bytes.fromhex("13fc00030000bae6")),
+            "gizmo_ed_poll": (0x057DA, 6, bytes.fromhex("4eb90002155c")),
+            "gizmo_sel_click": (0x0662A, 8, bytes.fromhex("13fc000300021686")),
+            "gizmo_sel_poll": (0x06BA2, 6, bytes.fromhex("4eb90002155c")),
+            "gizmo_main_click": (0x05124, 10, bytes.fromhex("33f90002168e000226ca")),
+            "gizmo_main_poll": (0x00242, 6, bytes.fromhex("4eb90002155c")),
         },
     },
     "RUNNER": {
@@ -122,9 +129,11 @@ def assemble_payload(payload_off: int, cfg: dict, enabled: set[str]) -> tuple[by
             f"-DOPT_TEXT={1 if 'text' in enabled else 0}",
             f"-DOPT_FCL={1 if 'fcl' in enabled else 0}",
             f"-DOPT_DMA={1 if 'dma' in enabled else 0}",
+            f"-DOPT_GIZMO={1 if 'gizmo' in enabled else 0}",
         ]
         for out_path, base in ((b0, 0), (b1, 0x100000)):
-            cmd = [VASM, "-Fbin", "-m68000", "-no-opt", "-quiet", f"-DORG_BASE={base}", *common_defs,
+            cmd = [VASM, "-Fbin", "-m68000", "-no-opt", "-quiet", "-I", str(PAYLOAD_SRC.parent),
+                   f"-DORG_BASE={base}", *common_defs,
                    "-o", str(out_path), str(PAYLOAD_SRC)]
             r = subprocess.run(cmd, capture_output=True, text=True)
             if r.returncode != 0:
@@ -155,9 +164,11 @@ def assemble_payload(payload_off: int, cfg: dict, enabled: set[str]) -> tuple[by
             else:
                 i += 2
 
-        magic, e_span, e_cur, e_cur_flip, e_text, e_fcl, e_dma_play, e_dma_stop, e_dma_dis = struct.unpack_from(
-            ">IIIIIIIII", d0, 0
-        )
+        (
+            magic, e_span, e_cur, e_cur_flip, e_text, e_fcl,
+            e_dma_play, e_dma_stop, e_dma_dis,
+            e_gz_render, e_gz_click, e_gz_poll, e_gz_sel_click, e_gz_main_click,
+        ) = struct.unpack_from(">14I", d0, 0)
         assert magic == 0x33444B50, f"bad payload magic {magic:#010x}"
         entries = {
             "span": e_span,
@@ -168,6 +179,13 @@ def assemble_payload(payload_off: int, cfg: dict, enabled: set[str]) -> tuple[by
             "dma_play": e_dma_play,
             "dma_stop": e_dma_stop,
             "dma_dis": e_dma_dis,
+            "gizmo_render": e_gz_render,
+            "gizmo_vp_click": e_gz_click,
+            "gizmo_ed_poll": e_gz_poll,
+            "gizmo_sel_click": e_gz_sel_click,
+            "gizmo_sel_poll": e_gz_poll,
+            "gizmo_main_click": e_gz_main_click,
+            "gizmo_main_poll": e_gz_poll,
         }
         return d0, relocs, entries
 
@@ -205,6 +223,14 @@ def patch_prg(name: str, cfg: dict, enabled: set[str]) -> bytes:
         hook_plan.append(("dma_play", "jmp"))
         hook_plan.append(("dma_stop", "jsr"))
         hook_plan.append(("dma_dis", "jmp"))
+    if "gizmo" in enabled and cfg["is_3dkit"] == 1:
+        hook_plan.append(("gizmo_render", "jsr"))
+        hook_plan.append(("gizmo_vp_click", "jmp"))
+        hook_plan.append(("gizmo_ed_poll", "jsr"))
+        hook_plan.append(("gizmo_sel_click", "jmp"))
+        hook_plan.append(("gizmo_sel_poll", "jsr"))
+        hook_plan.append(("gizmo_main_click", "jmp"))
+        hook_plan.append(("gizmo_main_poll", "jsr"))
 
     new_relocs: list[int] = []
     overwritten: set[int] = set()

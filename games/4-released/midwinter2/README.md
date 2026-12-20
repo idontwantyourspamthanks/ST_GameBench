@@ -52,6 +52,10 @@ python3 tools/asn_build.py                           # builds build/asn_bank.bin
 python3 tools/mw2patch.py verify
 python3 tools/mw2patch.py build                      # patched HD copy in build/game/
 python3 tools/mw2patch.py build --floppy --zip out.zip
+tools/run.sh [ste|st|megaste|tt|falcon|orig]
+tools/run_ste.sh                                # or run_st.sh, run_megaste.sh, run_tt.sh, run_falcon.sh, run_orig.sh
+tools/run_vhd.sh [ste|ste4|st|megaste|tt|falcon]     # standalone auto-booting .vhd from dist/
+tools/run_floppy.sh [ste|st|megaste|tt|falcon]       # 4-disk floppy set from dist/
 tools/play.sh [--machine st|megast|ste|megaste|tt|falcon] [--ram KiB] [--original] [--fresh]
 tools/package.sh                                     # HD + floppy zips into dist/
 python3 ../../../tools/make_game_vhds.py midwinter2  # standalone 8 MB .vhd

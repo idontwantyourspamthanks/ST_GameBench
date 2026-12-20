@@ -1,0 +1,162 @@
+{
+  "mission": "Preserve Gods gameplay and verify the enhanced STE build through repeatable player actions.",
+  "checks": [
+    {
+      "id": "sources",
+      "goal": "Record the supplied source file hashes",
+      "inputs": [
+        "originals"
+      ],
+      "command": [
+        "{python}",
+        "{root}/tools/gamebench/inventory.py"
+      ]
+    },
+    {
+      "id": "build",
+      "goal": "Build Gods from supplied originals in a clean scratch tree",
+      "inputs": [
+        "originals/GODS",
+        "alt/amiga",
+        "patches",
+        "tools",
+        "tests/build.py"
+      ],
+      "tools": [
+        "vasmm68k_mot",
+        "ffmpeg"
+      ],
+      "command": [
+        "{python}",
+        "tests/build.py"
+      ],
+      "needs": [
+        "sources"
+      ]
+    },
+    {
+      "id": "ste-1mb",
+      "goal": "Cold boot STE 1 MB TOS 1.62 via ACSI and prove bidirectional hero movement",
+      "needs": [
+        "build"
+      ],
+      "inputs": [
+        "tests/play.py",
+        "//tools/stharness.py",
+        "//hd",
+        "//tos/TOS_1_62.img"
+      ],
+      "tools": [
+        "hatari",
+        "xdotool",
+        "Xvfb",
+        "mkfs.fat",
+        "mcopy"
+      ],
+      "command": [
+        "{python}",
+        "tests/play.py",
+        "1024"
+      ],
+      "timeout": 210
+    },
+    {
+      "id": "ste-4mb",
+      "goal": "Cold boot STE 4 MB TOS 1.62 via ACSI and prove bidirectional hero movement",
+      "needs": [
+        "build"
+      ],
+      "inputs": [
+        "tests/play.py",
+        "//tools/stharness.py",
+        "//hd",
+        "//tos/TOS_1_62.img"
+      ],
+      "tools": [
+        "hatari",
+        "xdotool",
+        "Xvfb",
+        "mkfs.fat",
+        "mcopy"
+      ],
+      "command": [
+        "{python}",
+        "tests/play.py",
+        "4096"
+      ],
+      "timeout": 210
+    },
+    {
+      "id": "inventory",
+      "goal": "Record a level-one item pickup and inventory route. Compare visible slots before and after scrolling. (ste-1mb)",
+      "needs": [
+        "build",
+        "ste-1mb"
+      ],
+      "inputs": [
+        "tests/play.py",
+        "//tools/stharness.py",
+        "//hd",
+        "//tos/TOS_1_62.img",
+        "tests/inventory.py",
+        "//tools/gameplay.py"
+      ],
+      "tools": [
+        "hatari",
+        "xdotool",
+        "Xvfb",
+        "mkfs.fat",
+        "mcopy"
+      ],
+      "command": [
+        "{python}",
+        "tests/play.py",
+        "1024",
+        "inventory"
+      ],
+      "timeout": 225
+    },
+    {
+      "id": "inventory-4mb",
+      "goal": "Record a level-one item pickup and inventory route. Compare visible slots before and after scrolling. (ste-4mb)",
+      "needs": [
+        "build",
+        "ste-4mb"
+      ],
+      "inputs": [
+        "tests/play.py",
+        "//tools/stharness.py",
+        "//hd",
+        "//tos/TOS_1_62.img",
+        "tests/inventory.py",
+        "//tools/gameplay.py"
+      ],
+      "tools": [
+        "hatari",
+        "xdotool",
+        "Xvfb",
+        "mkfs.fat",
+        "mcopy"
+      ],
+      "command": [
+        "{python}",
+        "tests/play.py",
+        "4096",
+        "inventory"
+      ],
+      "timeout": 225
+    },
+    {
+      "id": "progression",
+      "goal": "Cover switches, deaths, restarts, bosses and level completion with normal input."
+    },
+    {
+      "id": "quality",
+      "goal": "Compare world timing, frame pacing, scrolling, audio and controls with original gameplay."
+    },
+    {
+      "id": "hardware",
+      "goal": "Check ST fallback, Mega STE and supported hardware. Require physical validation and explicit approval before promotion."
+    }
+  ]
+}

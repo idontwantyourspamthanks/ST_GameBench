@@ -38,10 +38,13 @@ Place the *ST Format* Issue 30 coverdisk image under `originals/` (git-ignored):
 ## Build, Run & Package
 
 ```sh
-python3 games/done/entombed/tools/build_entombed.py
-python3 games/done/entombed/tools/bench.py --tag test --title --move
-games/done/entombed/tools/run_ste.sh        # or run_megaste.sh, run_orig.sh
-games/done/entombed/tools/package.sh        # HD, Floppy, and standalone 8 MB .vhd
+python3 games/3-done/entombed/tools/build_entombed.py
+python3 games/3-done/entombed/tools/bench.py --tag test --title --move
+games/3-done/entombed/tools/run.sh [ste|st|megaste|tt|falcon|orig]
+games/3-done/entombed/tools/run_ste.sh        # or run_st.sh, run_megaste.sh, run_tt.sh, run_falcon.sh, run_orig.sh
+games/3-done/entombed/tools/run_vhd.sh [ste|ste4|st|megaste|tt|falcon]
+games/3-done/entombed/tools/run_floppy.sh [ste|st|megaste|tt|falcon]
+games/3-done/entombed/tools/package.sh        # HD, Floppy, and standalone 8 MB .vhd
 ```
 
 Outputs in `dist/`: `Entombed_Enhanced_v2.7_HD.zip`, `Entombed_Enhanced_v2.7_Floppy.zip`, `Entombed_Enhanced_v2.7_VHD.zip`.

@@ -9,7 +9,7 @@ BENCH_DIR="$(cd "$GAME_DIR/../../.." && pwd)"
 TOS_DIR="$BENCH_DIR/tos"
 
 HATARI="${HATARI:-/home/ryan/Code/AtariST/hattari/build/src/hatari}"
-if [[ ! -x "$HATARI" ]] && [[ "$HATARI" != "echo" ]]; then
+if [[ "$HATARI" != "echo" ]] && [[ ! -x "$HATARI" ]]; then
     HATARI="$(command -v hatari)"
 fi
 
@@ -20,12 +20,16 @@ if [[ -z "$FLOPPY_ZIP" || ! -f "$FLOPPY_ZIP" ]]; then
 fi
 
 FLOPPY_DIR="$GAME_DIR/work/floppy"
-mkdir -p "$FLOPPY_DIR"
 DISK="$(ls -1t "$FLOPPY_DIR"/Powerdrome_v*.st 2>/dev/null | head -n 1 || true)"
-if [[ -z "$DISK" || "$FLOPPY_ZIP" -nt "$DISK" ]]; then
-    rm -f "$FLOPPY_DIR"/Powerdrome_v*.st
-    unzip -qo "$FLOPPY_ZIP" '*.st' -d "$FLOPPY_DIR"
-    DISK="$(ls -1t "$FLOPPY_DIR"/Powerdrome_v*.st | head -n 1)"
+if [[ "$HATARI" != "echo" ]]; then
+    mkdir -p "$FLOPPY_DIR"
+    if [[ -z "$DISK" || "$FLOPPY_ZIP" -nt "$DISK" ]]; then
+        rm -f "$FLOPPY_DIR"/Powerdrome_v*.st
+        unzip -qo "$FLOPPY_ZIP" '*.st' -d "$FLOPPY_DIR"
+        DISK="$(ls -1t "$FLOPPY_DIR"/Powerdrome_v*.st | head -n 1)"
+    fi
+elif [[ -z "$DISK" || "$FLOPPY_ZIP" -nt "$DISK" ]]; then
+    DISK="$FLOPPY_DIR/$(basename "$(unzip -Z1 "$FLOPPY_ZIP" '*.st' | head -n 1)")"
 fi
 
 MACHINE="ste"

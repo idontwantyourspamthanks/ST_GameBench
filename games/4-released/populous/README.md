@@ -54,6 +54,10 @@ Obtain PP's HAGA hard-disk version and place `POPULOUS/` under `originals/` (git
 python3 tools/poppatch.py verify
 python3 tools/poppatch.py build --hd --out build/dist_hd
 python3 tools/poppatch.py build --floppy --out build/dist_floppy
+tools/run.sh [ste|st|megaste|tt|falcon|orig]
+tools/run_ste.sh                                # or run_st.sh, run_megaste.sh, run_tt.sh, run_falcon.sh, run_orig.sh
+tools/run_vhd.sh [ste|ste4|st|megaste|tt|falcon]
+tools/run_floppy.sh [ste|st|megaste|tt|falcon]
 tools/package.sh
 python3 ../../../tools/make_game_vhds.py populous   # standalone 8 MB .vhd
 ```

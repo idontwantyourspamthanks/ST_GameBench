@@ -51,6 +51,10 @@ Obtain PP's April 2014 HAGA hard-disk version and place its files in this folder
 python3 tools/mw1patch.py verify
 python3 tools/mw1patch.py build              # patched HD copy in build/game/
 python3 tools/mw1patch.py build --floppy     # patched 3-disk floppy set
+tools/run.sh [ste|st|megaste|tt|falcon|orig]
+tools/run_ste.sh                                # or run_st.sh, run_megaste.sh, run_tt.sh, run_falcon.sh, run_orig.sh
+tools/run_vhd.sh [ste|ste4|st|megaste|tt|falcon]   # standalone auto-booting .vhd from dist/
+tools/run_floppy.sh [ste|st|megaste|tt|falcon]     # 3-disk floppy set from dist/
 tools/play.sh [--machine st|megast|ste|megaste|tt|falcon] [--ram KiB] [--original] [--fresh]
 tools/package.sh                             # HD + floppy zips into dist/
 python3 ../../../tools/make_game_vhds.py midwinter   # standalone 8 MB .vhd

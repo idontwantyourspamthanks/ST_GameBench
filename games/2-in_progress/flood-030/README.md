@@ -42,6 +42,7 @@ python3 tools/build_flood_030.py
 ./tools/run.sh falcon        # Falcon 030, 14 MB ST-RAM, TOS 4.02, cache=ON
 ./tools/run_tt.sh
 ./tools/run_falcon.sh
+./tools/run_orig.sh
 ./tools/run_vhd.sh tt        # Standalone ACSI VHD (TT030 4+16 MB TT-RAM, C:\AUTO\FLO_030.PRG)
 ./tools/run_vhd.sh tt_nottram
 ```

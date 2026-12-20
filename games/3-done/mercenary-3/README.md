@@ -20,3 +20,12 @@
 | MERCEN3/MERCEN3.TXT | 12800 | ce7ae78fc9ace3dd5a7e210c9cefcc7b |
 | MERCEN3/README.TXT | 281 | 2d895c8d11ac4713ecc2d20990359106 |
 | MERCEN3/START.TOS | 7122 | 55259f3cf982de7e8bbdabce6ea9fe5f |
+
+## Run
+
+```sh
+tools/run.sh [ste|st|megaste|tt|falcon|orig]    # standard Hatari launcher (default: ste)
+tools/run_ste.sh                                # or run_st.sh, run_megaste.sh, run_tt.sh, run_falcon.sh, run_orig.sh
+tools/run_vhd.sh [ste|ste4|st|megaste|tt|falcon]   # standalone auto-booting .vhd from dist/
+tools/run_floppy.sh [ste|st|megaste|tt|falcon]     # floppy image from dist/
+```

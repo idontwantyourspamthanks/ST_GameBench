@@ -38,12 +38,32 @@ All targets currently launch the extracted original `work/orig/3DKIT.PRG` direct
 ## Profiling & Speedup Status (1 MB 8 MHz STE, TOS 1.62, `DATA/KITGAME`)
 
 - **No copy protection**, clean pure-TOS base; **`RUNNER` == `3DKIT.PRG` v1.20** (99.0% byte/reloc identity at `+$13270` / `+$132b4`). `FILE -> MAKE` header format decoded and live-verified.
-- **Relocatable patcher ([tools/kitpatch.py](tools/kitpatch.py) + [patches/kit_payload.s](patches/kit_payload.s)):** patches both `3DKIT.PRG` (`+3,753 B`) and `RUNNER` (`+3,194 B`) with `span,cursor,text,fcl,dma`, automatic 2-pass relocation discovery, and null-terminated relocation tables.
+- **Relocatable patcher ([tools/kitpatch.py](tools/kitpatch.py) + [patches/kit_payload.s](patches/kit_payload.s)):** patches both `3DKIT.PRG` (`+12,608 B`, `15 hooks`) and `RUNNER` (`+3,214 B`, `8 hooks`) with `span,cursor,text,fcl,dma,gizmo` (gizmo is strictly `IS_3DKIT`-only; `RUNNER` carries zero gizmo code or hooks), automatic 2-pass relocation discovery, and null-terminated relocation tables.
 - **Measured gains (Round 2, `0 / 63,000` viewport pixel diff, strict PSG PASS):**
   - Editor active (`hold q`): **5.0 → 9.6 fps** (`10.00 → 5.21 VBL/f`, **+92.0%**) — `6×6` status-bar text + dirty-char diff **14.4× faster**
   - TEST active (`turn q`): **8.8 → 12.2 fps** (`5.68 → 4.10 VBL/f`, **+38.6%**) — `16.16` XOR-mask span **1.46×**, cursor **3.26×**, FCL jump table **5.1×**
   - TEST active (`fwd o`): **5.8 → 8.6 fps** (`8.62 → 5.81 VBL/f`, **+48.3%**) — STE DMA audio drops Timer A SFX **9.40% → 0.00%** (`122 cyc/VBL`)
   - Verified cold boots (`sound=True`) on **ST (TOS 1.04), STE (TOS 1.62), Mega STE 16 MHz (TOS 2.06), TT (TOS 3.06), and Falcon 030 (TOS 4.02)** plus patched standalone `RUNNER`.
+
+## Unified 3D Grab-Handle Gizmo (`3DKIT.PRG` Only)
+
+Interactive 3D manipulation handles rendered directly in the editor viewport (`patches/kit_gizmo.s`, active in Main Editor `mode=0`, `SELECT` `mode=1`, and `EDIT` `mode=3`; automatically hidden in `TEST` mode `mode=$FFFF`, pull-down menus `mode=2`, and dialogs `mode=4/5`).
+
+| Control | Action |
+|---|---|
+| **Center diamond** — LMB drag | Move object in the `XZ` plane |
+| **Center diamond** — RMB / `Shift`+LMB | Move object along `Y` |
+| **Face squares (`+X/-X/+Y/-Y/+Z/-Z`)** — LMB drag | Resize face (opposite face strictly anchored) |
+| **Face squares** — RMB / `Shift`+LMB | Constrained 1-axis move |
+| **Vertex diamonds** (Types 10–14) | LMB drag vertex in `XZ`; RMB / `Shift`+LMB drag in `Y` (recomputes normalized Freescape II bbox) |
+| **Alt / Ctrl** while dragging | Fine 1-unit precision (bypasses active `STEP` snap) |
+| **`Esc`** or opposite mouse button | Cancel drag cleanly with exact revert |
+| **`Ctrl+G`** | Toggle gizmo visibility |
+| **`Ctrl+Z`** | 1-step Undo / Redo toggle on selected object |
+
+- **Supported shapes:** Cuboids (`1`), Sensors (`2`), Rectangles (`3`), Pyramids (`4–9`, with inset clamping `+$1a..+$20`), Lines & Polygons (`10–14`), and Groups (`15`, moves all children).
+- **Feedback:** Hover XOR ring, solid front-facing vs. hollow back-facing handles with XOR stems, and a 50 Hz viewport-clipped XOR wireframe preview during drag with clean solid redraw on release.
+- **Compatibility:** Strictly `IS_3DKIT`-only; Freescape II disk format and `RUNNER` remain 100% untouched. Verified 10/10 live Hatari tests (hover, `+X`/`-X` anchored resize, `XZ` move, `Ctrl+Z` undo/redo, `Esc` cancel, `Ctrl+G` toggle, `EDIT` mode drag+undo, `PYRMID 007` resize with preserved insets, `TEST` mode cleanliness) plus solo strict PSG gate (`0 violations, 0 warnings`).
 
 ## Notes & Profiling
 

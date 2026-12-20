@@ -53,6 +53,10 @@ python3 tools/nepatch.py list
 python3 tools/nebrelease.py build --zip          # HD release zip
 python3 tools/nebrelease.py floppy --zip         # Floppy release zip
 python3 tools/nebrelease.py check <ZIP>          # Verify shipped zip
+tools/run.sh [ste|st|megaste|tt|falcon|orig]
+tools/run_ste.sh                                # or run_st.sh, run_megaste.sh, run_tt.sh, run_falcon.sh, run_orig.sh
+tools/run_vhd.sh [ste|ste4|st|megaste|tt|falcon]   # standalone auto-booting .vhd from dist/
+tools/run_floppy.sh [ste|st|megaste|tt|falcon]     # game + campaign floppy disks from dist/
 tools/play.sh [--original] [--machine ste|megaste|st] [--ram 1024|4096]
 python3 ../../../tools/make_game_vhds.py nebulus # standalone 8 MB .vhd
 ```

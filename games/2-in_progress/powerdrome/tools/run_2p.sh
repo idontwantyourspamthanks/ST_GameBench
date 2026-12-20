@@ -9,22 +9,24 @@ REPO_ROOT="$(cd "$GAME_DIR/../../.." && pwd)"
 TOS_DIR="$REPO_ROOT/tos"
 
 HATARI="${HATARI:-/home/ryan/Code/AtariST/hattari/build/src/hatari}"
-if [[ ! -x "$HATARI" && "$HATARI" != "echo" ]]; then
+if [[ "$HATARI" != "echo" ]] && [[ ! -x "$HATARI" ]]; then
   HATARI="$(command -v hatari)"
 fi
 
 P1_TARGET="${1:-ste}"
 P2_TARGET="${2:-ste}"
 
-python3 "$SCRIPT_DIR/pdpatch.py" build >/dev/null
+if [[ "$HATARI" != "echo" ]]; then
+  python3 "$SCRIPT_DIR/pdpatch.py" build >/dev/null
+fi
 
 machine_args() {
   case "$1" in
-    st)      echo "--machine st --memsize 1 --tos $TOS_DIR/tos104uk.img" ;;
-    ste)     echo "--machine ste --memsize 4 --tos $TOS_DIR/tos162uk.img" ;;
-    megaste) echo "--machine megaste --memsize 4 --tos $TOS_DIR/tos206uk.img --cpulevel 0 --cpuclock 16" ;;
-    tt)      echo "--machine tt --memsize 4 --tos $TOS_DIR/tos306uk.img --mmu true" ;;
-    falcon)  echo "--machine falcon --memsize 14 --tos $TOS_DIR/tos402.img" ;;
+    st)      echo "--machine st --memsize 1024 --tos $TOS_DIR/TOS_1_04.img" ;;
+    ste)     echo "--machine ste --memsize 4096 --tos $TOS_DIR/TOS_1_62.img" ;;
+    megaste) echo "--machine megaste --memsize 4096 --tos $TOS_DIR/TOS_2_06.img --cpuclock 16" ;;
+    tt)      echo "--machine tt --memsize 4096 --tos $TOS_DIR/TOS_3_06_uk.img --mmu true" ;;
+    falcon)  echo "--machine falcon --memsize 14336 --tos $TOS_DIR/TOS_4_02.img" ;;
     *)       echo "Unknown target: $1" >&2; exit 1 ;;
   esac
 }

@@ -1,2 +1,2 @@
 #!/usr/bin/env bash
-exec "$(dirname "${BASH_SOURCE[0]}")/run_floppy.sh" st "$@"
+exec "$(dirname "${BASH_SOURCE[0]}")/run.sh" st "$@"

@@ -49,8 +49,10 @@
 ## Build, Run & Package
 
 ```sh
-python3 games/in_progress/gods/tools/godspatch.py       # builds build/game/ + audio banks
-games/in_progress/gods/tools/run_ste.sh                 # or run_megaste.sh, run_st.sh, run_orig.sh
+python3 games/2-in_progress/gods/tools/godspatch.py              # builds build/game/ + audio banks
+games/2-in_progress/gods/tools/run.sh [ste|st|megaste|tt|falcon|orig]
+games/2-in_progress/gods/tools/run_ste.sh                        # or run_st.sh, run_megaste.sh, run_tt.sh, run_falcon.sh, run_orig.sh
+games/2-in_progress/gods/tools/run_vhd.sh [ste|ste4|st|megaste|tt|falcon]
 ```
 
 Release packaging (`package.sh` / `.vhd`) is not yet wired up.

@@ -21,3 +21,13 @@
 | DAMOCLES/README.TXT | 293 | 0bb087f91b82e07f8d7bc121d378e5c3 |
 | DAMOCLES/START.TOS | 7098 | 956abf5f142ec81867b7e844dfa22306 |
 | DAMOCLES/UPPT.FIC | 36177 | 2847dfe8ff733e6fc31eb8e6043fad81 |
+
+## Run
+
+```sh
+tools/run.sh [ste|st|megaste|tt|falcon|orig]    # standard Hatari launcher (default: ste)
+tools/run_ste.sh                                # or run_st.sh, run_megaste.sh, run_tt.sh, run_falcon.sh, run_orig.sh
+tools/run_vhd.sh [ste|ste4|st|megaste|tt|falcon]   # standalone auto-booting .vhd from dist/
+tools/run_floppy.sh [ste|st|megaste|tt|falcon]     # floppy image from dist/
+tools/run_jag.sh                                # Atari Jaguar port in BigPEmu
+```

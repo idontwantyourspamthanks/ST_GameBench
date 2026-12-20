@@ -6,6 +6,10 @@
 
 This repository holds the tools, the patches and the full working notes. It does **not** contain any game, any TOS ROM, or anything extracted from them. You need your own copies (see [Getting the game files](#getting-the-game-files)).
 
+## Running a game mission
+
+Start with [the Gamebench workflow](tools/gamebench/README.md). Run `./gb list` to see projects, `./gb autopilot gods` to resume the Gods pilot, and `./gb next gods` to see the next task. Checks and captures stay local. A passing automated run leaves review and promotion with the project owner.
+
 ## Games
 
 Release dates are tracked in [`RELEASE_SCHEDULE.md`](RELEASE_SCHEDULE.md).

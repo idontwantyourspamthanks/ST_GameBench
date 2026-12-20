@@ -41,11 +41,14 @@
 ## Build, Run & Package
 
 ```sh
-python3 games/in_progress/overlander/tools/build_overlander.py
+python3 games/4-released/overlander/tools/build_overlander.py
 python3 games/4-released/overlander/tools/package_overlander.py --version v1.0.1
-games/in_progress/overlander/tools/play.sh          # patched release, STE
-games/in_progress/overlander/tools/play.sh --original  # unpatched original STX, plain ST
-games/in_progress/overlander/tools/run_ste.sh      # or run_megaste.sh, run_tt.sh, run_falcon.sh, run_st.sh, run_floppy.sh
+games/4-released/overlander/tools/run.sh [ste|st|megaste|tt|falcon|orig]
+games/4-released/overlander/tools/run_ste.sh      # or run_st.sh, run_megaste.sh, run_tt.sh, run_falcon.sh, run_orig.sh
+games/4-released/overlander/tools/run_vhd.sh [ste|ste4|st|megaste|tt|falcon]
+games/4-released/overlander/tools/run_floppy.sh [ste|st|megaste|tt|falcon]
+games/4-released/overlander/tools/play.sh          # patched release, STE
+games/4-released/overlander/tools/play.sh --original  # unpatched original STX, plain ST
 ```
 
 Current outputs in `dist/`: `Overlander_hd_v1.0.1.zip`, `Overlander_floppy_v1.0.1.zip`, `Overlander_vhd_v1.0.1.zip`.

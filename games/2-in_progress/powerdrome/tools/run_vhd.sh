@@ -9,7 +9,7 @@ BENCH_DIR="$(cd "$GAME_DIR/../../.." && pwd)"
 TOS_DIR="$BENCH_DIR/tos"
 
 HATARI="${HATARI:-/home/ryan/Code/AtariST/hattari/build/src/hatari}"
-if [[ ! -x "$HATARI" ]] && [[ "$HATARI" != "echo" ]]; then
+if [[ "$HATARI" != "echo" ]] && [[ ! -x "$HATARI" ]]; then
     HATARI="$(command -v hatari)"
 fi
 
@@ -20,7 +20,7 @@ if [[ -z "$VHD_ZIP" || ! -f "$VHD_ZIP" ]]; then
 fi
 
 VHD="${VHD:-$GAME_DIR/work/Powerdrome_v1.0.vhd}"
-if [[ ! -f "$VHD" || "$VHD_ZIP" -nt "$VHD" ]]; then
+if [[ "$HATARI" != "echo" ]] && [[ ! -f "$VHD" || "$VHD_ZIP" -nt "$VHD" ]]; then
     mkdir -p "$(dirname "$VHD")"
     TMP_DIR="$(mktemp -d)"
     trap 'rm -rf "$TMP_DIR"' EXIT

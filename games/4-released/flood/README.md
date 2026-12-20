@@ -73,8 +73,8 @@ No physical STE/Mega STE/TT/Falcon is connected. Test on real hardware before fi
 All launchers live under `tools/` (pass extra Hatari flags after the script/target, e.g. `--monitor vga`):
 
 - **HD overlay / original**: `tools/run.sh [ste|st|megaste|tt|falcon|orig]` (plus wrappers `tools/run_st.sh`, `tools/run_orig.sh`)
-- **Packaged floppy (`Flood_v1.2.3.st`)**: `tools/run_floppy.sh [ste|megaste|tt|falcon]` (plus wrappers `tools/run_ste.sh`, `tools/run_megaste.sh`, `tools/run_tt.sh`, `tools/run_falcon.sh`)
-- **Packaged ACSI VHD (`Flood_v1.2.3.vhd`)**: `tools/run_vhd.sh [ste|megaste|tt]` *(Falcon 030 has no ACSI port; use `tools/run_falcon.sh` for floppy or `tools/run.sh falcon` for HD/GEMDOS.)*
+- **Packaged floppy (latest `dist/Flood_floppy_v*.zip`)**: `tools/run_floppy.sh [ste|st|megaste|tt|falcon]` (plus wrappers `tools/run_ste.sh`, `tools/run_megaste.sh`, `tools/run_tt.sh`, `tools/run_falcon.sh`)
+- **Packaged ACSI VHD (latest `dist/Flood_vhd_v*.zip`)**: `tools/run_vhd.sh [ste|megaste|tt]` *(Falcon 030 has no ACSI port; use `tools/run_falcon.sh` for floppy or `tools/run.sh falcon` for HD/GEMDOS.)*
 
 ## Files Needed
 

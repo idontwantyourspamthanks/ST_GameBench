@@ -32,84 +32,9 @@ ORIG_MD5 = {
 }
 
 CHQ_RAM_DELTA = 0x101C  # file_offset = ram_addr + $101c for RAM $0003e4..
-PAYLOAD_OFFSET = 0x0200  # Track 0 sectors 2..9 (8 sectors = 4096 bytes)
-TRACK0_MAX = 4096
-PAYLOAD_MAX = 8184  # Leave $0abff8..$0abfff free for 'CHQO' marker
+FLOPPY_BSS_OFF = 0x00E400  # verified all-zero BSS loaded to RAM $04d000 by tracks 1..26
+PAYLOAD_MAX = 12280  # Leave $0acff8..$0acfff free for 'CHQO' marker
 PAYLOAD_BASE = 0x0AA000
-
-
-def lz_compress(data: bytes) -> bytes:
-    """Compact byte-oriented LZ77 compressor matching boot_hook depacker.
-    Token byte t:
-      0x00       : EOF
-      0x01..0x7f : t literal bytes follow
-      0x80..0xff : match, len = ((t >> 3) & 15) + 3 (3..18),
-                   dist = (((t & 7) << 8) | next_byte) + 1 (1..2048)
-    """
-    n = len(data)
-    out = bytearray()
-    lits = bytearray()
-
-    def flush_lits() -> None:
-        nonlocal lits
-        i = 0
-        while i < len(lits):
-            chunk = lits[i : i + 127]
-            out.append(len(chunk))
-            out.extend(chunk)
-            i += len(chunk)
-        lits = bytearray()
-
-    pos = 0
-    while pos < n:
-        best_len = 0
-        best_dist = 0
-        win_start = max(0, pos - 2048)
-        max_len = min(18, n - pos)
-        if max_len >= 3:
-            # Scan backwards for best match (prefer shorter distance on tie)
-            for j in range(pos - 1, win_start - 1, -1):
-                if data[j] != data[pos]:
-                    continue
-                l = 1
-                while l < max_len and data[j + l] == data[pos + l]:
-                    l += 1
-                if l > best_len:
-                    best_len = l
-                    best_dist = pos - j
-                    if best_len == 18:
-                        break
-        if best_len >= 3:
-            flush_lits()
-            d = best_dist - 1
-            out.append(0x80 | ((best_len - 3) << 3) | ((d >> 8) & 7))
-            out.append(d & 0xFF)
-            pos += best_len
-        else:
-            lits.append(data[pos])
-            pos += 1
-    flush_lits()
-    out.append(0)
-    return bytes(out)
-
-
-def lz_decompress(comp: bytes) -> bytes:
-    out = bytearray()
-    i = 0
-    while True:
-        t = comp[i]
-        i += 1
-        if t == 0:
-            return bytes(out)
-        if t < 0x80:
-            out.extend(comp[i : i + t])
-            i += t
-        else:
-            length = ((t >> 3) & 15) + 3
-            dist = (((t & 7) << 8) | comp[i]) + 1
-            i += 1
-            for _ in range(length):
-                out.append(out[-dist])
 
 
 def md5(p: Path) -> str:
@@ -182,55 +107,26 @@ def assemble_payload(out_bin: Path, src: Path = PATCH_SRC) -> tuple[bytes, dict[
 
 
 def assemble_boot_hook() -> bytes:
-    """Assemble the Track 0 boot-sector loader + LZ77 depacker copied from CHQ+$100 -> RAM $7f8ec."""
+    """Assemble tiny standalone-floppy boot hook copied from CHQ+$0100 -> RAM $7f8ec.
+    Runs AFTER CHQ's Floprd loop loads tracks 1..26 to $40000 and BEFORE copy to $3e4.
+    CHQ[$00e400..$0103f7] (all-zero BSS) lands at RAM $04d000..$04eff7."""
     asm = """
         org     $07f8ec
 boot_hook:
         cmp.l   #$0b0000,$42e.w         ; require >= 704 KB (1 MB+)
         bcs.s   .skip
-        move.w  #8,-(a7)                ; count = 8 sectors (4096 bytes compressed)
-        clr.w   -(a7)                   ; side = 0
-        clr.w   -(a7)                   ; track = 0
-        move.w  #2,-(a7)                ; sector = 2 (CHQ+$200)
-        clr.w   -(a7)                   ; dev = 0
-        clr.l   -(a7)                   ; filler = 0
-        pea     $0ac000                 ; compressed staging buffer
-        move.w  #8,-(a7)                ; XBIOS Floprd
-        trap    #14
-        lea     20(a7),a7
-        tst.l   d0
-        bne.s   .skip
-        ; Decompress LZ77 from $0ac000 -> $0aa000
-        lea     $0ac000,a0
+        lea     $04d000,a0              ; CHQ[$00e400] loaded by tracks 1..26
         lea     $0aa000,a1
-.tok:   moveq   #0,d0
-        move.b  (a0)+,d0
-        beq.s   .done
-        bmi.s   .mat
-        subq.w  #1,d0
-.lit:   move.b  (a0)+,(a1)+
-        dbra    d0,.lit
-        bra.s   .tok
-.mat:   move.w  d0,d1
-        lsr.w   #3,d0
-        and.w   #15,d0
-        addq.w  #2,d0                   ; len - 1 (3..18 -> dbra 2..17)
-        and.w   #7,d1
-        lsl.w   #8,d1
-        move.b  (a0)+,d1
-        addq.w  #1,d1                   ; dist (1..2048)
-        movea.l a1,a2
-        suba.w  d1,a2
-.cp:    move.b  (a2)+,(a1)+
+        move.w  #(12280/4)-1,d0
+.cp:    move.l  (a0),(a1)+
+        clr.l   (a0)+                   ; restore clean zero BSS before copy to $3e4!
         dbra    d0,.cp
-        bra.s   .tok
-.done:
         cmp.l   #'CHQP',$0aa000
         bne.s   .skip
         jsr     $0aa004                 ; chq_init
 .skip:
         ori.w   #$0700,sr
-        bra.w   $07f878                 ; return to original boot sector ($008c)
+        bra.w   $07f878                 ; continue original boot sector ($008c)
 """
     s_path = BUILD / "boot_hook.s"
     b_path = BUILD / "boot_hook.bin"
@@ -259,9 +155,9 @@ start_stub:
         addq.l  #8,a7
         move.w  d0,d7                   ; handle
         bmi.s   .done
-        ; Fread(handle, 8192, $0aa000)
+        ; Fread(handle, 12288, $0aa000)
         pea     $0aa000
-        move.l  #8192,-(a7)
+        move.l  #12288,-(a7)
         move.w  d7,-(a7)
         move.w  #$3f,-(a7)
         trap    #1
@@ -326,15 +222,16 @@ def patch_start_tos(dst_tos: Path) -> None:
 
 
 def build(
-    tick_vbls: int = 3,
+    tick_vbls: int = 0,
     use_triple: bool = True,
     use_decouple: bool = True,
     use_no_delay: bool = True,
-    use_road_proj: bool = False,
-    use_blt_spr: bool = False,
-    use_road_fast: bool = False,
-    use_hud_opt: bool = False,
-    use_city_opt: bool = False,
+    use_road_proj: bool = True,
+    use_blt_spr: bool = True,
+    use_road_fast: bool = True,
+    use_hud_opt: bool = True,
+    use_city_opt: bool = True,
+    use_bar: bool = True,
 ) -> Path:
     verify()
     BUILD_GAME.mkdir(parents=True, exist_ok=True)
@@ -353,6 +250,7 @@ def build(
         | (2 if use_hud_opt else 0)
         | (4 if use_blt_spr else 0)
         | (8 if use_city_opt else 0)
+        | (16 if use_bar else 0)
     )
     struct.pack_into(">HH", payload, 0x08, tick_vbls, cfg_flags)
     struct.pack_into(">H", payload, 0x0E, cfg_flags2)
@@ -365,34 +263,10 @@ def build(
     (BUILD_GAME / "CHQPATCH.BIN").write_bytes(payload)
     patch_start_tos(BUILD_GAME / "START.TOS")
 
-    # Read original CHQ
+    # Read original CHQ (leave Track 0 & BSS untouched in HD build!)
     chq = bytearray((ORIG / "CHQ").read_bytes())
 
-    # 1. Verify Track 0 sectors 2..9 ($200..$11ff) are clean zeros and install LZ77 payload
-    if any(chq[PAYLOAD_OFFSET : PAYLOAD_OFFSET + TRACK0_MAX]):
-        raise RuntimeError("CHQ Track 0 sectors 2..9 are not empty!")
-    comp = lz_compress(bytes(payload))
-    if lz_decompress(comp) != bytes(payload):
-        raise RuntimeError("LZ77 round-trip verification failed!")
-    if len(comp) > TRACK0_MAX:
-        print(f"WARNING: compressed Track 0 payload {len(comp)} > {TRACK0_MAX} B (skipping Track 0 write for HD dev build)")
-    else:
-        chq[PAYLOAD_OFFSET : PAYLOAD_OFFSET + len(comp)] = comp
-
-    # 2. Install boot-sector hook at $0088 -> $0100 ($7f874 -> $7f8ec)
-    boot_orig_88 = bytes(chq[0x0088:0x008C])
-    if boot_orig_88 != bytes.fromhex("007c0700"):
-        raise ValueError(f"CHQ boot $0088 mismatch: {boot_orig_88.hex()}")
-    if any(chq[0x0100:0x01FA]):
-        raise RuntimeError("CHQ boot sector $0100..$01f9 is not empty!")
-    chq[0x0088:0x008C] = bytes.fromhex("60000076")  # bra.w $0100 ($0088+2+$76=$0100)
-    hook = assemble_boot_hook()
-    chq[0x0100 : 0x0100 + len(hook)] = hook
-    boot_sec = bytearray(chq[:512])
-    fix_boot_sum(boot_sec, 0x1234)
-    chq[:512] = boot_sec
-
-    # 2b. Fix 60 Hz lockup at $000f3a (btst #1,$ff820a; bne.b $f42 -> bra.b $f42)
+    # Fix 60 Hz lockup at $000f3a (btst #1,$ff820a; bne.b $f42 -> bra.b $f42)
     patch_bytes(
         chq,
         0x0F3A,
@@ -416,26 +290,25 @@ def build(
         chq,
         0x75D8,
         bytes.fromhex("7e071a1b1c1b0804"),
-        jmp_to("jt_hud_fast_8") + b"\x4e\x71",
+        jmp_to("hud_fast_8") + b"\x4e\x71",
         "hud_fast_8",
     )
     patch_bytes(
         chq,
         0x7832,
         bytes.fromhex("7e0f1a1b1c1b0804"),
-        jmp_to("jt_hud_fast_16") + b"\x4e\x71",
+        jmp_to("hud_fast_16") + b"\x4e\x71",
         "hud_fast_16",
     )
     patch_bytes(
         chq,
         0x76DA,
         bytes.fromhex("7e071a1b1c1b1005"),
-        jmp_to("jt_hud_trans_fast") + b"\x4e\x71",
+        jmp_to("hud_trans_fast") + b"\x4e\x71",
         "hud_trans_fast",
     )
 
     # Lean kerb hooks inside Ocean's road renderer ($00b088 hoist, $00b23a right, $00b366 left)
-    # Direct jumps (bypass jt_* bra.w thunks for ~2k cyc/frm free savings!)
     if use_road_fast:
         patch_bytes(
             chq,
@@ -458,21 +331,6 @@ def build(
             jmp_to("lkerb_fast") + b"\x4e\x71",
             "lkerb_fast",
         )
-    else:
-        patch_bytes(
-            chq,
-            0xB246,
-            bytes.fromhex("4e94b67c0130"),
-            jmp_to("jt_stripe_fast_r"),
-            "stripe_fast_r",
-        )
-        patch_bytes(
-            chq,
-            0xB372,
-            bytes.fromhex("4e94b27c0130"),
-            jmp_to("jt_stripe_fast_l"),
-            "stripe_fast_l",
-        )
 
     # Optional road_proj_fast
     if use_road_proj:
@@ -480,22 +338,40 @@ def build(
             chq,
             0xAF54,
             bytes.fromhex("7e4b4847223a"),
-            jmp_to("jt_road_proj_fast"),
+            jmp_to("road_proj_fast"),
             "road_proj_fast",
         )
 
-    # Optional Milestone 2 hooks (all guarded by cfg_flags2 bit 1!)
+    # Milestone 2 hooks (all guarded by cfg_flags2 bit 1 / bit 4!)
     if use_hud_opt:
-        patch_bytes(chq, 0x79F8, bytes.fromhex("7e153a1b3c1b"), jmp_to("jt_time_fast"), "time_fast")
-        patch_bytes(chq, 0x7E0C, bytes.fromhex("203a080ab0ba07f8"), jmp_to("jt_hud_score") + b"\x4e\x71", "hud_score")
-        patch_bytes(chq, 0x7EEA, bytes.fromhex("303a0736b07a0724"), jmp_to("jt_hud_dist") + b"\x4e\x71", "hud_dist")
-        patch_bytes(chq, 0x7F20, bytes.fromhex("303a0702b07a06f0"), jmp_to("jt_hud_speed") + b"\x4e\x71", "hud_speed")
-        patch_bytes(chq, 0x7F56, bytes.fromhex("45ed738041fa050d"), jmp_to("jt_stage_stamp") + b"\x4e\x71", "stage_stamp")
-        patch_bytes(chq, 0x510E, bytes.fromhex("4dfaee3c0c79"), jmp_to("jt_turbo_stamp"), "turbo_stamp")
+        patch_bytes(chq, 0x79F8, bytes.fromhex("7e153a1b3c1b"), jmp_to("time_fast"), "time_fast")
+        patch_bytes(chq, 0x7E42, bytes.fromhex("203a07d8b0ba07c6"), jmp_to("hud_score_diff") + b"\x4e\x71", "hud_score")
+        patch_bytes(chq, 0x7EEA, bytes.fromhex("303a0736b07a0724"), jmp_to("hud_dist_diff") + b"\x4e\x71", "hud_dist")
+        patch_bytes(chq, 0x7F20, bytes.fromhex("303a0702b07a06f0"), jmp_to("hud_speed_diff") + b"\x4e\x71", "hud_speed")
+        patch_bytes(chq, 0x7F56, bytes.fromhex("45ed738041fa050d"), jmp_to("stage_stamp") + b"\x4e\x71", "stage_stamp")
+        patch_bytes(chq, 0x510E, bytes.fromhex("4dfaee3c0c79"), jmp_to("turbo_stamp"), "turbo_stamp")
         patch_bytes(chq, 0x4E56, bytes.fromhex("43fafa9e4df900041e00"), jmp_to("car_xor_b0") + b"\x4e\x71\x4e\x71", "car_xor_b0")
         patch_bytes(chq, 0x4E66, bytes.fromhex("43fafc224df900041e00"), jmp_to("car_xor_b1") + b"\x4e\x71\x4e\x71", "car_xor_b1")
-        patch_bytes(chq, 0x4FEE, bytes.fromhex("49faf0b24dfaeef0"), jmp_to("jt_car_comp") + b"\x4e\x71", "car_comp")
+        patch_bytes(chq, 0x4FEE, bytes.fromhex("49faf0b24dfaeef0"), jmp_to("car_comp") + b"\x4e\x71", "car_comp")
         patch_bytes(chq, 0x5042, bytes.fromhex("6b000168dcc0"), jmp_to("zsort_skip"), "zsort_skip")
+
+    # Bottom-dashboard bar layout hooks (cfg_flags2 bit 4 = $0010)
+    if use_bar:
+        patch_bytes(chq, 0x7CFC, bytes.fromhex("41fa07714dfa08dc"), jmp_to("bar_init_hud") + b"\x4e\x71", "bar_init_hud")
+        patch_bytes(chq, 0x7D7C, bytes.fromhex("41fa06f14dfa085c"), jmp_to("bar_init_hud_tunnel") + b"\x4e\x71", "bar_init_hud_tunnel")
+        patch_bytes(chq, 0x7DFA, bytes.fromhex("2a7a9af67809"), jmp_to("hud_frame_entry"), "hud_frame_entry")
+        patch_bytes(chq, 0x7EAA, bytes.fromhex("45ed19217206"), jmp_to("hud_bonus_pos"), "hud_bonus_pos")
+        patch_bytes(chq, 0x7EDC, bytes.fromhex("45ed0ae87201"), jmp_to("hud_time_pos"), "hud_time_pos")
+        patch_bytes(chq, 0x50E0, bytes.fromhex("4dfaeeb87200"), jmp_to("siren_top_skip"), "siren_top_skip")
+        patch_bytes(chq, 0xB4AC, bytes.fromhex("41e87d0045fa4762"), jmp_to("fork_road_clip") + b"\x4e\x71", "fork_road_clip")
+        patch_bytes(chq, 0x10F48, bytes.fromhex("2a7abebe3419"), jmp_to("tunnel_entry_clip"), "tunnel_entry_clip")
+        patch_bytes(chq, 0x11F4A, bytes.fromhex("41e87d0045fadcc4"), jmp_to("tunnel_int_clip") + b"\x4e\x71", "tunnel_int_clip")
+        patch_bytes(chq, 0x12382, bytes.fromhex("41e87d0045fad88c"), jmp_to("tunnel_exit_clip") + b"\x4e\x71", "tunnel_exit_clip")
+        # Bottom sprite clip: y = 200/199 -> 168/167 ($c8/$c7 -> $a8/$a7)
+        patch_bytes(chq, 0x538C, bytes.fromhex("b27c00c8"), bytes.fromhex("b27c00a8"), "spr_clip_538c")
+        patch_bytes(chq, 0x539C, bytes.fromhex("044100c7"), bytes.fromhex("044100a7"), "spr_clip_539c")
+        patch_bytes(chq, 0x5284, bytes.fromhex("b27c00c8"), bytes.fromhex("b27c00a8"), "spr_clip_5284")
+        patch_bytes(chq, 0x528E, bytes.fromhex("044100c7"), bytes.fromhex("044100a7"), "spr_clip_528e")
 
     # Milestone 3: Unified STE Blitter (all 12 masked sprite routines + caches)
     if use_blt_spr:
@@ -518,9 +394,17 @@ def build(
 
     # Milestone 3: Cityscape STE Blitter copy + dirty-height sky clear
     if use_city_opt:
-        patch_bytes(chq, 0xC75A, bytes.fromhex("227b6014d2c0"), jmp_to("jt_city_blt"), "city_blt")
-        patch_bytes(chq, 0xCC68, bytes.fromhex("3f073e39000021ae"), jmp_to("jt_sky_clear") + b"\x4e\x71", "sky_clear")
-        patch_bytes(chq, 0x7F9C, bytes.fromhex("533900010c23"), jmp_to("jt_hud_reset"), "hud_reset")
+        patch_bytes(chq, 0xC75A, bytes.fromhex("227b6014d2c0"), jmp_to("city_blt"), "city_blt")
+        patch_bytes(chq, 0xCC68, bytes.fromhex("3f073e39000021ae"), jmp_to("sky_clear_dirty") + b"\x4e\x71", "sky_clear")
+        patch_bytes(chq, 0x7F9C, bytes.fromhex("533900010c23"), jmp_to("hud_reset_sky"), "hud_reset")
+
+    # Milestone 4: 2/3x world-rate physics scaling (active ONLY when cfg_tick_vbls == 2)
+    patch_bytes(chq, 0x3254, bytes.fromhex("d2826a027200"), jmp_to("phys_speed_step"), "phys_speed_step")
+    patch_bytes(chq, 0x87E2, bytes.fromhex("343a203c66084a39"), jmp_to("phys_traf_spd") + b"\x4e\x71", "phys_traf_spd")
+    patch_bytes(chq, 0x8B84, bytes.fromhex("b07c3ff06c04d068"), jmp_to("phys_crim_spd") + b"\x4e\x71", "phys_crim_spd")
+    patch_bytes(chq, 0x1622, bytes.fromhex("4eb90001b2c2"), jmp_to("phys_score_gate"), "phys_score_gate")
+    patch_bytes(chq, 0x32F8, bytes.fromhex("534033c0000039f2"), jmp_to("phys_turbo_gate") + b"\x4e\x71", "phys_turbo_gate")
+    patch_bytes(chq, 0x3596, bytes.fromhex("4a436a024441d379000092ba"), jmp_to("phys_steer_scale") + b"\x4e\x71\x4e\x71\x4e\x71", "phys_steer_scale")
 
     # Triple-buffer flip hook at $29d8
     if use_triple:
@@ -528,7 +412,7 @@ def build(
             chq,
             0x29D8,
             bytes.fromhex("b03af7c762fa"),
-            jmp_to("jt_tb_flip"),
+            jmp_to("tb_flip"),
             "tb_flip",
         )
         # Bump all 5 HUD dirty-check counters from 2 -> 3 so all 3 buffers stay in sync!
@@ -544,6 +428,9 @@ def build(
             if orig_w != bytes.fromhex("13fc0002"):
                 raise ValueError(f"{name} at ${addr:06x} mismatch: {orig_w.hex()}")
             chq[addr + CHQ_RAM_DELTA + 3] = 0x03
+        # Also bump static HUD init dirty counters ($7d54 & $7dd2: moveq #2,d0 -> moveq #3,d0)
+        for addr, name in [(0x7D54, "hud_init_dirty_7d54"), (0x7DD2, "hud_init_dirty_7dd2")]:
+            patch_bytes(chq, addr, bytes.fromhex("7002"), bytes.fromhex("7003"), name)
 
     # Decoupled fixed-timestep flip hook at $1870 (replaces tst.b $18fa.l)
     if use_decouple:
@@ -551,17 +438,38 @@ def build(
             chq,
             0x1870,
             bytes.fromhex("4a39000018fa"),
-            jmp_to("jt_decouple_flip"),
+            jmp_to("decouple_flip"),
             "decouple_flip",
         )
 
     out_chq = BUILD_GAME / "CHQ"
     out_chq.write_bytes(chq)
+
+    # Also build standalone bootable 400 KB floppy image (build/chasehq_floppy.st)
+    # Places uncompressed payload in CHQ[$00e400..$0103f7] (all-zero BSS loaded to $04d000).
+    floppy = bytearray(chq)
+    if any(floppy[FLOPPY_BSS_OFF : FLOPPY_BSS_OFF + PAYLOAD_MAX]):
+        raise RuntimeError("CHQ[$00e400..$0103f7] is not empty!")
+    floppy[FLOPPY_BSS_OFF : FLOPPY_BSS_OFF + len(payload)] = payload
+    boot_orig_88 = bytes(floppy[0x0088:0x008C])
+    if boot_orig_88 != bytes.fromhex("007c0700"):
+        raise ValueError(f"CHQ boot $0088 mismatch: {boot_orig_88.hex()}")
+    if any(floppy[0x0100:0x01FA]):
+        raise RuntimeError("CHQ boot sector $0100..$01f9 is not empty!")
+    floppy[0x0088:0x008C] = bytes.fromhex("60000076")  # bra.w $0100 ($0088+2+$76=$0100)
+    hook = assemble_boot_hook()
+    floppy[0x0100 : 0x0100 + len(hook)] = hook
+    boot_sec = bytearray(floppy[:512])
+    fix_boot_sum(boot_sec, 0x1234)
+    floppy[:512] = boot_sec
+    out_floppy = BUILD / "chasehq_floppy.st"
+    out_floppy.write_bytes(floppy)
+
     print(
-        f"Built {out_chq} (payload={len(payload)}/{PAYLOAD_MAX} B, lz={len(comp)}/{TRACK0_MAX} B, "
-        f"tick_vbls={tick_vbls}, flags=${cfg_flags:02x}, flags2=${cfg_flags2:02x}, "
+        f"Built {out_chq} & {out_floppy} (payload={len(payload)}/{PAYLOAD_MAX} B, "
+        f"floppy_hook={len(hook)} B, tick_vbls={tick_vbls}, flags=${cfg_flags:02x}, flags2=${cfg_flags2:02x}, "
         f"triple={use_triple}, decouple={use_decouple}, road_proj={use_road_proj}, "
-        f"road_fast={use_road_fast}, hud_opt={use_hud_opt}, blt_spr={use_blt_spr}, city_opt={use_city_opt})"
+        f"road_fast={use_road_fast}, hud_opt={use_hud_opt}, blt_spr={use_blt_spr}, city_opt={use_city_opt}, bar={use_bar})"
     )
     return out_chq
 
@@ -571,16 +479,16 @@ def main() -> None:
     sub = ap.add_subparsers(dest="cmd", required=True)
     sub.add_parser("verify")
     b = sub.add_parser("build")
-    b.add_argument("--tick-vbls", type=int, default=3)
+    b.add_argument("--tick-vbls", type=int, default=0, help="0=auto (2 on STE/16MHz+/020+, 3 on ST)")
     b.add_argument("--no-triple", action="store_true")
     b.add_argument("--no-decouple", action="store_true")
     b.add_argument("--no-delay", action="store_true", help="keep original dbra delay")
-    b.add_argument("--road-proj", action="store_true")
-    b.add_argument("--road-fast", action="store_true")
-    b.add_argument("--hud-opt", action="store_true")
-    b.add_argument("--blt-spr", action="store_true")
-    b.add_argument("--blt-spr1w", action="store_true", help="alias for --blt-spr")
-    b.add_argument("--city-opt", action="store_true")
+    b.add_argument("--no-road-proj", action="store_true")
+    b.add_argument("--no-road-fast", action="store_true")
+    b.add_argument("--no-hud-opt", action="store_true")
+    b.add_argument("--no-blt-spr", action="store_true")
+    b.add_argument("--no-city-opt", action="store_true")
+    b.add_argument("--no-bar", action="store_true", help="keep original 320x200 HUD layout")
     args = ap.parse_args()
 
     if args.cmd == "verify":
@@ -591,11 +499,12 @@ def main() -> None:
             use_triple=not args.no_triple,
             use_decouple=not args.no_decouple,
             use_no_delay=not args.no_delay,
-            use_road_proj=args.road_proj,
-            use_blt_spr=args.blt_spr or args.blt_spr1w,
-            use_road_fast=args.road_fast,
-            use_hud_opt=args.hud_opt,
-            use_city_opt=args.city_opt,
+            use_road_proj=not args.no_road_proj,
+            use_blt_spr=not args.no_blt_spr,
+            use_road_fast=not args.no_road_fast,
+            use_hud_opt=not args.no_hud_opt,
+            use_city_opt=not args.no_city_opt,
+            use_bar=not args.no_bar,
         )
 
 

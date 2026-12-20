@@ -22,3 +22,12 @@ Novagen Software / Novasoft, 1986. Source: floppy images supplied by the user (n
 
 - `Mercenary - Escape From Targ (1986)(Novasoft).st`: `ESCAPE.TOS` (880), plus hidden (`0x02`) files `E0` (32732), `E1` (38272), `E2` (20480), `E3` (32256), `E4` (8192), `L` (14080), `M` (60544), `XX` (5119), `XZ` (144384)
 - `Mercenary - Escape From Targ (1986)(Novasoft)[cr BOSS].st`: `AUTO/WMS.PRG` (652), `SECOND.PRG` (652), `E0` (32128), `E1` (38272), `E2` (20480), `E3` (32256), `E4` (8192), `M` (60544), `S0` (32128), `S1` (38272), `S2` (20480), `S3` (32256), `S4` (8192), `XY` (24576)
+
+## Run
+
+```sh
+tools/run.sh [ste|st|megaste|tt|falcon|orig] [1|2]  # standard Hatari launcher (default: ste)
+tools/run_ste.sh                                    # or run_st.sh, run_megaste.sh, run_tt.sh, run_falcon.sh, run_orig.sh
+tools/run_vhd.sh [ste|ste4|st|megaste|tt|falcon]    # standalone auto-booting .vhd from dist/
+tools/run_floppy.sh [ste|st|megaste|tt|falcon]      # floppy image from dist/
+```

@@ -125,6 +125,27 @@ payload_start:
         dc.l    0
         dc.l    0
     endif
+    if IS_3DKIT
+    if OPT_GIZMO
+        dc.l    gizmo_render                  ; +24
+        dc.l    gizmo_vp_click                ; +28
+        dc.l    gizmo_ed_poll                 ; +2c
+        dc.l    gizmo_sel_click               ; +30
+        dc.l    gizmo_main_click              ; +34
+    else
+        dc.l    0
+        dc.l    0
+        dc.l    0
+        dc.l    0
+        dc.l    0
+    endif
+    else
+        dc.l    0
+        dc.l    0
+        dc.l    0
+        dc.l    0
+        dc.l    0
+    endif
 
 ; ===========================================================================
 ; PATCH 1 (v3): Inlined, 16.16 fixed-point swap, XOR-mask, unrolled span fill
@@ -971,6 +992,12 @@ dma_probed:     dc.b    0
 dma_avail:      dc.b    0
 dma_active:     dc.b    0
         align   1
+    endif
+
+    if IS_3DKIT
+    if OPT_GIZMO
+        include "kit_gizmo.s"
+    endif
     endif
 
 payload_end:

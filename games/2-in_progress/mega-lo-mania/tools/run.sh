@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
 # Run Mega Lo Mania in Hatari from a GEMDOS drive C: (C:\MLM.PRG).
-# Usage: run.sh <ste|megaste|st|tt|falcon|orig> [extra hatari args...]
+# Usage: run.sh [ste|megaste|st|tt|falcon|orig] [extra hatari args...]
 #   ste      patched build, STE 1 MB, TOS 1.62 (default)
 #   megaste  patched build, Mega STE 2 MB, 16 MHz, TOS 2.06
 #   st       patched build, STfm 1 MB, TOS 1.04 (Hatari's GEMDOS drive needs TOS >= 1.04)
@@ -14,21 +14,32 @@ GAME_DIR="$(cd "$SCRIPT_DIR/.." && pwd)"
 TOS_DIR="$(cd "$GAME_DIR/../../.." && pwd)/tos"
 
 HATARI="${HATARI:-/home/ryan/Code/AtariST/hattari/build/src/hatari}"
-[[ -x "$HATARI" ]] || HATARI="$(command -v hatari)"
+if [[ "$HATARI" != "echo" ]] && [[ ! -x "$HATARI" ]]; then
+    HATARI="$(command -v hatari)"
+fi
 
-MACHINE="${1:-ste}"
-shift || true
+MACHINE="ste"
+if [[ $# -gt 0 && "$1" != -* ]]; then
+    MACHINE="$1"
+    shift
+fi
 
 if [[ "$MACHINE" == "orig" ]]; then
-    TMP="$(mktemp -d /tmp/mlm_orig.XXXXXX)"
-    trap 'rm -rf "$TMP"' EXIT
-    cp -r "$GAME_DIR/originals/MEGALOMA/." "$TMP/"
+    if [[ "$HATARI" != "echo" ]]; then
+        TMP="$(mktemp -d /tmp/mlm_orig.XXXXXX)"
+        trap 'rm -rf "$TMP"' EXIT
+        cp -r "$GAME_DIR/originals/MEGALOMA/." "$TMP/"
+    else
+        TMP="$GAME_DIR/originals/MEGALOMA"
+    fi
     "$HATARI" --machine ste --memsize 1024 --cpuclock 8 --tos "$TOS_DIR/TOS_1_62.img" --monitor rgb \
         --fast-boot yes --harddrive "$TMP" --auto 'C:\RUNME.TOS' --sound 50066 --confirm-quit no "$@"
     exit
 fi
 
-python3 "$SCRIPT_DIR/build_hd.py"
+if [[ "$HATARI" != "echo" ]]; then
+    python3 "$SCRIPT_DIR/build_hd.py"
+fi
 DRIVE="$GAME_DIR/build/hd"
 
 COMMON=(--harddrive "$DRIVE" --auto 'C:\MLM.PRG' --sound 50066 --confirm-quit no)
@@ -50,6 +61,6 @@ case "$MACHINE" in
         exec "$HATARI" --machine falcon --memsize 4096 --cpuclock 16 --tos "$TOS_DIR/TOS_4_04.img" \
             --monitor rgb --fast-boot yes "${COMMON[@]}" "$@" ;;
     *)
-        echo "Usage: $0 <ste|megaste|st|tt|falcon|orig> [extra hatari args...]" >&2
+        echo "Usage: $0 [ste|megaste|st|tt|falcon|orig] [extra hatari args...]" >&2
         exit 1 ;;
 esac

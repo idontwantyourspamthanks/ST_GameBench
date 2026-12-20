@@ -245,16 +245,19 @@ stub:
         lea     fname_sfxl(pc),a4
         movea.l #$000a2200,a5
         move.l  #$00009e00,d6
-        bsr.s   .load_file
+        bsr.w   .load_file
 
         tst.w   ${PB + 16:x}.l
-        beq.s   .fail
+        beq.w   .fail
         lea     fname_mush(pc),a4
         movea.l #$00128000,a5
         move.l  #$0005e000,d6           ; max 376 KB ($128000..$185fff, below intro $186000)
-        bsr.s   .load_file
-        bra.s   .fail
+        bsr.w   .load_file
+        bra.w   .fail
 
+        ; Runtime writes observed at text +$820e..+$8221 during Gamex loading.
+        ; Keep both the Fread return path and filenames beyond this workspace.
+        dcb.b   $8250-*,0
 .load_file:
         clr.w   -(a7)
         move.l  a4,-(a7)
@@ -295,6 +298,7 @@ banner_str:
         even
 """
     stub_bin = assemble(stub_src)
+    assert stub_bin[0x820E - STUB_OFF:0x8250 - STUB_OFF] == bytes(0x42), "Gamex workspace overlap"
     assert len(stub_bin) <= (0x83EA - STUB_OFF), f"Stub too big: {len(stub_bin)}"
     assert all(b == 0 for b in unp[text_base + STUB_OFF : text_base + STUB_OFF + len(stub_bin)]), \
         "Non-zero bytes in START.TOS stub area!"

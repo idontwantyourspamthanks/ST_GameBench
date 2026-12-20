@@ -9,12 +9,15 @@ BENCH_DIR="$(cd "$GAME_DIR/../../.." && pwd)"
 TOS_DIR="$BENCH_DIR/tos"
 
 HATARI="${HATARI:-/home/ryan/Code/AtariST/hattari/build/src/hatari}"
-if [[ ! -x "$HATARI" ]] && [[ "$HATARI" != "echo" ]]; then
+if [[ "$HATARI" != "echo" ]] && [[ ! -x "$HATARI" ]]; then
     HATARI="$(command -v hatari)"
 fi
 
-TARGET="${1:-ste}"
-shift || true
+TARGET="ste"
+if [[ $# -gt 0 && "$1" != -* ]]; then
+    TARGET="$1"
+    shift
+fi
 
 AUTO_PRG="C:\\MERC.PRG"
 if [[ "$TARGET" == "orig" ]]; then
@@ -34,12 +37,14 @@ esac
 MACHINE="$TARGET"
 if [[ "$TARGET" == "orig" ]]; then
     MACHINE="ste"
-    if [[ ! -f "$GAME_DIR/work/extracted/MERC1.PRG" ]]; then
+    if [[ "$HATARI" != "echo" ]] && [[ ! -f "$GAME_DIR/work/extracted/MERC1.PRG" ]]; then
         python3 "$SCRIPT_DIR/merc_patch.py" extract >/dev/null
     fi
     GAME_SRC="$GAME_DIR/work/extracted"
 else
-    python3 "$SCRIPT_DIR/merc_patch.py" build >/dev/null
+    if [[ "$HATARI" != "echo" ]]; then
+        python3 "$SCRIPT_DIR/merc_patch.py" build >/dev/null
+    fi
     GAME_SRC="$GAME_DIR/build"
 fi
 

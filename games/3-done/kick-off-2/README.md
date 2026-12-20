@@ -25,6 +25,10 @@
 
 ```sh
 python3 tools/ko2patch.py                       # builds into build/game/
+tools/run.sh [ste|st|megaste|tt|falcon|orig]    # standard Hatari launcher (default: ste 2 MB)
+tools/run_ste.sh                                # or run_st.sh, run_megaste.sh, run_tt.sh, run_falcon.sh, run_orig.sh
+tools/run_vhd.sh [ste|ste4|st|megaste|tt|falcon]   # standalone auto-booting .vhd from dist/
+tools/run_floppy.sh [ste|st|megaste|tt|falcon]     # 720 KB .st floppy from dist/
 tools/play.sh [--original] [--machine ste|st|megaste] [--ram 1024|2048|4096] [--fresh]
 bash tools/package.sh                           # HD zip + standalone 8 MB .vhd + 720 KB floppy (.st/.msa)
 ```

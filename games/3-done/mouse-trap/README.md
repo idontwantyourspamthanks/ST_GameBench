@@ -78,3 +78,12 @@ Controls (original): joystick left/right, fire to jump. Wait for the attract mod
 
 - `Mouse Trap (1987)(Micro Value).st`: `AUTO/CAKEWALK.SNG`, `AUTO/MCHARS.PI1`, `AUTO/MON1.PI1`, `AUTO/MON2.PI1`, `AUTO/MON3.PI1`, `AUTO/MON4.PI1`, `AUTO/MOUSE.PI1`, `AUTO/MOUSE.PRG`, `AUTO/SCRENS1.BIN`, `AUTO/SOUDATA.BIN`
 - `Mouse Trap (1987)(Micro Value)[a].st`: `CAKEWALK.SNG`, `MCHARS.PI1`, `MON1.PI1`, `MON2.PI1`, `MON3.PI1`, `MON4.PI1`, `MOUSE.PI1`, `MOUSE.TOS`, `SCRENS1.BIN`, `SCRENS2.BIN`, `SOUDATA.BIN`, `DESKTOP.INF`, `BOOT.ACC`
+
+## Run
+
+```sh
+tools/run.sh [ste|st|megaste|tt|falcon|orig]    # standard Hatari launcher (default: ste)
+tools/run_ste.sh                                # or run_st.sh, run_megaste.sh, run_tt.sh, run_falcon.sh, run_orig.sh
+tools/run_vhd.sh [ste|ste4|st|megaste|tt|falcon]   # standalone auto-booting .vhd from dist/
+tools/run_floppy.sh [ste|st|megaste|tt|falcon]     # floppy image from dist/
+```

@@ -15,13 +15,13 @@
         org     $0aa000
 
 PAYLOAD_BASE    equ $0aa000
-MARKER_ADDR     equ $0abff8
+MARKER_ADDR     equ $0acff8
 BUF0            equ $020000
 BUF1            equ $028000
 BUF2            equ $0a2000
 KERB_R_TBL      equ $0b9000             ; 16 KB: 4 combos * 256 * 16 B
-BLT_CACHE1      equ $0ac000             ; 4 KB: 16 x 256 B (1w/2w masks, <=62r)
-BLT_CACHE2      equ $0ad000             ; 8 KB: 4 x 2048 B (3w/4w unpacked, <=63r)
+BLT_CACHE1      equ $0ad000             ; 4 KB: 16 x 256 B (1w/2w masks, <=62r)
+BLT_CACHE2      equ $0ae000             ; 4 KB: 2 x 2048 B (3w/4w unpacked, <=63r)
 CAR_COMP_BUF    equ $0bd000             ; 4 KB: 4 slots * 1024 B planar (m,p0,p1,p2)
 TURBO_STAMP     equ $0be000             ; 1400 B: combined 1/2/3-icon planar stamps
 STAGE_STAMP     equ $0be580             ; 256 B: 8 rows * 4 words planar (m,p0,p2,p3)
@@ -52,46 +52,7 @@ pad0:           dc.b    0               ; +$0d pad
 cfg_flags2:     dc.w    $0001           ; +$0e feature flags 2
 
 ; ---------------------------------------------------------------------------
-; Jump table ($0aa010+) - chqpatch.py resolves symbols via -L listing
-; ---------------------------------------------------------------------------
-jt_hud_fast_8:      bra.w   hud_fast_8      ; +$10 hooked at $75d8
-jt_hud_fast_16:     bra.w   hud_fast_16     ; +$14 hooked at $7832
-jt_hud_trans_fast:  bra.w   hud_trans_fast  ; +$18 hooked at $76da
-jt_stripe_fast_r:   bra.w   stripe_fast_r   ; +$1c hooked at $b246
-jt_stripe_fast_l:   bra.w   stripe_fast_l   ; +$20 hooked at $b372
-jt_road_proj_fast:  bra.w   road_proj_fast  ; +$24 hooked at $af54
-jt_decouple_flip:   bra.w   decouple_flip   ; +$28 hooked at $1870
-jt_tb_flip:         bra.w   tb_flip         ; +$2c hooked at $29d8
-jt_spr1w_blt:       bra.w   spr_1w_v1       ; +$30 (legacy alias)
-jt_rkerb_baked:     bra.w   rkerb_baked     ; +$34 hooked at $b23a
-jt_time_fast:       bra.w   time_fast       ; +$38 hooked at $79f8
-jt_hud_score:       bra.w   hud_score_diff  ; +$3c hooked at $7e0c
-jt_hud_dist:        bra.w   hud_dist_diff   ; +$40 hooked at $7eea
-jt_hud_speed:       bra.w   hud_speed_diff  ; +$44 hooked at $7f20
-jt_stage_stamp:     bra.w   stage_stamp     ; +$48 hooked at $7f56
-jt_turbo_stamp:     bra.w   turbo_stamp     ; +$4c hooked at $510e
-jt_car_inval:       bra.w   car_inval       ; +$50 hooked at $4e94
-jt_car_comp:        bra.w   car_comp        ; +$54 hooked at $4fee
-jt_zsort_skip:      bra.w   zsort_skip      ; +$58 hooked at $5042
-jt_lkerb_fast:      bra.w   lkerb_fast      ; +$5c hooked at $b366
-jt_spr_stubs:       bra.w   spr_1w_v0       ; +$60 hooked at $5b7a
-                    bra.w   spr_1w_v1       ; +$64 hooked at $5bdc
-                    bra.w   spr_1w_v2       ; +$68 hooked at $5c4e
-                    bra.w   spr_2w_v0       ; +$6c hooked at $5cc0
-                    bra.w   spr_2w_v1       ; +$70 hooked at $5d54
-                    bra.w   spr_2w_v2       ; +$74 hooked at $5e02
-                    bra.w   spr_3w_v0       ; +$78 hooked at $5eb0
-                    bra.w   spr_3w_v1       ; +$7c hooked at $5f6c
-                    bra.w   spr_3w_v2       ; +$80 hooked at $6050
-                    bra.w   spr_4w_v0       ; +$84 hooked at $6134
-                    bra.w   spr_4w_v1       ; +$88 hooked at $6222
-                    bra.w   spr_4w_v2       ; +$8c hooked at $6342
-jt_city_blt:        bra.w   city_blt        ; +$90 hooked at $c75a
-jt_sky_clear:       bra.w   sky_clear_dirty ; +$94 hooked at $cc68
-jt_hud_reset:       bra.w   hud_reset_sky   ; +$98 hooked at $7f9c
-
-; ---------------------------------------------------------------------------
-; Runtime state
+; Runtime state (fixed header ends at +$0f; chqpatch.py resolves all syms!)
 ; ---------------------------------------------------------------------------
 tb_idx:         dc.w    0
 tb_init_done:   dc.w    0
@@ -113,13 +74,59 @@ kerb_active:    dc.b    0               ; 1 when road_fast enabled (hoisted)
 rp_last_stage:  dc.w    -1
 rp_last_wptr:   dc.l    0
 rp_last_hptr:   dc.l    0
+last_cache_stage: dc.w  -1
+disp_21ac:      dc.w    37
+disp_21ae:      dc.w    45
+back_21ac:      dc.w    37
+back_21ae:      dc.w    45
+
+det_mch:        dc.l    0
+det_cpu:        dc.l    0
+z_frac:         dc.w    0
+auto_vbl:       dc.b    0
+is_mste:        dc.b    0
+tick_phase:     dc.b    0
+tick_2of3:      dc.b    1
+traf_rem:       dc.b    0,0,0,0
+crim_rem:       dc.b    0
+steer_rem:      dc.b    0
+turbo_bar_cnt:  dc.b    -1,-1,-1
+pad_bar:        dc.b    0
+dist_str:       dc.b    'DIST',0
+        even
 
 ; ---------------------------------------------------------------------------
-; chq_init: hardware probe + state reset + BUF2 clear + 'CHQO' marker
+; chq_init: low-RAM fix + cookie/hw probe + auto tick_vbls + state reset
+;           + BUF2 clear + 68030 cache flush + 'CHQO' marker
 ; ---------------------------------------------------------------------------
 chq_init:
         movem.l d0-d7/a0-a6,-(a7)
 
+        ; Real-hardware safety: clear Gamex START.TOS $03fe uninitialized-RAM trap
+        clr.l   $03fc.w
+
+        ; Walk _p_cookies ($05a0.l) for _MCH and _CPU (safe if 0 or odd)
+        clr.l   det_mch
+        clr.l   det_cpu
+        move.l  $05a0.w,d0
+        beq.s   .ck_done
+        btst    #0,d0
+        bne.s   .ck_done
+        movea.l d0,a0
+.ck_lp: move.l  (a0)+,d0
+        beq.s   .ck_done
+        move.l  (a0)+,d1
+        cmp.l   #'_MCH',d0
+        bne.s   .ck_c
+        move.l  d1,det_mch
+        bra.s   .ck_lp
+.ck_c:  cmp.l   #'_CPU',d0
+        bne.s   .ck_lp
+        move.l  d1,det_cpu
+        bra.s   .ck_lp
+.ck_done:
+
+        ; Probe Blitter under BERR guard
         clr.b   has_blitter
         move.w  sr,d7
         move.w  #$2700,sr
@@ -134,21 +141,76 @@ chq_init:
         move.l  a5,$8.w
         move.w  d7,sr
 
+        ; Auto-select cfg_tick_vbls when 0 (0 = auto per machine)
+        ; Mega STE 16 MHz ($00010010 & $ff8e21 bit 1) or _CPU >= 20 -> 2 VBL (25 fps)
+        ; Else 8 MHz ST/STE -> 3 VBL (16.67 fps)
+        moveq   #0,d4                   ; d4 = 1 if Mega STE @ 16 MHz
+        clr.b   is_mste
+        cmpi.l  #$00010010,det_mch
+        bne.s   .not_mste
+        move.b  #1,is_mste
+        move.w  sr,d7
+        move.w  #$2700,sr
+        move.l  $8.w,a5
+        lea     .no_mste(pc),a0
+        move.l  a0,$8.w
+        movea.l a7,a6
+        move.b  $ffff8e21.w,d0
+        btst    #1,d0
+        sne.b   d4
+.no_mste:
+        movea.l a6,a7
+        move.l  a5,$8.w
+        move.w  d7,sr
+.not_mste:
+        clr.b   auto_vbl
+        tst.w   cfg_tick_vbls
+        bne.s   .tv_set
+        move.b  #1,auto_vbl
+        move.w  #3,cfg_tick_vbls
+        cmpi.l  #20,det_cpu
+        bcc.s   .tv_2
+        tst.b   d4
+        bne.s   .tv_2
+        ; 8 MHz STE with Blitter + bottom-bar layout (bit 4) targets 2 VBLs (25 fps)
+        tst.b   has_blitter
+        beq.s   .tv_set
+        btst    #4,cfg_flags2+1(pc)
+        beq.s   .tv_set
+.tv_2:  move.w  #2,cfg_tick_vbls
+.tv_set:
+
         clr.w   tb_idx
         clr.w   tb_init_done
         clr.w   tb_in_game
         clr.w   dec_valid
         clr.w   dec_acc
         clr.w   dec_skips
+        clr.w   z_frac
+        clr.b   tick_phase
+        move.b  #1,tick_2of3
+        clr.l   traf_rem
+        clr.w   crim_rem                ; clears crim_rem + steer_rem
         clr.l   baked_kerb_fn
         clr.w   rp_all_w40              ; clears rp_all_w40 + rp_all_flat
         move.w  #-1,rp_last_stage
+        move.w  #-1,last_cache_stage
         clr.l   rp_last_wptr
         clr.l   rp_last_hptr
         move.w  #-1,stg_cached_num
         clr.b   turbo_valid
         clr.b   car_xor_state
         clr.b   kerb_active
+        lea     turbo_bar_cnt(pc),a0
+        move.b  #-1,(a0)+
+        move.b  #-1,(a0)+
+        move.b  #-1,(a0)+
+        move.w  $0021ac,d0
+        move.w  d0,disp_21ac
+        move.w  d0,back_21ac
+        move.w  $0021ae,d0
+        move.w  d0,disp_21ae
+        move.w  d0,back_21ae
         lea     car_slot_tags(pc),a0
         clr.l   (a0)+
         clr.l   (a0)+
@@ -160,15 +222,8 @@ chq_init:
         moveq   #11,d0
 .ihc:   move.l  #-1,(a0)+
         dbra    d0,.ihc
-        ; Reset BLT_CACHE1 + BLT_CACHE2 tags (zero 12 KB once at boot)
-        lea     BLT_CACHE1,a0
-        move.w  #(12288/16)-1,d0
-        moveq   #0,d1
-.ibc:   move.l  d1,(a0)+
-        move.l  d1,(a0)+
-        move.l  d1,(a0)+
-        move.l  d1,(a0)+
-        dbra    d0,.ibc
+        ; Reset BLT_CACHE1 + BLT_CACHE2 tags (20 clr.l)
+        bsr.w   flush_blt_caches
         bsr.w   reset_sky_state
 
         ; Zero BUF2 (32 KB at $0a2000)
@@ -180,6 +235,24 @@ chq_init:
         move.l  d1,(a0)+
         move.l  d1,(a0)+
         dbra    d0,.clr
+
+        ; Flush 68020/030 I+D caches (cookie-checked + illegal-trap guarded)
+        cmpi.l  #20,det_cpu
+        bcs.s   .no_cf
+        move.w  sr,d7
+        move.w  #$2700,sr
+        move.l  $10.w,a5
+        lea     .cf_done(pc),a0
+        move.l  a0,$10.w
+        movea.l a7,a6
+        dc.w    $4e7a,$0002             ; movec cacr,d0
+        ori.w   #$0808,d0               ; clear I + D caches
+        dc.w    $4e7b,$0002             ; movec d0,cacr
+.cf_done:
+        movea.l a6,a7
+        move.l  a5,$10.w
+        move.w  d7,sr
+.no_cf:
 
         move.l  #'CHQO',MARKER_ADDR
         movem.l (a7)+,d0-d7/a0-a6
@@ -437,18 +510,8 @@ hud_trans_fast:
         bra.w   .done
 
 ; ---------------------------------------------------------------------------
-; 3. Inlined road stripe fn ($b246, $b372) - used by mid-road fallback
+; 3. Inlined road stripe fn (fallback for rkerb_baked/lkerb_fast)
 ; ---------------------------------------------------------------------------
-stripe_fast_r:
-        bsr.s   stripe_inline
-        cmp.w   #$130,d3
-        jmp     $00b24c
-
-stripe_fast_l:
-        bsr.s   stripe_inline
-        cmp.w   #$130,d1
-        jmp     $00b378
-
 stripe_inline:
         cmpa.l  #$00cf78,a4
         bne.s   .slow
@@ -531,20 +594,178 @@ bake_kerb_table:
         dc.w    $0000,$2000,$8000,$a000
 
 ; ---------------------------------------------------------------------------
-; 3C. Road entry hoist ($00b088), lean pre-baked right kerb ($00b23a),
-;     & Stage 1 zero-swap left kerb ($00b366)
+; Interrupt-safe Atari Blitter starter (non-HOG $80 + official restart loop)
+; Yields every 64 bus accesses (~256 cycles = 0.50 scanlines) so Timer B HBL
+; sky-gradient splits, VBL, and IKBD ACIA are NEVER starved!
+; ---------------------------------------------------------------------------
+blt_run:
+        move.b  #$80,BLT_CTRL.w
+.br_w:  bset    #7,BLT_CTRL.w
+        nop
+        bne.s   .br_w
+        rts
+
+flush_blt_caches:
+        movem.l d0/a0,-(a7)
+        lea     BLT_CACHE1,a0
+        moveq   #15,d0
+.fc1:   clr.l   (a0)
+        lea     256(a0),a0
+        dbra    d0,.fc1
+        lea     BLT_CACHE2,a0
+        moveq   #1,d0
+.fc2:   clr.l   (a0)
+        lea     2048(a0),a0
+        dbra    d0,.fc2
+        movem.l (a7)+,d0/a0
+        rts
+
+; ---------------------------------------------------------------------------
+; 3C. Road entry hoist ($00b088), Stage-change cache flush, 32-row bar clip,
+;     lean pre-baked right kerb ($00b23a), & Stage 1 zero-swap left kerb ($00b366)
 ; ---------------------------------------------------------------------------
 road_entry:
         movea.l $00cdf8,a4
         movea.l $00ce08,a5
+        move.w  $001904,d7
+        cmp.w   last_cache_stage(pc),d7
+        beq.s   .re_stg_ok
+        move.w  d7,last_cache_stage
+        bsr.s   flush_blt_caches
+        clr.w   tb_init_done
+        move.w  #-1,stg_cached_num
+        clr.b   turbo_valid
+        move.b  #-1,turbo_bar_cnt
+        move.b  #-1,turbo_bar_cnt+1
+        move.b  #-1,turbo_bar_cnt+2
+.re_stg_ok:
         btst    #0,cfg_flags2+1(pc)
         sne.b   kerb_active
-        beq.s   .re_go
+        beq.s   .re_clip
         cmp.l   baked_kerb_fn(pc),a4
-        beq.s   .re_go
+        beq.s   .re_clip
         bsr.w   bake_kerb_table
-.re_go:
-        jmp     $00b090
+.re_clip:
+        btst    #4,cfg_flags2+1(pc)
+        beq.s   .re_full
+        suba.w  #$1400,a0               ; 32 * 160: start at y=167 instead of y=199
+        lea     256(a1),a1              ; 32 * 8: skip bottom 32 projected rows
+        move.w  #$43,d7                 ; 68 rows (y=167..100)
+        jmp     $00b094
+.re_full:
+        move.w  #$63,d7
+        jmp     $00b094
+
+; Fork road ($00b4ac) 32-row bar clip
+fork_road_clip:
+        btst    #4,cfg_flags2+1(pc)
+        beq.s   .fr_full
+        lea     $6900(a0),a0
+        lea     256(a1),a1
+        move.w  #$43,d7
+        bra.s   .fr_go
+.fr_full:
+        lea     $7d00(a0),a0
+        move.w  #$63,d7
+.fr_go: lea     $00fc14,a2
+        lea     $00e57c,a6
+        jmp     $00b4bc
+
+; Tunnel entry ($010f48) 32-row bar clip
+tunnel_entry_clip:
+        btst    #4,cfg_flags2+1(pc)
+        beq.s   .te_full
+        suba.w  #$1400,a0
+        lea     256(a1),a1
+        movea.l $00ce08,a5
+        move.w  (a1)+,d2
+        move.l  (a1)+,d1
+        moveq   #$43,d6
+        move.w  $010c40,d7
+        subi.w  #33,d7
+        bpl.s   .te_ok
+        move.w  $010c3e,d7
+        add.w   $010c40,d7
+        subi.w  #33,d7
+        bpl.s   .te_n1
+        moveq   #$43,d6
+        add.w   $010c3c,d7
+        bpl.s   .te_w
+        jmp     $011c42
+.te_w:  jmp     $011bc0
+.te_n1: moveq   #$43,d6
+        sub.w   d7,d6
+        subq.w  #1,d6
+        move.w  d6,$010c44
+        movea.l $00ce00,a4
+        jmp     $011364
+.te_ok: sub.w   d7,d6
+        subq.w  #1,d6
+        move.w  d6,$010c44
+        jmp     $010f66
+.te_full:
+        movea.l $00ce08,a5
+        move.w  (a1)+,d2
+        move.l  (a1)+,d1
+        moveq   #$63,d6
+        move.w  $010c40,d7
+        subq.w  #1,d7
+        bpl.s   .te_f1
+        jmp     $01134c
+.te_f1: jmp     $010f5c
+
+; Tunnel interior ($011f4a) 32-row bar clip
+tunnel_int_clip:
+        btst    #4,cfg_flags2+1(pc)
+        beq.s   .ti_full
+        lea     $6900(a0),a0
+        lea     256(a1),a1
+        bra.s   .ti_go
+.ti_full:
+        lea     $7d00(a0),a0
+.ti_go: lea     $00fc14,a2
+        movea.l $00ce00,a4
+        movea.l $00ce08,a5
+        move.w  (a1)+,d2
+        move.l  (a1)+,d1
+        jmp     $011f5e
+
+; Tunnel exit ($012382) 32-row bar clip
+tunnel_exit_clip:
+        btst    #4,cfg_flags2+1(pc)
+        beq.s   .tx_full
+        lea     $6900(a0),a0
+        lea     256(a1),a1
+        lea     $00fc14,a2
+        movea.l $00ce00,a4
+        movea.l $00ce08,a5
+        move.w  (a1)+,d2
+        move.l  (a1)+,d1
+        move.w  $010c40,d7
+        subi.w  #33,d7
+        bpl.s   .tx_ok
+        move.w  #$ffff,$010c46
+        move.w  $010c3e,d7
+        add.w   $010c40,d7
+        subi.w  #33,d7
+        bpl.s   .tx_n1
+        jmp     $012f44
+.tx_n1: movea.l $00cdf8,a4
+        movea.l $00ce08,a5
+        jmp     $012780
+.tx_ok: jmp     $0123a0
+.tx_full:
+        lea     $7d00(a0),a0
+        lea     $00fc14,a2
+        movea.l $00ce00,a4
+        movea.l $00ce08,a5
+        move.w  (a1)+,d2
+        move.l  (a1)+,d1
+        move.w  $010c40,d7
+        subq.w  #1,d7
+        bpl.s   .tx_f1
+        jmp     $012766
+.tx_f1: jmp     $0123a0
 
 rkerb_baked:
         tst.b   kerb_active
@@ -960,9 +1181,10 @@ tb_flip:
         clr.b   $0021a1
 
         tst.w   tb_init_done
-        bne.s   .tb_ready
+        bne.w   .tb_ready
         movem.l d0-d1/a0-a1,-(a7)
-        move.l  $0018ee,a0
+        ; Copy $0018f2 (freshly rendered frame with new stage HUD!), NOT $0018ee (black briefing!)
+        move.l  $0018f2,a0
         lea     BUF2,a1
         move.w  #(32000/16)-1,d1
 .cp:    move.l  (a0)+,(a1)+
@@ -970,12 +1192,21 @@ tb_flip:
         move.l  (a0)+,(a1)+
         move.l  (a0)+,(a1)+
         dbra    d1,.cp
-        ; Invalidate HUD digit caches & sky dirty-Y on BUF2 init/re-init
+        ; Invalidate HUD digit caches, turbo bar cache, & sky dirty-Y on BUF2 init/re-init
         lea     HUD_CACHE_BUF,a0
         moveq   #11,d1
 .tbihc: move.l  #-1,(a0)+
         dbra    d1,.tbihc
+        move.b  #-1,turbo_bar_cnt
+        move.b  #-1,turbo_bar_cnt+1
+        move.b  #-1,turbo_bar_cnt+2
         bsr.w   reset_sky_state
+        move.w  $0021ac,d0
+        move.w  d0,disp_21ac
+        move.w  d0,back_21ac
+        move.w  $0021ae,d0
+        move.w  d0,disp_21ae
+        move.w  d0,back_21ae
         movem.l (a7)+,d0-d1/a0-a1
         move.w  #1,tb_init_done
         move.l  $0018f2,d0
@@ -990,6 +1221,14 @@ tb_flip:
 .vwait: cmp.w   $002196,d0
         beq.s   .vwait
         move.w  $002196,tb_last_q_vbl
+
+        ; Latch backbuffer's horizon/sky split ($21ac/$21ae) right with the displayed page!
+        move.w  back_21ac(pc),d0
+        move.w  d0,disp_21ac
+        move.w  d0,$0021ac
+        move.w  back_21ae(pc),d0
+        move.w  d0,disp_21ae
+        move.w  d0,$0021ae
 
         move.l  $0018f2,d0
         move.l  d0,tb_last_buf
@@ -1016,22 +1255,19 @@ tb_flip:
         bhi.s   .dw
         clr.b   $0021a1
         cmp.l   #BUF2,$0018ee
-        bne.s   .chk_f2
-        move.l  #BUF0,$0018ee
-.chk_f2:
+        beq.s   .dbl_rst
         cmp.l   #BUF2,$0018f2
-        bne.s   .do_dbl
+        bne.s   .dbl_go
+.dbl_rst:
+        move.l  #BUF0,$0018ee
         move.l  #BUF1,$0018f2
-.do_dbl:
-        move.b  $ffff8201.w,d0
-        cmp.b   #$02,d0
-        beq.s   .dbl_flip
-        move.b  #$02,$ffff8201.w
-        move.b  #$00,$ffff8203.w
-.dbl_flip:
-        move.b  $ffff8203.w,d0
-        eori.b  #$80,d0
+.dbl_go:
+        move.l  $0018f2,d0
+        lsr.l   #8,d0
         move.b  d0,$ffff8203.w
+        lsr.l   #8,d0
+        move.b  d0,$ffff8201.w
+        move.b  $ffff8203.w,d0
 .ds:    cmp.b   $ffff8207.w,d0
         bne.s   .ds
         move.l  $0018ee,d0
@@ -1049,6 +1285,22 @@ decouple_flip:
         move.w  $002196,d1
         tst.w   dec_valid
         bne.s   .have_last
+        ; Re-check Mega STE $ffff8e21 bit 1 once gameplay starts (after CPX/TOS init!)
+        tst.b   is_mste
+        beq.s   .no_mste_re
+        tst.b   auto_vbl
+        beq.s   .no_mste_re
+        btst    #1,$ffff8e21.w
+        beq.s   .mste_8
+        move.w  #2,cfg_tick_vbls
+        ; Keep 16 KB CPU cache warm when both 16 MHz (bit 1) and cache (bit 0) are ON
+        btst    #0,$ffff8e21.w
+        beq.s   .no_mste_re
+        clr.b   has_blitter
+        bra.s   .no_mste_re
+.mste_8:
+        move.w  #3,cfg_tick_vbls
+.no_mste_re:
         move.w  d1,dec_last_vbl
         clr.w   dec_acc
         clr.w   dec_skips
@@ -1070,7 +1322,21 @@ decouple_flip:
         clr.w   dec_acc
         clr.w   dec_skips
         clr.w   tb_init_done
+        clr.w   z_frac
+        clr.b   tick_phase
+        move.b  #1,tick_2of3
+        clr.l   traf_rem
+        clr.w   crim_rem
 .no_clamp:
+        ; Advance 2-of-3 phase once per logic tick
+        move.b  tick_phase(pc),d0
+        addq.b  #1,d0
+        cmp.b   #3,d0
+        bcs.s   .tp_ok
+        moveq   #0,d0
+.tp_ok: move.b  d0,tick_phase
+        cmp.b   #2,d0
+        sne.b   tick_2of3
         move.w  cfg_tick_vbls(pc),d3
         add.w   dec_acc(pc),d2
         sub.w   d3,d2
@@ -1163,24 +1429,16 @@ spr_4w_v2:  moveq   #11,d2
 ; Inputs: d0=x, d4=src_off, d5=y, d7=rows-1, a4=spr_ptr_ptr, a5=backbuf, a6=obj, d2=idx
 ; Preserves: a0, a5, a6; advances a4+4 and returns d7=-1 when drawn.
 spr_blt_common:
-        ; Fast fallback check BEFORE touching d0/d4/d5/d7!
-        btst    #2,cfg_flags2+1(pc)
-        beq.w   .spr_cpu_fb
-        tst.b   has_blitter
-        beq.w   .spr_cpu_fb
-        tst.w   d5
-        bmi.w   .spr_cpu_fb
-        ; Lookup W (1..4) and V (0..2) from d2
-        add.w   d2,d2
+        ; Lookup W (1..4) and V (0..2) from d2 while preserving d2 for CPU fallback
+        move.w  d2,d6
+        add.w   d6,d6
         lea     spr_meta_tbl(pc),a1
-        move.w  (a1,d2.w),d3            ; hi = W, lo = V
+        move.w  (a1,d6.w),d3            ; hi = W, lo = V
         move.w  d3,d1
         lsr.w   #8,d1                   ; d1 = W (1..4)
-        move.w  d1,spr_w
-        andi.w  #$ff,d3
-        move.w  d3,spr_v
+        andi.w  #$ff,d3                 ; d3 = V (0..2)
 
-        ; Bounds check (same as original entry: x <= -16*W or d7 < 0 -> rts)
+        ; Bounds check BEFORE Blitter or CPU fallback (prevents off-screen writes!)
         move.w  d1,d6
         lsl.w   #4,d6                   ; 16*W
         neg.w   d6
@@ -1191,21 +1449,45 @@ spr_blt_common:
         cmp.w   #320,d0
         bge.w   .spr_ret_only
 
-        ; Inline dirty sky min-Y tracking using a5 directly
-        cmp.w   #80,d5
-        bge.s   .no_sky_y
+        ; Top-edge clip (d5 < 0) BEFORE Blitter or CPU fallback (never write below BUF0!)
+        tst.w   d5
+        bpl.s   .top_ok
+        add.w   d5,d7
+        bmi.w   .spr_ret_only
+        neg.w   d5
+        move.w  d1,d6
+        add.w   d6,d6
+        add.w   d1,d6
+        add.w   d6,d6                   ; row_stride = W * 6
+        mulu.w  d5,d6
+        add.w   d6,d4
+        moveq   #0,d5
+.top_ok:
+
+        ; Track dirty sky min-Y (d5 guaranteed >= 0) BEFORE CPU fallback so ST/MSTE/STE match!
+        cmp.w   #120,d5
+        bge.s   .no_sky_y_pre
         moveq   #0,d6
         cmpa.l  #BUF0,a5
-        beq.s   .sgb
+        beq.s   .sgbp
         moveq   #2,d6
         cmpa.l  #BUF1,a5
-        beq.s   .sgb
+        beq.s   .sgbp
         moveq   #4,d6
-.sgb:   lea     SKY_STATE_BUF+6,a1
+.sgbp:  lea     SKY_STATE_BUF+6,a1
         cmp.w   (a1,d6.w),d5
-        bge.s   .no_sky_y
+        bge.s   .no_sky_y_pre
         move.w  d5,(a1,d6.w)
-.no_sky_y:
+.no_sky_y_pre:
+
+        ; Fallback check (all inputs d0/d4/d5/d7/d2/a4/a5/a6 preserved & clipped!)
+        btst    #2,cfg_flags2+1(pc)
+        beq.w   .spr_cpu_fb
+        tst.b   has_blitter
+        beq.w   .spr_cpu_fb
+        move.w  d1,spr_w
+        move.w  d3,spr_v
+
         ; Save a0 only (all other caller-clobberable regs free!)
         move.l  a0,-(a7)
 
@@ -1413,7 +1695,7 @@ spr_blt_common:
         move.w  d0,spr_plane_syi
         bra.w   .do_blt_common
 
-        ; --- W = 3 or 4: 4 x 2048 B direct-mapped unpacked cache ($0ad000) ---
+        ; --- W = 3 or 4: 2 x 2048 B direct-mapped unpacked cache ($0ae000) ---
 .spr_w34:
         move.l  a2,d0
         move.l  d0,d1
@@ -1421,7 +1703,7 @@ spr_blt_common:
         lsr.l   #8,d1
         lsr.l   #1,d1
         eor.w   d1,d0
-        andi.w  #3,d0
+        andi.w  #1,d0
         lsl.w   #8,d0
         lsl.w   #3,d0                   ; d0 = slot * 2048 (no mulu!)
         lea     BLT_CACHE2,a1
@@ -1454,9 +1736,7 @@ spr_blt_common:
         move.l  a3,-(a7)
         move.w  d5,spr_planesz
         move.w  d7,d5
-        cmp.w   #3,d4
-        bne.s   .c2_u4
-.c2_u3:
+.c2_urow:
         move.l  (a0)+,d0
         move.l  (a0)+,d1
         move.l  (a0)+,d2
@@ -1471,7 +1751,9 @@ spr_blt_common:
         movea.l 8(a7),a3
         move.l  d2,(a3)+
         move.l  a3,8(a7)
-        move.w  (a0)+,d0
+        move.w  spr_w(pc),d4
+        subq.w  #3,d4                   ; 0 for 3w (1 word), 1 for 4w (2 words)
+.c2_tw: move.w  (a0)+,d0
         move.w  (a0)+,d1
         move.w  (a0)+,d2
         move.w  d0,(a2)+
@@ -1484,40 +1766,8 @@ spr_blt_common:
         movea.l 8(a7),a3
         move.w  d2,(a3)+
         move.l  a3,8(a7)
-        dbra    d5,.c2_u3
-        bra.s   .c2_udone
-.c2_u4:
-        move.l  (a0)+,d0
-        move.l  (a0)+,d1
-        move.l  (a0)+,d2
-        move.l  d0,(a2)+
-        move.l  d0,d3
-        or.l    d1,d3
-        or.l    d2,d3
-        move.l  d3,(a1)+
-        movea.l 4(a7),a3
-        move.l  d1,(a3)+
-        move.l  a3,4(a7)
-        movea.l 8(a7),a3
-        move.l  d2,(a3)+
-        move.l  a3,8(a7)
-        moveq   #1,d4
-.c2_u4w:
-        move.w  (a0)+,d0
-        move.w  (a0)+,d1
-        move.w  (a0)+,d2
-        move.w  d0,(a2)+
-        or.w    d1,d0
-        or.w    d2,d0
-        move.w  d0,(a1)+
-        movea.l 4(a7),a3
-        move.w  d1,(a3)+
-        move.l  a3,4(a7)
-        movea.l 8(a7),a3
-        move.w  d2,(a3)+
-        move.l  a3,8(a7)
-        dbra    d4,.c2_u4w
-        dbra    d5,.c2_u4
+        dbra    d4,.c2_tw
+        dbra    d5,.c2_urow
 .c2_udone:
         movea.l (a7)+,a3
         addq.l  #8,a7
@@ -1550,22 +1800,22 @@ spr_blt_common:
         move.l  a1,BLT_SRC_ADDR.w
         move.l  a3,BLT_DST_ADDR.w
         move.w  d7,BLT_YCOUNT.w
-        move.b  #$c0,BLT_CTRL.w
+        bsr.w   blt_run
         addq.l  #2,a3
         move.l  a1,BLT_SRC_ADDR.w
         move.l  a3,BLT_DST_ADDR.w
         move.w  d7,BLT_YCOUNT.w
-        move.b  #$c0,BLT_CTRL.w
+        bsr.w   blt_run
         addq.l  #2,a3
         move.l  a1,BLT_SRC_ADDR.w
         move.l  a3,BLT_DST_ADDR.w
         move.w  d7,BLT_YCOUNT.w
-        move.b  #$c0,BLT_CTRL.w
+        bsr.w   blt_run
         addq.l  #2,a3
         move.l  a1,BLT_SRC_ADDR.w
         move.l  a3,BLT_DST_ADDR.w
         move.w  d7,BLT_YCOUNT.w
-        move.b  #$c0,BLT_CTRL.w
+        bsr.w   blt_run
         subq.l  #6,a3
 
         ; 3 plane OR passes (OP=7)
@@ -1575,7 +1825,7 @@ spr_blt_common:
         move.l  spr_pa(pc),BLT_SRC_ADDR.w
         move.l  a3,BLT_DST_ADDR.w
         move.w  d7,BLT_YCOUNT.w
-        move.b  #$c0,BLT_CTRL.w
+        bsr.w   blt_run
 
         move.l  spr_pb(pc),BLT_SRC_ADDR.w
         cmp.w   #2,d0
@@ -1585,7 +1835,7 @@ spr_blt_common:
 .pb_4:  lea     4(a3),a0
 .pb_go: move.l  a0,BLT_DST_ADDR.w
         move.w  d7,BLT_YCOUNT.w
-        move.b  #$c0,BLT_CTRL.w
+        bsr.w   blt_run
 
         move.l  spr_pc(pc),BLT_SRC_ADDR.w
         tst.w   d0
@@ -1595,7 +1845,7 @@ spr_blt_common:
 .pc_6:  lea     6(a3),a0
 .pc_go: move.l  a0,BLT_DST_ADDR.w
         move.w  d7,BLT_YCOUNT.w
-        move.b  #$c0,BLT_CTRL.w
+        bsr.w   blt_run
 
         ; More chunks if tall sprite (>62 rows)?
         move.w  spr_rem(pc),d0
@@ -1657,10 +1907,15 @@ spr_pc:       dc.l 0
 ; 7B. Cityscape STE Blitter copy ($c75a) + dirty-height sky clear ($cc68)
 ; ---------------------------------------------------------------------------
 reset_sky_state:
+        moveq   #20,d0
+        btst    #4,cfg_flags2+1(pc)
+        beq.s   .rss_go
+        moveq   #0,d0
+.rss_go:
         lea     SKY_STATE_BUF,a0
-        move.w  #20,(a0)+
-        move.w  #20,(a0)+
-        move.w  #20,(a0)+
+        move.w  d0,(a0)+
+        move.w  d0,(a0)+
+        move.w  d0,(a0)+
         move.w  #200,(a0)+
         move.w  #200,(a0)+
         move.w  #200,(a0)+
@@ -1683,6 +1938,33 @@ hud_reset_sky:
         movem.l d0/a0,-(a7)
         bsr.s   reset_sky_state
         movem.l (a7)+,d0/a0
+        btst    #4,cfg_flags2+1(pc)
+        beq.s   .hrs_classic
+        ; Tunnel exit in bar mode: keep sky fill, skip top-left siren & old HUD redraws
+        tst.w   $010c14
+        bne.s   .hrs_nosky
+        movea.l $0018f2,a0
+        lea     $2800(a0),a0
+        moveq   #$3f,d7
+        move.l  #$ffff0000,d0
+        move.l  #$0000ffff,d1
+        move.l  d0,d2
+        move.l  d1,d3
+        move.l  d0,d4
+        move.l  d1,d5
+        movea.l d0,a1
+        movea.l d1,a2
+        movea.l d0,a3
+        movea.l d1,a4
+.hrs_l: movem.l d0-d5/a1-a4,-(a0)
+        movem.l d0-d5/a1-a4,-(a0)
+        movem.l d0-d5/a1-a4,-(a0)
+        movem.l d0-d5/a1-a4,-(a0)
+        dbra    d7,.hrs_l
+.hrs_nosky:
+        bsr.w   bar_init_hud
+        jmp     $00807e
+.hrs_classic:
         jmp     $007fa2
 
 city_blt:
@@ -1693,7 +1975,7 @@ city_blt:
         beq.w   .cb_orig
         tst.b   has_blitter
         beq.w   .cb_orig
-        ; off = d1 >> 1 (0..152 bytes, multiple of 8), rows = d7 + 1
+        ; Non-HOG $80 yields every 0.50 scanlines -> 1 left blit + 1 right blit, no chunking!
         lsr.w   #1,d1
         move.w  d1,d6                   ; d6 = off (bytes)
         addq.w  #1,d7                   ; d7 = total rows
@@ -1708,21 +1990,13 @@ city_blt:
         clr.b   BLT_SKEW.w
         lea     (a1,d6.w),a2            ; left segment src = a1 + off
         move.w  #160,d2
-        sub.w   d6,d2                   ; left_bytes = 160 - off
-        move.w  d2,d3
-        lsr.w   #1,d3                   ; W_L = left_bytes / 2
+        sub.w   d6,d2
+        lsr.w   #1,d2                   ; W_L = (160 - off) / 2
         move.w  d6,d4
         lsr.w   #1,d4                   ; W_R = off / 2
-        ; Chunk into <= 6 rows per HOG burst (<= 0.48 ms max!)
-.cb_chunk:
-        move.w  d7,d5
-        cmp.w   #6,d5
-        ble.s   .cb_cnt_ok
-        moveq   #6,d5
-.cb_cnt_ok:
         ; Left segment: src=a2, dst=a0-160, x_count=W_L
-        move.w  d3,BLT_XCOUNT.w
-        move.w  d3,d0
+        move.w  d2,BLT_XCOUNT.w
+        move.w  d2,d0
         subq.w  #1,d0
         add.w   d0,d0
         move.w  #160,d1
@@ -1734,11 +2008,11 @@ city_blt:
         move.l  a2,BLT_SRC_ADDR.w
         lea     -160(a0),a3
         move.l  a3,BLT_DST_ADDR.w
-        move.w  d5,BLT_YCOUNT.w
-        move.b  #$c0,BLT_CTRL.w
+        move.w  d7,BLT_YCOUNT.w
+        bsr.w   blt_run
         ; Right segment (if off > 0): src=a1, dst=a0-off, x_count=W_R
         tst.w   d4
-        beq.s   .cb_adv
+        beq.s   .cb_done
         move.w  d4,BLT_XCOUNT.w
         move.w  d4,d0
         subq.w  #1,d0
@@ -1753,16 +2027,12 @@ city_blt:
         movea.l a0,a3
         suba.w  d6,a3
         move.l  a3,BLT_DST_ADDR.w
-        move.w  d5,BLT_YCOUNT.w
-        move.b  #$c0,BLT_CTRL.w
-.cb_adv:
-        move.w  d5,d0
-        mulu.w  #160,d0
-        adda.w  d0,a1
-        adda.w  d0,a2
-        suba.w  d0,a0
-        sub.w   d5,d7
-        bgt.w   .cb_chunk
+        move.w  d7,BLT_YCOUNT.w
+        bsr.w   blt_run
+.cb_done:
+        ; Advance a0 by d7 * -160 to match original $c75a exit (sky_clear starts right above city!)
+        mulu.w  #160,d7
+        suba.w  d7,a0
         ; Load sky color 9 ($ffff0000, $0000ffff) into d0-d6/a3-a5 (matches $cc68 exit)
         move.l  #$ffff0000,d0
         move.l  #$0000ffff,d1
@@ -1785,30 +2055,59 @@ city_blt:
 
 sky_clear_dirty:
         move.w  d7,-(a7)
-        move.w  $0021ae,d7              ; bottom row of sky (top of cityscape - 1)
+        ; Capture backbuffer's horizon split ($21ac/$21ae) & keep $21ac/$21ae on DISPLAYED buffer!
+        move.w  $0021ac,d7
+        move.w  d7,back_21ac
+        move.w  disp_21ac(pc),$0021ac
+        move.w  $0021ae,d7              ; d7 = backbuffer sky bottom (top of cityscape - 1)
+        move.w  d7,back_21ae
+        move.w  disp_21ae(pc),$0021ae
         btst    #3,cfg_flags2+1(pc)
         beq.s   .sc_full
         bsr.w   sky_get_buf             ; d1 = 0, 2, or 4
         lea     SKY_STATE_BUF,a1
-        move.w  (a1,d1.w),d2            ; prev dirty top Y (>= 20)
-        move.w  d7,d3                   ; new dirty top = min(d7, buf_spr_min_y)
-        cmp.w   6(a1,d1.w),d3
-        ble.s   .sc_m
+        ; Clamp min row: 0 in bar mode, 20 in classic mode
+        moveq   #20,d4
+        btst    #4,cfg_flags2+1(pc)
+        beq.s   .sc_min_ok
+        moveq   #0,d4
+.sc_min_ok:
+        ; Convert $0021ae to screen row Y_a0 = $0021ae + 37 (first -(a0) writes Y_a0 - 1!)
+        addi.w  #37,d7
+        ; FIX 1-frame-late dirty tracking: d2 = min(sky_dirty_top[buf], buf_spr_min_y[buf])!
+        move.w  (a1,d1.w),d2
         move.w  6(a1,d1.w),d3
-.sc_m:  cmp.w   #20,d3
+        cmp.w   d2,d3
+        bge.s   .sc_d2ok
+        move.w  d3,d2
+.sc_d2ok:
+        cmp.w   d4,d2
+        bge.s   .sc_d2c
+        move.w  d4,d2
+.sc_d2c:
+        ; Save sky_dirty_top[buf] = max(Y_a0, min_y); reset buf_spr_min_y[buf] = 200
+        move.w  d7,d3
+        cmp.w   d4,d3
         bge.s   .sc_c
-        moveq   #20,d3
-.sc_c:  move.w  d3,(a1,d1.w)            ; save sky_dirty_top[buf]
-        move.w  #200,6(a1,d1.w)         ; reset buf_spr_min_y[buf]
-        ; Compute rows-1 BEFORE restoring d1/d2/d3 to sky color 9!
-        sub.w   d2,d7                   ; rows-1 = cur_sky_bot - prev_dirty_top
+        move.w  d4,d3
+.sc_c:  move.w  d3,(a1,d1.w)
+        move.w  #200,6(a1,d1.w)
+        ; Compute dbra count = (Y_a0 - d2) - 1 BEFORE restoring color regs!
+        sub.w   d2,d7
+        subq.w  #1,d7
         bmi.s   .sc_done
         move.l  #$0000ffff,d1
         move.l  d0,d2
         move.l  d1,d3
+        move.l  d0,d4
         bra.s   .sc_lp
 .sc_full:
-        subi.w  #20,d7
+        btst    #4,cfg_flags2+1(pc)
+        beq.s   .sc_fc
+        addi.w  #36,d7                  ; Y_a0 - 1 = $21ae + 36 (clears down to row 0)
+        bmi.s   .sc_done
+        bra.s   .sc_lp
+.sc_fc: subi.w  #20,d7
         bmi.s   .sc_done
 .sc_lp:
         movem.l d0-d6/a3-a5,-(a0)
@@ -1944,8 +2243,6 @@ hud_diff_draw:
         move.l  d6,-(a7)
         move.l  a3,-(a7)
         moveq   #0,d6                   ; lo=new_nz, hi=old_nz
-        moveq   #0,d0
-        move.w  d1,d5
 .pair:
         moveq   #0,d0
         move.b  (a0)+,d0
@@ -1953,103 +2250,19 @@ hud_diff_draw:
         move.b  (a1)+,d5
         move.w  d0,-(a7)                ; 2(a7) = new byte
         move.w  d5,-(a7)                ; 0(a7) = old byte
-        ; Hi nibble
         lsr.w   #4,d0
-        or.b    d0,d6                   ; new_nz |= hi
         lsr.w   #4,d5
-        swap    d6
-        or.b    d5,d6                   ; old_nz |= old_hi
-        ; Compare rendered char (taking leading zero into account)
-        tst.w   d1
-        beq.s   .hd_hc
-        swap    d6
-        tst.b   d6
-        bne.s   .hd_h1
-        moveq   #$20,d0
-        swap    d6
-        bra.s   .hd_h2
-.hd_h1: swap    d6
-        addi.w  #$30,d0
-.hd_h2: tst.b   d6
-        bne.s   .hd_h3
-        moveq   #$20,d5
-        bra.s   .hd_h4
-.hd_h3: addi.w  #$30,d5
-.hd_h4: swap    d6
-        cmp.w   d5,d0
-        bne.s   .hd_hp
-        bsr.s   hud_adv_a2
-        bra.s   .hd_hd
-.hd_hc: swap    d6
-        addi.w  #$30,d0
-        addi.w  #$30,d5
-        cmp.w   d5,d0
-        bne.s   .hd_hp
-        bsr.s   hud_adv_a2
-        bra.s   .hd_hd
-.hd_hp:
-        ; Note: for 16-row ($7814) leading zero is $2f, so convert $20->$2f!
-        cmpa.l  #$007814,a4
-        bne.s   .hd_hcall
-        cmp.w   #$20,d0
-        bne.s   .hd_hcall
-        moveq   #$2f,d0
-.hd_hcall:
-        move.w  d6,-(a7)
-        jsr     (a4)
-        move.w  (a7)+,d6
-.hd_hd:
+        bsr.s   .hd_nib
         subq.w  #1,d1
         bmi.s   .hd_endpair
-        ; Lo nibble
         move.w  2(a7),d0
         andi.w  #15,d0
-        or.b    d0,d6
         move.w  (a7),d5
         andi.w  #15,d5
-        swap    d6
-        or.b    d5,d6
-        tst.w   d1
-        beq.s   .hd_lc
-        swap    d6
-        tst.b   d6
-        bne.s   .hd_l1
-        moveq   #$20,d0
-        swap    d6
-        bra.s   .hd_l2
-.hd_l1: swap    d6
-        addi.w  #$30,d0
-.hd_l2: tst.b   d6
-        bne.s   .hd_l3
-        moveq   #$20,d5
-        bra.s   .hd_l4
-.hd_l3: addi.w  #$30,d5
-.hd_l4: swap    d6
-        cmp.w   d5,d0
-        bne.s   .hd_lp
-        bsr.w   hud_adv_a2
-        bra.s   .hd_ld
-.hd_lc: swap    d6
-        addi.w  #$30,d0
-        addi.w  #$30,d5
-        cmp.w   d5,d0
-        bne.s   .hd_lp
-        bsr.w   hud_adv_a2
-        bra.s   .hd_ld
-.hd_lp:
-        cmpa.l  #$007814,a4
-        bne.s   .hd_lcall
-        cmp.w   #$20,d0
-        bne.s   .hd_lcall
-        moveq   #$2f,d0
-.hd_lcall:
-        move.w  d6,-(a7)
-        jsr     (a4)
-        move.w  (a7)+,d6
-.hd_ld:
+        bsr.s   .hd_nib
         addq.l  #4,a7
         subq.w  #1,d1
-        bpl.w   .pair
+        bpl.s   .pair
         bra.s   .hd_out
 .hd_endpair:
         addq.l  #4,a7
@@ -2058,19 +2271,231 @@ hud_diff_draw:
         move.l  (a7)+,d6
         move.l  (a7)+,d5
         rts
+.hd_nib:
+        or.b    d0,d6
+        swap    d6
+        or.b    d5,d6
+        tst.w   d1
+        beq.s   .hn_lst
+        swap    d6
+        tst.b   d6
+        bne.s   .hn_1
+        moveq   #$20,d0
+        swap    d6
+        bra.s   .hn_2
+.hn_1:  swap    d6
+        addi.w  #$30,d0
+.hn_2:  tst.b   d6
+        bne.s   .hn_3
+        moveq   #$20,d5
+        bra.s   .hn_4
+.hn_3:  addi.w  #$30,d5
+.hn_4:  swap    d6
+        bra.s   .hn_cmp
+.hn_lst:
+        swap    d6
+        addi.w  #$30,d0
+        addi.w  #$30,d5
+.hn_cmp:
+        cmp.w   d5,d0
+        bne.s   .hn_drw
+        bra.w   hud_adv_a2
+.hn_drw:
+        cmpa.l  #$007814,a4
+        bne.s   .hn_cal
+        cmp.w   #$20,d0
+        bne.s   .hn_cal
+        moveq   #$2f,d0
+.hn_cal:
+        move.w  d6,-(a7)
+        jsr     (a4)
+        move.w  (a7)+,d6
+        rts
+
+; ---------------------------------------------------------------------------
+; Bottom Dashboard Bar Init ($7cfc, $7d7c) - 32 rows black (color 1) y=168..199
+; ---------------------------------------------------------------------------
+bar_init_one:
+        movem.l d0-d7/a0-a6,-(a7)
+        ; Fill y=168..199 ($6900(a5)..$7cff(a5), 32*160 = 5120 B = 128 * 40 B) with color 1
+        lea     $7d00(a5),a0
+        move.l  #$ffff0000,d0
+        moveq   #0,d1
+        move.l  d0,d2
+        move.l  d1,d3
+        move.l  d0,d4
+        move.l  d1,d5
+        movea.l d0,a1
+        movea.l d1,a2
+        movea.l d0,a3
+        movea.l d1,a4
+        moveq   #31,d7
+.bi_fl: movem.l d0-d5/a1-a4,-(a0)
+        movem.l d0-d5/a1-a4,-(a0)
+        movem.l d0-d5/a1-a4,-(a0)
+        movem.l d0-d5/a1-a4,-(a0)
+        dbra    d7,.bi_fl
+        moveq   #1,d4                   ; bg = color 1 (black on all 5 stages + tunnels)
+        ; "SCORE" (yellow) at x=80, y=174 ($6ce8)
+        lea     $00847a,a0
+        lea     $6ce8(a5),a2
+        moveq   #5,d2
+        moveq   #1,d3
+        jsr     $00757e
+        ; "DIST" (yellow) at x=248, y=174 ($6d39)
+        lea     dist_str(pc),a0
+        lea     $6d39(a5),a2
+        moveq   #5,d2
+        moveq   #1,d3
+        jsr     $00757e
+        ; "km/h" (3x 8x16 yellow) at x=216, y=176 ($6e69)
+        lea     $008494,a0
+        lea     $6e69(a5),a2
+        moveq   #5,d2
+        moveq   #1,d3
+        st.b    d6
+        moveq   #2,d7
+.bi_k:  move.w  d7,-(a7)
+        moveq   #0,d0
+        move.b  (a0)+,d0
+        jsr     $007814
+        move.w  (a7)+,d7
+        dbra    d7,.bi_k
+        ; "STAGE" (red) at x=256, y=186 ($74c0) + digit (white) at x=304, y=186 ($74d8)
+        lea     $008469,a0
+        lea     $74c0(a5),a2
+        moveq   #4,d2
+        moveq   #1,d3
+        jsr     $00757e
+        lea     $74d8(a5),a2
+        move.w  $001904,d0
+        addq.w  #1,d0
+        addi.w  #$30,d0
+        moveq   #$d,d2
+        moveq   #1,d3
+        jsr     $0075ba
+        movem.l (a7)+,d0-d7/a0-a6
+        rts
+
+bar_init_hud:
+        sf.b    $0018fa                 ; never skip box-wipe flips after a slow Stage 2 frame!
+        btst    #4,cfg_flags2+1(pc)
+        bne.s   .bih_bar
+        lea     $00846f,a0
+        lea     $0085de,a6
+        jmp     $007d04
+.bih_bar:
+        movem.l d0/a0-a1/a5,-(a7)
+        tst.w   $002d5e
+        beq.s   .bih_all
+        ; During level-start box wipe ($2d5e != 0), init ONLY the backbuffer ($18f2)!
+        movea.l $0018f2,a5
+        bsr.w   bar_init_one
+        clr.w   tb_init_done
+        bra.s   .bih_inv
+.bih_all:
+        lea     BUF0,a5
+        bsr.w   bar_init_one
+        lea     BUF1,a5
+        bsr.w   bar_init_one
+        lea     BUF2,a5
+        bsr.w   bar_init_one
+.bih_inv:
+        ; Invalidate per-buffer digit caches, turbo bar cache, Blitter caches, sky state
+        lea     HUD_CACHE_BUF,a0
+        moveq   #11,d0
+.bih_c: move.l  #-1,(a0)+
+        dbra    d0,.bih_c
+        move.b  #-1,turbo_bar_cnt
+        move.b  #-1,turbo_bar_cnt+1
+        move.b  #-1,turbo_bar_cnt+2
+        bsr.w   flush_blt_caches
+        bsr.w   reset_sky_state
+        moveq   #3,d0
+        move.b  d0,$008602
+        move.b  d0,$008603
+        move.b  d0,$008604
+        move.b  d0,$008605
+        move.b  d0,$008606
+        move.b  d0,$008608
+        movem.l (a7)+,d0/a0-a1/a5
+        rts
+
+bar_init_hud_tunnel:
+        btst    #4,cfg_flags2+1(pc)
+        bne.w   bar_init_hud
+        lea     $00846f,a0
+        lea     $0085de,a6
+        jmp     $007d84
+
+; Per-frame HUD entry ($7dfa): skip HIGH SCORE ($7e0c..$7e42) in bar mode!
+hud_frame_entry:
+        movea.l $0018f2,a5
+        btst    #4,cfg_flags2+1(pc)
+        beq.s   .hfe_classic
+        moveq   #1,d4
+        jmp     $007e42
+.hfe_classic:
+        moveq   #9,d4
+        jmp     $007e00
+
+; Bonus flash ($7eaa): relocate onto black bar in bar mode
+hud_bonus_pos:
+        btst    #4,cfg_flags2+1(pc)
+        beq.s   .hbp_cl
+        bsr.w   hud_get_buf
+        clr.b   10(a1)                  ; force full white score redraw after yellow flash
+        lea     $73c1(a5),a2
+        bra.s   .hbp_go
+.hbp_cl:
+        lea     $1921(a5),a2
+.hbp_go:
+        moveq   #6,d1
+        jsr     $007590
+        jmp     $007eb4
+
+; TIME ($7edc): relocate onto black bar in bar mode (x=144, y=173 -> $6c68)
+hud_time_pos:
+        btst    #4,cfg_flags2+1(pc)
+        beq.s   .htp_cl
+        lea     $6c68(a5),a2
+        bra.s   .htp_go
+.htp_cl:
+        lea     $ae8(a5),a2
+.htp_go:
+        moveq   #1,d1
+        moveq   #5,d2
+        moveq   #1,d3
+        jmp     $007ee6
+
+; Top-left siren icon skip ($50e0) in bar mode
+siren_top_skip:
+        btst    #4,cfg_flags2+1(pc)
+        beq.s   .sts_cl
+        jmp     $00510e
+.sts_cl:
+        lea     $003f9a,a6
+        moveq   #0,d1
+        jmp     $0050e6
 
 hud_score_diff:
-        move.l  $008618,d0
-        cmp.l   $00860a,d0
+        move.l  $00861c,d0
+        cmp.l   $00860e,d0
         beq.s   .sc_chk
-        move.l  d0,$00860a
-        move.b  #3,$008602
+        move.l  d0,$00860e
+        move.b  #3,$008603
 .sc_chk:
-        move.b  $008602,d6
+        move.b  $008603,d6
         beq.s   .sc_done
-        subq.b  #1,$008602
-        lea     $008618,a0
-        lea     $a21(a5),a2
+        subq.b  #1,$008603
+        lea     $00861c,a0
+        btst    #4,cfg_flags2+1(pc)
+        beq.s   .sc_p_cl
+        lea     $73c1(a5),a2
+        bra.s   .sc_p_ok
+.sc_p_cl:
+        lea     $1421(a5),a2
+.sc_p_ok:
         moveq   #6,d1
         moveq   #$d,d2
         moveq   #1,d3
@@ -2080,23 +2505,23 @@ hud_score_diff:
         tst.b   10(a1)
         bne.s   .sc_diff
         jsr     $007590
-        move.l  $008618,(a1)
+        move.l  $00861c,(a1)
         move.b  #1,10(a1)
         bra.s   .sc_done
 .sc_diff:
         move.l  (a1),d0
-        cmp.l   $008618,d0
+        cmp.l   $00861c,d0
         beq.s   .sc_done
         move.l  a4,-(a7)
         lea     $0075ba,a4
         bsr.w   hud_diff_draw
         movea.l (a7)+,a4
-        move.l  $008618,-4(a1)          ; save updated score in cache slot!
+        move.l  $00861c,-4(a1)          ; save updated score in cache slot!
         bra.s   .sc_done
 .sc_orig:
         jsr     $007590
 .sc_done:
-        jmp     $007e42
+        jmp     $007e78
 
 hud_dist_diff:
         move.w  $008622,d0
@@ -2109,7 +2534,13 @@ hud_dist_diff:
         beq.s   .di_done
         subq.b  #1,$008605
         lea     $008622,a0
+        btst    #4,cfg_flags2+1(pc)
+        beq.s   .di_p_cl
+        lea     $6d50(a5),a2
+        bra.s   .di_p_ok
+.di_p_cl:
         lea     $589(a5),a2
+.di_p_ok:
         moveq   #3,d1
         moveq   #$d,d2
         moveq   #1,d3
@@ -2149,7 +2580,13 @@ hud_speed_diff:
         beq.s   .sp_done
         subq.b  #1,$008606
         lea     $008624,a0
+        btst    #4,cfg_flags2+1(pc)
+        beq.s   .sp_p_cl
+        lea     $6e59(a5),a2
+        bra.s   .sp_p_ok
+.sp_p_cl:
         lea     $f79(a5),a2
+.sp_p_ok:
         moveq   #2,d1
         moveq   #4,d2
         moveq   #1,d3
@@ -2178,144 +2615,39 @@ hud_speed_diff:
 .sp_done:
         jmp     $007f56
 
-; ---------------------------------------------------------------------------
-; M2-3. Pre-baked "STAGE <N>" transparent stamp (hooked at $007f56)
-;       Planar layout at STAGE_STAMP ($0be580): [inv_mask, p0, p2, p3] (64 B each)
-;       Uses STE Blitter (OP=1 mask + 3 OP=7 plane ORs); p1 strictly 0 for cols 1,4,13.
-; ---------------------------------------------------------------------------
-stage_stamp:
-        btst    #1,cfg_flags2+1(pc)
-        beq.w   ss_orig
-        tst.b   has_blitter
-        beq.w   ss_orig
-        move.w  $001904,d0
-        cmp.w   stg_cached_num(pc),d0
-        beq.s   .ss_blit
-        bsr.w   bake_stage_stamp
-.ss_blit:
-        lea     $7380(a5),a3
-        lea     STAGE_STAMP,a1
+; Shared aligned Blitter setup + 4 mask AND passes (OP=1), leaves OP=7 & a3=+0
+; Inputs: a1=mask, a3=dst, d3=x_count, d5=dst_y_inc, d7=y_count; clobbers d0
+blt_aligned_4mask:
         move.b  #2,BLT_HOP.w
         move.w  #2,BLT_SRC_XINC.w
         move.w  #2,BLT_SRC_YINC.w
         move.w  #8,BLT_DST_XINC.w
-        move.w  #136,BLT_DST_YINC.w
+        move.w  d5,BLT_DST_YINC.w
         move.w  #$ffff,d0
         move.w  d0,BLT_ENDMASK1.w
         move.w  d0,BLT_ENDMASK2.w
         move.w  d0,BLT_ENDMASK3.w
         clr.b   BLT_SKEW.w
-        move.w  #4,BLT_XCOUNT.w
-        ; 4 mask AND passes (OP=1)
+        move.w  d3,BLT_XCOUNT.w
         move.b  #1,BLT_OP.w
-        move.l  a1,BLT_SRC_ADDR.w
+        moveq   #3,d0
+.ba4:   move.l  a1,BLT_SRC_ADDR.w
         move.l  a3,BLT_DST_ADDR.w
-        move.w  #8,BLT_YCOUNT.w
-        move.b  #$c0,BLT_CTRL.w
+        move.w  d7,BLT_YCOUNT.w
+        bsr.w   blt_run
         addq.l  #2,a3
-        move.l  a1,BLT_SRC_ADDR.w
-        move.l  a3,BLT_DST_ADDR.w
-        move.w  #8,BLT_YCOUNT.w
-        move.b  #$c0,BLT_CTRL.w
-        addq.l  #2,a3
-        move.l  a1,BLT_SRC_ADDR.w
-        move.l  a3,BLT_DST_ADDR.w
-        move.w  #8,BLT_YCOUNT.w
-        move.b  #$c0,BLT_CTRL.w
-        addq.l  #2,a3
-        move.l  a1,BLT_SRC_ADDR.w
-        move.l  a3,BLT_DST_ADDR.w
-        move.w  #8,BLT_YCOUNT.w
-        move.b  #$c0,BLT_CTRL.w
-        subq.l  #6,a3
-        ; 3 plane OR passes (OP=7): p0->+0, p2->+4, p3->+6
+        dbra    d0,.ba4
+        subq.l  #8,a3
         move.b  #7,BLT_OP.w
-        lea     64(a1),a1
-        move.l  a1,BLT_SRC_ADDR.w
-        move.l  a3,BLT_DST_ADDR.w
-        move.w  #8,BLT_YCOUNT.w
-        move.b  #$c0,BLT_CTRL.w
-        lea     64(a1),a1
-        addq.l  #4,a3
-        move.l  a1,BLT_SRC_ADDR.w
-        move.l  a3,BLT_DST_ADDR.w
-        move.w  #8,BLT_YCOUNT.w
-        move.b  #$c0,BLT_CTRL.w
-        lea     64(a1),a1
-        addq.l  #2,a3
-        move.l  a1,BLT_SRC_ADDR.w
-        move.l  a3,BLT_DST_ADDR.w
-        move.w  #8,BLT_YCOUNT.w
-        move.b  #$c0,BLT_CTRL.w
-        jmp     $007f7c
-
-bake_stage_stamp:
-        movem.l d0-d7/a0-a5,-(a7)
-        move.w  $001904,stg_cached_num
-        ; Pass 1: zero STG_SCRATCH (8*160 B), render STAGE <N> -> pure planes
-        lea     STG_SCRATCH,a0
-        moveq   #0,d0
-        move.w  #(8*160/4)-1,d7
-.bs_z:  move.l  d0,(a0)+
-        dbra    d7,.bs_z
-        lea     STG_SCRATCH,a2
-        lea     $008469,a0
-        moveq   #4,d2
-        moveq   #1,d3
-        jsr     $007682
-        lea     STG_SCRATCH+$18,a2
-        move.w  $001904,d0
-        addq.w  #1,d0
-        addi.w  #$30,d0
-        moveq   #$d,d2
-        moveq   #1,d3
-        jsr     $0076c8
-        ; Pass 2: fill STG_SCRATCH+1280 with $ff, render STAGE <N> -> (~mask | p)
-        lea     STG_SCRATCH+1280,a0
-        moveq   #-1,d0
-        move.w  #(8*160/4)-1,d7
-.bs_f:  move.l  d0,(a0)+
-        dbra    d7,.bs_f
-        lea     STG_SCRATCH+1280,a2
-        lea     $008469,a0
-        moveq   #4,d2
-        moveq   #1,d3
-        jsr     $007682
-        lea     STG_SCRATCH+1280+$18,a2
-        move.w  $001904,d0
-        addq.w  #1,d0
-        addi.w  #$30,d0
-        moveq   #$d,d2
-        moveq   #1,d3
-        jsr     $0076c8
-        ; Pack 8 rows x 4 words into planar [inv_mask(64), p0(64), p2(64), p3(64)]
-        lea     STG_SCRATCH,a0
-        lea     STG_SCRATCH+1280,a1
-        lea     STAGE_STAMP,a2
-        lea     64(a2),a3               ; p0
-        lea     128(a2),a4              ; p2
-        lea     192(a2),a5              ; p3
-        moveq   #7,d7
-.bs_p:
-        moveq   #3,d6
-.bs_w:
-        move.w  (a0)+,d0                ; p0
-        addq.l  #2,a0                   ; skip p1 (strictly 0 for colors 1,4,13)
-        move.w  (a0)+,d2                ; p2
-        move.w  (a0)+,d3                ; p3
-        move.w  (a1)+,d4
-        eor.w   d0,d4                   ; inv_mask = (on_ff ^ on_00)
-        addq.l  #6,a1
-        move.w  d4,(a2)+
-        move.w  d0,(a3)+
-        move.w  d2,(a4)+
-        move.w  d3,(a5)+
-        dbra    d6,.bs_w
-        lea     128(a0),a0
-        lea     128(a1),a1
-        dbra    d7,.bs_p
-        movem.l (a7)+,d0-d7/a0-a5
         rts
+
+; ---------------------------------------------------------------------------
+; M2-3. "STAGE <N>" hook ($007f56): 0 cycles/frame in bar mode (static bar!)
+; ---------------------------------------------------------------------------
+stage_stamp:
+        btst    #4,cfg_flags2+1(pc)
+        beq.s   ss_orig
+        jmp     $007f7c
 
 ss_orig:
         lea     $7380(a5),a2
@@ -2323,15 +2655,102 @@ ss_orig:
         jmp     $007f5e
 
 ; ---------------------------------------------------------------------------
-; M2-4. Pre-baked combined 1/2/3 turbo icon stamps (hooked at $00510e)
-;       Planar layout at TURBO_STAMP ($0be000):
-;         1-icon: +0,   W=2, 14r, 5 planes (56 B each = 280 B)
-;         2-icon: +280, W=3, 14r, 5 planes (84 B each = 420 B)
-;         3-icon: +700, W=5, 14r, 5 planes (140 B each = 700 B)
-;       Single STE Blitter draw per frame (skips all-zero planes)!
+; M2-4. Turbo icon stamps ($00510e)
+;       In bar mode: static per-buffer cache at y=177..190 (0 cyc/frm steady!)
+;       Works identically on ST, STE, and Mega STE (Blitter + CPU fallback).
 ; ---------------------------------------------------------------------------
 turbo_stamp:
         lea     $003f4c,a6
+        btst    #4,cfg_flags2+1(pc)
+        beq.w   .ts_classic
+        ; Clamp count 0..3
+        move.w  $0039f0,d0
+        cmp.w   #3,d0
+        ble.s   .tb_ok
+        moveq   #3,d0
+.tb_ok:
+        ; Buffer index 0, 1, or 2 from a5
+        moveq   #0,d1
+        cmpa.l  #BUF0,a5
+        beq.s   .tb_bi
+        moveq   #1,d1
+        cmpa.l  #BUF1,a5
+        beq.s   .tb_bi
+        moveq   #2,d1
+.tb_bi:
+        lea     turbo_bar_cnt(pc),a1
+        cmp.b   (a1,d1.w),d0
+        beq.w   .ts_done                ; unchanged on this buffer -> 0 work!
+        move.b  d0,(a1,d1.w)
+        ; Clear y=177..190, x=0..79 (5 words * 14 rows) on a5 to color 1 (black)
+        lea     177*160(a5),a3
+        move.l  #$ffff0000,d2
+        moveq   #0,d3
+        moveq   #13,d7
+.tb_cl: move.l  d2,(a3)+
+        move.l  d3,(a3)+
+        move.l  d2,(a3)+
+        move.l  d3,(a3)+
+        move.l  d2,(a3)+
+        move.l  d3,(a3)+
+        move.l  d2,(a3)+
+        move.l  d3,(a3)+
+        move.l  d2,(a3)+
+        move.l  d3,(a3)+
+        lea     120(a3),a3
+        dbra    d7,.tb_cl
+        tst.w   d0
+        beq.w   .ts_done
+        ; Ensure TURBO_STAMP is baked (always works even with y clip at 168!)
+        move.l  $10(a6),d1
+        add.w   $a(a6),d1
+        tst.b   turbo_valid
+        beq.s   .tb_bk
+        cmp.l   turbo_key(pc),d1
+        beq.s   .tb_dr
+.tb_bk: move.l  d1,turbo_key
+        move.b  #1,turbo_valid
+        bsr.w   bake_turbo_stamps
+.tb_dr: subq.w  #1,d0                   ; 0, 1, or 2
+        lea     .ts_meta(pc),a2
+        move.w  d0,d1
+        lsl.w   #3,d1
+        adda.w  d1,a2
+        move.w  (a2)+,d2                ; stamp offset
+        move.w  (a2)+,d3                ; W (2, 3, or 5)
+        move.w  (a2)+,d4                ; plane_sz (56, 84, or 140)
+        move.w  (a2)+,d5                ; dst_y_inc
+        lea     TURBO_STAMP,a1
+        adda.w  d2,a1
+        lea     177*160(a5),a3
+        lea     turbo_planes(pc),a2
+        move.b  (a2,d0.w),d6
+        tst.b   has_blitter
+        bne.w   .ts_blit
+        ; CPU fallback on solid color 1 background: p0 = inv_mask | stamp_p0, p1..3 = stamp_p1..3
+        move.w  #13,d7
+.tb_cr: move.w  d3,d2
+        subq.w  #1,d2
+.tb_cw: move.w  (a1),d0                 ; inv_mask
+        or.w    (a1,d4.w),d0            ; | p0
+        move.w  d0,(a3)+
+        lea     (a1,d4.w),a0
+        move.w  (a0,d4.w),(a3)+         ; p1
+        adda.w  d4,a0
+        move.w  (a0,d4.w),(a3)+         ; p2
+        adda.w  d4,a0
+        move.w  (a0,d4.w),(a3)+         ; p3
+        addq.l  #2,a1
+        dbra    d2,.tb_cw
+        move.w  d3,d2
+        lsl.w   #3,d2
+        move.w  #160,d0
+        sub.w   d2,d0
+        adda.w  d0,a3
+        dbra    d7,.tb_cr
+        bra.w   .ts_done
+
+.ts_classic:
         btst    #1,cfg_flags2+1(pc)
         beq.w   ts_orig
         tst.b   has_blitter
@@ -2376,42 +2795,10 @@ turbo_stamp:
         lea     178*160(a5),a3
         lea     turbo_planes(pc),a2
         move.b  (a2,d0.w),d6            ; nonzero plane bitmask (bits 0..3)
-
-        move.b  #2,BLT_HOP.w
-        move.w  #2,BLT_SRC_XINC.w
-        move.w  #2,BLT_SRC_YINC.w
-        move.w  #8,BLT_DST_XINC.w
-        move.w  d5,BLT_DST_YINC.w
-        move.w  #$ffff,d1
-        move.w  d1,BLT_ENDMASK1.w
-        move.w  d1,BLT_ENDMASK2.w
-        move.w  d1,BLT_ENDMASK3.w
-        clr.b   BLT_SKEW.w
-        move.w  d3,BLT_XCOUNT.w
-        ; 4 mask AND passes (OP=1)
-        move.b  #1,BLT_OP.w
-        move.l  a1,BLT_SRC_ADDR.w
-        move.l  a3,BLT_DST_ADDR.w
-        move.w  #14,BLT_YCOUNT.w
-        move.b  #$c0,BLT_CTRL.w
-        addq.l  #2,a3
-        move.l  a1,BLT_SRC_ADDR.w
-        move.l  a3,BLT_DST_ADDR.w
-        move.w  #14,BLT_YCOUNT.w
-        move.b  #$c0,BLT_CTRL.w
-        addq.l  #2,a3
-        move.l  a1,BLT_SRC_ADDR.w
-        move.l  a3,BLT_DST_ADDR.w
-        move.w  #14,BLT_YCOUNT.w
-        move.b  #$c0,BLT_CTRL.w
-        addq.l  #2,a3
-        move.l  a1,BLT_SRC_ADDR.w
-        move.l  a3,BLT_DST_ADDR.w
-        move.w  #14,BLT_YCOUNT.w
-        move.b  #$c0,BLT_CTRL.w
-        subq.l  #6,a3
+.ts_blit:
+        moveq   #14,d7
+        bsr.w   blt_aligned_4mask
         ; Plane OR passes (OP=7), skip any plane that is all zeros!
-        move.b  #7,BLT_OP.w
         moveq   #3,d2
 .ts_plp:
         adda.w  d4,a1
@@ -2419,8 +2806,8 @@ turbo_stamp:
         bcc.s   .ts_skp
         move.l  a1,BLT_SRC_ADDR.w
         move.l  a3,BLT_DST_ADDR.w
-        move.w  #14,BLT_YCOUNT.w
-        move.b  #$c0,BLT_CTRL.w
+        move.w  d7,BLT_YCOUNT.w
+        bsr.w   blt_run
 .ts_skp:
         addq.l  #2,a3
         dbra    d2,.ts_plp
@@ -2434,6 +2821,7 @@ turbo_stamp:
 bake_turbo_stamps:
         movem.l d0-d7/a0-a6,-(a7)
         ; Render combined 1, 2, 3 icons on 0 (STG_SCRATCH) and $ff (STG_SCRATCH+40)
+        ; NOTE: Temporarily zero y ($b2 -> 0) on $3f4c/$3f66/$3f80 so $5284 clip never clips them!
         lea     TURBO_STAMP,a1
         lea     turbo_planes(pc),a3
         moveq   #0,d4                   ; n = 0,1,2 -> count = 1,2,3
@@ -2454,18 +2842,20 @@ bake_turbo_stamps:
         dbra    d1,.bt_fw
         lea     120(a0),a0
         dbra    d7,.bt_f
-        ; Render count = d4+1 icons onto both buffers
+        ; Render count = d4+1 icons onto both buffers (with y=0 during bake!)
         lea     $003f4c,a6
         move.w  d4,d6
 .bt_ic:
         movem.l d6/a6,-(a7)
-        lea     STG_SCRATCH-178*160,a5
+        move.w  2(a6),-(a7)
+        clr.w   2(a6)
+        lea     STG_SCRATCH,a5
         lea     $00483e,a4
         jsr     $005262
-        movem.l (a7),d6/a6
-        lea     STG_SCRATCH+40-178*160,a5
+        lea     STG_SCRATCH+40,a5
         lea     $00483e,a4
         jsr     $005262
+        move.w  (a7)+,2(a6)
         movem.l (a7)+,d6/a6
         lea     $1a(a6),a6
         dbra    d6,.bt_ic
@@ -2575,11 +2965,6 @@ car_xor_b1:
         lea     $00041e00,a6
         jmp     $004e70
 
-car_inval:
-        dbra    d7,.ci_lp
-        rts
-.ci_lp: jmp     $004e74
-
 car_comp:
         lea     $0040a2,a4
         btst    #1,cfg_flags2+1(pc)
@@ -2648,13 +3033,17 @@ car_comp:
         lsl.w   #2,d1
         lea     CAR_COMP_BUF,a1
         adda.w  d1,a1
-        ; Compute screen dst a3 (same as $5ae4..$5b04)
+        ; Compute screen dst a3 (same as $5ae4..$5b04, shifted -30 px in bar mode!)
         movea.l a2,a6                   ; a6 = player car struct ($39fa)
         move.w  $c(a6),d7               ; height (32)
         moveq   #-16,d0
         and.w   (a6),d0
         asr.w   #1,d0
         move.w  2(a6),d1
+        btst    #4,cfg_flags2+1(pc)
+        beq.s   .cc_noy
+        subi.w  #30,d1
+.cc_noy:
         move.w  d1,d2
         add.w   d1,d1
         add.w   d1,d1
@@ -2664,59 +3053,19 @@ car_comp:
         lea     (a5,d0.w),a3
 
         ; STE Blitter draw: skew=0, x_count=4, y_count=d7, dst_y_inc=136
-        move.b  #2,BLT_HOP.w
-        move.w  #2,BLT_SRC_XINC.w
-        move.w  #2,BLT_SRC_YINC.w
-        move.w  #8,BLT_DST_XINC.w
-        move.w  #136,BLT_DST_YINC.w
-        move.w  #$ffff,d0
-        move.w  d0,BLT_ENDMASK1.w
-        move.w  d0,BLT_ENDMASK2.w
-        move.w  d0,BLT_ENDMASK3.w
-        clr.b   BLT_SKEW.w
-        move.w  #4,BLT_XCOUNT.w
-        ; 4 mask AND passes (OP=1, raw 0=opaque mask)
-        move.b  #1,BLT_OP.w
-        move.l  a1,BLT_SRC_ADDR.w
-        move.l  a3,BLT_DST_ADDR.w
-        move.w  d7,BLT_YCOUNT.w
-        move.b  #$c0,BLT_CTRL.w
-        addq.l  #2,a3
-        move.l  a1,BLT_SRC_ADDR.w
-        move.l  a3,BLT_DST_ADDR.w
-        move.w  d7,BLT_YCOUNT.w
-        move.b  #$c0,BLT_CTRL.w
-        addq.l  #2,a3
-        move.l  a1,BLT_SRC_ADDR.w
-        move.l  a3,BLT_DST_ADDR.w
-        move.w  d7,BLT_YCOUNT.w
-        move.b  #$c0,BLT_CTRL.w
-        addq.l  #2,a3
-        move.l  a1,BLT_SRC_ADDR.w
-        move.l  a3,BLT_DST_ADDR.w
-        move.w  d7,BLT_YCOUNT.w
-        move.b  #$c0,BLT_CTRL.w
-        subq.l  #6,a3
+        moveq   #4,d3
+        move.w  #136,d5
+        bsr.w   blt_aligned_4mask
         ; 3 plane OR passes (OP=7): p0->+0, p1->+2, p2->+4 (p3 always 0!)
-        move.b  #7,BLT_OP.w
-        lea     256(a1),a1
+        moveq   #2,d0
+.cc_p:  lea     256(a1),a1
         move.l  a1,BLT_SRC_ADDR.w
         move.l  a3,BLT_DST_ADDR.w
         move.w  d7,BLT_YCOUNT.w
-        move.b  #$c0,BLT_CTRL.w
-        lea     256(a1),a1
+        bsr.w   blt_run
         addq.l  #2,a3
-        move.l  a1,BLT_SRC_ADDR.w
-        move.l  a3,BLT_DST_ADDR.w
-        move.w  d7,BLT_YCOUNT.w
-        move.b  #$c0,BLT_CTRL.w
-        lea     256(a1),a1
-        addq.l  #2,a3
-        move.l  a1,BLT_SRC_ADDR.w
-        move.l  a3,BLT_DST_ADDR.w
-        move.w  d7,BLT_YCOUNT.w
-        move.b  #$c0,BLT_CTRL.w
-        jmp     $005002
+        dbra    d0,.cc_p
+        bra.w   car_attached_fx
 
 ; bake_car_comp: composite car (frame d0) + shadow into planar slot d1 (0..3)
 ; Preserves all regs except none (saves d0-d7/a0-a5).
@@ -2797,11 +3146,47 @@ bake_car_comp:
         rts
 
 cc_orig:
+        btst    #4,cfg_flags2+1(pc)
+        beq.s   .cco_cl
+        lea     $003ee4,a6
+        subi.w  #30,2(a6)
+        jsr     $005ad4
+        addi.w  #30,2(a6)
+        lea     $0039fa,a6
+        subi.w  #30,2(a6)
+        jsr     $005ad4
+        addi.w  #30,2(a6)
+        bra.s   car_attached_fx
+.cco_cl:
         lea     $003ee4,a6
         jsr     $005ad4
         lea     $0039fa,a6
         jsr     $005ad4
         jmp     $005002
+
+; Player car attached effects ($5002..$503e): shift Y -30 in bar mode
+car_attached_fx:
+        btst    #4,cfg_flags2+1(pc)
+        bne.s   .caf_bar
+        jmp     $005002
+.caf_bar:
+        lea     .caf_tbl(pc),a1
+        moveq   #4,d0
+.caf_lp:
+        movea.l (a1)+,a6
+        cmpi.w  #30,2(a6)
+        blt.s   .caf_next
+        movem.l d0/a1/a6,-(a7)
+        lea     $00483e,a4
+        subi.w  #30,2(a6)
+        jsr     $005262
+        movem.l (a7)+,d0/a1/a6
+        addi.w  #30,2(a6)
+.caf_next:
+        dbra    d0,.caf_lp
+        jmp     $0050ce
+.caf_tbl:
+        dc.l    $003fb4,$003fce,$003fe8,$00406a,$004084
 
 ; ---------------------------------------------------------------------------
 ; M2-6. Z-sort / sprite dispatch early-skip (hooked at $005042)
@@ -2823,4 +3208,165 @@ zsort_skip:
         jmp     $005048
 .zs_neg:
         jmp     $0051ac
+
+; ---------------------------------------------------------------------------
+; M4. Exact 2/3x World-Rate Physics Scaling (active ONLY when cfg_tick_vbls == 2)
+;     Keeps 25.0 fps (Mega STE / TT / Falcon) world-speed identical to 16.67 fps!
+; ---------------------------------------------------------------------------
+phys_speed_step:
+        cmpi.w  #2,cfg_tick_vbls
+        bne.s   .ps_orig
+        ; Scale signed 32-bit accel/decel delta d2 by 85/128 (0.6641)
+        move.l  d2,d0
+        asr.l   #1,d0
+        move.l  d2,d3
+        asr.l   #3,d3
+        add.l   d3,d0
+        asr.l   #2,d3
+        add.l   d3,d0
+        asr.l   #2,d3
+        add.l   d3,d0
+        move.l  d0,d2
+        add.l   d2,d1
+        bpl.s   .ps_p2
+        moveq   #0,d1
+.ps_p2: move.l  d1,$0092b6
+        swap    d1
+        moveq   #0,d0
+        move.w  d1,d0
+        move.l  d0,d1
+        divu.w  #$11,d1                 ; exact original floor(speed / 17)
+        andi.l  #$ffff,d1
+        add.l   d1,d1                   ; 2 * orig_step
+        add.w   z_frac(pc),d1           ; + remainder (0..2)
+        divu.w  #3,d1                   ; exact 2/3 of orig_step!
+        move.w  d1,$0092b4
+        swap    d1
+        move.w  d1,z_frac
+        jmp     $003272
+.ps_orig:
+        add.l   d2,d1
+        bpl.s   .ps_po
+        moveq   #0,d1
+.ps_po: move.l  d1,$0092b6
+        swap    d1
+        moveq   #0,d0
+        move.w  d1,d0
+        move.l  d0,d1
+        divu.w  #$11,d1
+        move.w  d1,$0092b4
+        jmp     $003272
+
+phys_traf_spd:
+        move.w  $00a820,d2
+        bne.s   .pt_37
+        tst.b   $0092d8
+        beq.s   .pt_norm
+.pt_37:
+        cmpi.w  #2,cfg_tick_vbls
+        bne.s   .pt_37o
+        subi.w  #$25,d1                 ; 2/3 of $37 (55 -> 37) at 25 fps
+        bra.s   .pt_chk
+.pt_37o:
+        subi.w  #$37,d1
+.pt_chk:
+        tst.w   d1
+        bpl.s   .pt_pos
+        jmp     $0087fc
+.pt_norm:
+        cmpi.w  #2,cfg_tick_vbls
+        bne.s   .pt_orig
+        tst.w   $18(a0)
+        bmi.s   .pt_orig
+        moveq   #0,d2
+        move.w  $18(a0),d2
+        add.w   d2,d2
+        move.w  d0,-(a7)
+        move.l  a1,-(a7)
+        lea     traf_rem(pc),a1
+        moveq   #0,d0
+        move.b  (a1,d7.w),d0
+        add.w   d0,d2
+        divu.w  #3,d2
+        sub.w   d2,d1
+        swap    d2
+        move.b  d2,(a1,d7.w)
+        movea.l (a7)+,a1
+        move.w  (a7)+,d0
+        tst.w   d1
+        bpl.s   .pt_pos
+        jmp     $0087fc
+.pt_orig:
+        sub.w   $18(a0),d1
+        bpl.s   .pt_pos
+        jmp     $0087fc
+.pt_pos:
+        jmp     $008804
+
+phys_crim_spd:
+        cmp.w   #$3ff0,d0
+        bge.s   .pc_sub
+        cmpi.w  #2,cfg_tick_vbls
+        bne.s   .pc_orig
+        tst.w   $18(a0)
+        bmi.s   .pc_orig
+        move.l  d2,-(a7)
+        moveq   #0,d2
+        move.w  $18(a0),d2
+        add.w   d2,d2
+        move.w  d0,-(a7)
+        moveq   #0,d0
+        move.b  crim_rem(pc),d0
+        add.w   d0,d2
+        move.w  (a7)+,d0
+        divu.w  #3,d2
+        add.w   d2,d0
+        swap    d2
+        move.b  d2,crim_rem
+        move.l  (a7)+,d2
+        bra.s   .pc_sub
+.pc_orig:
+        add.w   $18(a0),d0
+.pc_sub:
+        sub.w   $0092b4,d0
+        jmp     $008b92
+
+phys_score_gate:
+        cmpi.w  #2,cfg_tick_vbls
+        bne.s   .pg_go
+        tst.b   tick_2of3
+        beq.s   .pg_skp
+.pg_go: jsr     $01b2c2
+.pg_skp:
+        jmp     $001628
+
+phys_turbo_gate:
+        cmpi.w  #2,cfg_tick_vbls
+        bne.s   .tb_go
+        tst.b   tick_2of3
+        bne.s   .tb_go
+        tst.w   d0                      ; d0 > 0 -> Z=0, skip decrement
+        jmp     $003300
+.tb_go: subq.w  #1,d0
+        move.w  d0,$0039f2
+        jmp     $003300
+
+phys_steer_scale:
+        cmpi.w  #2,cfg_tick_vbls
+        bne.s   .st_go
+        tst.w   d1
+        ble.s   .st_go
+        moveq   #0,d0
+        move.b  steer_rem(pc),d0
+        add.w   d1,d0
+        add.w   d1,d0
+        divu.w  #3,d0
+        move.w  d0,d1
+        swap    d0
+        move.b  d0,steer_rem
+.st_go: tst.w   d3
+        bpl.s   .st_p
+        neg.w   d1
+.st_p:  add.w   d1,$0092ba
+        jmp     $0035a2
 

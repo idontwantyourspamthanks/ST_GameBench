@@ -47,3 +47,12 @@
 | OPSTEALE/README.TXT | 434 | 936c2c4f86af33e33693902f2531f9e6 |
 | OPSTEALE/SOLUTION.TXT | 8997 | ce6fe359333c047b3e60da289899b081 |
 | OPSTEALE/START.TOS | 8530 | 318f2b59965f39edda80c869be3e069c |
+
+## Run
+
+```sh
+tools/run.sh [ste|st|megaste|tt|falcon|orig]    # standard Hatari launcher (default: ste)
+tools/run_ste.sh                                # or run_st.sh, run_megaste.sh, run_tt.sh, run_falcon.sh, run_orig.sh
+tools/run_vhd.sh [ste|ste4|st|megaste|tt|falcon]   # standalone auto-booting .vhd from dist/
+tools/run_floppy.sh [ste|st|megaste|tt|falcon]     # 4-disk floppy set from dist/
+```
