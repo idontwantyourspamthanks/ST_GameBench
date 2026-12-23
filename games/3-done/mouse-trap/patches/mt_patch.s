@@ -620,9 +620,9 @@ hook_level_select:
         sf      has_clean_ring
         st      in_level_load
         btst    #0,3(a1)                ; flags bit 0: scrolling
-        beq.s   .flat
+        beq.w   .flat
         tst.b   can_scroll
-        beq.s   .flat
+        beq.w   .flat
         move.w  lvl_w,d1
         addq.w  #5,d1
         lsl.w   #3,d1
@@ -632,11 +632,18 @@ hook_level_select:
         move.l  d1,ring_copy
         mulu    #RING_LINES,d2
         move.l  d2,ring_slot
+        move.l  $436.w,d1               ; _memtop: usable RAM below TOS screen & BSS
+        cmp.l   PHYSTOP.w,d1
+        bls.s   .mtop_ok
         move.l  PHYSTOP.w,d1
+        subi.l  #$8000,d1               ; safety margin if _memtop looks uninitialized
+.mtop_ok:
+        subi.l  #$2000,d1               ; keep 8 KB headroom for user/supervisor stack
         subi.l  #RING0,d1
+        bcs.s   .flat
         move.l  d2,d0
         add.l   d2,d0
-        cmp.l   d1,d0                   ; at least 2 rings must fit below PHYSTOP
+        cmp.l   d1,d0                   ; at least 2 rings must fit safely below stack/screen
         bhi.s   .flat
         st      scroll
         add.l   d2,d0
@@ -1137,9 +1144,24 @@ hook_restore_all:
         move.w  ORIG+$a64,d5
         tst.b   clean
         beq.s   .all_go
-        bsr.s   .two
+        bsr.w   .two
         bra.s   .rest_p2
 .all_go:
+        ; When clean==0 (e.g. 1 MB STE 2-ring scrolling or rope levels), sprites save/restore
+        ; the live screen. Draw order is enemies -> P1 -> P2, so restore P2 FIRST (LIFO),
+        ; then P1 (d6=0), then enemies (d6=1..count), preventing overlapping ghost trails!
+        tst.b   two_player
+        beq.s   .all_p1
+        tst.b   p2_dead
+        beq.s   .ag_p2
+        tst.b   p2_rest
+        beq.s   .all_p1
+        subq.b  #1,p2_rest
+.ag_p2: bsr     swap_p2_slot
+        moveq   #0,d0
+        jsr     ORIG+$32c
+        bsr     swap_p2_slot
+.all_p1:
         clr.w   d6
 .all:   tst.w   d6
         bne.s   .all_r
@@ -1154,6 +1176,7 @@ hook_restore_all:
         jsr     ORIG+$32c
 .all_n: addq.w  #1,d6
         dbra    d5,.all
+        rts
 .rest_p2:
         tst.b   two_player
         beq.s   .r_out
