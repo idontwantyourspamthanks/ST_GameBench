@@ -1,5 +1,5 @@
 ; ---------------------------------------------------------------------------
-; Toyota Celica GT Rally — Clean GEMDOS Loader & Resident Runtime (v1.0)
+; Toyota Celica GT Rally — Clean GEMDOS Loader & Resident Runtime (v1.1)
 ; enhanced by dad_prg
 ;
 ; Loaded by TOS, relocates resident runtime (celica_rt) to $080000,
@@ -208,6 +208,25 @@ install_rt_and_boot:
         clr.b   RT_BASE+RT_OFF_CAMP_CUR
         clr.w   RT_BASE+RT_OFF_NCACHE
         move.l  #CACHE_BASE,RT_BASE+RT_OFF_CPTR
+
+        ; Copy 1990 WRC extended runtime + 12 palettes to EXT_BASE ($081a00)
+        lea     wrc_rt_src(pc),a0
+        lea     EXT_BASE.l,a1
+        move.l  #(wrc_rt_end-wrc_rt_src+3)/4-1,d0
+.cp_wrc:
+        move.l  (a0)+,(a1)+
+        dbra    d0,.cp_wrc
+
+        ; Record 1990 WRC season mode flag (flags bit 0)
+        clr.b   EXT_BASE+(wrc_mode_1990-wrc_rt_src)
+        clr.b   EXT_BASE+(wrc_cur_pal-wrc_rt_src)
+        move.w  #-1,EXT_BASE+(wrc_prev_cty-wrc_rt_src)
+        tst.b   ldr_camp_on
+        beq.s   .no_wrc_mode
+        btst.b  #0,ldr_camp_flags+1
+        beq.s   .no_wrc_mode
+        move.b  #1,EXT_BASE+(wrc_mode_1990-wrc_rt_src)
+.no_wrc_mode:
 
         ; Copy selected Group A car preset (32 B tuning + 16 B name = 48 B) into RT_BASE
         moveq   #0,d0
@@ -418,6 +437,22 @@ install_rt_and_boot:
         move.b  d3,RT_BASE+RT_OFF_CAMP_CNT
         move.b  ldr_camp_sel(pc),RT_BASE+RT_OFF_CAMP_SEL
         move.b  #1,RT_BASE+RT_OFF_CAMP_ON
+        ; Copy up to 12 stage names (16 B each) into EXT_ROUND_NMS
+        movea.l d4,a0
+        lea     EXT_BASE+(wrc_round_nms-wrc_rt_src),a1
+        moveq   #0,d0
+        move.b  d3,d0
+        cmpi.w  #12,d0
+        bls.s   .nm_ok
+        moveq   #12,d0
+.nm_ok: subq.w  #1,d0
+        bmi.s   .no_camp_load
+.nm_lp: movea.l a0,a2
+        moveq   #15,d1
+.nm_ch: move.b  (a2)+,(a1)+
+        dbra    d1,.nm_ch
+        adda.w  #16032,a0
+        dbra    d0,.nm_lp
 .no_camp_load:
 
         ; 3. Load FILES\RALLY into temporary high buffer (say $060000? no, right at $014000?
@@ -452,7 +487,7 @@ install_rt_and_boot:
         ; === POINT OF NO RETURN: mask IRQs, switch SP to safe high RAM, and jump to RT_BASE launcher ===
         ; (Must NOT execute or keep SP inside $000600..$016bd1, where RALLY copies!)
         move.w  #$2700,sr
-        lea     $081ff0.l,sp
+        lea     $03fff0.l,sp            ; safe stack well clear of EXT_BASE ($081a00..$081fe6) and RALLY ($040000)
         move.l  d5,RT_BASE+RT_OFF_RSZ
         jmp     RT_BASE+$18             ; rt_launch (runs from $080000, safe from RALLY copy!)
 
@@ -681,7 +716,7 @@ rt_launch:
         move.w  #$4e71,$00ba80.l
         move.w  #$4e71,$00ba82.l
 
-        ; 11. Discreet "enhanced by dad_prg v1.0" credit on What now ? menu ($010784)
+        ; 11. Discreet "enhanced by dad_prg v1.1" credit on What now ? menu ($010784)
         move.w  #$4eb9,$010784.l
         move.l  #RT_BASE+(rt_menu_credit-rt_src),$010786.l
 
@@ -801,9 +836,39 @@ rt_launch:
         move.w  #$4e71,$001148.l
         move.w  #$4e71,$00114a.l
         move.w  #$4e71,$00114c.l
-        ;     d) $006f92 (England palette variant: Day / Overcast / Dusk-Night)
-        move.w  #$4ef9,$006f92.l
-        move.l  #RT_BASE+(rt_camp_pal-rt_src),$006f94.l
+        ;     d) $006f7a (ALL 3 countries: custom 1990 WRC palette or stock!)
+        move.w  #$4ef9,$006f7a.l
+        move.l  #EXT_BASE+(wrc_camp_pal-wrc_rt_src),$006f7c.l
+        move.w  #$4e71,$006f80.l
+        ;     d2) $00e4d2 (England sky/grass raster table: shift wx>>1 & clamp 0..2!)
+        move.w  #$4ef9,$00e4d2.l
+        move.l  #RT_BASE+(rt_fix_sky_tbl-rt_src),$00e4d4.l
+        ;     e) 1990 WRC 12-round points championship hooks (only active when wrc_mode_1990 == 1)
+        tst.b   EXT_BASE+(wrc_mode_1990-wrc_rt_src)
+        beq.w   .no_camp_hooks
+        ;        - Reset points + prev terrain at New Championship ($010c22)
+        move.w  #$4eb9,$010c22.l
+        move.l  #EXT_BASE+(wrc_new_champ-wrc_rt_src),$010c24.l
+        ;        - Pre-stage banner: "Round XX: <Name>" ($01100e)
+        move.w  #$4ef9,$01100e.l
+        move.l  #EXT_BASE+(wrc_stg_banner-wrc_rt_src),$011010.l
+        ;        - Award 20-15-12-10-8-6-4-3-2-1 pts + sort standings ($0111fa)
+        move.w  #$4ef9,$0111fa.l
+        move.l  #EXT_BASE+(wrc_stage_end-wrc_rt_src),$0111fc.l
+        move.w  #$4e71,$011200.l
+        move.w  #$4e71,$011202.l
+        move.w  #$4e71,$011204.l
+        move.w  #$4e71,$011206.l
+        ;        - Standings header: "1990 WRC ROUND XX/12" ($011410) + lift banner cleanly above blue panel
+        move.w  #$4ef9,$011410.l
+        move.l  #EXT_BASE+(wrc_hdr-wrc_rt_src),$011412.l
+        move.w  #$7208,$011462.l
+        ;        - Driver row right column: " XX pts" ($011580)
+        move.w  #$4ef9,$011580.l
+        move.l  #EXT_BASE+(wrc_row_pts-wrc_rt_src),$011582.l
+        ;        - No cut Rounds 1..11; Championship Trophy after Round 12 ($011600)
+        move.w  #$4ef9,$011600.l
+        move.l  #EXT_BASE+(wrc_cut-wrc_rt_src),$011602.l
 .no_camp_hooks:
 
         ; 16. Apply selected Group A 1990 car tuning preset (zero runtime overhead!)
@@ -1275,7 +1340,7 @@ rt_proj_xy:
 
 ; ---------------------------------------------------------------------------
 ; rt_menu_credit: Replaces $010784 (lea $10796,a0; trap #1) on What now ? menu
-;   Prints the normal menu, then adds a discreet "enhanced by dad_prg v1.0".
+;   Prints the normal menu, then adds a discreet "enhanced by dad_prg v1.1".
 ; ---------------------------------------------------------------------------
 rt_menu_credit:
         lea     $010796.l,a0
@@ -1290,7 +1355,7 @@ rt_menu_credit:
         move.b  (sp)+,$09c4.w
         rts
 .mc_txt:
-        dc.b    $01,$0f,$02,$08,$b6,"enhanced by dad_prg v1.0",$1f,$00
+        dc.b    $01,$0f,$02,$08,$b6,"enhanced by dad_prg v1.1",$1f,$00
         even
 
 ; ---------------------------------------------------------------------------
@@ -2130,7 +2195,7 @@ rt_camp_stage:
 .cs_ch:
         moveq   #0,d1
         move.b  RT_BASE+RT_OFF_CAMP_CNT,d1
-        beq.s   .cs_ret
+        beq.w   .cs_ret
         divu.w  d1,d0
         swap    d0                      ; d0 = $115e % num_stages
 .cs_ok:
@@ -2158,11 +2223,13 @@ rt_camp_stage:
 .cs_w_ok:
         move.b  d0,RT_BASE+(camp_act_wx-rt_src)
         move.b  $18(a0),$0fb7.w         ; difficulty
+        move.b  $19(a0),EXT_BASE+(wrc_cur_pal-wrc_rt_src) ; custom pal_id (0=stock, 1..12=1990)
         lea     $20(a0),a0              ; 16,000 B raw $016ef6 data
         lea     $016ef6.l,a1
         move.w  #3999,d7
 .cs_cp: move.l  (a0)+,(a1)+
         dbra    d7,.cs_cp
+        jsr     EXT_BASE+(wrc_on_stage-wrc_rt_src)
 .cs_ret:
         rts
 
@@ -2172,23 +2239,346 @@ rt_camp_wx:
         sne.b   $0b16.w
         rts
 
-rt_camp_pal:
+; rt_fix_sky_tbl: Hook at $00e4d2 (replaces move.w (sp),d0; andi.w #7,d0)
+;   In CRG1 campaigns, wx bits 1..2 encode palette (0=Day,1=Overcast,2=Dusk/Night),
+;   and bit 0 is rain/snow. Stock $0e4d2 indexed $013278[wx & 7] (only 3 entries!),
+;   causing out-of-bounds garbage sky/grass on wx=3,4,5 (Portugal/Sanremo/RAC GB)!
+rt_fix_sky_tbl:
+        move.w  (sp),d0
+        lsr.w   #1,d0
+        andi.w  #3,d0
+        cmpi.w  #2,d0
+        bls.s   .fst_ok
+        moveq   #2,d0
+.fst_ok:
+        jmp     $00e4d8.l
+
+rt_car_preset:  ds.b    48
+rt_end:
+
+; ---------------------------------------------------------------------------
+; 1990 WRC Extended Runtime + Palettes (copied to EXT_BASE = $081a00)
+;   Sits cleanly between DMA_BUF ($081800..$0819ff) and CACHE_BASE ($082000).
+;   Zero a5/a6 usage (plain ST Timer A safe!).
+; ---------------------------------------------------------------------------
+EXT_BASE        equ     $081a00
+
+wrc_rt_src:
+wrc_pts_tbl:    dc.b    20,15,12,10,8,6,4,3,2,1
+wrc_mode_1990:  dc.b    0
+wrc_cur_pal:    dc.b    0
+wrc_prev_cty:   dc.w    -1
+wrc_drv_pts:    ds.w    34              ; 68 B: championship pts for drivers 0..33
+wrc_round_nms:  ds.b    12*16           ; 192 B: stage names copied from .CRG
+
+; 12 curated 1990 WRC ST-Low palettes (12 x 32 B = 384 B, mirrors celicacamp.py!)
+wrc_pal_tbl:
+        ; 1. Monte-Carlo (Alpine snow/ice tarmac dusk)
+        dc.w    $000,$111,$223,$334,$445,$200,$300,$410,$003,$114,$650,$021,$031,$112,$667,$124
+        ; 2. Portugal (Wet terracotta clay & green hills)
+        dc.w    $000,$111,$222,$332,$443,$310,$420,$520,$114,$235,$650,$230,$340,$441,$552,$346
+        ; 3. Safari Kenya (Red African earth, scorching sky)
+        dc.w    $000,$111,$211,$321,$532,$300,$410,$520,$026,$247,$760,$631,$130,$240,$521,$357
+        ; 4. Tour de Corse (Bright Mediterranean cliff tarmac)
+        dc.w    $000,$111,$222,$444,$555,$200,$310,$410,$016,$047,$760,$031,$141,$251,$362,$257
+        ; 5. Acropolis (Bleached Greek limestone dust)
+        dc.w    $000,$111,$222,$443,$665,$200,$310,$420,$026,$147,$760,$654,$230,$340,$543,$357
+        ; 6. New Zealand (Lush emerald misty gravel)
+        dc.w    $000,$111,$222,$333,$444,$200,$300,$410,$124,$235,$650,$031,$042,$052,$162,$245
+        ; 7. Argentina (Ochre Andean highlands, overcast)
+        dc.w    $000,$111,$222,$332,$543,$200,$310,$420,$113,$335,$650,$542,$131,$241,$431,$345
+        ; 8. 1000 Lakes Finland (Bright Nordic pine forest)
+        dc.w    $000,$111,$222,$444,$555,$200,$310,$420,$025,$257,$760,$030,$140,$151,$261,$367
+        ; 9. Australia (Red outback bauxite, dusk sky)
+        dc.w    $000,$111,$210,$421,$532,$300,$410,$620,$214,$523,$750,$621,$130,$230,$410,$534
+        ; 10. Sanremo (Golden autumn Italian dusk)
+        dc.w    $000,$111,$221,$332,$443,$300,$410,$520,$103,$422,$750,$220,$320,$430,$540,$423
+        ; 11. Cote d'Ivoire (Humid tropical mud & rain)
+        dc.w    $000,$111,$211,$321,$432,$200,$310,$410,$123,$234,$650,$421,$030,$140,$321,$234
+        ; 12. Lombard RAC GB (Dark wet muddy forest night)
+        dc.w    $000,$000,$111,$222,$333,$100,$200,$310,$002,$013,$540,$010,$020,$120,$130,$023
+
+wrc_fn_eng:     dc.b    "objects",0
+wrc_fn_mex:     dc.b    "desert",0
+wrc_fn_fin:     dc.b    "norway",0
+wrc_s_rnd:      dc.b    "Round ",0
+wrc_s_hdr:      dc.b    "1990 WRC ROUND ",0
+wrc_s_fin:      dc.b    "1990 WRC FINAL STANDINGS",0
+wrc_s_pts:      dc.b    " pts",0
+        even
+
+; wrc_on_stage: Called from rt_camp_stage after loading stage metadata & $016ef6
+;   1) If $0fe6.w != prev_cty, reload objects/desert/norway -> $04ba42 from RAM cache!
+;   2) In 1990 WRC mode, clear $13f2[0..33] so every round ranks on THIS stage's time.
+wrc_on_stage:
+        movem.l d0-d1/a0-a1,-(sp)
+        move.w  $0fe6.w,d0
+        cmp.w   EXT_BASE+(wrc_prev_cty-wrc_rt_src),d0
+        beq.s   .os_t_ok
+        move.w  d0,EXT_BASE+(wrc_prev_cty-wrc_rt_src)
+        lea     EXT_BASE+(wrc_fn_eng-wrc_rt_src),a0
+        cmpi.w  #1,d0
+        bne.s   .os_n1
+        lea     EXT_BASE+(wrc_fn_mex-wrc_rt_src),a0
+        bra.s   .os_ld
+.os_n1: cmpi.w  #2,d0
+        bne.s   .os_ld
+        lea     EXT_BASE+(wrc_fn_fin-wrc_rt_src),a0
+.os_ld: lea     $04ba42.l,a1
+        moveq   #-1,d0
+        jsr     RT_BASE+$00.l           ; rt_load_file (instant RAM copy!)
+.os_t_ok:
+        tst.b   EXT_BASE+(wrc_mode_1990-wrc_rt_src)
+        beq.s   .os_ret
+        lea     $13f2.w,a0
+        moveq   #33,d0
+.os_cl: clr.l   (a0)+
+        dbra    d0,.os_cl
+.os_ret:
+        movem.l (sp)+,d0-d1/a0-a1
+        rts
+
+; wrc_camp_pal: Hook at $006f7a (handles ALL 3 terrain sets + custom 1990 pal_id!)
+wrc_camp_pal:
+        moveq   #0,d0
+        move.b  EXT_BASE+(wrc_cur_pal-wrc_rt_src),d0
+        beq.s   .wp_stk
+        cmpi.w  #12,d0
+        bhi.s   .wp_stk
+        subq.w  #1,d0
+        lsl.w   #5,d0                   ; x 32 B
+        lea     EXT_BASE+(wrc_pal_tbl-wrc_rt_src),a0
+        adda.w  d0,a0
+        move.w  $1e(a0),$0f2c.w
+        jmp     $006fdc.l
+.wp_stk:
+        move.w  $0fe6.w,d0
+        beq.s   .wp_eng
+        cmpi.w  #1,d0
+        bne.s   .wp_fin
+        lea     $013226.l,a0            ; Desert
+        bra.s   .wp_go
+.wp_fin:
+        lea     $013246.l,a0            ; Snow
+        bra.s   .wp_go
+.wp_eng:
         move.b  RT_BASE+(camp_act_wx-rt_src),d0
         lsr.b   #1,d0
         andi.w  #3,d0
         cmpi.w  #2,d0
-        bls.s   .cp_ok
+        bls.s   .wp_eok
         moveq   #2,d0
-.cp_ok:
+.wp_eok:
         add.w   d0,d0
         add.w   d0,d0
         lea     $006fb0.l,a0
         movea.l (a0,d0.w),a0
+.wp_go:
         move.w  $1e(a0),$0f2c.w
         jmp     $006fdc.l
 
-rt_car_preset:  ds.b    48
-rt_end:
+; wrc_new_champ: Hook at $010c22 (replaces move.w #0,$115e.w)
+wrc_new_champ:
+        clr.w   $115e.w
+        move.w  #-1,EXT_BASE+(wrc_prev_cty-wrc_rt_src)
+        lea     EXT_BASE+(wrc_drv_pts-wrc_rt_src),a0
+        moveq   #33,d0
+.nc_lp: clr.w   (a0)+
+        dbra    d0,.nc_lp
+        rts
+
+; wrc_stage_end: Hook at $0111fa (awards 20-15-12-10-8-6-4-3-2-1 + sorts by pts!)
+wrc_stage_end:
+        jsr     $01120a.l               ; compute & add stage times
+        jsr     $01136c.l               ; sort $1134a[0..33] ascending by $13f2[d].l
+        tst.b   EXT_BASE+(wrc_mode_1990-wrc_rt_src)
+        beq.w   .se_show
+        ; 1. Award 20-15-12-10-8-6-4-3-2-1 to top 10 non-retired finishers
+        lea     $01134a.l,a0            ; sorted driver indices
+        lea     $13f2.w,a1              ; driver status+time
+        lea     EXT_BASE+(wrc_pts_tbl-wrc_rt_src),a2
+        lea     EXT_BASE+(wrc_drv_pts-wrc_rt_src),a3
+        moveq   #0,d2                   ; rank 0..9
+        moveq   #33,d7                  ; scan all 34 slots
+.se_aw:
+        moveq   #0,d0
+        move.b  (a0)+,d0                ; driver id
+        cmpi.w  #33,d0
+        bhi.s   .se_nx
+        move.w  d0,d1
+        lsl.w   #2,d1
+        tst.b   0(a1,d1.w)              ; retired?
+        bne.s   .se_nx
+        moveq   #0,d3
+        move.b  0(a2,d2.w),d3           ; points for rank d2
+        add.w   d0,d0
+        add.w   d3,0(a3,d0.w)
+        addq.w  #1,d2
+        cmpi.w  #10,d2
+        bhs.s   .se_sort
+.se_nx: dbra    d7,.se_aw
+.se_sort:
+        ; 2. Bubble-sort $1134a[0..33] by wrc_drv_pts DESC (tie-break by $13f2 ASC)
+        moveq   #32,d7
+.se_o:  lea     $01134a.l,a0
+        moveq   #32,d6
+.se_i:  moveq   #0,d0
+        move.b  (a0),d0
+        moveq   #0,d1
+        move.b  1(a0),d1
+        move.w  d0,d2
+        add.w   d2,d2
+        move.w  0(a3,d2.w),d4           ; pts[a]
+        move.w  d1,d3
+        add.w   d3,d3
+        move.w  0(a3,d3.w),d5           ; pts[b]
+        cmp.w   d4,d5
+        bhi.s   .se_sw
+        bne.s   .se_ok
+        add.w   d2,d2
+        add.w   d3,d3
+        move.l  0(a1,d2.w),d4
+        cmp.l   0(a1,d3.w),d4
+        bls.s   .se_ok
+.se_sw: move.b  d1,(a0)
+        move.b  d0,1(a0)
+.se_ok: addq.l  #1,a0
+        dbra    d6,.se_i
+        dbra    d7,.se_o
+.se_show:
+        jsr     $0113c8.l               ; draw standings screen
+        jmp     $011600.l               ; end-of-country / end-of-season check
+
+; wrc_stg_banner: Hook at $01100e ("Round XX: <Name>" in 1990 WRC mode)
+wrc_stg_banner:
+        tst.b   EXT_BASE+(wrc_mode_1990-wrc_rt_src)
+        bne.s   .sb_90
+        move.w  $0fe6.w,d0
+        add.w   d0,d0
+        add.w   d0,d0
+        jmp     $011014.l
+.sb_90: lea     EXT_BASE+(wrc_s_rnd-wrc_rt_src),a0
+.sb_c1: move.b  (a0)+,d0
+        beq.s   .sb_nm
+        move.b  d0,(a1)+
+        bra.s   .sb_c1
+.sb_nm: move.w  $115e.w,d0
+        addq.w  #1,d0
+        bsr.w   wrc_put_dec2
+        move.b  #':',(a1)+
+        move.b  #' ',(a1)+
+        move.w  $115e.w,d0
+        cmpi.w  #11,d0
+        bls.s   .sb_ok
+        moveq   #11,d0
+.sb_ok: lsl.w   #4,d0                   ; x 16 B
+        lea     EXT_BASE+(wrc_round_nms-wrc_rt_src),a0
+        adda.w  d0,a0
+        moveq   #15,d1
+.sb_c2: move.b  (a0)+,d0
+        beq.s   .sb_dn
+        move.b  d0,(a1)+
+        dbra    d1,.sb_c2
+.sb_dn: jmp     $01103a.l
+
+; wrc_hdr: Hook at $011410 ("1990 WRC ROUND XX/12" or "1990 WRC FINAL STANDINGS")
+wrc_hdr:
+        tst.b   EXT_BASE+(wrc_mode_1990-wrc_rt_src)
+        bne.s   .wh_90
+        move.w  $115e.w,d0
+        addq.w  #1,d0
+        jmp     $011416.l
+.wh_90: move.w  $115e.w,d0
+        cmpi.w  #11,d0
+        blo.s   .wh_rd
+        lea     EXT_BASE+(wrc_s_fin-wrc_rt_src),a0
+.wh_cf: move.b  (a0)+,d0
+        beq.s   .wh_dn
+        move.b  d0,(a1)+
+        bra.s   .wh_cf
+.wh_rd: lea     EXT_BASE+(wrc_s_hdr-wrc_rt_src),a0
+.wh_cr: move.b  (a0)+,d0
+        beq.s   .wh_rn
+        move.b  d0,(a1)+
+        bra.s   .wh_cr
+.wh_rn: move.w  $115e.w,d0
+        addq.w  #1,d0
+        bsr.w   wrc_put_dec2
+        move.b  #'/',(a1)+
+        move.b  #'1',(a1)+
+        move.b  #'2',(a1)+
+.wh_dn: jmp     $011458.l
+
+; wrc_row_pts: Hook at $011580 (" XXX pts" in 1990 WRC mode)
+wrc_row_pts:
+        tst.b   EXT_BASE+(wrc_mode_1990-wrc_rt_src)
+        bne.s   .rp_90
+        move.w  d4,d0
+        add.w   d0,d0
+        add.w   d0,d0
+        jmp     $011586.l
+.rp_90: moveq   #0,d0
+        move.b  d4,d0
+        add.w   d0,d0
+        lea     EXT_BASE+(wrc_drv_pts-wrc_rt_src),a0
+        move.w  0(a0,d0.w),d0           ; pts 0..240
+        ; 3-digit decimal (e.g. "105 pts", " 20 pts", "  0 pts")
+        moveq   #0,d2                   ; had_nonzero
+        andi.l  #$0000ffff,d0
+        divu.w  #100,d0
+        tst.w   d0
+        beq.s   .rp_b1
+        moveq   #1,d2
+        addi.w  #'0',d0
+        move.b  d0,(a1)+
+        bra.s   .rp_t1
+.rp_b1: move.b  #' ',(a1)+
+.rp_t1: swap    d0
+        andi.l  #$0000ffff,d0
+        divu.w  #10,d0
+        tst.w   d0
+        bne.s   .rp_td
+        tst.b   d2
+        bne.s   .rp_td
+        move.b  #' ',(a1)+
+        bra.s   .rp_o1
+.rp_td: addi.w  #'0',d0
+        move.b  d0,(a1)+
+.rp_o1: swap    d0
+        addi.w  #'0',d0
+        move.b  d0,(a1)+
+        lea     EXT_BASE+(wrc_s_pts-wrc_rt_src),a0
+.rp_cp: move.b  (a0)+,d0
+        beq.s   .rp_dn
+        move.b  d0,(a1)+
+        bra.s   .rp_cp
+.rp_dn: rts
+
+; wrc_cut: Hook at $011600 (no elimination cuts Rounds 1..11; Trophy after Round 12!)
+wrc_cut:
+        tst.b   EXT_BASE+(wrc_mode_1990-wrc_rt_src)
+        bne.s   .wc_90
+        move.w  $115e.w,d0
+        addq.w  #1,d0
+        jmp     $011606.l
+.wc_90: cmpi.w  #11,$115e.w
+        bhs.s   .wc_win
+        rts
+.wc_win:
+        jmp     $011a58.l
+
+; wrc_put_dec2: writes 2-digit decimal d0.w (0..99) to (a1)+
+wrc_put_dec2:
+        andi.l  #$000000ff,d0
+        divu.w  #10,d0
+        addi.w  #'0',d0
+        move.b  d0,(a1)+
+        swap    d0
+        addi.w  #'0',d0
+        move.b  d0,(a1)+
+        rts
+
+wrc_rt_end:
 
 ; ---------------------------------------------------------------------------
 ; Boot Menu + Campaign Disk Browser (pure TOS/GEMDOS, discarded at boot!)
@@ -2218,54 +2608,54 @@ boot_menu:
         ; Copy clean Celica GT-Four backdrop + apply exact MENUBACK palette
         bsr.w   bm_draw_bg
 
-        ; Draw authentic Gremlin beveled royal-blue dithered rally panel (x=32..287, y=28..164, word-aligned!)
+        ; Draw authentic Gremlin beveled royal-blue dithered rally panel (x=32..287, y=26..168, word-aligned!)
         move.w  #32,d0
-        move.w  #28,d1
+        move.w  #26,d1
         move.w  #287,d2
-        move.w  #164,d3
+        move.w  #168,d3
         bsr.w   bm_draw_panel
 
         ; Title (centered white + yellow subtitle, crisp black drop shadow)
         moveq   #72,d0
-        moveq   #38,d1
+        moveq   #34,d1
         moveq   #15,d2                  ; white
         lea     bm_t_main(pc),a0
         bsr.w   gfx_puts
         moveq   #96,d0
-        moveq   #49,d1
+        moveq   #45,d1
         moveq   #1,d2                   ; yellow
         lea     bm_t_sub(pc),a0
         bsr.w   gfx_puts
 
-        ; Subtle horizontal divider inside box (y=61)
+        ; Subtle horizontal divider inside box (y=56)
         move.w  #44,d0
-        move.w  #61,d1
+        move.w  #56,d1
         move.w  #275,d2
         moveq   #2,d3                   ; dark navy
         bsr.w   gfx_hline
         move.w  #44,d0
-        move.w  #62,d1
+        move.w  #57,d1
         move.w  #275,d2
         moveq   #6,d3                   ; electric blue
         bsr.w   gfx_hline
 
-        ; Menu options (white unselected, bright RED active + yellow chevrons!)
+        ; Menu options (5 rows: OG, 1990 WRC Season, Campaign Disk, Editor, Car)
         moveq   #0,d5
 .bm_lp:
         move.w  d5,d1
-        mulu.w  #15,d1
-        addi.w  #70,d1                  ; y = 70, 85, 100, 115
+        mulu.w  #13,d1
+        addi.w  #64,d1                  ; y = 64, 77, 90, 103, 116
         moveq   #15,d2                  ; white
         cmp.w   d5,d6
         bne.s   .bm_nc
         moveq   #14,d2                  ; bright RED (matches "Practice a track"!)
-        ; Draw dark-navy highlight bar behind active row (x=36..283, 12px tall)
+        ; Draw dark-navy highlight bar behind active row (x=36..283, 11px tall)
         move.w  d1,-(sp)
         move.w  #36,d0
         subq.w  #2,d1
         move.w  #283,d2
         move.w  d1,d3
-        addi.w  #11,d3
+        addi.w  #10,d3
         moveq   #2,d4
         bsr.w   gfx_bar
         move.w  (sp)+,d1
@@ -2279,7 +2669,7 @@ boot_menu:
         moveq   #14,d2
 .bm_nc:
         moveq   #52,d0
-        cmpi.w  #3,d5
+        cmpi.w  #4,d5
         beq.s   .bm_car_row
         move.w  d5,d3
         add.w   d3,d3
@@ -2291,7 +2681,7 @@ boot_menu:
 .bm_car_row:
         move.w  d1,-(sp)
         move.w  d2,-(sp)
-        lea     bm_i3(pc),a0
+        lea     bm_i4(pc),a0
         bsr.w   gfx_puts
         moveq   #0,d3
         move.b  ldr_car(pc),d3
@@ -2306,10 +2696,10 @@ boot_menu:
         move.w  (sp)+,d1
 .bm_next:
         addq.w  #1,d5
-        cmpi.w  #4,d5
+        cmpi.w  #5,d5
         blt.w   .bm_lp
 
-        ; Car handling subtitle (centered yellow right under row 4, y=129)
+        ; Car handling subtitle (yellow right under row 5, y=131)
         moveq   #0,d3
         move.b  ldr_car(pc),d3
         add.w   d3,d3
@@ -2317,20 +2707,20 @@ boot_menu:
         lea     car_stats(pc),a0
         movea.l (a0,d3.w),a0
         moveq   #52,d0
-        move.w  #129,d1
+        move.w  #131,d1
         moveq   #1,d2                   ; yellow
         bsr.w   gfx_puts
 
-        ; Bottom controls hint inside panel (white, y=148)
+        ; Bottom controls hint inside panel (white, y=151)
         moveq   #44,d0
-        move.w  #148,d1
+        move.w  #151,d1
         moveq   #15,d2
         lea     bm_ftr(pc),a0
         bsr.w   gfx_puts
 
-        ; Discreet credit in bottom dark-blue band of MENUBACK (y=181, exact match to What now ?)
+        ; Discreet credit in bottom dark-blue band of MENUBACK (y=182, exact match to What now ?)
         moveq   #64,d0
-        move.w  #181,d1
+        move.w  #182,d1
         moveq   #15,d2
         lea     bm_cred(pc),a0
         bsr.w   gfx_puts
@@ -2353,10 +2743,12 @@ boot_menu:
         cmpi.b  #'1',d0
         beq.w   .bm_orig
         cmpi.b  #'2',d0
-        beq.w   .bm_camp
+        beq.w   .bm_1990
         cmpi.b  #'3',d0
-        beq.w   .bm_edit
+        beq.w   .bm_camp
         cmpi.b  #'4',d0
+        beq.w   .bm_edit
+        cmpi.b  #'5',d0
         beq.s   .bm_car_next
         cmpi.b  #$0d,d0                 ; Return
         beq.s   .bm_go
@@ -2367,11 +2759,11 @@ boot_menu:
 .bm_up:
         subq.w  #1,d6
         bpl.w   .bm_draw
-        moveq   #3,d6
+        moveq   #4,d6
         bra.w   .bm_draw
 .bm_dn:
         addq.w  #1,d6
-        cmpi.w  #4,d6
+        cmpi.w  #5,d6
         blt.w   .bm_draw
         moveq   #0,d6
         bra.w   .bm_draw
@@ -2390,13 +2782,28 @@ boot_menu:
         tst.w   d6
         beq.s   .bm_orig
         cmpi.w  #1,d6
-        beq.s   .bm_camp
+        beq.s   .bm_1990
         cmpi.w  #2,d6
+        beq.s   .bm_camp
+        cmpi.w  #3,d6
         beq.s   .bm_edit
         bra.s   .bm_car_next
 
 .bm_orig:
         clr.b   ldr_camp_on
+        clr.w   ldr_camp_flags
+        rts
+
+.bm_1990:
+        ; On 1 MB STE, open campaign browser so user can pick any round 01..12
+        cmpi.l  #$00180000,hw_phystop
+        blo.s   .bm_camp
+        lea     wrc_crg_path(pc),a0
+        bsr.w   camp_try_load_hdr
+        tst.w   d0
+        bmi.s   .bm_camp
+        clr.b   ldr_camp_sel
+        move.b  #1,ldr_camp_on
         rts
 
 .bm_camp:
@@ -3438,7 +3845,7 @@ camp_try_load_hdr:
         trap    #1
         addq.l  #8,sp
         tst.w   d0
-        bmi.s   .ct_err
+        bmi.w   .ct_err
         move.w  d0,d7
         pea     crg_hdr(pc)
         move.l  #64,-(sp)
@@ -3459,7 +3866,7 @@ camp_try_load_hdr:
         bne.s   .ct_err
         move.w  crg_hdr+8(pc),d0
         beq.s   .ct_err
-        cmpi.w  #10,d0
+        cmpi.w  #12,d0
         bhi.s   .ct_err
         lea     ldr_camp_path(pc),a2
 .ct_cp: move.b  (a3)+,d1
@@ -3468,6 +3875,7 @@ camp_try_load_hdr:
         move.b  crg_hdr+6(pc),ldr_camp_def_c
         move.b  crg_hdr+7(pc),ldr_camp_def_wx
         move.b  crg_hdr+9(pc),ldr_camp_cnt
+        move.w  crg_hdr+$0a(pc),ldr_camp_flags
         moveq   #0,d0
         movem.l (sp)+,d7/a2-a3
         rts
@@ -3488,14 +3896,15 @@ bm_t_main:      dc.b    "TOYOTA CELICA GT RALLY",0
 bm_t_sub:       dc.b    "ENHANCED EDITION",0
 bm_chev:        dc.b    ">",0
 bm_i0:          dc.b    "1. ORIGINAL GAME",0
-bm_i1:          dc.b    "2. LOAD CAMPAIGN DISK",0
-bm_i2:          dc.b    "3. TRACK & CAMPAIGN EDITOR",0
-bm_i3:          dc.b    "4. CAR: ",0
+bm_i1:          dc.b    "2. 1990 WRC SEASON",0
+bm_i2:          dc.b    "3. LOAD CAMPAIGN DISK",0
+bm_i3:          dc.b    "4. TRACK & CAMPAIGN EDITOR",0
+bm_i4:          dc.b    "5. CAR: ",0
 bm_ftr:         dc.b    "UP/DN Pick  ENTER Go  L/R Car",0
 bm_cred:        dc.b    "enhanced by dad_prg v1.1",0
 bm_noed_msg:    dc.b    "EDITOR.TOS missing! Key...",0
         even
-bm_items:       dc.l    bm_i0,bm_i1,bm_i2
+bm_items:       dc.l    bm_i0,bm_i1,bm_i2,bm_i3
 cb_hdr_t:       dc.b    "LOAD CAMPAIGN DISK",0
 cb_src_lbl:     dc.b    "SOURCE:",0
 cb_src_hd:      dc.b    "CAMPAIGN\",0
@@ -3511,6 +3920,7 @@ cb_pfx_hd:      dc.b    "CAMPAIGN\",0
 cb_pfx_fl:      dc.b    "A:\",0
 ed_path:        dc.b    "EDITOR.TOS",0
 test_crg_path:  dc.b    "CAMPAIGN\_TEST.CRG",0
+wrc_crg_path:   dc.b    "CAMPAIGN\1990WRC.CRG",0
 null_cmd:       dc.b    0,0
 null_env:       dc.b    0,0
         even
@@ -3522,6 +3932,7 @@ ldr_camp_cnt:   dc.b    0
 ldr_camp_sel:   dc.b    0
 ldr_car:        dc.b    0
         even
+ldr_camp_flags: dc.w    0
 cb_count:       dc.w    0
 crg_hdr:        ds.b    64
 cb_dta:         ds.b    44

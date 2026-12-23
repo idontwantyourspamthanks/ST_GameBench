@@ -14,7 +14,7 @@ from pathlib import Path
 ROOT = Path(__file__).resolve().parent.parent
 BUILD = ROOT / "build" / "game"
 DIST = ROOT / "dist"
-VERSION = "1.0"
+VERSION = "1.1"
 ST_NAME = f"ToyotaCelicaGTRally_v{VERSION}.st"
 MSA_NAME = f"ToyotaCelicaGTRally_v{VERSION}.msa"
 OUT_ZIP = DIST / f"ToyotaCelicaGTRally_Enhanced_v{VERSION}_Floppy.zip"
@@ -108,6 +108,13 @@ def build_floppy() -> Path:
             env=env,
             check=True,
         )
+        editor = BUILD / "EDITOR.TOS"
+        if editor.is_file():
+            subprocess.run(
+                ["mcopy", "-i", str(st_path), str(editor), "::EDITOR.TOS"],
+                env=env,
+                check=True,
+            )
         for p in sorted(files_dir.iterdir()):
             if p.is_file():
                 subprocess.run(

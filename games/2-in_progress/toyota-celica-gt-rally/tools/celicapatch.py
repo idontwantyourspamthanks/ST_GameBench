@@ -11,7 +11,7 @@ ROOT = Path(__file__).resolve().parent.parent
 ORIG_EMP = ROOT / "originals" / "Toyota Celica GT Rally (1990)(Gremlin)[cr Empire].st"
 BUILD = ROOT / "build" / "game"
 FILES = BUILD / "FILES"
-VERSION = "1.0"
+VERSION = "1.1"
 
 
 def read_chain_skew(img: bytes, side: int, start_trk: int, length: int) -> bytes:
@@ -148,6 +148,7 @@ def build_all() -> None:
     camp_dir = BUILD / "CAMPAIGN"
     camp_dir.mkdir(parents=True, exist_ok=True)
     celicacamp.build_sample_campaign(camp_dir / "DADPRG.CRG")
+    celicacamp.build_1990_season(camp_dir / "1990WRC.CRG")
 
 
 if __name__ == "__main__":

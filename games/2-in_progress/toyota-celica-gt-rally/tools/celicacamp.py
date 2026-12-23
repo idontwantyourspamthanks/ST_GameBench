@@ -42,7 +42,48 @@ SEG_COUNT = 500
 SEG_SIZE = 32
 STAGE_DATA_SIZE = SEG_COUNT * SEG_SIZE  # 16,000
 STAGE_REC_SIZE = STAGE_META_SIZE + STAGE_DATA_SIZE  # 16,032
-MAX_STAGES = 10
+MAX_STAGES = 12
+
+# 12 curated 1990 WRC round palettes (indices 0..15 match stock RALLY terrain slots!)
+# Each entry: (short_name, base_country, weather, diff, finish_seg, pal_id, 16-word ST palette)
+WRC_1990_ROUNDS = [
+    # 1. Monte-Carlo (Alpine snow/ice tarmac dusk — dark slate sky, crisp snow banks)
+    ("Monte-Carlo", 2, 1, 2, 260, 1,
+     (0x000,0x111,0x223,0x334,0x445,0x200,0x300,0x410,0x003,0x114,0x650,0x021,0x031,0x112,0x667,0x124)),
+    # 2. Portugal (Wet terracotta clay & green hills, overcast)
+    ("Portugal", 0, 3, 2, 280, 2,
+     (0x000,0x111,0x222,0x332,0x443,0x310,0x420,0x520,0x114,0x235,0x650,0x230,0x340,0x441,0x552,0x346)),
+    # 3. Safari Kenya (Red African earth, scorching clear sky)
+    ("Safari Kenya", 1, 0, 4, 360, 3,
+     (0x000,0x111,0x211,0x321,0x532,0x300,0x410,0x520,0x026,0x247,0x760,0x631,0x130,0x240,0x521,0x357)),
+    # 4. Tour de Corse (Bright Mediterranean cliff tarmac, crisp blue sky)
+    ("Tour de Corse", 0, 0, 3, 300, 4,
+     (0x000,0x111,0x222,0x444,0x555,0x200,0x310,0x410,0x016,0x047,0x760,0x031,0x141,0x251,0x362,0x257)),
+    # 5. Acropolis (Bleached Greek limestone dust, harsh sun)
+    ("Acropolis", 1, 0, 4, 320, 5,
+     (0x000,0x111,0x222,0x443,0x665,0x200,0x310,0x420,0x026,0x147,0x760,0x654,0x230,0x340,0x543,0x357)),
+    # 6. New Zealand (Lush emerald misty gravel, light rain)
+    ("New Zealand", 0, 1, 4, 300, 6,
+     (0x000,0x111,0x222,0x333,0x444,0x200,0x300,0x410,0x124,0x235,0x650,0x031,0x042,0x052,0x162,0x245)),
+    # 7. Argentina (Ochre Andean highlands, cool overcast)
+    ("Argentina", 1, 2, 5, 340, 7,
+     (0x000,0x111,0x222,0x332,0x543,0x200,0x310,0x420,0x113,0x335,0x650,0x542,0x131,0x241,0x431,0x345)),
+    # 8. 1000 Lakes Finland (Bright Nordic pine forest, dry fast gravel)
+    ("1000 Lakes", 0, 0, 5, 320, 8,
+     (0x000,0x111,0x222,0x444,0x555,0x200,0x310,0x420,0x025,0x257,0x760,0x030,0x140,0x151,0x261,0x367)),
+    # 9. Australia (Red outback bauxite gravel, bright dusk sky)
+    ("Australia", 1, 0, 6, 360, 9,
+     (0x000,0x111,0x210,0x421,0x532,0x300,0x410,0x620,0x214,0x523,0x750,0x621,0x130,0x230,0x410,0x534)),
+    # 10. Sanremo (Golden autumn Italian dusk, mixed gravel/tarmac)
+    ("Sanremo", 0, 4, 6, 320, 10,
+     (0x000,0x111,0x221,0x332,0x443,0x300,0x410,0x520,0x103,0x422,0x750,0x220,0x320,0x430,0x540,0x423)),
+    # 11. Cote d'Ivoire (Humid tropical mud & rain!)
+    ("Cote d'Ivoire", 1, 1, 7, 380, 11,
+     (0x000,0x111,0x211,0x321,0x432,0x200,0x310,0x410,0x123,0x234,0x650,0x421,0x030,0x140,0x321,0x234)),
+    # 12. Lombard RAC GB (Dark wet muddy British forest night finale!)
+    ("Lombard RAC GB", 0, 5, 7, 400, 12,
+     (0x000,0x000,0x111,0x222,0x333,0x100,0x200,0x310,0x002,0x013,0x540,0x010,0x020,0x120,0x130,0x023)),
+]
 
 COUNTRIES = {0: "England", 1: "Mexico (Desert)", 2: "Finland (Snow)"}
 WEATHER_NAMES = {
@@ -71,17 +112,19 @@ def pack_stage(
     country: int = 0xFF,
     weather: int = 0xFF,
     diff: int = 2,
+    pal_id: int = 0,
 ) -> bytes:
     assert len(raw_16000) == STAGE_DATA_SIZE
     assert 50 <= finish_seg <= 480
     meta = struct.pack(
-        ">20sHBBB7s",
+        ">20sHBBBB6s",
         pack_str(name, 20),
         finish_seg,
         country & 0xFF,
         weather & 0xFF,
         diff & 0xFF,
-        b"\x00" * 7,
+        pal_id & 0xFF,
+        b"\x00" * 6,
     )
     return meta + raw_16000
 
@@ -136,7 +179,7 @@ def parse_campaign(data: bytes) -> dict:
     stages = []
     for i in range(nstg):
         off = HEADER_SIZE + i * STAGE_REC_SIZE
-        name_b, fin, sc, sw, diff, _ = struct.unpack_from(">20sHBBB7s", data, off)
+        name_b, fin, sc, sw, diff, pal_id, _ = struct.unpack_from(">20sHBBBB6s", data, off)
         raw = data[off + STAGE_META_SIZE : off + STAGE_REC_SIZE]
         stages.append(
             {
@@ -145,6 +188,7 @@ def parse_campaign(data: bytes) -> dict:
                 "country": sc,
                 "weather": sw,
                 "diff": diff,
+                "pal_id": pal_id,
                 "raw": raw,
             }
         )
@@ -246,6 +290,68 @@ def gen_stage_raw(
                 oid, ang, dist = make_slot(oid, dx, dy)
             struct.pack_into(">hhh", buf, o + 8 + k * 6, oid, ang, dist)
     return bytes(buf)
+
+
+def build_1990_season(out_path: Path) -> None:
+    """Create the full 12-round 1990 WRC Season campaign (1990WRC.CRG)."""
+    # Hand-tuned driving character per round: (scenery_density, max_curv, hill_amp)
+    chars = [
+        (0.65, 132, 28),  # 1. Monte-Carlo: tight alpine hairpins & climbs
+        (0.70, 112, 24),  # 2. Portugal: flowing wet clay crests
+        (0.45, 88, 16),   # 3. Safari Kenya: fast open rough plains
+        (0.70, 148, 32),  # 4. Tour de Corse: 10,000 corners!
+        (0.55, 116, 26),  # 5. Acropolis: rocky technical climbs
+        (0.75, 108, 22),  # 6. New Zealand: sweeping cambered emerald bends
+        (0.50, 104, 30),  # 7. Argentina: high-altitude undulating ochre
+        (0.80, 96, 36),   # 8. 1000 Lakes: flat-out crests & jumps!
+        (0.48, 100, 18),  # 9. Australia: fast dusty outback sweepers
+        (0.72, 128, 26),  # 10. Sanremo: tight golden-autumn dusk tarmac
+        (0.55, 116, 20),  # 11. Cote d'Ivoire: slippery mud endurance
+        (0.78, 136, 28),  # 12. Lombard RAC GB: dark wet forest finale
+    ]
+    stages = []
+    for idx, (rname, country, wx, diff, fin, pal_id, _pal) in enumerate(WRC_1990_ROUNDS):
+        dens, max_c, h_amp = chars[idx]
+        rng = random.Random(199000 + idx * 37)
+        bends = []
+        pos = 14
+        while pos < fin - 26:
+            length = rng.randint(6, 16)
+            mag = rng.randint(36, max_c)
+            sign = rng.choice([-1, 1])
+            cval = sign * mag
+            note = (1 if mag <= 56 else (2 if mag <= 100 else 3)) if sign < 0 else (4 if mag <= 56 else (5 if mag <= 100 else 6))
+            bends.append((pos, length, cval, note))
+            pos += length + rng.randint(6, 14)
+        hills = []
+        hp = 20
+        while hp < fin - 32:
+            hlen = rng.randint(16, 30)
+            sval = rng.choice([-1, 1]) * rng.randint(max(8, h_amp // 2), h_amp)
+            hills.append((hp, hlen, sval))
+            hp += hlen + rng.randint(14, 28)
+        raw = gen_stage_raw(
+            country=country,
+            finish_seg=fin,
+            seed=1990100 + idx * 91,
+            bends=bends,
+            hills=hills,
+            scenery_density=dens,
+        )
+        stages.append(
+            pack_stage(rname, fin, raw, country=country, weather=wx, diff=diff, pal_id=pal_id)
+        )
+    blob = pack_campaign(
+        title="1990 WRC SEASON",
+        author="dad_prg",
+        country=2,
+        weather=1,
+        stages=stages,
+        flags=1,  # flag bit 0 = 1990 WRC 12-round points championship!
+    )
+    out_path.parent.mkdir(parents=True, exist_ok=True)
+    out_path.write_bytes(blob)
+    print(f"Wrote 1990 WRC season {out_path} ({len(blob):,} B, {len(stages)} rounds)")
 
 
 def build_sample_campaign(out_path: Path) -> None:
@@ -461,6 +567,9 @@ def main() -> int:
     p_samp = sub.add_parser("build-sample")
     p_samp.add_argument("out", type=Path)
 
+    p_1990 = sub.add_parser("build-1990")
+    p_1990.add_argument("out", type=Path)
+
     p_disk = sub.add_parser("make-disk")
     p_disk.add_argument("out_dir", type=Path)
     p_disk.add_argument("files", nargs="+", type=Path)
@@ -474,6 +583,8 @@ def main() -> int:
         print(f"[PASS] {args.file} is a valid CRG1 campaign.")
     elif args.cmd == "build-sample":
         build_sample_campaign(args.out)
+    elif args.cmd == "build-1990":
+        build_1990_season(args.out)
     elif args.cmd == "make-disk":
         make_campaign_disk(args.out_dir, args.files, args.name)
     return 0
