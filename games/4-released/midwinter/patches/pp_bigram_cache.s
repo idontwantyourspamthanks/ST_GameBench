@@ -1,9 +1,9 @@
 ; name: pp_bigram_cache
 ; default: yes
 ; image: HAGA
-; edit: $3228 2412
-; note: keeps PP's chunked disk cache on 68000 machines (ST, STE, Mega STE) with >= 4 MB RAM, so the
-; note: payload at $B3000 survives.  Same HAGA file as Midwinter 2 (md5 b34607ed...), hence the same bytes.
+; edit: $3228 2412b3c26f0a24896006
+; note: keeps PP's whole-image disk cache clear of the payload and TOS snapshot on 68000 machines
+; note: (ST, STE, Mega STE) with >= 4 MB RAM.  Same HAGA file as Midwinter 2 (md5 b34607ed...), hence the same bytes.
 ; note: MW2 evidence (the hang at the "Flames of Freedom" title): games/in_progress/midwinter2/work/notes/bigram.md.
 ; note: MW1: the images are $64000 bytes, so the whole-image cache would be $81000-$E5000 (work/notes/loading.md
 ; note: section 5, 4 MB boot of the original game), again over the payload.
@@ -26,10 +26,12 @@
 ; note:   $3238 move.l a0,4(a2) (chunk := image size) ; st.b 8(a2) (flag) ; ... ; $326e rts
 ; note:   $3254 d2 := HAGA+$83 (machine type, 5 = TT) -> TT-only record, else falls to $326e
 ; note:
-; note: Change: the 68000 branch of the whole-image block (first instruction at $3228,
-; note:   `move.l (a2),d2`) becomes `bra.b $3232`, i.e. 68000 machines with >= 4 MB
-; note:   use PP's $300100 whole-image cache ($300100-$364100 for 400 KB images), clear
-; note:   of the payload at $B3000 and HAGA's TOS snapshot ($3CD8BC / $3D89B4), avoiding
-; note:   200 KB chunk thrashing on real hardware.
+; note: Change: the 10-byte 68000 branch at $3228..$3231 becomes `move.l #$280100,(a2);
+; note:   bra.b $3238; nop`, so 68000 machines with >= 4 MB cache at $280100 ($280100-$2E4100
+; note:   for 400 KB images), clear of the payload at $B3000 and HAGA's TOS snapshot
+; note:   ($3CD8BC / $3D89B4) even with large resident ACSI/TOS/ACC drivers on real 4 MB
+; note:   hardware.  68020+ (TT/Falcon) keeps PP's original $300100 at $3232.
         org     HB+$3228
-        bra.b   HB+$3232
+        move.l  #$280100,(a2)
+        bra.b   HB+$3238
+        nop

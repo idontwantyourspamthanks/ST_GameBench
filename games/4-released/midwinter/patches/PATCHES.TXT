@@ -19,7 +19,10 @@ Changes vs the original HAGA release:
 - Direct controls: the mouse turns only while it moves; joystick/keyboard
   turn at a constant rate while held and stop on release.
 - No grey fading while loading.
-- Works with 4 MB and more RAM on ST/STE/Mega STE.
+- Works with 4 MB and more RAM on ST/STE/Mega STE (v1.3.2: 68000 whole-image
+  cache moved from $300100 to $280100 so large resident ACSI/TOS/ACC drivers
+  never collide with HAGA's TOS snapshot; 68020+ TT/Falcon keeps PP's original
+  $300100).
 - The game's anti-tamper checksum on the 3D models is not run (it guarded
   data nothing changes, and cost up to 7% of a frame).
 - Floppy set: the manual security check is skipped, as in the HD release.

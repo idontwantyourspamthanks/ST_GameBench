@@ -7,6 +7,12 @@ What it is
   start-up: fixed game speed, faster drawing, extra in-between pictures on machines with time to spare, a new top-bar HUD.
   The game files are PP's, unchanged.  PATCHES.TXT lists every change.
 
+v1.4.5
+  Fixed:
+  - Moved the 68000 4 MB HAGA whole-image disk cache from `$300100` to `$280100` (`$280100-$33C900`) in `pp_bigram_cache`, giving
+    large resident ACSI/TOS/ACC drivers (~256 KB extra headroom) room without colliding with HAGA's TOS snapshot (`$9c`) on
+    real 4 MB STE hardware. 68020+ (TT/Falcon) keeps PP's original `$300100`.
+
 v1.4.3
   Fixed:
   - Random gear-toggle and right-steer input corruption on real Atari STE hardware and STEem SSE (`tb_horiz`): when Timer B was

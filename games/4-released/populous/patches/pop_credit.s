@@ -1,6 +1,6 @@
 ; name: pop_credit
 ; default: yes
-; version: 1.1.2
+; version: 1.1.3
 ; prog: demo
 ; site: $b42a
 ; orig: 33fc00020004c576

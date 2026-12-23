@@ -23,12 +23,12 @@ Changes vs the original HAGA release:
 - Standing still, the 3D view is only redrawn when something in it changes
   (about 25 fps instead of 5 in the quiet scenes; identical picture).
 - Floppy set: the manual security check is skipped, as in the HD release.
-- fixed: >=4 MB hang. With 4 MB or more RAM on an ST/STE/Mega STE, earlier
-  patched builds stopped at the orange "Flames of Freedom" title. PP's loader
-  caches whole disk images in RAM from 4 MB up, which overwrote the patch code
-  (the unpatched game was fine). The patched build now keeps the loader's
-  200 KB chunked caching on those machines, as on 1-2 MB; loading takes a few
-  seconds longer than the unpatched game does at 4 MB. TT/Falcon are unchanged.
+- fixed: >=4 MB hang / real-hardware ACSI driver collision. On 4 MB or more RAM
+  (68000 ST/STE/Mega STE), PP's loader now caches whole disk images at $280100
+  ($280100-$334100, moved down from $300100 in v1.7.2), clear of both the patch
+  payload ($B3000-$B9FFF) and HAGA's TOS snapshot even with large resident
+  ACSI/TOS/ACC drivers (~256 KB extra headroom). 68020+ (TT/Falcon) keeps PP's
+  original $300100.
 - Atari Jaguar pad (new in v1.4; STE enhanced joystick ports, either port), in joystick mode: d-pad = stick,
   B = fire, A / C = < / > (nose down / up, dive / climb), Option = Esc (leave vehicle), Pause = P,
   keypad 1-9 / 0 = F1-F10, * / # = keypad - / +. Each button is read every 80 ms. Other machines run as before.

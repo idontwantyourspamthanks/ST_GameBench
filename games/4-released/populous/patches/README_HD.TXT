@@ -30,6 +30,9 @@ Changes against PP's release:
 - Falcon: the sound no longer crashes the title and the game; TT and Falcon run the patched game.
 - TT and Falcon: the mouse pointer is now shown in play (it was missing on the TT and flickered on the Falcon).
 - HAGA no longer overwrites the patch code on 4 MB machines.
+- v1.1.3: moved the 68000 4 MB HAGA whole-image disk cache from $300100 to $280100 ($280100-$300100), giving large resident
+  ACSI/TOS/ACC drivers (~256 KB extra headroom) room without colliding with HAGA's relocated loader or TOS snapshot on
+  real 4 MB STE hardware. 68020+ (TT/Falcon) keeps PP's original $300100.
 - A small credit line on the title menu.
 
 Every patch checks the original bytes it replaces first; if anything is not as expected, nothing is changed.

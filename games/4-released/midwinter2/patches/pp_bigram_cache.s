@@ -1,7 +1,7 @@
 ; name: pp_bigram_cache
 ; default: yes
 ; image: HAGA
-; edit: $3228 2412
+; edit: $3228 2412b3c26f0a24896006
 ; note: fixes the hang at the orange "Flames of Freedom" title on 68000 machines (ST, STE,
 ; note: Mega STE) with >= 4 MB RAM. Evidence and test log: work/notes/bigram.md.
 ; note:
@@ -23,10 +23,12 @@
 ; note:   $3238 move.l a0,4(a2) (chunk := image size) ; st.b 8(a2) (flag) ; ... ; $326e rts
 ; note:   $3254 d2 := HAGA+$83 (machine type, 5 = TT) -> TT-only record, else falls to $326e
 ; note:
-; note: Change: the 68000 branch of the whole-image block (first instruction at $3228,
-; note:   `move.l (a2),d2`) becomes `bra.b $3232`, i.e. 68000 machines with >= 4 MB
-; note:   use PP's $300100 whole-image cache ($300100-$3B4100 for 720 KB FFA-FFE images),
-; note:   clear of the payload at $B3000-$B9FFF and HAGA's TOS snapshot ($3CD8BC /
-; note:   $3D89B4), avoiding 200 KB chunk thrashing and audio stalls on real hardware.
+; note: Change: the 10-byte 68000 branch at $3228..$3231 becomes `move.l #$280100,(a2);
+; note:   bra.b $3238; nop`, so 68000 machines with >= 4 MB cache at $280100 ($280100-$334100
+; note:   for 720 KB FFA-FFE images), clear of the payload at $B3000-$B9FFF and HAGA's TOS
+; note:   snapshot ($3CD8BC / $3D89B4) even with large resident ACSI/TOS/ACC drivers on real
+; note:   4 MB hardware.  68020+ (TT/Falcon) keeps PP's original $300100 at $3232.
         org     HB+$3228
-        bra.b   HB+$3232
+        move.l  #$280100,(a2)
+        bra.b   HB+$3238
+        nop
