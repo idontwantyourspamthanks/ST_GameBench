@@ -8,6 +8,8 @@ This repository holds the tools, the patches and the full working notes. It does
 
 ## Running a game mission
 
+Run `./gb board` to generate the [development board](board/README.md). Edit a game card under `board/games/` to set its goals and mark work ready. Agents can request one item with `./gb board next --json`.
+
 Start with [the Gamebench workflow](tools/gamebench/README.md). Run `./gb list` to see projects, `./gb autopilot gods` to resume the Gods pilot, and `./gb next gods` to see the next task. Checks and captures stay local. A passing automated run leaves review and promotion with the project owner.
 
 ## Games

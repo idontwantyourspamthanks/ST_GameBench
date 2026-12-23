@@ -91,6 +91,7 @@ reports/
 **/*.ram
 # Files extracted from a game disk for study (game code/data)
 games/*/*/work/extracted/
+games/*/*/work/raw/
 
 # Queued games awaiting work (copyrighted)
 games/**/originals/

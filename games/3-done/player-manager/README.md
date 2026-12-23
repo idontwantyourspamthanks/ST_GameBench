@@ -1,7 +1,13 @@
-# Player Manager (v1.5)
+# Player Manager (v1.5.10)
+
+**v1.5.10** Fixed blue rectangles appearing over text when moving the mouse while
+editing names in the Custom Nation Editor.
+
+**v1.5.9** Fixed Custom Nation Editor text entry. Typed names display correctly and
+pressing Return keeps the edited value. Use Save Now to write the slot.
 
 **Original game:** Dino Dini / Anco Software (1990)  
-**Status:** Done (v1.5 released — Custom Nation Editor & Shareable `.PMN` Export/Import)  
+**Status:** Done (v1.5.10 released — Custom Nation Editor & Shareable `.PMN` Export/Import)  
 **Source:** PP's HAGA HD conversion (`originals/PLAYERME/`) + Atari ST *Kick Off 2* (`KRD`) + Amiga *Kick Off 2* audio/pitches  
 **Requirements:** **2 MB RAM minimum** (Atari STE / Mega STE 2 MB+ runs the 50 FPS Amiga STE engine; plain 2 MB+ ST auto-falls back to Classic v1.0 ST match mode)
 
@@ -83,12 +89,16 @@ bash tools/package.sh                           # HD zip + standalone 8 MB .vhd
 python3 tools/mkfloppy.py                       # 2-disk 800 KB DS/DD floppy set
 ```
 
-Outputs in `dist/` (latest packaged release: v1.4):
-- `PlayerManager_v1.4_patched_hd_<date>.zip` — HD folder
-- `PlayerManager_v1.4_patched_vhd_<date>.zip` — standalone 8 MB auto-booting `.vhd`
-- `PlayerManager_v1.4_disks_<date>.zip` — 2-disk 800 KB DS/DD (`80×10×2`) floppy set
+Outputs in `dist/` (latest packaged release: `v1.5.10`):
+- `PlayerManager_v1.5.10_patched_hd_<date>.zip` — HD folder
+- `PlayerManager_v1.5.10_patched_vhd_<date>.zip` — standalone 8 MB auto-booting `.vhd`
 
 ## Compatibility & Notes
 
-- Verified on **Hatari** and **MiSTerFPGA** across 2 MB & 4 MB Atari STE/ST with real ACSI `HDDRIVER` `.vhd` and the 2-disk 800 KB DS/DD floppy set.
+- Verified in **Hatari** across:
+  - **2 MB & 4 MB Atari STE (TOS 1.62) / Mega STE (TOS 2.06):** Full Enhanced `KO2STE.BIN` (50/60 Hz Amiga pitch + DMA audio).
+  - **2 MB+ Atari ST (TOS 1.04):** Classic ST match mode auto-fallback.
+  - **4 MB Atari TT 030 (TOS 3.06):** Classic ST 68030 match mode (no Blitter guard, 68030-clean `D15RF`/`D15RH` vectors, HAGA PMMU bypass, `$0d0000` overlay reload bounce).
+  - **14 MB Atari Falcon 030 (TOS 4.02, RGB & VGA):** Full Enhanced `KO2STE.BIN` with VIDEL ST-Low auto-switch, Falcon crossbar (`$ff8930`/`$ff8937`), cookie-free 68030 I+D `cflush`, and `$0d0000` overlay reload bounce. *(Minor cosmetic note: Falcon VGA menu is shifted ~30px right; RGB is centered.)*
+- Verified on **MiSTerFPGA** across 2 MB & 4 MB Atari STE/ST with real ACSI `HDDRIVER` `.vhd` and the 2-disk 800 KB DS/DD floppy set. *(Real TT/Falcon hardware verification remains open.)*
 - Includes real-hardware/MiSTer hardening: IKBD/VBL disarm during overlay loads, `XBIOS Ongibit($06)` floppy motor deselect, and 32-bit-clean HAGA RAM clamp.

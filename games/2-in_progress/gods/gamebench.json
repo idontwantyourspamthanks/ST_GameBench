@@ -147,6 +147,300 @@
       "timeout": 225
     },
     {
+      "id": "treasure-key",
+      "goal": "Operate both spike levers, collect the treasure key and verify it after travel and reopening the inventory. Carry it to the upper gallery.",
+      "needs": [
+        "build",
+        "ste-1mb"
+      ],
+      "inputs": [
+        "tests/play.py",
+        "//tools/stharness.py",
+        "//hd",
+        "//tos/TOS_1_62.img",
+        "tests/inventory.py",
+        "//tools/gameplay.py",
+        "tests/progression.py",
+        "//tools/waypoints.py",
+        "tests/gallery.py"
+      ],
+      "tools": [
+        "hatari",
+        "xdotool",
+        "Xvfb",
+        "mkfs.fat",
+        "mcopy"
+      ],
+      "command": [
+        "{python}",
+        "tests/play.py",
+        "1024",
+        "key"
+      ],
+      "timeout": 300
+    },
+    {
+      "id": "treasure-key-4mb",
+      "goal": "Operate both spike levers, collect the treasure key and verify it after travel and reopening the inventory. Carry it to the upper gallery. (STE 4 MB)",
+      "needs": [
+        "build",
+        "ste-4mb"
+      ],
+      "inputs": [
+        "tests/play.py",
+        "//tools/stharness.py",
+        "//hd",
+        "//tos/TOS_1_62.img",
+        "tests/inventory.py",
+        "//tools/gameplay.py",
+        "tests/progression.py",
+        "//tools/waypoints.py",
+        "tests/gallery.py"
+      ],
+      "tools": [
+        "hatari",
+        "xdotool",
+        "Xvfb",
+        "mkfs.fat",
+        "mcopy"
+      ],
+      "command": [
+        "{python}",
+        "tests/play.py",
+        "4096",
+        "key"
+      ],
+      "timeout": 300
+    },
+    {
+      "id": "world-key",
+      "goal": "Solve the gallery, spend both keys, verify World One Completed and move in world two.",
+      "needs": [
+        "build",
+        "treasure-key"
+      ],
+      "inputs": [
+        "tests/play.py",
+        "//tools/stharness.py",
+        "//hd",
+        "//tos/TOS_1_62.img",
+        "tests/inventory.py",
+        "//tools/gameplay.py",
+        "tests/progression.py",
+        "//tools/waypoints.py",
+        "tests/gallery.py",
+        "tests/world.py",
+        "//tools/visual_checkpoint.py"
+      ],
+      "tools": [
+        "hatari",
+        "xdotool",
+        "Xvfb",
+        "mkfs.fat",
+        "mcopy"
+      ],
+      "command": [
+        "{python}",
+        "tests/play.py",
+        "1024",
+        "world"
+      ],
+      "timeout": 440
+    },
+    {
+      "id": "world-key-4mb",
+      "goal": "Solve the gallery, spend both keys, verify World One Completed and move in world two.",
+      "needs": [
+        "build",
+        "treasure-key-4mb"
+      ],
+      "inputs": [
+        "tests/play.py",
+        "//tools/stharness.py",
+        "//hd",
+        "//tos/TOS_1_62.img",
+        "tests/inventory.py",
+        "//tools/gameplay.py",
+        "tests/progression.py",
+        "//tools/waypoints.py",
+        "tests/gallery.py",
+        "tests/world.py",
+        "//tools/visual_checkpoint.py"
+      ],
+      "tools": [
+        "hatari",
+        "xdotool",
+        "Xvfb",
+        "mkfs.fat",
+        "mcopy"
+      ],
+      "command": [
+        "{python}",
+        "tests/play.py",
+        "4096",
+        "world"
+      ],
+      "timeout": 440
+    },
+    {
+      "id": "trapdoor",
+      "goal": "Carry the silver key across World Two, open the trapdoor and land alive below it.",
+      "needs": [
+        "build",
+        "world-key"
+      ],
+      "inputs": [
+        "tests/play.py",
+        "//tools/stharness.py",
+        "//hd",
+        "//tos/TOS_1_62.img",
+        "tests/inventory.py",
+        "//tools/gameplay.py",
+        "tests/progression.py",
+        "//tools/waypoints.py",
+        "tests/gallery.py",
+        "tests/world.py",
+        "//tools/visual_checkpoint.py",
+        "tests/world_two.py",
+        "//tools/checkpoints.py"
+      ],
+      "tools": [
+        "hatari",
+        "xdotool",
+        "Xvfb",
+        "mkfs.fat",
+        "mcopy"
+      ],
+      "command": [
+        "{python}",
+        "tests/play.py",
+        "1024",
+        "world-two"
+      ],
+      "timeout": 540
+    },
+    {
+      "id": "trapdoor-4mb",
+      "goal": "Carry the silver key across World Two, open the trapdoor and land alive below it.",
+      "needs": [
+        "build",
+        "world-key-4mb"
+      ],
+      "inputs": [
+        "tests/play.py",
+        "//tools/stharness.py",
+        "//hd",
+        "//tos/TOS_1_62.img",
+        "tests/inventory.py",
+        "//tools/gameplay.py",
+        "tests/progression.py",
+        "//tools/waypoints.py",
+        "tests/gallery.py",
+        "tests/world.py",
+        "//tools/visual_checkpoint.py",
+        "tests/world_two.py",
+        "//tools/checkpoints.py"
+      ],
+      "tools": [
+        "hatari",
+        "xdotool",
+        "Xvfb",
+        "mkfs.fat",
+        "mcopy"
+      ],
+      "command": [
+        "{python}",
+        "tests/play.py",
+        "4096",
+        "world-two"
+      ],
+      "timeout": 540
+    },
+    {
+      "id": "stores",
+      "goal": "Deliver the vase in the stores, spend the gold key and verify World Two Completed and World Three arrival.",
+      "needs": [
+        "build",
+        "trapdoor"
+      ],
+      "inputs": [
+        "tests/play.py",
+        "//tools/stharness.py",
+        "//hd",
+        "//tos/TOS_1_62.img",
+        "tests/inventory.py",
+        "//tools/gameplay.py",
+        "tests/progression.py",
+        "//tools/waypoints.py",
+        "tests/gallery.py",
+        "tests/world.py",
+        "//tools/visual_checkpoint.py",
+        "tests/world_two.py",
+        "//tools/checkpoints.py",
+        "tests/stores.py"
+      ],
+      "tools": [
+        "hatari",
+        "xdotool",
+        "Xvfb",
+        "mkfs.fat",
+        "mcopy"
+      ],
+      "command": [
+        "{python}",
+        "tests/play.py",
+        "1024",
+        "stores"
+      ],
+      "timeout": 780
+    },
+    {
+      "id": "stores-4mb",
+      "goal": "Deliver the vase in the stores, spend the gold key and verify World Two Completed and World Three arrival.",
+      "needs": [
+        "build",
+        "trapdoor-4mb"
+      ],
+      "inputs": [
+        "tests/play.py",
+        "//tools/stharness.py",
+        "//hd",
+        "//tos/TOS_1_62.img",
+        "tests/inventory.py",
+        "//tools/gameplay.py",
+        "tests/progression.py",
+        "//tools/waypoints.py",
+        "tests/gallery.py",
+        "tests/world.py",
+        "//tools/visual_checkpoint.py",
+        "tests/world_two.py",
+        "//tools/checkpoints.py",
+        "tests/stores.py"
+      ],
+      "tools": [
+        "hatari",
+        "xdotool",
+        "Xvfb",
+        "mkfs.fat",
+        "mcopy"
+      ],
+      "command": [
+        "{python}",
+        "tests/play.py",
+        "4096",
+        "stores"
+      ],
+      "timeout": 780
+    },
+    {
+      "id": "world-three",
+      "goal": "Leave the shop, complete World Three and verify the level-one boss transition.",
+      "needs": [
+        "stores",
+        "stores-4mb"
+      ]
+    },
+    {
       "id": "progression",
       "goal": "Cover switches, deaths, restarts, bosses and level completion with normal input."
     },

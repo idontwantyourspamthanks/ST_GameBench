@@ -256,12 +256,18 @@ sensi_bridge_match:
         addq.l  #6,sp
 
         ; PM low RAM + TOS vectors + MFP + Shifter are now restored by SENSI_RUN!
-        ; Reload PMCODE.BIN ($010000..$025900) and re-apply PM hooks
+        ; Reload PMCODE.BIN ($010000..$025900) via safe buffer $080000 (above HAGA's
+        ; TOS 3.x/4.x low-RAM swap ceiling at $016868/$01e800!), then copy to $010000.
         jsr     $006946.w               ; PP HD mode
         lea     pm_code_fname(pc),a0
-        lea     $010000.l,a1
+        lea     $080000.l,a1
         move.l  #$015900,d0
         bsr.w   load_hd_file
+        lea     $080000.l,a0
+        lea     $010000.l,a1
+        move.w  #($015900/4-1),d0
+.cp_pmc:move.l  (a0)+,(a1)+
+        dbra    d0,.cp_pmc
         ; Restore PM mutable data 1 ($0219C0..$022100) AFTER PMCODE.BIN reload!
         lea     $100850.l,a0
         lea     $0219c0.l,a1
@@ -270,6 +276,7 @@ sensi_bridge_match:
         dbra    d0,.rs_d1
         jsr     $006942.w               ; restore PP PRD mode
         jsr     reapply_pm_hooks
+        bsr.w   sb_cflush_user          ; flush 68030 I+D cache after PMCODE.BIN copy + hook patch
 
         ; Re-hook PM's _vblqueue + IKBD vectors
         pea     restore_pm_vblq_ikbd(pc)
@@ -941,6 +948,42 @@ haga_fopen_hook:
         addq.l  #6,sp
         cmpi.w  #-14,d0
         beq.s   .hfh_sf
+        rts
+
+; ---------------------------------------------------------------------------
+; sb_cflush_user: Cookie-free 68020/030/040/060 I+D cache flush via Supexec
+; ---------------------------------------------------------------------------
+sb_cflush_user:
+        movem.l d0-d2/a0-a2,-(sp)
+        pea     .sb_cf_sup(pc)
+        move.w  #$26,-(sp)
+        trap    #14
+        addq.l  #6,sp
+        movem.l (sp)+,d0-d2/a0-a2
+        rts
+.sb_cf_sup:
+        movem.l d0-d1/a0-a3,-(sp)
+        movea.l sp,a2
+        movea.l $10.w,a1
+        movea.l $2c.w,a3
+        lea     .sb_cf_trap(pc),a0
+        move.l  a0,$10.w
+        move.l  a0,$2c.w
+        moveq   #0,d1
+        dc.w    $4e7a,$0002             ; movec cacr,d0
+        moveq   #1,d1
+        dc.w    $f4f8                   ; cpusha bc
+        bra.s   .sb_cf_done
+.sb_cf_trap:
+        movea.l a2,sp
+        tst.w   d1
+        beq.s   .sb_cf_done
+        ori.w   #$0808,d0
+        dc.w    $4e7b,$0002             ; movec d0,cacr
+.sb_cf_done:
+        move.l  a1,$10.w
+        move.l  a3,$2c.w
+        movem.l (sp)+,d0-d1/a0-a3
         rts
 
 ; ---------------------------------------------------------------------------

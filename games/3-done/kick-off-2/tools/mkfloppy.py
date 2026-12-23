@@ -1,12 +1,12 @@
 #!/usr/bin/env python3
-"""Build a single-disk 720 KB DS/DD Atari ST/STE floppy image (.st + .msa) for Kick Off 2 Enhanced v1.0.
+"""Build a single-disk 720 KB DS/DD Atari ST/STE floppy image (.st + .msa) for Kick Off 2 Enhanced v1.1.0.
 
     python3 tools/mkfloppy.py
 
 Layout (standard DS/DD 80-track, 9-sector, 2-side FAT12 720 KB .st/.msa, spc=2):
   A:\\DESKTOP.INF + NEWDESK.INF : auto-runs A:\\RUNME.TOS on cold boot (TOS 1.04/1.62/2.06)
   A:\\RUNME.TOS, HAGA, PATCHED.TXT
-  A:\\FILES\\K2LA, KRD, D15RF.FIC, D15RH.FIC, KO2STE.STE, AMIGASND.SND, AMIGAP0..3.STE
+  A:\\FILES\\K2LA, KRD, D15RF.FIC, D15RH.FIC, KO2STE.STE, KO2LOW.STE, AMIGASND.SND, AMIGAP0..3.STE
 """
 from __future__ import annotations
 
@@ -19,10 +19,9 @@ import zipfile
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parent.parent
-BUILD = ROOT / "build" / "game"
 FLOPPY_BUILD = ROOT / "build"
 DIST = ROOT / "dist"
-VER = "1.0.9"
+VER = "1.1.0"
 DATE = os.environ.get("DATE", "2026-12-01")
 
 TRACKS = 80
@@ -79,21 +78,17 @@ Single standard Atari ST / STE DS/DD 720 KB floppy image (80 tracks x 9 sectors
 x 2 sides, 737,280 bytes, FAT12 spc=2). Works on real stock Atari ST / STE DS/DD
 drives, Gotek / FlashFloppy / HxC, MiSTerFPGA, and Hatari.
 
-Requirements:
-  - 2 MB+ Atari STE / Mega STE:
-      Full 50/60 FPS triple-buffered STE hardware-scrolled Amiga tiled pitches
-      (all 4 conditions), 160 KB sprite cache, transparent radar, Blitter HUD,
-      and 6,258 Hz DMA audio.
-  - 1 MB Atari ST / 1 MB Atari STE:
-      Automatically falls back to Classic ST Kick Off 2 visuals & YM audio.
+Requirements
+  @REQUIREMENTS@
+  Plain 1 MB ST runs Classic ST. These are experimental test disks.
 
 How to run:
   - Insert KickOff2_Enhanced_v{VER}.st (or .msa) into Drive A: and cold-boot.
   - TOS auto-runs A:\\RUNME.TOS via DESKTOP.INF (TOS 1.x) / NEWDESK.INF (TOS 2.x+).
-  - In-game saves are stored in A:\\FILES\\ (~44 KB free on disk).
+  - In-game saves are stored in A:\\FILES\\.
 
 Controls (STE Enhanced):
-  - 'H' during match: toggle 50 Hz PAL / 60 Hz NTSC refresh rate.
+  - @REFRESH@
   - Esc during match: exit match back to menu.
 
 See PATCHED.TXT on the disk for full details.
@@ -159,16 +154,18 @@ def st_to_msa(st_bytes: bytes, tracks: int = TRACKS, spt: int = SPT, sides: int 
     return bytes(out)
 
 
-def build_floppy() -> tuple[Path, Path, Path]:
-    assert (BUILD / "RUNME.TOS").is_file(), "Run tools/ko2patch.py first!"
+def build_floppy(compact: bool) -> tuple[Path, Path, Path]:
+    tree = FLOPPY_BUILD / ("floppy_1mb" if compact else "floppy")
+    prefix = "KickOff2_1MB" if compact else "KickOff2_Enhanced"
+    assert (tree / "RUNME.TOS").is_file(), "Run tools/ko2patch.py first!"
     FLOPPY_BUILD.mkdir(parents=True, exist_ok=True)
     DIST.mkdir(parents=True, exist_ok=True)
 
-    st_name = f"KickOff2_Enhanced_v{VER}.st"
-    msa_name = f"KickOff2_Enhanced_v{VER}.msa"
+    st_name = f"{prefix}_v{VER}.st"
+    msa_name = f"{prefix}_v{VER}.msa"
     st_path = FLOPPY_BUILD / st_name
     msa_path = FLOPPY_BUILD / msa_name
-    zip_path = DIST / f"KickOff2_Enhanced_v{VER}_Floppy.zip"
+    zip_path = DIST / f"{prefix}_v{VER}_Floppy.zip"
 
     # Omit optional cover scan & text docs so everything fits on one 720 KB disk with save room
     skip_root = {"KICK2.SWR", "KICKOFF2.PCH", "LOG.TXT", "README.TXT"}
@@ -177,7 +174,8 @@ def build_floppy() -> tuple[Path, Path, Path]:
     with tempfile.TemporaryDirectory(prefix="ko2flop-") as td:
         td_p = Path(td)
         img = td_p / st_name
-        make_720k_disk(img, "KO2STE10", b"\x4B\x32\x10", env)
+        make_720k_disk(img, "KO2LOW11" if compact else "KO2STE11",
+                       b"K2L" if compact else b"K2M", env)
 
         for inf_name, inf_data in (("DESKTOP.INF", DESKTOP_INF), ("NEWDESK.INF", NEWDESK_INF)):
             p = td_p / inf_name
@@ -196,26 +194,45 @@ def build_floppy() -> tuple[Path, Path, Path]:
         )
         subprocess.run(["mcopy", "-i", str(img), str(patched_txt), "::/PATCHED.TXT"], check=True, env=env)
 
-        for p in sorted(BUILD.iterdir()):
+        for p in sorted(tree.iterdir()):
             if p.is_file() and p.name not in skip_root:
                 subprocess.run(["mcopy", "-i", str(img), str(p), f"::/{p.name}"], check=True, env=env)
 
+        # HAGA snapshots the TOS drive table after scanning FILES. RUNME
+        # then reads K2LA followed by D15RH.FIC. Place its tail on the
+        # directory track so the first swapped TOS seek starts in sync.
+        last = tree / "FILES/D15RH.FIC"
+        subprocess.run(["mcopy", "-i", str(img), str(last), "::/D15RH.FIC"], check=True, env=env)
         subprocess.run(["mmd", "-i", str(img), "::/FILES"], check=True, env=env)
-        for p in sorted((BUILD / "FILES").iterdir()):
-            if p.is_file():
+        subprocess.run(["mmove", "-i", str(img), "::/D15RH.FIC", "::/FILES/"], check=True, env=env)
+        for p in sorted((tree / "FILES").iterdir()):
+            if p.is_file() and p != last:
                 subprocess.run(["mcopy", "-i", str(img), str(p), f"::/FILES/{p.name}"], check=True, env=env)
 
         print("=== Kick Off 2 Floppy (720 KB DS/DD 80x2x9) ===")
         print(subprocess.run(["mdir", "-i", str(img), "::/", "::/FILES"], capture_output=True, text=True, check=True, env=env).stdout)
 
         st_bytes = img.read_bytes()
+        # Identify the contiguous file and first directory sector on
+        # the finished image, including the final partial sector.
+        payload = last.read_bytes()
+        end = st_bytes.index(payload) + len(payload) - 1
+        directory = st_bytes.index(b".          \x10", 14 * SECTOR_SIZE)
+        track_bytes = SPT * SIDES * SECTOR_SIZE
+        assert directory % SECTOR_SIZE == 0 and end // track_bytes == directory // track_bytes
+        print("HAGA snapshot and last preload track", end // track_bytes)
         msa_bytes = st_to_msa(st_bytes)
         shutil.copy2(img, st_path)
         msa_path.write_bytes(msa_bytes)
 
         with zipfile.ZipFile(zip_path, "w", zipfile.ZIP_DEFLATED) as zf:
-            zf.writestr("README.TXT", FLOPPY_README)
-            zf.writestr("WRITING_DISKS.TXT", WRITING_DISKS_TXT)
+            requirement = ("1 MB STE edition. Double buffering and DMA sound." if compact else
+                           "Main edition. 2 MB+ STE for triple buffering. 1 MB runs Classic ST.")
+            zf.writestr("README.TXT", FLOPPY_README.replace("@REQUIREMENTS@", requirement)
+                        .replace("@REFRESH@", "Fixed at 50 Hz PAL. Radar starts off. Press D to turn it on or off." if compact else
+                                 "Press H during play to switch between 50 and 60 Hz.")
+                        .replace("KickOff2_Enhanced", prefix))
+            zf.writestr("WRITING_DISKS.TXT", WRITING_DISKS_TXT.replace("KickOff2_Enhanced", prefix))
             zf.write(st_path, st_name)
             zf.writestr(msa_name, msa_bytes)
 
@@ -226,4 +243,5 @@ def build_floppy() -> tuple[Path, Path, Path]:
 
 
 if __name__ == "__main__":
-    build_floppy()
+    build_floppy(False)
+    build_floppy(True)

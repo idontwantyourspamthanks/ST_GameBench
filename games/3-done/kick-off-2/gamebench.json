@@ -1,0 +1,212 @@
+{
+  "mission": "1 MB STE floppy at 50 Hz, radar off by default with D to enable. Preserve enhanced main floppy and HD at 2 MB+.",
+  "checks": [
+    {
+      "id": "sources",
+      "goal": "Record the supplied source file hashes",
+      "inputs": [
+        "originals"
+      ],
+      "command": [
+        "{python}",
+        "{root}/tools/gamebench/inventory.py"
+      ]
+    },
+    {
+      "id": "build",
+      "goal": "Assemble both engines and validate the scratch 720 KB ST and MSA pair",
+      "needs": [
+        "sources"
+      ],
+      "command": [
+        "{python}",
+        "tests/build.py"
+      ],
+      "inputs": [
+        "tests/build.py",
+        "patches",
+        "tools/ko2patch.py",
+        "tools/mkfloppy.py",
+        "work/amiga/extracted",
+        "//tools/check_floppy.py"
+      ],
+      "tools": [
+        "vasmm68k_mot",
+        "mkfs.fat",
+        "mcopy",
+        "mmd",
+        "mdir",
+        "mmove"
+      ]
+    },
+    {
+      "id": "floppy-match",
+      "goal": "Play a full match at 50 Hz on a 1 MB STE with radar off by default",
+      "command": [
+        "{python}",
+        "tests/match.py",
+        "1024"
+      ],
+      "needs": [
+        "build"
+      ],
+      "inputs": [
+        "tests/match.py",
+        "//tools/stharness.py",
+        "//tos/TOS_1_62.img"
+      ],
+      "tools": [
+        "hatari",
+        "Xvfb",
+        "xdotool"
+      ],
+      "timeout": 580
+    },
+    {
+      "id": "radar-on",
+      "goal": "Enable radar with a single D press on the 1 MB floppy and play both halves",
+      "command": [
+        "{python}",
+        "tests/match.py",
+        "1024",
+        "on"
+      ],
+      "needs": [
+        "build"
+      ],
+      "inputs": [
+        "tests/match.py",
+        "//tools/stharness.py",
+        "//tos/TOS_1_62.img"
+      ],
+      "tools": [
+        "hatari",
+        "Xvfb",
+        "xdotool"
+      ],
+      "timeout": 580
+    },
+    {
+      "id": "practice-1024",
+      "needs": [
+        "build"
+      ],
+      "goal": "Measure fixed 50 Hz Practice scrolling at 1024 KiB on an 8 MHz STE",
+      "inputs": [
+        "tests/practice.py",
+        "//tools/stharness.py",
+        "//tos/TOS_1_62.img"
+      ],
+      "tools": [
+        "hatari",
+        "Xvfb",
+        "xdotool"
+      ],
+      "command": [
+        "{python}",
+        "tests/practice.py",
+        "1024"
+      ],
+      "timeout": 140
+    },
+    {
+      "id": "practice-2048",
+      "needs": [
+        "build"
+      ],
+      "goal": "Measure 60 Hz Practice scrolling at 2048 KiB on an 8 MHz STE",
+      "inputs": [
+        "tests/practice.py",
+        "//tools/stharness.py",
+        "//tos/TOS_1_62.img"
+      ],
+      "tools": [
+        "hatari",
+        "Xvfb",
+        "xdotool"
+      ],
+      "command": [
+        "{python}",
+        "tests/practice.py",
+        "2048"
+      ],
+      "timeout": 140
+    },
+    {
+      "id": "ports-ste",
+      "needs": [
+        "build"
+      ],
+      "goal": "Cold boot ste floppy, reach Practice and verify PSG direction and FDC track alignment",
+      "inputs": [
+        "tests/ports.py",
+        "//tools/stharness.py",
+        "//tools/psgcheck.py",
+        "//tos/TOS_1_62.img"
+      ],
+      "tools": [
+        "hatari",
+        "Xvfb",
+        "xdotool"
+      ],
+      "command": [
+        "{python}",
+        "tests/ports.py",
+        "ste"
+      ],
+      "timeout": 140
+    },
+    {
+      "id": "ports-st",
+      "needs": [
+        "build"
+      ],
+      "goal": "Cold boot st floppy, reach Practice and verify PSG direction and FDC track alignment",
+      "inputs": [
+        "tests/ports.py",
+        "//tools/stharness.py",
+        "//tools/psgcheck.py",
+        "//tos/TOS_1_04.img"
+      ],
+      "tools": [
+        "hatari",
+        "Xvfb",
+        "xdotool"
+      ],
+      "command": [
+        "{python}",
+        "tests/ports.py",
+        "st"
+      ],
+      "timeout": 140
+    },
+    {
+      "id": "ports-megaste",
+      "needs": [
+        "build"
+      ],
+      "goal": "Cold boot megaste floppy, reach Practice and verify PSG direction and FDC track alignment",
+      "inputs": [
+        "tests/ports.py",
+        "//tools/stharness.py",
+        "//tools/psgcheck.py",
+        "//tos/TOS_2_06.img"
+      ],
+      "tools": [
+        "hatari",
+        "Xvfb",
+        "xdotool"
+      ],
+      "command": [
+        "{python}",
+        "tests/ports.py",
+        "megaste"
+      ],
+      "timeout": 140
+    },
+    {
+      "id": "acceptance",
+      "goal": "Evaluate 50 Hz pacing in busy matches. Review corners, zoom, pitch conditions, saves and repeated matches on physical 1 MB hardware before release."
+    }
+  ]
+}

@@ -5,6 +5,12 @@ from pathlib import Path
 
 ROOT = Path(__file__).resolve().parent.parent
 ORIG = ROOT / "originals" / "PLAYERME"
+if not ORIG.exists():
+    ORIG = ROOT.parent / "player-manager" / "originals" / "PLAYERME"
+REPO_TOOLS = ROOT.parents[2] / "tools"
+if str(REPO_TOOLS) not in sys.path:
+    sys.path.insert(0, str(REPO_TOOLS))
+from haga_68030 import patch_d15_fic, patch_haga_pmmu_bypass, patch_runme_falcon_stlow
 BUILD = ROOT / "build" / "game"
 PATCH_SRC = ROOT / "patches" / "micro_opt.s"
 WORK = ROOT / "work"
@@ -482,6 +488,7 @@ HB      equ     0
     haga_ram_new += b"\x4e\x71" * ((78 - len(haga_ram_new)) // 2)
     haga_edits.append((0x014c, haga_ram_orig, haga_ram_new.hex()))
 
+    haga_edits.extend(patch_haga_pmmu_bypass(haga, force_81k=True))
     for off, orig_hex, new_hex in haga_edits:
         orig = bytes.fromhex(orig_hex)
         new = bytes.fromhex(new_hex)
@@ -489,7 +496,10 @@ HB      equ     0
         assert haga[off:off+len(orig)] == orig, f"HAGA+{off:#x} mismatch: {haga[off:off+len(orig)].hex()} != {orig_hex}"
         haga[off:off+len(new)] = new
     haga_path.write_bytes(haga)
-    print(f"Patched {haga_path} (pp_nofade + pp_bigram_cache + ram_clamp)")
+    print(f"Patched {haga_path} (pp_nofade + pp_bigram_cache + ram_clamp + 68030_pmmu_bypass)")
+
+    patch_d15_fic(BUILD / "FILES")
+    patch_runme_falcon_stlow(BUILD / "RUNME.TOS")
 
 if __name__ == "__main__":
     build()

@@ -273,3 +273,20 @@ Assembled with `vasmm68k_mot` to `$0aa000` ([`work/scratch/chq_bench.s`](../scra
   - Stage 2 (from hot Stage 1 caches): `BUF0/1/2` `y=10`/`34` all `ff ff 00 00 00 00 ff ff` without any `bar_init_one` sky fill ([m5_ste_s2.png](../shots/m5_ste_s2.png)).
   - Stage 1 → 2 → 3 → tunnel (`$10c14=1`): `BUF0/1/2` `$6ce8` (`SCORE` label) all `ff ff 00 00 78 3c 00` on Stage 2, Stage 3, and tunnel entry; zero crash across tunnel states `1, 2, 3`.
   - ST 1 MB (`TOS 1.04`, CPU fallback): live Stage 1 + fork=1 spotless ([m5_st_s1.png](../shots/m5_st_s1.png)).
+
+### F. Milestone 5C Fix: Intro & Stage-Load Music Hitches under Gamex HD Loader
+- **Root cause (confirmed via `$1ca10` VBL-cadence traces on patched HD, original HD, and standalone floppy)**:
+  - Standalone floppy (`chasehq_floppy.st`) had **0** VBL gaps across 1,760 intro music ticks (`FrameCycles` spread 684 cyc).
+  - Gamex HD (`START.TOS`/`GXUT251.PRG` — both original and patched!) had **58 missed VBLs** across 10 ACSI disk reads at VBL `1368..1525` (~4.5 s into the intro music, with freezes up to **560–700 ms** and `FrameCycles` spread **32,340 cyc / HBL 1..64**):
+    1. **20 missed VBLs** (`2` VBLs = `39.4 ms` per read with `SR = $2700`): Gamex's MFP timer-sampler loop (`$0c0452`: `lea $fa1f.w,a1; lea $fa23.w,a2; lea $fa25.w,a3; move.w #$12a9,d7` — 4,777 iterations). Chase HQ only uses Timer C (`$31` @ 5,015 Hz, period 0.20 ms).
+    2. **38 missed VBLs**: during HDDRIVER ACSI reads, Gamex swaps `$70.w` from Chase HQ's `$00001d28` to its own 20-byte dummy VBL (`$0c0bb8`: increments `$466.w`/`$462.w` and `rte`), starving Chase HQ's 50 Hz YM2149 music tick (`$0001ca10`).
+- **Fix (`install_gamex_vbl_hook` + `gamex_vbl_music`, hooked at `$001a3e`)**:
+  - Dynamically reads Gamex's relocated base from `$00016a.l` when `$000168 == $41f9` (100% no-op on standalone floppy where `$000168 == $0000`; RAM-size-independent across 1/2/4/14 MB; flushes 68020/030 I+D caches if `det_cpu >= 20`).
+  - Scans 4 KB from Gamex base and patches:
+    1. Timer sampler immediate `$12a9 → $0080` (128 iters ≈ `1.06 ms` = 5+ wraps of 5 kHz Timer C; `0` missed VBLs + faster stage loads).
+    2. Dummy VBL tail `addq.w #1,$452.w; rte` → `jmp gamex_vbl_music.l`, which runs `addq.w #1,$452.w`, guards `'CHQO'` + `$1d28` resident + `$1c81e != 0` + Timer C inactive (`$fa09` bit 5 == 0), and calls `jsr $0001ca10` before `rte`.
+- **Payload**: `9,668 / 12,280 B` (0 errors/warnings; 0 branches in `CHQ` target `$1a40..$1a45`; `chqpatch.py verify` passed).
+- **Verified**:
+  - **1 MB 8 MHz STE HD (`sound=True`)**: Gamex `$0c0460 = $0080`, `$0c0bc6 = jmp $0ac58a`; missed VBLs across 900+ intro VBLs dropped **58 → 5** (0 gaps across all 8 earlier reads, only two 2–3 VBL blips during the final ACSI reads); `FrameCycles` spread dropped **32,340 cyc (`HBL 1..64`) → 552 cyc (`HBL 1..2`)**; delayed ticks (`> min+2000 cyc`) dropped **2 → 0**; Stage 2 HD load verified clean.
+  - **4 MB STE HD (`--fast-boot no`, TOS 1.62)**: both Gamex patches applied cleanly, `'CHQO'`, `tv=2`, `blt=1`.
+  - **1 MB STE Standalone Floppy**: `$168 = $0000` clean no-op, `'CHQO'`, `tv=2`, `blt=1`.

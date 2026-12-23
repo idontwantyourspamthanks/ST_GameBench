@@ -154,6 +154,7 @@ sensi_run_entry:
 
         ; Jump to SOCCERE init ($08002E: already in Supervisor mode!)
         ; When SOCCERE finishes init, $08E5B4 jumps to sensi_run_menu ($159008).
+        bsr.w   sr_cflush
         jmp     $08002e.l
 
 ; ---------------------------------------------------------------------------

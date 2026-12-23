@@ -3370,3 +3370,92 @@ phys_steer_scale:
 .st_p:  add.w   d1,$0092ba
         jmp     $0035a2
 
+; ---------------------------------------------------------------------------
+; M5C. Smooth Intro & Stage-Load Music under Gamex HD Loader (hooked at $1a3e)
+;      At runtime, reads Gamex's relocated base from $00016a (no-op on floppy!)
+;      and patches two Gamex blockers:
+;        1. MFP timer sampler loop ($12a9 -> $0080, 39.4 ms -> 1.06 ms SR=$2700)
+;        2. Gamex dummy VBL ($466/$462/rte) -> chains CHQ's 50 Hz $01ca10 tick!
+; ---------------------------------------------------------------------------
+install_gamex_vbl_hook:
+        move.l  #$00001d28,$70.w        ; original $001a3e
+        movem.l d0-d7/a0-a6,-(a7)
+        cmpi.w  #$41f9,$000168          ; Gamex low-RAM stub "lea.l xxx.l,a0"?
+        bne.w   .gx_done
+        move.l  $00016a,d0              ; Gamex relocated base (1/2/4/14 MB safe)
+        beq.w   .gx_done
+        btst    #0,d0
+        bne.w   .gx_done
+        movea.l d0,a0
+        move.w  #2047,d0                ; scan 4 KB (2048 word steps)
+        moveq   #0,d1                   ; bit 0 = timer patched, bit 1 = vbl patched
+.gx_lp:
+        cmpi.l  #$43f8fa1f,(a0)
+        bne.s   .gx_chk_vbl
+        cmpi.l  #$45f8fa23,4(a0)
+        bne.s   .gx_chk_vbl
+        cmpi.l  #$47f8fa25,8(a0)
+        bne.s   .gx_chk_vbl
+        cmpi.l  #$3e3c12a9,12(a0)
+        bne.s   .gx_chk_vbl
+        move.w  #$0080,14(a0)           ; 128 iters (~1.06 ms = 5+ wraps of 5 kHz Timer C)
+        bset    #0,d1
+        bra.s   .gx_nxt
+.gx_chk_vbl:
+        cmpi.l  #$52b80466,(a0)
+        bne.s   .gx_nxt
+        cmpi.l  #$53780452,4(a0)
+        bne.s   .gx_nxt
+        cmpi.l  #$6b0452b8,8(a0)
+        bne.s   .gx_nxt
+        cmpi.l  #$04625278,12(a0)
+        bne.s   .gx_nxt
+        cmpi.l  #$04524e73,16(a0)
+        bne.s   .gx_nxt
+        move.w  #$4ef9,14(a0)           ; jmp gamex_vbl_music.l
+        lea     gamex_vbl_music(pc),a1
+        move.l  a1,16(a0)
+        bset    #1,d1
+.gx_nxt:
+        cmp.b   #3,d1
+        beq.s   .gx_cf
+        addq.l  #2,a0
+        dbra    d0,.gx_lp
+.gx_cf:
+        tst.b   d1
+        beq.s   .gx_done
+        cmpi.l  #20,det_cpu
+        bcs.s   .gx_done
+        move.w  sr,d7
+        move.w  #$2700,sr
+        move.l  $10.w,a5
+        lea     .gx_cfd(pc),a0
+        move.l  a0,$10.w
+        movea.l a7,a6
+        dc.w    $4e7a,$0002             ; movec cacr,d0
+        ori.w   #$0808,d0               ; clear I + D caches
+        dc.w    $4e7b,$0002             ; movec d0,cacr
+.gx_cfd:
+        movea.l a6,a7
+        move.l  a5,$10.w
+        move.w  d7,sr
+.gx_done:
+        movem.l (a7)+,d0-d7/a0-a6
+        jmp     $001a46
+
+gamex_vbl_music:
+        addq.w  #1,$0452.w              ; original $c0bc6
+        cmpi.l  #'CHQO',MARKER_ADDR
+        bne.s   .gvm_rte
+        cmpi.l  #$52390000,$001d28      ; CHQ VBL resident?
+        bne.s   .gvm_rte
+        tst.b   $001c81e                ; music playing?
+        beq.s   .gvm_rte
+        btst.b  #5,$fffffa09.w          ; Timer C sample active?
+        bne.s   .gvm_rte
+        movem.l d0-d7/a0-a6,-(a7)
+        jsr     $0001ca10               ; 50 Hz YM2149 music tick!
+        movem.l (a7)+,d0-d7/a0-a6
+.gvm_rte:
+        rte
+

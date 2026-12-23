@@ -9,8 +9,8 @@ set -euo pipefail
 ROOT="$(cd "$(dirname "$(readlink -f "${BASH_SOURCE[0]}")")/.." && pwd -P)"
 cd "$ROOT"
 
-VER="1.5.8"
-DATE="${DATE:-$(date +%F)}"
+VER="1.5.10"
+export DATE="${DATE:-$(date +%F)}"
 STAMP="2026-01-01 00:00:00 UTC"
 
 python3 tools/pmpatch.py
@@ -29,3 +29,5 @@ echo "Built $HDZIP"
 python3 "$ROOT/../../../tools/make_game_vhds.py" player-manager --date "$DATE"
 VHDZIP="dist/PlayerManager_v${VER}_patched_vhd_${DATE}.zip"
 md5sum build/game/HAGA build/game/FILES/PMLA build/game/FILES/KO2ENG.BIN build/game/FILES/KO2HND.BIN build/game/FILES/PMCODE.BIN build/game/FILES/KO2STE.BIN build/game/FILES/AMIGASND.BIN build/game/FILES/AMIGAP0.BIN "$HDZIP" "$VHDZIP"
+python3 tools/mkfloppy.py
+python3 "$ROOT/../../../tools/check_floppy.py" "dist/PlayerManager_v${VER}_disks_${DATE}.zip"

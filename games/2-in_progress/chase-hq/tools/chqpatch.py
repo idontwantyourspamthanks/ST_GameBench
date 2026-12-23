@@ -275,6 +275,15 @@ def build(
         "fix_60hz_lock",
     )
 
+    # Smooth intro/load music on Gamex HD: hook $001a3e (move.l #$1d28,$70.w)
+    patch_bytes(
+        chq,
+        0x1A3E,
+        bytes.fromhex("21fc00001d280070"),
+        jmp_to("install_gamex_vbl_hook") + b"\x4e\x71",
+        "gamex_vbl_hook",
+    )
+
     # 3. Apply verified code hooks into CHQ (RAM + $101c)
     if use_no_delay:
         patch_bytes(

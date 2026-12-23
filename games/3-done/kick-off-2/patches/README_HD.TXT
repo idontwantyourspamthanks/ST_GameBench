@@ -1,5 +1,13 @@
-Kick Off 2 + World Cup 90 — Atari STE Enhanced (v1.0.9)
-enhanced by dad_prg v1.0.9
+Kick Off 2 + World Cup 90 — Atari STE Enhanced (v1.1.0)
+enhanced by dad_prg v1.1.0
+
+Experimental v1.1.0 build
+- Separate 1 MB floppy only: Fixed 50 Hz, KO2LOW.STE and double buffering.
+- 1 MB starts with radar off. Press D to toggle it and X to change scale.
+- Main floppy, HD and VHD: 2 MB required for enhanced play. 1 MB runs Classic ST.
+- Main edition only. Press H during play to toggle 50/60 Hz. Frame rate varies with load.
+- Both editions drain queued keyboard input after menu transitions.
+- Hardware and long-match testing still in progress. Keep your old disk.
 
 What's New in v1.0.9:
 - Preserved current 50 Hz / 60 Hz refresh rate when entering a match
@@ -31,15 +39,20 @@ What's New in v1.0.4:
 - Fixed swapped Home/Away colours on the transparent radar dots and bottom HUD.
 
 What's New (2 MB+ Atari STE / Mega STE)
-- 50/60 FPS Triple-Buffered STE Hardware-Scrolled Amiga Pitch Engine:
+- 50/60 Hz Triple-Buffered STE Hardware-Scrolled Amiga Pitch Engine:
   * Authentic 12-bit STE palettes and 16x16 tiled Amiga pitches for all 4
     pitch conditions (Normal, Wet, Soggy, Artificial — AMIGAP0..3.BIN).
   * 160 KB pre-trimmed & masked 4bpp sprite cache for zero-flicker players/ball.
   * 160 KB 5-scale transparent vector radar + NFSR Blitter HUD.
-  * Automatic 50 Hz PAL match mode (press 'H' in-match to toggle 50/60 Hz).
+  * Preserves current refresh (press 'H' in-match to toggle 50/60 Hz).
 - 17-Sample Atari STE DMA Audio (6,258 Hz mono 8-bit PCM from Amiga Kick Off 2).
-- Automatic Classic ST Fallback:
-  * Plain 68000 ST or 1 MB machines automatically run untouched Classic ST mode.
+- Automatic Classic ST Fallback & 68030 / TT / Falcon Support:
+  * Plain 68000 ST and Atari TT 030 (TOS 3.06, 4 MB, no Blitter) run untouched
+    Classic ST mode automatically.
+  * Atari Falcon 030 (TOS 4.02, 14 MB, RGB & VGA) auto-switches VIDEL to
+    ST-Low, routes DMA audio via the Falcon crossbar ($ff8930/$ff8937), flushes
+    68030 I+D caches cleanly, and runs the full Enhanced KO2STE.STE engine.
 - HAGA Hard-Disk Loader Fixes:
   * Removed grey fade on saves/loads (pp_nofade).
-  * Safe >= 4 MB chunked cache (pp_bigram_cache) and 32-bit-clean RAM clamp.
+  * 4 MB whole-file cache (pp_bigram_cache), 32-bit-clean RAM clamp,
+    68030-clean D15RF/D15RH exception vectors, and HAGA PMMU bypass on TOS 3/4.

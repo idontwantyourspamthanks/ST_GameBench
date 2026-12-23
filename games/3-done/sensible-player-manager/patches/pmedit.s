@@ -2355,11 +2355,8 @@ ed_compile_buf:
 ; SHARED UI / GRAPHICS / INPUT HELPERS
 ; ===========================================================================
 ed_set_palette:
-        tst.b   ui_mouse_held.l
-        bne.s   .sp_p
-        st      ui_mouse_held.l
-        jsr     -$7f26(a4)
-.sp_p:  pea     ed_palette(pc)
+        bsr.w   ed_hold_mouse
+        pea     ed_palette(pc)
         move.w  #6,-(sp)
         trap    #14
         addq.l  #6,sp
@@ -2368,12 +2365,16 @@ ed_set_palette:
         addq.l  #2,sp
         rts
 
-ed_cls_frame:
+; fast_wait_event releases this hold once the next screen is ready.
+ed_hold_mouse:
         tst.b   ui_mouse_held.l
-        bne.s   .cf_nh
+        bne.s   .held
         st      ui_mouse_held.l
-        jsr     -$7f26(a4)              ; hide mouse cleanly before redraw!
-.cf_nh:
+        jmp     -$7f26(a4)
+.held:  rts
+
+ed_cls_frame:
+        bsr.w   ed_hold_mouse
         moveq   #0,d0
         moveq   #0,d1
         move.w  #319,d2
@@ -2437,6 +2438,10 @@ ed_wait_ev:
 ; ed_edit_str(a0 = buf, d0.w = max_len, d1.w = x, d2.w = y)
 ed_edit_str:
         movem.l d0-d6/a0-a3,-(sp)
+        ; Remove the pointer before repainting its saved background.
+        ; Otherwise moving it during Cnecin restores a stale 32-pixel strip.
+        bsr.w   ed_hold_mouse
+        movem.l (sp),d0-d6/a0-a3        ; restore arguments after mouse call
         move.w  d0,d5                   ; max_len
         move.w  d1,d6                   ; x
         move.w  d2,d4                   ; y
@@ -2479,9 +2484,11 @@ ed_edit_str:
         jsr     l92_draw_str.l
 
         ; Wait for key via GEMDOS Cnecin ($08)
+        move.l  a0,-(sp)                ; GEMDOS may clobber the field pointer
         move.w  #$08,-(sp)
         trap    #1
         addq.l  #2,sp
+        movea.l (sp)+,a0
         andi.w  #$ff,d0
         cmpi.b  #$0d,d0                 ; Return -> done!
         beq.s   .es_dn
@@ -2914,7 +2921,7 @@ ed_ei_btns:
         dc.b    "EXPORT TO HD",0
         dc.b    "IMPORT FROM HD",0
 
-ed_str_hub_hdr: dc.b    "CUSTOM NATION EDITOR v1.5",0
+ed_str_hub_hdr: dc.b    "CUSTOM NATION EDITOR v1.5.3",0
 ed_str_slot_p:  dc.b    "SLOT ",0
 ed_str_clb_d:   dc.b    " CLUBS  DIVS:",0
 ed_str_cur_lbl: dc.b    "CURR:",0

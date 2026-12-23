@@ -1,32 +1,51 @@
-; ---------------------------------------------------------------------------
-; Kick Off 2 + World Cup 90 — Atari STE Triple-Buffered Amiga Engine (KO2STE.BIN)
-;
-; Loaded at $0b4000..$0b6fff (max 12,288 bytes) ONLY on Atari STE / Mega STE
-; with >= 2 MB RAM. Plain 68000 ST or 1 MB STE never loads/calls this and
-; keeps 100% classic ST Kick Off 2 automatically.
-;
-; 2 MB+ STE Match Arena ($0b4000..$169fff, strictly below HAGA's $16a000+!):
-;   $0b4000..$0b6fff : KO2STE.BIN (12 KB max)
-;   $0b7000..$0befff : Save-under, RPOOL, HUD_MASK, STK, RLR, SPR_LIST, RDR, Y168
-;   $0bf000..$0c4fff : Preloaded AMIGASND.BIN (max 23,346 B)
-;   $0c5000..$0ccfff : Active Amiga pitch (STE_PIT_PAL/MAP/TILES, loaded on demand)
-;   $0d0000..$1077ff : DB_A / DB_B / DB_C 448-line linear Ring Buffers (3 x 74 KB)
-;   $107800..$10c23f : DB_C save-under/HUD/radar pools + DB_A/B/C fast radar RLR
-;   $10c400..$10e4cf : 1bpp radar pre-bake scratch (load-time) + $10e000 render stack
-;   $10e800..$1367ff : 5-scale x 16-hscr pre-baked radar (solid $ffff + masked!)
-;   $136800..$15e7ff : 640 x 256B pre-trimmed, pre-masked, X-trimmed 4bpp sprites
-;   $15e800..$165fff : 7,680 x 4B pre-expanded 32-bit pitch tile source pointers
-;   $166000..$1674ff : 336 x 16B DOT_X_LUT (byte offsets + 32-bit Home/Away/Ball masks)
-;   $168000..$169fff : DB_A / DB_B 4 KB HUD save-under pools (max 3,040B < 4,096B!)
-; ---------------------------------------------------------------------------
+; Kick Off 2 + World Cup 90 — STE engine, loaded at $c8000.
+; COMPACT uses $82000..$cbfff after K2LA limits its KRD cache to 4 KiB.
+; Keep clear of HAGA snapshot (as low as $cc836 on floppy). Both rings include 3 extra lines for tx*8.
+; The standard triple-buffered build retains its original arena through $169fff.
 
         org     $0c8000
 
 KO2_A4          equ     $0284aa
 
-; Preloaded Amiga audio in mid-RAM (loaded by K2LA stager at $0ca800..$0cffff)
-STE_SND_PRELOAD equ     $0ca800         ; AMIGASND.BIN preloaded by K2LA stager
-
+        ifd COMPACT
+STE_RING_A      equ     $082000
+STE_RING_B      equ     $094800
+STE_SAV_A       equ     $0a7000
+STE_SAV_B       equ     $0a9000
+STE_RPOOL_A     equ     $0ab000
+STE_RPOOL_B     equ     $0ab800
+STE_HUD_MASK    equ     $0ac000
+STE_HUD_SRC     equ     $07f1c0
+STE_STK_A       equ     $0ad000
+STE_STK_B       equ     $0ad200
+STE_SPR_LIST    equ     $0ad780
+STE_RAD_CACHE   equ     $0ad980
+STE_RDR_A       equ     $0ada40
+STE_RDR_B       equ     $0adc80
+STE_Y168_TBL    equ     $0adec0
+STE_RLR_A       equ     $0ae080
+STE_RLR_B       equ     $0ae480
+SPR_OFFSETS     equ     $0ae880         ; 640 signed words, -1 on miss
+STE_HUD_SAV_A   equ     $0af000
+STE_HUD_SAV_B   equ     $0b0000
+STE_PIT_PAL     equ     $0b1000
+STE_PIT_MAP     equ     STE_PIT_PAL+32
+STE_PIT_TILES   equ     STE_PIT_MAP+7680
+STE_SND_PRELOAD equ     $0b9000         ; $5800 bytes before the radar
+STE_RAD_BAKE    equ     $0be800         ; 16 shifts of the selected scale
+RAD_SCRATCH     equ     $0c3000         ; 8400 bytes
+STE_DOT_XLUT    equ     $0ca800
+RENDER_SP       equ     $0c8000         ; $c80 bytes below
+STE_SPR_CACHE   equ     $0c5100         ; 64 slots, 138 bytes incl. tag
+STE_ARENA_END   equ     $0cbffc
+ALIAS_DELTA     equ     $080000
+BUF_COUNT       equ     2
+        else
+STE_SND_PRELOAD equ     $0ca800
+RAD_SCRATCH     equ     $10c400
+RENDER_SP       equ     $10e000
+ALIAS_DELTA     equ     $100000
+BUF_COUNT       equ     3
 ; Active Amiga pitch data ($0bf000..$0c6e1f, loaded on demand in match)
 STE_PIT_PAL     equ     $0bf000         ; 32 bytes (8 STE 12-bit pitch colours)
 STE_PIT_MAP     equ     $0bf020         ; 7,680 bytes (80 x 96 tilemap)
@@ -61,6 +80,8 @@ STE_SPR_CACHE   equ     $136800         ; 160 KB (640 x 256B sprites)
 STE_MAP32       equ     $15e800         ;  30 KB (7,680 x 4B tile ptrs)
 STE_DOT_XLUT    equ     $166000         ; 5.3 KB (336 x 16B radar dot X-LUT)
 STE_ARENA_END   equ     $169ffc         ; Bus-Error + anti-alias probe address ($169ffc vs $069ffc)
+
+        endif
 
 RING_STRIDE     equ     168             ; 336 pixels = 21 x 16px words (4bpp)
 RING_H          equ     224             ; 14 tile rows = 224 scanlines
@@ -139,8 +160,8 @@ STE_DMA_CNT:    dc.w    0
 ; ---------------------------------------------------------------------------
 ; Triple-Buffered Video & Engine State (+$24 = STE_PITCH_OK)
 ; ---------------------------------------------------------------------------
-STE_PITCH_OK:   dc.w    0               ; +$24: 1 = AMIGAPx.BIN loaded & pre-baked
-STE_BIG_RAM:    dc.w    0               ; 1 = >= 2 MB STE verified
+STE_PITCH_OK:   dc.w    0               ; +$24: 1 = AMIGAPx.STE loaded & pre-baked
+STE_BIG_RAM:    dc.w    0               ; 1 = STE arena verified
 STE_SHOW_IDX:   dc.w    0               ; newest completed buffer index (0..2)
 STE_DISP_IDX:   dc.w    0               ; buffer index currently scanned out by Shifter
 STE_PEND_IDX:   dc.w    0               ; buffer index queued in $8201/$03/$0d for next VSync
@@ -200,7 +221,7 @@ DB_C:
         dc.w    0, 0
 
 ; ---------------------------------------------------------------------------
-; ste_install_hooks: Verify 2 MB+ STE arena & patch KO2ENG.BIN ($010000..$024000)
+; ste_install_hooks: Verify STE arena & patch KO2ENG.BIN ($010000..$024000)
 ; ---------------------------------------------------------------------------
 ste_install_hooks:
         clr.l   STE_SND_BASE
@@ -228,20 +249,20 @@ ste_install_hooks:
         clr.l   STE_UL_DASH
         move.w  #-1,STE_LOADED_PITCH
 
-        ; Cache XBIOS Iorec(1) keyboard ring-buffer struct for 44-cycle Cconis()!
+        ; Cache XBIOS Iorec(1) keyboard ring-buffer struct for fast Cconis()!
         move.w  #1,-(sp)
         move.w  #14,-(sp)               ; XBIOS #14 Iorec(1)
         trap    #14
         addq.l  #4,sp
         move.l  d0,STE_KBD_IOREC
 
-        ; Probe 2 MB+ STE arena & install TRAP #8 ($a0.w) + VBL ($70.w) via Supexec
+        ; Probe STE arena & install TRAP #8 ($a0.w) + VBL ($70.w) via Supexec
         pea     ste_inst_trap8(pc)
         move.w  #$26,-(sp)
         trap    #14
         addq.l  #6,sp
         tst.w   STE_BIG_RAM
-        beq.w   .ih_abort               ; < 2 MB safety guard -> leave Classic ST intact!
+        beq.w   .ih_abort               ; Failed arena probe -> leave Classic ST intact!
 
         ; Prebuild 224-entry y*168 LUT ($09c8e0..$09ca9f)
         lea     STE_Y168_TBL.l,a0
@@ -304,7 +325,57 @@ ste_install_hooks:
         bne.s   .ih_at_done
         move.l  d0,$014956.l            ; Trap #4: $01493e checksum -> bne.w $0178bc
 .ih_at_done:
+        ; Flush 68020/030/040/060 I+D caches after patching KO2 code
+        pea     ste_cflush(pc)
+        move.w  #$26,-(sp)
+        trap    #14
+        addq.l  #6,sp
 .ih_abort:
+        rts
+
+ste_cflush:
+        movem.l d0-d1/a0-a3,-(sp)
+        movea.l sp,a2
+        movea.l $10.w,a1
+        movea.l $2c.w,a3
+        lea     .cf_trap(pc),a0
+        move.l  a0,$10.w
+        move.l  a0,$2c.w
+        moveq   #0,d1
+        dc.w    $4e7a,$0002             ; movec cacr,d0
+        moveq   #1,d1
+        dc.w    $f4f8                   ; cpusha bc
+        bra.s   .cf_done
+.cf_trap:
+        movea.l a2,sp
+        tst.w   d1
+        beq.s   .cf_done
+        ori.w   #$0808,d0
+        dc.w    $4e7b,$0002             ; movec d0,cacr
+.cf_done:
+        move.l  a1,$10.w
+        move.l  a3,$2c.w
+        movem.l (sp)+,d0-d1/a0-a3
+        rts
+
+ste_falcon_xbar:
+        movem.l a0-a2,-(sp)
+        movea.l $8.w,a1
+        lea     .fx_berr(pc),a0
+        move.l  a0,$8.w
+        movea.l sp,a2
+        tst.w   $ffff8930.w             ; probe Falcon crossbar
+        move.w  #$0001,$ffff8930.w      ; DMAPLAY -> DAC, internal 25.175 MHz clock, no handshake
+        clr.w   $ffff8932.w
+        clr.w   $ffff8934.w
+        clr.b   $ffff8936.w
+        move.b  #$03,$ffff8937.w        ; ADDERIN: DAC receives PSG + Matrix (DMA)
+        clr.w   $ffff893a.w
+        clr.b   $ffff8920.w
+.fx_berr:
+        movea.l a2,sp
+        move.l  a1,$8.w
+        movem.l (sp)+,a0-a2
         rts
 
 ste_hook_tbl:
@@ -325,12 +396,25 @@ ste_hook_tbl:
         dc.l    $01a3cc,$01a3f2         ; bypass KO2 Classic ST Timer B raster wait 2
         dc.l    $01fa76,ste_rec_ul_dash
         dc.l    $01780e,ste_fast_sqrt
-        dc.l    $02024a,ste_fast_cconis ; 44-cycle direct Iorec(1) empty check (skips TRAP #1!)
+        dc.l    $02024a,ste_fast_cconis ; direct Iorec(1) empty check (skips TRAP #1!)
         dc.l    $01b63e,ste_key_hook    ; in-match 'H' = live 50 Hz <-> 60 Hz toggle!
         dc.l    $01afe6,ste_after_kit_load ; load selected Amiga pitch + prebake STE caches
         dc.l    $0101d6,ste_title_credit   ; draw discreet credit on title screen
         dc.l    $018f70,ste_corner_select  ; modal SELECT CORNER overlay on STE ring buffer
+        ifd COMPACT
+        dc.l    $01b484,compact_radar_default
+        endif
 ste_hook_end:
+
+        ifd COMPACT
+; Match setup normally clears the D-key latch. Start with it set and
+; the native plotter inactive. D then takes KO2's normal enable path.
+compact_radar_default:
+        move.w  #1,-$1176(a4)
+        clr.w   -$0e10(a4)
+        clr.w   -$117e(a4)             ; displaced second clear
+        jmp     $01b48c.l
+        endif
 
 ; ---------------------------------------------------------------------------
 ; Fast KO2 Per-Frame Helpers: Underline, Sqrt, Radar Div, Iorec Cconis, 'H' Key
@@ -363,19 +447,25 @@ ste_rad_div:
         lsr.w   #3,d1
         rts
 
+; GEMDOS can keep typeahead after the BIOS ring empties. Check GEMDOS
+; until it reports empty after a key or a return from the front end.
+ste_poll_gemdos: dc.w -1
 ste_fast_cconis:
         move.l  a0,-(sp)
+        tst.w   ste_poll_gemdos
+        bne.s   .fc_key
         movea.l STE_KBD_IOREC(pc),a0
         move.w  6(a0),d0                ; ibufhd
         cmp.w   8(a0),d0                ; == ibuftl?
         bne.s   .fc_key
-        moveq   #0,d0                   ; empty -> 0 in 44 cycles (no TRAP #1!)
+        moveq   #0,d0                   ; empty -> 0 (no TRAP #1!)
         movea.l (sp)+,a0
         rts
 .fc_key:
         move.w  #$0b,-(sp)              ; key waiting -> genuine GEMDOS Cconis()
         trap    #1
         addq.l  #2,sp
+        move.w  d0,ste_poll_gemdos
         movea.l (sp)+,a0
         rts
 
@@ -385,6 +475,7 @@ ste_key_hook:
         cmpi.w  #'H',d1                 ; 'h' or 'H' = toggle 50 Hz <-> 60 Hz!
         bne.s   .kh_pass
         movem.l d0-d2/a0-a3,-(sp)
+        ifnd COMPACT
         pea     ste_toggle_hz(pc)
         move.w  #$26,-(sp)              ; Supexec
         trap    #14
@@ -392,6 +483,7 @@ ste_key_hook:
         lea     str_60hz(pc),a3
         tst.w   STE_CUR_60HZ
         bne.s   .kh_msg
+        endif
         lea     str_50hz(pc),a3
 .kh_msg:
         move.l  a3,-$11d8(a4)           ; KO2 bottom-centre HUD message ptr
@@ -408,6 +500,7 @@ ste_key_hook:
 .kh_not_esc:
         jmp     $01b650.l               ; continue to $01b650 spacebar check
 
+        ifnd COMPACT
 ste_toggle_hz:
         move.b  $ffff8260.w,d0
         andi.b  #3,d0
@@ -425,6 +518,7 @@ ste_toggle_hz:
 .thz_ret:
         rts
 
+        endif
 ste_fast_sqrt:
         cmpi.l  #1,d0
         bls.s   .sq_ret
@@ -473,7 +567,7 @@ ste_inst_trap8:
         cmpi.l  #(STE_ARENA_END+4),$608.w
         blt.w   .it8_done
 .it8_probe:
-        ; Belt-and-suspenders Bus-Error + anti-alias probe at STE_ARENA_END ($178000)
+        ; Belt-and-suspenders Bus-Error + anti-alias probe at STE_ARENA_END
         move.w  sr,d3
         move.w  #$2700,sr
         move.l  $8.w,a2
@@ -481,13 +575,14 @@ ste_inst_trap8:
         lea     .it8_pfail(pc),a0
         move.l  a0,$8.w
         moveq   #0,d4
+        tst.b   BLT_LINE.w              ; TT 030 has no Blitter -> clean Classic ST fallback!
         move.l  STE_ARENA_END.l,d5
-        move.l  (STE_ARENA_END-$100000).l,d6
+        move.l  (STE_ARENA_END-ALIAS_DELTA).l,d6
         move.l  #$5a3c96e1,STE_ARENA_END.l
         nop
         cmpi.l  #$5a3c96e1,STE_ARENA_END.l
         bne.s   .it8_prest
-        cmp.l   (STE_ARENA_END-$100000).l,d6
+        cmp.l   (STE_ARENA_END-ALIAS_DELTA).l,d6
         bne.s   .it8_prest
         move.l  #$a5c3691e,STE_ARENA_END.l
         nop
@@ -505,10 +600,21 @@ ste_inst_trap8:
         move.w  d3,sr
         tst.w   d4
         beq.w   .it8_done
+        bsr.w   ste_falcon_xbar         ; route STE DMA -> DAC on Falcon 030 (TOS 4.0x)
         move.w  #1,STE_BIG_RAM
+        ifd COMPACT
+        ; Fixed PAL on the 1 MB floppy, including machines booted at 60 Hz.
+        bset    #1,$ffff820a.w
+        move.w  #1,$448.w
+        move.w  #$4ef9,$6b92.w
+        move.l  #compact_read,$6b94.w
+        move.l  #$1000,$6c6e.w
+        move.l  #-1,$6c72.w
+        endif
         move.l  #ste_trap8_handler,$a0.w
         move.l  $70.w,STE_ORIG_VBL
         move.l  #ste_vbl_irq,$70.w
+        ifnd COMPACT
         lea     DB_A(pc),a0
         move.l  #$0d0000,DB_RING(a0)    ; DB_A = $0d0000..$0e27ff (74 KB)
         move.l  #$10b640,DB_RLR(a0)     ; 256 x 4B fast radar restore ptrs -> $10ba40
@@ -523,6 +629,7 @@ ste_inst_trap8:
         move.l  #$10b000,DB_STK(a0)     ; +$3800 (512B)
         move.l  #$10be40,DB_RLR(a0)     ; 256 x 4B fast radar restore ptrs -> $10c240
         move.l  #$10b400,DB_RDR(a0)     ; +$3c00 (576B -> $10b640)
+        endif
 .it8_done:
         movem.l (sp)+,d3-d6/a3
         rts
@@ -579,10 +686,10 @@ ste_load_pitch:
         clr.l   STE_CORNER_PTR
         clr.w   STE_CORNER_DIRTY
         bsr.s   ste_reset_bufs
-        moveq   #4,d0                   ; cmd 4 = clear all 3 linear rings
+        moveq   #4,d0                   ; cmd 4 = clear the linear rings
         trap    #8
-        bsr.w   ste_prebake_all_rad     ; 160 KB 5-scale radar (solid $ffff + masked!)
-        bsr.w   ste_prebake_assets      ; 160 KB 640-sprite cache + 30 KB map32 + 5.3 KB DOT_XLUT!
+        bsr.w   ste_prebake_all_rad     ; compact builds only the active scale
+        bsr.w   ste_prebake_assets      ; initialize sprite cache and dot lookup
         move.w  #1,STE_PITCH_OK
         rts
 .lp_fail:
@@ -705,6 +812,15 @@ ste_vbl_end:
         move.l  (a0)+,(a1)+
         move.l  (a0)+,(a1)+
 
+        ifd COMPACT
+        ; With two rings, commit the finished frame directly during blanking.
+        ; Match the live counter, next VBASE and scroll in this same IRQ.
+        move.w  STE_SHOW_IDX(pc),d0
+        move.w  d0,STE_PEND_IDX
+        lsl.w   #6,d0
+        lea     DB_A(pc),a0
+        move.w  DB_HSCR(a0,d0.w),STE_PEND_HSCR
+        endif
         ; 1. Apply HSCROLL/LINEWID for STE_PEND_IDX (the VBASE GSTMCU JUST latched at VSync!)
         move.w  STE_PEND_HSCR(pc),d0
         beq.s   .ve_bh0
@@ -732,6 +848,12 @@ ste_vbl_end:
         lsr.w   #8,d1
         move.b  d1,$ffff8203.w          ; VBASE MID
         move.b  d0,$ffff820d.w          ; VBASE LO (latched cleanly by GSTMCU at next VSync!)
+        ifd COMPACT
+        move.b  d1,$ffff8207.w
+        move.b  d0,$ffff8209.w
+        swap    d0
+        move.b  d0,$ffff8205.w
+        endif
         movem.l (sp)+,d0-d1/a0-a1
 .ve_novid:
         clr.w   $2718a.l
@@ -849,11 +971,15 @@ ste_draw2_clip:
 ste_draw_id:
         cmpi.w  #640,d3
         bcc.s   .di_skip
+        ifd COMPACT
+        movea.w d3,a1                   ; retain ID until draw, never a stale slot
+        else
         moveq   #0,d2
         move.w  d3,d2
         lsl.l   #8,d2                   ; * 256 (ZERO mulu!)
         lea     STE_SPR_CACHE.l,a1
         adda.l  d2,a1
+        endif
         bra.s   ste_draw_spr_core
 .di_skip:
         clr.l   (a3)
@@ -1007,7 +1133,7 @@ ste_trap8_handler:
 
 ste_pu_sup:
         move.l  sp,STE_SAV_ISP          ; isolate render + IRQ stack from KO2's tight $0282xx USP/ISP!
-        lea     $10e000.l,sp
+        lea     RENDER_SP.l,sp
         ; Returning from Half-Time/Stats screen ($078000 was overwritten)? Reset cleanly!
         tst.w   STE_STATS_DIRTY
         beq.s   .pu_clean
@@ -1044,7 +1170,7 @@ ste_pu_sup:
         ext.l   d5
         move.l  d5,STE_BK_TX8
 
-        ; Select INVISIBLE Triple-Buffered Backbuffer descriptor a6 (never DISP, PEND, or SHOW!)
+        ; Select an invisible backbuffer descriptor a6 (never DISP, PEND, or SHOW!)
 .pu_pick3:
         move.w  STE_VBL_SEQ(pc),d0
         move.w  STE_DISP_IDX(pc),d1
@@ -1060,9 +1186,9 @@ ste_pu_sup:
         cmp.w   d5,d0
         bne.s   .pb_got
 .pb_nx: addq.w  #1,d0
-        cmpi.w  #3,d0
+        cmpi.w  #BUF_COUNT,d0
         blt.s   .pb_lp
-        bra.s   .pu_pick3               ; all 3 in use (CPU ahead of VBL) -> VSync pace!
+        bra.s   .pu_pick3               ; all buffers in use (CPU ahead of VBL) -> VSync pace!
 .pb_got:
         move.w  d0,STE_BK_IDX
         lsl.w   #6,d0
@@ -1797,13 +1923,27 @@ ste_bk_draw_rad:
         subq.w  #2,d6                   ; 8,12,16,20,24 -> 0..4
         cmpi.w  #5,d6
         bcc.w   .br_dots
+        ifd COMPACT
+        addq.w  #2,d6
+        lsl.w   #2,d6
+        cmp.w   radar_scale(pc),d6
+        beq.s   .scale_ready
+        bsr.w   bake_scale
+.scale_ready:
+        moveq   #0,d6
+        else
         swap    d6
         clr.w   d6
         lsr.l   #1,d6                   ; scale_idx * $8000
+        endif
         moveq   #0,d0
         move.w  STE_BK_HSCR(pc),d0
+        ifd COMPACT
+        mulu.w  #1152,d0                ; max 1118 B at scale 8
+        else
         lsl.l   #8,d0
         lsl.l   #3,d0                   ; hscr * 2048
+        endif
         add.l   d6,d0
         lea     STE_RAD_BAKE.l,a3
         adda.l  d0,a3
@@ -1937,11 +2077,68 @@ ste_bk_draw_rad:
 ; ---------------------------------------------------------------------------
 ste_prebake_assets:
         movem.l d0-d7/a0-a6,-(sp)
+        ifd COMPACT
+        lea     SPR_OFFSETS.l,a0
+        move.w  #319,d0
+        moveq   #-1,d1
+.invalidate:
+        move.l  d1,(a0)+
+        dbra    d0,.invalidate
+        lea     STE_SPR_CACHE.l,a0
+        moveq   #63,d0
+.tags:
+        move.w  d1,136(a0)
+        lea     138(a0),a0
+        dbra    d0,.tags
+        clr.w   next_slot
+        bra.w   build_dot_lut
+
+; d0.w = frame ID, a2 = slot. Only save the baking registers on a miss.
+; Both teams can use IDs 64 apart. Any frame can occupy any of the 64
+; slots, and the list retains IDs so eviction never leaves a stale pointer.
+next_slot: dc.w 0
+get_sprite:
+        add.w   d0,d0
+        lea     SPR_OFFSETS.l,a2
+        move.w  0(a2,d0.w),d3
+        bmi.s   .miss
+        lea     STE_SPR_CACHE.l,a2
+        adda.w  d3,a2
+        rts
+.miss:
+        movem.l d0-d6/a0-a1/a4-a6,-(sp)
+        move.w  next_slot(pc),d3
+; Low tag bit pins a queued slot until the batch draws it. At most 32
+; of 64 slots can be pinned. Empty tags ($ffff) are always available.
+.find_slot:
+        lea     STE_SPR_CACHE.l,a6
+        adda.w  d3,a6
+        move.w  d3,d2
+        addi.w  #138,d3
+        cmpi.w  #64*138,d3
+        blo.s   .advance
+        moveq   #0,d3
+.advance:
+        move.w  136(a6),d1
+        bmi.s   .unused
+        btst    #0,d1
+        bne.s   .find_slot
+        move.w  #-1,0(a2,d1.w)
+.unused:
+        move.w  d3,next_slot
+        move.w  d2,0(a2,d0.w)
+        move.w  d0,136(a6)
+        movea.l a6,a2
+        movea.l (KO2_A4-$11f0).l,a4
+        adda.w  d0,a4
+        movea.l (KO2_A4-$1204).l,a5
+        else
         movea.l (KO2_A4-$11f0).l,a4     ; 640-word sprite offset table
         movea.l (KO2_A4-$1204).l,a5     ; KO2 3bpp sprite sheet base
         lea     STE_SPR_CACHE.l,a6      ; 640 x 256B
         move.w  #639,d7
 .pbs_sp:
+        endif
         moveq   #0,d0
         move.w  (a4)+,d0
         lea     0(a5,d0.l),a1
@@ -2003,6 +2200,10 @@ ste_prebake_assets:
 .pbs_tzd:
         move.w  d0,6(a6)                ; +6: max_1col_skew (skew <= this fits in 16px = 4w!)
 .pbs_nx:
+        ifd COMPACT
+        movem.l (sp)+,d0-d6/a0-a1/a4-a6
+        rts
+        else
         lea     256(a6),a6
         dbra    d7,.pbs_sp
 
@@ -2019,6 +2220,8 @@ ste_prebake_assets:
         move.l  a3,(a2)+
         dbra    d1,.pbm_lp
 
+        endif
+build_dot_lut:
         ; Pre-build 336 x 16B DOT_XLUT ($166000..$1674ff) for zero-shift 32-bit dot plotting!
         ; Entry layout: [+0: col_off.w, +2: $0000.w, +4: m.w, +6: m.w, +8: ~m.w, +10: ~m.w, +12: ~m.w, +14: $ffff.w]
         lea     STE_DOT_XLUT.l,a0
@@ -2050,6 +2253,20 @@ ste_prebake_assets:
 
 ; Pre-bake ALL 5 radar zoom scales (8, 12, 16, 20, 24 -> 5 x 32 KB = 160 KB @ $10e800..$1367ff)
 ste_prebake_all_rad:
+        ifd COMPACT
+        moveq   #16,d6
+bake_scale:
+        move.w  d6,radar_scale
+        movem.l d0-d7/a0-a5,-(sp)
+        lea     STE_RAD_BAKE.l,a2
+        moveq   #4,d4
+        moveq   #4,d5
+        bsr.w   ste_build_rad_cache
+        bsr.w   ste_rad_bake_big
+        movem.l (sp)+,d0-d7/a0-a5
+        rts
+radar_scale: dc.w 0
+        else
         movem.l d0-d7/a0-a5,-(sp)
         lea     STE_RAD_BAKE.l,a2
         moveq   #8,d6
@@ -2065,6 +2282,7 @@ ste_prebake_all_rad:
         movem.l (sp)+,d0-d7/a0-a5
         rts
 
+        endif
 ste_build_rad_cache:
         movem.l d0-d3/d7/a0/a3,-(sp)
         lea     (KO2_A4-$4d78).l,a3
@@ -2116,12 +2334,12 @@ ste_rad_bake_big:
         movem.l d0-d7/a0-a5,-(sp)
         moveq   #0,d5                   ; hscr = 0..15
 .rbk_hs:
-        lea     $10c400.l,a0
+        lea     RAD_SCRATCH.l,a0
         move.w  #2099,d0
 .rbk_cl:
         clr.l   (a0)+
         dbra    d0,.rbk_cl
-        lea     $10c400.l,a1
+        lea     RAD_SCRATCH.l,a1
         lea     STE_RAD_CACHE.l,a3
         move.w  STE_RAD_C_HCNT(pc),d6
         beq.s   .rbk_vs
@@ -2193,8 +2411,12 @@ ste_rad_bake_big:
 .rbk_pk:
         moveq   #0,d0
         move.w  d5,d0
+        ifd COMPACT
+        mulu.w  #1152,d0                ; max 1118 B at scale 8
+        else
         lsl.l   #8,d0
         lsl.l   #3,d0                   ; hscr * 2048
+        endif
         movea.l a2,a4
         adda.l  d0,a4
         movea.l a4,a5                   ; header [solid_cnt.w, mask_cnt.w]
@@ -2234,6 +2456,12 @@ ste_rad_bake_big:
         beq.s   .rbk_p2n
         cmpi.w  #254,d7
         bcc.s   .rbk_p2d
+        ifd COMPACT
+        move.l  a4,d1
+        sub.l   a5,d1
+        cmpi.w  #1152-8,d1
+        bhi.s   .rbk_p2d
+        endif
         move.w  d3,d1
         sub.w   d2,d1
         move.w  d3,d2
@@ -2514,7 +2742,12 @@ ste_bk_draw_spr:
         blt.w   .bds_nxt
         cmpi.w  #PITCH_VIS_H,d1
         bge.w   .bds_nxt
+        ifd COMPACT
+        move.w  6(a5),d0
+        bsr.w   get_sprite
+        else
         movea.l 4(a5),a2                ; pre-baked 256B sprite slot
+        endif
         move.w  2(a2),d3                ; pre-baked trimmed_h (0..16)
         beq.w   .bds_nxt
         add.w   (a2),d1                 ; scr_y += pre-baked y_skip
@@ -2567,6 +2800,9 @@ ste_bk_draw_spr:
         move.b  d5,(a3)+
         move.w  d2,(a3)+
         move.l  a2,(a3)+
+        ifd COMPACT
+        bset    #0,137(a2)
+        endif
         addq.w  #1,d6
         cmpi.w  #32,d6
         bcc.s   .bds_done
@@ -2586,7 +2822,10 @@ ste_bk_draw_spr:
         moveq   #-$40,d7                ; $c0 HOG
         subq.w  #1,d6
 .c3_bsp:
-        movea.l 12(a6),a1               ; pre-baked 256B slot
+        movea.l 12(a6),a1
+        ifd COMPACT
+        bclr    #0,137(a1)
+        endif
         movea.l (a6),a4                 ; dst_top
         moveq   #0,d4
         move.b  8(a6),d4                ; trimmed h (1..16)
@@ -2733,7 +2972,7 @@ ste_clr_rings:
         clr.b   BLT_SKEW.w
         move.w  #84,BLT_XCOUNT.w
         lea     DB_A(pc),a0
-        moveq   #2,d0
+        moveq   #BUF_COUNT-1,d0
 .c4_blp:
         move.l  (a0),BLT_DST_ADDR.w
         move.w  #(2*RING_H+3),BLT_YCOUNT.w
@@ -2765,8 +3004,12 @@ c89_setup:
         move.w  d2,d0
         mulu.w  #80,d0
         add.w   d1,d0
+        ifd COMPACT
+        lea     STE_PIT_MAP.l,a2
+        else
         lsl.l   #2,d0
         lea     STE_MAP32.l,a2
+        endif
         adda.l  d0,a2                   ; a2 = &STE_MAP32[(ty*80 + tx)]!
         moveq   #0,d0
         move.w  d2,d0
@@ -2805,13 +3048,21 @@ cmd8_blit_row:
         moveq   #16,d4
         moveq   #-$40,d3
 .c8_blp:
+        ifd COMPACT
+        moveq   #0,d0
+        move.b  (a2)+,d0
+        mulu.w  #96,d0
+        addi.l  #STE_PIT_TILES,d0
+        move.l  d0,(a4)
+        else
         move.l  (a2)+,(a4)
+        endif
         move.l  a3,14(a4)
         move.w  d4,20(a4)
         move.b  d3,24(a4)
         addq.l  #8,a3
         dbra    d7,.c8_blp
-        ; Mirror entire 16-scanline strip to +RING_BYTES in ONE HOG blit!
+        ; Mirror entire 16-scanline strip using shared bus mode
         move.w  d6,d0
         lsl.w   #3,d0
         move.w  #170,d4
@@ -2846,8 +3097,17 @@ cmd9_blit_col:
         moveq   #16,d4
         moveq   #-$40,d3
 .c9_blp:
+        ifd COMPACT
+        moveq   #0,d0
+        move.b  (a2),d0
+        mulu.w  #96,d0
+        addi.l  #STE_PIT_TILES,d0
+        move.l  d0,(a4)
+        adda.w  #80,a2
+        else
         move.l  (a2),(a4)
         adda.w  #320,a2
+        endif
         move.l  a3,14(a4)
         move.w  d4,20(a4)
         move.b  d3,24(a4)
@@ -2877,6 +3137,7 @@ cmd9_blit_col:
 ; ste_after_kit_load ($01afe6): Load AMIGAPx.BIN on demand -> STE_PIT_PAL & prebake
 ; ---------------------------------------------------------------------------
 ste_after_kit_load:
+        move.w  #-1,ste_poll_gemdos
         move.w  #$777,-$4f0c(a4)        ; displaced instruction from $01afe6
         movem.l d0-d7/a0-a6,-(sp)
         move.w  -$4eee(a4),d6           ; pitch condition (0=Nor, 1=Wet, 2=Sog, 3=Art)
@@ -2990,7 +3251,7 @@ ste_title_credit:
 .tf_ok: rts
 
 str_credit:
-        dc.b    "enhanced by dad_prg v1.0.9",0
+        dc.b    "enhanced by dad_prg v1.1.0",0
         even
 
 ; Tiny 3x6 glyphs in high nibble (bits 7..4)
@@ -3199,7 +3460,12 @@ ste_bk_draw_corner:
         bge.w   .cd_sy
 .cd_spr:
         ; Draw cursor sprite #636 at (STE_CORNER_CX + STE_BK_HSCR, STE_CORNER_CY)
+        ifd COMPACT
+        move.w  #636,d0
+        bsr.w   get_sprite
+        else
         lea     (STE_SPR_CACHE+636*256).l,a2
+        endif
         move.w  2(a2),d6                ; trimmed_h
         beq.w   .cd_out
         move.w  STE_CORNER_CX(pc),d0
@@ -3250,3 +3516,18 @@ ste_bk_draw_corner:
 .cd_rts:
         rts
 
+
+        ifd COMPACT
+; K2LA's direct KRD path assumes a single read per member. Honour Fseek and
+; split Freads just like its cached path ($6a5c), including the EOF clamp.
+compact_read:
+        movea.l 8(a0),a4
+        move.l  4(a0),d1
+        add.l   $6c64.w,d4
+        sub.l   $6c64.w,d3
+        cmp.l   d1,d3
+        bcc.s   .size_ok
+        move.l  d3,d1
+.size_ok:
+        jmp     $6b9a.w
+        endif

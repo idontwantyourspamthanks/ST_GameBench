@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
 # Launch Kick Off 2 floppy build in Hatari.
-# Usage: ./run_floppy.sh [ste|st|megaste|tt|falcon] [extra hatari args...]
+# Usage: ./run_floppy.sh [1mb|ste|st|megaste|tt|falcon] [extra hatari args...]
 set -euo pipefail
 
 SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
@@ -13,23 +13,27 @@ if [[ "$HATARI" != "echo" ]] && [[ ! -x "$HATARI" ]]; then
     HATARI="$(command -v hatari)"
 fi
 
-FLOPPY_ZIP="$(ls -1t "$GAME_DIR"/dist/KickOff2_Enhanced_v*_Floppy.zip 2>/dev/null | head -n 1 || true)"
-if [[ -z "$FLOPPY_ZIP" || ! -f "$FLOPPY_ZIP" ]]; then
-    echo "Missing dist/KickOff2_Enhanced_v*_Floppy.zip — run: $SCRIPT_DIR/package.sh" >&2
+EDITION=Enhanced
+RAM=2048
+if [[ ${1:-} == 1mb ]]; then
+    EDITION=1MB
+    RAM=1024
+    shift
+fi
+if [[ -z ${FLOPPY_ZIP:-} ]]; then
+    FLOPPY_ZIP="$(find "$GAME_DIR/dist" -name "KickOff2_${EDITION}_v*_Floppy.zip" | sed "s/_Floppy.zip$//" | sort -V | tail -n 1)"
+    if [[ -n "$FLOPPY_ZIP" ]]; then FLOPPY_ZIP+=_Floppy.zip; fi
+fi
+if [[ ! -f "$FLOPPY_ZIP" ]]; then
+    echo "Missing $EDITION floppy. Set FLOPPY_ZIP to the archive path." >&2
     exit 1
 fi
 
-FLOPPY_DIR="$GAME_DIR/work/floppy"
-DISK="$(ls -1t "$FLOPPY_DIR"/*.st 2>/dev/null | head -n 1 || true)"
-if [[ "$HATARI" != "echo" ]]; then
+FLOPPY_DIR="$GAME_DIR/work/floppy/$(basename "$FLOPPY_ZIP" .zip)"
+DISK="$FLOPPY_DIR/$(basename "$(unzip -Z1 "$FLOPPY_ZIP" '*.st')")"
+if [[ "$HATARI" != echo && ( ! -f "$DISK" || "$FLOPPY_ZIP" -nt "$DISK" ) ]]; then
     mkdir -p "$FLOPPY_DIR"
-    if [[ -z "$DISK" || "$FLOPPY_ZIP" -nt "$DISK" ]]; then
-        rm -f "$FLOPPY_DIR"/*.st
-        unzip -j -qo "$FLOPPY_ZIP" '*.st' -d "$FLOPPY_DIR"
-        DISK="$(ls -1t "$FLOPPY_DIR"/*.st | head -n 1)"
-    fi
-elif [[ -z "$DISK" || "$FLOPPY_ZIP" -nt "$DISK" ]]; then
-    DISK="$FLOPPY_DIR/$(basename "$(unzip -Z1 "$FLOPPY_ZIP" '*.st' | head -n 1)")"
+    unzip -j -qo "$FLOPPY_ZIP" '*.st' -d "$FLOPPY_DIR"
 fi
 
 MACHINE="ste"
@@ -40,6 +44,7 @@ fi
 
 COMMON=(
     --disk-a "$DISK"
+    --harddrive none
     --gemdos-drive skip
     --fastfdc yes
     --joy1 keys
@@ -50,7 +55,7 @@ COMMON=(
 
 case "$MACHINE" in
     ste)
-        exec "$HATARI" --machine ste --memsize 2048 --cpuclock 8 --tos "$TOS_DIR/TOS_1_62.img" \
+        exec "$HATARI" --machine ste --memsize "$RAM" --cpuclock 8 --tos "$TOS_DIR/TOS_1_62.img" \
             --monitor rgb --fast-boot yes "${COMMON[@]}" "$@"
         ;;
     st)
@@ -70,7 +75,7 @@ case "$MACHINE" in
             --monitor rgb --fast-boot yes "${COMMON[@]}" "$@"
         ;;
     *)
-        echo "Usage: $0 [ste|st|megaste|tt|falcon] [extra hatari args...]" >&2
+        echo "Usage: $0 [1mb|ste|st|megaste|tt|falcon] [extra hatari args...]" >&2
         exit 1
         ;;
 esac

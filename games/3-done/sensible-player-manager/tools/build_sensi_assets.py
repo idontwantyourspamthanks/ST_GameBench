@@ -6,12 +6,10 @@ from pathlib import Path
 ROOT = Path(__file__).resolve().parent.parent
 DISK1 = ROOT / "work" / "extracted" / "disk1"
 DISK2 = ROOT / "work" / "extracted" / "disk2"
-AMIGA_DISK2 = (
-    ROOT
-    / "originals"
-    / "sensible-amiga"
-    / "Sensible Soccer - European Champions v1.1 (1992-10-26)(Renegade)(M4)(Disk 2 of 2)[cr Ministry].adf"
-)
+_AMIGA_NAME = "Sensible Soccer - European Champions v1.1 (1992-10-26)(Renegade)(M4)(Disk 2 of 2)[cr Ministry].adf"
+_AMIGA_PRIMARY = ROOT / "originals" / "sensible-amiga" / _AMIGA_NAME
+_AMIGA_FALLBACK = ROOT.parents[2] / "games" / "1-queue" / "sensible-soccer" / "alt" / "amiga" / _AMIGA_NAME
+AMIGA_DISK2 = _AMIGA_PRIMARY if _AMIGA_PRIMARY.exists() else _AMIGA_FALLBACK
 BUILD_FILES = ROOT / "build" / "game" / "FILES"
 
 CACHE_BASE = 0x0D286C
@@ -171,11 +169,36 @@ def _fade_out_full(pcm: bytes) -> bytes:
     return bytes(buf)
 
 
+def _scale_signed8(pcm: bytes, gain: float) -> bytes:
+    """Scale signed 8-bit PCM amplitude safely with clamping."""
+    out = bytearray(len(pcm))
+    for i, b in enumerate(pcm):
+        s = b - 256 if b >= 128 else b
+        v = max(-128, min(127, int(round(s * gain))))
+        out[i] = v & 0xFF
+    return bytes(out)
+
+
+def _crossfade_loop_signed8(pcm: bytes, xfade: int = 256) -> bytes:
+    """Make a looping signed 8-bit PCM buffer seamless across its end->start boundary."""
+    n = len(pcm)
+    if n <= xfade * 2:
+        return pcm
+    vals = [b - 256 if b >= 128 else b for b in pcm]
+    body = vals[:-xfade]
+    tail = vals[-xfade:]
+    for i in range(xfade):
+        t = i / max(1, xfade - 1)
+        mixed = int(round(body[i] * t + tail[i] * (1.0 - t)))
+        body[i] = max(-128, min(127, mixed))
+    return bytes(v & 0xFF for v in body)
+
+
 def build_amigasfx(amiga_files: dict[str, bytes]) -> tuple[bytes, int]:
     """Pack 10 Amiga 8SVX / STE DMA SFX slots relocated to $174000."""
     specs = [
-        ("goal1e",        "loop"),   # 0: Seamless hardware-looping crowd roar (rep=8734 B)
-        ("goal1e",        "fade"),   # 1: Seamless fade-out tail of goal1e (2x rep, 100%->0%)
+        ("goal1e",        "loop"),   # 0: Seamless hardware-looping crowd roar (level-trimmed, crossfaded)
+        ("goal1e",        "fade"),   # 1: Seamless fade-out tail of goal1e (2x rep, 100%->0%, level-trimmed)
         ("chantx",        "smooth"), # 2: Crowd chant 1 (reserved)
         ("miss3c",        "raw"),    # 3: Miss / Ooh
         ("cjcgoodsave",   "raw"),    # 4: Good save / applause
@@ -183,22 +206,26 @@ def build_amigasfx(amiga_files: dict[str, bytes]) -> tuple[bytes, int]:
         ("cjywhis",       "raw"),    # 6: Short whistle
         ("endwhistles",   "smooth"), # 7: Long / FT whistle
         ("bassdrumsound", "raw"),    # 8: Kick thump (raw signed PCM)
-        ("BOUNCE.ST",     "raw"),    # 9: Ball bounce (ST unsigned -> signed)
+        ("BOUNCE.ST",     "bounce"), # 9: Ball bounce (IFF 8SVX signed PCM — NOT unsigned raw!)
     ]
     hdr = bytearray(16 * 8)
     pcm_buf = bytearray()
     for slot, (name, mode) in enumerate(specs):
         if name == "BOUNCE.ST":
             raw = (DISK2 / "BOUNCE.ST").read_bytes()
-            pcm = bytes((b ^ 0x80) for b in raw)
+            rate, pcm = _extract_8svx_pcm(raw)
+            pcm = _resample_signed8(pcm, rate, STE_DMA_RATE)
+            pcm = _smooth_edges(pcm, fade_in=16, fade_out=64)
         elif name == "bassdrumsound":
             pcm = amiga_files[name.lower()]
         else:
             rate, pcm = _extract_8svx_pcm(amiga_files[name.lower()])
             if mode == "loop":
-                pcm = pcm[64 : 64 + 8734]
+                pcm = _crossfade_loop_signed8(pcm[64 : 64 + 8734], xfade=256)
+                pcm = _scale_signed8(pcm, 0.55)
             elif mode == "fade":
                 pcm = _fade_out_full(pcm[64 : 64 + 8734] * 2)
+                pcm = _scale_signed8(pcm, 0.55)
             pcm = _resample_signed8(pcm, rate, STE_DMA_RATE)
         if mode == "smooth":
             pcm = _smooth_edges(pcm, fade_in=128, fade_out=2048)
@@ -329,6 +356,31 @@ def patch_soccere() -> bytes:
     put(0x08621C, "41f900011650203c", dma_sfx(3))  # Miss / Save / Woodwork (rotates 3,4,5)
     put(0x08622C, "41f900012bf6203c", dma_sfx(8))  # Kick (low priority)
     put(0x08623C, "41f9000130f4203c", dma_sfx(9))  # Bounce (low priority)
+
+    # 10. Replace all 4 self-modifying `rts`-in-movem-table loops with cache-safe loops.
+    # On 68030 with I-cache enabled (Falcon TOS 4.02 / TT TOS 3.06), patching `rts` ($4e75)
+    # into 0(a0,d4.w) without flushing I-cache executes stale `movem.l` past the end of the
+    # table, blasting $FFFFFFFF straight through screen RAM and overwriting $01e610.
+    put(
+        0x082C72,
+        "3806e54ce34ed84641f900082ca83f30400031b900083158400093fc000000a06108319f40006000ff72",
+        bytes.fromhex("70ff220024002600600848d1000f43e900a051cefff66000ff824e714e714e714e714e714e714e714e71"),
+    )
+    put(
+        0x08315A,
+        "3806e54ce34ed84641f90008318c3f30400031b90008363c400093fc000000a06108319f40006000fa8a",
+        bytes.fromhex("70ff2200600848d1000343e900a051cefff66000fa9e4e714e714e714e714e714e714e714e714e714e71"),
+    )
+    put(
+        0x083692,
+        "3806e74c41f9000836be3f30400031b900083cfe400093fc000000a05c896108319f40006000f554",
+        bytes.fromhex("70ff5c89600a32803340000843e900a051cefff46000f5644e714e714e714e714e714e714e714e71"),
+    )
+    put(
+        0x083D00,
+        "3806e54c41f900083d2c3f30400031b90008404c400093fc000000a05c896108319f40006000eee6",
+        bytes.fromhex("70ff5c896006328043e900a051cefff86000eefa4e714e714e714e714e714e714e714e714e714e71"),
+    )
 
     return bytes(se)
 

@@ -2,6 +2,12 @@
 
 The runner executes a game's declared checks in dependency order. A coding agent uses the next task and evidence to decide what to investigate or implement. The runner itself doesn't invoke a model, edit game code, promote a game or package a release.
 
+## What runs unattended
+
+The Gods checks run locally without an LLM, AI harness, API key or model service. A Python process launches Hatari, observes RAM and pixels, sends controls, and checks each milestone. The same input can take different amounts of time on different runs. Routes wait for game state and have explicit limits on retries and elapsed time.
+
+`gb autopilot` schedules the checks that have commands. Goals without commands remain open until someone implements them. A developer or coding agent can use the trace to investigate failures and extend the routes. An agent can work with the CLI and JSON output independently of the model or harness used to author a route.
+
 ## Try Gods
 
 Use Linux, Python 3.11+, Pillow for screen comparisons and the repository's local inputs. The pilot uses the game and Amiga disk named in the Gods build scripts, HDDRIVER files under `hd/`, TOS 1.62, vasm, FFmpeg with libopenmpt, Hatari, Xvfb, xdotool, dosfstools and mtools on PATH. The runner uses a private HOME and the PATH version of Hatari.
@@ -21,7 +27,7 @@ python3 -m unittest discover -s tests
 - `status` and `next` support `--json` for agents. Priorities are active or interrupted work, failures, missing requirements, stale or pending checks, then open goals in plan order. Inspection commands exit zero on successful inspection.
 - Run commands return 0 when the configured automated checks pass, 1 for incomplete or failed automation and 2 for configuration or lock errors. Open goals remain visible even after a successful run. No exit code certifies a game.
 
-Gods builds in scratch space. The STE checks cold boot a temporary ACSI image with sound enabled and use Space, fire and directional input. They require the stage-two success marker and hero X movement in both directions. The inventory routes exercise the first corridor and compare individual slots before and after scrolling. These checks cover the beginning of play only. See [the loader regression](../../games/2-in_progress/gods/tests/README.md).
+Gods builds in scratch space. The STE checks cold boot a temporary ACSI image with sound enabled and use Space, fire and directional input. They require the stage-two success marker and hero X movement in both directions. The inventory routes exercise the first corridor and compare individual slots before and after scrolling. The treasure-key routes operate levers, collect a key, recheck it after scrolling and climb to the upper gallery. The world-key routes continue through the first world exit and verify control in world two. The trapdoor routes replay both key pickups and continue through the first locked trapdoor in world two. The stores routes continue through the vase puzzle and check the World Two completion screen and movement into World Three. See [Gods routes and loader regression](../../games/2-in_progress/gods/tests/README.md).
 
 ## Add a game
 
@@ -84,6 +90,44 @@ Nested holds support chords and release buttons even on assertion or timeout. On
 The output directory contains a line-by-line `route.jsonl` trace with elapsed time, input edges, observations, checkpoints and assertions. Named PNGs preserve visual evidence. A comparison fails on any RGB pixel difference within a named rectangle and reports which regions changed. Also assert what should be visible and verify actual movement so two frozen or blank frames cannot count as success. Sampled captures cannot rule out defects between frames.
 
 After a run, use `python3 tools/route_report.py gods` with the appropriate slug to generate a local HTML review page in `.gamebench/<slug>/routes.html`. It links the latest named captures, assertions and expandable input and state timelines. Regenerate it after new runs. The page reflects recorded outcomes. Use `./gb status` to check for stale inputs.
+
+### Moving between checkpoints
+
+Include `//tools/waypoints.py` in the manifest inputs for routes that use these helpers. Each game supplies its own fields, buttons, stopping distances and success conditions. The same functions work with a synthetic adapter in offline tests.
+
+```python
+from waypoints import align, capture_held, drive
+
+drive(route, "reach floor", ["forward", "jump"], lambda s: s["floor"] == 2, timeout=8)
+align(route, "dock", "x", 100, "back", "forward", tolerance=4, coast=2)
+capture_held(route, "docked", {"indicator": (10, 10, 32, 16)})
+```
+
+`drive` releases the chord on success, timeout or error. Its optional `pulse` names a button to tap between observations. Use `align` on a traversable axis. It releases early by `coast` units, checks the settled position and can reverse on overshoot. Limit retries with `attempts`. Hatari adapters can tune `read(start, size, wait=0.2)` in seconds for the debugger response time. Shorter waits require checking that the whole sample arrived.
+
+`capture_held` waits for presentation and compares two samples exactly, ignoring pixels outside the named regions. Choose `settle` and `interval` in seconds to suit the animation. Use `route.compare` to compare two different checkpoints as well.
+
+### Recovering from a checkpoint
+
+Include `//tools/checkpoints.py` in the inputs when using `attempt_section`. Provide a function that plays one section and returns its final observation. The success predicate receives that observation. The recovery predicate receives the observations before and after the attempt. Verify the specific reset, such as the expected location, a lost life and preserved inventory. The helper logs each attempt, defaults to two attempts in total and propagates errors and timeouts. Keep the retry inside a single game session.
+
+```python
+from checkpoints import attempt_section
+
+attempt_section(route, "river crossing", cross_river, on_far_bank, back_at_bridge)
+```
+
+### Checking a visual milestone
+
+Use `wait_for_region` from `tools/visual_checkpoint.py` when the game displays a distinctive result or menu. Include `//tools/visual_checkpoint.py` in the check inputs. For a new game, inspect a trusted screenshot and choose a rectangle around stable text or artwork, excluding scores, animation and overlays. Take its digest from the matching `frame` event in `route.jsonl` produced by `Route.capture`. Keep the reviewed digest and rectangle in the game adapter.
+
+```python
+from visual_checkpoint import wait_for_region
+
+frame = wait_for_region(route, "finish", title_box, expected_digest, timeout=5)
+```
+
+Each attempt saves a numbered PNG and logs the region digest. The first exact match returns the frame name. By default the position is fixed. To allow horizontal scrolling, pass a bounded sequence of pixel offsets in `x_offsets`. Each permitted crop is checked in the same frame. A timeout fails the route. Keep the same display scale and palette for comparisons. Review changed artwork before updating a reference. Follow a transition screen with a state or control check in the destination.
 
 ### Agent loop
 

@@ -1,0 +1,97 @@
+<!doctype html><html lang="en"><meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Gamebench · Development board</title>
+<style>
+*{box-sizing:border-box}body{margin:0;background:#f5f5ef;color:#202e2b;font:15px/1.5 system-ui,sans-serif}
+header{background:#152e2a;color:white}header>div,main{max-width:1420px;margin:auto;padding:24px 4vw}
+header>div,.line,nav,footer{display:flex;align-items:center;justify-content:space-between;gap:14px;flex-wrap:wrap}
+.brand{font-weight:750;font-size:19px;letter-spacing:-.6px;display:flex;gap:12px;align-items:center}.logo{display:grid;grid-template-columns:repeat(3,6px);gap:3px}
+.logo i{width:6px;height:6px;background:#a2ebaf}.logo i:nth-child(3n){background:#ffd384}.logo i:nth-child(2){opacity:0}
+header small{color:#ccded7}h1,h2,h3,p{margin:0}h1,h2{letter-spacing:-.04em;line-height:1.22}h1{font-size:clamp(28px,3vw,43px)}h2{font-size:29px}
+h3,.eyebrow,dt{font:bold 11px/1.5 ui-monospace,monospace;letter-spacing:1.2px;text-transform:uppercase;color:#53645f}
+main{padding-top:34px}a{color:#096450;text-underline-offset:3px}code,small{font:12px/1.55 ui-monospace,monospace}
+button,input,select{font:inherit;color:inherit;border:1px solid #d0d7ce;background:white;border-radius:7px;padding:9px 12px;max-width:100%}
+button{cursor:pointer;text-align:left}button:hover,button:focus-visible{border-color:#117663}button:focus-visible,a:focus-visible{outline:3px solid #e7aa41}
+#stats{display:grid;grid-template-columns:repeat(5,1fr);gap:12px;margin:24px 0}
+#stats button{padding:14px 18px;display:flex;align-items:center;justify-content:space-between;gap:6px}
+#stats b{font:600 25px ui-monospace,monospace}#stats button.on{color:white;background:#1b5147;border-color:#1b5147}
+.layout{display:grid;grid-template-columns:minmax(260px,31%) minmax(0,1fr);gap:22px;align-items:start}
+aside,article{border:1px solid #d9dfd5;background:white;border-radius:12px;overflow:hidden}
+nav{padding:14px;gap:8px;border-bottom:1px solid #dde3db}input,select{width:100%}
+#list{max-height:73vh;overflow-y:auto}#list button{display:block;border-radius:0;border:none;border-bottom:1px solid #edf0ea;width:100%;padding:15px 18px;overflow-wrap:anywhere}
+#list button:hover{background:#eff5ef}#list button.on{background:#dff3e5;box-shadow:inset 4px 0 #16715b}
+#list small{display:block;margin-top:4px;color:#54665d}article{padding:26px 28px;overflow-wrap:anywhere}
+.tag{display:inline-block;padding:3px 8px;background:#edf0eb;border-radius:5px;font:600 11px/1.5 ui-monospace,monospace;text-transform:uppercase;letter-spacing:.3px}
+.pass,.done,.ready{background:#dbf5e2;color:#165937}.active,.running,.in_progress{background:#d9eefb;color:#145876}
+.fail,.missing,.blocked,.interrupted{background:#ffe2dd;color:#9b2d23}.stale,.pending,.open{background:#fff0c9;color:#7a500d}
+h3{margin:23px 0 7px}.focus{background:#eef6ef;border-left:3px solid #44936d;border-radius:0 6px 6px 0;padding:14px 18px;margin-top:18px}.focus h3{margin-top:0}
+.item{display:grid;grid-template-columns:106px 1fr;align-items:start;gap:10px;padding:11px 0;border-top:1px solid #e7ebe5}.item small{color:#617169;display:block}
+ul{padding-left:19px;margin:5px 0}li{margin:6px 0}.muted,footer{color:#65736c}
+details{margin-top:20px}summary{cursor:pointer;font-weight:650;margin-bottom:10px}
+progress{width:100%;height:10px;accent-color:#27775d}footer{border-top:1px solid #dbe1d6;margin-top:24px;padding-top:15px;font-size:13px}
+@media(max-width:900px){#stats{grid-template-columns:repeat(3,1fr)}#stats button{padding:10px}#stats b{font-size:19px}}
+@media(max-width:720px){.layout{grid-template-columns:1fr}#list{max-height:230px}#stats{grid-template-columns:repeat(2,1fr);gap:7px}article{padding:20px}.item{grid-template-columns:1fr;gap:4px}header>div{padding:16px}main{padding-top:22px}}
+</style>
+<header><div><div class="brand"><span class="logo" aria-hidden="true"><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i></span> Gamebench</div><small id="stamp"></small></div></header>
+<main><div class="line"><h1>Development board</h1><a href="../board/README.md">How to add work ↗</a></div>
+<div id="stats"></div>
+<div class="layout"><aside><nav><input id="query" type="search" placeholder="Find a game or task…" aria-label="Search games and tasks"><select id="stage" aria-label="Game stage"></select></nav><div id="list"></div></aside>
+<article id="detail" aria-live="polite"></article></div>
+<footer><span>Local snapshot · Refresh with <code>./gb board</code> and reload</span><span>Test results are separate from release approval.</span></footer></main>
+<script type="application/json" id="data">__DATA__</script>
+<script>
+const $=id=>document.getElementById(id), {games,queue,updated}=JSON.parse($('data').textContent)
+const esc=s=>String(s).replaceAll('&','&amp;').replaceAll('<','&lt;').replaceAll('>','&gt;').replaceAll('"','&quot;').replaceAll("'","&#39;")
+const label=s=>esc(s.replaceAll('_',' ')), tag=s=>'<span class="tag '+esc(s)+'">'+label(s)+'</span>'
+const link=(u,t)=>'<a href="'+esc(u)+'">'+esc(t)+' ↗</a>'
+const eligible=g=>queue.some(q=>q.game===g.slug)
+const has=(g,s)=>g.tasks.some(t=>t.state===s)
+const flags=g=>g.issues.length||has(g,'blocked')||g.checks.some(c=>['missing','fail','interrupted','stale'].includes(c.state))
+const filters={'All games':()=>true,'In progress':g=>g.stage==='in_progress','Ready games':eligible,'Active games':g=>has(g,'active'),'Needs attention':flags}
+let filter='All games', selected=location.hash.slice(1)||games.find(g=>has(g,'active'))?.slug||queue[0]?.game||games.find(g=>g.checks.length)?.slug
+$('stamp').textContent='Snapshot  /  '+new Date(updated).toLocaleString()
+$('stage').innerHTML='<option value="">All stages</option>'+[...new Set(games.map(g=>g.stage))].map(s=>'<option value="'+esc(s)+'">'+label(s)+'</option>').join('')
+function section(title,lines){
+ return lines.length?'<h3>'+title+'</h3><ul>'+lines.map(x=>'<li>'+esc(x)+'</li>').join('')+'</ul>':''
+}
+function item(s,title,meta=''){
+ return '<div class="item"><div>'+tag(s)+'</div><div>'+esc(title)+(meta?'<small>'+meta+'</small>':'')+'</div></div>'
+}
+function show(g){
+ if(!g){$('detail').innerHTML='<h2>No matching games</h2><p>Try changing the filters or search.</p>';return}
+ const checks=g.checks.filter(c=>c.state!=='open'), passed=checks.filter(c=>c.state==='pass').length
+ const links=[]
+ if(g.card)links.push(link('../board/games/'+encodeURIComponent(g.slug)+'.md','Work file'))
+ if(g.readme)links.push(link('../'+g.path+'/README.md','Game notes'))
+ if(g.report)links.push(link(encodeURIComponent(g.slug)+'/routes.html','Route report'))
+ const tasks=[...g.tasks].sort((a,b)=>['active','ready','blocked','draft','done'].indexOf(a.state)-['active','ready','blocked','draft','done'].indexOf(b.state)||a.priority.localeCompare(b.priority))
+ $('detail').innerHTML='<div class="line">'+tag(g.stage)+'<small>'+links.join(' &nbsp; ')+'</small></div><h2 style="margin-top:14px">'+esc(g.title)+'</h2>'+
+ '<h3>Mission</h3><p>'+esc(g.mission||'Mission not set')+'</p>'+
+ (g.goal?'<div class="focus"><h3>Current goal</h3>'+esc(g.goal)+'</div>':'')+section('Issues',g.issues)+
+ '<h3>Work items</h3>'+(tasks.map(t=>item(t.state,t.summary,esc(t.priority+' · '+t.id+(t.owner?' · @'+t.owner:'')))).join('')||
+ '<p class="muted">'+(g.card?'No tasks yet.':'Create a work file with <code>./gb board init '+esc(g.slug)+'</code>')+'</p>')+
+ section('Open Gamebench goals',g.checks.filter(c=>c.state==='open').map(c=>c.goal))+
+ (checks.length?'<details '+(passed!==checks.length?'open':'')+'><summary>Check evidence · '+passed+' / '+checks.length+' passed</summary><progress value="'+passed+'" max="'+checks.length+'"></progress>'+
+ checks.map(c=>item(c.state,c.goal,esc([c.id,...(c.missing||c.waiting||[])].join(' · '))+(c.run&&/^[\w-]+$/.test(c.run)?' · '+link(encodeURIComponent(g.slug)+'/'+c.run+'/log.txt','Log'):''))).join('')+'</details>':'')+
+ section('History',g.history)
+}
+function draw(){
+ $('stats').replaceChildren()
+ for(const [name,test] of Object.entries(filters)){
+  const b=document.createElement('button');b.className=filter===name?'on':'';b.setAttribute('aria-pressed',filter===name)
+  b.innerHTML=name+'<b>'+games.filter(test).length+'</b>';b.onclick=()=>{filter=name;$('stage').value='';$('query').value='';draw()};$('stats').append(b)
+ }
+ const q=$('query').value.trim().toLowerCase()
+ const shown=games.filter(g=>filters[filter](g)&&(!$('stage').value||g.stage===$('stage').value)&&JSON.stringify(g).toLowerCase().includes(q))
+ if(filter==='Ready games')shown.sort((a,b)=>queue.findIndex(i=>i.game===a.slug)-queue.findIndex(i=>i.game===b.slug))
+ if(!shown.some(g=>g.slug===selected))selected=shown[0]?.slug
+ $('list').replaceChildren()
+ for(const g of shown){
+  const b=document.createElement('button');b.className=selected===g.slug?'on':''
+  b.innerHTML='<strong>'+esc(g.title)+'</strong><small>'+label(g.stage)+' · '+(has(g,'active')?'Active':eligible(g)?'Ready':flags(g)?'Needs attention':g.card?'Tracked':'No work file')+'</small>'
+  b.onclick=()=>{selected=g.slug;location.hash=g.slug;draw()};$('list').append(b)
+ }
+ show(shown.find(g=>g.slug===selected))
+}
+$('query').oninput=draw;$('stage').onchange=draw;window.onhashchange=()=>{selected=location.hash.slice(1);draw()};draw()
+</script></html>

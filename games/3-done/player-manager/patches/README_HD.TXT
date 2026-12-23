@@ -1,4 +1,12 @@
-Player Manager v1.5.8 enhanced by dad_prg (patched PP HAGA hard-disk conversion)
+Player Manager v1.5.10 enhanced by dad_prg (patched PP HAGA hard-disk conversion)
+
+Changes in v1.5.10
+Fixed blue rectangles appearing over text when moving the mouse while
+editing names in the Custom Nation Editor.
+
+Changes in v1.5.9
+Fixed Custom Nation Editor text entry. Typed names display correctly and
+pressing Return keeps the edited value. Use Save Now to write the slot.
 
 Copy the PLAYERME folder to your Atari ST/STE hard disk (or Hatari GEMDOS drive)
 and run RUNME.TOS. Requires 2 MB RAM or more (verified on Hatari and MiSTerFPGA
@@ -305,5 +313,9 @@ In-Match Controls (Kick Off 2):
   P            Pause / Resume
 
 Every patch verifies original bytes before patching (marker PMOK at $b2ff8).
-Tested on Hatari & MiSTerFPGA: 2 MB & 4 MB STE (TOS 1.62 / 2.06) & ST (TOS 1.04),
-8 MHz, 50 Hz PAL.
+Tested on Hatari: 2 MB & 4 MB STE (TOS 1.62 / 2.06), Mega STE, ST (TOS 1.04),
+TT 030 4 MB (TOS 3.06, Classic ST 68030), and Falcon 030 14 MB (TOS 4.02,
+RGB & VGA, full Enhanced KO2STE.BIN + VIDEL ST-Low + crossbar + cflush +
+$0d0000 overlay reload bounce above HAGA's TOS 3/4 swap ceiling).
+(Verified on MiSTerFPGA across 2 MB & 4 MB STE/ST with ACSI HDDRIVER .vhd;
+real TT/Falcon hardware tests remain open.)

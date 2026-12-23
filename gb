@@ -1,5 +1,11 @@
 #!/usr/bin/env python3
-from tools.gamebench.cli import main
+import sys
 
 if __name__ == "__main__":
+    if sys.argv[1:2] == ["board"]:
+        from tools.board import main
+        raise SystemExit(main(sys.argv[2:]))
+    if sys.argv[1:] in (["-h"], ["--help"]):
+        print("Use ./gb board --help for the development board and work queue.\n")
+    from tools.gamebench.cli import main
     raise SystemExit(main())

@@ -1,16 +1,24 @@
 #!/usr/bin/env python3
 """Build patched Kick Off 2 + World Cup 90 (KICKOFF2) into build/game/."""
-import shutil, struct, subprocess
+import shutil, struct, subprocess, sys
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parent.parent
 ORIG = ROOT / "originals" / "KICKOFF2"
 BUILD = ROOT / "build" / "game"
 WORK = ROOT / "work"
+REPO_TOOLS = ROOT.parents[2] / "tools"
+if str(REPO_TOOLS) not in sys.path:
+    sys.path.insert(0, str(REPO_TOOLS))
+from haga_68030 import patch_d15_fic, patch_haga_pmmu_bypass, patch_runme_falcon_stlow
 
 
-def assemble(src: Path, out: Path, lst: Path | None = None) -> bytes:
+def assemble(src: Path, out: Path, lst: Path | None = None, *, compact=False, floppy=False) -> bytes:
     cmd = ["vasmm68k_mot", "-Fbin", "-m68000", "-quiet"]
+    if floppy:
+        cmd.append("-DFLOPPY")
+    if compact:
+        cmd.append("-DCOMPACT")
     if lst is not None:
         cmd += ["-L", str(lst), "-Lnf"]
     cmd += ["-o", str(out), str(src)]
@@ -192,6 +200,7 @@ HB      equ     0
     haga_ram_new += b"\x4e\x71" * ((78 - len(haga_ram_new)) // 2)
     haga_edits.append((0x014c, haga_ram_orig, haga_ram_new.hex()))
 
+    haga_edits.extend(patch_haga_pmmu_bypass(haga, force_81k=False))
     for off, old_hex, new_hex in haga_edits:
         old_b = bytes.fromhex(old_hex)
         new_b = bytes.fromhex(new_hex)
@@ -201,7 +210,7 @@ HB      equ     0
         )
         haga[off:off+len(new_b)] = new_b
     haga_path.write_bytes(haga)
-    print(f"Patched {haga_path} (pp_nofade + pp_bigram_cache + ram_clamp)")
+    print(f"Patched {haga_path} (pp_nofade + pp_bigram_cache + ram_clamp + 68030_pmmu_bypass)")
 
 
 def build():
@@ -218,6 +227,11 @@ def build():
     (BUILD / "FILES" / "KO2STE.STE").write_bytes(ko2_ste_bin)
     print(f"Assembled KO2STE.STE: {len(ko2_ste_bin)} bytes")
 
+    compact = assemble(ROOT / "patches" / "ko2_ste.s", WORK / "compact.bin",
+                       WORK / "compact.lst", compact=True)
+    assert len(compact) <= 0x2800
+
+
     # Build AMIGASND.SND + AMIGAP0..3.STE
     amiga_snd_src = WORK / "amiga" / "extracted" / "sounds"
     amiga_pit_src = WORK / "amiga" / "extracted" / "pitches.dat"
@@ -225,16 +239,39 @@ def build():
     build_amiga_snd(amiga_snd_src, BUILD / "FILES" / "AMIGASND.SND")
     build_amiga_pitches(amiga_pit_src, BUILD / "FILES")
 
-    # Assemble K2LA stager at TEXT+$d00a (already in Supervisor mode from K2LA $0014!)
-    stager_src = WORK / "k2la_stager.s"
-    stager_src.write_text("""
+    sound_size = (BUILD / "FILES/AMIGASND.SND").stat().st_size
+    assert 0 < sound_size <= 0x5800
+    patch_haga(BUILD / "HAGA")
+    patch_d15_fic(BUILD / "FILES")
+    patch_runme_falcon_stlow(BUILD / "RUNME.TOS")
+    # Three staging trees, each with exactly one engine and its own loader.
+    for variant in ("floppy", "floppy_1mb"):
+        tree = ROOT / "build" / variant
+        if tree.exists():
+            shutil.rmtree(tree)
+        shutil.copytree(BUILD, tree)
+        low = variant == "floppy_1mb"
+        if low:
+            (tree / "FILES/KO2STE.STE").unlink()
+            (tree / "FILES/KO2LOW.STE").write_bytes(compact)
+        patch_loader(tree, len(compact if low else ko2_ste_bin), sound_size,
+                     floppy=True, compact=low)
+    patch_loader(BUILD, len(ko2_ste_bin), sound_size)
+
+
+def patch_loader(tree: Path, engine_size: int, sound_size: int, *, floppy=False, compact=False):
+    name = tree.name + "_stager" if floppy else "k2la_stager"
+    engine = "KO2LOW.STE" if compact else "KO2STE.STE"
+    sound_dest = 0xb9000 if compact else 0xca800
+    stager_src = WORK / f"{name}.s"
+    stager_src.write_text(f"""
         org     $d00a
 stager:
         movem.l d0-d7/a0-a6,-(sp)
         lea     stager(pc),a5
         suba.l  #$d00a,a5               ; a5 = K2LA TEXT base
 
-        ; 1. Detect Atari STE ($ff8901 + $ff8a3c) & 2MB+ RAM ($169ffc vs $069ffc)
+        ; 1. Probe STE hardware and enable this edition on supported machines.
         move.w  sr,d3
         move.w  #$2700,sr
         move.l  $8.w,a2
@@ -251,7 +288,13 @@ stager:
         cmpi.l  #$16a000,$42e.w
         bge.s   .ram_probe
         cmpi.l  #$16a000,$608.w
-        blt.s   .probe_fail
+        bge.s   .ram_probe
+        ifd COMPACT
+        cmpi.l  #$0f8000,$608.w
+        bne.s   .probe_fail
+        moveq   #1,d4
+        endif
+        bra.s   .probe_fail
 
 .ram_probe:
         move.l  $169ffc.l,d5
@@ -273,8 +316,21 @@ stager:
         move.l  a3,sp
         move.l  a2,$8.w
         move.w  d3,sr
+        ifd FLOPPY
+        ; The resident VBL is HAGA base+$18e. Its snapshot extends below
+        ; that base ($cc836 on a stock TOS 1.62 floppy boot). Leave 1 KiB.
+        cmpi.l  #$0f8000,$608.w
+        bne.s   .other_ram
+        cmpi.l  #$0cc600,$70.w
+        blo.w   .done
+        bra.s   .stage
+.other_ram:
+        endif
         tst.w   d4
-        beq.s   .done
+        beq.w   .done
+.stage:
+        lea     engine_mode(pc),a0
+        move.w  d4,(a0)
 
         ; 2. Save $608.w (HAGA base) in Supervisor mode, copy stager_load -> $0c0000,
         ;    and patch K2LA TEXT+$0150 -> jmp $0c0000.l
@@ -298,17 +354,53 @@ stager:
 ; Runs at K2LA+$0150 ($68c2) in User mode with $84.w = $68c8; .STE/.SND go through HAGA HD reader!
 stager_load:
         movem.l d0-d7/a0-a6,-(sp)
+        ifd FLOPPY
+        ; All HAGA Freads are synchronous. KO2 waits indefinitely for
+        ; drive A deselect when TOS has been swapped out after the load.
+        ; Return without writing to YM Port A or the FDC.
+        cmpi.l  #$08000001,$0202c0.l
+        bne.s   .no_wait_patch
+        cmpi.w  #$67ea,$0202c4.l
+        bne.s   .no_wait_patch
+        cmpi.l  #$46df4cdf,$018e04.l
+        bne.s   .no_wait_patch
+        ; Reuse the 32-byte wait routine. KO2 samples the parallel-port
+        ; joystick with R7 bits 6/7 clear. Restore the outputs before
+        ; unmasking interrupts so TOS can still select the floppy.
+        lea     psg_return(pc),a0
+        lea     $0202ac.l,a1
+        moveq   #(psg_end-psg_return)/2-1,d0
+.copy_psg:
+        move.w  (a0)+,(a1)+
+        dbra    d0,.copy_psg
+        move.w  #$4ef9,$018e04.l
+        move.l  #$0202ae,$018e06.l
+.no_wait_patch:
+        move.w  engine_mode(pc),d0
+        beq.w   .load_fail
+        endif
         move.l  haga_base(pc),$6cb8.w   ; ensure K2LA $6a76 HAGA ptr matches actual HAGA base!
+        ifd COMPACT
+
+        ; K2LA $6a18 directs larger KRD requests straight to their destination.
+        ; Only accept the known chunk layout and direct-read prologue.
+        cmpi.l  #$28680008,$6b92.w
+        bne.s   .load_fail
+        cmpi.l  #$81000,$6c6a.w
+        bne.s   .load_fail
+        tst.b   $6c68.w
+        bne.s   .load_fail
+        endif
         lea     file_tbl(pc),a4
 .load_lp:
         move.l  (a4)+,d7                ; dst addr (0 = end)
         beq.s   .check_ok
-        move.l  (a4)+,d6                ; max bytes
+        move.l  (a4)+,d6                ; expected bytes
         movea.l d7,a3
         lea     (a4),a0                 ; "KO2STE.STE" / "AMIGASND.SND"
         bsr.s   .load_one
-        tst.l   d0
-        ble.s   .load_fail
+        cmp.l   d6,d0                   ; never enter a partially loaded engine
+        bne.s   .load_fail
         adda.w  #16,a4
         bra.s   .load_lp
 
@@ -348,22 +440,39 @@ stager_load:
         moveq   #-1,d0
         rts
 
+        ifd FLOPPY
+psg_return:
+        rts                             ; old drive wait entry ($0202ac)
+        move.b  #7,$ffff8800.w
+        move.b  $ffff8800.w,d0
+        ori.b   #$c0,d0
+        move.b  d0,$ffff8802.w
+        move.w  (sp)+,sr
+        movem.l (sp)+,d0-d1
+        jmp     $018e0a.l
+psg_end:
+        ifgt psg_end-psg_return-32
+        fail    "PSG stub exceeds drive wait"
+        endif
+        endif
+engine_mode:
+        dc.w    0
 haga_base:
         dc.l    0
 file_tbl:
-        dc.l    $0c8000,10240
-        dc.b    "KO2STE.STE",0,0,0,0,0,0
-        dc.l    $0ca800,22528
+        dc.l    $0c8000,{engine_size}
+        dc.b    "{engine}",0,0,0,0,0,0
+        dc.l    {sound_dest},{sound_size}
         dc.b    "AMIGASND.SND",0,0,0,0
         dc.l    0
         even
 stager_end:
 """)
-    stager_bin = assemble(stager_src, WORK / "k2la_stager.bin")
+    stager_bin = assemble(stager_src, WORK / f"{name}.bin", compact=compact, floppy=floppy)
     print(f"Assembled K2LA stager: {len(stager_bin)} bytes")
 
     # Patch K2LA in-place (preserving exact 66,390-byte size)
-    k2la_path = BUILD / "FILES" / "K2LA"
+    k2la_path = tree / "FILES" / "K2LA"
     k2la = bytearray(k2la_path.read_bytes())
     HDR = 28
     magic, tlen, dlen, blen, slen = struct.unpack_from(">HIIII", k2la, 0)
@@ -380,8 +489,6 @@ stager_end:
     k2la_path.write_bytes(k2la)
     print(f"Wrote patched {k2la_path} ({len(k2la)} bytes)")
 
-    # Patch HAGA
-    patch_haga(BUILD / "HAGA")
 
 
 if __name__ == "__main__":

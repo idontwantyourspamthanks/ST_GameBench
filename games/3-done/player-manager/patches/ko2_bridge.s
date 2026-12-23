@@ -281,12 +281,22 @@ ko2_bridge_match:
         moveq   #25,d0
         bsr.w   ko2_draw_load_pct
 
-        ; Load KO2ENG.BIN ($14000 bytes) directly into $010000!
+        ; Load KO2ENG.BIN ($14000 bytes) via safe buffer $0d0000 (above HAGA's
+        ; TOS 3.x/4.x low-RAM swap ceiling at $016868/$01e800!), then copy to $010000.
         lea     ko2_eng_fname(pc),a0
-        lea     $010000.l,a1
+        lea     $0d0000.l,a1
         move.l  #$14000,d0
         bsr.w   load_hd_file
         move.l  d0,-(sp)
+        tst.l   d0
+        ble.s   .skip_cp_ko2
+        lea     $0d0000.l,a0
+        lea     $010000.l,a1
+        move.w  #($14000/4-1),d0
+.cp_ko2:move.l  (a0)+,(a1)+
+        dbra    d0,.cp_ko2
+        bsr.w   br_cflush_user
+.skip_cp_ko2:
         moveq   #50,d0
         bsr.w   ko2_draw_load_pct
         ; Also preload KO2STE.BIN into $0ae940 (AMIGASND.BIN is loaded directly into KO2 heap after $013450!)
@@ -692,11 +702,18 @@ ko2_bridge_match:
 
 .restore_pm_only:
         ; 2. Reload unmodified PM code+static data ($010000..$025900 = $15900 bytes) from PMCODE.BIN
+        ; via safe buffer $0d0000 (above HAGA's TOS 3.x/4.x low-RAM swap ceiling!), then copy to $010000.
         jsr     $006946.w               ; PP HD mode
         lea     pm_code_fname(pc),a0
-        lea     $010000.l,a1
+        lea     $0d0000.l,a1
         move.l  #$15900,d0
         bsr.w   load_hd_file
+        lea     $0d0000.l,a0
+        lea     $010000.l,a1
+        move.w  #($15900/4-1),d0
+.cp_pmr:move.l  (a0)+,(a1)+
+        dbra    d0,.cp_pmr
+        bsr.w   br_cflush_user
         ; If Disk 2 was in Drive B:, switch back to Drive A:; otherwise ensure Disk 1 is in A:!
         tst.w   BR_SWAPPED_B.l
         beq.s   .chk_d1
@@ -714,6 +731,7 @@ ko2_bridge_match:
         addq.l  #4,sp
         ; Re-apply all micro_opt + league92 + ko2_bridge hooks cleanly!
         bsr.w   reapply_pm_hooks
+        bsr.w   br_cflush_user
 
         ; 3. Restore PM's two live mutable data chunks ($0219c0..$022100 & $025900..$029700)
         lea     PM_DATA1_SAVE.l,a0
@@ -890,6 +908,39 @@ ko2_draw_load_pct:
 ; ---------------------------------------------------------------------------
 ; Helper: load_hd_file(a0=filename, a1=dest, d0.l=maxlen) -> d0.l bytes read
 ; ---------------------------------------------------------------------------
+br_cflush_user:
+        movem.l d0-d2/a0-a2,-(sp)
+        pea     .cf_sup(pc)
+        move.w  #$26,-(sp)              ; XBIOS Supexec
+        trap    #14
+        addq.l  #6,sp
+        movem.l (sp)+,d0-d2/a0-a2
+        rts
+.cf_sup:
+        movem.l d0-d1/a0-a3,-(sp)
+        movea.l sp,a2
+        movea.l $10.w,a1
+        movea.l $2c.w,a3
+        lea     .cf_trap(pc),a0
+        move.l  a0,$10.w
+        move.l  a0,$2c.w
+        moveq   #0,d1
+        dc.w    $4e7a,$0002             ; movec cacr,d0
+        moveq   #1,d1
+        dc.w    $f4f8                   ; cpusha bc
+        bra.s   .cf_done
+.cf_trap:
+        movea.l a2,sp
+        tst.w   d1
+        beq.s   .cf_done
+        ori.w   #$0808,d0
+        dc.w    $4e7b,$0002             ; movec d0,cacr
+.cf_done:
+        move.l  a1,$10.w
+        move.l  a3,$2c.w
+        movem.l (sp)+,d0-d1/a0-a3
+        rts
+
 load_hd_file:
         movem.l d1-d3/a1-a2,-(sp)
         move.l  d0,d3

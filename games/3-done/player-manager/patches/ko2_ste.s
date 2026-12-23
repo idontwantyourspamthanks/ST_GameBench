@@ -277,7 +277,57 @@ ste_install_hooks:
         move.w  d1,$01fc3c.l            ; rts (radar dot erase — protects STE_SAV_B @ $078000!)
         move.w  d1,$01fca0.l            ; rts (radar ball dot — protects STE_SAV_B @ $078000!)
         move.l  #$60000036,$01f9e0.l    ; bra.w $01fa18 (skip $078000 solid underline!)
+        ; Flush 68020/030/040/060 I+D caches after patching KO2ENG.BIN code
+        pea     ste_cflush(pc)
+        move.w  #$26,-(sp)
+        trap    #14
+        addq.l  #6,sp
 .ih_abort:
+        rts
+
+ste_cflush:
+        movem.l d0-d1/a0-a3,-(sp)
+        movea.l sp,a2
+        movea.l $10.w,a1
+        movea.l $2c.w,a3
+        lea     .cf_trap(pc),a0
+        move.l  a0,$10.w
+        move.l  a0,$2c.w
+        moveq   #0,d1
+        dc.w    $4e7a,$0002             ; movec cacr,d0
+        moveq   #1,d1
+        dc.w    $f4f8                   ; cpusha bc
+        bra.s   .cf_done
+.cf_trap:
+        movea.l a2,sp
+        tst.w   d1
+        beq.s   .cf_done
+        ori.w   #$0808,d0
+        dc.w    $4e7b,$0002             ; movec d0,cacr
+.cf_done:
+        move.l  a1,$10.w
+        move.l  a3,$2c.w
+        movem.l (sp)+,d0-d1/a0-a3
+        rts
+
+ste_falcon_xbar:
+        movem.l a0-a2,-(sp)
+        movea.l $8.w,a1
+        lea     .fx_berr(pc),a0
+        move.l  a0,$8.w
+        movea.l sp,a2
+        tst.w   $ffff8930.w             ; probe Falcon crossbar
+        move.w  #$0001,$ffff8930.w      ; DMAPLAY -> DAC, internal 25.175 MHz clock, no handshake
+        clr.w   $ffff8932.w
+        clr.w   $ffff8934.w
+        clr.b   $ffff8936.w
+        move.b  #$03,$ffff8937.w        ; ADDERIN: DAC receives PSG + Matrix (DMA)
+        clr.w   $ffff893a.w
+        clr.b   $ffff8920.w
+.fx_berr:
+        movea.l a2,sp
+        move.l  a1,$8.w
+        movem.l (sp)+,a0-a2
         rts
 
 ste_hook_tbl:
@@ -448,6 +498,7 @@ ste_inst_trap8:
         lea     .it8_pfail(pc),a0
         move.l  a0,$8.w
         moveq   #0,d4
+        tst.b   BLT_LINE.w              ; TT 030 has no Blitter -> clean Classic ST fallback!
         move.l  STE_ARENA_END.l,d5
         move.l  (STE_ARENA_END-$100000).l,d6
         move.l  #$5a3c96e1,STE_ARENA_END.l
@@ -472,6 +523,7 @@ ste_inst_trap8:
         move.w  d3,sr
         tst.w   d4
         beq.w   .it8_done
+        bsr.w   ste_falcon_xbar         ; route STE DMA -> DAC on Falcon 030 (TOS 4.0x)
         move.w  #1,STE_BIG_RAM
         move.l  #ste_trap8_handler,$a0.w
         move.l  $70.w,STE_ORIG_VBL

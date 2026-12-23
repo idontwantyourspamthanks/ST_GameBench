@@ -19,6 +19,7 @@ Supports BOTH:
 """
 import datetime
 import os
+import re
 import shutil
 import struct
 import subprocess
@@ -29,7 +30,7 @@ from pathlib import Path
 ROOT = Path(__file__).resolve().parent.parent
 BUILD = ROOT / "build" / "game"
 DIST = ROOT / "dist"
-VER = "1.5.8"
+VER = "1.5.10"
 DATE = os.environ.get("DATE", datetime.date.today().isoformat())
 
 # Minimal Atari TOS DESKTOP.INF (TOS 1.x) and NEWDESK.INF (TOS 2.x/3.x) that auto-run A:\RUNME.TOS
@@ -119,7 +120,7 @@ def make_800k_disk(img: Path, label: str, serial3: bytes, env: dict) -> None:
     # CRITICAL: Atari TOS 1.04 / 1.62 / 2.06 GEMDOS requires 2 sectors/cluster (1024-byte clusters, spc=2)!
     img.write_bytes(b"\x00" * (80 * 2 * 10 * 512))
     subprocess.run(
-        ["mkfs.fat", "-F", "12", "-s", "2", "-S", "512", "-R", "1", "-f", "2", "-r", "112",
+        ["mkfs.fat", "-M", "0xf9", "-F", "12", "-s", "2", "-S", "512", "-R", "1", "-f", "2", "-r", "112",
          "-n", label, str(img)],
         check=True,
         env=env,
@@ -197,13 +198,41 @@ def build_floppy() -> tuple[Path, Path, Path]:
             encoding="latin-1",
         )
         subprocess.run(["mcopy", "-i", str(img1), str(patched_txt), "::/PATCHED.TXT"], check=True, env=env)
+        # HAGA restores the head position saved after PLAYMA.PCH. TOS 2.06
+        # cannot recover if D15RH.FIC leaves the physical head elsewhere.
+        # Reserve all but its last cluster before PLAYMA, then fill that
+        # hole and put the last cluster immediately after PLAYMA.
+        runtime = BUILD / "FILES" / "D15RH.FIC"
+        reserve = td_p / "RESERVE.TMP"
+        reserve.write_bytes(bytes(((runtime.stat().st_size - 1) // 1024) * 1024))
+
+        def disk1(cmd, *args):
+            return subprocess.check_output([cmd, "-i", img1, *args], env=env, text=True)
+
         for p in sorted(BUILD.iterdir()):
-            if p.is_file() and p.name not in skip_root:
-                subprocess.run(["mcopy", "-i", str(img1), str(p), f"::/{p.name}"], check=True, env=env)
-        subprocess.run(["mmd", "-i", str(img1), "::/FILES"], check=True, env=env)
+            if not p.is_file() or p.name in skip_root:
+                continue
+            if p.name == "PLAYMA.PCH":
+                disk1("mcopy", reserve, "::/RESERVE.TMP")
+            disk1("mcopy", p, f"::/{p.name}")
+            if p.name == "PLAYMA.PCH":
+                disk1("mdel", "::/RESERVE.TMP")
+                disk1("mcopy", runtime, "::/D15RH.FIC")
+        disk1("mmd", "::/FILES")
+        disk1("mmove", "::/D15RH.FIC", "::/FILES/")
+
+        def last_track(path, size):
+            # 14 reserved/FAT/root sectors, 2 sectors per cluster, 20 per track.
+            cluster = int(re.findall(r"(\d+)>", disk1("mshowfat", path))[-1])
+            return (14 + 2 * (cluster - 2) + ((size - 1) % 1024) // 512) // 20
+
+        snapshot = last_track("::/PLAYMA.PCH", (BUILD / "PLAYMA.PCH").stat().st_size)
+        assert last_track("::/FILES/D15RH.FIC", runtime.stat().st_size) == snapshot
+        disk1("mcopy", "::/FILES/D15RH.FIC", td_p / "verify.bin")
+        assert (td_p / "verify.bin").read_bytes() == runtime.read_bytes()
         subprocess.run(["mmd", "-i", str(img2), "::/FILES"], check=True, env=env)
         for p in sorted((BUILD / "FILES").iterdir()):
-            if not p.is_file():
+            if not p.is_file() or p == runtime:
                 continue
             target = img2 if p.name in DISK2_FILES else img1
             subprocess.run(["mcopy", "-i", str(target), str(p), f"::/FILES/{p.name}"], check=True, env=env)

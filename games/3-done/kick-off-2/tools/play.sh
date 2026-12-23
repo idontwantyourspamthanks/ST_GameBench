@@ -4,7 +4,7 @@
 #   tools/play.sh                   # patched build, STE, 2 MB, TOS 1.62
 #   tools/play.sh --original        # unpatched KICKOFF2, for comparison
 #   tools/play.sh --machine st      # plain 68000 ST (auto-falls back to Classic ST)
-#   tools/play.sh --ram 1024        # 1 MB RAM (auto-falls back to Classic ST)
+#   tools/play.sh --ram 1024        # 1 MB RAM (Classic ST on hard disk)
 #   tools/play.sh --tos FILE        # override TOS image
 #   tools/play.sh --fresh           # discard build/play-<variant>/ and start clean
 #   tools/play.sh --fast-forward    # start Hatari with fast-forward enabled

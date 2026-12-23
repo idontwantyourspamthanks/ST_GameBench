@@ -1,10 +1,10 @@
 #!/usr/bin/env bash
-# Build Kick Off 2 v1.0 STE Enhanced and write deterministic HD + VHD distribution zips into dist/.
+# Build Kick Off 2 v1.1.0 STE Enhanced and write deterministic HD + VHD distribution zips into dist/.
 set -euo pipefail
 ROOT="$(cd "$(dirname "$(readlink -f "${BASH_SOURCE[0]}")")/.." && pwd -P)"
 cd "$ROOT"
 
-VER="1.0.9"
+VER="1.1.0"
 DATE="${DATE:-$(date +%F)}"
 STAMP="2026-01-01 00:00:00 UTC"
 
@@ -26,6 +26,7 @@ VHDZIP="dist/KickOff2_Enhanced_v${VER}_VHD.zip"
 
 python3 tools/mkfloppy.py
 FLZIP="dist/KickOff2_Enhanced_v${VER}_Floppy.zip"
-python3 "$ROOT/../../../tools/check_floppy.py" "$FLZIP"
+LOWZIP="dist/KickOff2_1MB_v${VER}_Floppy.zip"
+python3 "$ROOT/../../../tools/check_floppy.py" "$FLZIP" "$LOWZIP"
 
-md5sum build/game/HAGA build/game/FILES/K2LA build/game/FILES/KO2STE.STE build/game/FILES/AMIGASND.SND build/game/FILES/AMIGAP0.STE "$HDZIP" "$VHDZIP" "$FLZIP"
+md5sum build/game/HAGA build/game/FILES/K2LA build/game/FILES/KO2STE.STE build/floppy_1mb/FILES/KO2LOW.STE build/game/FILES/AMIGASND.SND build/game/FILES/AMIGAP0.STE "$HDZIP" "$VHDZIP" "$FLZIP" "$LOWZIP"

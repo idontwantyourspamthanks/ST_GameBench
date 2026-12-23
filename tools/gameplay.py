@@ -104,9 +104,9 @@ class HatariControls:
                     raise
                 time.sleep(0.05)
 
-    def read(self, start, size):
+    def read(self, start, size, wait=0.2):
         """Read one coherent state sample in a single Hatari debugger command."""
-        text = self.h.debug(f"m ${start:x} {size}", 0.2)
+        text = self.h.debug(f"m ${start:x} {size}", wait)
         data = bytearray()
         for line in text.splitlines():
             if re.match(r"^[0-9a-fA-F]{8}: ", line) and int(line[:8], 16) == start + len(data):
