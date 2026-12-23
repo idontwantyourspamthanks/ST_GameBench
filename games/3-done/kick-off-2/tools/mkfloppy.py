@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Build a single-disk 720 KB DS/DD Atari ST/STE floppy image (.st + .msa) for Kick Off 2 Enhanced v1.1.0.
+"""Build a single-disk 720 KB DS/DD Atari ST/STE floppy image (.st + .msa) for Kick Off 2 Enhanced v1.1.1.
 
     python3 tools/mkfloppy.py
 
@@ -21,7 +21,7 @@ from pathlib import Path
 ROOT = Path(__file__).resolve().parent.parent
 FLOPPY_BUILD = ROOT / "build"
 DIST = ROOT / "dist"
-VER = "1.1.0"
+VER = "1.1.1"
 DATE = os.environ.get("DATE", "2026-12-01")
 
 TRACKS = 80

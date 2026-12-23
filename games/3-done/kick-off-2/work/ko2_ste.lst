@@ -3355,10 +3355,10 @@ Source: "/home/ryan/Code/AtariST/gamebench/games/3-done/kick-off-2/patches/ko2_s
 00:000CA11C 4E75            	  3251: .tf_ok: rts
                             	  3252: 
                             	  3253: str_credit:
-00:000CA11E 656E68616E636564	  3254:         dc.b    "enhanced by dad_prg v1.1.0",0
+00:000CA11E 656E68616E636564	  3254:         dc.b    "enhanced by dad_prg v1.1.1",0
 00:000CA126 206279206461645F
 00:000CA12E 7072672076312E31
-00:000CA136 2E30
+00:000CA136 2E31
 00:000CA138 00
                             	  3255:         even
                             	  3256: 

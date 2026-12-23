@@ -1,7 +1,15 @@
-Kick Off 2 + World Cup 90 — Atari STE Enhanced (v1.1.0)
-enhanced by dad_prg v1.1.0
+Kick Off 2 + World Cup 90 — Atari STE Enhanced (v1.1.1)
+enhanced by dad_prg v1.1.1
 
-Experimental v1.1.0 build
+What's New in v1.1.1:
+- Fixed a 4 MB boot crash (static white screen / bombs right after PP loading
+  text) when large resident hard-disk drivers, ACCs, or AUTO\ TSRs pushed
+  HAGA's relocated D15RH.FIC down into the $300100 KRD cache buffer. Moved the
+  4 MB whole-image cache to $280100 ($280100-$2C903A), adding +256 KB of
+  resident low-RAM headroom (~480 KB total) while keeping full whole-image
+  caching on ACSI/SD and full TT 030 / Falcon 030 compatibility.
+
+What's New in v1.1.0:
 - Separate 1 MB floppy only: Fixed 50 Hz, KO2LOW.STE and double buffering.
 - 1 MB starts with radar off. Press D to toggle it and X to change scale.
 - Main floppy, HD and VHD: 2 MB required for enhanced play. 1 MB runs Classic ST.

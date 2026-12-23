@@ -160,6 +160,10 @@ def patch_haga(haga_path: Path) -> None:
          "placeholder"),
         (0x149c, "46fc270021fa000600704e75", "46fc270021df00704e714e75"),
         (0x3228, "2412", "6008"),
+        # Relocate 4 MB whole-image cache from $300100 -> $280100 ($280100..$2c903a) so
+        # large resident ACSI/TOS/ACC drivers (~200-440 KB+) never let KRD overwrite D15RH.FIC ($a6),
+        # while staying well clear of $200000-$24xxxx (required on TT 030 / Falcon 030!).
+        (0x3234, "00300100", "00280100"),
         (0x21a0, "12a80007", "12a80002"),
     ]
     nofade_src = WORK / "haga_nofade.s"

@@ -3251,7 +3251,7 @@ ste_title_credit:
 .tf_ok: rts
 
 str_credit:
-        dc.b    "enhanced by dad_prg v1.1.0",0
+        dc.b    "enhanced by dad_prg v1.1.1",0
         even
 
 ; Tiny 3x6 glyphs in high nibble (bits 7..4)

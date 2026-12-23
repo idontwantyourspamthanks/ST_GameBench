@@ -50,7 +50,7 @@ try:
         assert h.peekw(0x1c1d0) != 0x4ef9
     else:
         assert h.peekw(0xc8036) == 1
-        assert h.peekl(0x6c6a) == (0x300100 if mega else 0x81000)
+        assert h.peekl(0x6c6a) == (0x280100 if mega else 0x81000)
 finally:
     h.close()
 assert h.psg_check().ok
