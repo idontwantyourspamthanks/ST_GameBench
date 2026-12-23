@@ -2192,79 +2192,148 @@ rt_end:
 
 ; ---------------------------------------------------------------------------
 ; Boot Menu + Campaign Disk Browser (pure TOS/GEMDOS, discarded at boot!)
+;   Reuses the game's OWN FILES\MENUBACK (Celica GT-Four photo + 16-color palette)
+;   and FILES\RALLY 8x8 bold rally font ($0ece) with a beveled dithered royal-blue
+;   panel matching the authentic "What now ?" menu!
 ;   1. ORIGINAL GAME      -> return immediately (ldr_camp_on = 0)
 ;   2. LOAD CAMPAIGN DISK -> scan CAMPAIGN\*.CRG or A:\*.CRG, pick file & stage
 ;   3. TRACK EDITOR       -> Pexec EDITOR.TOS (exit 42 = TEST DRIVE _TEST.CRG!)
+;   4. CAR                -> Cycle 6 Group A 1990 tuning presets
 ; ---------------------------------------------------------------------------
+BM_BUF_PACK     equ     $040000         ; temp packed MENUBACK load buffer
+BM_BUF_RAW      equ     $048000         ; depacked DEGAS .PI1 (32,034 B)
+
 boot_menu:
-        moveq   #0,d6                   ; selected menu row (0..2)
-        ; Set crisp ST-Low palette (bg=deep rally blue, fg=white, hi=yellow, dim=cyan)
-        move.w  #$0002,-(sp)            ; color 0 = dark blue
-        move.w  #0,-(sp)
-        move.w  #7,-(sp)                ; Setcolor
+        moveq   #0,d6                   ; selected menu row (0..3)
+        ; Query Logbase (screen address)
+        move.w  #3,-(sp)
         trap    #14
-        addq.l  #6,sp
-        move.w  #$0777,-(sp)            ; color 15 = bright white
-        move.w  #15,-(sp)
-        move.w  #7,-(sp)
-        trap    #14
-        addq.l  #6,sp
-        move.w  #$0760,-(sp)            ; color 1 = yellow
-        move.w  #1,-(sp)
-        move.w  #7,-(sp)
-        trap    #14
-        addq.l  #6,sp
-        move.w  #$0357,-(sp)            ; color 2 = light blue
-        move.w  #2,-(sp)
-        move.w  #7,-(sp)
-        trap    #14
-        addq.l  #6,sp
+        addq.l  #2,sp
+        move.l  d0,bm_scr
+
+        ; Load & depack FILES\MENUBACK + read 768 B rally font from FILES\RALLY+$0ece
+        bsr.w   bm_load_assets
 
 .bm_draw:
-        lea     bm_hdr(pc),a0
-        bsr.w   con_puts
+        ; Copy clean Celica GT-Four backdrop + apply exact MENUBACK palette
+        bsr.w   bm_draw_bg
+
+        ; Draw authentic Gremlin beveled royal-blue dithered rally panel (x=32..287, y=28..164, word-aligned!)
+        move.w  #32,d0
+        move.w  #28,d1
+        move.w  #287,d2
+        move.w  #164,d3
+        bsr.w   bm_draw_panel
+
+        ; Title (centered white + yellow subtitle, crisp black drop shadow)
+        moveq   #72,d0
+        moveq   #38,d1
+        moveq   #15,d2                  ; white
+        lea     bm_t_main(pc),a0
+        bsr.w   gfx_puts
+        moveq   #96,d0
+        moveq   #49,d1
+        moveq   #1,d2                   ; yellow
+        lea     bm_t_sub(pc),a0
+        bsr.w   gfx_puts
+
+        ; Subtle horizontal divider inside box (y=61)
+        move.w  #44,d0
+        move.w  #61,d1
+        move.w  #275,d2
+        moveq   #2,d3                   ; dark navy
+        bsr.w   gfx_hline
+        move.w  #44,d0
+        move.w  #62,d1
+        move.w  #275,d2
+        moveq   #6,d3                   ; electric blue
+        bsr.w   gfx_hline
+
+        ; Menu options (white unselected, bright RED active + yellow chevrons!)
         moveq   #0,d5
 .bm_lp:
-        lea     bm_cur_on(pc),a0
+        move.w  d5,d1
+        mulu.w  #15,d1
+        addi.w  #70,d1                  ; y = 70, 85, 100, 115
+        moveq   #15,d2                  ; white
         cmp.w   d5,d6
-        beq.s   .bm_p1
-        lea     bm_cur_off(pc),a0
-.bm_p1: bsr.w   con_puts
-        move.w  d5,d0
-        add.w   d0,d0
-        add.w   d0,d0
-        lea     bm_items(pc),a0
-        movea.l (a0,d0.w),a0
-        bsr.w   con_puts
-        addq.w  #1,d5
+        bne.s   .bm_nc
+        moveq   #14,d2                  ; bright RED (matches "Practice a track"!)
+        ; Draw dark-navy highlight bar behind active row (x=36..283, 12px tall)
+        move.w  d1,-(sp)
+        move.w  #36,d0
+        subq.w  #2,d1
+        move.w  #283,d2
+        move.w  d1,d3
+        addi.w  #11,d3
+        moveq   #2,d4
+        bsr.w   gfx_bar
+        move.w  (sp)+,d1
+        ; Draw yellow '>' chevron on left
+        move.w  d1,-(sp)
+        moveq   #40,d0
+        moveq   #1,d2
+        lea     bm_chev(pc),a0
+        bsr.w   gfx_puts
+        move.w  (sp)+,d1
+        moveq   #14,d2
+.bm_nc:
+        moveq   #52,d0
         cmpi.w  #3,d5
-        blt.s   .bm_lp
-        ; Row 3: Group A 1990 Car selector!
-        lea     bm_cur_on(pc),a0
-        cmpi.w  #3,d6
-        beq.s   .bm_cp
-        lea     bm_cur_off(pc),a0
-.bm_cp: bsr.w   con_puts
+        beq.s   .bm_car_row
+        move.w  d5,d3
+        add.w   d3,d3
+        add.w   d3,d3
+        lea     bm_items(pc),a0
+        movea.l (a0,d3.w),a0
+        bsr.w   gfx_puts
+        bra.s   .bm_next
+.bm_car_row:
+        move.w  d1,-(sp)
+        move.w  d2,-(sp)
         lea     bm_i3(pc),a0
-        bsr.w   con_puts
-        moveq   #0,d0
-        move.b  ldr_car(pc),d0
-        add.w   d0,d0
-        add.w   d0,d0
+        bsr.w   gfx_puts
+        moveq   #0,d3
+        move.b  ldr_car(pc),d3
+        add.w   d3,d3
+        add.w   d3,d3
         lea     car_names(pc),a0
-        movea.l (a0,d0.w),a0
-        bsr.w   con_puts
-        lea     bm_car_nl(pc),a0
-        bsr.w   con_puts
-        moveq   #0,d0
-        move.b  ldr_car(pc),d0
-        add.w   d0,d0
-        add.w   d0,d0
+        movea.l (a0,d3.w),a0
+        move.w  #116,d0
+        move.w  2(sp),d1
+        move.w  (sp)+,d2
+        bsr.w   gfx_puts
+        move.w  (sp)+,d1
+.bm_next:
+        addq.w  #1,d5
+        cmpi.w  #4,d5
+        blt.w   .bm_lp
+
+        ; Car handling subtitle (centered yellow right under row 4, y=129)
+        moveq   #0,d3
+        move.b  ldr_car(pc),d3
+        add.w   d3,d3
+        add.w   d3,d3
         lea     car_stats(pc),a0
-        movea.l (a0,d0.w),a0
-        bsr.w   con_puts
+        movea.l (a0,d3.w),a0
+        moveq   #52,d0
+        move.w  #129,d1
+        moveq   #1,d2                   ; yellow
+        bsr.w   gfx_puts
+
+        ; Bottom controls hint inside panel (white, y=148)
+        moveq   #44,d0
+        move.w  #148,d1
+        moveq   #15,d2
         lea     bm_ftr(pc),a0
-        bsr.w   con_puts
+        bsr.w   gfx_puts
+
+        ; Discreet credit in bottom dark-blue band of MENUBACK (y=181, exact match to What now ?)
+        moveq   #64,d0
+        move.w  #181,d1
+        moveq   #15,d2
+        lea     bm_cred(pc),a0
+        bsr.w   gfx_puts
 
 .bm_key:
         move.w  #2,-(sp)
@@ -2357,8 +2426,11 @@ boot_menu:
         move.b  #1,ldr_camp_on
         rts
 .bm_no_ed:
+        moveq   #48,d0
+        move.w  #129,d1
+        moveq   #14,d2
         lea     bm_noed_msg(pc),a0
-        bsr.w   con_puts
+        bsr.w   gfx_puts
         move.w  #2,-(sp)
         move.w  #2,-(sp)
         trap    #13
@@ -2368,7 +2440,707 @@ boot_menu:
         rts
 
 ; ---------------------------------------------------------------------------
-; camp_browser: Scan CAMPAIGN\*.CRG or A:\*.CRG and let user choose file + stage
+; bm_load_assets: Load & depack FILES\MENUBACK + read 768 B rally 8x8 font
+; ---------------------------------------------------------------------------
+bm_load_assets:
+        clr.b   bm_has_bg
+        clr.b   bm_has_font
+        ; 1. Load & depack FILES\MENUBACK
+        clr.w   -(sp)
+        pea     mb_path(pc)
+        move.w  #$3d,-(sp)
+        trap    #1
+        addq.l  #8,sp
+        tst.w   d0
+        bmi.w   .la_font
+        move.w  d0,d7
+        move.l  #BM_BUF_PACK,-(sp)
+        move.l  #32768,-(sp)
+        move.w  d7,-(sp)
+        move.w  #$3f,-(sp)
+        trap    #1
+        lea     12(sp),sp
+        move.l  d0,d5
+        move.w  d7,-(sp)
+        move.w  #$3e,-(sp)
+        trap    #1
+        addq.l  #4,sp
+        cmpi.l  #1024,d5
+        blo.w   .la_font
+        ; Depack with game's own *FUNGUS* depacker -> BM_BUF_RAW (32,034 B)
+        movem.l d0-d7/a0-a4,-(sp)
+        lea     BM_BUF_PACK,a0
+        lea     BM_BUF_RAW,a1
+        bsr.w   fungus_depack
+        ; Convert MENUBACK chunky 4bpp (BM_BUF_RAW+34) -> ST-Low planar (BM_BUF_PACK, once!)
+        ; Exact mirror of RALLY $0073dc/$008186 (writes plane order d4, d3, d2, d1).
+        lea     BM_BUF_RAW+34,a0
+        lea     BM_BUF_PACK,a1
+        move.w  #3999,d7
+.c2p_o: moveq   #1,d6
+.c2p_l: move.l  (a0)+,d0
+        moveq   #7,d5
+.c2p_n: add.l   d0,d0
+        addx.w  d1,d1
+        add.l   d0,d0
+        addx.w  d2,d2
+        add.l   d0,d0
+        addx.w  d3,d3
+        add.l   d0,d0
+        addx.w  d4,d4
+        dbra    d5,.c2p_n
+        dbra    d6,.c2p_l
+        move.w  d4,(a1)+
+        move.w  d3,(a1)+
+        move.w  d2,(a1)+
+        move.w  d1,(a1)+
+        dbra    d7,.c2p_o
+        movem.l (sp)+,d0-d7/a0-a4
+        move.b  #1,bm_has_bg
+.la_font:
+        ; 2. Read 768 B 8x8 rally font from FILES\RALLY offset $0ece ($14ce - $600)
+        clr.w   -(sp)
+        pea     rally_path(pc)
+        move.w  #$3d,-(sp)
+        trap    #1
+        addq.l  #8,sp
+        tst.w   d0
+        bmi.s   .la_done
+        move.w  d0,d7
+        clr.w   -(sp)                   ; SEEK_SET
+        move.w  d7,-(sp)
+        move.l  #$0ece,-(sp)
+        move.w  #$42,-(sp)
+        trap    #1
+        lea     10(sp),sp
+        pea     ldr_font
+        move.l  #768,-(sp)
+        move.w  d7,-(sp)
+        move.w  #$3f,-(sp)
+        trap    #1
+        lea     12(sp),sp
+        move.l  d0,d5
+        move.w  d7,-(sp)
+        move.w  #$3e,-(sp)
+        trap    #1
+        addq.l  #4,sp
+        cmpi.l  #768,d5
+        bne.s   .la_done
+        move.b  #1,bm_has_font
+.la_done:
+        ; Set exact MENUBACK 16-color palette
+        pea     bm_palette(pc)
+        move.w  #6,-(sp)                ; Setpalette
+        trap    #14
+        addq.l  #6,sp
+        rts
+
+; ---------------------------------------------------------------------------
+; bm_draw_bg: Copy depacked MENUBACK Celica GT-Four photo to bm_scr
+; ---------------------------------------------------------------------------
+bm_draw_bg:
+        movea.l bm_scr(pc),a1
+        tst.b   bm_has_bg
+        beq.s   .bg_fb
+        lea     BM_BUF_PACK,a0          ; pre-converted ST-Low planar Celica GT-Four photo!
+        move.w  #7999,d7                ; 32,000 B = 8,000 longs
+.bg_cp: move.l  (a0)+,(a1)+
+        dbra    d7,.bg_cp
+        rts
+.bg_fb:
+        ; Fallback: clean solid royal-blue fill (color 4 = plane 2)
+        move.w  #3999,d7
+.bg_fl: clr.l   (a1)+
+        move.l  #$ffffffff,(a1)+
+        dbra    d7,.bg_fl
+        rts
+
+; ---------------------------------------------------------------------------
+; bm_draw_panel: Authentic Gremlin beveled royal-blue dithered rally box
+;   Inputs: d0=x0, d1=y0, d2=x1, d3=y1
+; ---------------------------------------------------------------------------
+bm_draw_panel:
+        movem.l d4-d7/a0-a2,-(sp)
+        move.w  d0,d4
+        move.w  d1,d5
+        move.w  d2,d6
+        move.w  d3,d7
+        ; Word-aligned speckled Gremlin royal-blue dither (colors 2,3,4,5)
+        ; LFSR mixes p2 (~75% 1 = royal blue 4/5), p1 = ~p2 (navy 2/3), p0 = random
+        move.l  #$ace19537,d3           ; deterministic PRNG seed
+        move.w  d5,d1
+        addq.w  #3,d1
+.dp_yl:
+        cmp.w   d7,d1
+        bge.s   .dp_bd
+        movea.l bm_scr(pc),a0
+        move.w  d1,d0
+        mulu.w  #160,d0
+        adda.w  d0,a0
+        move.w  d4,d0
+        lsr.w   #4,d0
+        lsl.w   #3,d0
+        adda.w  d0,a0
+        move.w  d6,d0
+        lsr.w   #4,d0
+        move.w  d4,d2
+        lsr.w   #4,d2
+        sub.w   d2,d0                   ; word count - 1
+        move.w  d0,-(sp)
+        move.w  d0,a1
+.dp_xl:
+        ; Step 1: r1 -> d2
+        ror.l   #7,d3
+        eori.l  #$5a3c9e1f,d3
+        add.l   d1,d3
+        move.w  d3,d2
+        ; Step 2: r2, OR into d2 -> ~75% royal blue (4/5), ~25% navy (2/3)
+        rol.l   #5,d3
+        eor.w   d2,d3
+        or.w    d3,d2
+        ; Step 3: r3 -> p0 (50/50 split between 4/5 and 2/3)
+        rol.l   #3,d3
+        move.w  d3,(a0)+                ; p0
+        move.w  d2,d0
+        not.w   d0
+        move.w  d0,(a0)+                ; p1 = ~p2
+        move.w  d2,(a0)+                ; p2
+        clr.w   (a0)+                   ; p3 = 0
+        move.w  a1,d0
+        subq.w  #1,d0
+        move.w  d0,a1
+        bpl.s   .dp_xl
+        move.w  (sp)+,d0
+        addq.w  #1,d1
+        bra.s   .dp_yl
+
+.dp_bd:
+        ; Outer 1px black frame (color 0)
+        move.w  d4,d0
+        move.w  d5,d1
+        move.w  d6,d2
+        moveq   #0,d3
+        bsr.w   gfx_hline
+        move.w  d4,d0
+        move.w  d7,d1
+        move.w  d6,d2
+        moveq   #0,d3
+        bsr.w   gfx_hline
+        move.w  d4,d0
+        move.w  d5,d1
+        move.w  d7,d2
+        moveq   #0,d3
+        bsr.w   gfx_vline
+        move.w  d6,d0
+        move.w  d5,d1
+        move.w  d7,d2
+        moveq   #0,d3
+        bsr.w   gfx_vline
+        ; Top & Left bright blue bevel (color 6 = $117, 7 = $227)
+        move.w  d4,d0
+        addq.w  #1,d0
+        move.w  d5,d1
+        addq.w  #1,d1
+        move.w  d6,d2
+        subq.w  #1,d2
+        moveq   #7,d3
+        bsr.w   gfx_hline
+        move.w  d4,d0
+        addq.w  #2,d0
+        move.w  d5,d1
+        addq.w  #2,d1
+        move.w  d6,d2
+        subq.w  #2,d2
+        moveq   #6,d3
+        bsr.w   gfx_hline
+        move.w  d4,d0
+        addq.w  #1,d0
+        move.w  d5,d1
+        addq.w  #1,d1
+        move.w  d7,d2
+        subq.w  #1,d2
+        moveq   #7,d3
+        bsr.w   gfx_vline
+        move.w  d4,d0
+        addq.w  #2,d0
+        move.w  d5,d1
+        addq.w  #2,d1
+        move.w  d7,d2
+        subq.w  #2,d2
+        moveq   #6,d3
+        bsr.w   gfx_vline
+        ; Bottom & Right dark navy bevel (color 2 = $003, 3 = $004)
+        move.w  d4,d0
+        addq.w  #1,d0
+        move.w  d7,d1
+        subq.w  #1,d1
+        move.w  d6,d2
+        subq.w  #1,d2
+        moveq   #2,d3
+        bsr.w   gfx_hline
+        move.w  d4,d0
+        addq.w  #2,d0
+        move.w  d7,d1
+        subq.w  #2,d1
+        move.w  d6,d2
+        subq.w  #2,d2
+        moveq   #3,d3
+        bsr.w   gfx_hline
+        move.w  d6,d0
+        subq.w  #1,d0
+        move.w  d5,d1
+        addq.w  #1,d1
+        move.w  d7,d2
+        subq.w  #1,d2
+        moveq   #2,d3
+        bsr.w   gfx_vline
+        move.w  d6,d0
+        subq.w  #2,d0
+        move.w  d5,d1
+        addq.w  #2,d1
+        move.w  d7,d2
+        subq.w  #2,d2
+        moveq   #3,d3
+        bsr.w   gfx_vline
+        movem.l (sp)+,d4-d7/a0-a2
+        rts
+
+; ---------------------------------------------------------------------------
+; Graphics & Bold 8x8 Rally Font Helpers (1px black drop shadow!)
+; ---------------------------------------------------------------------------
+gfx_hline:
+        movem.l d0-d4,-(sp)
+.hl_l:  cmp.w   d2,d0
+        bgt.s   .hl_d
+        move.w  d3,d4
+        bsr.s   gfx_px
+        addq.w  #1,d0
+        bra.s   .hl_l
+.hl_d:  movem.l (sp)+,d0-d4
+        rts
+
+gfx_vline:
+        movem.l d0-d4,-(sp)
+.vl_l:  cmp.w   d2,d1
+        bgt.s   .vl_d
+        move.w  d3,d4
+        bsr.s   gfx_px
+        addq.w  #1,d1
+        bra.s   .vl_l
+.vl_d:  movem.l (sp)+,d0-d4
+        rts
+
+; gfx_px: d0=x, d1=y, d4=color (0..15)
+gfx_px:
+        movem.l d0-d3/a0,-(sp)
+        cmpi.w  #319,d0
+        bhi.s   .px_r
+        cmpi.w  #199,d1
+        bhi.s   .px_r
+        movea.l bm_scr(pc),a0
+        mulu.w  #160,d1
+        adda.w  d1,a0
+        move.w  d0,d2
+        lsr.w   #1,d2
+        andi.w  #$fff8,d2
+        adda.w  d2,a0
+        not.w   d0
+        andi.w  #15,d0
+        moveq   #0,d1
+        bset    d0,d1
+        move.w  d1,d2
+        not.w   d2
+        btst    #0,d4
+        bne.s   .p0s
+        and.w   d2,(a0)
+        bra.s   .p1
+.p0s:   or.w    d1,(a0)
+.p1:    btst    #1,d4
+        bne.s   .p1s
+        and.w   d2,2(a0)
+        bra.s   .p2
+.p1s:   or.w    d1,2(a0)
+.p2:    btst    #2,d4
+        bne.s   .p2s
+        and.w   d2,4(a0)
+        bra.s   .p3
+.p2s:   or.w    d1,4(a0)
+.p3:    btst    #3,d4
+        bne.s   .p3s
+        and.w   d2,6(a0)
+        bra.s   .px_r
+.p3s:   or.w    d1,6(a0)
+.px_r:  movem.l (sp)+,d0-d3/a0
+        rts
+
+; gfx_puts: a0 = NUL-terminated string, d0=x, d1=y, d2=color
+gfx_puts:
+        movem.l d0-d7/a0-a2,-(sp)
+        tst.b   bm_has_font
+        beq.s   .gp_done
+        movea.l a0,a2
+        move.w  d0,d5                   ; cur x
+        move.w  d1,d6                   ; y
+        move.w  d2,d7                   ; color
+.gp_lp: moveq   #0,d0
+        move.b  (a2)+,d0
+        beq.s   .gp_done
+        bsr.w   gfx_char
+        addq.w  #8,d5
+        bra.s   .gp_lp
+.gp_done:
+        movem.l (sp)+,d0-d7/a0-a2
+        rts
+
+gfx_puts_24:
+        movem.l d0-d7/a0-a2,-(sp)
+        tst.b   bm_has_font
+        beq.s   .g24_d
+        movea.l a0,a2
+        move.w  d0,d5
+        move.w  d1,d6
+        move.w  d2,d7
+        moveq   #23,d3
+.g24_l: moveq   #0,d0
+        move.b  (a2)+,d0
+        bne.s   .g24_c
+        moveq   #' ',d0
+        subq.l  #1,a2
+.g24_c: move.w  d3,-(sp)
+        bsr.w   gfx_char
+        move.w  (sp)+,d3
+        addq.w  #8,d5
+        dbra    d3,.g24_l
+.g24_d: movem.l (sp)+,d0-d7/a0-a2
+        rts
+
+; gfx_bar: solid ST-Low filled rectangle, d0=x0, d1=y0, d2=x1, d3=y1, d4=color
+;   Fast planar word-aligned + masked edge writes (no pixel loop!)
+gfx_bar:
+        movem.l d0-d7/a0-a1,-(sp)
+        move.w  d0,d5                   ; x0
+        move.w  d2,d6                   ; x1
+        move.w  d3,d7                   ; y1
+        ; Build 4 plane fill words (0 or $ffff) in a1..no, test d4 per plane
+.gb_yl: cmp.w   d7,d1
+        bgt.w   .gb_done
+        movea.l bm_scr(pc),a0
+        move.w  d1,d0
+        mulu.w  #160,d0
+        adda.w  d0,a0
+        ; Start word & end word indices
+        move.w  d5,d2
+        lsr.w   #4,d2                   ; wx0
+        move.w  d6,d3
+        lsr.w   #4,d3                   ; wx1
+        lsl.w   #3,d2
+        adda.w  d2,a0
+        lsr.w   #3,d2
+        ; First word left mask: $ffff >> (x0 & 15)
+        move.w  d5,d0
+        andi.w  #15,d0
+        move.l  #$0000ffff,d2
+        lsr.l   d0,d2                   ; d2.w = left mask
+        ; Wait: use d0=left_mask, a1=right_mask
+        move.w  d2,d0
+        move.w  d6,d2
+        andi.w  #15,d2
+        move.w  #15,d3
+        sub.w   d2,d3
+        move.l  #$0000ffff,d2
+        lsl.l   d3,d2                   ; d2.w = right mask
+        move.w  d2,a1
+        move.w  d5,d2
+        lsr.w   #4,d2
+        move.w  d6,d3
+        lsr.w   #4,d3
+        sub.w   d2,d3                   ; span = wx1 - wx0
+        bne.s   .gb_multi
+        ; Single word
+        move.w  a1,d2
+        and.w   d2,d0
+        bsr.s   .gb_wm
+        bra.s   .gb_ny
+.gb_multi:
+        ; First word (masked by d0)
+        bsr.s   .gb_wm
+        addq.l  #8,a0
+        subq.w  #1,d3
+        beq.s   .gb_last
+        ; Full middle words
+.gb_mid:
+        move.w  #$ffff,d0
+        bsr.s   .gb_wm
+        addq.l  #8,a0
+        subq.w  #1,d3
+        bne.s   .gb_mid
+.gb_last:
+        move.w  a1,d0
+        bsr.s   .gb_wm
+.gb_ny: addq.w  #1,d1
+        bra.w   .gb_yl
+.gb_done:
+        movem.l (sp)+,d0-d7/a0-a1
+        rts
+; Write masked word d0.w at (a0) in color d4.w
+.gb_wm:
+        move.w  d0,d2
+        not.w   d2
+        btst    #0,d4
+        bne.s   .gm0s
+        and.w   d2,(a0)
+        bra.s   .gm1
+.gm0s:  or.w    d0,(a0)
+.gm1:   btst    #1,d4
+        bne.s   .gm1s
+        and.w   d2,2(a0)
+        bra.s   .gm2
+.gm1s:  or.w    d0,2(a0)
+.gm2:   btst    #2,d4
+        bne.s   .gm2s
+        and.w   d2,4(a0)
+        bra.s   .gm3
+.gm2s:  or.w    d0,4(a0)
+.gm3:   btst    #3,d4
+        bne.s   .gm3s
+        and.w   d2,6(a0)
+        rts
+.gm3s:  or.w    d0,6(a0)
+        rts
+
+; gfx_char: Fast direct 4-plane 8x8 glyph with 1px black drop shadow at (x+1,y+1)
+;   Inputs: d0=ASCII, d5=x, d6=y, d7=color
+gfx_char:
+        movem.l d0-d4/a0-a1,-(sp)
+        cmpi.w  #32,d0
+        blo.w   .gc_r
+        cmpi.w  #127,d0
+        bhs.w   .gc_r
+        subi.w  #32,d0
+        lsl.w   #3,d0
+        lea     ldr_font,a0
+        adda.w  d0,a0
+        movea.l bm_scr(pc),a1
+        move.w  d6,d1
+        mulu.w  #160,d1
+        adda.w  d1,a1
+        move.w  d5,d1
+        lsr.w   #4,d1
+        lsl.w   #3,d1
+        adda.w  d1,a1
+        move.w  d5,d3
+        andi.w  #15,d3                  ; bit shift 0..15
+        moveq   #7,d4                   ; 8 rows
+.gc_ry:
+        moveq   #0,d0
+        move.b  (a0)+,d0
+        beq.w   .gc_ny
+        swap    d0
+        lsl.l   #8,d0                   ; glyph byte in bits 31..24
+        lsr.l   d3,d0                   ; high 16 px in d0.h, low 16 px in d0.l
+        ; 1. Shadow at (x+1, y+1) in color 0 (clears all 4 planes)
+        move.l  d0,d1
+        lsr.l   #1,d1
+        move.w  d1,d2                   ; shadow low word
+        swap    d1                      ; shadow high word in d1.w
+        not.w   d1
+        and.w   d1,160(a1)
+        and.w   d1,162(a1)
+        and.w   d1,164(a1)
+        and.w   d1,166(a1)
+        tst.w   d2
+        beq.s   .gc_fg
+        cmpi.w  #304,d5
+        bhs.s   .gc_fg
+        not.w   d2
+        and.w   d2,168(a1)
+        and.w   d2,170(a1)
+        and.w   d2,172(a1)
+        and.w   d2,174(a1)
+.gc_fg:
+        ; 2. Foreground at (x, y) in color d7 (0..15)
+        move.w  d0,d2                   ; fg low word
+        swap    d0                      ; fg high word in d0.w
+        move.w  d0,d1
+        not.w   d1                      ; ~fg high word
+        btst    #0,d7
+        bne.s   .gf0s
+        and.w   d1,(a1)
+        bra.s   .gf1
+.gf0s:  or.w    d0,(a1)
+.gf1:   btst    #1,d7
+        bne.s   .gf1s
+        and.w   d1,2(a1)
+        bra.s   .gf2
+.gf1s:  or.w    d0,2(a1)
+.gf2:   btst    #2,d7
+        bne.s   .gf2s
+        and.w   d1,4(a1)
+        bra.s   .gf3
+.gf2s:  or.w    d0,4(a1)
+.gf3:   btst    #3,d7
+        bne.s   .gf3s
+        and.w   d1,6(a1)
+        bra.s   .gf_lo
+.gf3s:  or.w    d0,6(a1)
+.gf_lo:
+        tst.w   d2
+        beq.s   .gc_ny
+        cmpi.w  #304,d5
+        bhs.s   .gc_ny
+        move.w  d2,d1
+        not.w   d1
+        btst    #0,d7
+        bne.s   .gl0s
+        and.w   d1,8(a1)
+        bra.s   .gl1
+.gl0s:  or.w    d2,8(a1)
+.gl1:   btst    #1,d7
+        bne.s   .gl1s
+        and.w   d1,10(a1)
+        bra.s   .gl2
+.gl1s:  or.w    d2,10(a1)
+.gl2:   btst    #2,d7
+        bne.s   .gl2s
+        and.w   d1,12(a1)
+        bra.s   .gl3
+.gl2s:  or.w    d2,12(a1)
+.gl3:   btst    #3,d7
+        bne.s   .gl3s
+        and.w   d1,14(a1)
+        bra.s   .gc_ny
+.gl3s:  or.w    d2,14(a1)
+.gc_ny:
+        adda.w  #160,a1
+        dbra    d4,.gc_ry
+.gc_r:  movem.l (sp)+,d0-d4/a0-a1
+        rts
+
+; ---------------------------------------------------------------------------
+; fungus_depack: Exact copy of RALLY $007f1e (*FUNGUS* depacker)
+;   Inputs: a0 = packed buffer, a1 = destination buffer
+; ---------------------------------------------------------------------------
+fungus_depack:
+        move.l  #$2a46554e,d0           ; "*FUN"
+        move.l  #$4755532a,d1           ; "GUS*"
+.fd_sc: cmp.l   (a0)+,d0
+        beq.s   .fd_m2
+        cmp.l   (a0)+,d0
+        bne.s   .fd_sc
+.fd_m2: cmp.l   (a0)+,d1
+        bne.s   .fd_sc
+        subq.w  #8,a0
+        movea.l -(a0),a2
+        adda.l  a1,a2
+        move.l  -(a0),d0
+        move.l  -(a0),d4
+        move.l  -(a0),d5
+        move.l  -(a0),d6
+        move.l  -(a0),d7
+.fd_lp: add.l   d0,d0
+        bne.s   .fd_b1
+        move.l  d4,d0
+        move.l  d5,d4
+        move.l  d6,d5
+        move.l  d7,d6
+        move.l  -(a0),d7
+        move.w  #$00ff,ccr
+        addx.l  d0,d0
+.fd_b1: bcs.w   .fd_lz
+        moveq   #3,d1
+        moveq   #0,d3
+        add.l   d0,d0
+        bne.s   .fd_b2
+        move.l  d4,d0
+        move.l  d5,d4
+        move.l  d6,d5
+        move.l  d7,d6
+        move.l  -(a0),d7
+        move.w  #$00ff,ccr
+        addx.l  d0,d0
+.fd_b2: bcs.s   .fd_lit
+        moveq   #1,d3
+        moveq   #8,d1
+        bra.w   .fd_cp
+.fd_l8: moveq   #8,d1
+        moveq   #8,d3
+.fd_lit:
+        bsr.w   .fd_gb
+        add.w   d2,d3
+.fd_ll: moveq   #7,d1
+.fd_lb: add.l   d0,d0
+        bne.s   .fd_b3
+        move.l  d4,d0
+        move.l  d5,d4
+        move.l  d6,d5
+        move.l  d7,d6
+        move.l  -(a0),d7
+        move.w  #$00ff,ccr
+        addx.l  d0,d0
+.fd_b3: addx.w  d2,d2
+        dbra    d1,.fd_lb
+        move.b  d2,-(a2)
+        dbra    d3,.fd_ll
+        bra.s   .fd_chk
+.fd_lz: moveq   #0,d2
+        add.l   d0,d0
+        bne.s   .fd_b4
+        move.l  d4,d0
+        move.l  d5,d4
+        move.l  d6,d5
+        move.l  d7,d6
+        move.l  -(a0),d7
+        move.w  #$00ff,ccr
+        addx.l  d0,d0
+.fd_b4: addx.w  d2,d2
+        add.l   d0,d0
+        bne.s   .fd_b5
+        move.l  d4,d0
+        move.l  d5,d4
+        move.l  d6,d5
+        move.l  d7,d6
+        move.l  -(a0),d7
+        move.w  #$00ff,ccr
+        addx.l  d0,d0
+.fd_b5: addx.w  d2,d2
+        cmpi.b  #2,d2
+        blt.s   .fd_s
+        cmpi.b  #3,d2
+        beq.s   .fd_l8
+        moveq   #8,d1
+        bsr.s   .fd_gb
+        move.w  d2,d3
+        move.w  #12,d1
+        bra.s   .fd_cp
+.fd_s:  moveq   #2,d3
+        add.w   d2,d3
+        move.w  #9,d1
+        add.w   d2,d1
+.fd_cp: bsr.s   .fd_gb
+        lea     1(a2,d2.w),a3
+.fd_cl: move.b  -(a3),-(a2)
+        dbra    d3,.fd_cl
+.fd_chk:
+        cmpa.l  a2,a1
+        bne.w   .fd_lp
+        rts
+.fd_gb: subq.w  #1,d1
+        clr.w   d2
+.fd_gl: add.l   d0,d0
+        bne.s   .fd_b6
+        move.l  d4,d0
+        move.l  d5,d4
+        move.l  d6,d5
+        move.l  d7,d6
+        move.l  -(a0),d7
+        move.w  #$00ff,ccr
+        addx.l  d0,d0
+.fd_b6: addx.w  d2,d2
+        dbra    d1,.fd_gl
+        rts
+
+; ---------------------------------------------------------------------------
+; camp_browser: Scan CAMPAIGN\*.CRG or A:\*.CRG — styled with MENUBACK panel!
 ; ---------------------------------------------------------------------------
 camp_browser:
         clr.b   cb_drv                  ; 0 = CAMPAIGN\, 1 = A:\
@@ -2377,7 +3149,6 @@ camp_browser:
         moveq   #0,d6                   ; selected index
         clr.w   cb_count
         clr.b   ldr_camp_sel
-        ; Set local DTA
         pea     cb_dta(pc)
         move.w  #$1a,-(sp)              ; Fsetdta
         trap    #1
@@ -2395,9 +3166,8 @@ camp_browser:
 .cb_scan_lp:
         tst.w   d0
         bne.s   .cb_scan_done
-        cmpi.w  #8,cb_count
+        cmpi.w  #6,cb_count
         bhs.s   .cb_scan_done
-        ; Copy full path into cb_entries[cb_count] (64 B each: +0 path[32], +32 title[24], +56 c, +57 wx, +58 nstg)
         lea     cb_entries(pc),a2
         move.w  cb_count(pc),d0
         lsl.w   #6,d0
@@ -2412,16 +3182,14 @@ camp_browser:
         move.b  d0,(a1)+
         bra.s   .cb_cp1
 .cb_cp1d:
-        lea     cb_dta+30(pc),a0        ; filename in DTA
+        lea     cb_dta+30(pc),a0
 .cb_cp2: move.b (a0)+,d0
         move.b  d0,(a1)+
         bne.s   .cb_cp2
-        ; Validate CRG1 header
         movea.l a2,a0
         bsr.w   camp_try_load_hdr
         tst.w   d0
         bmi.s   .cb_nxt
-        ; Store title[24], country, weather, nstg
         lea     32(a2),a1
         lea     crg_hdr+$0c(pc),a0
         moveq   #23,d0
@@ -2439,43 +3207,85 @@ camp_browser:
 .cb_scan_done:
 
 .cb_draw:
-        lea     cb_hdr(pc),a0
-        bsr.w   con_puts
+        bsr.w   bm_draw_bg
+        move.w  #32,d0
+        move.w  #28,d1
+        move.w  #287,d2
+        move.w  #164,d3
+        bsr.w   bm_draw_panel
+
+        moveq   #88,d0
+        moveq   #38,d1
+        moveq   #15,d2
+        lea     cb_hdr_t(pc),a0
+        bsr.w   gfx_puts
+
+        moveq   #44,d0
+        moveq   #51,d1
+        moveq   #1,d2                   ; yellow
+        lea     cb_src_lbl(pc),a0
+        bsr.w   gfx_puts
+        moveq   #108,d0
+        moveq   #51,d1
+        moveq   #15,d2
         lea     cb_src_hd(pc),a0
         tst.b   cb_drv
         beq.s   .cb_ps
         lea     cb_src_fl(pc),a0
-.cb_ps: bsr.w   con_puts
-        lea     cb_crlf(pc),a0
-        bsr.w   con_puts
+.cb_ps: bsr.w   gfx_puts
+
         cmpi.l  #$00180000,hw_phystop
         bhs.s   .cb_ram_ok
+        moveq   #40,d0
+        moveq   #63,d1
+        moveq   #1,d2
         lea     cb_1m_note(pc),a0
-        bsr.w   con_puts
+        bsr.w   gfx_puts
 .cb_ram_ok:
         tst.w   cb_count
         bne.s   .cb_list
+        moveq   #48,d0
+        moveq   #88,d1
+        moveq   #14,d2
         lea     cb_empty(pc),a0
-        bsr.w   con_puts
+        bsr.w   gfx_puts
         bra.w   .cb_ftr
 .cb_list:
         moveq   #0,d5
 .cb_dlp:
         cmp.w   cb_count(pc),d5
         bhs.w   .cb_sel_info
-        lea     bm_cur_on(pc),a0
+        move.w  d5,d1
+        mulu.w  #12,d1
+        addi.w  #78,d1
+        moveq   #15,d2
         cmp.w   d5,d6
-        beq.s   .cb_pc
-        lea     bm_cur_off(pc),a0
-.cb_pc: bsr.w   con_puts
+        bne.s   .cb_nc
+        ; Draw dark-navy highlight bar behind active campaign row
+        move.w  d1,-(sp)
+        move.w  #36,d0
+        subq.w  #2,d1
+        move.w  #283,d2
+        move.w  d1,d3
+        addi.w  #10,d3
+        moveq   #2,d4
+        bsr.w   gfx_bar
+        move.w  (sp)+,d1
+        move.w  d1,-(sp)
+        moveq   #38,d0
+        moveq   #1,d2
+        lea     bm_chev(pc),a0
+        bsr.w   gfx_puts
+        move.w  (sp)+,d1
+        moveq   #14,d2                  ; red active
+.cb_nc:
         lea     cb_entries(pc),a2
         move.w  d5,d0
         lsl.w   #6,d0
         adda.w  d0,a2
-        lea     32(a2),a0               ; title
-        bsr.w   con_puts_24
-        lea     cb_sp2(pc),a0
-        bsr.w   con_puts
+        moveq   #48,d0
+        lea     32(a2),a0
+        bsr.w   gfx_puts_24
         moveq   #0,d0
         move.b  56(a2),d0
         cmpi.w  #2,d0
@@ -2484,28 +3294,38 @@ camp_browser:
 .cb_co: lsl.w   #2,d0
         lea     cb_cnames(pc),a0
         adda.w  d0,a0
-        bsr.w   con_puts
-        lea     cb_sp(pc),a0
-        bsr.w   con_puts
-        moveq   #0,d0
-        move.b  58(a2),d0
-        bsr.w   con_put_dec2
-        lea     cb_stg_suf(pc),a0
-        bsr.w   con_puts
+        move.w  #240,d0
+        bsr.w   gfx_puts
+        move.w  #268,d0
+        moveq   #0,d3
+        move.b  58(a2),d3
+        bsr.w   gfx_put_dec2
         addq.w  #1,d5
         bra.w   .cb_dlp
 .cb_sel_info:
+        moveq   #44,d0
+        move.w  #134,d1
+        moveq   #1,d2
         lea     cb_sel_msg(pc),a0
-        bsr.w   con_puts
-        moveq   #0,d0
-        move.b  ldr_camp_sel(pc),d0
-        addq.w  #1,d0
-        bsr.w   con_put_dec2
-        lea     cb_crlf(pc),a0
-        bsr.w   con_puts
+        bsr.w   gfx_puts
+        move.w  #244,d0
+        move.w  #134,d1
+        moveq   #15,d2
+        moveq   #0,d3
+        move.b  ldr_camp_sel(pc),d3
+        addq.w  #1,d3
+        bsr.w   gfx_put_dec2
 .cb_ftr:
+        moveq   #44,d0
+        move.w  #149,d1
+        moveq   #15,d2
         lea     cb_ftr_txt(pc),a0
-        bsr.w   con_puts
+        bsr.w   gfx_puts
+        moveq   #64,d0
+        move.w  #181,d1
+        moveq   #15,d2
+        lea     bm_cred(pc),a0
+        bsr.w   gfx_puts
 
 .cb_key:
         move.w  #2,-(sp)
@@ -2584,6 +3404,29 @@ camp_browser:
         clr.b   ldr_camp_on
         rts
 
+; gfx_put_dec2: d3.w (0..99), d0=x, d1=y, d2=color
+gfx_put_dec2:
+        movem.l d0-d7,-(sp)
+        move.w  d0,d5
+        move.w  d1,d6
+        move.w  d2,d7
+        andi.l  #$000000ff,d3
+        divu.w  #10,d3
+        move.l  d3,-(sp)
+        andi.w  #$00ff,d3
+        addi.w  #'0',d3
+        move.w  d3,d0
+        bsr.w   gfx_char
+        addq.w  #8,d5
+        move.l  (sp)+,d3
+        swap    d3
+        andi.w  #$00ff,d3
+        addi.w  #'0',d3
+        move.w  d3,d0
+        bsr.w   gfx_char
+        movem.l (sp)+,d0-d7
+        rts
+
 ; a0 = path -> reads 64 B header, validates CRG1/ver=1/1..10, copies path/meta.
 ; Returns d0.w = 0 ok, -1 error.
 camp_try_load_hdr:
@@ -2618,7 +3461,6 @@ camp_try_load_hdr:
         beq.s   .ct_err
         cmpi.w  #10,d0
         bhi.s   .ct_err
-        ; Copy path -> ldr_camp_path
         lea     ldr_camp_path(pc),a2
 .ct_cp: move.b  (a3)+,d1
         move.b  d1,(a2)+
@@ -2634,88 +3476,35 @@ camp_try_load_hdr:
         movem.l (sp)+,d7/a2-a3
         rts
 
-con_puts:
-        move.l  a0,-(sp)
-        move.w  #9,-(sp)                ; Cconws
-        trap    #1
-        addq.l  #6,sp
-        rts
-
-con_puts_24:
-        movem.l d5-d6/a2,-(sp)
-        movea.l a0,a2
-        moveq   #23,d6
-.p24_l: moveq   #0,d5
-        move.b  (a2)+,d5
-        bne.s   .p24_c
-        moveq   #' ',d5
-        subq.l  #1,a2
-.p24_c: move.w  d5,-(sp)
-        move.w  #2,-(sp)                ; Cconout
-        trap    #1
-        addq.l  #4,sp
-        dbra    d6,.p24_l
-        movem.l (sp)+,d5-d6/a2
-        rts
-
-con_put_dec2:
-        andi.l  #$000000ff,d0
-        divu.w  #10,d0
-        move.l  d0,-(sp)
-        andi.w  #$00ff,d0
-        addi.w  #'0',d0
-        move.w  d0,-(sp)
-        move.w  #2,-(sp)
-        trap    #1
-        addq.l  #4,sp
-        move.l  (sp)+,d0
-        swap    d0
-        andi.w  #$00ff,d0
-        addi.w  #'0',d0
-        move.w  d0,-(sp)
-        move.w  #2,-(sp)
-        trap    #1
-        addq.l  #4,sp
-        rts
-
-bm_hdr:
-        dc.b    27,"E",27,"Y",34,32
-        dc.b    "======================================",13,10
-        dc.b    "  TOYOTA CELICA GT RALLY  ENHANCED",13,10
-        dc.b    "      enhanced by dad_prg v1.1",13,10
-        dc.b    "======================================",13,10,13,10,0
-bm_cur_on:      dc.b    "  > ",0
-bm_cur_off:     dc.b    "    ",0
-bm_i0:          dc.b    "1. ORIGINAL GAME",13,10,13,10,0
-bm_i1:          dc.b    "2. LOAD CAMPAIGN DISK",13,10,13,10,0
-bm_i2:          dc.b    "3. TRACK & CAMPAIGN EDITOR",13,10,13,10,0
+bm_palette:
+        dc.w    $000,$760,$003,$004,$005,$006,$117,$227
+        dc.w    $337,$447,$456,$556,$566,$666,$700,$777
+bm_scr:         dc.l    0
+bm_has_bg:      dc.b    0
+bm_has_font:    dc.b    0
+        even
+mb_path:        dc.b    "FILES\MENUBACK",0
+bm_t_main:      dc.b    "TOYOTA CELICA GT RALLY",0
+bm_t_sub:       dc.b    "ENHANCED EDITION",0
+bm_chev:        dc.b    ">",0
+bm_i0:          dc.b    "1. ORIGINAL GAME",0
+bm_i1:          dc.b    "2. LOAD CAMPAIGN DISK",0
+bm_i2:          dc.b    "3. TRACK & CAMPAIGN EDITOR",0
 bm_i3:          dc.b    "4. CAR: ",0
-bm_car_nl:      dc.b    13,10,0
+bm_ftr:         dc.b    "UP/DN Pick  ENTER Go  L/R Car",0
+bm_cred:        dc.b    "enhanced by dad_prg v1.1",0
+bm_noed_msg:    dc.b    "EDITOR.TOS missing! Key...",0
         even
 bm_items:       dc.l    bm_i0,bm_i1,bm_i2
-bm_ftr:
-        dc.b    13,10,13,10
-        dc.b    "  UP/DN Select   ENTER/SPACE Launch",13,10
-        dc.b    "  1-3 Quick Jump 4/L/R Change Car",13,10,0
-bm_noed_msg:
-        dc.b    13,10,"  EDITOR.TOS not found! Press key...",0
-cb_hdr:
-        dc.b    27,"E",27,"Y",33,32
-        dc.b    "========= LOAD CAMPAIGN DISK =========",13,10,"  Source: ",0
+cb_hdr_t:       dc.b    "LOAD CAMPAIGN DISK",0
+cb_src_lbl:     dc.b    "SOURCE:",0
 cb_src_hd:      dc.b    "CAMPAIGN\",0
 cb_src_fl:      dc.b    "A:\ (FLOPPY)",0
-cb_1m_note:     dc.b    "  (1 MB RAM: 1 stage; 2 MB+ for all)",13,10,0
-cb_empty:       dc.b    13,10,"  No valid *.CRG campaigns found.",13,10,0
+cb_1m_note:     dc.b    "(1MB RAM: 1 stage; 2MB+ all)",0
+cb_empty:       dc.b    "No *.CRG campaigns found.",0
 cb_cnames:      dc.b    "ENG",0,"MEX",0,"FIN",0
-cb_sp:          dc.b    " ",0
-cb_sp2:         dc.b    "  ",0
-cb_stg_suf:     dc.b    "S",13,10,0
-cb_sel_msg:     dc.b    13,10,"  Start / Practice Stage: ",0
-cb_crlf:        dc.b    13,10,0
-cb_ftr_txt:
-        dc.b    13,10
-        dc.b    "  UP/DN File  L/R Stage  D HD/Floppy",13,10
-        dc.b    "  ENTER Load  ESC Back",13,10,0
+cb_sel_msg:     dc.b    "START / PRACTICE STAGE:",0
+cb_ftr_txt:     dc.b    "U/D File L/R Stg D Drv ESC",0
 cb_pat_hd:      dc.b    "CAMPAIGN\*.CRG",0
 cb_pat_fl:      dc.b    "A:\*.CRG",0
 cb_pfx_hd:      dc.b    "CAMPAIGN\",0
@@ -2732,11 +3521,13 @@ ldr_camp_def_wx: dc.b   0
 ldr_camp_cnt:   dc.b    0
 ldr_camp_sel:   dc.b    0
 ldr_car:        dc.b    0
+        even
 cb_count:       dc.w    0
 crg_hdr:        ds.b    64
 cb_dta:         ds.b    44
 ldr_camp_path:  ds.b    40
 cb_entries:     ds.b    8*64
+ldr_font:       ds.b    768
 
 ; ---------------------------------------------------------------------------
 ; Group A 1990 Car Presets (6 cars x 48 B: 5 accel, 5 ratio, brake, 4 grip, pad, 16 B name)
@@ -2780,12 +3571,12 @@ cn_c2:  dc.b    "Galant VR-4",0
 cn_c3:  dc.b    "Sierra Cosworth",0
 cn_c4:  dc.b    "Legacy RS",0
 cn_c5:  dc.b    "Mazda 323 GT-X",0
-cs_c0:  dc.b    "        Balanced All-Rounder",13,10,0
-cs_c1:  dc.b    "        Fast Launch / Tarmac Grip",13,10,0
-cs_c2:  dc.b    "        Heavy Brakes / Endurance",13,10,0
-cs_c3:  dc.b    "        Top Speed / Tail-Happy",13,10,0
-cs_c4:  dc.b    "        Max Mud, Gravel & Snow Grip",13,10,0
-cs_c5:  dc.b    "        Nimble / Short-Ratio Punch",13,10,0
+cs_c0:  dc.b    "Balanced All-Rounder",0
+cs_c1:  dc.b    "Fast Launch / Tarmac Grip",0
+cs_c2:  dc.b    "Heavy Brakes / Endurance",0
+cs_c3:  dc.b    "Top Speed / Tail-Happy",0
+cs_c4:  dc.b    "Max Mud, Gravel & Snow Grip",0
+cs_c5:  dc.b    "Nimble / Short-Ratio Punch",0
         even
 car_names:      dc.l    cn_c0,cn_c1,cn_c2,cn_c3,cn_c4,cn_c5
 car_stats:      dc.l    cs_c0,cs_c1,cs_c2,cs_c3,cs_c4,cs_c5
