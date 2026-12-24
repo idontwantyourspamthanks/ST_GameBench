@@ -1,0 +1,27 @@
+{
+  "mission": "Add a real-time, spoiler-safe scrollable parchment automap (hover-inspect, Hall of Champions mirror names, pins, pitch-blackness gating, DMMAP.DAT sidecar) to Dungeon Master v1.2 (DMHAGA) across ST, STE, Mega STE, TT030, and Falcon 030.",
+  "checks": [
+    {
+      "id": "sources",
+      "goal": "Record the supplied source file hashes",
+      "inputs": [
+        "originals"
+      ],
+      "command": [
+        "{python}",
+        "{root}/tools/gamebench/inventory.py"
+      ]
+    },
+    {
+      "id": "baseline",
+      "needs": [
+        "sources"
+      ],
+      "goal": "Establish original gameplay and timing. Add a repeatable route for the mission."
+    },
+    {
+      "id": "acceptance",
+      "goal": "Define measurable acceptance checks and manual review criteria."
+    }
+  ]
+}

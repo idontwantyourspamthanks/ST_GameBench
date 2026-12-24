@@ -1,0 +1,64 @@
+# Dungeon Master Enhanced — Plan
+
+- **Base:** `originals/DMHAGA` (v1.2 English, PP HAGA)  
+- **Target machines:** 1 MB ST, 1 MB & 4 MB STE, 2 MB Mega STE, TT030 (4 MB), and Falcon 030 (4 MB)  
+- **Core feature:** Real-time, spoiler-safe scrollable parchment automap with hover-inspect, Hall of Champions champion mirror names, player pins, pitch-blackness gating, and `FILES/DMMAP.DAT` sidecar persistence.
+
+---
+
+## Locked-In Design Spec
+
+1. **Real-time modal (`M` / `Tab`):** Full-screen `320×200` parchment map pauses DM's Timer B split (`-$2bda(a4)`/`-$2bd6(a4)`) and loads a dedicated 16-color cartographer palette while **keeping the dungeon clock, monsters, Timer A sound, and events running live**. Closing the map restores palettes and calls DM's viewport/HUD redraw (`0 B` screen backup).
+2. **Pitch-blackness gating:** Walking while active party light level is `0` does **not** record new visited tiles or wall faces.
+3. **Strict zero-spoiler rules:**
+   - False/illusionary walls (`tile >> 5 == 6`) draw as solid stone walls until stepped through.
+   - Invisible floor pads (`DB3` `graphic == 0`) are never drawn.
+   - Invisible/imaginary pits and non-haze teleporters stay hidden until stepped on/triggered.
+   - Hidden wall switches stay hidden until the player actually interacts with them.
+4. **UX:**
+   - Fresh `16×16` tile parchment map per floor (up to `512×512` virtual canvas for `32×32` floors).
+   - **STE / Mega STE / Falcon 030:** 1-pixel smooth scrolling via non-HOG Blitter (`ROW_STRIP` + `COL_STRIP` + `#$4D4E` Supervisor trampoline + 68030 I+D cache flush). **STfm / TT030:** `movem.l` vertical smooth scroll + full-redraw horizontal fallback.
+   - Mouse drag-to-pan, arrow/numpad pan, `C`/`Space` snap-to-party, visited-floor switcher (`↑`/`↓`), directional party arrow (N/E/S/W).
+   - **Bottom 1-line hover-inspect bar:** tile type, live door/pit state, edge-anchored switch/keyhole/fountain glyph, decoded `DB2` wall inscriptions, and **Hall of Champions champion mirror names** (stopping before the encoded stat lines!).
+   - **Right-click pins (2 bits/tile):** cycle `?`, `KEY`, `STASH`, `DANGER` markers on visited tiles.
+5. **Memory & Save Format:**
+   - Stage payload & live map state in `$0b2000..$0cf000` (116 KB free on 1 MB STE; patch HAGA 4 MB cache to `$280100` on 68000 machines so 4 MB RAM never clobbers it).
+   - Sidecar file `FILES\DMMAP.DAT` (~8 KB): magic + version + DM's 32-bit `game_tick` (`-$2bc2(a4)`) signature + per-floor visited/wall-seen/discovered/pin bitmaps (`14 × 32 × 32` max). Loaded/saved cleanly alongside `DMGAME.DAT` with `Dfree()` FAT flush; vanilla `DMGAME.DAT` saves load safely with a fresh map if no matching sidecar exists. Live RAM maps are automatically captured by HAGA savestates.
+
+---
+
+## Implementation Phases
+
+### Phase 1 — Reverse Engineering & Baselines *(DONE — all 6 configs)*
+- [x] Promote to `2-in_progress`, create `tools/run*.sh` suite, unpack `RUNME.TOS`, map `DMLA` & `FILES/DRD`.
+- [x] Capture Hall of Champions snapshot (`work/snapshots/hoc_ste_1mb.sav`) & RAM dump (`work/dumps/hoc_ste_1mb.bin`).
+- [x] Locate & verify `A4`-relative dungeon pointers, `DB0..DB15`, `TEXT_DATA`, `game_tick`, Timer B split, and `DMGAME.DAT` Save/Load sites.
+- [x] Prove full 14-level + Hall of Champions mirror decoding via `tools/dm_dump_map.py` and inspect `hoc_level0_preview.png` & `level1_preview.png`.
+- [x] Resolve **TT030** (unpacked `RUNME.TOS` + `tools/haga_68030.py` + `CACR=$00000808` + `--fast-boot no`) and **Falcon 030** (`tools/haga_68030.py` + Falcon VIDEL ST-Low auto-switch) pristine boot blockers.
+
+### Phase 2 — Remaining Hooks & Payload Injection *(DONE)*
+- [x] Locate active darkness level (`-$2bae(a4)`), DM VBL/split hooks, wall-switch click handler (`A5+$130c6`), movement/pit/teleport hook (`A5+$11ea4`), and mouse/keyboard globals (`-$5730`/`-$5732`/`-$572e`).
+- [x] Build `tools/build_hd.py` (`DMMAP.BIN` = 14,224 B at `$0BE000`, above `DMLA`'s `$0B1D44..$0BDCAC` `DMGAME.DAT` staging buffer; HAGA `force_81k` + PMMU bypass; discreet recessed `v1.0 enhanced by dad_prg` plaque on Entrance Door threshold).
+- [x] Keep all `A5` hooks patched relative to live `a2` (`DM_TEXT_BASE`) and all DM globals read dynamically via `A4` (handles Mega STE `+$84` and Falcon `+$0C` shifts + HDDRIVER `+$100` shift).
+
+### Phase 3 — Map Tracking Engine & Real-Time Modal *(DONE)*
+- [x] Implement per-floor `visited` (`$0C4000`), `discovered` (`$0C4700`), `wall_seen` (`$0C4E00`, 4-bit N/E/S/W), and `pins` (`$0C6A00`, 4-bit nibble 0..4) arrays (`17,920 B` contiguous).
+- [x] Wire pitch-blackness gating (`darkness >= 5` skips recording + shows `DARK!` in header) and hidden-switch reveal on `DB3` interaction hook (`A5+$130c6`).
+- [x] Implement `M`/`Tab` real-time modal with warm parchment 16-color palette (`$0653`), `16×16` tiles, live door/pit state, edge-anchored pips (cyan mirrors, gold plaques, crimson discovered switches), directional party arrow, `[`/`]` floor switcher, mouse left-drag + arrow/WASD pan, and atomic VBL restore onto `$078000` (zero corruption, `game_tick` keeps running live).
+- [x] Implement 1-pixel smooth parchment map scrolling (`patches/dmmap.s` Phase 6): bus-error-guarded Blitter probe (`$0BDFEC`), `ROW_STRIP` (`$0B9D00`, stride `168`) / `COL_STRIP` (`$0BA800`, stride `16`), non-HOG `$80` restart loop (`nop / btst #7 / bne.s`), `#$4D4E` Supervisor trampoline (`SR=$2300` + 68030 cache flush), 50 Hz `vbl_scroll_flag` glide, 1:1 mouse drag, `map_render_canvas` fallback without ghost cursor, and STfm/TT030 CPU fallback.
+
+### Phase 4 — Hover-Inspect, Hall of Champions Text & Pins *(DONE)*
+- [x] 68000 port of DM's 5-bit `TEXT_DATA` decoder (including escape-29 `-$275c(a4)`, escape-30 `-$271c(a4)`, and mirror truncation before gender/stat lines).
+- [x] Zero-flicker bottom 1-line hover-inspect bar (378 cream pixels verified on 8 MHz STE) and right-click pin cycling (`0..4`: `[?]`, `[KEY]`, `[STASH]`, `[DANGER]`).
+
+### Phase 5 — `FILES/DMMAP.DAT` Sidecar & Packaging *(DONE — ready for review/promotion)*
+- [x] Hook `SaveGame` (`A5+$1DF20`), `NewGame` (`A5+$1E752`), and `LoadGame` (`A5+$1E7A6`) via custom Trap #1 `#$4D4D` (`DMLA $2C3E` -> `HAGA+$08`) to read/write `FILES\DMMAP.DAT` (`17,936 B`: `'DMM1'`, v1, `game_tick`, `lvl_visited_mask` + 17,920 B data).
+- [x] Install position-independent `Dfree()` FAT-flush stub at `HAGA+$3900` (hooked from `HAGA+$1122`).
+- [x] Verify end-to-end persistence (`tools/verify_phase5.py`: Test A Save/Resume, Test A3 pressure pad + Hook #6 hidden wall switch, Test B1 vanilla `DMGAME.DAT`, Test B2 tick-mismatch discard, Test C1–C3 standalone 8 MB ACSI `.vhd` `SIGKILL` crash-kill + `fsck.fat -n` + cold-boot `RESUME`, plus `ste1`/`megaste2` `.vhd` smoke boots).
+- [x] Verify all 6/6 GEMDOS configs (`st`, `ste`, `ste4`, `megaste`, `tt`, `falcon`) on final `$0BE000` build (`tools/verify_phase2.py`, `sound=True`).
+- [x] Add `tools/run_vhd.sh` and validate all 8 launchers (`bash -n` + `HATARI=echo`).
+### Phase 6 — 1-Pixel Smooth Parchment Map Scrolling *(DONE — verified 6/6 + pixel-exact Blitter proof)*
+- [x] Verified `BLITTER_SAVE` (`$0BDFEC`): `0` on `st`/`tt`, `1` on `ste`/`ste4`/`megaste`/`falcon`.
+- [x] Verified sub-pixel drag `(0,64) → (0,59)` (`sub_y=11`), pixel-shifted hover `(08,05) WALL: HALL OF CHAMPIONS`, 50 Hz glide `C → 64`, `Down → mid=68 → 80`, and lit Level 1 (`32×32`) `dx_pos_from_0`, `dx_pos_sub`, `dx_neg_sub`, `diag_pos`, `diag_neg` all returning **`diffs=0`** against `map_render_full`.
+- [x] Re-verified 6/6 GEMDOS configs (`tools/verify_phase2.py`, `sound=True`) and full Phase 5 persistence + `.vhd` `SIGKILL` crash-kill durability (`tools/verify_phase5.py`).
+- [ ] *Pending Ryan's decision:* adding `dungeon-master` to `tools/make_game_vhds.py`, and pre-release promotion to `3-done`. *(Note: TT030 standalone `.vhd` under stock `HDDRIVER.SYS` hits a double bus error after `D15RF.FIC` load; TT030 GEMDOS/folder boot passes cleanly.)*

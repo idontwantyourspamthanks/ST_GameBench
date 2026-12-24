@@ -61,7 +61,7 @@ VOLUME = "GAMES"
 # folder on C: -> game; versions/requirements for README.TXT are taken from the builds where possible (see readme_text)
 FOLDERS = ("MIDWINTR", "MW1ORIG", "MIDWINT2", "MW2ORIG", "MOONSHR", "MOONORIG", "HUNTER", "HUNTORIG", "NEBULUS", "NEBORIG", "POWERMON", "PMWW1",
            "POPULOUS", "POPORIG", "POPS2", "POP2ORIG", "PLAYERME", "PMORIG", "FLOOD", "OVERLAND",
-           "ENTOMBED", "KICKOFF2", "MOUSETRP", "SECONDS", "MERCEN1", "DAMOCLES", "MERCEN3", "OPSTEAL", "AUTO")
+           "ENTOMBED", "KICKOFF2", "MOUSETRP", "SECONDS", "MERCEN1", "DAMOCLES", "MERCEN3", "OPSTEAL", "DUNGEON", "AUTO")
 
 ZIP_SPECS: dict[str, tuple[str, str, str]] = {
     "FLOOD":    ("flood",             "Flood_hd_v*.zip",                 "FLOOD"),
@@ -339,6 +339,20 @@ def build_populous2() -> Path:
     return dst
 
 
+def build_dungeon_master() -> Path:
+    r"""Dungeon Master Enhanced HD: `build_hd.py` output (patched RUNME.TOS + HAGA + D15R* + FILES\DMMAP.BIN)."""
+    g = GAMES / "dungeon-master"
+    dst = STAGE / "DUNGEON"
+    py("dungeon-master", "build_hd")
+    hd = g / "build" / "hd"
+    for need in ("RUNME.TOS", "HAGA", "FILES/DMMAP.BIN"):
+        if not (hd / need).is_file():
+            sys.exit(f"dungeon-master build output incomplete: {need}")
+    shutil.rmtree(dst, ignore_errors=True)
+    shutil.copytree(hd, dst)
+    return dst
+
+
 def stage_latest_hd_zip(name: str) -> Path:
     game, pattern, member_dir = ZIP_SPECS[name]
     latest, _ = latest_hd_zip(game, pattern)
@@ -355,6 +369,7 @@ BUILDERS = {"MIDWINTR": build_midwinter, "MOONSHR": build_moonshine,
             "POPS2": build_populous2, "POP2ORIG": lambda: build_orig(GAMES / "populous-2" / "originals" / "POPUL2", "POP2ORIG"),
             "PMORIG": lambda: build_orig(GAMES / "player-manager" / "originals" / "PLAYERME", "PMORIG"),
             "PMWW1": build_pmww1,
+            "DUNGEON": build_dungeon_master,
             **{k: (lambda k=k: stage_latest_hd_zip(k)) for k in ZIP_SPECS},
             "AUTO": build_auto}
 
@@ -434,6 +449,7 @@ a 3-second question about Powermonger at boot.
   C:\DAMOCLES  Damocles (Merc II)     double-click START.TOS     {vers['DAMOCLES']}
   C:\MERCEN3   Mercenary III          double-click START.TOS     {vers['MERCEN3']}
   C:\OPSTEAL   Operation Stealth      double-click OPSTEAL.PRG   {vers['OPSTEAL']}
+  C:\DUNGEON   Dungeon Master         double-click RUNME.TOS     {vers['DUNGEON']}
 
 Boot: HDDRIVER banner, then "P Powermonger, W WW1, else desktop". Press
 P within 3 seconds for Powermonger, W for Powermonger: World War 1
@@ -470,6 +486,10 @@ Requirements
    match engine. On Atari STE / Mega STE (2 MB+) it uses triple-buffered 50 fps
    Amiga tiled pitches, Blitter HUD and DMA audio automatically; plain 68000 ST
    runs classic ST visuals/YM sound.
+ - Dungeon Master: 1 MB+ ST/STE/Mega STE/TT/Falcon. Real-time spoiler-safe
+   1-px smooth-scrolling parchment automap (M/Tab; non-HOG Blitter on STE/
+   Mega STE/Falcon, CPU fallback on ST/TT), hover-inspect, Hall of Champions
+   mirror names, right-click pins, and pitch-blackness gating.
  - Tested in the Hatari emulator only (STE, Mega STE, TT; Hunter also on a
    plain ST). On a TT the Midwinters need the PMMU (Hatari: --mmu true, as
    run_tt.sh does); PP's unpatched Midwinter does not start on a TT.
@@ -493,6 +513,8 @@ Saving
  - Populous 2: the game's own SAVE/LOAD GAME does not work in PP's
    conversion (it crashes, unpatched too); use HAGA's statesave on the
    keypad (/) instead, which writes GS00.TOS... next to the game.
+ - Dungeon Master: DMGAME.DAT and matching DMMAP.DAT automap sidecar save
+   into DUNGEON\FILES\ with Dfree() FAT flush.
 
 The disk is a raw image: write it to a real disk / SD card (dd, Win32 Disk
 Imager) or use it as is in an HD emulator. Formatted as a 48 MB Atari BGM
@@ -590,6 +612,12 @@ def versions() -> dict[str, str]:
         v["POWERMON"] = f"v{m.group(1)}" if m else "patched"
     except OSError:
         v["POWERMON"] = "patched"
+    try:
+        t = (GAMES / "dungeon-master" / "patches" / "dmmap.s").read_text()
+        m = re.search(r'credit_text:\s*dc\.b\s*"v([^ ]*) enhanced by ', t)
+        v["DUNGEON"] = f"v{m.group(1)}" if m else "v1.0"
+    except OSError:
+        v["DUNGEON"] = "v1.0"
     _, v["PMWW1"] = latest_hd_zip("powermonger-ww1", "PowermongerWW1_v*_patched_hd_*.zip")
     for key, (game, pattern, _) in ZIP_SPECS.items():
         _, v[key] = latest_hd_zip(game, pattern)
@@ -637,13 +665,14 @@ def layout_text(img: Path, tgt: str, total: int, psz: int, folders: dict[str, Pa
            "DAMOCLES": "Damocles (Mercenary II) (5-tab HUD, live waypoint bearing/distance, STE/Mega STE/TT/Falcon)",
            "MERCEN3": "Mercenary III: The Dion Crisis (6-tab HUD, bus/taxi route highlight, STE/Mega STE/TT/Falcon)",
            "OPSTEAL": "Operation Stealth (STE enhanced, shipped HD release)",
+           "DUNGEON": "Dungeon Master (HAGA by PP, real-time smooth-scrolling parchment automap + DMMAP.DAT sidecar)",
            "AUTO": "boot prompt PMBOOT.PRG (tools/hd_pmboot.s): P = Powermonger, W = Powermonger WW1, any other key / 3 s = desktop"}
     for name, src in folders.items():
         n = sum(1 for p in src.rglob("*") if p.is_file())
         t.append(f"  {name + chr(92):<14} {why[name]}: {n} files, {tree_kb(src)} KB" + (f", {VERSIONS[name]}" if name in VERSIONS else ""))
     t += ["", "Start of the games: see README.TXT in the root (Powermonger: P at the boot prompt, Powermonger WW1: W; the others: double-click",
           "  MIDWINTR\\RUNME.TOS, MIDWINT2\\RUNME.TOS, MOONSHR\\RUNME.TOS, POPULOUS\\RUNME.TOS, POPS2\\RUNME.TOS, PLAYERME\\RUNME.TOS, HUNTER\\START.TOS, NEBULUS\\START.TOS,",
-          "  FLOOD\\FLO.PRG, OVERLAND\\OVERLAND.PRG on the desktop).", "",
+          "  FLOOD\\FLO.PRG, OVERLAND\\OVERLAND.PRG, DUNGEON\\RUNME.TOS on the desktop).", "",
           "Use",
           f"  real disk / SD card (ACSI2STM, UltraSatan, SCSI2SD + ACSI/SCSI bridge, ...): dd if={img.name} of=/dev/sdX bs=1M conv=fsync",
           "    (check the target device first; a bigger card works, the rest stays unpartitioned)",
