@@ -263,6 +263,18 @@ SPECS: tuple[GameSpec, ...] = (
         notes="Requires 2 MB RAM minimum. v1.5 Custom Nation Editor Edition: full in-game Custom Nation Editor off the Main Menu (country name, custom pixel flag, 3-4 div league structure, cup, 183-surname pool, clubs with Home & Away kits, custom currency & exchange rate, 4 saveable slots, plus shareable .PMN export/import to blank floppy or CUSTOM\\ on HD), plus all v1.4 Squad & Season features, 1-4P hotseat + 2P H2H Kick Off 2 across England/Scotland/Italy/Spain, and 50 fps STE Amiga visuals & DMA audio.",
     ),
     GameSpec(
+        slug="sensible-kick-off",
+        title="Sensible Kick Off",
+        version="1.0",
+        hd_zip="SensibleKickOff_v1.0_HD.zip",
+        zip_root="SENSKO",
+        vhd_name="SensibleKickOff_v1.0.vhd",
+        out_zip_tmpl="SensibleKickOff_v1.0_VHD.zip",
+        volume="SENSKO",
+        autorun="C:\\SENSKO\\RUNME.TOS",
+        notes="Requires 2 MB+ Atari STE / Mega STE / Falcon 030. Hybrid abomination mixing Kick Off 2 + Sensible Soccer: cursed T-shaped pitch (narrow short Sensi North half w/ 64px 3D goal vs wide tall KO2 South half w/ 96px goal), Timer B halfway-line palette split, Team A Kick Off 2 controls/AI vs Team B Sensible Soccer sticky-ball controls/banana-curl aftertouch/slide tackles/4-4-2 AI, and unified hybrid Amiga STE DMA SFX.",
+    ),
+    GameSpec(
         slug="sensible-player-manager",
         title="Sensible Player Manager",
         version="1.5.3",
