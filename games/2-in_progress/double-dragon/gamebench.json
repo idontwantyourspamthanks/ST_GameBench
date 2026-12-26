@@ -1,0 +1,139 @@
+{
+  "mission": "1 MB STE Double Dragon enhancement: high-FPS STE Blitter/HScroll rendering, JagPad & 2-button arcade controls, tuned enemy AI, and STE DMA audio (with optional MAME audio/sprite upgrade).",
+  "checks": [
+    {
+      "id": "sources",
+      "goal": "Record the supplied source file hashes",
+      "inputs": [
+        "originals"
+      ],
+      "command": [
+        "{python}",
+        "{root}/tools/gamebench/inventory.py"
+      ]
+    },
+    {
+      "id": "build",
+      "goal": "Assemble dd_ste.s, embed into FILES/DDM.FIC, and verify unpacked RUNME.TOS + round-trip C3",
+      "needs": [
+        "sources"
+      ],
+      "inputs": [
+        "tests/build.py",
+        "tools/ddpatch.py",
+        "tools/extract_arcade_audio.py",
+        "patches/dd_ste.s",
+        "patches/dd_audio.s",
+        "//tools/pp_depack.py"
+      ],
+      "tools": [
+        "vasmm68k_mot"
+      ],
+      "command": [
+        "{python}",
+        "tests/build.py"
+      ],
+      "timeout": 120
+    },
+    {
+      "id": "baseline-play",
+      "goal": "Cold-boot on 1 MB STE (TOS 1.62), reach Mission 1, measure FPS on $ff8203, and verify Right/Left/Fire input",
+      "needs": [
+        "build"
+      ],
+      "inputs": [
+        "tests/baseline.py",
+        "//tools/gameplay.py",
+        "//tools/stharness.py",
+        "//tos/TOS_1_62.img"
+      ],
+      "tools": [
+        "hatari",
+        "Xvfb",
+        "xdotool"
+      ],
+      "command": [
+        "{python}",
+        "tests/baseline.py"
+      ],
+      "timeout": 180
+    },
+    {
+      "id": "perf-ste",
+      "goal": "Verify 320x160 STE HScroll playfield, dual Timer B HUD splits, Blitter sprites, and locked 25 fps idle + scrolling on 1 MB STE",
+      "needs": [
+        "build"
+      ],
+      "inputs": [
+        "tests/perf_ste.py",
+        "//tools/gameplay.py",
+        "//tools/stharness.py",
+        "//tos/TOS_1_62.img"
+      ],
+      "tools": [
+        "hatari",
+        "Xvfb",
+        "xdotool"
+      ],
+      "command": [
+        "{python}",
+        "tests/perf_ste.py"
+      ],
+      "timeout": 180
+    },
+    {
+      "id": "controls-jagpad",
+      "goal": "Verify STE JagPad 3-button arcade controls (Punch / Jump / Kick / Jump Kick / Elbow / Pause) on Port A (P1) and Port B (P2).",
+      "needs": [
+        "build"
+      ],
+      "inputs": [
+        "tests/controls_jagpad.py",
+        "//tools/gameplay.py",
+        "//tools/stharness.py",
+        "//tos/TOS_1_62.img"
+      ],
+      "tools": [
+        "hatari",
+        "Xvfb",
+        "xdotool"
+      ],
+      "command": [
+        "{python}",
+        "tests/controls_jagpad.py"
+      ],
+      "timeout": 180
+    },
+    {
+      "id": "ai-tuning",
+      "goal": "Tune enemy AI ($0155da) for fairer attacker limits, crisper engagement pacing, and optional difficulty tuning."
+    },
+    {
+      "id": "audio-dma",
+      "goal": "Verify arcade 4-ch 12,517 Hz stereo STE DMA music, MSM5205 ADPCM SFX, zero Timer A overhead, and >= 23.5 fps on 1 MB STE.",
+      "needs": [
+        "build"
+      ],
+      "inputs": [
+        "tests/audio_dma.py",
+        "//tools/gameplay.py",
+        "//tools/stharness.py",
+        "//tos/TOS_1_62.img"
+      ],
+      "tools": [
+        "hatari",
+        "Xvfb",
+        "xdotool"
+      ],
+      "command": [
+        "{python}",
+        "tests/audio_dma.py"
+      ],
+      "timeout": 180
+    },
+    {
+      "id": "acceptance",
+      "goal": "Verify multi-level playability, title credit, standalone VHD cold boot, and real hardware/pre-release checklist before promotion."
+    }
+  ]
+}
