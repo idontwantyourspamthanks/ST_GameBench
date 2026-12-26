@@ -26,6 +26,15 @@
 
         org     $000BE000
 
+CUST_CFG_ADDR   equ     $000BDED0
+CUST_CFG_DUN    equ     $000BDED4       ; 48 B NUL-term path
+CUST_CFG_SAV    equ     $000BDF04       ; 48 B NUL-term path
+CUST_CFG_MAP    equ     $000BDF34       ; 48 B NUL-term path
+CUST_CFG_IMP    equ     $000BDF64       ; u16 import_flag (0/1)
+CUST_CFG_GEAR   equ     $000BDF66       ; u16 import_keep_gear (0/1)
+CUST_IO_BUF     equ     $000B1D44       ; DMLA DMGAME.DAT staging buffer (49,000 B)
+CUST_IO_MAX     equ     49000
+DMLA_TRAP1_PRE  equ     $002C0E         ; cmpi.w #$3d,(a0); beq.w $2c44 (8 B exact)
 CAM_PX_SAVE     equ     $000BDFE8
 CAM_PY_SAVE     equ     $000BDFEA
 BLITTER_SAVE    equ     $000BDFEC
@@ -221,11 +230,19 @@ dmmap_boot_install:
 
         cmpi.w  #$4EF9,DMLA_TRAP1_JMP.w
         bne.w   .fail
+        cmpi.l  #$0C50003D,DMLA_TRAP1_PRE.w
+        bne.w   .fail
+        cmpi.l  #$67000030,DMLA_TRAP1_PRE+4.w
+        bne.w   .fail
 
         movea.l haga_base(pc),a0
         cmpi.l  #$46FC2700,$1122(a0)
         bne.w   .fail
         cmpi.l  #$6100024A,$1126(a0)
+        bne.w   .fail
+        cmpi.l  #$41EE000E,$1006(a0)
+        bne.w   .fail
+        cmpi.w  #$4850,$100A(a0)
         bne.w   .fail
 
         ; Install all 10 DM hooks relative to live a2 (DM_TEXT_BASE)
@@ -282,11 +299,15 @@ dmmap_boot_install:
         move.w  #$4E71,(a0)+
         move.w  #$4E71,(a0)
 
-        ; Hook DMLA Trap #1 fallback ($2c3e = jmp orig_trap1.l)
+        ; Hook DMLA Trap #1 pre-filter ($2c08) and fallback ($2c3e)
+        move.w  #$4EF9,DMLA_TRAP1_PRE.w
+        move.l  #dmmap_trap1_pre,DMLA_TRAP1_PRE+2.w
+        move.w  #$4E71,DMLA_TRAP1_PRE+6.w
+
         move.l  DMLA_TRAP1_TGT.w,orig_trap1
         move.l  #dmmap_trap1_hook,DMLA_TRAP1_TGT.w
 
-        ; Install position-independent Dfree() FAT-flush stub at HAGA+$3900
+        ; Install position-independent Dfree() + path-override stub at HAGA+$3900
         movea.l haga_base(pc),a0
         lea     HAGA_STUB_OFF(a0),a1
         lea     haga_dfree_stub(pc),a3
@@ -295,6 +316,10 @@ dmmap_boot_install:
         move.w  (a3)+,(a1)+
         dbf     d0,.cp_df
         move.l  #$610027DC,$1122(a0)    ; bsr.w $3900 (replaces move.w #$2700,sr)
+        ; Hook HAGA+$1006 (lea $e(a6),a0; pea (a0) -> bsr.w haga_path_stub; nop)
+        move.w  #$6100,$1006(a0)
+        move.w  #(HAGA_STUB_OFF+(haga_path_stub-haga_dfree_stub)-$1008),$1008(a0)
+        move.w  #$4E71,$100A(a0)
 
         ; Reset runtime state
         clr.w   map_state
@@ -315,6 +340,8 @@ dmmap_boot_install:
         clr.w   prev_mouse_btn
         clr.b   vbl_scroll_flag
         clr.b   live_refresh_cnt
+        clr.b   cust_in_haga
+        clr.b   imp_ui_pending
         clr.l   lvl_visited_mask
         move.l  #$FFFFFFFF,prev_state_id
         move.l  #$FFFFFFFF,prev_hover_xy
@@ -372,6 +399,43 @@ map_tick_hook:
         bhs.w   .tk_out
         cmpi.w  #32,d6
         bhs.w   .tk_out
+
+        ; Deferred carry-over HUD draw (runs AFTER DM's memset(screen,0,32000))
+        tst.b   imp_ui_pending
+        beq.s   .tk_no_imp
+        clr.b   imp_ui_pending
+        movem.l d3-d7/a0-a3,-(sp)
+        move.w  -$2BB0(a4),d7           ; n_champions
+        beq.s   .tk_imp_done
+        cmpi.w  #4,d7
+        bhi.s   .tk_imp_done
+        ; 1. Set active leader = 0 (draws champ 0 header + both hands)
+        clr.w   -(sp)
+        jsr     $055E(a5)
+        addq.l  #2,sp
+        ; 2. Draw remaining champions' headers/bars/hands (ci = 1..d7-1)
+        moveq   #1,d4
+.tk_imp_lp:
+        cmp.w   d7,d4
+        bge.s   .tk_imp_hud
+        move.w  d4,-(sp)
+        jsr     $04A4(a5)
+        addq.l  #2,sp
+        addq.w  #1,d4
+        bra.s   .tk_imp_lp
+.tk_imp_hud:
+        ; 3. Draw Spellcaster Rune Box ($52E) + Weapon Action Panel ($54C)
+        move.w  d7,-$2BA4(a4)
+        move.w  #1,-$4CE0(a4)
+        move.w  #$FFFF,-$4CF0(a4)
+        clr.w   -(sp)
+        jsr     $052E(a5)
+        addq.l  #2,sp
+        move.w  #1,-$4CE2(a4)
+        jsr     $054C(a5)
+.tk_imp_done:
+        movem.l (sp)+,d3-d7/a0-a3
+.tk_no_imp:
 
         ; Pitch-blackness gating: do NOT record new tiles when darkness >= 5
         cmpi.w  #5,d7
@@ -3296,8 +3360,9 @@ draw_string_c15:
 ; Phase 5: DMMAP.DAT Sidecar Persistence, Dfree() FAT Flush & Title Credit
 ; ============================================================================
 
-; Position-independent stub copied to HAGA+$3900 (called via bsr.w from HAGA+$1122)
-; Flushes GEMDOS FAT & directory buffers right after Fclose() on any WRITE ('Wr').
+; Position-independent stub copied to HAGA+$3900
+;   +$3900: haga_dfree_stub (called from HAGA+$1122) — Dfree() on target drive after writes
+;   +off  : haga_path_stub  (called from HAGA+$1006) — optional full path override for A:\ & CUSTOM\
         even
 haga_dfree_stub:
         tst.w   d7                      ; skip if Fopen/Fcreate failed
@@ -3305,8 +3370,8 @@ haga_dfree_stub:
         cmpi.w  #$5772,$0C(a6)          ; write mode ('Wr')?
         bne.s   .df_out
         movem.l d0-d2/a0-a2,-(sp)
-        clr.w   -(sp)                   ; drive 0 = current (\FILES)
-        pea     .df_buf(pc)             ; Dfree(buf, 0) evicts every dirty FAT/dir buffer
+        move.w  hs_last_drv(pc),-(sp)   ; 0=default(\FILES), 1=A:, 2=B:, ...
+        pea     hs_df_buf(pc)           ; Dfree(buf, drv) evicts dirty FAT/dir buffers
         move.w  #$36,-(sp)
         trap    #1
         addq.l  #8,sp
@@ -3314,10 +3379,383 @@ haga_dfree_stub:
 .df_out:
         move.w  #$2700,sr               ; displaced HAGA+$1122 instruction
         rts
+
+haga_path_stub:
+        movea.l (sp)+,a1                ; return address -> HAGA+$100C
+        movem.l d0/a2,-(sp)
+        lea     $0E(a6),a0              ; displaced lea $0E(a6),a0
+        lea     hs_ovr_flag(pc),a2
+        tst.b   (a2)
+        beq.s   .hp_drv
+        clr.b   (a2)
+        lea     hs_ovr_path(pc),a0
+.hp_drv:
+        clr.w   d0                      ; default drive = 0
+        cmpi.b  #':',1(a0)
+        bne.s   .hp_st
+        move.b  (a0),d0
+        andi.b  #$DF,d0
+        subi.b  #'A'-1,d0
+.hp_st:
+        lea     hs_last_drv(pc),a2
+        move.w  d0,(a2)
+        movem.l (sp)+,d0/a2
+        pea     (a0)                    ; displaced pea (a0)
+        jmp     (a1)
         even
-.df_buf:
+hs_df_buf:
         ds.l    4
+hs_last_drv:
+        dc.w    0
+hs_ovr_flag:
+        dc.b    0
+hs_ovr_pad:
+        dc.b    0
+hs_ovr_path:
+        ds.b    64
+        even
 haga_dfree_stub_end:
+
+HAGA_OVR_FLAG_OFF equ (HAGA_STUB_OFF+(hs_ovr_flag-haga_dfree_stub))
+HAGA_OVR_PATH_OFF equ (HAGA_STUB_OFF+(hs_ovr_path-haga_dfree_stub))
+
+; Supervisor helper: set HAGA full-path override from NUL-term string at a0
+set_haga_ovr_path:
+        movem.l d0/a0-a2,-(sp)
+        movea.l haga_base(pc),a1
+        lea     HAGA_OVR_PATH_OFF(a1),a2
+        moveq   #62,d0
+.sh_cp:
+        move.b  (a0)+,(a2)+
+        beq.s   .sh_ok
+        dbf     d0,.sh_cp
+        clr.b   (a2)
+.sh_ok:
+        move.b  #1,HAGA_OVR_FLAG_OFF(a1)
+        movem.l (sp)+,d0/a0-a2
+        rts
+
+set_map_ovr_sup:
+        lea     CUST_CFG_MAP,a0
+        bsr.s   set_haga_ovr_path
+        rts
+
+; Strip optional "X:\" or "\" prefix from path in a0 -> returns filename ptr in a0
+strip_dm_prefix:
+        cmpi.b  #'\',2(a0)
+        bne.s   .sp_bs
+        addq.l  #3,a0
+        rts
+.sp_bs:
+        cmpi.b  #'\',(a0)
+        bne.s   .sp_r
+        addq.l  #1,a0
+.sp_r:  rts
+
+; Classify DM filename at a0 (after strip_dm_prefix):
+;   d0 = 0 (other), 1 (DUNGEON.DAT), 2 (DMGAME.DAT), 3 (DMGAME.BAK)
+classify_dm_fname:
+        move.b  (a0),d0
+        andi.b  #$DF,d0
+        cmpi.b  #'D',d0
+        bne.s   .cf_no
+        move.b  1(a0),d0
+        andi.b  #$DF,d0
+        cmpi.b  #'U',d0
+        beq.s   .cf_dun
+        cmpi.b  #'M',d0
+        bne.s   .cf_no
+        move.b  7(a0),d0
+        andi.b  #$DF,d0
+        cmpi.b  #'B',d0
+        beq.s   .cf_bak
+        cmpi.b  #'D',d0
+        beq.s   .cf_sav
+.cf_no: moveq   #0,d0
+        rts
+.cf_dun:
+        moveq   #1,d0
+        rts
+.cf_sav:
+        moveq   #2,d0
+        rts
+.cf_bak:
+        moveq   #3,d0
+        rts
+
+; Supervisor Trap #1 pre-filter hooked at DMLA $2C08 (a0 = caller arg frame)
+; When CUST_CFG_ADDR == 'DMCC', redirects DUNGEON.DAT (handle 6), DMGAME.DAT read (handle 7),
+; and DMGAME.DAT write (handle 8) to CUST_CFG_DUN / CUST_CFG_SAV (HD or A:\ floppy).
+dmmap_trap1_pre:
+        tst.b   cust_in_haga
+        bne.s   .pre_pass
+        cmpi.l  #'DMCC',CUST_CFG_ADDR
+        bne.s   .pre_pass
+
+        cmpi.w  #$3D,(a0)               ; Fopen
+        beq.w   .pre_fopen
+        cmpi.w  #$3C,(a0)               ; Fcreate
+        beq.w   .pre_fcreate
+        cmpi.w  #$3F,(a0)               ; Fread
+        beq.w   .pre_fread
+        cmpi.w  #$40,(a0)               ; Fwrite
+        beq.w   .pre_fwrite
+        cmpi.w  #$42,(a0)               ; Fseek
+        beq.w   .pre_fseek
+        cmpi.w  #$3E,(a0)               ; Fclose
+        beq.w   .pre_fclose
+        cmpi.w  #$41,(a0)               ; Fdelete
+        beq.s   .pre_delren
+        cmpi.w  #$56,(a0)               ; Frename
+        beq.s   .pre_delren
+
+.pre_pass:
+        cmpi.w  #$3D,(a0)
+        bne.s   .pre_nxt
+        jmp     $00002C44.l
+.pre_nxt:
+        jmp     $00002C16.l
+
+.pre_delren:
+        movem.l d1/a0-a1,-(sp)
+        cmpi.w  #$41,(a0)
+        beq.s   .pdr_del
+        movea.l 4(a0),a0                ; Frename old path
+        bra.s   .pdr_chk
+.pdr_del:
+        movea.l 2(a0),a0                ; Fdelete path
+.pdr_chk:
+        bsr     strip_dm_prefix
+        bsr     classify_dm_fname
+        cmpi.w  #2,d0
+        bge.s   .pdr_eat
+        movem.l (sp)+,d1/a0-a1
+        bra.w   .pre_pass
+.pdr_eat:
+        movem.l (sp)+,d1/a0-a1
+        moveq   #0,d0
+        rte
+
+.pre_fopen:
+        movem.l d1-d7/a0-a6,-(sp)
+        movea.l 2(a0),a0
+        bsr     strip_dm_prefix
+        bsr     classify_dm_fname
+        cmpi.w  #1,d0
+        beq.s   .pf_dun
+        cmpi.w  #2,d0
+        beq.s   .pf_sav
+        cmpi.w  #3,d0
+        beq.s   .pf_enoent
+        movem.l (sp)+,d1-d7/a0-a6
+        bra.w   .pre_pass
+.pf_enoent:
+        moveq   #-33,d0
+        movem.l (sp)+,d1-d7/a0-a6
+        rte
+.pf_dun:
+        lea     CUST_CFG_DUN,a0
+        bsr     set_haga_ovr_path
+        lea     cust_pblk,a0
+        move.l  #CUST_IO_BUF,(a0)
+        clr.l   4(a0)
+        move.l  #CUST_IO_MAX,8(a0)
+        clr.w   $0C(a0)                 ; read
+        move.b  #1,cust_in_haga
+        movea.l haga_base(pc),a1
+        move.w  8(a1),d1
+        jsr     (a1,d1.w)
+        clr.b   cust_in_haga
+        tst.l   d0
+        ble.s   .pf_enoent
+        move.l  d0,cust_dun_len
+        clr.l   cust_dun_pos
+        moveq   #6,d0                   ; custom DUNGEON.DAT handle
+        movem.l (sp)+,d1-d7/a0-a6
+        rte
+.pf_sav:
+        lea     CUST_CFG_SAV,a0
+        bsr     set_haga_ovr_path
+        lea     cust_pblk,a0
+        move.l  #CUST_IO_BUF,(a0)
+        clr.l   4(a0)
+        move.l  #CUST_IO_MAX,8(a0)
+        clr.w   $0C(a0)                 ; read
+        move.b  #1,cust_in_haga
+        movea.l haga_base(pc),a1
+        move.w  8(a1),d1
+        jsr     (a1,d1.w)
+        clr.b   cust_in_haga
+        tst.l   d0
+        ble.w   .pf_enoent
+        move.l  d0,cust_sav_len
+        clr.l   cust_sav_pos
+        moveq   #7,d0                   ; custom DMGAME.DAT read handle
+        movem.l (sp)+,d1-d7/a0-a6
+        rte
+
+.pre_fcreate:
+        movem.l d1/a0-a1,-(sp)
+        movea.l 2(a0),a0
+        bsr     strip_dm_prefix
+        bsr     classify_dm_fname
+        cmpi.w  #2,d0
+        beq.s   .pfc_ok
+        movem.l (sp)+,d1/a0-a1
+        bra.w   .pre_pass
+.pfc_ok:
+        clr.l   cust_sav_pos
+        clr.l   cust_sav_len
+        movem.l (sp)+,d1/a0-a1
+        moveq   #8,d0                   ; custom DMGAME.DAT write handle
+        rte
+
+.pre_fread:
+        move.w  2(a0),d0
+        cmpi.w  #6,d0
+        beq.s   .pfr_6
+        cmpi.w  #7,d0
+        beq.s   .pfr_7
+        bra.w   .pre_pass
+.pfr_6:
+        movem.l d1-d3/a1-a2,-(sp)
+        lea     cust_dun_pos,a2
+        move.l  cust_dun_len,d2
+        bra.s   .pfr_do
+.pfr_7:
+        movem.l d1-d3/a1-a2,-(sp)
+        lea     cust_sav_pos,a2
+        move.l  cust_sav_len,d2
+.pfr_do:
+        move.l  4(a0),d1                ; requested count
+        movea.l 8(a0),a1                ; dst buf
+        move.l  (a2),d3                 ; cur pos
+        sub.l   d3,d2                   ; avail = len - pos
+        ble.s   .pfr_eof
+        cmp.l   d2,d1
+        bls.s   .pfr_len
+        move.l  d2,d1
+.pfr_len:
+        move.l  d1,d0                   ; return byte count
+        lea     CUST_IO_BUF,a0
+        adda.l  d3,a0
+        add.l   d1,(a2)
+        bra.s   .pfr_nxt
+.pfr_lp:
+        move.b  (a0)+,(a1)+
+.pfr_nxt:
+        subq.l  #1,d1
+        bpl.s   .pfr_lp
+        movem.l (sp)+,d1-d3/a1-a2
+        rte
+.pfr_eof:
+        moveq   #0,d0
+        movem.l (sp)+,d1-d3/a1-a2
+        rte
+
+.pre_fwrite:
+        cmpi.w  #8,2(a0)
+        bne.w   .pre_pass
+        movem.l d1-d3/a1-a2,-(sp)
+        move.l  4(a0),d1                ; count
+        movea.l 8(a0),a1                ; src buf
+        move.l  cust_sav_pos,d2
+        move.l  #CUST_IO_MAX,d3
+        sub.l   d2,d3
+        ble.s   .pfw_zero
+        cmp.l   d3,d1
+        bls.s   .pfw_ok
+        move.l  d3,d1
+.pfw_ok:
+        move.l  d1,d0
+        lea     CUST_IO_BUF,a2
+        adda.l  d2,a2
+        add.l   d1,d2
+        move.l  d2,cust_sav_pos
+        cmp.l   cust_sav_len,d2
+        bls.s   .pfw_nxt
+        move.l  d2,cust_sav_len
+        bra.s   .pfw_nxt
+.pfw_lp:
+        move.b  (a1)+,(a2)+
+.pfw_nxt:
+        subq.l  #1,d1
+        bpl.s   .pfw_lp
+        movem.l (sp)+,d1-d3/a1-a2
+        rte
+.pfw_zero:
+        moveq   #0,d0
+        movem.l (sp)+,d1-d3/a1-a2
+        rte
+
+.pre_fseek:
+        move.w  6(a0),d0
+        cmpi.w  #6,d0
+        beq.s   .pfs_6
+        cmpi.w  #7,d0
+        beq.s   .pfs_7
+        bra.w   .pre_pass
+.pfs_6:
+        movem.l d1-d2/a1,-(sp)
+        lea     cust_dun_pos,a1
+        move.l  cust_dun_len,d2
+        bra.s   .pfs_do
+.pfs_7:
+        movem.l d1-d2/a1,-(sp)
+        lea     cust_sav_pos,a1
+        move.l  cust_sav_len,d2
+.pfs_do:
+        move.l  2(a0),d0                ; offset
+        move.w  8(a0),d1                ; mode
+        beq.s   .pfs_cl
+        cmpi.w  #1,d1
+        bne.s   .pfs_end
+        add.l   (a1),d0
+        bra.s   .pfs_cl
+.pfs_end:
+        add.l   d2,d0
+.pfs_cl:
+        bpl.s   .pfs_lo
+        moveq   #0,d0
+.pfs_lo:
+        cmp.l   d2,d0
+        ble.s   .pfs_hi
+        move.l  d2,d0
+.pfs_hi:
+        move.l  d0,(a1)
+        movem.l (sp)+,d1-d2/a1
+        rte
+
+.pre_fclose:
+        move.w  2(a0),d0
+        cmpi.w  #6,d0
+        beq.s   .pcl_ok
+        cmpi.w  #7,d0
+        beq.s   .pcl_ok
+        cmpi.w  #8,d0
+        bne.w   .pre_pass
+        movem.l d1-d7/a0-a6,-(sp)
+        lea     CUST_CFG_SAV,a0
+        bsr     set_haga_ovr_path
+        lea     cust_pblk,a0
+        move.l  #CUST_IO_BUF,(a0)
+        clr.l   4(a0)
+        move.l  cust_sav_len,8(a0)
+        move.w  #$6352,$0C(a0)          ; Fcreate + Fwrite + Dfree on target drive
+        move.b  #1,cust_in_haga
+        movea.l haga_base(pc),a1
+        move.w  8(a1),d1
+        jsr     (a1,d1.w)
+        clr.b   cust_in_haga
+        tst.l   d0
+        bpl.s   .pcl_w_ok
+        movem.l (sp)+,d1-d7/a0-a6
+        rte
+.pcl_w_ok:
+        movem.l (sp)+,d1-d7/a0-a6
+.pcl_ok:
+        moveq   #0,d0
+        rte
 
 ; Supervisor Trap #1 fallback hook (called from DMLA+$0258 -> $2c3e with a0=arg frame)
 ;   #$4D4D ('MM'): forwards 28-byte param block to HAGA resident disk service +$08
@@ -3395,6 +3833,15 @@ map_savegame_hook:
 .ms_cp:
         move.l  (a0)+,(a1)+
         dbf     d0,.ms_cp
+        cmpi.l  #'DMCC',CUST_CFG_ADDR
+        bne.s   .ms_std
+        tst.b   CUST_CFG_MAP
+        beq.s   .ms_std
+        pea     set_map_ovr_sup(pc)
+        move.w  #$4D4E,-(sp)
+        trap    #1
+        addq.l  #6,sp
+.ms_std:
         move.w  #$6352,d0               ; 'cR' = Fcreate + Fwrite
         bsr     fill_dmmap_pblk
         pea     haga_pblk(pc)
@@ -3404,13 +3851,151 @@ map_savegame_hook:
         movem.l (sp)+,d0-d7/a0-a6
         rts
 
-; Hook 8: map_newgame_hook (A5+$1E752) — clear map state on fresh dungeon start
+; Hook 8: map_newgame_hook (A5+$1E752) — clear map state & optional DMIMPORT.TMP party carry-over
 map_newgame_hook:
+        jsr     $0354(a5)               ; displaced instructions FIRST
+        jsr     $02BE(a5)
         movem.l d0-d7/a0-a6,-(sp)
         bsr     clear_map_arrays
+        cmpi.l  #'DMCC',CUST_CFG_ADDR
+        bne.w   .ng_done
+        tst.w   CUST_CFG_IMP
+        beq.w   .ng_done
+        clr.w   CUST_CFG_IMP            ; one-shot on NewGame
+
+        ; Read FILES\DMIMPORT.TMP into MAP_FB ($0B2000, idle during NewGame)
+        lea     haga_pblk,a0
+        move.l  #MAP_FB,(a0)
+        clr.l   4(a0)
+        move.l  #8192,8(a0)
+        clr.w   $0C(a0)                 ; read
+        lea     $0E(a0),a1
+        lea     dmimport_fname(pc),a2
+        moveq   #13,d1
+.ng_fn:
+        move.b  (a2)+,(a1)+
+        dbf     d1,.ng_fn
+        pea     haga_pblk(pc)
+        move.w  #$4D4D,-(sp)
+        trap    #1
+        addq.l  #6,sp
+        cmpi.l  #12,d0
+        blt.w   .ng_done
+        lea     MAP_FB,a0
+        cmpi.l  #'DMIP',(a0)
+        bne.w   .ng_done
+        move.w  4(a0),d7                ; n_champions
+        beq.w   .ng_done
+        cmpi.w  #4,d7
+        bhi.w   .ng_done
+        move.w  6(a0),d6                ; keep_gear
+        move.w  8(a0),d5                ; n_items
+
+        ; Copy n_champions * 800 B into -$3E5C(a4)
+        lea     12(a0),a1
+        lea     -$3E5C(a4),a2
+        move.w  d7,d0
+        mulu.w  #200,d0                 ; 800 / 4 = 200 longs per champ
+        subq.w  #1,d0
+.ng_cp:
+        move.l  (a1)+,(a2)+
+        dbf     d0,.ng_cp
+
+        move.w  d7,-$2BB0(a4)           ; n_champions
+        move.w  #$FFFF,-$3EB2(a4)       ; force SetLeader(0) to draw header+hands
+        move.w  #1,-$4CE0(a4)
+        clr.w   -$2BA4(a4)
+
+        ; Reset facing/position/flags & clear 30 inventory slots to $FFFF
+        lea     -$3E5C(a4),a3
+        moveq   #0,d4
+.ng_ci:
+        move.b  OFF_PARTY_DIR+1(a4),$1C(a3)
+        move.b  d4,$1D(a3)
+        move.w  #$FFFF,$30(a3)          ; full redraw bitmask incl. bit 15 (both hands)
+        lea     $D4(a3),a2
+        moveq   #29,d0
+.ng_inv:
+        move.w  #$FFFF,(a2)+
+        dbf     d0,.ng_inv
+        lea     $320(a3),a3
+        addq.w  #1,d4
+        cmp.w   d7,d4
+        blt.s   .ng_ci
+
+        ; Optional carried-gear injection (DB5/DB6/DB8/DB10)
+        tst.w   d6
+        beq.w   .ng_ui
+        tst.w   d5
+        beq.w   .ng_ui
+        lea     MAP_FB+12,a2
+        move.w  d7,d0
+        mulu.w  #800,d0
+        adda.w  d0,a2                   ; item table ptr (12 B/entry)
+        subq.w  #1,d5
+.ng_it:
+        moveq   #0,d0
+        move.b  (a2),d0                 ; champ_idx
+        cmp.w   d7,d0
+        bhs.s   .ng_nxt_it
+        moveq   #0,d1
+        move.b  1(a2),d1                ; slot_idx
+        cmpi.w  #30,d1
+        bhs.s   .ng_nxt_it
+        moveq   #0,d2
+        move.b  2(a2),d2                ; db_idx
+        cmpi.w  #15,d2
+        bhi.s   .ng_nxt_it
+        lea     db_rec_sizes(pc),a0
+        moveq   #0,d3
+        move.b  (a0,d2.w),d3            ; rec_size (4 or 8)
+        beq.s   .ng_nxt_it
+        ; Find first free record (word[0] == $FFFF) inside live DB
+        movea.l OFF_DUN_HDR(a4),a0
+        move.w  d2,d4
+        add.w   d4,d4
+        move.w  12(a0,d4.w),d4          ; db max count
+        beq.s   .ng_nxt_it
+        move.w  d2,d6
+        lsl.w   #2,d6
+        lea     OFF_DB_BASE(a4),a0
+        movea.l (a0,d6.w),a0
+        moveq   #0,d6                   ; rec_idx
+        subq.w  #1,d4
+.ng_find:
+        cmpi.w  #$FFFF,(a0)
+        beq.s   .ng_slot
+        adda.w  d3,a0
+        addq.w  #1,d6
+        dbf     d4,.ng_find
+        bra.s   .ng_nxt_it
+.ng_slot:
+        move.w  #$FFFE,(a0)+            ; allocated, end-of-chain
+        lea     4(a2),a1                ; rec payload bytes
+        move.w  d3,d4
+        subq.w  #3,d4                   ; rec_size - 2 - 1
+.ng_rcp:
+        move.b  (a1)+,(a0)+
+        dbf     d4,.ng_rcp
+        ; Compute oid = (db_idx << 10) | rec_idx and store into champ[ci]+$D4+si*2
+        lsl.w   #8,d2
+        lsl.w   #2,d2
+        or.w    d6,d2
+        mulu.w  #$320,d0
+        lea     -$3E5C(a4),a0
+        adda.w  d0,a0
+        lea     $D4(a0),a0
+        add.w   d1,d1
+        move.w  d2,(a0,d1.w)
+.ng_nxt_it:
+        lea     12(a2),a2
+        dbf     d5,.ng_it
+
+.ng_ui:
+        ; Defer portrait/hand/attack HUD draw until first live tick (after memset screen=0)
+        move.b  #1,imp_ui_pending
+.ng_done:
         movem.l (sp)+,d0-d7/a0-a6
-        jsr     $0354(a5)               ; displaced instructions
-        jsr     $02BE(a5)
         rts
 
 ; Hook 9: map_loadgame_hook (A5+$1E7A6) — load/validate FILES\DMMAP.DAT on Resume
@@ -3422,6 +4007,15 @@ map_loadgame_hook:
         clr.l   4(a1)
         clr.l   8(a1)
         clr.l   12(a1)
+        cmpi.l  #'DMCC',CUST_CFG_ADDR
+        bne.s   .lg_std
+        tst.b   CUST_CFG_MAP
+        beq.s   .lg_std
+        pea     set_map_ovr_sup(pc)
+        move.w  #$4D4E,-(sp)
+        trap    #1
+        addq.l  #6,sp
+.lg_std:
         moveq   #0,d0                   ; 0 = Fopen + Fread
         bsr     fill_dmmap_pblk
         pea     haga_pblk(pc)
@@ -3540,13 +4134,14 @@ map_palette:
         dc.w    $0111,$0445,$0667,$0047,$0067,$0710,$0760,$0776
 
 db_rec_sizes:
-        dc.b    4,6,4,8,16,4,4,4,4,8,4,0,0,0,16,0
+        dc.b    4,6,4,8,16,4,4,4,4,8,4,0,0,0,8,4
 dir_dx: dc.b    0,1,0,-1
 dir_dy: dc.b    -1,0,1,0
 
 hdr_tmpl:      dc.b "DUNGEON MAP  L00  X:00 Y:00        M:EXIT",0
 ftr_default:   dc.b "DRAG/ARROWS:PAN  RCLICK:PIN  [ ]:FLR  M:EXIT",0
 dmmap_fname:   dc.b "DMMAP.DAT",0,0,0,0,0
+dmimport_fname: dc.b "DMIMPORT.TMP",0,0
 credit_text:   dc.b "v1.0 enhanced by dad_prg",0
 credit_chars:  dc.b " .01_abcdeghnprvy",0
 credit_font:
@@ -3642,10 +4237,17 @@ cpu_is_020:       dc.b  0
 has_blitter:      dc.b  0
 vbl_scroll_flag:  dc.b  0
 live_refresh_cnt: dc.b  0
+cust_in_haga:     dc.b  0
+imp_ui_pending:   dc.b  0
         even
 hdr_buf:          ds.b  48
 ftr_buf:          ds.b  64
+cust_dun_len:     dc.l  0
+cust_dun_pos:     dc.l  0
+cust_sav_len:     dc.l  0
+cust_sav_pos:     dc.l  0
 haga_pblk:        ds.b  28
+cust_pblk:        ds.b  28
 cursor_bg:        ds.b  256
         even
 dmmap_end:

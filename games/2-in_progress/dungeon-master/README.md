@@ -1,9 +1,9 @@
 # Dungeon Master Enhanced (`DMHAGA`)
 
 - **Slug:** `dungeon-master`
-- **Status:** **in progress** (Phases 1–6 complete & verified across all 6 GEMDOS configs + ST/STE/Mega STE `.vhd`, including 1-pixel smooth scrolling; ready for review/promotion)
+- **Status:** **in progress** (Phases 1–6 automap + Phases A–D `DMEDIT.PRG` editor, party carry-over & `DM_Campaign_Disk.st` complete and verified; ready for review/promotion)
 - **Base:** `originals/DMHAGA` (v1.2 English, PP's HAGA Jan 2013 conversion; `originals/DM_ADMA` kept untouched for future DMA audio reference)
-- **Mission:** Real-time, spoiler-safe scrollable parchment automap with hover-inspect, Hall of Champions champion mirror names, right-click pins, pitch-blackness gating, and `FILES/DMMAP.DAT` sidecar persistence across ST, STE, Mega STE, TT030, and Falcon 030.
+- **Mission:** Real-time, spoiler-safe scrollable parchment automap with hover-inspect, Hall of Champions champion mirror names, right-click pins, pitch-blackness gating, `FILES/DMMAP.DAT` sidecar persistence, plus a standalone 68000 Dungeon Editor/Launcher (`DMEDIT.PRG`), party carry-over (`DMIMPORT.TMP`), and 720 KB Campaign Disk (`DM_Campaign_Disk.st`) with `CRYPT.DUN` across ST, STE, Mega STE, TT030, and Falcon 030.
 
 See [`PLAN.md`](PLAN.md) for the locked-in design spec and phased roadmap, and [`work/notes/RE_MAP.md`](work/notes/RE_MAP.md) for all verified `A4`/`A5` hooks, relocated memory map (`$0B2000` / `$0BE000` / `$0C4000`), Trap #1 `'MM'` dispatcher, `HAGA+$3900` `Dfree()` flush, and verification matrix.
 
@@ -30,13 +30,32 @@ games/2-in_progress/dungeon-master/tools/run_orig.sh     # Pristine originals/DM
 
 All GEMDOS wrappers delegate to `tools/run.sh [ste|st|megaste|tt|falcon|orig] [extra hatari args...]`. *(Note: TT030 standalone ACSI `.vhd` under stock `HDDRIVER.SYS` currently hits a double bus error after `D15RF.FIC` load; use GEMDOS/folder launch on TT030 and Falcon 030.)*
 
+## `DMEDIT.PRG` — Dungeon Architect (Launcher & Custom Dungeon Editor)
+
+Launch `C:\DMEDIT.PRG` from the root of `build/hd/` (pure 68000, `39,815 B`, STfm / STE / Mega STE / TT030 / Falcon 030, 1 MB+ RAM). Uses pure raw Atari ST v1.2 `DUNGEON.DAT` format (`.DUN` files compatible with DMute / CSBuild) with automatic `LEVEL_DESCS` compilation, validation, and an `Mshrink(768)` + `Pexec("RUNME.TOS")` trampoline so launching DM works safely on 1 MB machines.
+
+- **Launcher & Campaign Disk Manager:** Lists `ORIGINAL DUNGEON`, `FILES\CUSTOM\*.DUN`, and `A:\*.DUN` (deferred `etv_critic`-guarded floppy probe for fast TOS 1.04 startup).
+  - `Up`/`Down` or click: Select dungeon · `Enter`/`P`: Play (writes `FILES\DMACTIVE.CFG` or clears for original)
+  - `I`: Toggle party carry-over (native 68000 `DMGAME.DAT` XOR decryptor -> `DMIMPORT.TMP`) · `G`: Toggle keep gear
+  - `E`: Edit selected `.DUN` · `N`: New template dungeon · `C`: Copy selected `.DUN` `HD <-> A:` (with `Dfree()` flush) · `R`: Rescan `A:\` · `Q`/`Esc`: Quit
+- **Interactive Editor (15×11 parchment canvas, 1–14 floors up to 32×32):**
+  - **Mouse & Keyboard:** Mouse hover/click/left-drag (continuous paint for Wall/Floor/Pit/False Wall), right-click erase/cancel, `Arrows` (cursor + auto-pan), `Space`/`Enter` (apply tool), `Backspace` (erase tile entities / cancel wire), `Esc` (cancel wire / back to Launcher).
+  - **10 Tools:** `1` Wall · `2` Floor · `3` Door (EW/NS wood & portcullis) · `4` Stair (auto-creates next floor + aligned stairs up) · `5` Pit (open/closed/invisible) · `6` Teleporter (2-step src→dst) · `7` False Wall (closed/open, cyan corner pip) · `8` Start (place/rotate on L0) · `9` Wire (8 smart presets: pad open/toggle, hidden pad, btn toggle, secret btn, iron/gold/turquoise keyhole + live cyan rubber-band & connected target overlay) · `0` Object (wall sign, Champion Mirror, fountain, 10 monsters, weapons, potions, keys, food/gear, chest w/ VI potion + gold coin, clear tile).
+  - **Utilities:** `[`/`]` prev/next floor · `+` add floor · `Z` cycle size (`16→24→32→16`) · `F` rename filename (8.3 `.DUN`) · `A` toggle save destination (`HD:` / `A:\`) · `I` inspect tile modal (`D` deletes all entities on tile) · `V` validate · `S` save · `T` save & playtest immediately.
+- **Starter Campaign Disk (`build/DM_Campaign_Disk.st`, 720 KB FAT12):** Ships with **`CRYPT.DUN`** ("The Crypt of Ashes", `1,903 B`, 3 floors: 4 custom Champion Mirrors, secret switch, Gold & Turquoise keyholes, chest, fountain, monsters, return portal) and `README.TXT`. Per-dungeon saves/automaps are isolated as `<NAME>.SAV` and `<NAME>.MAP` and never overwrite `DMGAME.DAT` / `DMMAP.DAT`.
+
 ## Build & Verification Tooling
 
 ```sh
-python3 games/2-in_progress/dungeon-master/tools/build_hd.py       # Assemble DMMAP.BIN (14,224 B) & patch build/hd/
-python3 games/2-in_progress/dungeon-master/tools/verify_phase2.py  # Verify all 6 GEMDOS machine configs + features
-python3 games/2-in_progress/dungeon-master/tools/verify_phase5.py  # Verify Save/Resume, Hook #6, vanilla fallback & .vhd crash-kill
-python3 games/2-in_progress/dungeon-master/tools/dm_dump_map.py    # Decode all 14 floors + Hall of Champions mirrors from RAM dump
+python3 games/2-in_progress/dungeon-master/tools/build_hd.py            # Assemble DMMAP.BIN (16,006 B) + DMEDIT.PRG (39,815 B) & patch build/hd/
+python3 games/2-in_progress/dungeon-master/tools/build_campaign_disk.py # Compile CRYPT.DUN (1,903 B) & build/DM_Campaign_Disk.st (737,280 B)
+python3 games/2-in_progress/dungeon-master/tools/verify_phase2.py       # Verify GEMDOS configs + automap/smooth-scroll/Blitter proof
+python3 games/2-in_progress/dungeon-master/tools/verify_phase5.py       # Verify Save/Resume, Hook #6, vanilla fallback & .vhd crash-kill
+python3 games/2-in_progress/dungeon-master/tools/verify_phase_ab.py     # Verify A:\CRYPT.DUN isolation & DMIMPORT.TMP party carry-over
+python3 games/2-in_progress/dungeon-master/tools/verify_phase_c1.py     # Verify full carry-over HUD + DMEDIT Launcher/Copy/Import/Pexec
+python3 games/2-in_progress/dungeon-master/tools/verify_phase_c2.py     # Author MYTEST.DUN in DMEDIT, save A:\, live playtest + ST/TT/Falcon boots
+python3 games/2-in_progress/dungeon-master/tools/dm_dungeon_lib.py      # Byte-exact v1.2 DUNGEON.DAT library, compiler, validator & save extractor
+python3 games/2-in_progress/dungeon-master/tools/dm_dump_map.py         # Decode all 14 floors + Hall of Champions mirrors from RAM dump
 ```
 
 ## Source Files (`originals/`, untouched)

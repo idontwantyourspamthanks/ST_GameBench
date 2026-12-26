@@ -178,6 +178,26 @@ load_dmmap:
         trap    #1
         addq.l  #4,sp
 
+        ; Optional custom dungeon config: Fopen("DMACTIVE.CFG", 0) -> $000BDED0 (176 B)
+        clr.w   -(sp)
+        pea     .cfg_name(pc)
+        move.w  #$3D,-(sp)
+        trap    #1
+        addq.l  #8,sp
+        move.w  d0,d7
+        bmi.s   .ld_no_cfg
+        pea     $000BDED0.l
+        move.l  #176,-(sp)
+        move.w  d7,-(sp)
+        move.w  #$3F,-(sp)
+        trap    #1
+        lea     12(sp),sp
+        move.w  d7,-(sp)
+        move.w  #$3E,-(sp)
+        trap    #1
+        addq.l  #4,sp
+.ld_no_cfg:
+
         ; Flush I+D caches and disable during DMLA/D15RF self-mod depack (safe on 68030)
         moveq   #2,d0
         lea     .ld_cputbl(pc),a0
@@ -198,6 +218,8 @@ load_dmmap:
         dc.w    0,0,1,1
 .dmmap_name:
         dc.b    "DMMAP.BIN",0
+.cfg_name:
+        dc.b    "DMACTIVE.CFG",0
         even
 stub_end:
 """
@@ -306,6 +328,23 @@ def main() -> None:
 
     # 5. Patch DMLA+$01E0 -> jsr $000BE000.l
     patch_dmla(BUILD_HD / "FILES" / "DMLA")
+
+    # 6. Assemble standalone DMEDIT.PRG ("Dungeon Architect" launcher + editor)
+    editor_dir = GAME_DIR / "editor"
+    dmedit_src = editor_dir / "dmedit.s"
+    if dmedit_src.is_file():
+        dmedit_out = BUILD_HD / "DMEDIT.PRG"
+        subprocess.run(
+            [
+                "vasmm68k_mot", "-Ftos", "-m68000", "-quiet",
+                f"-I{editor_dir}",
+                "-o", str(dmedit_out),
+                str(dmedit_src),
+            ],
+            check=True,
+        )
+        print(f"Assembled {dmedit_out}: {dmedit_out.stat().st_size:,} B")
+    (BUILD_HD / "FILES" / "CUSTOM").mkdir(parents=True, exist_ok=True)
     print("[OK] Built build/hd/")
 
 

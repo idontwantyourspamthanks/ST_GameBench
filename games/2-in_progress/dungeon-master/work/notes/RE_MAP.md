@@ -44,9 +44,10 @@ Occupied 4 KB pages:
   - `$0b2000..$0b9cff` (32,000 B, 256-B aligned): `MAP_FB` (`$ff8201/$ff8203 = $0b/$20`; mutually exclusive with `SaveGame`/`LoadGame`, also reused as `DMMAP.DAT` 17,936-B I/O buffer when `map_state == 0`).
   - `$0b9d00..$0ba77f` (2,688 B): `ROW_STRIP` (`21×16` tile strip, stride `168` B).
   - `$0ba800..$0bb3ff` (3,072 B): `COL_STRIP` (`2×12` tile strip, stride `16` B).
+  - `$0bded0..$0bdf7f` (176 B): optional `FILES\DMACTIVE.CFG` (`'DMCC'`, 48 B `dun_path`, 48 B `sav_path`, 48 B `map_path`, `import_flag.w`, `keep_gear.w`) loaded by `RUNME.TOS` `load_dmmap` stub when present.
   - `$0bdfe8..$0bdfef`: smooth-scroll diagnostic metadata (`$0bdfe8` `cam_px`, `$0bdfea` `cam_py`, `$0bdfec` `has_blitter`: `0`=STfm/TT, `1`=STE/Mega STE/Falcon).
   - `$0bdff4..$0bdfff`: metadata (`$0bdff4` `ftr_buf` ptr, `$0bdff8` `'DMMP'`/`'DMMF'`, `$0bdffc` saved `DM_TEXT_BASE == A5`).
-  - `$0be000..$0c3fff` (24 KB max): `DMMAP.BIN` (currently **14,224 B** → `$0be000..$0c178f`).
+  - `$0be000..$0c3fff` (24 KB max): `DMMAP.BIN` (currently **16,006 B** → `$0be000..$0c1e85`).
   - `$0c4000..$0c85ff` (**17,920 B contiguous**): `MAP_VISITED` (`$0c4000`, 1,792 B) + `MAP_DISCOVERED` (`$0c4700`, 1,792 B) + `MAP_WALL_SEEN` (`$0c4e00`, 7,168 B) + `MAP_PINS` (`$0c6a00`, 7,168 B).
   - `$0c8600..$0cfc36`: ~30 KB clean headroom below `D15RH.FIC`/HAGA on 1 MB STfm/STE.
 - `$0cf000..$0e6000` (92 KB) — HAGA resident disk service & buffers (1 MB STE: `haga_base` at `$0608.w` = `$0f8000`).
@@ -92,7 +93,12 @@ On STE/Mega STE (`A4=$0326AA`, `A5=$00AA52`):
 
 ### Runtime DB Counts (`DUNGEON_HDR+12..+43`)
 `DB0=170`, `DB1=179`, `DB2=125`, `DB3=683`, `DB4=257` (+75), `DB5=207` (+100), `DB6=241` (+120), `DB7=35`, `DB8=61` (+5), `DB9=12`, `DB10=420` (+140), `DB11..13=0`, `DB14=60`, `DB15=50`.
-Record sizes: `[4, 6, 4, 8, 16, 4, 4, 4, 4, 8, 4, 0, 0, 0, 16, 0]`.
+Record sizes (verified against `-$1c72(a4)` & `DRD[0:0x82A2]`): `[4, 6, 4, 8, 16, 4, 4, 4, 4, 8, 4, 0, 0, 0, 8, 4]` (`DB14=8`, `DB15=4`).
+- `LevelDesc.w12` (`+0x0C`): `n_mon = (w12 >> 4) & 0xF`, `n_dorn = w12 & 0xF`.
+- **Champion Mirror portrait invariant (`$00e3dc`):** DM only loads graphic `#$1a` (portraits sheet) on levels where `n_mon == 0`.
+- `DB3` actuator `w4`: bits 12..15 = `gfx_slot`, bit 11 = `local_target`, bits 7..10 = `delay (0..15)`, bit 6 = `sound`, bit 5 = `invert`, bits 3..4 = `action (0=set/open, 1=clear/close, 2=toggle, 3=hold)`, bit 2 = `once`; `w6 = (target_y << 11) | (target_x << 6) | (target_face << 4)`.
+- `DB0` door `w2`: bit 0 = `door_type (0=wood, 1=portcullis)`, bits 1..4 = `1-based door_orn slot`, bit 6 = `btn`, bit 7 = `chop`, bit 8 = `bash`.
+- Champion Mirror `DB2` stat scaling: `hp` and `mana` are stored **raw**, only `stamina` is stored **`* 10`**.
 
 ### Verified Tile Encoding (1 byte/tile, column-major `col_ptrs[col_base + x][y]`)
 - `tile >> 5`: `0`=Wall, `1`=Floor, `2`=Pit, `3`=Stairs (`bit 2`=Up), `4`=Door (`bit 3`=E/W orient, `bits 0..2`=state), `5`=Teleporter (`bit 2`=visible blue haze), `6`=False/Illusionary wall.
@@ -172,3 +178,24 @@ Record sizes: `[4, 6, 4, 8, 16, 4, 4, 4, 4, 8, 4, 0, 0, 0, 16, 0]`.
   - **Test B1 / B2:** Missing `DMMAP.DAT` and tick-mismatched `DMMAP.DAT` both resumed cleanly with cleared old map (`v(1,3)=False`, `p(7,9)=0`).
   - **Test C1–C3 (8 MB ACSI `.vhd`, 4 MB STE TOS 1.62, `SIGKILL` 2 s post-Save):** `mdir` showed `DMMAP.BIN` (14,224 B) + `DMGAME.DAT` (47,916 B) + `DMMAP.DAT` (17,936 B) intact; `fsck.fat -n` showed 0 FAT/dir/cluster errors (only HDDRIVER's intentional `bra.s +2` overlap in the last 2 B of the boot-sector label); cold-boot `RESUME` restored `pos=(0,7,9)`, `v(1,3)=True`, `v(7,9)=True`, `p(7,9)=2`.
   - **Test C4 (`.vhd` smoke boots):** 1 MB STE (`A4=$0327AA`, `+$100` shift under HDDRIVER) and 2 MB Mega STE (`A4=$03272E`) both passed.
+
+---
+
+## 6. Custom Dungeons, `DMEDIT.PRG` & Campaign Disk (Phases A–D)
+
+- **`DMMAP.BIN` (`16,006 B` / `24,576 B` max) custom-dungeon extensions:**
+  - Reads optional `FILES\DMACTIVE.CFG` (`$000BDED0`, 176 B, magic `'DMCC'`) and redirects `DUNGEON.DAT` / `DMGAME.DAT` / `DMMAP.DAT` via `HAGA+$3900` full-path override stub (`haga_path_stub` hooked at `HAGA+$1006`, plus `Dfree()` flush on write).
+  - Supports `DMIMPORT.TMP` party carry-over (`map_newgame_hook` imports Champions & carried items, sets `-$3EB2=$FFFF`, `-$2BA4=0`, `$30(a3)=$FFFF`, `imp_ui_pending=1`). On the first live tick after DM's `memset(screen, 0, 32000)`, `map_tick_hook` executes the deferred full HUD redraw: `$055E(a5)` (`SetLeader(0)`), `$04A4(a5)` for `ci=1..d7-1`, `-$4CF0=$FFFF; clr.w -(sp); jsr $052E(a5); addq.l #2,sp` (spellbox), and `-$4CE2=1; jsr $054C(a5)` (weapon panel).
+- **Standalone `DMEDIT.PRG` ("Dungeon Architect", `39,815 B` pure 68000):**
+  - Sources: `editor/{dmedit,gfx,dun_io,save_imp,launcher,ed_tools,ed_ui}.s`, reusing `patches/dmmap_assets.inc` parchment palette/sprites/font.
+  - First 512 B of TEXT holds `pexec_trampoline` (`Mshrink(0, saved_bp, 768)` → `Pexec(0, "RUNME.TOS", "", "")` → `Pterm0`), freeing ~160 KB before launching DM on 1 MB RAM.
+  - Runtime 68020+ check, Falcon VIDEL ST-Low switch, `etv_critic` (`$0404.w`) suppressor returning `-1`, deferred `A:\` scan (`lnch_scan_hd` before first Launcher frame, `lnch_scan_a` after first VBL with `"SCANNING A:..."`), native 68000 `DMGAME.DAT` XOR decryptor (`save_imp.s`), pure v1.2 `.DUN` parser/compiler/validator (`dun_io.s`, 32-bit `bset` mirror/monster invariant, `cmpi.w #$FFFF` OID check for side-2/3 entities, `dio_ent_hi` high-water mark), 10-tool interactive editor + 8 smart Wire presets + 3 inline modals (`ed_tools.s`, `ed_ui.s`).
+- **Verification Summary (latest `DMMAP.BIN` = `16,006 B`, `DMEDIT.PRG` = `39,815 B`, `sound=True`):**
+
+| Suite | Scope | Result |
+|---|---|---|
+| `tools/dm_dungeon_lib.py` | `DRD[0:0x82A2]` (`33,442 B`) byte-exact round-trip + text codec | **PASS** |
+| `tools/verify_phase_ab.py` | `A:\CRYPT.DUN` (`1,903 B`, 3 floors) boot/mirror/pad/hidden switch/isolated `CRYPT.SAV` (`14,241 B`) + `CRYPT.MAP` (`17,936 B`) + cold-boot `RESUME` + `HALK` carry-over (`n_items=4`, `860 B`) | **ALL PASS** |
+| `tools/verify_phase_c1.py` | Full `HALK` carry-over HUD (`phaseA_carryover_ste.png`), `DMEDIT.PRG` edit/validate/`HD->A:` copy (`COPYTST.DUN`, `1,903 B`)/native 68000 `DMGAME.DAT` import/`Pexec("RUNME.TOS")` + Falcon 030 boot | **PASS** *(C1 STfm 9 s boot race fixed in C2 deferred `A:\` scan)* |
+| `tools/verify_phase_c2.py` | Authored `MYTEST.DUN` (`766 B`, 2 floors, `DB0=1 DB2=2 DB3=2 DB4=1`) inside `DMEDIT.PRG` → `A:\MYTEST.DUN` → `VALID: OK` → live Playtest (`pos=(0,2,2)`, `RYAN` resurrected, pad `(2,6)` opens portcullis `(2,7)=0x98`, stairs `(2,9)` descends to `(1,2,9)`, `mdir` + `dm_dungeon_lib` verified) + STfm 1 MB (`16 s`), TT030 4 MB, Falcon 030 4 MB Launcher boots (6/6 PNGs visually inspected) | **ALL PASS** |
+| `tools/verify_phase2.py --machines st,ste,tt,falcon` | Vanilla Original Dungeon zero-regression (`st` blitter=0, `ste` blitter=1 + HoC + glide + lit L1 Blitter 5/5 `diffs=0`, `tt` blitter=0, `falcon` blitter=1) | **4/4 PASS** |
