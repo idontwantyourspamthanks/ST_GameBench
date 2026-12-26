@@ -1,13 +1,31 @@
 # Fire and Ice
 
 - Slug: `fire-and-ice`
-- Status: **queued, not started**
+- Status: **in_progress** (intake & 1 MB STE VBL budget analysis)
 - VHD source: `Atari3gb.vhd`, partition at offset 1380526080 (letters 0-F), folder ::/F/FIREICE
 - Local copy: `originals/FIREICE` (git-ignored)
 - Loader: PP's HAGA conversion (RUNME.TOS + HAGA)
 - Machine/RAM notes: 1MB min; uses little RAM; more RAM only speeds loading.
 - Alternatives found on VHD (not copied): none
 - Total: 23 files, 1697662 bytes
+
+## Documentation
+
+- **VBL Budget Analysis**: [`work/notes/VBL_BUDGET.md`](work/notes/VBL_BUDGET.md) (1 MB 8 MHz STE cycle-exact profile, architecture breakdown, and enhancement feasibility; raw dumps archived locally under `work/dumps/`, git-ignored)
+- **Triage Report**: [`TRIAGE.md`](TRIAGE.md) (initial automated triage probe)
+
+## Hatari Launchers
+
+All scripts in `tools/` are executable and accept extra Hatari flags (and `HATARI=echo` for dry-runs). Until `build/game` exists, `run.sh` copies `originals/FIREICE` into scratch `build/play-orig`:
+
+- `tools/run.sh [ste|st|megaste|tt|falcon|orig] [extra hatari args...]` (default: `ste`, 1 MB TOS 1.62)
+- `tools/run_ste.sh` — 1 MB STE, TOS 1.62
+- `tools/run_st.sh` — 1 MB ST, TOS 1.04
+- `tools/run_megaste.sh` — 4 MB Mega STE, 16 MHz, TOS 2.06
+- `tools/run_tt.sh` — 4 MB TT, 32 MHz, TOS 3.06
+- `tools/run_falcon.sh` — 14 MB Falcon, 16 MHz, TOS 4.02
+- `tools/run_orig.sh` — unmodified `originals/FIREICE` on 1 MB STE, TOS 1.62
+- `tools/run_vhd.sh [ste|ste4|st|megaste|tt|falcon]` — cold-boot standalone `dist/*_vhd*.zip` (once packaged)
 
 ## Files
 
