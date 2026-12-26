@@ -1,25 +1,63 @@
-# Super Hang-On Enhanced v1.0
+# Super Hang-On Enhanced v1.1
 
-`enhanced by dad_prg v1.0`
+`enhanced by dad_prg v1.1`
 
 - **Slug:** `super-hang-on`
-- **Status:** **in progress** (Phase 1 & Phase 2I complete — clean GEMDOS/HD port, 5-machine boot, exact 200 Hz race-speed parity, pre-shifted smooth rival bikes, **Timer-B-gated triple buffering**, **adaptive plain-STE Blitter**, **dirty-plane playfield clear**, **lazy 3-bit HUD with per-char diff-skip**, **per-buffer generation-cached horizon**, and **0-loop steep-slope DDA + LUT road setup/fill/sprite unroll**: **`34.83 / 30.67 fps` (`1.71 VBL/fr`) on 1 MB 8 MHz STfm @ 60 Hz**, **`35.17 / 30.00 fps` (`1.41 VBL/fr`) on STfm @ 50 Hz**, **`36.21 / 31.33 fps` (`50 Hz`) & `36.21 / 30.67 fps` (`60 Hz`) on STE**, and **locked `59.64–60.00 fps` (`1.00 VBL/fr`) on 16 MHz Mega STE**; Phase 3 next: HD/VHD/floppy packaging & pre-release hardware check)
+- **Status:** **in progress** (Phases 1–4 complete — clean GEMDOS/HD/VHD/800 KB floppy port, **authentic arcade Boot Menu**, **Unified `SHC1` custom course packs** with per-stage biomes, **Mouse-First WYSIWYG Track Editor (`EDITOR.TOS`)** with Test Drive `[R]` restart & `[ESC]` warm-reset auto-resume, **IKBD/MIDI ACIA drain & master reset** (`rt_acia_clean` at `$00172c`), 5-machine boot, exact 200 Hz race-speed parity, pre-shifted smooth rival bikes, **Timer-B-gated triple buffering**, **adaptive plain-STE Blitter**, **dirty-plane playfield clear**, **lazy 3-bit HUD with per-char diff-skip**, **per-buffer generation-cached horizon**, **0-loop steep-slope DDA + LUT road setup/fill/sprite unroll**, and **8/8 real-hardware pre-release gates passed** with `acia=$02` & `c_joy=True`: **`34.83 / 30.67 fps` (`1.71 VBL/fr`) on 1 MB 8 MHz STfm @ 60 Hz**, **`35.86 / 30.67 fps` (`1.66 VBL/fr`) on STE @ 60 Hz**, **locked `59.64 / 60.00 fps` (`1.00 VBL/fr`) on 16 MHz Mega STE**, **`58.97 / 60.00 fps` on TT030**, and **`48.93 / 50.00 fps` on Falcon 030**!)
 - **Base image:** `originals/Super Hang-On (1988)(Sega).st` (819,200 bytes, clean single-disk image, untouched)
+
+## 2 MB+ Arcade Edition (`v2.0`) — Sega Arcade Assets + STE/TT/Falcon DMA Audio
+
+`enhanced by dad_prg v2.0` (`ARCADE 2MB  BY DAD PRG V2.0`)
+
+A separate **`>= 2 MB RAM`** edition built alongside the untouched 1 MB v1.1 edition (`build/game_2mb/`, `tools/shopatch_2mb.py`, `tools/package_2mb.sh`), borrowing authentic assets from the unencrypted Sega arcade ROM set (`alt/mame/shangon.zip`, git-ignored) via deterministic compiler `tools/build_arcade_assets.py` (with automatic clean 1 MB RAM guard screen displaying a wrapped 3-line black-on-white notice if launched on 1 MB ST/STE):
+
+- **Real Sega Arcade Music, Superbike Engine & 12.5 kHz Hardware DMA Audio (`$ff8900`, `RT_2MB_EXT = $1f4000`, `7,804 B`):** Compiled deterministically by `tools/build_arcade_music.py` from `epr-10649c.88` + SegaPCM ROMs (`SHOMUS.DAT` `58,304 B` at `$1e0000..$1ee3c0`, 23.1 KB spare): all **7 original Sega arcade songs** (*Select Your Music*, *Outride a Crisis*, *Sprinter*, *Winning Run*, *Hard Road*, *Name Entry*, *Goal Fanfare*), **8 4-op YM2151 FM instruments** boot-expanded across 6 volume tiers into `$0ce000..$0dffff` (`73,728 B`, zero-`VOL_TBL` mixer), **8-piece SegaPCM drum kit**, and **`SHOPCM.DAT` (`23,588 B` / `DIR` `74 B`)**: **pitch-tracked SegaPCM superbike `ENGINE` loop** (`1,644 B` RMS-flattened 2×-tiled loop from bank 1 `$5b80`, speed-mapped `0.53×..2.42×` on dedicated Ch 6, muted outside race/grid & during `CRASH`, suppressing YM2149 `d0=2`), **authentic Sega YM2151 FM Start Lights** (`START_LO` `$0f00` / `START_HI` `$0f82` from `cmd $94`/`$95` patch `p3`, 4-track octave+24 ms chorus, prio `4`), plus balanced SFX (`CRASH`, low-pass 30-frame-cooldown `SKID`, `PASS` — zero roaring `REBOUND` bug). Unrolled **6-ch 12,517 Hz Mono** mixer on 8 MHz STE / 8 MHz Mega STE and **7-ch 12,517 Hz Warm Stereo** mixer on 16 MHz+ Mega STE / TT030 / Falcon 030, Boot Menu **`[A] ARCADE AUDIO: ON/OFF`** toggle, Falcon 030 XBIOS `Devconnect`/`Soundcmd` crossbar mixing (`$ff8930=$0001`, `$ff8937=$03`), LMC1992 Microwire init, lock-free `rt2_pending_sfx`, DMA silence in `rt_tb_exit`/`hk_reset`, and clean YM2149 fallback on 2 MB STfm (`aud_run=0`).
+- **17 Real Horizons (`BG 0..16`, `SHOEXTLO.DAT` `143,154 B` at `$0a5200..$0c8132`, 23.7 KB spare below `$0ce000`):** Adds 8 arcade-derived ST-format 2-layer horizons (`MTFJ` Mt. Fuji, `TOKY`, `MANH`, `PYRM`, `ALPS`, `MESA`, `CLDS`, `NITE`).
+- **24 Timer-B Sky Gradients (`SKY 0..23`):** Adds 14 arcade skies (`NITE`, `OSUN`, `VDUS`, `PSUN`, `DAWN`, `MFOG`, `MINT`, `AZUR`, `COAS`, `LVND`, `CRIM`, `COBL`, `CREM`, `LIME`), patched via `$0059b6`.
+- **47 Roadside Sprites (`0..46`, `SHOEXTHI.DAT` `208,642 B` at `$1ac000..$1def02`):** Adds 20 full 25-scale arcade props/billboards/trees (`7:SUSHI`, `15:RUINS`, `20:STEAK`, `21:NOVA`, `26:HLAMP`, `32..46: BOOT, BIRDL, CRUSH, BRDG2, RKCHN, NGK2, KEIH2, ACACA, PINE, CYPRS, BONSA, OAK, BCACT, VLAMP, LOGS`), zero-collision stage-slot aliaser (`$002ae0` -> `$8d10[7,15,20,21]`), converted in-place to bit-15 hybrid format at boot.
+- **Full-Size Arcade Bikes:** Chunky arcade player bike (7 poses, symmetric 8-px X `[128,136,144,144,144,144,136]`, `hflip=[True,True,True,False,False,False,False]` matching original ST lean direction, `y=0` bottom-aligned, old wheel/brake/exhaust overlays removed), 8-frame arcade crash/tumble (`$0034a6`), and 4 distinct **1:1 full-size (`54/48` px)** 1-px pre-shifted rival liveries (`BLUE`, `GREEN`, `GOLD`, `SILVR`; actual measured `pool_end = $19df20`, **57 KB spare** below `$1ac000`).
+- **48-Stage `ARCADE.SHC` Pack (`4,160 B`, `flags=$03`, 0 warnings):** Derived from Sega's 44 road splines (`sub_rom $019ec`) and 24 arcade stage biomes (`main_rom $08aec` — road asphalt from `s9[4]`, bright curbs/dashes from `s9[3]`, ground from `s9[5]`, midnight slate-navy tarmac `$113/$114` + cream curbs `$665` on `BM08`) across Africa (6), Asia (10), America (14), and Europe (18).
+- **Upgraded 2 MB WYSIWYG Track Editor (`EDITOR.TOS -DARCADE_2MB=1`, `21,363 B`):** Streams `SHOEXTLO.DAT` horizons (`bg_null=[]`) and `SHOEXTHI.DAT` sprites (all 45 non-chevron sprites loaded), 2-page Horizon Picker (`P1/2..P2/2`), 4-page Sprite Picker (`P1/4..P4/4`), 24 skies, 8 arcade biome presets (`SAVANNA`, `MT FUJI`, `TOKYO NT`, `MANHATN`, `PYRAMID`, `ALPS`, `CANYON`, `V.DUSK`), defaults to `ARCADE.SHC`, saves `flags=$03`, and passes Test Drive `[R]` restart (with clean Timer B drain in `hk_restart`) + `[ESC]` auto-resume on the 8 MB ACSI VHD.
+- **Chrome Boot Menu Logo (`SHOLOGO.DAT`, `7,492 B`, `288×56`):** Seamless dark navy (`$0003`) chrome `SUPER HANG-ON` logo above `ARCADE 2MB EDITION - DAD PRG V2.0`.
+- **2 MB Release Artifacts (`dist/`, git-ignored):** `SuperHangOn_Arcade2MB_v2.0_HD.zip` (`437 KB`, `SHO2MB/` 8.3 uppercase) and `SuperHangOn_Arcade2MB_v2.0_VHD.zip` (`460 KB`, 8 MB auto-booting `SuperHangOn_2MB_v2.0.vhd`). Launchers: `tools/run_2mb.sh [ste2|ste4|megaste|tt|falcon]` and `tools/run_2mb_vhd.sh [ste2|ste4|megaste|tt|falcon]`.
+- **2 MB Runtime Size Checks (`tools/shopatch_2mb.py`):** `RUNME.TOS = 29,611 B`, `RT_BASE = 14,842 B` (`$39fa <= $3b00`), `RT_2MB_EXT = 7,804 B` (`$1e7c <= $c000`), `shc_hooks = 348 B` (`$15c <= $1a0`, zero overlap with `SHC_HISCORE` at `$016880` after moving `SHC_SLOT0..2` to 1,088 B each and `SHC_HOOK_BASE` to `$0166e0`).
+
+### 2 MB v2.0 Benchmarks (`tools/bench_sho.py --2mb`, Africa Stage 1, 1-px `0b11111111`, `pool_end=$19df20`)
+
+| Machine | Config | **v2.0 FPS (A / B)** | VBL/fr | Phase A Speed / `dist` (`dist/s`) | Phase B `dist` / `speed_end` (`dx`) |
+|---|---|---:|---:|---|---|
+| **STE 2 MB 60** | 8 MHz, 2 MB, TOS 1.62, 60 Hz (6-ch Mono) | **`22.41 / 22.00`** | **`2.58`** | `146 → 228` / `54` (`18.6/s`) | `37` / `254` (`+49`) |
+| **Mega STE** | 16 MHz + cache (`$ff8e21=$03`), 2 MB, TOS 2.06, 60 Hz (7-ch Stereo) | **`57.86 / 56.00`** | **`1.04`** | `146 → 228` / `53` (`18.9/s`) | `37` / `254` (`+39`) |
+| **Mega STE (no cache)** | 16 MHz cache OFF (`$ff8e21=$02`), 2 MB, TOS 2.06, 60 Hz (7-ch Stereo) | **`57.86 / 56.00`** | **`1.03`** | `146 → 228` / `53` (`18.9/s`) | `36` / `254` (`+42`) |
+| **TT030** | 32 MHz, 4 MB, TOS 3.06, VGA 60 Hz `--mmu true` (7-ch Stereo) | **`58.62 / 60.00`** | **`1.00`** | `142 → 228` / `54` (`18.6/s`) | `36` / `254` (`+40`) |
+| **Falcon 030** | 16 MHz, 14 MB, TOS 4.02, RGB 50 Hz\* (7-ch Stereo) | **`49.29 / 50.00`** | **`1.00`** | `146 → 228` / `53` (`18.9/s`) | `36` / `254` (`+23`) |
+
+### 2 MB v2.0 Pre-Release Hardware Matrix (9/9 PASS, `game_warns=0`)
+
+- **`ste4_vhd_ed_resume`** (4 MB STE VHD cold boot → `EDITOR.TOS` S02 → Test Drive → `[R]` restart `3000 → 3209` with crisp desert road colors → `[ESC]` warm reset auto-resume to `AFRICA S02/06`): **PASS** (`game_warns=0`; `boot_warns=11` / `post_esc_warns=6` strictly from TOS 1.62 `$41fffe` RAM probe + HDDRIVER IDE/SCSI probes `$fff00039..f9`, `$ffff8781`).
+- **`ste2_vhd_arcade`** (2 MB STE VHD cold boot → `ARCADE.SHC`): **PASS** (`acia=$02`, `c_joy=True`, `ext_ok=1`, `pool_end=$19df20`, `aud_run=1`, `stereo=0`, `cur_song=1`, `songs_started=3`, `dma_ticks=2148`, `sfx_plays=4`, `speed=175`, `game_warns=0`).
+- **`mste4_vhd`** (4 MB Mega STE 16 MHz VHD cold boot, `$ff8e21=3` enabled pre-boot): **PASS** (`acia=$02`, `c_joy=True`, `ext_ok=1`, `pool_end=$19df20`, `aud_run=1`, `stereo=1`, `cur_song=1`, `songs_started=3`, `dma_ticks=2057`, `sfx_plays=3`, `speed=177`, `game_warns=0`).
+- **`ste4_dirty_ram`** (`$aa` across `$0380..$03ff` pre-boot): **PASS** (`acia=$02`, `c_joy=True`, `ext_ok=1`, `aud_run=1`, `stereo=0`, `dma_ticks=2171`, `boot_warns=0`, `game_warns=0`).
+- **`falcon_rgb` & `falcon_vga`** (14 MB Falcon 030 TOS 4.02): **PASS** (`xb8930=$0001`, `xb8937=$03`, `acia=$02`, `c_joy=True`, `ext_ok=1`, `aud_run=1`, `stereo=1`, `dma_ticks=2046`, `boot_warns=0`, `game_warns=0`).
+- **`ste1_ram_guard`** (1 MB STE TOS 1.62): **PASS** (cleanly wrapped 3-line black-on-white notice, `boot_warns=0`, `game_warns=0`).
+- **`v11_1mb_floppy`** (1 MB STfm TOS 1.04, `SuperHangOn_Enhanced_v1.1_Floppy.zip`, `check_floppy.py [PASS]`): **PASS** (`acia=$02`, `c_joy=True`, `speed=175`, `game_warns=0`, zero regressions from shared `runme.s` fixes).
+- **`stfm2_ym_fallback`** (2 MB plain STfm TOS 1.04): **PASS** (`acia=$02`, `c_joy=True`, `ext_ok=1`, `pool_end=$19df20`, `aud_run=0`, `songs_started=0`, `dma_ticks=0`, `sfx_plays=0`, `game_warns=0` — clean YM2149 fallback).
 
 ## Documentation
 
-- [`PLAN.md`](PLAN.md) — 4-phase roadmap (Phase 1 GEMDOS/parity & Phase 2 smooth bikes + 25 fps STE push done → Phase 3 HD/VHD/floppy packaging → Phase 4 Visual Track Editor `EDITOR.TOS`) and verified 1 MB / 2 MB+ memory map.
+- [`PLAN.md`](PLAN.md) — 4-phase roadmap (Phase 1 GEMDOS/parity, Phase 2 smooth bikes + >30 fps 60 Hz push, Phase 3 HD/VHD/floppy packaging & 8-gate checks, Phase 4 Boot Menu + `SHC1` + WYSIWYG `EDITOR.TOS` — all done) and verified 1 MB / 2 MB+ memory map.
 - [`work/notes/VBL_BUDGET.md`](work/notes/VBL_BUDGET.md) — Instruction-level 1 MB 8 MHz STE VBL budget breakdown (100.00% cycle partition, double-buffering & Timer C YM2149 findings).
 - [`TRIAGE.md`](TRIAGE.md) — Historical initial queue triage snapshot.
 
-## Phase 1 & Phase 2I Summary (`build/game/`, 666.3 KB total — fits 720 KB floppy with ~54 KB spare)
+## Phase 1–2I Summary (`build/game/`, 696.3 KB total — fits 800 KB floppy with ~97.7 KB free)
 
-- **Clean GEMDOS/HD loader (`RUNME.TOS`, 15,900 B; `14,656 B` resident runtime at `RT_BASE = $0ec000`, `704 B` spare below `RT_SSP = $0efc00`):** Extracts `FILES\HANGON.GAM` (285,184 B), `FILES\SHOGRAFX.DAT` (380,680 B untouched on disk, all 34 preloaded chunks), and `FILES\SHOGRAFX.DIR` (480 B) deterministically from `originals/Super Hang-On (1988)(Sega).st` with zero raw FDC sector I/O.
+- **Clean GEMDOS/HD loader (`RUNME.TOS`, 21,157 B; `14,826 B` resident runtime at `RT_BASE = $0ec000`, `278 B` spare below `$3b00` / `534 B` below `RT_SSP = $0efc00`):** Extracts `FILES\HANGON.GAM` (285,184 B), `FILES\SHOGRAFX.DAT` (380,680 B untouched on disk, all 34 preloaded chunks), and `FILES\SHOGRAFX.DIR` (480 B) deterministically from `originals/Super Hang-On (1988)(Sega).st` with zero raw FDC sector I/O, plus an `AUTO\` subfolder `Dsetpath("..")` fallback if launched from `SHO\AUTO\RUNME.PRG`.
 - **ST / STE / Mega STE / TT030 / Falcon 030 compatibility:**
   - Fixes `$1954` 14 MB Falcon screen-base mask bug (`$ffff8201 & $0f` → `$0f0000`/`$0f8000`, clears `$ffff820d`).
-  - Falcon VIDEL ST-Low auto-switch (`VsetMode`/`VsetScreen`) + bus-error-safe DMA crossbar init (`$ff8930`–`$ff893a`).
+  - Falcon VIDEL ST-Low auto-switch (`VsetMode`/`VsetScreen`) + `Vsync` + XBIOS `Setpalette` on Boot Menu + bus-error-safe DMA crossbar init (`$ff8930`–`$ff893a`).
   - TT030 (`--mmu true`) cookie-free `TC.E = 0` + `pflusha` (preserving `TT0`/`TT1` I/O cache-inhibit) + `$ffff820a`/`$ffff8260` guards.
-  - Clears `$0380..$0400`, zeros `VBR` on 68010+, stages 1 MB `HANGON.GAM` safely at `$0a5800..$0eb200` (below `RT_BASE = $0ec000`), and flushes 68020–060 I+D caches (`cflush`).
+  - Clears `$0380..$0400`, zeros `VBR` on 68010+, stages 1 MB `HANGON.GAM` safely at `$0a5800..$0eb200` (below `RT_BASE = $0ec000`), flushes 68020–060 I+D caches (`cflush`), and drains/resets IKBD+MIDI ACIA (`12-VBL Bconstat/Bconin` drain in `.go_boot_game`, `6850` `$03 → $96` master reset in `rt_boot_finish`, and resident `rt_acia_clean` at `$00172c` right before `HANGON.GAM` enables MFP IERB bit 6) so real-hardware keypresses on the Boot Menu never wedge GPIP4 `/IRQ`.
 - **Exact 200 Hz race-speed parity:** Fractional-remainder accumulators on player steering (`$29d2`, `/20`), skid threshold (`$2a40`, `/200`), rival Z distance (`$2da2`, combined `/2000`), rival lateral weaving (`$2df0`, `/200`), and crash/finish recentering (`$342c`, `/200`), reset at race start (`$110e`).
 - **Phase 2 smooth pre-shifted bikes (0 B disk growth, zero runtime `$3d2c` flips):**
   - **1 MB STfm/STE (`preshift_mode = 0`):** 4 shifts (`0, 2, 4, 6` px = 2-px smooth) across 13 oriented rival tables × 25 scales in `$0a5196..$0e11e0` (36.4 KB spare below boot scratch `$0ea000`).
@@ -48,39 +86,64 @@
   - **`rt_road_fill`:** Single unsigned bounds checks (`cmp.w d6,d3/d4; bhs.s`) in CPU & STE Blitter loops + branchless `jmp .rf_slide_end+4(pc,d0.w)`.
   - **`rt_hclip_xcol`:** Unclipped `.hb_start` fast-enter, 2× unrolled `.wp_row`, and opaque-first `.op_row` with `d5 = -1` register compare.
   - **`rt_road_outer` & `rt_clear_playfield`:** `$3f(a4)` `n_tot` + `n_tot == 1` endpoint-check skip + fall-through `.ro_chk_adv`/`.rm_chk_adv`; 3-row (`480 B = 10 × 48 B`) 12-reg `movem.l` grass clear with 0..2-row tail.
-- **Title credit:** `ENHANCED BY DAD PRG V1.0` on row 23 of the title/copyright screen.
+- **Title credit:** `ENHANCED BY DAD PRG V1.1` on the Boot Menu and row 23 of the title/copyright screen.
+
+## Phase 4 Summary — Boot Menu, Unified `SHC1` Packs & WYSIWYG Track Editor (`EDITOR.TOS`, `20,245 B`)
+
+- **Arcade Boot Menu in `RUNME.TOS`:** Fast word-span ST-Low Boot Menu (`1. PLAY ORIGINAL GAME`, `2. PLAY CUSTOM COURSES`, `3. TRACK EDITOR`, `4. EXIT TO DESKTOP`) using `Vsync` + XBIOS `Setpalette` (verified crisp navy/red/gold on STfm, STE, TT030 VGA, and Falcon 030 VGA) plus `COURSES\*.SHC` / `A:\*.SHC` Custom Course Browser.
+- **Unified `SHC1` Course Pack Format (`tools/shocourse.py`):** 64-byte header + 1–4 × 1,024-byte course records (2–18 stages each, IEEE CRC-32), per-stage 14-byte themes (unlocking per-stage biome/horizon/palette/sprite transitions via `$0037ae: bra.s $37bc` on custom courses while stock stays authentic), 4 sprite slots/stage, 144 × 2 B road segments, and 144 B scenery patterns. Ships two validated starter packs in `COURSES\`: `WORLDTR.SHC` (`4,160 B`, 4 courses: `MONACO` 6 stg, `ALPS GP` 8 stg, `TOKYO` 10 stg, `SAHARA` 12 stg) and `SPRNTGP.SHC` (`1,088 B`, 1 course: `SPRINT GP` 4 stg).
+- **Mouse-First WYSIWYG Track Editor (`EDITOR.TOS`, `~221 KB` total RAM — safe on 1 MB STfm):**
+  - **Live 3D Vista** streaming all 9 real horizons (with Color 2 → Color 0 sky remap so mountains blend seamlessly into the live sky) and 27 real roadside sprites (plus vector `>`/`<` warning signs for `CHEV0`/`CHEV1`), exact `$8fdc` curves & `$93dc` hills, and live drive preview (`[D]`).
+  - **Interactive 2D Track Map** (two half-steps/seg, 4× deflection, click any point to jump to stage & segment), **8-Segment Visual Timeline** (click/drag paint + right-click reset, `CLR` non-duplicate slots), **Continuous Elevation Ribbon + H7 Balance Fixer**, and **8-level Undo**.
+  - **6 Visual Modals:** 27-Sprite Picker (2 pages, `[`/`]`/`Space` or mouse), 9-Horizon Picker (all 9 real horizons with navy label bars), RGB Palette & 8 Biome Presets, Course Manager (1–4 courses, 2–18 stages, procedural stage generator, timers, crowd), Test Drive (`TEST THIS STAGE` / `TEST FULL COURSE` / Music), and File & Remix (`COURSES\` / `A:\` + stock Africa/Asia/America/Europe remix templates).
+- **Test Drive & Auto-Resume (`COURSES\_TEST.SHC`):** Direct launch onto Stage N grid (HUD course name capped to `<= 8` chars, e.g. `S02 MONA`), `[R]` instant in-RAM restart (`$3409` / 52 s reset verified), `[P]` pause, and `[ESC]` clean reset (clearing `$0420`/`$0426` so HDDRIVER `resvector` never jumps into stale game RAM) auto-resuming straight back into `EDITOR.TOS` at the exact saved stage & segment (`MONACO S02/06` verified on 8 MB ACSI VHD!).
 
 ## Benchmark Progression (`tools/bench_sho.py`, Africa Stage 1)
 
 Baseline pristine floppy on 1 MB 8 MHz STE ran at **~16.1–16.5 fps** (`3.01–3.10` VBLs/frame; see [`work/notes/VBL_BUDGET.md`](work/notes/VBL_BUDGET.md)).
 
-| Machine | Config | Phase 1 FPS | Phase 2H FPS | Phase 2I FPS (`2.8–2.9 s`) | Phase 2I VBL/fr | Rival Mode (`shift mask`) | Phase A Speed / `dist` (`dist/s`) | Phase B `dist` / `speed_end` (`dx`) |
+| Machine | Config | Phase 1 FPS | Phase 2I FPS | **v1.1 FPS (A / B)** | v1.1 VBL/fr | Rival Mode (`shift mask`) | Phase A Speed / `dist` (`dist/s`) | Phase B `dist` / `speed_end` (`dx`) |
 |---|---|---:|---:|---:|---:|---|---|---|
-| **STfm** | 8 MHz, 1 MB, TOS 1.04, 50 Hz | `18.33` | `33.79` (`29.33` B) | **`35.17`** (`30.00` B) | **`1.41`** | 2-px (`0b01010101`, `$0e11e0`) | `146 → 230` / `56` (`19.3/s`) | `36` / `255` (`+68`) |
-| **STE** | 8 MHz, 1 MB, TOS 1.62, 50 Hz | `18.33` | `35.52` (`30.00` B) | **`36.21`** (`31.33` B) | **`1.37`** | 2-px (`0b01010101`, `$0e11e0`) | `146 → 230` / `56` (`19.3/s`) | `36` / `255` (`+67`) |
-| **STfm 60** | 8 MHz, 1 MB, TOS 1.04, 60 Hz | — | `30.34` (`29.33` B) | **`34.83`** (`30.67` B) | **`1.71`** | 2-px (`0b01010101`, `$0e11e0`) | `146 → 230` / `56` (`19.3/s`) | `36` / `255` (`+67`) |
-| **STE 60** | 8 MHz, 1 MB, TOS 1.62, 60 Hz | — | `32.14` (`30.67` B) | **`36.21`** (`30.67` B) | **`1.65`** | 2-px (`0b01010101`, `$0e11e0`) | `146 → 230` / `56` (`19.3/s`) | `36` / `255` (`+66`) |
-| **Mega STE** | 16 MHz + cache (`$ff8e21=$03`), 2 MB, TOS 2.06, RGB 60 Hz | `34.00–35.33` | `59.64` (`60.00` B) | **`59.64`** (`60.00` B) | **`1.00`** | 1-px (`0b11111111`, `$184eaa`) | `146 → 228` / `53` (`18.9/s`) | `36` / `254` (`+41`) |
-| **Falcon 030** | 16 MHz, 14 MB, TOS 4.02, RGB 50 Hz\* | `50.00` | `49.29` (`50.67` B) | **`49.29`** (`50.67` B) | **`1.00`** | 1-px (`0b11111111`, `$184eaa`) | `146 → 228` / `53` (`18.9/s`) | `36` / `254` (`+23`) |
-| **TT030** | 32 MHz, 4 MB, TOS 3.06, VGA 60 Hz `--mmu true` | `60.33` | `58.97` (`60.00` B) | **`58.97`** (`60.00` B) | **`1.00`** | 1-px (`0b11111111`, `$184eaa`) | `142 → 228` / `54` (`18.6/s`) | `36` / `254` (`+60`) |
+| **STfm 60** | 8 MHz, 1 MB, TOS 1.04, 60 Hz | — | `34.83` (`30.67` B) | **`34.83 / 30.67`** | **`1.71`** | 2-px (`0b01010101`, `$0e11e0`) | `146 → 230` / `55` (`19.0/s`) | `37` / `255` (`+67`) |
+| **STE 60** | 8 MHz, 1 MB, TOS 1.62, 60 Hz | — | `36.21` (`30.67` B) | **`35.86 / 30.67`** | **`1.66`** | 2-px (`0b01010101`, `$0e11e0`) | `146 → 230` / `55` (`19.0/s`) | `36` / `255` (`+64`) |
+| **Mega STE** | 16 MHz + cache (`$ff8e21=$03`), 2 MB, TOS 2.06, RGB 60 Hz | `34.00–35.33` | `59.64` (`60.00` B) | **`59.64 / 60.00`** | **`1.00`** | 1-px (`0b11111111`, `$184eaa`) | `146 → 228` / `53` (`18.9/s`) | `36` / `254` (`+41`) |
+| **Falcon 030** | 16 MHz, 14 MB, TOS 4.02, RGB 50 Hz\* | `50.00` | `49.29` (`50.67` B) | **`48.93 / 50.00`** | **`1.01`** | 1-px (`0b11111111`, `$184eaa`) | `146 → 228` / `53` (`18.9/s`) | `37` / `254` (`+42`) |
+| **TT030** | 32 MHz, 4 MB, TOS 3.06, VGA 60 Hz `--mmu true` | `60.33` | `58.97` (`60.00` B) | **`58.97 / 60.00`** | **`1.00`** | 1-px (`0b11111111`, `$184eaa`) | `142 → 228` / `54` (`18.6/s`) | `36` / `254` (`+39`) |
 
-*\*Hatari's Falcon VIDEL renderer samples the ST palette once per frame instead of per scanline; Timer B fires accurately on real hardware. All Phase 2I numbers come from the unified 7-target run in `work/dumps/bench_phase2i.json` (and `bench_phase2.json`).*
+*\*Hatari's Falcon VIDEL renderer samples the ST palette once per frame instead of per scanline; Timer B fires accurately on real hardware. 50 Hz STfm/STE measured in Phase 2I (`work/dumps/bench_phase2i.json`): `35.17 / 30.00 fps` (`1.41 VBL/fr`) and `36.21 / 31.33 fps` (`1.37 VBL/fr`).*
+
+## Packaging, Release Artifacts (`dist/`, git-ignored) & Hardware Verification
+
+Built via `games/2-in_progress/super-hang-on/tools/package.sh`:
+
+| Artifact | Size | Contents |
+|---|---:|---|
+| `SuperHangOn_Enhanced_v1.1_HD.zip` | 272 KB | `SHO/RUNME.TOS`, `SHO/EDITOR.TOS`, `SHO/FILES/*`, `SHO/COURSES/*.SHC`, `SHO/README.TXT` (8.3 uppercase) |
+| `SuperHangOn_Enhanced_v1.1_VHD.zip` | 296 KB | 8 MB auto-booting `SuperHangOn_v1.1.vhd` (`HDDRIVER` + FAT16 BGM) + `README.TXT` |
+| `SuperHangOn_Enhanced_v1.1_Floppy.zip` | 540 KB | 800 KB `80×2×10` `SuperHangOn_v1.1.st` (serial `SH1`, `~97.7 KB` free for saving custom `.SHC` packs) + uncompressed `.msa` + `WRITING_DISKS.TXT` (`check_floppy.py` **`[PASS]`**) |
+
+Pre-release hardware matrix verified **8/8 PASS** against packaged v1.1 `dist/` archives (every gate booted through the Boot Menu to `$70=$1a92`, `$753c=$ff`, clean **`acia=$02`**, and **`c_joy=True`**!): `ste4_vhd` (4 MB STE TOS 1.62 ACSI VHD), `ste1_vhd` (1 MB STE TOS 1.62 ACSI VHD), `st1_floppy` (1 MB STfm TOS 1.04 800 KB `.st`), `mste4_floppy` (4 MB Mega STE 16 MHz TOS 2.06 800 KB `.st`), `ste4_auto_sub` (`C:\SHO\RUNME.TOS`), `ste4_dirty_ram` (`loadbin` `$aa` into `$0380..$03ff` pre-boot), `falcon_rgb` (14 MB Falcon 030 TOS 4.02 RGB), and `falcon_vga` (14 MB Falcon 030 TOS 4.02 VGA).
 
 ## Building, Benchmarking & Running
 
 ```sh
-python3 games/2-in_progress/super-hang-on/tools/shopatch.py      # Build build/game/RUNME.TOS + FILES/
-python3 games/2-in_progress/super-hang-on/tools/bench_sho.py     # 5-machine atomic FPS & parity benchmark
+python3 games/2-in_progress/super-hang-on/tools/shopatch.py      # Build build/game/RUNME.TOS + EDITOR.TOS + FILES/ + COURSES/
+python3 games/2-in_progress/super-hang-on/tools/shocourse.py info games/2-in_progress/super-hang-on/build/game/COURSES/WORLDTR.SHC
+games/2-in_progress/super-hang-on/tools/package.sh               # Build HD zip, 8 MB VHD zip & 800 KB floppy zip
+python3 games/2-in_progress/super-hang-on/tools/verify_editor.py # Suites A-D (modals, save, biome switch, VHD Test Drive/resume)
+python3 games/2-in_progress/super-hang-on/tools/bench_sho.py     # Multi-machine atomic FPS & parity benchmark
 
 games/2-in_progress/super-hang-on/tools/run_ste.sh               # STE 1 MB, TOS 1.62 (default)
 games/2-in_progress/super-hang-on/tools/run_st.sh                # STfm 1 MB, TOS 1.04
 games/2-in_progress/super-hang-on/tools/run_megaste.sh           # Mega STE 2 MB, 16 MHz, TOS 2.06
 games/2-in_progress/super-hang-on/tools/run_tt.sh                # TT030 4 MB, 32 MHz, TOS 3.06, VGA, --mmu true
 games/2-in_progress/super-hang-on/tools/run_falcon.sh            # Falcon 030 14 MB, 16 MHz, TOS 4.02
+games/2-in_progress/super-hang-on/tools/run_vhd.sh [ste|ste4|st|megaste|tt|falcon]    # Standalone 8 MB VHD
+games/2-in_progress/super-hang-on/tools/run_floppy.sh [ste|ste4|st|megaste|tt|falcon] # 800 KB .st floppy
 games/2-in_progress/super-hang-on/tools/run_orig.sh              # Pristine original floppy on STE 1 MB
 ```
 
-All wrappers delegate to `tools/run.sh [ste|st|megaste|tt|falcon|orig] [extra hatari args...]`.
+All GEMDOS wrappers delegate to `tools/run.sh [ste|st|megaste|tt|falcon|orig] [extra hatari args...]`; `run_vhd.sh` and `run_floppy.sh` extract the latest matching zip from `dist/` and boot with `--gemdos-drive skip`.
 
 ## Source Files (`originals/`, untouched, git-ignored)
 

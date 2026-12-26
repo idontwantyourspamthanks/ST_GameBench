@@ -34,10 +34,18 @@ CONFIGS = {
     "st60": dict(machine="st", tos=TOS["1.04"], memsize_kb=1024, extra=["--cpuclock", "8", "--joy1", "keys", "--debug-except", "none"], hz60=True),
     "ste": dict(machine="ste", tos=TOS["1.62"], memsize_kb=1024, extra=["--cpuclock", "8", "--joy1", "keys", "--debug-except", "none"]),
     "ste60": dict(machine="ste", tos=TOS["1.62"], memsize_kb=1024, extra=["--cpuclock", "8", "--joy1", "keys", "--debug-except", "none"], hz60=True),
+    "ste2": dict(machine="ste", tos=TOS["1.62"], memsize_kb=2048, extra=["--cpuclock", "8", "--joy1", "keys", "--debug-except", "none"]),
+    "ste2_60": dict(machine="ste", tos=TOS["1.62"], memsize_kb=2048, extra=["--cpuclock", "8", "--joy1", "keys", "--debug-except", "none"], hz60=True),
     "megaste": dict(
         machine="megaste", tos=TOS["2.06"], memsize_kb=2048,
         extra=["--cpuclock", "16", "--joy1", "keys", "--debug-except", "none"],
         megaste_16=True,
+    ),
+    "megaste_nc": dict(
+        machine="megaste", tos=TOS["2.06"], memsize_kb=2048,
+        extra=["--cpuclock", "16", "--joy1", "keys", "--debug-except", "none"],
+        megaste_16=True,
+        megaste_cache_off=True,
     ),
     "tt": dict(
         machine="tt", tos=BENCH_ROOT / "tos" / "TOS_3_06_uk.img", memsize_kb=4096,
@@ -125,25 +133,31 @@ def save_shot(h: Hatari, dst: Path) -> None:
         shutil.copy2(shots[-1], dst)
 
 
-def wait_for_game(h: Hatari, is_mste: bool, title_dst: Path, is_60hz: bool = False) -> bool:
-    # Let TOS & RUNME.TOS load uninterrupted before polling the debugger FIFO
+def wait_for_game(h: Hatari, is_mste: bool, title_dst: Path, is_60hz: bool = False, boot_timeout: float = 30.0, mste_cache_off: bool = False) -> bool:
+    # Let TOS & RUNME.TOS draw the Boot Menu, then press Return for Original Game
     time.sleep(5.0)
     t0 = time.monotonic()
+    last_ret = 0.0
     booted = False
-    while time.monotonic() - t0 < 25.0:
-        if r8(h, 0x753C) == 0xFF and r8(h, 0x7524) == 0:
-            v70 = rd_hex(h, 0x70, 4)
-            if v70 == b"\x00\x00\x1a\x92":
-                booted = True
-                break
+    while time.monotonic() - t0 < boot_timeout:
+        v70 = rd_hex(h, 0x70, 4)
+        if v70 == b"\x00\x00\x1a\x92" and r8(h, 0x753C) == 0xFF and r8(h, 0x7524) == 0:
+            booted = True
+            break
+        gam_sig = rd_hex(h, 0x0900, 4)
+        if gam_sig != b"\x60\x00\x0b\x96" and (time.monotonic() - last_ret) >= 2.0:
+            h._xdo("windowfocus", h.win)
+            time.sleep(0.05)
+            h.key("Return", hold=0.15)
+            last_ret = time.monotonic()
         time.sleep(0.8)
     if not booted:
         return False
 
     if is_mste:
-        # Ensure Mega STE runs at 16 MHz + 16 KB external cache after TOS 2.06 finishes boot
+        # Mega STE 16 MHz ($ff8e21=$03 cache ON, or $02 cache OFF)
         h.set_cpuclock(16)
-        h.debug("w $ff8e21 3", 0.25)
+        h.debug(f"w $ff8e21 {2 if mste_cache_off else 3}", 0.25)
 
     time.sleep(0.8)
     save_shot(h, title_dst)
@@ -184,11 +198,12 @@ def wait_for_game(h: Hatari, is_mste: bool, title_dst: Path, is_60hz: bool = Fal
     return False
 
 
-def bench_one(name: str, out_dir: Path) -> dict:
+def bench_one(name: str, out_dir: Path, is_2mb: bool = False) -> dict:
     cfg = dict(CONFIGS[name])
     is_mste = cfg.pop("megaste_16", False)
+    mste_cache_off = cfg.pop("megaste_cache_off", False)
     is_60hz = cfg.pop("hz60", False)
-    build_game = GAME_DIR / "build" / "game"
+    build_game = GAME_DIR / "build" / ("game_2mb" if is_2mb else "game")
     h = None
     try:
         h = Hatari(
@@ -210,7 +225,7 @@ def bench_one(name: str, out_dir: Path) -> dict:
         )
 
         title_dst = out_dir / f"title_{name}.png"
-        ok = wait_for_game(h, is_mste, title_dst, is_60hz=is_60hz)
+        ok = wait_for_game(h, is_mste, title_dst, is_60hz=is_60hz, boot_timeout=(40.0 if is_2mb else 30.0), mste_cache_off=mste_cache_off)
         if not ok:
             fail_shot = out_dir / f"fail_{name}.png"
             save_shot(h, fail_shot)
@@ -311,17 +326,19 @@ def bench_one(name: str, out_dir: Path) -> dict:
 
 def main() -> None:
     ap = argparse.ArgumentParser()
+    ap.add_argument("--2mb", dest="is_2mb", action="store_true", help="Benchmark build/game_2mb (Arcade 2MB Edition v2.0)")
     ap.add_argument("machines", nargs="*", default=["ste", "st", "megaste", "tt", "falcon"])
     args = ap.parse_args()
     out_dir = GAME_DIR / "work" / "dumps"
     out_dir.mkdir(parents=True, exist_ok=True)
     results = []
     for m in args.machines:
-        print(f"=== Benchmarking {m} ===", flush=True)
-        res = bench_one(m, out_dir)
+        print(f"=== Benchmarking {m} ({'2MB v2.0' if args.is_2mb else '1MB v1.1'}) ===", flush=True)
+        res = bench_one(m, out_dir, is_2mb=args.is_2mb)
         results.append(res)
         print(json.dumps(res, indent=2), flush=True)
-    (out_dir / "bench_phase2.json").write_text(json.dumps(results, indent=2))
+    out_json = out_dir / ("bench_2mb_v20.json" if args.is_2mb else "bench_phase2.json")
+    out_json.write_text(json.dumps(results, indent=2))
 
 
 if __name__ == "__main__":

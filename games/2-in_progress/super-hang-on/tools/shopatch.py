@@ -1,9 +1,10 @@
 #!/usr/bin/env python3
-"""Build clean GEMDOS/HD Super Hang-On Enhanced (Phase 1).
+"""Build clean GEMDOS/HD Super Hang-On Enhanced v1.1.
 
 Reads originals/Super Hang-On (1988)(Sega).st read-only, extracts pristine
 GAME (HANGON.GAM) and the 34 preloaded SHOgrafx chunks (SHOGRAFX.DAT +
-SHOGRAFX.DIR manifest), and assembles patches/runme.s -> build/game/RUNME.TOS.
+SHOGRAFX.DIR manifest), builds starter SHC1 packs into build/game/COURSES/,
+and assembles patches/runme.s -> RUNME.TOS and patches/editor.s -> EDITOR.TOS.
 """
 from __future__ import annotations
 
@@ -19,6 +20,9 @@ ORIG_ST = GAME_DIR / "originals" / "Super Hang-On (1988)(Sega).st"
 BUILD_DIR = GAME_DIR / "build" / "game"
 FILES_DIR = BUILD_DIR / "FILES"
 RUNME_S = GAME_DIR / "patches" / "runme.s"
+EDITOR_S = GAME_DIR / "patches" / "editor.s"
+COURSES_DIR = BUILD_DIR / "COURSES"
+SHOCOURSE = GAME_DIR / "tools" / "shocourse.py"
 
 EXPECTED_SIZE = 819200
 EXPECTED_MD5 = "cd1f86e9dd61a848492a971130ef0307"
@@ -124,28 +128,48 @@ def main() -> None:
     (FILES_DIR / "SHOGRAFX.DAT").write_bytes(shografx_dat)
     (FILES_DIR / "SHOGRAFX.DIR").write_bytes(shografx_dir)
 
-    # Assemble RUNME.TOS
+    # Assemble RUNME.TOS and EDITOR.TOS
     vasm = shutil.which("vasmm68k_mot")
     if not vasm:
         raise RuntimeError("vasmm68k_mot not found on PATH")
     runme_tos = BUILD_DIR / "RUNME.TOS"
-    res = subprocess.run(
-        [vasm, "-Ftos", "-m68000", "-nosym", "-o", str(runme_tos), str(RUNME_S)],
+    editor_tos = BUILD_DIR / "EDITOR.TOS"
+    for src, dst in ((RUNME_S, runme_tos), (EDITOR_S, editor_tos)):
+        res = subprocess.run(
+            [vasm, "-Ftos", "-m68000", "-nosym", "-o", str(dst), str(src)],
+            capture_output=True,
+            text=True,
+        )
+        if res.returncode != 0:
+            sys.stderr.write(res.stdout + res.stderr)
+            raise RuntimeError(f"vasmm68k_mot failed for {src.name}")
+
+    # Build & validate starter SHC1 course packs
+    res_c = subprocess.run(
+        [sys.executable, str(SHOCOURSE), "build-starters", str(COURSES_DIR)],
         capture_output=True,
         text=True,
     )
-    if res.returncode != 0:
-        sys.stderr.write(res.stdout + res.stderr)
-        raise RuntimeError("vasmm68k_mot failed")
+    if res_c.returncode != 0:
+        sys.stderr.write(res_c.stdout + res_c.stderr)
+        raise RuntimeError("shocourse.py build-starters failed")
 
     runme_sz = runme_tos.stat().st_size
-    total = runme_sz + len(game) + len(shografx_dat) + len(shografx_dir)
-    print(f"Built {runme_tos.relative_to(GAME_DIR)}:")
+    editor_sz = editor_tos.stat().st_size
+    courses_sz = sum(p.stat().st_size for p in COURSES_DIR.glob("*.SHC"))
+    total = runme_sz + editor_sz + len(game) + len(shografx_dat) + len(shografx_dir) + courses_sz
+    floppy_usable = 80 * 2 * 10 * 512 - 12 * 512  # ~813 KB minus FAT/dir/boot
+    if floppy_usable - total < 40 * 1024:
+        raise RuntimeError(f"Payload too large for 800 KB floppy with >=40 KB free: {total:,} B")
+
+    print(f"Built {BUILD_DIR.relative_to(GAME_DIR)}:")
     print(f"  RUNME.TOS         : {runme_sz:7,d} B")
+    print(f"  EDITOR.TOS        : {editor_sz:7,d} B")
     print(f"  FILES/HANGON.GAM  : {len(game):7,d} B")
     print(f"  FILES/SHOGRAFX.DAT: {len(shografx_dat):7,d} B ({chunk_count} chunks -> ${CHUNK_LOAD_BASE:06x}..${CHUNK_LOAD_BASE+len(shografx_dat):06x})")
     print(f"  FILES/SHOGRAFX.DIR: {len(shografx_dir):7,d} B")
-    print(f"  Total             : {total:7,d} B ({total/1024:.1f} KB)")
+    print(f"  COURSES/*.SHC     : {courses_sz:7,d} B")
+    print(f"  Total             : {total:7,d} B ({total/1024:.1f} KB, ~{(floppy_usable-total)/1024:.1f} KB free on 800 KB floppy)")
 
 
 if __name__ == "__main__":

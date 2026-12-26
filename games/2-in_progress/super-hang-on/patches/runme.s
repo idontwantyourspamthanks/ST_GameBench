@@ -1,5 +1,5 @@
 ; ---------------------------------------------------------------------------
-; Super Hang-On Enhanced — Clean GEMDOS Loader & Resident Runtime (v1.0)
+; Super Hang-On Enhanced — Clean GEMDOS Loader & Resident Runtime (v1.1)
 ; enhanced by dad_prg
 ;
 ; Phase 1:
@@ -17,7 +17,12 @@
 ;       * $2da2 rival Z distance (/2000 combined, overflow-safe)
 ;       * $2df0 rival lateral weave (/200)
 ;       * $342c crash/finish recenter (/200)
-;   - Discreet title-screen credit: ENHANCED BY DAD PRG V1.0
+;   - Discreet title-screen credit: ENHANCED BY DAD PRG V1.1
+;
+; Phase 4 (loader-only, 0 bytes added to RT_BASE):
+;   - Authentic arcade ST-Low Boot Menu (Original / Custom / Editor / Exit)
+;   - Unified SHC1 custom course pack compiler with per-stage biomes
+;   - Direct Test-Drive launch (Stage N or Full) with R restart & ESC return
 ;
 ; Phase 2:
 ;   - Pre-shifted rival bike sprites (zero runtime $3d2c flipping):
@@ -48,6 +53,22 @@ M4_LUT_BASE     equ     $0e3400         ; 1 KB byte->4-plane mask LUT ($0e3400..
 DIRTY_BUF_BASE  equ     $0e3800         ; 2 KB free ST-RAM for 3-buffer dirty rect tables
 DIRTY_MAX_RECTS equ     32              ; 32 rects * 4 B = 128 B per buffer (384 B total)
 
+SHC_HDR_SZ      equ     64
+SHC_CRS_SZ      equ     1024
+SHC_MAX_CRS     equ     4
+SHC_MAX_SZ      equ     SHC_HDR_SZ+SHC_MAX_CRS*SHC_CRS_SZ ; 4,160 B
+SHC_SLOT0       equ     $0159f4         ; 1,088 B ($0159f4..$015e33; max 18-stg = 1,079 B)
+SHC_SLOT1       equ     $015e34         ; 1,088 B ($015e34..$016273)
+SHC_SLOT2       equ     $016274         ; 1,088 B ($016274..$0166b3)
+SHC_SLOT3       equ     $0e3a00         ; 1,120 B ($0e3a00..$0e3e5f, above DIRTY_BUF_BASE)
+SHC_SHARED      equ     $0166c0         ; 784 B ($0166c0..$0169cf: pal, timers, hooks, hiscore tpl)
+SHC_PAL_ADDR    equ     $0166c0         ; 16 B shared 8-word base palette
+SHC_CFG_ADDR    equ     $0166d0         ; 16 B custom cfg (init_t[4], bonus[4], mus, nc, is_test)
+SHC_HOOK_BASE   equ     $0166e0         ; 416 B hooks ($0166e0..$01687f; 324/336 B actual)
+SHC_HISCORE     equ     $016880         ; 330 B shared high-score table ($016880..$0169c9 <= $0169cf)
+SHC_HISCORE_LEN equ     330
+SHC_MAX_FILES   equ     16
+
 GAME_BASE       equ     $000900
 GAME_SIZE       equ     285184          ; $45a00 bytes
 CHUNK_BASE      equ     $04828e
@@ -57,6 +78,19 @@ STAGE_2M_GAM    equ     $100000         ; 2 MB+ staging for HANGON.GAM
 STAGE_2M_DAT    equ     $150000         ; 2 MB+ staging for SHOGRAFX.DAT
 DAT_MAX_SZ      equ     $05f000         ; max SHOGRAFX.DAT size (380,680 B actual)
 DIR_MAX_SZ      equ     512             ; 34 * 14 + 4 = 480 B actual (frees 512 B in RT_BASE)
+
+        ifd     ARCADE_2MB
+SHOEXT_LO_BASE  equ     $0a5200         ; SHOEXTLO.DAT (~143 KB, < $0ce000)
+SHOEXT_LO_MAX   equ     $028e00         ; 163.5 KB cap
+FM_TIERS_BASE   equ     $0ce000         ; 73,728 B boot-expanded FM waveforms ($0ce000..$0dffff)
+STAGE_2M_DAT_2M equ     $146000         ; SHOGRAFX.DAT staging ($146000..$1a2f08)
+SHOEXT_HI_BASE  equ     $1ac000         ; SHOEXTHI.DAT (~209 KB, $1ac000..$1def02)
+SHOEXT_HI_MAX   equ     $034000         ; 208 KB cap (< $1e0000)
+SHOMUS_BASE     equ     $1e0000         ; SHOMUS.DAT (~58 KB, $1e0000..$1ee3c0)
+SHOMUS_MAX      equ     $014000         ; 80 KB cap (< $1f4000)
+RT_2MB_EXT      equ     $1f4000         ; 48 KB relocated 2 MB+ extension runtime ($1f4000..$1fffff)
+LOGO_MAX_SZ     equ     8192            ; SHOLOGO.DAT (7,492 B)
+        endc
 
 SCREEN_DISP     equ     $0f0000
 SCREEN_DRAW     equ     $0f8000
@@ -92,6 +126,7 @@ BLT_SKEW        equ     $ffff8a3d
 ; TOS Program Entry (User mode)
 ; ---------------------------------------------------------------------------
 start:
+        clr.b   ldr_pal_saved
         movea.l 4(sp),a5                ; basepage
         move.l  $c(a5),d0               ; text
         add.l   $14(a5),d0              ; data
@@ -111,6 +146,41 @@ start:
         move.w  #$26,-(sp)              ; Supexec
         trap    #14
         addq.l  #6,sp
+
+        ifd     ARCADE_2MB
+        ; Require 2 MB+ RAM for Arcade Edition
+        cmpi.l  #$00200000,hw_phystop
+        blo.w   ram2m_fail
+        ; Default DMA SFX on when hardware DMA exists
+        move.b  hw_has_dma+1(pc),ldr_dma_en
+        ; Falcon 030: wire DMA+PSG cleanly through XBIOS sound matrix
+        cmpi.l  #$00030000,hw_vdo
+        bne.s   .no_fal_xb_aud
+        move.w  #1,-(sp)                ; NO_HANDSHAKE
+        move.w  #7,-(sp)                ; CLK_12K (12.5 kHz-ish prescale)
+        clr.w   -(sp)                   ; CLK_25M
+        move.w  #8,-(sp)                ; DAC
+        clr.w   -(sp)                   ; DMAPLAY
+        move.w  #139,-(sp)              ; Devconnect
+        trap    #14
+        lea     12(sp),sp
+        move.w  #3,-(sp)                ; ADDERIN: matrix + PSG
+        move.w  #4,-(sp)
+        move.w  #130,-(sp)              ; Soundcmd
+        trap    #14
+        addq.l  #6,sp
+        clr.w   -(sp)                   ; LTATTEN = 0 dB
+        clr.w   -(sp)
+        move.w  #130,-(sp)
+        trap    #14
+        addq.l  #6,sp
+        clr.w   -(sp)                   ; RTATTEN = 0 dB
+        move.w  #1,-(sp)
+        move.w  #130,-(sp)
+        trap    #14
+        addq.l  #6,sp
+.no_fal_xb_aud:
+        endc
 
         ; Falcon 030: switch VIDEL to ST-Low compat mode (RGB & VGA safe)
         cmpi.l  #$00030000,hw_vdo
@@ -142,13 +212,117 @@ start:
         lea     12(sp),sp
 .rez_ok:
 
-        ; Load FILES\SHOGRAFX.DIR into BSS buffer
+        ; Load FILES\SHOGRAFX.DIR into BSS buffer (fallback to parent dir if double-clicked from AUTO\)
+        lea     fn_dir(pc),a0
+        lea     ldr_dir_buf,a1
+        move.l  #DIR_MAX_SZ,d0
+        bsr.w   gemdos_load
+        tst.l   d0
+        bgt.s   .dir_loaded
+        pea     fn_parent(pc)
+        move.w  #$3b,-(sp)              ; Dsetpath("..")
+        trap    #1
+        addq.l  #6,sp
         lea     fn_dir(pc),a0
         lea     ldr_dir_buf,a1
         move.l  #DIR_MAX_SZ,d0
         bsr.w   gemdos_load
         tst.l   d0
         ble.w   load_fail
+.dir_loaded:
+        ; Ensure COURSES\ exists (ignore error on read-only/existing)
+        pea     fn_courses_dir(pc)
+        move.w  #$39,-(sp)              ; Dcreate
+        trap    #1
+        addq.l  #6,sp
+
+        ifd     ARCADE_2MB
+        ; Load optional chrome SUPER HANG-ON Boot Menu logo
+        clr.b   ldr_has_logo
+        lea     fn_logo(pc),a0
+        lea     ldr_logo_buf,a1
+        move.l  #LOGO_MAX_SZ,d0
+        bsr.w   gemdos_load
+        cmpi.l  #4,d0
+        ble.s   .no_logo
+        st.b    ldr_has_logo
+.no_logo:
+        endc
+
+        ; Save current hardware palette & Logbase for Boot Menu
+        move.w  #3,-(sp)                ; Logbase
+        trap    #14
+        addq.l  #2,sp
+        move.l  d0,ldr_scr
+        pea     save_pal_sup(pc)
+        move.w  #$26,-(sp)
+        trap    #14
+        addq.l  #6,sp
+        st.b    ldr_pal_saved
+
+        ; Check COURSES\_TEST.SHC for Test-Drive launch (1/2) or return-to-editor (3)
+        clr.b   ldr_use_shc
+        clr.b   ldr_test_mode
+        bsr.w   check_test_shc
+        tst.w   d0
+        bmi.s   .go_menu                ; no valid _TEST.SHC -> Boot Menu
+        beq.s   .go_boot_game           ; test_mode 1/2 armed -> direct Test Drive!
+        ; d0 == 1: returned from Test Drive -> launch EDITOR.TOS
+        bra.s   .run_editor
+
+.go_menu:
+        bsr.w   boot_menu               ; returns d0: 0=Original, 1=Custom SHC, 2=Editor, 3=Exit
+        cmpi.w  #3,d0
+        beq.w   clean_exit
+        cmpi.w  #2,d0
+        beq.s   .run_editor
+        tst.w   d0
+        beq.s   .go_boot_game
+        ; Custom SHC already loaded into ldr_shc_buf
+        st.b    ldr_use_shc
+        clr.b   ldr_test_mode
+        bra.s   .go_boot_game
+
+.run_editor:
+        bsr.w   restore_pal_only
+        pea     ed_env(pc)
+        pea     ed_cmd(pc)
+        pea     fn_editor(pc)
+        clr.w   -(sp)                   ; mode 0 = load & go
+        move.w  #$4b,-(sp)              ; Pexec
+        trap    #1
+        lea     16(sp),sp
+        move.l  d0,d3
+        ; Restore ST-Low rez & check if editor requested Test Drive (exit code 42)
+        bsr.w   ensure_st_low
+        cmpi.l  #42,d3
+        bne.s   .go_menu
+        bsr.w   check_test_shc
+        tst.w   d0
+        beq.s   .go_boot_game
+        bra.s   .go_menu
+
+.go_boot_game:
+        ; Drain buffered keys while TOS $118 ISR stays active so key-break releases cleanly
+        moveq   #11,d3
+.gb_drain_v:
+        move.w  #37,-(sp)               ; Vsync
+        trap    #14
+        addq.l  #2,sp
+.gb_drain_k:
+        move.w  #2,-(sp)
+        move.w  #1,-(sp)                ; Bconstat(CON)
+        trap    #13
+        addq.l  #4,sp
+        tst.w   d0
+        beq.s   .gb_next_v
+        move.w  #2,-(sp)
+        move.w  #2,-(sp)                ; Bconin(CON)
+        trap    #13
+        addq.l  #4,sp
+        bra.s   .gb_drain_k
+.gb_next_v:
+        dbra    d3,.gb_drain_v
 
         ; Choose staging buffers (2 MB+ high RAM vs 1 MB safe RAM)
         cmpi.l  #$00200000,hw_phystop
@@ -164,7 +338,11 @@ start:
 
 .hi_mem:
         move.l  #STAGE_2M_GAM,ldr_gam_src
+        ifd     ARCADE_2MB
+        move.l  #STAGE_2M_DAT_2M,ldr_dat_src
+        else
         move.l  #STAGE_2M_DAT,ldr_dat_src
+        endc
         move.w  #1,ldr_is_2mb
 
 .load_assets:
@@ -183,18 +361,57 @@ start:
         ble.w   load_fail
         move.l  d0,ldr_dat_len
 
+        ifd     ARCADE_2MB
+        lea     fn_ext_lo(pc),a0
+        lea     SHOEXT_LO_BASE,a1
+        move.l  #SHOEXT_LO_MAX,d0
+        bsr.w   gemdos_load
+        tst.l   d0
+        ble.w   load_fail
+
+        lea     fn_ext_hi(pc),a0
+        lea     SHOEXT_HI_BASE,a1
+        move.l  #SHOEXT_HI_MAX,d0
+        bsr.w   gemdos_load
+        tst.l   d0
+        ble.w   load_fail
+
+        lea     fn_mus(pc),a0
+        lea     SHOMUS_BASE,a1
+        move.l  #SHOMUS_MAX,d0
+        bsr.w   gemdos_load
+        tst.l   d0
+        ble.w   load_fail
+        endc
+
         ; Hand off permanently to Supervisor mode & relocated RT_BASE runtime
+        ; First copy custom SHC1 metadata flag & buffer pointer (still intact in TPA above $000900!)
+        tst.b   ldr_use_shc
+        beq.s   .no_shc_prep
+        bsr.w   compile_shc_into_game
+.no_shc_prep:
         pea     install_rt_and_boot(pc)
         move.w  #$26,-(sp)              ; Supexec
         trap    #14
         addq.l  #6,sp
+
+clean_exit:
+        bsr.w   restore_pal_only
+        clr.w   -(sp)
+        trap    #1
 
 load_fail:
         lea     msg_load_err(pc),a0
         bra.s   die_msg
 mem_fail:
         lea     msg_mem_err(pc),a0
+        bra.s   die_msg
+        ifd     ARCADE_2MB
+ram2m_fail:
+        lea     msg_ram2m_err(pc),a0
+        endc
 die_msg:
+        bsr.w   restore_pal_only
         move.l  a0,-(sp)
         move.w  #9,-(sp)                ; Cconws
         trap    #1
@@ -204,6 +421,1579 @@ die_msg:
         addq.l  #2,sp
         clr.w   -(sp)                   ; Pterm0
         trap    #1
+
+; ---------------------------------------------------------------------------
+; Phase 4 Loader Helpers (discarded when HANGON.GAM loads over $000900)
+; ---------------------------------------------------------------------------
+ensure_st_low:
+        cmpi.l  #$00030000,hw_vdo
+        bne.s   .esl_nonfal
+        move.w  #-1,-(sp)
+        move.w  #88,-(sp)
+        trap    #14
+        addq.l  #4,sp
+        andi.w  #$0030,d0
+        ori.w   #$0082,d0
+        btst    #4,d0
+        beq.s   .esl_fset
+        ori.w   #$0100,d0
+.esl_fset:
+        move.w  d0,-(sp)
+        move.w  #3,-(sp)
+        move.l  #-1,-(sp)
+        move.l  #-1,-(sp)
+        move.w  #5,-(sp)
+        trap    #14
+        lea     14(sp),sp
+        bra.s   .esl_log
+.esl_nonfal:
+        clr.w   -(sp)
+        move.l  #-1,-(sp)
+        move.l  #-1,-(sp)
+        move.w  #5,-(sp)
+        trap    #14
+        lea     12(sp),sp
+.esl_log:
+        move.w  #3,-(sp)
+        trap    #14
+        addq.l  #2,sp
+        move.l  d0,ldr_scr
+        rts
+
+save_pal_sup:
+        lea     $ffff8240.w,a0
+        lea     ldr_saved_pal,a1
+        moveq   #7,d0
+.sp_lp: move.l  (a0)+,(a1)+
+        dbra    d0,.sp_lp
+        rts
+
+restore_pal_only:
+        tst.b   ldr_pal_saved
+        beq.s   .rp_skip
+        pea     .rp_sup(pc)
+        move.w  #$26,-(sp)
+        trap    #14
+        addq.l  #6,sp
+.rp_skip:
+        rts
+.rp_sup:
+        lea     ldr_saved_pal,a0
+        lea     $ffff8240.w,a1
+        moveq   #7,d0
+.rp_lp: move.l  (a0)+,(a1)+
+        dbra    d0,.rp_lp
+        rts
+
+set_menu_pal_sup:
+        lea     menu_pal(pc),a0
+        lea     $ffff8240.w,a1
+        moveq   #7,d0
+.mp_lp: move.l  (a0)+,(a1)+
+        dbra    d0,.mp_lp
+        rts
+
+; gemdos_save: a0 = filename, a1 = src, d0 = byte count -> d0 = bytes written (<0 err)
+gemdos_save:
+        movem.l d3-d4/a3,-(sp)
+        move.l  d0,d4
+        movea.l a1,a3
+        clr.w   -(sp)                   ; attr = 0
+        move.l  a0,-(sp)
+        move.w  #$3c,-(sp)              ; Fcreate
+        trap    #1
+        addq.l  #8,sp
+        move.l  d0,d3
+        bmi.s   .gs_done
+        move.l  a3,-(sp)
+        move.l  d4,-(sp)
+        move.w  d3,-(sp)
+        move.w  #$40,-(sp)              ; Fwrite
+        trap    #1
+        lea     12(sp),sp
+        move.l  d0,d4
+        move.w  d3,-(sp)
+        move.w  #$3e,-(sp)              ; Fclose
+        trap    #1
+        addq.l  #4,sp
+        move.l  d4,d0
+.gs_done:
+        movem.l (sp)+,d3-d4/a3
+        rts
+
+; CRC-32 table init & compute (IEEE 0xedb88320) over SHC1 buffer (a0, len d0, +$20 zeroed)
+shc_crc32:
+        movem.l d1-d5/a0-a2,-(sp)
+        movea.l a0,a2
+        move.l  d0,d4                   ; length
+        move.l  $20(a2),d5              ; save stored crc
+        clr.l   $20(a2)
+        ; Compute bit-by-bit (fast enough for <=4160 B: ~0.04 s on 8 MHz 68000!)
+        moveq   #-1,d0
+        move.l  #$edb88320,d3
+.cb_byte:
+        moveq   #0,d1
+        move.b  (a2)+,d1
+        eor.l   d1,d0
+        moveq   #7,d2
+.cb_bit:
+        lsr.l   #1,d0
+        bcc.s   .cb_no
+        eor.l   d3,d0
+.cb_no: dbra    d2,.cb_bit
+        subq.l  #1,d4
+        bne.s   .cb_byte
+        not.l   d0
+        move.l  d5,$20(a0)              ; restore stored crc
+        movem.l (sp)+,d1-d5/a0-a2
+        rts
+
+; shc_validate: a0 = buf, d0 = byte len -> d0 = 0 ok, <0 invalid
+shc_validate:
+        movem.l d1-d3/a0,-(sp)
+        cmpi.l  #SHC_HDR_SZ+SHC_CRS_SZ,d0
+        blt.s   .sv_bad
+        cmpi.l  #'SHC1',(a0)
+        bne.s   .sv_bad
+        cmpi.w  #1,4(a0)
+        bne.s   .sv_bad
+        moveq   #0,d1
+        move.b  6(a0),d1
+        beq.s   .sv_bad
+        cmpi.w  #SHC_MAX_CRS,d1
+        bhi.s   .sv_bad
+        move.l  d1,d2
+        moveq   #10,d3
+        lsl.l   d3,d2                   ; d2 = nc * 1024
+        addi.l  #SHC_HDR_SZ,d2
+        cmp.l   d2,d0
+        bne.s   .sv_bad
+        move.l  $20(a0),d1
+        bsr.w   shc_crc32
+        cmp.l   d0,d1
+        bne.s   .sv_bad
+        movem.l (sp)+,d1-d3/a0
+        moveq   #0,d0
+        rts
+.sv_bad:
+        movem.l (sp)+,d1-d3/a0
+        moveq   #-1,d0
+        rts
+
+; check_test_shc: checks COURSES\_TEST.SHC
+;   returns d0 = -1 (none/invalid), 0 (launch test_mode 1/2), 1 (return to editor from mode 3)
+check_test_shc:
+        movem.l d3-d4/a3,-(sp)
+        lea     fn_test_shc(pc),a0
+        lea     ldr_shc_buf,a1
+        move.l  #SHC_MAX_SZ,d0
+        bsr.w   gemdos_load
+        tst.l   d0
+        ble.s   .ct_none
+        move.l  d0,d4                   ; file length
+        lea     ldr_shc_buf,a0
+        bsr.w   shc_validate
+        tst.l   d0
+        bne.s   .ct_none
+        lea     ldr_shc_buf,a3
+        move.b  $18(a3),d3              ; test_mode
+        cmpi.b  #1,d3
+        beq.s   .ct_launch
+        cmpi.b  #2,d3
+        beq.s   .ct_launch
+        cmpi.b  #3,d3
+        beq.s   .ct_resume
+.ct_none:
+        movem.l (sp)+,d3-d4/a3
+        moveq   #-1,d0
+        rts
+.ct_launch:
+        st.b    ldr_use_shc
+        move.b  d3,ldr_test_mode
+        move.b  #3,$18(a3)              ; mark return-to-editor on warm boot!
+        movea.l a3,a0
+        move.l  d4,d0
+        bsr.w   shc_crc32
+        move.l  d0,$20(a3)
+        lea     fn_test_shc(pc),a0
+        movea.l a3,a1
+        move.l  d4,d0
+        bsr.w   gemdos_save
+        movem.l (sp)+,d3-d4/a3
+        moveq   #0,d0
+        rts
+.ct_resume:
+        clr.b   $18(a3)                 ; clear test_mode for editor
+        movea.l a3,a0
+        move.l  d4,d0
+        bsr.w   shc_crc32
+        move.l  d0,$20(a3)
+        lea     fn_test_shc(pc),a0
+        movea.l a3,a1
+        move.l  d4,d0
+        bsr.w   gemdos_save
+        movem.l (sp)+,d3-d4/a3
+        moveq   #1,d0
+        rts
+
+; ---------------------------------------------------------------------------
+; Authentic Super Hang-On Boot Menu (320x200 ST-Low, keyboard-driven)
+;   Returns d0.w: 0 = Original, 1 = Custom SHC loaded, 2 = Editor, 3 = Exit
+; ---------------------------------------------------------------------------
+boot_menu:
+        movem.l d3-d7/a2-a6,-(sp)
+        move.w  #37,-(sp)               ; Vsync
+        trap    #14
+        addq.l  #2,sp
+        pea     menu_pal(pc)
+        move.w  #6,-(sp)                ; Setpalette (ST/STE/TT/Falcon safe)
+        trap    #14
+        addq.l  #6,sp
+        move.w  #37,-(sp)               ; Vsync
+        trap    #14
+        addq.l  #2,sp
+        pea     set_menu_pal_sup(pc)
+        move.w  #$26,-(sp)
+        trap    #14
+        addq.l  #6,sp
+        clr.w   ldr_menu_sel
+        clr.b   ldr_drive_a
+
+.bm_redraw:
+        bsr.w   bm_draw_bg
+        ifd     ARCADE_2MB
+        ; Draw chrome SUPER HANG-ON logo (288x52 4-plane) centered at (16, 10)
+        tst.b   ldr_has_logo
+        beq.s   .bm_nologo
+        lea     ldr_logo_buf,a0
+        move.w  (a0)+,d2                ; w_groups (18)
+        move.w  (a0)+,d3                ; h (52)
+        movea.l ldr_scr(pc),a1
+        lea     10*160+8(a1),a1         ; y=10, x=16 (8 bytes in)
+        subq.w  #1,d3
+.lg_row:
+        movea.l a1,a2
+        move.w  d2,d4
+        subq.w  #1,d4
+.lg_grp:
+        move.l  (a0)+,(a2)+
+        move.l  (a0)+,(a2)+
+        dbra    d4,.lg_grp
+        lea     160(a1),a1
+        dbra    d3,.lg_row
+.bm_nologo:
+        lea     str_bm_sub(pc),a0
+        move.w  #61,d0
+        moveq   #64,d1
+        moveq   #6,d2
+        bsr.w   bm_str
+        else
+        ; Title plaque
+        move.w  #20,d0
+        moveq   #18,d1
+        move.w  #280,d2
+        moveq   #44,d3
+        moveq   #10,d4                  ; dark navy fill
+        moveq   #6,d5                   ; gold border
+        bsr.w   bm_box
+        ; Top red racing stripe inside plaque
+        move.w  #22,d0
+        moveq   #20,d1
+        move.w  #276,d2
+        moveq   #3,d3
+        moveq   #4,d4
+        bsr.w   bm_fill_rect
+        move.w  #22,d0
+        moveq   #57,d1
+        move.w  #276,d2
+        moveq   #3,d3
+        moveq   #4,d4
+        bsr.w   bm_fill_rect
+        ; Big banner text (2x scaled 5x7 font = crisp 12x14 arcade header!)
+        lea     str_bm_title(pc),a0
+        move.w  #48,d0
+        moveq   #29,d1
+        moveq   #4,d2                   ; red shadow
+        bsr.w   bm_str_2x
+        lea     str_bm_title(pc),a0
+        move.w  #46,d0
+        moveq   #27,d1
+        moveq   #6,d2                   ; gold foreground
+        bsr.w   bm_str_2x
+        lea     str_bm_sub(pc),a0
+        move.w  #79,d0
+        moveq   #47,d1
+        moveq   #7,d2
+        bsr.w   bm_str
+        endc
+
+        ; Main menu panel
+        move.w  #36,d0
+        ifd     ARCADE_2MB
+        moveq   #74,d1
+        move.w  #248,d2
+        moveq   #80,d3
+        else
+        moveq   #70,d1
+        move.w  #248,d2
+        moveq   #88,d3
+        endc
+        moveq   #10,d4
+        moveq   #11,d5
+        bsr.w   bm_box
+
+        moveq   #0,d6
+.bm_row:
+        move.w  d6,d1
+        lsl.w   #4,d1
+        add.w   d6,d1                   ; d1 = row * 17
+        addi.w  #80,d1
+        cmp.w   ldr_menu_sel(pc),d6
+        bne.s   .bm_unsel
+        ; Highlight bar
+        move.w  #44,d0
+        move.w  d1,d7
+        subq.w  #3,d1
+        move.w  #232,d2
+        moveq   #13,d3
+        moveq   #6,d4                   ; gold bar
+        bsr.w   bm_fill_rect
+        move.w  d7,d1
+        moveq   #10,d2                  ; dark navy text
+        bra.s   .bm_txt
+.bm_unsel:
+        moveq   #7,d2
+.bm_txt:
+        move.w  d6,d0
+        add.w   d0,d0
+        lea     bm_items(pc),a0
+        adda.w  (a0,d0.w),a0
+        move.w  #54,d0
+        bsr.w   bm_str
+        addq.w  #1,d6
+        cmpi.w  #4,d6
+        blt.s   .bm_row
+
+        ; Footer hints + credit (cleanly above y=192 checkered stripe!)
+        ifd     ARCADE_2MB
+        lea     str_dma_on(pc),a0
+        tst.b   ldr_dma_en
+        bne.s   .bm_dma_s
+        lea     str_dma_off(pc),a0
+.bm_dma_s:
+        move.w  #76,d0
+        move.w  #158,d1
+        moveq   #7,d2
+        bsr.w   bm_str
+        lea     str_bm_hint(pc),a0
+        move.w  #44,d0
+        move.w  #169,d1
+        moveq   #11,d2
+        bsr.w   bm_str
+        lea     str_bm_credit(pc),a0
+        move.w  #88,d0
+        move.w  #180,d1
+        moveq   #6,d2
+        bsr.w   bm_str
+        else
+        lea     str_bm_hint(pc),a0
+        move.w  #62,d0
+        move.w  #164,d1
+        moveq   #11,d2
+        bsr.w   bm_str
+        lea     str_bm_credit(pc),a0
+        move.w  #88,d0
+        move.w  #178,d1
+        moveq   #6,d2
+        bsr.w   bm_str
+        endc
+
+.bm_key:
+        move.w  #2,-(sp)
+        move.w  #2,-(sp)                ; Bconin(CON)
+        trap    #13
+        addq.l  #4,sp
+        move.l  d0,d1
+        swap    d1                      ; d1.b = scan, d0.b = ascii
+        cmpi.b  #$48,d1                 ; Up
+        beq.w   .bm_up
+        cmpi.b  #$50,d1                 ; Down
+        beq.w   .bm_dn
+        cmpi.b  #'1',d0
+        beq.w   .bm_pick0
+        cmpi.b  #'2',d0
+        beq.w   .bm_pick1
+        cmpi.b  #'c',d0
+        beq.w   .bm_pick1
+        cmpi.b  #'C',d0
+        beq.w   .bm_pick1
+        cmpi.b  #'3',d0
+        beq.w   .bm_pick2
+        cmpi.b  #'e',d0
+        beq.w   .bm_pick2
+        cmpi.b  #'E',d0
+        beq.w   .bm_pick2
+        cmpi.b  #'4',d0
+        beq.w   .bm_pick3
+        ifd     ARCADE_2MB
+        cmpi.b  #'a',d0
+        beq.s   .bm_dma_tog
+        cmpi.b  #'A',d0
+        beq.s   .bm_dma_tog
+        endc
+        cmpi.b  #$01,d1                 ; ESC -> Exit
+        beq.w   .bm_pick3
+        cmpi.b  #$1c,d1                 ; Return
+        beq.w   .bm_go
+        cmpi.b  #' ',d0
+        beq.w   .bm_go
+        bra.w   .bm_key
+
+        ifd     ARCADE_2MB
+.bm_dma_tog:
+        tst.w   hw_has_dma
+        beq.w   .bm_key
+        eori.b  #1,ldr_dma_en
+        bra.w   .bm_redraw
+        endc
+
+.bm_up:
+        subq.w  #1,ldr_menu_sel
+        bpl.w   .bm_redraw
+        move.w  #3,ldr_menu_sel
+        bra.w   .bm_redraw
+.bm_dn:
+        addq.w  #1,ldr_menu_sel
+        cmpi.w  #4,ldr_menu_sel
+        blt.w   .bm_redraw
+        clr.w   ldr_menu_sel
+        bra.w   .bm_redraw
+.bm_pick0:
+        clr.w   ldr_menu_sel
+        bra.s   .bm_go
+.bm_pick1:
+        move.w  #1,ldr_menu_sel
+        bra.s   .bm_go
+.bm_pick2:
+        move.w  #2,ldr_menu_sel
+        bra.s   .bm_go
+.bm_pick3:
+        move.w  #3,ldr_menu_sel
+.bm_go:
+        move.w  ldr_menu_sel(pc),d0
+        cmpi.w  #1,d0
+        bne.s   .bm_ret
+        bsr.w   custom_course_browser
+        tst.w   d0
+        bmi.w   .bm_redraw
+        moveq   #1,d0
+.bm_ret:
+        movem.l (sp)+,d3-d7/a2-a6
+        rts
+
+; ---------------------------------------------------------------------------
+; Custom Course Browser (scans COURSES\*.SHC or A:\COURSES\*.SHC / A:\*.SHC)
+;   Returns d0 = 0 (loaded into ldr_shc_buf) or -1 (cancelled)
+; ---------------------------------------------------------------------------
+custom_course_browser:
+        movem.l d3-d7/a2-a6,-(sp)
+.cb_rescan:
+        bsr.w   cb_scan_files
+        clr.w   ldr_cb_sel
+.cb_draw:
+        bsr.w   bm_draw_bg
+        move.w  #14,d0
+        moveq   #14,d1
+        move.w  #292,d2
+        move.w  #172,d3
+        moveq   #10,d4
+        moveq   #6,d5
+        bsr.w   bm_box
+        move.w  #16,d0
+        moveq   #16,d1
+        move.w  #288,d2
+        moveq   #12,d3
+        moveq   #12,d4
+        bsr.w   bm_fill_rect
+        lea     str_cb_hdr_c(pc),a0
+        tst.b   ldr_drive_a
+        beq.s   .cb_hdr
+        lea     str_cb_hdr_a(pc),a0
+.cb_hdr:
+        move.w  #24,d0
+        moveq   #19,d1
+        moveq   #7,d2
+        bsr.w   bm_str
+
+        move.w  ldr_cb_cnt(pc),d7
+        bne.s   .cb_list
+        lea     str_cb_none(pc),a0
+        move.w  #56,d0
+        moveq   #84,d1
+        moveq   #6,d2
+        bsr.w   bm_str
+        bra.w   .cb_foot
+
+.cb_list:
+        cmpi.w  #11,d7
+        ble.s   .cb_cnt_ok
+        moveq   #11,d7
+.cb_cnt_ok:
+        moveq   #0,d6
+.cb_lp:
+        move.w  d6,d1
+        mulu.w  #11,d1
+        addi.w  #36,d1
+        cmp.w   ldr_cb_sel(pc),d6
+        bne.s   .cb_uns
+        move.w  #20,d0
+        move.w  d1,d3
+        subq.w  #1,d1
+        move.w  #280,d2
+        moveq   #10,d3
+        moveq   #6,d4
+        bsr.w   bm_fill_rect
+        move.w  d6,d1
+        mulu.w  #11,d1
+        addi.w  #36,d1
+        moveq   #10,d2
+        bra.s   .cb_rowtxt
+.cb_uns:
+        moveq   #7,d2
+.cb_rowtxt:
+        move.w  d6,d0
+        lsl.w   #5,d0                   ; 32 B per entry: fname(14) + title(16) + nc(1) + pad(1)
+        lea     ldr_cb_list,a0
+        adda.w  d0,a0
+        move.l  a0,-(sp)
+        move.w  #26,d0
+        bsr.w   bm_str                  ; filename
+        movea.l (sp)+,a0
+        lea     14(a0),a0
+        move.l  a0,-(sp)
+        move.w  #116,d0
+        bsr.w   bm_str                  ; pack title
+        movea.l (sp)+,a0
+        moveq   #0,d0
+        move.b  16(a0),d0               ; num_courses 1..4
+        addi.b  #'0',d0
+        lea     ldr_tmp_str,a1
+        move.b  d0,(a1)
+        move.b  #'C',1(a1)
+        clr.b   2(a1)
+        movea.l a1,a0
+        move.w  #268,d0
+        bsr.w   bm_str
+        addq.w  #1,d6
+        cmp.w   d7,d6
+        blt.w   .cb_lp
+
+.cb_foot:
+        lea     str_cb_hint(pc),a0
+        move.w  #24,d0
+        move.w  #170,d1
+        moveq   #11,d2
+        bsr.w   bm_str
+
+.cb_key:
+        move.w  #2,-(sp)
+        move.w  #2,-(sp)
+        trap    #13
+        addq.l  #4,sp
+        move.l  d0,d1
+        swap    d1
+        cmpi.b  #$01,d1                 ; ESC
+        beq.w   .cb_cancel
+        cmpi.b  #'a',d0
+        beq.s   .cb_drva
+        cmpi.b  #'A',d0
+        beq.s   .cb_drva
+        cmpi.b  #'c',d0
+        beq.s   .cb_drvc
+        cmpi.b  #'C',d0
+        beq.s   .cb_drvc
+        tst.w   ldr_cb_cnt
+        beq.s   .cb_key
+        cmpi.b  #$48,d1
+        beq.s   .cb_up
+        cmpi.b  #$50,d1
+        beq.s   .cb_dn
+        cmpi.b  #$1c,d1
+        beq.s   .cb_load
+        cmpi.b  #' ',d0
+        beq.s   .cb_load
+        bra.s   .cb_key
+.cb_drva:
+        move.b  #1,ldr_drive_a
+        bra.w   .cb_rescan
+.cb_drvc:
+        clr.b   ldr_drive_a
+        bra.w   .cb_rescan
+.cb_up:
+        subq.w  #1,ldr_cb_sel
+        bpl.w   .cb_draw
+        move.w  ldr_cb_cnt(pc),d0
+        subq.w  #1,d0
+        move.w  d0,ldr_cb_sel
+        bra.w   .cb_draw
+.cb_dn:
+        addq.w  #1,ldr_cb_sel
+        move.w  ldr_cb_cnt(pc),d0
+        cmp.w   ldr_cb_sel,d0
+        bgt.w   .cb_draw
+        clr.w   ldr_cb_sel
+        bra.w   .cb_draw
+.cb_load:
+        bsr.w   cb_build_path
+        lea     ldr_path_buf,a0
+        lea     ldr_shc_buf,a1
+        move.l  #SHC_MAX_SZ,d0
+        bsr.w   gemdos_load
+        tst.l   d0
+        ble.w   .cb_draw
+        lea     ldr_shc_buf,a0
+        bsr.w   shc_validate
+        tst.l   d0
+        bne.w   .cb_draw
+        movem.l (sp)+,d3-d7/a2-a6
+        moveq   #0,d0
+        rts
+.cb_cancel:
+        movem.l (sp)+,d3-d7/a2-a6
+        moveq   #-1,d0
+        rts
+
+cb_build_path:
+        lea     ldr_path_buf,a0
+        lea     str_pfx_c(pc),a1
+        tst.b   ldr_drive_a
+        beq.s   .cbp_cp
+        lea     str_pfx_a(pc),a1
+        tst.b   ldr_drive_a_root
+        beq.s   .cbp_cp
+        lea     str_pfx_ar(pc),a1
+.cbp_cp:
+        move.b  (a1)+,(a0)+
+        bne.s   .cbp_cp
+        subq.l  #1,a0
+        move.w  ldr_cb_sel(pc),d0
+        lsl.w   #5,d0
+        lea     ldr_cb_list,a1
+        adda.w  d0,a1
+.cbp_fn:
+        move.b  (a1)+,(a0)+
+        bne.s   .cbp_fn
+        rts
+
+cb_scan_files:
+        movem.l d3-d6/a2-a4,-(sp)
+        clr.w   ldr_cb_cnt
+        clr.b   ldr_drive_a_root
+        ; Set DTA
+        pea     ldr_dta
+        move.w  #$1a,-(sp)              ; Fsetdta
+        trap    #1
+        addq.l  #6,sp
+
+        lea     str_glob_c(pc),a3
+        tst.b   ldr_drive_a
+        beq.s   .cs_go
+        lea     str_glob_a(pc),a3
+.cs_go:
+        clr.w   -(sp)
+        move.l  a3,-(sp)
+        move.w  #$4e,-(sp)              ; Fsfirst
+        trap    #1
+        addq.l  #8,sp
+        tst.l   d0
+        beq.s   .cs_loop
+        ; Fallback on A:\ root if A:\COURSES\ empty
+        tst.b   ldr_drive_a
+        beq.w   .cs_done
+        tst.b   ldr_drive_a_root
+        bne.w   .cs_done
+        move.b  #1,ldr_drive_a_root
+        lea     str_glob_ar(pc),a3
+        clr.w   -(sp)
+        move.l  a3,-(sp)
+        move.w  #$4e,-(sp)
+        trap    #1
+        addq.l  #8,sp
+        tst.l   d0
+        bne.w   .cs_done
+
+.cs_loop:
+        cmpi.w  #SHC_MAX_FILES,ldr_cb_cnt
+        bge.w   .cs_done
+        ; Skip _TEST.SHC
+        lea     ldr_dta+30,a0
+        cmpi.b  #'_',(a0)
+        beq.w   .cs_next
+        ; Copy filename into slot
+        move.w  ldr_cb_cnt(pc),d0
+        lsl.w   #5,d0
+        lea     ldr_cb_list,a2
+        adda.w  d0,a2
+        moveq   #12,d1
+.cs_fn: move.b  (a0)+,(a2)+
+        dbeq    d1,.cs_fn
+        clr.b   (a2)
+        ; Build full path & read 64-byte SHC1 header
+        move.w  ldr_cb_cnt(pc),ldr_cb_sel
+        bsr.w   cb_build_path
+        lea     ldr_path_buf,a0
+        lea     ldr_shc_hdr,a1
+        moveq   #SHC_HDR_SZ,d0
+        bsr.w   gemdos_load
+        cmpi.l  #SHC_HDR_SZ,d0
+        bne.s   .cs_next
+        lea     ldr_shc_hdr,a0
+        cmpi.l  #'SHC1',(a0)
+        bne.s   .cs_next
+        move.w  ldr_cb_cnt(pc),d0
+        lsl.w   #5,d0
+        lea     ldr_cb_list+14,a2
+        adda.w  d0,a2
+        lea     8(a0),a1
+        moveq   #14,d1
+.cs_ti: move.b  (a1)+,(a2)+
+        dbra    d1,.cs_ti
+        clr.b   (a2)+
+        move.b  6(a0),(a2)              ; num_courses
+        addq.w  #1,ldr_cb_cnt
+.cs_next:
+        move.w  #$4f,-(sp)              ; Fsnext
+        trap    #1
+        addq.l  #2,sp
+        tst.l   d0
+        beq.w   .cs_loop
+.cs_done:
+        clr.w   ldr_cb_sel
+        movem.l (sp)+,d3-d6/a2-a4
+        rts
+
+; ---------------------------------------------------------------------------
+; Boot Menu 4-plane ST-Low graphics (zero BIOS/VT-52 flicker)
+; ---------------------------------------------------------------------------
+bm_draw_bg:
+        movem.l d0-d5/a0,-(sp)
+        ; Fill whole screen with dark slate/navy (color 8 = $003 -> p3=1 only)
+        movea.l ldr_scr(pc),a0
+        move.w  #4000-1,d0
+        move.l  #$00000000,d1
+        move.l  #$0000ffff,d2
+.bg_lp: move.l  d1,(a0)+
+        move.l  d2,(a0)+
+        dbra    d0,.bg_lp
+        ; Top & bottom checkered racing stripes (y=0..7 and y=192..199, colors 4/7)
+        moveq   #0,d1
+        bsr.s   .bm_checker
+        move.w  #192,d1
+        bsr.s   .bm_checker
+        movem.l (sp)+,d0-d5/a0
+        rts
+.bm_checker:
+        moveq   #0,d5
+.ch_y:  moveq   #0,d0
+.ch_x:  move.w  d0,d4
+        lsr.w   #3,d4
+        move.w  d5,d3
+        lsr.w   #2,d3
+        add.w   d3,d4
+        btst    #0,d4
+        beq.s   .ch_w
+        moveq   #4,d4
+        bra.s   .ch_go
+.ch_w:  moveq   #7,d4
+.ch_go: moveq   #8,d2
+        moveq   #1,d3
+        move.w  d1,-(sp)
+        add.w   d5,d1
+        bsr.w   bm_fill_rect
+        move.w  (sp)+,d1
+        addq.w  #8,d0
+        cmpi.w  #320,d0
+        blt.s   .ch_x
+        addq.w  #1,d5
+        cmpi.w  #8,d5
+        blt.s   .ch_y
+        rts
+
+; Fast horizontal span fill: d0=x1, d2=x2 (inclusive), d1=y, d4=color (0..15)
+bm_hline:
+        movem.l d0-d7/a0-a1,-(sp)
+        cmpi.w  #199,d1
+        bhi.w   .hl_r
+        tst.w   d0
+        bpl.s   .hl_x0
+        moveq   #0,d0
+.hl_x0: cmpi.w  #319,d2
+        ble.s   .hl_x1
+        move.w  #319,d2
+.hl_x1: cmp.w   d2,d0
+        bgt.w   .hl_r
+        movea.l ldr_scr(pc),a0
+        move.w  d1,d3
+        mulu.w  #160,d3
+        adda.w  d3,a0
+        move.w  d0,d5
+        lsr.w   #4,d5
+        move.w  d2,d6
+        lsr.w   #4,d6
+        move.w  d5,d3
+        lsl.w   #3,d3
+        adda.w  d3,a0
+        move.w  d0,d3
+        andi.w  #15,d3
+        move.w  #$ffff,d0
+        lsr.w   d3,d0
+        move.w  d2,d3
+        andi.w  #15,d3
+        moveq   #15,d7
+        sub.w   d3,d7
+        move.w  #$ffff,d3
+        lsl.w   d7,d3
+        cmp.w   d5,d6
+        bne.s   .hl_multi
+        and.w   d3,d0
+        bsr.s   .hl_masked
+        bra.s   .hl_r
+.hl_multi:
+        bsr.s   .hl_masked
+        addq.l  #8,a0
+        addq.w  #1,d5
+        cmp.w   d6,d5
+        bge.s   .hl_end
+        moveq   #0,d1
+        btst    #0,d4
+        beq.s   .mp1
+        ori.l   #$ffff0000,d1
+.mp1:   btst    #1,d4
+        beq.s   .mp2
+        ori.w   #$ffff,d1
+.mp2:   moveq   #0,d2
+        btst    #2,d4
+        beq.s   .mp3
+        ori.l   #$ffff0000,d2
+.mp3:   btst    #3,d4
+        beq.s   .mp4
+        ori.w   #$ffff,d2
+.mp4:   move.w  d6,d7
+        sub.w   d5,d7
+        subq.w  #1,d7
+.hl_ml: move.l  d1,(a0)+
+        move.l  d2,(a0)+
+        dbra    d7,.hl_ml
+.hl_end:
+        move.w  d3,d0
+        bsr.s   .hl_masked
+.hl_r:  movem.l (sp)+,d0-d7/a0-a1
+        rts
+.hl_masked:
+        move.w  d0,d7
+        not.w   d7
+        btst    #0,d4
+        bne.s   .hm0
+        and.w   d7,(a0)
+        bra.s   .hm1c
+.hm0:   or.w    d0,(a0)
+.hm1c:  btst    #1,d4
+        bne.s   .hm1
+        and.w   d7,2(a0)
+        bra.s   .hm2c
+.hm1:   or.w    d0,2(a0)
+.hm2c:  btst    #2,d4
+        bne.s   .hm2
+        and.w   d7,4(a0)
+        bra.s   .hm3c
+.hm2:   or.w    d0,4(a0)
+.hm3c:  btst    #3,d4
+        bne.s   .hm3
+        and.w   d7,6(a0)
+        rts
+.hm3:   or.w    d0,6(a0)
+        rts
+
+; bm_fill_rect: d0=x, d1=y, d2=w, d3=h, d4=color (0..15)
+bm_fill_rect:
+        movem.l d0-d3/d5-d6,-(sp)
+        tst.w   d2
+        ble.s   .bfr_ret
+        tst.w   d3
+        ble.s   .bfr_ret
+        move.w  d2,d6
+        add.w   d0,d6
+        subq.w  #1,d6
+        move.w  d3,d5
+        subq.w  #1,d5
+        move.w  d6,d2
+.bfr_y:
+        bsr.w   bm_hline
+        addq.w  #1,d1
+        dbra    d5,.bfr_y
+.bfr_ret:
+        movem.l (sp)+,d0-d3/d5-d6
+        rts
+
+bm_plot_px:
+        movem.l d0-d3/a0,-(sp)
+        cmpi.w  #319,d5
+        bhi.s   .bp_ret
+        cmpi.w  #199,d1
+        bhi.s   .bp_ret
+        movea.l ldr_scr(pc),a0
+        move.w  d1,d0
+        mulu.w  #160,d0
+        adda.w  d0,a0
+        move.w  d5,d0
+        lsr.w   #1,d0
+        andi.w  #$fff8,d0
+        adda.w  d0,a0
+        move.w  d5,d0
+        not.w   d0
+        andi.w  #15,d0
+        moveq   #0,d2
+        bset    d0,d2
+        move.w  d2,d3
+        not.w   d3
+        btst    #0,d4
+        bne.s   .bp0
+        and.w   d3,(a0)
+        bra.s   .bp1c
+.bp0:   or.w    d2,(a0)
+.bp1c:  btst    #1,d4
+        bne.s   .bp1
+        and.w   d3,2(a0)
+        bra.s   .bp2c
+.bp1:   or.w    d2,2(a0)
+.bp2c:  btst    #2,d4
+        bne.s   .bp2
+        and.w   d3,4(a0)
+        bra.s   .bp3c
+.bp2:   or.w    d2,4(a0)
+.bp3c:  btst    #3,d4
+        bne.s   .bp3
+        and.w   d3,6(a0)
+        bra.s   .bp_ret
+.bp3:   or.w    d2,6(a0)
+.bp_ret:
+        movem.l (sp)+,d0-d3/a0
+        rts
+
+; bm_box: d0=x, d1=y, d2=w, d3=h, d4=fill, d5=border
+bm_box:
+        movem.l d0-d5,-(sp)
+        bsr.w   bm_fill_rect
+        movem.l (sp),d0-d5
+        move.w  d5,d4
+        moveq   #1,d3
+        bsr.w   bm_fill_rect            ; top
+        movem.l (sp),d0-d5
+        add.w   d3,d1
+        subq.w  #1,d1
+        move.w  d5,d4
+        moveq   #1,d3
+        bsr.w   bm_fill_rect            ; bottom
+        movem.l (sp),d0-d5
+        move.w  d5,d4
+        moveq   #1,d2
+        bsr.w   bm_fill_rect            ; left
+        movem.l (sp),d0-d5
+        add.w   d2,d0
+        subq.w  #1,d0
+        move.w  d5,d4
+        moveq   #1,d2
+        bsr.w   bm_fill_rect            ; right
+        movem.l (sp)+,d0-d5
+        rts
+
+; bm_str / bm_str_2x: a0=cstr, d0=x, d1=y, d2=color (5x7 bitmap font in 6x8 cells)
+bm_str:
+        movem.l d0-d7/a0-a2,-(sp)
+        move.w  d2,d4
+.bs_ch:
+        moveq   #0,d3
+        move.b  (a0)+,d3
+        beq.s   .bs_end
+        cmpi.b  #' ',d3
+        blo.s   .bs_sp
+        cmpi.b  #'_',d3
+        bhi.s   .bs_sp
+        subi.b  #' ',d3
+        mulu.w  #5,d3
+        lea     bm_font5(pc),a2
+        adda.w  d3,a2
+        move.w  d0,d5
+        moveq   #4,d6                   ; 5 columns
+.bs_col:
+        move.b  (a2)+,d7                ; 7 vertical bits (bit 0 = top)
+        move.w  d1,-(sp)
+        moveq   #6,d3
+.bs_row:
+        lsr.b   #1,d7
+        bcc.s   .bs_nr
+        bsr.w   bm_plot_px
+.bs_nr: addq.w  #1,d1
+        dbra    d3,.bs_row
+        move.w  (sp)+,d1
+        addq.w  #1,d5
+        dbra    d6,.bs_col
+.bs_sp: addq.w  #6,d0
+        bra.s   .bs_ch
+.bs_end:
+        movem.l (sp)+,d0-d7/a0-a2
+        rts
+
+bm_str_2x:
+        movem.l d0-d7/a0-a2,-(sp)
+        move.w  d2,d4
+.b2_ch:
+        moveq   #0,d3
+        move.b  (a0)+,d3
+        beq.s   .b2_end
+        cmpi.b  #' ',d3
+        blo.s   .b2_sp
+        cmpi.b  #'_',d3
+        bhi.s   .b2_sp
+        subi.b  #' ',d3
+        mulu.w  #5,d3
+        lea     bm_font5(pc),a2
+        adda.w  d3,a2
+        move.w  d0,d5
+        moveq   #4,d6
+.b2_col:
+        move.b  (a2)+,d7
+        move.w  d1,-(sp)
+        moveq   #6,d3
+.b2_row:
+        lsr.b   #1,d7
+        bcc.s   .b2_nr
+        bsr.w   bm_plot_px
+        addq.w  #1,d5
+        bsr.w   bm_plot_px
+        addq.w  #1,d1
+        bsr.w   bm_plot_px
+        subq.w  #1,d5
+        bsr.w   bm_plot_px
+        subq.w  #1,d1
+.b2_nr: addq.w  #2,d1
+        dbra    d3,.b2_row
+        move.w  (sp)+,d1
+        addq.w  #2,d5
+        dbra    d6,.b2_col
+.b2_sp: addi.w  #12,d0
+        bra.s   .b2_ch
+.b2_end:
+        movem.l (sp)+,d0-d7/a0-a2
+        rts
+
+; ---------------------------------------------------------------------------
+; compile_shc_into_game: compiles ldr_shc_buf directly into staged HANGON.GAM
+;   (runs before install_rt_and_boot; Course 3 goes into SHC_SLOT3 $0e3a00
+;    inside rt_boot_finish right after step 7 clears free 1 MB gap!)
+; ---------------------------------------------------------------------------
+compile_shc_into_game:
+        movem.l d0-d7/a0-a6,-(sp)
+        clr.b   ldr_has_slot3
+        lea     ldr_shc_buf,a5
+        movea.l ldr_gam_src(pc),a4
+        suba.l  #GAME_BASE,a4           ; a4 + game_ram_addr = staged address!
+
+        ; 1. Copy stock Africa 330-byte high-score table -> SHC_HISCORE ($016860)
+        ;    and shared 8-word base palette -> SHC_PAL_ADDR ($016720)
+        lea     ($015a8e).l,a0
+        adda.l  a4,a0
+        lea     (SHC_HISCORE).l,a1
+        adda.l  a4,a1
+        move.w  #SHC_HISCORE_LEN-1,d0
+.cp_hi: move.b  (a0)+,(a1)+
+        dbra    d0,.cp_hi
+
+        lea     (SHC_PAL_ADDR).l,a1
+        adda.l  a4,a1
+        lea     shc_base_pal(pc),a0
+        moveq   #3,d0
+.cp_bp: move.l  (a0)+,(a1)+
+        dbra    d0,.cp_bp
+
+        ; 2. Populate SHC_CFG_ADDR ($016730)
+        lea     (SHC_CFG_ADDR).l,a1
+        adda.l  a4,a1
+        moveq   #3,d0
+.clr_cf:
+        clr.l   (a1)+
+        dbra    d0,.clr_cf
+
+        ; Determine test mode & num_courses
+        move.b  ldr_test_mode(pc),d6    ; 0=normal, 1=test full, 2=test single stage
+        moveq   #0,d7
+        move.b  6(a5),d7                ; num_courses (1..4)
+        tst.b   d6
+        beq.s   .norm_nc
+        moveq   #1,d7                   ; Test Drive compiles target course into slot 0!
+.norm_nc:
+        lea     (SHC_CFG_ADDR).l,a3
+        adda.l  a4,a3
+        move.b  $1c(a5),8(a3)           ; test_music
+        move.b  d7,9(a3)                ; effective num_courses
+        move.b  d6,10(a3)               ; test_mode
+
+        ; Compile each course 0..d7-1 (Course 3 goes into loader temp buf -> copied after step 7!)
+        moveq   #0,d5
+.crs_lp:
+        ; Source course record in SHC1
+        moveq   #0,d0
+        move.b  d5,d0
+        moveq   #0,d4                   ; start_stage = 0
+        tst.b   d6
+        beq.s   .src_ok
+        move.b  $19(a5),d0              ; test_course
+        cmpi.b  #2,d6
+        bne.s   .src_ok
+        move.b  $1a(a5),d4              ; test_stage
+.src_ok:
+        lsl.w   #8,d0
+        lsl.w   #2,d0                   ; * 1024
+        lea     SHC_HDR_SZ(a5,d0.w),a2  ; a2 = source course record
+
+        ; Destination RAM address & staged pointer
+        move.w  d5,d0
+        lsl.w   #2,d0
+        lea     shc_slot_addrs(pc),a0
+        move.l  (a0,d0.w),d3            ; d3 = target GAME RAM addr
+        cmpi.w  #3,d5
+        bne.s   .dst_gam
+        lea     ldr_slot3_buf,a1        ; hold Course 3 until rt_boot_finish clears $04828e..$0ec000!
+        st.b    ldr_has_slot3
+        bra.s   .dst_ok
+.dst_gam:
+        movea.l d3,a1
+        adda.l  a4,a1
+.dst_ok:
+        ; Record timer bytes into SHC_CFG_ADDR
+        move.b  $22(a2),0(a3,d5.w)      ; init_time
+        move.b  $23(a2),4(a3,d5.w)      ; stage_bonus
+
+        ; Call shc_compile_one: a2=src_rec, a1=dst_buf, d3=game_ram_base, d4=start_stage
+        bsr.w   shc_compile_one
+
+        ; Point $7512 + d5*4 to d3
+        move.w  d5,d0
+        lsl.w   #2,d0
+        lea     ($007512).l,a0
+        adda.l  a4,a0
+        move.l  d3,(a0,d0.w)
+
+        addq.w  #1,d5
+        cmp.w   d7,d5
+        blt.w   .crs_lp
+
+        ; Fill unused $7512 slots with Course 0 pointer
+        lea     ($007512).l,a0
+        adda.l  a4,a0
+        move.l  (a0),d0
+.fill_7512:
+        cmpi.w  #4,d5
+        bge.s   .f7_ok
+        move.w  d5,d1
+        lsl.w   #2,d1
+        move.l  d0,(a0,d1.w)
+        addq.w  #1,d5
+        bra.s   .fill_7512
+.f7_ok:
+
+        ; 3. Patch per-stage biome switch ($0037ae: bra.s $37bc = $600c)
+        lea     ($0037ae).l,a0
+        adda.l  a4,a0
+        move.w  #$600c,(a0)
+
+        ; 4. Patch timer init hook ($001578: 6 B clr.b $7875.l -> jmp SHC_HOOK_BASE)
+        lea     (SHC_HOOK_BASE).l,a1
+        adda.l  a4,a1
+        ; Copy hook blob & relocate absolute target offsets
+        lea     shc_hooks_start(pc),a0
+        move.w  #(shc_hooks_end-shc_hooks_start)/2-1,d0
+.cp_hk: move.w  (a0)+,(a1)+
+        dbra    d0,.cp_hk
+
+        lea     ($001578).l,a0
+        adda.l  a4,a0
+        move.w  #$4ef9,(a0)
+        move.l  #SHC_HOOK_BASE,2(a0)
+
+        ; 5. For 1..3-course packs, patch course-select wrap ($0dae..$0db7 -> jmp hk_wrap)
+        cmpi.w  #4,d7
+        bge.s   .no_wrap
+        lea     ($000dae).l,a0
+        adda.l  a4,a0
+        move.w  #$4ef9,(a0)+
+        move.l  #SHC_HOOK_BASE+(hk_wrap-shc_hooks_start),(a0)+
+        move.l  #$4e714e71,(a0)
+.no_wrap:
+
+        ; 6. Direct launch for Test Drive only ($000904: 6 B -> jmp hk_start)
+        tst.b   d6
+        beq.s   .no_direct
+        lea     ($000904).l,a0
+        adda.l  a4,a0
+        move.w  #$4ef9,(a0)+
+        move.l  #SHC_HOOK_BASE+(hk_start-shc_hooks_start),(a0)
+.no_direct:
+
+        ; 7. Test Drive ESC (warm reset) / R (instant restart) / P (pause) hooks
+        tst.b   d6
+        beq.s   .no_test_hk
+        lea     ($0026dc).l,a0
+        adda.l  a4,a0
+        move.w  #$4ef9,(a0)+
+        move.l  #SHC_HOOK_BASE+(hk_pause-shc_hooks_start),(a0)
+        ; Note: $0065fc (Time Over) is bra.w $66ae, so patching $0066ae catches both!
+        lea     ($0066ae).l,a0
+        adda.l  a4,a0
+        move.w  #$4ef9,(a0)+
+        move.l  #SHC_HOOK_BASE+(hk_end-shc_hooks_start),(a0)
+.no_test_hk:
+
+        movem.l (sp)+,d0-d7/a0-a6
+        rts
+
+; shc_compile_one: a2=src SHC course rec, a1=dst buffer, d3=game RAM base, d4=start_stage
+shc_compile_one:
+        movem.l d0-d7/a0-a6,-(sp)
+        movea.l a1,a6                   ; dst base
+        moveq   #0,d5
+        move.b  $20(a2),d5              ; total stages
+        sub.w   d4,d5                   ; effective nstg
+        cmpi.w  #1,d5
+        bge.s   .co_st_ok
+        moveq   #1,d5
+.co_st_ok:
+        ; Header at +$00..+$33 (52 B); variable payload starts at +$34
+        lea     $34(a6),a0              ; write cursor inside dst
+        move.l  a0,d0
+        sub.l   a6,d0
+        add.l   d3,d0                   ; game RAM addr of +$00 string
+        move.l  d0,$00(a6)
+
+        ; Progress bar pairs: max(0, min(12, nstg-6))
+        move.w  d5,d1
+        subq.w  #6,d1
+        bpl.s   .co_p0
+        moveq   #0,d1
+.co_p0: cmpi.w  #12,d1
+        ble.s   .co_p1
+        moveq   #12,d1
+.co_p1: tst.w   d1
+        beq.s   .co_bar_done
+        subq.w  #1,d1
+.co_bar:
+        move.b  #$5b,(a0)+
+        move.b  #$5c,(a0)+
+        dbra    d1,.co_bar
+.co_bar_done:
+        move.b  #$47,(a0)+
+        move.b  #$80,(a0)+
+        move.b  #$16,(a0)+
+        move.b  #$06,(a0)+
+        move.b  #$01,(a0)+
+        ; +$04 points here (" 1000000")
+        move.l  a0,d0
+        sub.l   a6,d0
+        add.l   d3,d0
+        move.l  d0,$04(a6)
+        lea     str_hud_1m(pc),a3
+.co_1m: move.b  (a3)+,(a0)+
+        bne.s   .co_1m
+        subq.l  #1,a0
+        move.b  #$81,(a0)+
+        move.b  #$16,(a0)+
+        move.b  #$09,(a0)+
+        move.b  #$03,(a0)+
+        ; Course name (if start_stage > 0, prefix "Sxx ", clamp total <= 8 chars)
+        moveq   #7,d1
+        tst.w   d4
+        beq.s   .co_nm
+        move.b  #'S',(a0)+
+        move.w  d4,d0
+        addq.w  #1,d0
+        ext.l   d0
+        divu.w  #10,d0
+        addi.b  #'0',d0
+        move.b  d0,(a0)+
+        swap    d0
+        addi.b  #'0',d0
+        move.b  d0,(a0)+
+        move.b  #' ',(a0)+
+        moveq   #3,d1
+.co_nm: lea     $00(a2),a3
+.co_nc: move.b  (a3)+,d0
+        beq.s   .co_nend
+        move.b  d0,(a0)+
+        dbra    d1,.co_nc
+.co_nend:
+        clr.b   (a0)+
+
+        ; +$08 subtitle string
+        move.l  a0,d0
+        sub.l   a6,d0
+        add.l   d3,d0
+        move.l  d0,$08(a6)
+        move.b  #$16,(a0)+
+        move.b  #$89,(a0)+
+        move.b  #$07,(a0)+
+        move.b  #$82,(a0)+
+        lea     $10(a2),a3
+        moveq   #14,d1
+.co_sb: move.b  (a3)+,d0
+        beq.s   .co_sbe
+        move.b  d0,(a0)+
+        dbra    d1,.co_sb
+.co_sbe:
+        lea     str_rank_hdr(pc),a3
+.co_rh: move.b  (a3)+,(a0)+
+        bne.s   .co_rh
+        ; Even-align cursor
+        move.l  a0,d0
+        btst    #0,d0
+        beq.s   .co_al1
+        clr.b   (a0)+
+.co_al1:
+        ; +$0c shared high-score table, +$14 shared 8-word base palette
+        move.l  #SHC_HISCORE,$0c(a6)
+        move.l  #SHC_PAL_ADDR,$14(a6)
+
+        ; +$10 best-time buffer (nstg * 4 B of $ff)
+        move.l  a0,d0
+        sub.l   a6,d0
+        add.l   d3,d0
+        move.l  d0,$10(a6)
+        move.w  d5,d1
+        subq.w  #1,d1
+.co_bt: move.l  #$ffffffff,(a0)+
+        dbra    d1,.co_bt
+
+        ; +$18 per-stage themes (nstg * 14 B)
+        move.l  a0,d0
+        sub.l   a6,d0
+        add.l   d3,d0
+        move.l  d0,$18(a6)
+        move.w  d4,d0
+        mulu.w  #14,d0
+        lea     $30(a2,d0.w),a3
+        move.w  d5,d1
+        mulu.w  #14,d1
+        subq.w  #1,d1
+.co_th: move.b  (a3)+,(a0)+
+        dbra    d1,.co_th
+
+        ; +$1c road segments ((nstg * 8 + 2) * 2 B + run-out $ff,$00,$ff,$00)
+        move.l  a0,d0
+        sub.l   a6,d0
+        add.l   d3,d0
+        move.l  d0,$1c(a6)
+        move.w  d4,d0
+        lsl.w   #4,d0                   ; start_stage * 8 * 2
+        lea     $174(a2),a3
+        adda.w  d0,a3
+        move.w  d5,d1
+        lsl.w   #4,d1                   ; nstg * 8 * 2 bytes
+        subq.w  #1,d1
+.co_rd: move.b  (a3)+,(a0)+
+        dbra    d1,.co_rd
+        move.b  #$ff,(a0)+
+        clr.b   (a0)+
+        move.b  #$ff,(a0)+
+        clr.b   (a0)+
+
+        ; +$20 scenery patterns (nstg * 8 + 2 B)
+        move.l  a0,d0
+        sub.l   a6,d0
+        add.l   d3,d0
+        move.l  d0,$20(a6)
+        move.w  d4,d0
+        lsl.w   #3,d0
+        lea     $294(a2),a3
+        adda.w  d0,a3
+        move.w  d5,d1
+        lsl.w   #3,d1
+        subq.w  #1,d1
+.co_pt: move.b  (a3)+,(a0)+
+        dbra    d1,.co_pt
+        clr.b   (a0)+
+        clr.b   (a0)+
+
+        ; +$24 per-stage sprite slots (nstg * 9 B: 1,s1, 2,s2, 3,s3, 4,s4, $ff)
+        move.l  a0,d0
+        sub.l   a6,d0
+        add.l   d3,d0
+        move.l  d0,$24(a6)
+        move.w  d4,d0
+        lsl.w   #2,d0
+        lea     $12c(a2),a3
+        adda.w  d0,a3
+        move.w  d5,d1
+        subq.w  #1,d1
+.co_sl: move.b  #1,(a0)+
+        move.b  (a3)+,(a0)+
+        move.b  #2,(a0)+
+        move.b  (a3)+,(a0)+
+        move.b  #3,(a0)+
+        move.b  (a3)+,(a0)+
+        move.b  #4,(a0)+
+        move.b  (a3)+,(a0)+
+        move.b  #$ff,(a0)+
+        dbra    d1,.co_sl
+
+        ; +$28 num_stages.l, +$2c crowd_id.l, +$30 dummy preload ptr
+        move.l  d5,$28(a6)
+        moveq   #0,d0
+        move.b  $21(a2),d0
+        move.l  d0,$2c(a6)
+        move.l  a0,d0
+        sub.l   a6,d0
+        add.l   d3,d0
+        move.l  d0,$30(a6)
+        move.b  #$ff,(a0)+
+        move.b  #$ff,(a0)+
+        move.b  #$ff,(a0)+
+        clr.b   (a0)+
+
+        movem.l (sp)+,d0-d7/a0-a6
+        rts
+
+; Relocatable hook blob copied to SHC_HOOK_BASE ($016740)
+        even
+shc_hooks_start:
+; +$00: hk_timer (replaces $1578: sets per-course init_time & stage_bonus, runs clr.b $7875.w)
+hk_timer:
+        moveq   #0,d0
+        move.b  $7522.w,d0
+        andi.w  #3,d0
+        lea     SHC_CFG_ADDR.l,a0
+        move.b  0(a0,d0.w),$1592.w
+        move.b  4(a0,d0.w),$6437.w
+        clr.b   $7875.w
+        jmp     $157e.w
+
+; hk_wrap (replaces $0dae..$0db7 for 2..3-course packs)
+hk_wrap:
+        addq.b  #1,d5
+        cmp.b   (SHC_CFG_ADDR+9).l,d5
+        bcs.s   .hw_ok
+        moveq   #0,d5
+.hw_ok: jmp     $0d2e.w
+
+; hk_start (replaces $1530 for 1-course / Test Drive direct launch)
+hk_start:
+        lea     $0900.w,a7
+        clr.b   $7522.w
+        clr.b   $761e.w
+        clr.b   $761f.w
+        tst.b   (SHC_CFG_ADDR+10).l
+        beq.s   .hs_mus
+        st.b    $8293.l
+        move.b  (SHC_CFG_ADDR+8).l,$7523.w
+        jmp     $0f86.w
+.hs_mus:
+        jmp     $0dd0.w
+
+; hk_pause (replaces $26dc during Test Drive: ESC=warm reset to editor, R=instant restart, P=pause)
+hk_pause:
+        tst.b   $75ab.w                 ; ESC scancode $01
+        bne.s   hk_reset
+        tst.b   $75bd.w                 ; R scancode $13
+        bne.s   hk_restart
+        tst.b   $75c3.w                 ; P scancode $19
+        bne.s   .hp_do
+        rts
+.hp_do:
+        move.b  $7875.w,d0
+        move.w  d0,-(sp)
+        clr.b   $7875.w
+        movem.l d0-d7/a0-a4,-(sp)
+        moveq   #0,d0
+        moveq   #1,d6
+        moveq   #0,d7
+        jsr     $2010.w
+        movem.l (sp)+,d0-d7/a0-a4
+.hp_rel:
+        tst.b   $75c3.w
+        bne.s   .hp_rel
+.hp_wt:
+        tst.b   $75ab.w
+        bne.s   hk_reset
+        tst.b   $75bd.w
+        bne.w   hk_restart
+        tst.b   $75c3.w
+        beq.s   .hp_wt
+.hp_rel2:
+        tst.b   $75c3.w
+        bne.s   .hp_rel2
+        move.w  (sp)+,d0
+        move.b  d0,$7875.w
+        rts
+
+hk_restart:
+        tst.b   RT_BASE+(rt_tb_on-rt_start)
+        beq.s   .hr_notb
+        jsr     RT_BASE+(rt_tb_exit-rt_start)
+.hr_notb:
+        move.b  #$81,d0
+        jsr     $5e80.w
+        lea     $0900.w,a7
+        move.b  (SHC_CFG_ADDR+8).l,$7523.w
+        jmp     $0f86.w
+
+hk_reset:
+        trap    #0
+        move.w  #$2700,sr
+        move.b  #8,$ffff8800.w
+        clr.b   $ffff8802.w
+        move.b  #9,$ffff8800.w
+        clr.b   $ffff8802.w
+        move.b  #10,$ffff8800.w
+        clr.b   $ffff8802.w
+        ifd     ARCADE_2MB
+        jsr     RT_2MB_EXT+(rt2_stop_dma-rt2_start)
+        endc
+        clr.b   $fffffa07.w
+        clr.b   $fffffa09.w
+        clr.b   $fffffa13.w
+        clr.b   $fffffa15.w
+        clr.b   $fffffa1b.w
+        clr.l   $0420.w                 ; force clean TOS reset (no stale phystop/cookies)
+        clr.l   $0426.w                 ; clear resvalid (no stale HDDRIVER resvector jump!)
+        movea.l $0004.w,a0
+        jmp     (a0)
+
+; hk_end (Time Over / Course Clear during Test Drive: ESC -> editor, R/Space/Fire -> restart)
+hk_end:
+        move.b  #$81,d0
+        jsr     $5e80.w
+.he_wt:
+        tst.b   $75ab.w
+        bne.s   hk_reset
+        tst.b   $75bd.w
+        bne.w   hk_restart
+        tst.b   $75e3.w                 ; Space scancode $39
+        bne.w   hk_restart
+        tst.b   $761f.w                 ; Fire
+        bne.w   hk_restart
+        tst.b   $7641.w                 ; Joy fire
+        bmi.w   hk_restart
+        bra.s   .he_wt
+        even
+shc_hooks_end:
+
+shc_slot_addrs:
+        dc.l    SHC_SLOT0, SHC_SLOT1, SHC_SLOT2, SHC_SLOT3
+shc_base_pal:
+        dc.w    $0530,$0334,$0005,$0556,$0346,$0420,$0030,$0563
+str_hud_1m:
+        dc.b    " 1000000",0
+str_rank_hdr:
+        dc.b    $16,$82,$09,$83,"RANK  SCORE  NAME   TIME",0
+        even
 
 ; ---------------------------------------------------------------------------
 ; gemdos_load: a0 = filename, a1 = dest, d0 = max bytes -> d0 = bytes read (<0 err)
@@ -299,6 +2089,24 @@ install_rt_and_boot:
 .cp_rt: move.l  (a0)+,(a1)+
         dbra    d0,.cp_rt
 
+        ifd     ARCADE_2MB
+        ; Redirect Shifter away from TOS's 2 MB screen ($1f8000) before copying RT_2MB_EXT ($1f4000)
+        lea     $ffff8200.w,a0
+        move.w  #$0f00,d0
+        movep.w d0,1(a0)
+        cmpi.l  #$00010000,hw_vdo
+        blo.s   .r2_sh_ok
+        clr.b   $ffff820d.w
+.r2_sh_ok:
+        lea     rt2_start(pc),a0
+        lea     RT_2MB_EXT,a1
+        move.l  #(rt2_end-rt2_start+3)/4-1,d0
+.cp_rt2:
+        move.l  (a0)+,(a1)+
+        dbra    d0,.cp_rt2
+        move.b  ldr_dma_en(pc),RT_2MB_EXT+(rt2_dma_en-rt2_start)
+        endc
+
         ; Copy detected hardware info & boot parameters into RT_BASE vars
         move.l  hw_vdo(pc),RT_BASE+(rt_vdo-rt_start)
         move.l  hw_mch(pc),RT_BASE+(rt_mch-rt_start)
@@ -327,6 +2135,19 @@ install_rt_and_boot:
 .cp_dir:
         move.l  (a0)+,(a1)+
         dbra    d0,.cp_dir
+
+        ; Copy custom Course 3 buffer (if compiled) into $0eb800 (above STAGE_1M_GAM end $0eb200!)
+        ; and rt_boot_finish moves it -> SHC_SLOT3 ($0e3a00) after step 7 clears free RAM.
+        clr.b   RT_BASE+(rt_has_s3-rt_start)
+        tst.b   ldr_has_slot3
+        beq.s   .no_s3
+        move.b  #1,RT_BASE+(rt_has_s3-rt_start)
+        lea     ldr_slot3_buf,a0
+        lea     $0eb800.l,a1
+        move.w  #(1120/4)-1,d0
+.cp_s3: move.l  (a0)+,(a1)+
+        dbra    d0,.cp_s3
+.no_s3:
 
         ; Zero all mutable patch state cells unconditionally
         clr.l   RT_BASE+(rt_frame_cnt-rt_start)
@@ -489,6 +2310,11 @@ rt_boot_finish:
 .dat_in_place:
 
         ; 7. Clear free 1 MB gap ($04828e+dat_len .. RT_BASE), erasing 1 MB staging
+        ;    (preserve temporary Course 3 staging at $0eb800..$0ebc60 until relocated to $0e3a00)
+        ;    (on ARCADE_2MB, SHOEXTLO.DAT occupies $0a5200..$0cdfff, so start clearing at $0ce000!)
+        ifd     ARCADE_2MB
+        lea     FM_TIERS_BASE,a0
+        else
         lea     CHUNK_BASE,a0
         move.l  rt_dat_len(pc),d0
         addq.l  #1,d0
@@ -499,7 +2325,8 @@ rt_boot_finish:
         beq.s   .cf_aligned
         clr.w   (a0)+
 .cf_aligned:
-        lea     RT_BASE,a1
+        endc
+        lea     $0eb800.l,a1
         moveq   #0,d0
 .clr_free:
         cmpa.l  a1,a0
@@ -507,6 +2334,23 @@ rt_boot_finish:
         move.l  d0,(a0)+
         bra.s   .clr_free
 .free_ok:
+        tst.b   RT_BASE+(rt_has_s3-rt_start)
+        beq.s   .s3_done
+        lea     $0eb800.l,a0
+        lea     SHC_SLOT3.l,a1
+        move.w  #(1120/4)-1,d0
+.mv_s3: move.l  (a0)+,(a1)+
+        dbra    d0,.mv_s3
+.s3_done:
+        lea     $0eb800.l,a0
+        lea     RT_BASE,a1
+        moveq   #0,d0
+.clr_tail:
+        cmpa.l  a1,a0
+        bhs.s   .tail_ok
+        move.l  d0,(a0)+
+        bra.s   .clr_tail
+.tail_ok:
 
         ; 7b. Populate M4_LUT_BASE[0..255] = (b<<24)|(b<<16)|(b<<8)|b for movep.l masking
         lea     M4_LUT_BASE.l,a0
@@ -575,8 +2419,14 @@ rt_boot_finish:
         ; 9. Build pre-shifted rival bike tables BEFORE in-place sprite conversion,
         ;    then convert non-flipped sprites in-place to bit-15 hybrid pair format
         ;    and emit 8-px-shifted copies for odd-X player bike sprites.
+        ifd     ARCADE_2MB
+        jsr     RT_2MB_EXT+(rt2_init_pre-rt2_start)
+        endc
         bsr.w   rt_build_preshifts
         bsr.w   rt_convert_all_sprites
+        ifd     ARCADE_2MB
+        jsr     RT_2MB_EXT+(rt2_init_post-rt2_start)
+        endc
 
         ; 10. Falcon 030 DMA sound crossbar init (bus-error safe)
         move.l  rt_vdo(pc),d0
@@ -834,6 +2684,27 @@ rt_boot_finish:
         clr.b   RT_BASE+(rt_tb_latched-rt_start)
         st.b    RT_BASE+(rt_tb_ready-rt_start)
         move.b  #1,RT_BASE+(rt_tb_draw-rt_start)
+
+        ; 11b. Drain & master-reset IKBD ACIA (plus pending MIDI IRQ)
+        ;      and patch $00172c so HANGON.GAM also clears ACIA right before enabling IERB bit 6.
+        move.w  #$4eb9,$00172c.w        ; jsr rt_acia_clean (6 B)
+        move.l  #RT_BASE+(rt_acia_clean-rt_start),$00172e.w
+        move.w  #$4e71,$001732.w        ; nop (2 B -> 8 B exact over bset #6,$fffffa15.l)
+        moveq   #63,d0
+.drain_ikbd:
+        move.b  $fffffc00.w,d1
+        andi.b  #$a1,d1                 ; IRQ | OVRN | RDRF
+        beq.s   .ikbd_ok
+        move.b  $fffffc02.w,d1
+        dbra    d0,.drain_ikbd
+.ikbd_ok:
+        move.b  #$03,$fffffc00.w        ; 6850 ACIA master reset
+        move.b  #$96,$fffffc00.w        ; restore divide/64, 8N1, RX IRQ on
+        btst    #7,$fffffc04.w          ; also clear pending MIDI ACIA /IRQ (shares GPIP4)
+        beq.s   .midi_ok
+        move.b  $fffffc06.w,d1
+.midi_ok:
+        move.b  #$bf,$fffffa11.w        ; clear pending MFP ACIA ISRB (bit 6 = 0, others = 1)
 
         ; 12. Flush 68020-060 I+D caches & enter Super Hang-On at $000900
         bsr.w   rt_cflush_sup
@@ -1952,6 +3823,9 @@ rt_tb_exit:
 .tx_wv2:
         tst.b   $007668.w
         bne.s   .tx_wv2
+        ifd     ARCADE_2MB
+        jsr     RT_2MB_EXT+(rt2_stop_sfx_only-rt2_start)
+        endc
         move.w  #$0300,sr
         movem.l (sp)+,d0-d1/a0-a1
         rts
@@ -1993,7 +3867,11 @@ rt_title_credit:
         rts
 
 rt_credit_str:
-        dc.b    $16,$88,$17,$81,"ENHANCED BY DAD PRG V1;0",0
+        ifd     ARCADE_2MB
+        dc.b    $16,$86,$17,$81,"ARCADE 2MB  BY DAD PRG V2;0",0
+        else
+        dc.b    $16,$88,$17,$81,"ENHANCED BY DAD PRG V1;1",0
+        endc
         even
 
 ; ---------------------------------------------------------------------------
@@ -2117,6 +3995,9 @@ rt_draw_rival:
         bne.s   .dr_have_w
         rts
 .dr_have_w:
+        ifd     ARCADE_2MB
+        jsr     RT_2MB_EXT+(rt2_check_pass_sfx-rt2_start)
+        endc
         ; Exact 1-pixel screen X using $3e64..$3e84 formula
         move.w  d0,-(sp)                ; save table idx
         move.w  d3,-(sp)                ; save w_orig
@@ -4817,6 +6698,14 @@ rt_ym_ch_loop:
         ble.s   .ym_vo_wr
         moveq   #$f,d0
 .ym_vo_wr:
+        ifd     ARCADE_2MB
+        tst.w   RT_2MB_EXT+(rt2_aud_running-rt2_start)
+        beq.s   .ym_vo_full
+        subq.w  #5,d0
+        bpl.s   .ym_vo_full
+        moveq   #0,d0
+.ym_vo_full:
+        endif
         move.b  d2,d1
         addq.b  #8,d1
         move.b  d1,(a1)
@@ -5900,6 +7789,23 @@ rt_cflush_sup:
         movem.l (sp)+,d0-d1/a0-a3
         rts
 
+; Resident hook at $00172c (runs right after HANGON.GAM sends its IKBD init commands,
+; before $1734 enables IERB bit 6): drain stale IKBD/MIDI bytes so GPIP4 /IRQ releases.
+rt_acia_clean:
+        moveq   #31,d0
+.rac_l: move.b  $fffffc00.w,d1
+        andi.b  #$a1,d1                 ; IRQ | OVRN | RDRF
+        beq.s   .rac_ok
+        move.b  $fffffc02.w,d1
+        dbra    d0,.rac_l
+.rac_ok:
+        btst    #7,$fffffc04.w
+        beq.s   .rac_m
+        move.b  $fffffc06.w,d1
+.rac_m: move.b  #$bf,$fffffa11.w        ; clear MFP ACIA ISRB bit 6
+        bset    #6,$fffffa15.l          ; original $172c instruction
+        rts
+
 ; ---------------------------------------------------------------------------
 ; Resident runtime variables (relocated inside RT_BASE)
 ; ---------------------------------------------------------------------------
@@ -5936,6 +7842,7 @@ rt_tb_latched:      dc.b    0
 rt_tb_ready:        dc.b    $ff
 rt_tb_draw:         dc.b    1
 rt_tc_odd:          dc.b    0
+rt_has_s3:          dc.b    0
 rt_hud_sp_mask:     dc.b    0
 rt_hud_tm_mask:     dc.b    0
 rt_hud_1buf:        dc.b    0
@@ -5956,15 +7863,1822 @@ rt_rival_origw:     ds.b    RIVAL_NTBL*RIVAL_NSCALES
         even
 rt_end:
 
+        ifd     ARCADE_2MB
+; ---------------------------------------------------------------------------
+; 2 MB+ Arcade Edition Relocatable Extension Runtime (RT_2MB_EXT = $1f4000)
+; Includes real Sega Arcade Music (YM2151 + SegaPCM 5-ch Mono / 6-ch Stereo)
+; ---------------------------------------------------------------------------
+CH_SAMP_PTR     equ     0
+CH_SAMP_LEN     equ     4
+CH_LOOP_PTR     equ     8
+CH_LOOP_LEN     equ     12
+CH_POS_INT      equ     16
+CH_POS_FRAC     equ     18
+CH_STEP_INT     equ     20
+CH_STEP_FRAC    equ     22
+CH_BASE_TIER    equ     24
+CH_CUR_TIER     equ     25
+CH_ACTIVE       equ     26
+CH_INST         equ     27
+CH_TRK_PTR      equ     28
+CH_TRK_LOOP     equ     32
+CH_TRK_REM      equ     36
+CH_VOL_CUR      equ     38
+CH_DECAY        equ     40
+CH_SUST         equ     42
+CH_SIZE         equ     48
+
+DMA_CTRL        equ     $ffff8901
+DMA_START_HI    equ     $ffff8903
+DMA_START_MID   equ     $ffff8905
+DMA_START_LO    equ     $ffff8907
+DMA_CNT_HI      equ     $ffff8909
+DMA_CNT_MID     equ     $ffff890b
+DMA_CNT_LO      equ     $ffff890d
+DMA_END_HI      equ     $ffff890f
+DMA_END_MID     equ     $ffff8911
+DMA_END_LO      equ     $ffff8913
+DMA_MODE        equ     $ffff8921
+MW_DATA         equ     $ffff8922
+MW_MASK         equ     $ffff8924
+
+MONO_SLOT_B     equ     126             ; even! 8 x 126 = 1,008 B (99.34 slots/s @ 12,517 Hz)
+MONO_RING_B     equ     1008
+STEREO_SLOT_B   equ     250             ; 125 stereo frames! 8 x 250 = 2,000 B (100.14 slots/s)
+STEREO_RING_B   equ     2000
+
+        even
+rt2_start:
+rt2_dma_en:         dc.b    0           ; +0
+rt2_stereo_mode:    dc.b    0           ; +1 (0=5ch Mono STE, 1=6ch Warm Stereo MegaSTE/TT/Falcon)
+rt2_aud_running:    dc.w    0           ; +2
+rt2_aud_busy:       dc.b    0           ; +4
+rt2_sfx_prio:       dc.b    0           ; +5
+rt2_cur_song:       dc.w    -1          ; +6
+rt2_dma_wr_slot:    dc.w    0           ; +8
+rt2_song_speed:     dc.w    0           ; +10
+rt2_tick_acc:       dc.w    0           ; +12
+rt2_pending_sfx:    dc.w    -1          ; +14 (User-mode lock-free trigger slot)
+rt2_num_songs:      dc.w    0           ; +16
+rt2_ext_ok:         dc.w    0           ; +18
+rt2_last_pass:      dc.l    0           ; +20
+rt2_last_skid:      dc.l    0           ; +24
+rt2_sfx_plays:      dc.l    0           ; +28
+rt2_songs_started:  dc.l    0           ; +32
+rt2_dma_ticks:      dc.l    0           ; +36
+rt2_last_reb:       dc.l    0           ; +40
+rt2_inst_tbl_ptr:   dc.l    0           ; +44
+rt2_drum_tbl_ptr:   dc.l    0           ; +48
+rt2_song_tbl_ptr:   dc.l    0           ; +52
+rt2_step_tbl_ptr:   dc.l    0           ; +56
+rt2_ext_bg_tbl:     ds.l    17          ; BG 0..16
+rt2_ext_sky_tbl:    ds.l    24          ; SKY 0..23
+rt2_ext_spr_tbl:    ds.l    47          ; SPR 0..46
+rt2_crash_tbl:      ds.b    8*8         ; 8 x [x.w, y.w, ptr.l]
+rt2_pcm_tbl:        ds.b    6*12        ; 6 slots: CRASH, ENGINE(loop), SKID, START_HI, START_LO, PASS
+rt2_inst_tier_ptr:  ds.l    8*6         ; 48 ptrs to boot-expanded FM waveforms in FM_TIERS_BASE
+rt2_ch_tbl:         ds.b    7*CH_SIZE   ; 336 B (Ch 0..3 FM, Ch 4 Drums, Ch 5 SFX, Ch 6 Engine)
+rt2_mix_center:     ds.b    128         ; even-aligned center bus for Stereo mode
+rt2_dma_ring:       ds.b    2048        ; even-aligned DMA ring (1008 B mono / 2000 B stereo)
+rt2_slot_alias:     dc.b    0,7,15,20,21
+rt2_tier_scales:    dc.b    15,24,33,42,52,64
+        even
+
+; rt2_init_pre: relocate SH2L + SH2H tables & install arcade bikes BEFORE rt_build_preshifts
+rt2_init_pre:
+        movem.l d0-d7/a0-a6,-(sp)
+        clr.w   RT_2MB_EXT+(rt2_ext_ok-rt2_start)
+        lea     SHOEXT_LO_BASE,a4
+        cmpi.l  #'SH2L',(a4)
+        bne.w   .ip_done
+        lea     SHOEXT_HI_BASE,a5
+        cmpi.l  #'SH2H',(a5)
+        bne.w   .ip_done
+        move.w  #1,RT_2MB_EXT+(rt2_ext_ok-rt2_start)
+
+        ; 1. Relocate PCM SFX directory (6 balanced samples)
+        move.l  $08(a4),d0              ; pcm_dir_off
+        lea     2(a4,d0.l),a0           ; skip count.w
+        move.l  $0c(a4),d5              ; pcm_dat_off
+        add.l   #SHOEXT_LO_BASE,d5      ; abs base of pcm_dat
+        lea     RT_2MB_EXT+(rt2_pcm_tbl-rt2_start),a1
+        moveq   #5,d7
+.ip_pcm:
+        move.l  (a0)+,d0                ; rel offset
+        move.l  (a0)+,d1                ; len bytes
+        move.w  (a0)+,d2                ; loop flag
+        addq.l  #2,a0                   ; pad
+        add.l   d5,d0                   ; abs start
+        move.l  d0,(a1)+
+        add.l   d1,d0                   ; abs end
+        move.l  d0,(a1)+
+        move.w  d2,(a1)+
+        clr.w   (a1)+
+        dbra    d7,.ip_pcm
+
+        ; 2. Relocate horizons table BG 0..8 (from $8cac) + BG 9..16 (from SH2L)
+        lea     $008cac.l,a0
+        lea     RT_2MB_EXT+(rt2_ext_bg_tbl-rt2_start),a1
+        moveq   #8,d7
+.ip_bg0:
+        move.l  (a0)+,(a1)+
+        dbra    d7,.ip_bg0
+        move.l  $10(a4),d0              ; hor_tbl_off
+        lea     (a4,d0.l),a0
+        moveq   #7,d7
+.ip_bg1:
+        move.l  (a0)+,d1
+        add.l   #SHOEXT_LO_BASE,d1
+        move.l  d1,(a1)+
+        dbra    d7,.ip_bg1
+
+        ; 3. Relocate sky gradient table SKY 0..9 (from $9a1c) + SKY 10..23 (from SH2L)
+        lea     $009a1c.l,a0
+        lea     RT_2MB_EXT+(rt2_ext_sky_tbl-rt2_start),a1
+        moveq   #9,d7
+.ip_sk0:
+        move.l  (a0)+,(a1)+
+        dbra    d7,.ip_sk0
+        move.l  $14(a4),d0              ; sky_tbl_off
+        lea     (a4,d0.l),a0
+        moveq   #13,d7
+.ip_sk1:
+        move.l  (a0)+,d1
+        add.l   #SHOEXT_LO_BASE,d1
+        move.l  d1,(a1)+
+        dbra    d7,.ip_sk1
+
+        ; 4. Relocate roadside sprite table SPR 0..31 (from $8d10) + 20 new from SH2H
+        lea     $008d10.l,a0
+        lea     RT_2MB_EXT+(rt2_ext_spr_tbl-rt2_start),a1
+        moveq   #31,d7
+.ip_sp0:
+        move.l  (a0)+,(a1)+
+        dbra    d7,.ip_sp0
+        moveq   #14,d7
+.ip_spz:
+        move.l  #$00008e84,(a1)+        ; init 32..46 to dummy sentinel
+        dbra    d7,.ip_spz
+        move.w  4(a5),d7                ; SH2H count (20)
+        lea     8(a5),a0
+        lea     RT_2MB_EXT+(rt2_ext_spr_tbl-rt2_start),a1
+        subq.w  #1,d7
+.ip_sp1:
+        move.w  (a0)+,d0                ; slot_id
+        addq.l  #2,a0                   ; pad
+        move.l  (a0)+,d1                ; rel off
+        cmpi.w  #46,d0
+        bhi.s   .ip_spn
+        add.l   #SHOEXT_HI_BASE,d1
+        lsl.w   #2,d0
+        move.l  d1,(a1,d0.w)
+.ip_spn:
+        dbra    d7,.ip_sp1
+
+        ; 5. Install arcade Player Bike (7 poses -> $01ba68, exact symmetric 8-px X)
+        move.l  $18(a4),d0              ; ply_tbl_off
+        lea     (a4,d0.l),a0
+        lea     $01ba68.l,a1
+        moveq   #6,d7
+.ip_ply:
+        move.w  (a0)+,(a1)+
+        move.w  (a0)+,(a1)+
+        move.l  (a0)+,d1
+        add.l   #SHOEXT_LO_BASE,d1
+        move.l  d1,(a1)+
+        dbra    d7,.ip_ply
+
+        ; 5b. Relocate 8-frame arcade Crash/Tumble table -> rt2_crash_tbl
+        move.l  $1c(a4),d0              ; cr_tbl_off
+        lea     (a4,d0.l),a0
+        lea     RT_2MB_EXT+(rt2_crash_tbl-rt2_start),a1
+        moveq   #7,d7
+.ip_cr:
+        move.w  (a0)+,(a1)+
+        move.w  (a0)+,(a1)+
+        move.l  (a0)+,d1
+        add.l   #SHOEXT_LO_BASE,d1
+        move.l  d1,(a1)+
+        dbra    d7,.ip_cr
+
+        ; 6. Install arcade Rival Bikes (center $1bb80 + 4 liveries x ST/LN -> $89cc[0..7])
+        move.l  $20(a4),d0              ; r1_tbl_off (25 x u32)
+        lea     (a4,d0.l),a0
+        lea     $01bb80.l,a1
+        moveq   #24,d7
+.ip_r1:
+        move.l  (a0)+,d1
+        add.l   #SHOEXT_LO_BASE,d1
+        move.l  d1,(a1)+
+        dbra    d7,.ip_r1
+
+        move.l  $24(a4),d0              ; r8_tbl_off (8 x 25 x u32)
+        lea     (a4,d0.l),a0
+        lea     $0089cc.l,a2
+        moveq   #7,d6
+.ip_r8t:
+        movea.l (a2)+,a1
+        moveq   #24,d7
+.ip_r8s:
+        move.l  (a0)+,d1
+        add.l   #SHOEXT_LO_BASE,d1
+        move.l  d1,(a1)+
+        dbra    d7,.ip_r8s
+        dbra    d6,.ip_r8t
+.ip_done:
+        movem.l (sp)+,d0-d7/a0-a6
+        rts
+
+; rt2_init_post: convert 20 new roadside sprites, patch hooks & start Sega arcade audio
+rt2_init_post:
+        movem.l d0-d7/a0-a6,-(sp)
+        tst.w   RT_2MB_EXT+(rt2_ext_ok-rt2_start)
+        beq.w   .ipo_done
+
+        ; 1. Convert all 20 SH2H roadside sprite chunks in-place to bit-15 hybrid format
+        lea     SHOEXT_HI_BASE,a4
+        move.w  4(a4),d6                ; count (20)
+        lea     8(a4),a4
+        subq.w  #1,d6
+.ipo_sc:
+        addq.l  #4,a4
+        move.l  (a4)+,d0
+        add.l   #SHOEXT_HI_BASE,d0
+        movea.l d0,a3
+        moveq   #24,d7
+.ipo_ss:
+        move.w  d7,d0
+        lsl.w   #2,d0
+        movea.l a3,a0
+        adda.l  (a3,d0.w),a0
+        tst.w   (a0)
+        bmi.s   .ipo_sn
+        jsr     RT_BASE+(rt_convert_sprite_inplace-rt_start)
+.ipo_sn:
+        dbra    d7,.ipo_ss
+        dbra    d6,.ipo_sc
+
+        ; 1b. Convert all 8 arcade Crash/Tumble sprites in-place to bit-15 hybrid format
+        lea     RT_2MB_EXT+(rt2_crash_tbl-rt2_start),a3
+        moveq   #7,d7
+.ipo_cr:
+        movea.l 4(a3),a0
+        tst.w   (a0)
+        bmi.s   .ipo_crn
+        jsr     RT_BASE+(rt_convert_sprite_inplace-rt_start)
+.ipo_crn:
+        addq.l  #8,a3
+        dbra    d7,.ipo_cr
+
+        ; 2. Patch sky table pointer ($0059b4 = addi.l #$9a1c,d0 -> imm32 at $0059b6!)
+        move.l  #RT_2MB_EXT+(rt2_ext_sky_tbl-rt2_start),$0059b6.w
+
+        ; 3. Patch horizon BG lookup ($0059e4..$0059eb = 8 B)
+        move.w  #$4eb9,$0059e4.w
+        move.l  #RT_2MB_EXT+(rt2_get_bg_a1-rt2_start),$0059e6.w
+        move.w  #$4e71,$0059ea.w
+
+        ; 4. Patch stage sprite slot loader ($002ae0 = lea $8d10(pc),a2 -> jmp rt2_stage_sprites)
+        move.w  #$4ef9,$002ae0.w
+        move.l  #RT_2MB_EXT+(rt2_stage_sprites-rt2_start),$002ae2.w
+
+        ; 5. NOP old ST wheel/brake overlays & disable old boost exhaust over arcade player bike
+        lea     $0032e8.w,a0
+        move.l  #$4e714e71,(a0)+
+        move.l  #$4e714e71,(a0)+
+        move.w  #$4e71,(a0)+
+        lea     $0032fa.w,a0
+        move.l  #$4e714e71,(a0)+
+        move.l  #$4e714e71,(a0)+
+        move.w  #$4e71,(a0)+
+        move.w  #$4e75,$00339a.w
+
+        ; 5b. Hook 8-frame arcade Crash/Tumble animation ($0034a6..$0034ad -> $0034be)
+        move.w  #$4eb9,$0034a6.w
+        move.l  #RT_2MB_EXT+(rt2_get_crash_spr-rt2_start),$0034a8.w
+        move.w  #$6010,$0034ac.w
+
+        ; 6. Hook Music trigger ($001fe0), VBL tail ($001acc), SFX ($00201a) & YM vol ($00224a)
+        move.w  #$4ef9,$001fe0.w
+        move.l  #RT_2MB_EXT+(rt2_music_hook-rt2_start),$001fe2.w
+        move.w  #$4ef9,$001acc.w
+        move.l  #RT_2MB_EXT+(rt2_vbl_tail-rt2_start),$001ace.w
+        move.w  #$4ef9,$00201a.w
+        move.l  #RT_2MB_EXT+(rt2_sfx_hook-rt2_start),$00201c.w
+        move.w  #$4ef9,$00224a.w
+        move.l  #RT_2MB_EXT+(rt2_ym_vol_hook-rt2_start),$00224c.w
+
+        ; 7. Clear diagnostic state & launch Sega Arcade DMA Audio Engine
+        clr.b   RT_2MB_EXT+(rt2_sfx_prio-rt2_start)
+        clr.l   RT_2MB_EXT+(rt2_last_pass-rt2_start)
+        clr.l   RT_2MB_EXT+(rt2_last_skid-rt2_start)
+        clr.l   RT_2MB_EXT+(rt2_last_reb-rt2_start)
+        clr.l   RT_2MB_EXT+(rt2_sfx_plays-rt2_start)
+        clr.l   RT_2MB_EXT+(rt2_songs_started-rt2_start)
+        clr.l   RT_2MB_EXT+(rt2_dma_ticks-rt2_start)
+        move.w  #-1,RT_2MB_EXT+(rt2_pending_sfx-rt2_start)
+        bsr.w   rt2_audio_init
+.ipo_done:
+        movem.l (sp)+,d0-d7/a0-a6
+        rts
+
+; ---------------------------------------------------------------------------
+; Graphics helpers (horizon, crash, stage sprites)
+; ---------------------------------------------------------------------------
+rt2_get_bg_a1:
+        cmpi.w  #16*4,d0
+        bls.s   .gb_ok
+        moveq   #0,d0
+.gb_ok:
+        lea     rt2_ext_bg_tbl(pc),a1
+        movea.l (a1,d0.w),a1
+        rts
+
+rt2_get_crash_spr:
+        divu.w  #50,d0
+        andi.w  #7,d0
+        lsl.w   #3,d0
+        lea     rt2_crash_tbl(pc),a0
+        move.w  (a0,d0.w),d1
+        movea.l 4(a0,d0.w),a0
+        rts
+
+rt2_stage_sprites:
+        movem.l d2-d4/a3-a4,-(sp)
+        lea     $008d10.l,a2
+        lea     rt2_ext_spr_tbl(pc),a3
+.ss_lp:
+        moveq   #0,d0
+        moveq   #0,d1
+        move.b  (a0)+,d0
+        bmi.s   .ss_done
+        move.b  (a0)+,d1
+        cmpi.w  #4,d0
+        bhi.s   .ss_lp
+        cmpi.w  #46,d1
+        bls.s   .ss_idok
+        moveq   #4,d1
+.ss_idok:
+        move.w  d1,d2
+        lsl.w   #2,d2
+        move.l  (a3,d2.w),d2
+        lea     rt2_slot_alias(pc),a4
+        moveq   #0,d3
+        move.b  (a4,d0.w),d3
+        move.w  d3,d4
+        lsl.w   #2,d4
+        move.l  d2,(a2,d4.w)
+        cmpi.l  #$00008e84,d2
+        bne.s   .ss_act
+        move.b  #$ff,0(a1,d0.w)
+        bra.s   .ss_lp
+.ss_act:
+        move.b  d3,0(a1,d0.w)
+        bra.s   .ss_lp
+.ss_done:
+        move.l  a0,$0085ca.l
+        movem.l (sp)+,d2-d4/a3-a4
+        rts
+
+; ---------------------------------------------------------------------------
+; LMC1992 Microwire helper (bus-error safe, >=60 us delay for Mega STE cache)
+; ---------------------------------------------------------------------------
+rt2_mw_write:
+        movem.l d1/a0-a2,-(sp)
+        movea.l $8.w,a1
+        lea     .mw_berr(pc),a0
+        move.l  a0,$8.w
+        movea.l sp,a2
+        move.w  #$07ff,MW_MASK.w
+        move.w  d0,MW_DATA.w
+        move.w  #128,d1
+.mw_dly:
+        nop
+        dbra    d1,.mw_dly
+        move.w  #512,d1
+.mw_wait:
+        cmpi.w  #$07ff,MW_MASK.w
+        beq.s   .mw_done
+        dbra    d1,.mw_wait
+.mw_berr:
+        movea.l a2,sp
+.mw_done:
+        move.l  a1,$8.w
+        movem.l (sp)+,d1/a0-a2
+        rts
+
+; ---------------------------------------------------------------------------
+; rt2_audio_init: boot-expand 8 FM x 6 tiers -> $0ce000 & start DMA ring
+; ---------------------------------------------------------------------------
+rt2_audio_init:
+        movem.l d0-d7/a0-a6,-(sp)
+        clr.w   RT_2MB_EXT+(rt2_aud_running-rt2_start)
+        move.w  #-1,RT_2MB_EXT+(rt2_cur_song-rt2_start)
+        clr.b   RT_2MB_EXT+(rt2_aud_busy-rt2_start)
+        clr.w   RT_2MB_EXT+(rt2_song_speed-rt2_start)
+        clr.w   RT_2MB_EXT+(rt2_tick_acc-rt2_start)
+        clr.w   RT_2MB_EXT+(rt2_num_songs-rt2_start)
+
+        lea     RT_2MB_EXT+(rt2_ch_tbl-rt2_start),a0
+        moveq   #(7*CH_SIZE/4)-1,d0
+.ai_zch:
+        clr.l   (a0)+
+        dbra    d0,.ai_zch
+
+        tst.b   RT_2MB_EXT+(rt2_dma_en-rt2_start)
+        beq.w   .ai_done
+        tst.w   RT_BASE+(rt_has_dma-rt_start)
+        beq.w   .ai_done
+        cmpi.l  #'SHAM',SHOMUS_BASE
+        bne.w   .ai_done
+
+        ; Cache 'SHAM' table pointers
+        lea     SHOMUS_BASE,a4
+        move.w  $0a(a4),RT_2MB_EXT+(rt2_num_songs-rt2_start)
+        move.l  $10(a4),d0
+        add.l   #SHOMUS_BASE,d0
+        move.l  d0,RT_2MB_EXT+(rt2_inst_tbl_ptr-rt2_start)
+        move.l  $14(a4),d0
+        add.l   #SHOMUS_BASE,d0
+        move.l  d0,RT_2MB_EXT+(rt2_drum_tbl_ptr-rt2_start)
+        move.l  $18(a4),d0
+        add.l   #SHOMUS_BASE,d0
+        move.l  d0,RT_2MB_EXT+(rt2_song_tbl_ptr-rt2_start)
+        move.l  $1c(a4),d0
+        add.l   #SHOMUS_BASE,d0
+        move.l  d0,RT_2MB_EXT+(rt2_step_tbl_ptr-rt2_start)
+
+        ; Select 5-ch Mono (8 MHz STE / 8 MHz Mega STE) vs 6-ch Warm Stereo (16 MHz+!)
+        move.b  #1,RT_2MB_EXT+(rt2_stereo_mode-rt2_start)
+        tst.w   RT_BASE+(rt_ste_blt-rt_start)
+        beq.s   .ai_chk_mste
+        clr.b   RT_2MB_EXT+(rt2_stereo_mode-rt2_start)
+        bra.s   .ai_mode_ok
+.ai_chk_mste:
+        cmpi.l  #$00010010,RT_BASE+(rt_mch-rt_start)
+        bne.s   .ai_mode_ok
+        btst.b  #0,$ffff8e21.w          ; bit 0 = 16 MHz enabled on Mega STE
+        bne.s   .ai_mode_ok
+        clr.b   RT_2MB_EXT+(rt2_stereo_mode-rt2_start)
+.ai_mode_ok:
+
+        ; Expand 8 FM instruments x 6 amplitude tiers (73,728 B) -> FM_TIERS_BASE ($0ce000)
+        movea.l RT_2MB_EXT+(rt2_inst_tbl_ptr-rt2_start),a2
+        lea     FM_TIERS_BASE,a3
+        lea     RT_2MB_EXT+(rt2_inst_tier_ptr-rt2_start),a5
+        moveq   #7,d7                   ; 8 instruments
+.ai_ilp:
+        move.l  (a2),d0                 ; src_off
+        add.l   #SHOMUS_BASE,d0
+        movea.l d0,a6                   ; src wave (1,536 B)
+        lea     rt2_tier_scales(pc),a1
+        moveq   #5,d6                   ; 6 tiers (0..5)
+.ai_tlp:
+        move.l  a3,(a5)+                ; record rt2_inst_tier_ptr[inst*6 + tier]
+        moveq   #0,d3
+        move.b  (a1)+,d3                ; scale (15..64)
+        movea.l a6,a0
+        move.w  #1535,d4
+.ai_slp:
+        move.b  (a0)+,d0
+        ext.w   d0
+        muls.w  d3,d0
+        asr.w   #6,d0
+        move.b  d0,(a3)+
+        dbra    d4,.ai_slp
+        dbra    d6,.ai_tlp
+        lea     12(a2),a2               ; next inst_tbl entry
+        dbra    d7,.ai_ilp
+
+        ; Clear 2,048 B DMA ring buffer
+        lea     RT_2MB_EXT+(rt2_dma_ring-rt2_start),a0
+        move.w  #511,d0
+.ai_cr:
+        clr.l   (a0)+
+        dbra    d0,.ai_cr
+
+        ; LMC1992 Microwire init (0 dB Master/L/R, Mix = DMA + YM2149 PSG)
+        ; Skip on TT030 ($0002xxxx) & Falcon 030 ($0003xxxx)
+        cmpi.l  #$00020000,RT_BASE+(rt_vdo-rt_start)
+        bhs.s   .ai_nomw
+        move.w  #$04e8,d0               ; Master 0 dB
+        bsr.w   rt2_mw_write
+        move.w  #$0554,d0               ; Left 0 dB
+        bsr.w   rt2_mw_write
+        move.w  #$0514,d0               ; Right 0 dB
+        bsr.w   rt2_mw_write
+        move.w  #$0401,d0               ; Mix = DMA + YM2149
+        bsr.w   rt2_mw_write
+.ai_nomw:
+
+        ; Start continuous 12,517 Hz hardware-looping DMA ring!
+        clr.b   DMA_CTRL.w
+        move.l  #RT_2MB_EXT+(rt2_dma_ring-rt2_start),d0
+        move.l  d0,d1
+        tst.b   RT_2MB_EXT+(rt2_stereo_mode-rt2_start)
+        beq.s   .ai_mono_hw
+        move.b  #$01,DMA_MODE.w         ; 12,517 Hz STEREO signed 8-bit
+        addi.l  #STEREO_RING_B,d1
+        bra.s   .ai_prog_hw
+.ai_mono_hw:
+        move.b  #$81,DMA_MODE.w         ; 12,517 Hz MONO signed 8-bit
+        addi.l  #MONO_RING_B,d1
+.ai_prog_hw:
+        move.b  d0,DMA_START_LO.w
+        lsr.l   #8,d0
+        move.b  d0,DMA_START_MID.w
+        lsr.l   #8,d0
+        move.b  d0,DMA_START_HI.w
+        move.b  d1,DMA_END_LO.w
+        lsr.l   #8,d1
+        move.b  d1,DMA_END_MID.w
+        lsr.l   #8,d1
+        move.b  d1,DMA_END_HI.w
+        move.b  #$03,DMA_CTRL.w         ; continuous hardware loop!
+        move.w  #4,RT_2MB_EXT+(rt2_dma_wr_slot-rt2_start)
+        move.w  #1,RT_2MB_EXT+(rt2_aud_running-rt2_start)
+.ai_done:
+        movem.l (sp)+,d0-d7/a0-a6
+        rts
+
+; ---------------------------------------------------------------------------
+; Stop helpers: rt2_stop_sfx_only (race exit), rt2_stop_music, rt2_stop_dma (ESC reset)
+; ---------------------------------------------------------------------------
+rt2_stop_sfx_only:
+        clr.b   RT_2MB_EXT+(rt2_ch_tbl+5*CH_SIZE+CH_ACTIVE-rt2_start)
+        clr.b   RT_2MB_EXT+(rt2_ch_tbl+6*CH_SIZE+CH_ACTIVE-rt2_start)
+        clr.b   RT_2MB_EXT+(rt2_sfx_prio-rt2_start)
+        move.w  #-1,RT_2MB_EXT+(rt2_pending_sfx-rt2_start)
+        rts
+
+rt2_stop_music:
+        move.l  a0,-(sp)
+        move.w  sr,-(sp)
+        ori.w   #$0700,sr
+        move.w  #-1,RT_2MB_EXT+(rt2_cur_song-rt2_start)
+        clr.w   RT_2MB_EXT+(rt2_song_speed-rt2_start)
+        lea     RT_2MB_EXT+(rt2_ch_tbl-rt2_start),a0
+        clr.b   CH_ACTIVE(a0)
+        clr.b   CH_ACTIVE+CH_SIZE(a0)
+        clr.b   CH_ACTIVE+2*CH_SIZE(a0)
+        clr.b   CH_ACTIVE+3*CH_SIZE(a0)
+        clr.b   CH_ACTIVE+4*CH_SIZE(a0)
+        move.w  (sp)+,sr
+        movea.l (sp)+,a0
+        rts
+
+rt2_stop_dma:
+        tst.w   RT_BASE+(rt_has_dma-rt_start)
+        beq.s   .sd_r
+        clr.w   RT_2MB_EXT+(rt2_aud_running-rt2_start)
+        clr.b   DMA_CTRL.w
+        clr.b   RT_2MB_EXT+(rt2_sfx_prio-rt2_start)
+.sd_r:  rts
+
+; ---------------------------------------------------------------------------
+; rt2_play_song: d0.w = song_id (0..6) — Supervisor safe
+; ---------------------------------------------------------------------------
+rt2_play_song:
+        movem.l d0-d2/a0-a1,-(sp)
+        tst.w   RT_2MB_EXT+(rt2_aud_running-rt2_start)
+        beq.w   .ps_ret
+        tst.w   d0
+        bmi.w   .ps_ret
+        cmp.w   RT_2MB_EXT+(rt2_num_songs-rt2_start),d0
+        bge.w   .ps_ret
+        cmp.w   RT_2MB_EXT+(rt2_cur_song-rt2_start),d0
+        beq.w   .ps_ret
+
+        move.w  sr,-(sp)
+        ori.w   #$0700,sr
+        move.w  d0,RT_2MB_EXT+(rt2_cur_song-rt2_start)
+        addq.l  #1,RT_2MB_EXT+(rt2_songs_started-rt2_start)
+        mulu.w  #24,d0
+        movea.l RT_2MB_EXT+(rt2_song_tbl_ptr-rt2_start),a0
+        adda.w  d0,a0
+        move.w  (a0)+,d1                ; speed_88 (160 stereo / +1 mono)
+        tst.b   RT_2MB_EXT+(rt2_stereo_mode-rt2_start)
+        bne.s   .ps_spd
+        addq.w  #1,d1                   ; 161 compensates 126 vs 125 B slot rate!
+.ps_spd:
+        move.w  d1,RT_2MB_EXT+(rt2_song_speed-rt2_start)
+        addq.l  #2,a0                   ; skip flags
+        move.w  #256,RT_2MB_EXT+(rt2_tick_acc-rt2_start)
+
+        lea     RT_2MB_EXT+(rt2_ch_tbl-rt2_start),a1
+        moveq   #4,d2                   ; Ch 0..4 (leave Ch 5 SFX running!)
+.ps_ch:
+        move.l  (a0)+,d1
+        add.l   #SHOMUS_BASE,d1
+        move.l  d1,CH_TRK_PTR(a1)
+        move.l  d1,CH_TRK_LOOP(a1)
+        clr.w   CH_TRK_REM(a1)
+        clr.w   CH_POS_INT(a1)
+        clr.w   CH_POS_FRAC(a1)
+        clr.b   CH_ACTIVE(a1)
+        clr.b   CH_INST(a1)
+        move.b  #5,CH_BASE_TIER(a1)
+        move.b  #5,CH_CUR_TIER(a1)
+        move.w  #5<<8,CH_VOL_CUR(a1)
+        clr.w   CH_DECAY(a1)
+        move.w  #5<<8,CH_SUST(a1)
+        lea     CH_SIZE(a1),a1
+        dbra    d2,.ps_ch
+        move.w  (sp)+,sr
+.ps_ret:
+        movem.l (sp)+,d0-d2/a0-a1
+        rts
+
+; ---------------------------------------------------------------------------
+; rt2_music_hook: replaces $001fe0 (tst.w d7; beq.s $200c; lsl.w #2,d7)
+; YM2149 music channels were already stopped by $001fbc..$001fdf!
+; ---------------------------------------------------------------------------
+rt2_music_hook:
+        tst.w   RT_2MB_EXT+(rt2_aud_running-rt2_start)
+        beq.s   .mh_orig
+        tst.w   d7
+        beq.s   .mh_stop
+        cmpi.w  #7,d7
+        bhi.s   .mh_done
+        move.w  d0,-(sp)
+        move.w  d7,d0
+        subq.w  #1,d0                   ; song_id 0..6
+        bsr.w   rt2_play_song
+        move.w  (sp)+,d0
+        rts
+.mh_stop:
+        bsr.w   rt2_stop_music
+.mh_done:
+        rts
+.mh_orig:
+        tst.w   d7
+        beq.s   .mh_done
+        lsl.w   #2,d7
+        jmp     $001fe6.w
+
+; ---------------------------------------------------------------------------
+; rt2_trigger_sfx_ch5: d0.w = sfx id (0..5), d1.b = priority (1..5)
+; Plays balanced SegaPCM SFX on dedicated Mixer Ch 5 (never interrupts music!)
+; ---------------------------------------------------------------------------
+rt2_trigger_sfx_ch5:
+        tst.w   RT_2MB_EXT+(rt2_aud_running-rt2_start)
+        beq.s   .ts_r
+        cmpi.w  #5,d0
+        bhi.s   .ts_r
+        movem.l d0-d3/a0-a1,-(sp)
+        move.w  sr,-(sp)
+        ori.w   #$0700,sr
+        lea     RT_2MB_EXT+(rt2_ch_tbl+5*CH_SIZE-rt2_start),a1
+        tst.b   CH_ACTIVE(a1)
+        bne.s   .ts_busy
+        clr.b   RT_2MB_EXT+(rt2_sfx_prio-rt2_start)
+.ts_busy:
+        cmp.b   RT_2MB_EXT+(rt2_sfx_prio-rt2_start),d1
+        blo.s   .ts_out
+        move.b  d1,RT_2MB_EXT+(rt2_sfx_prio-rt2_start)
+        mulu.w  #12,d0
+        lea     RT_2MB_EXT+(rt2_pcm_tbl-rt2_start),a0
+        adda.w  d0,a0
+        move.l  (a0)+,d2                ; start addr
+        move.l  (a0)+,d3                ; end addr
+        sub.l   d2,d3                   ; byte length
+        move.l  d2,CH_SAMP_PTR(a1)
+        move.l  d3,CH_SAMP_LEN(a1)
+        clr.l   CH_LOOP_PTR(a1)
+        clr.l   CH_LOOP_LEN(a1)
+        clr.w   CH_POS_INT(a1)
+        clr.w   CH_POS_FRAC(a1)
+        move.b  #1,CH_ACTIVE(a1)
+        addq.l  #1,RT_2MB_EXT+(rt2_sfx_plays-rt2_start)
+.ts_out:
+        move.w  (sp)+,sr
+        movem.l (sp)+,d0-d3/a0-a1
+.ts_r:  rts
+
+; ---------------------------------------------------------------------------
+; rt2_sfx_hook: replaces $00201a..$00201f (Supervisor mode)
+; ---------------------------------------------------------------------------
+rt2_sfx_hook:
+        tst.w   RT_2MB_EXT+(rt2_aud_running-rt2_start)
+        beq.w   .sh_orig
+        tst.w   d0
+        bne.s   .sh_chk
+        bsr.w   rt2_stop_sfx_only
+        bra.w   .sh_orig                ; let YM2149 clear its SFX channel cleanly
+.sh_chk:
+        cmpi.w  #4,d0                   ; Crash
+        bne.s   .sh_c2
+        movem.l d0-d1,-(sp)
+        moveq   #0,d0
+        moveq   #5,d1
+        bsr.w   rt2_trigger_sfx_ch5
+        movem.l (sp)+,d0-d1
+        rts                             ; suppress raspy YM crash!
+.sh_c2:
+        cmpi.w  #2,d0                   ; YM2149 engine ($167e player / $2d02 rival)
+        bne.s   .sh_c3
+        rts                             ; replaced by pitch-tracked SegaPCM Ch 6 engine!
+.sh_c3:
+        cmpi.w  #3,d0                   ; Off-road ($2a64) & curb/road-edge ($3378) -> subtle SKID only
+        bne.s   .sh_c1
+        movem.l d0-d2,-(sp)
+        move.l  RT_BASE+(rt_frame_cnt-rt_start),d2
+        sub.l   RT_2MB_EXT+(rt2_last_skid-rt2_start),d2
+        cmpi.l  #30,d2                  ; clean curb/gravel cooldown (never roaring REBOUND!)
+        blo.s   .sh_sk_out
+        move.l  RT_BASE+(rt_frame_cnt-rt_start),RT_2MB_EXT+(rt2_last_skid-rt2_start)
+        moveq   #2,d0                   ; SKID (low-pass attenuated!)
+        moveq   #1,d1
+        bsr.w   rt2_trigger_sfx_ch5
+.sh_sk_out:
+        movem.l (sp)+,d0-d2
+        rts                             ; suppress harsh YM skid buzz!
+.sh_c1:
+        cmpi.w  #1,d0
+        bne.s   .sh_orig
+        cmpi.w  #$0f00,d6               ; Start Light Red/Yellow ($364e/$365c)
+        bne.s   .sh_sl
+        movem.l d0-d1,-(sp)
+        moveq   #4,d0                   ; START_LO (Sega YM2151 cmd $94, p3)
+        moveq   #4,d1
+        bsr.w   rt2_trigger_sfx_ch5
+        movem.l (sp)+,d0-d1
+        rts
+.sh_sl:
+        cmpi.w  #$0f82,d6               ; Start Light Green/GO ($366a) & Extended Play ($1634)
+        bne.s   .sh_orig
+        movem.l d0-d1,-(sp)
+        moveq   #3,d0                   ; START_HI (Sega YM2151 cmd $95, p3)
+        moveq   #4,d1
+        bsr.w   rt2_trigger_sfx_ch5
+        movem.l (sp)+,d0-d1
+        rts
+.sh_orig:
+        neg.w   d6
+        tst.w   d0
+        bne.s   .sh_nz
+        jmp     $002020.w
+.sh_nz:
+        jmp     $002030.w
+
+; ---------------------------------------------------------------------------
+; rt2_ym_vol_hook: replaces $00224a..$00224f (move.b d0,$ffff8800.l)
+; Attenuates YM2149 volume regs 8..10 by -15 dB while Sega arcade DMA runs.
+; ---------------------------------------------------------------------------
+rt2_ym_vol_hook:
+        move.b  d0,$ffff8800.w
+        tst.w   RT_2MB_EXT+(rt2_aud_running-rt2_start)
+        beq.s   .yvh_pass
+        cmpi.b  #8,d0
+        blo.s   .yvh_pass
+        cmpi.b  #10,d0
+        bhi.s   .yvh_pass
+        btst    #4,d1                   ; leave hardware envelope mode untouched
+        bne.s   .yvh_pass
+        move.w  d1,-(sp)
+        subq.b  #5,d1
+        bpl.s   .yvh_wr
+        moveq   #0,d1
+.yvh_wr:
+        move.b  d1,$ffff8802.w
+        move.w  (sp)+,d1
+        move.w  (sp)+,sr
+        rts
+.yvh_pass:
+        jmp     $002250.w
+
+; rt2_check_pass_sfx: User mode! Lock-free pending slot consumed inside VBL mixer
+rt2_check_pass_sfx:
+        cmpi.w  #8,d6                   ; only close rival (scale 0..2)
+        bhi.s   .cp_r
+        tst.w   RT_2MB_EXT+(rt2_aud_running-rt2_start)
+        beq.s   .cp_r
+        cmpi.b  #120,$007525.l
+        blo.s   .cp_r
+        move.l  d0,-(sp)
+        move.l  RT_BASE+(rt_frame_cnt-rt_start),d0
+        sub.l   RT_2MB_EXT+(rt2_last_pass-rt2_start),d0
+        cmpi.l  #55,d0
+        blo.s   .cp_p
+        move.l  RT_BASE+(rt_frame_cnt-rt_start),RT_2MB_EXT+(rt2_last_pass-rt2_start)
+        move.w  #5,RT_2MB_EXT+(rt2_pending_sfx-rt2_start)
+.cp_p:
+        move.l  (sp)+,d0
+.cp_r:  rts
+
+; ---------------------------------------------------------------------------
+; rt2_vbl_tail: replaces $001acc..$001ad1 (clr.b $007668.l)
+; Lowers SR to $2400 (MFP Timer B/C/IKBD live, VBL masked), plain rte (68000/030 safe!)
+; ---------------------------------------------------------------------------
+rt2_vbl_tail:
+        clr.b   $007668.w
+        movea.l (sp)+,a0                ; displaced $001ad2 instruction
+        tst.w   RT_2MB_EXT+(rt2_aud_running-rt2_start)
+        beq.s   .vt_rte
+        bset.b  #0,RT_2MB_EXT+(rt2_aud_busy-rt2_start)
+        bne.s   .vt_rte
+        move.w  #$2400,sr
+        bsr.w   rt2_dma_vbl_tick
+        clr.b   RT_2MB_EXT+(rt2_aud_busy-rt2_start)
+.vt_rte:
+        rte
+
+; ---------------------------------------------------------------------------
+; rt2_dma_vbl_tick: live-cursor DMA ring filler (zero Timer A!)
+; ---------------------------------------------------------------------------
+rt2_dma_vbl_tick:
+        movem.l d0-d7/a0-a6,-(sp)
+        ; Consume lock-free User-mode pass SFX request
+        move.w  RT_2MB_EXT+(rt2_pending_sfx-rt2_start),d0
+        bmi.s   .dt_nopend
+        move.w  #-1,RT_2MB_EXT+(rt2_pending_sfx-rt2_start)
+        moveq   #3,d1
+        bsr.w   rt2_trigger_sfx_ch5
+.dt_nopend:
+        bsr.w   rt2_update_engine
+        ; Atomically read 24-bit live DMA cursor ($ff8909/$0b/$0d)
+.rd_c:  moveq   #0,d0
+        move.b  DMA_CNT_HI.w,d0
+        move.b  DMA_CNT_MID.w,d1
+        move.b  DMA_CNT_LO.w,d2
+        cmp.b   DMA_CNT_MID.w,d1
+        bne.s   .rd_c
+        cmp.b   DMA_CNT_HI.w,d0
+        bne.s   .rd_c
+        lsl.l   #8,d0
+        move.b  d1,d0
+        lsl.l   #8,d0
+        move.b  d2,d0
+
+        lea     RT_2MB_EXT+(rt2_dma_ring-rt2_start),a5
+        sub.l   a5,d0
+        tst.b   RT_2MB_EXT+(rt2_stereo_mode-rt2_start)
+        beq.w   .dt_mono
+
+        ; --- 6-channel Warm Stereo (250 B/slot, 2,000 B ring) ---
+        tst.l   d0
+        bmi.s   .ds_r0
+        cmpi.l  #STEREO_RING_B,d0
+        blt.s   .ds_rok
+.ds_r0: moveq   #0,d0
+.ds_rok:
+        move.w  RT_2MB_EXT+(rt2_dma_wr_slot-rt2_start),d1
+        mulu.w  #STEREO_SLOT_B,d1
+        sub.w   d1,d0
+        bpl.s   .ds_pos
+        addi.w  #STEREO_RING_B,d0
+.ds_pos:
+        moveq   #2,d6                   ; up to 3 x 250 B slots/VBL
+.ds_lp:
+        cmpi.w  #STEREO_SLOT_B,d0
+        blt.w   .dt_done
+        subi.w  #STEREO_SLOT_B,d0
+        movem.w d0/d6,-(sp)
+        move.w  RT_2MB_EXT+(rt2_dma_wr_slot-rt2_start),d1
+        mulu.w  #STEREO_SLOT_B,d1
+        lea     (a5,d1.w),a4
+        move.l  a5,-(sp)
+        bsr.w   rt2_seq_tick_10ms
+        bsr.w   rt2_mix_stereo
+        movea.l (sp)+,a5
+        addq.l  #1,RT_2MB_EXT+(rt2_dma_ticks-rt2_start)
+        move.w  RT_2MB_EXT+(rt2_dma_wr_slot-rt2_start),d1
+        addq.w  #1,d1
+        andi.w  #7,d1
+        move.w  d1,RT_2MB_EXT+(rt2_dma_wr_slot-rt2_start)
+        movem.w (sp)+,d0/d6
+        dbra    d6,.ds_lp
+        bra.s   .dt_done
+
+        ; --- 5-channel Mono (126 B/slot, 1,008 B ring) ---
+.dt_mono:
+        tst.l   d0
+        bmi.s   .dm_r0
+        cmpi.l  #MONO_RING_B,d0
+        blt.s   .dm_rok
+.dm_r0: moveq   #0,d0
+.dm_rok:
+        move.w  RT_2MB_EXT+(rt2_dma_wr_slot-rt2_start),d1
+        mulu.w  #MONO_SLOT_B,d1
+        sub.w   d1,d0
+        bpl.s   .dm_pos
+        addi.w  #MONO_RING_B,d0
+.dm_pos:
+        moveq   #2,d6                   ; up to 3 x 126 B slots/VBL
+.dm_lp:
+        cmpi.w  #MONO_SLOT_B,d0
+        blt.s   .dt_done
+        subi.w  #MONO_SLOT_B,d0
+        movem.w d0/d6,-(sp)
+        move.w  RT_2MB_EXT+(rt2_dma_wr_slot-rt2_start),d1
+        mulu.w  #MONO_SLOT_B,d1
+        lea     (a5,d1.w),a4
+        move.l  a5,-(sp)
+        bsr.w   rt2_seq_tick_10ms
+        bsr.w   rt2_mix_mono
+        movea.l (sp)+,a5
+        addq.l  #1,RT_2MB_EXT+(rt2_dma_ticks-rt2_start)
+        move.w  RT_2MB_EXT+(rt2_dma_wr_slot-rt2_start),d1
+        addq.w  #1,d1
+        andi.w  #7,d1
+        move.w  d1,RT_2MB_EXT+(rt2_dma_wr_slot-rt2_start)
+        movem.w (sp)+,d0/d6
+        dbra    d6,.dm_lp
+.dt_done:
+        movem.l (sp)+,d0-d7/a0-a6
+        rts
+
+; ---------------------------------------------------------------------------
+; rt2_seq_tick_10ms: ADSR tier decay + compact 'SHAM' sequencer fetch
+; ---------------------------------------------------------------------------
+rt2_seq_tick_10ms:
+        ; 1. Per-slot ADSR tier decay on Ch 0..3
+        lea     RT_2MB_EXT+(rt2_ch_tbl-rt2_start),a1
+        moveq   #3,d7
+.env_lp:
+        tst.b   CH_ACTIVE(a1)
+        beq.s   .env_nxt
+        move.w  CH_VOL_CUR(a1),d0
+        move.w  CH_SUST(a1),d1
+        cmp.w   d1,d0
+        ble.s   .env_nxt
+        sub.w   CH_DECAY(a1),d0
+        cmp.w   d1,d0
+        bge.s   .env_st
+        move.w  d1,d0
+.env_st:
+        move.w  d0,CH_VOL_CUR(a1)
+        lsr.w   #8,d0                   ; new tier 0..5
+        cmp.b   CH_CUR_TIER(a1),d0
+        beq.s   .env_nxt
+        move.b  d0,CH_CUR_TIER(a1)
+        moveq   #0,d2
+        move.b  CH_INST(a1),d2
+        mulu.w  #6,d2
+        add.w   d0,d2
+        lsl.w   #2,d2
+        lea     RT_2MB_EXT+(rt2_inst_tier_ptr-rt2_start),a2
+        move.l  (a2,d2.w),d2            ; tier base (attack starts here)
+        move.l  d2,d3
+        addi.l  #768,d3                 ; loop base (+768)
+        move.l  d3,CH_LOOP_PTR(a1)
+        cmpi.l  #768,CH_SAMP_LEN(a1)    ; already in loop section?
+        beq.s   .env_in_lp
+        move.l  d2,CH_SAMP_PTR(a1)
+        bra.s   .env_nxt
+.env_in_lp:
+        move.l  d3,CH_SAMP_PTR(a1)
+.env_nxt:
+        lea     CH_SIZE(a1),a1
+        dbra    d7,.env_lp
+
+        ; 2. Advance sequencer clock
+        tst.w   RT_2MB_EXT+(rt2_cur_song-rt2_start)
+        bmi.w   .st_ret
+        move.w  RT_2MB_EXT+(rt2_song_speed-rt2_start),d0
+        beq.w   .st_ret
+        add.w   d0,RT_2MB_EXT+(rt2_tick_acc-rt2_start)
+.st_lp:
+        cmpi.w  #256,RT_2MB_EXT+(rt2_tick_acc-rt2_start)
+        blt.w   .st_ret
+        subi.w  #256,RT_2MB_EXT+(rt2_tick_acc-rt2_start)
+
+        lea     RT_2MB_EXT+(rt2_ch_tbl-rt2_start),a1
+        moveq   #0,d7
+.ch_lp:
+        move.w  CH_TRK_REM(a1),d0
+        beq.s   .fetch
+        subq.w  #1,d0
+        move.w  d0,CH_TRK_REM(a1)
+        bne.w   .ch_nxt
+.fetch:
+        movea.l CH_TRK_PTR(a1),a0
+        moveq   #15,d5
+.f_lp:
+        moveq   #0,d0
+        move.b  (a0)+,d0
+        cmpi.b  #$80,d0
+        bne.s   .not_80
+        move.l  a0,CH_TRK_LOOP(a1)
+        dbra    d5,.f_lp
+        bra.w   .f_save
+.not_80:
+        cmpi.b  #$81,d0
+        bne.s   .not_81
+        move.b  (a0)+,CH_INST(a1)
+        dbra    d5,.f_lp
+        bra.w   .f_save
+.not_81:
+        cmpi.b  #$82,d0
+        bne.s   .not_82
+        move.b  (a0)+,d1
+        cmpi.b  #5,d1
+        bls.s   .bt_ok
+        moveq   #5,d1
+.bt_ok: move.b  d1,CH_BASE_TIER(a1)
+        dbra    d5,.f_lp
+        bra.w   .f_save
+.not_82:
+        cmpi.b  #$83,d0
+        bne.s   .not_83
+        movea.l CH_TRK_LOOP(a1),a0
+        dbra    d5,.f_lp
+        bra.w   .f_save
+.not_83:
+        cmpi.b  #$84,d0
+        bne.s   .not_84
+        subq.l  #1,a0
+        move.w  #255,CH_TRK_REM(a1)
+        clr.b   CH_ACTIVE(a1)
+        bra.w   .f_save
+.not_84:
+        moveq   #0,d1
+        move.b  (a0)+,d1
+        move.w  d1,CH_TRK_REM(a1)
+        tst.w   d0
+        bne.s   .note_on
+        clr.b   CH_ACTIVE(a1)
+        bra.w   .f_save
+.note_on:
+        clr.w   CH_POS_INT(a1)
+        clr.w   CH_POS_FRAC(a1)
+        cmpi.w  #4,d7                   ; Ch 4 = SegaPCM Drum Kit (d0 = 1..8)
+        bne.s   .fm_on
+        subq.w  #1,d0
+        andi.w  #7,d0
+        lsl.w   #3,d0
+        movea.l RT_2MB_EXT+(rt2_drum_tbl_ptr-rt2_start),a2
+        adda.w  d0,a2
+        move.l  (a2)+,d2
+        add.l   #SHOMUS_BASE,d2
+        move.l  d2,CH_SAMP_PTR(a1)
+        move.l  (a2),CH_SAMP_LEN(a1)
+        clr.l   CH_LOOP_PTR(a1)
+        clr.l   CH_LOOP_LEN(a1)
+        move.w  #1,CH_STEP_INT(a1)
+        clr.w   CH_STEP_FRAC(a1)
+        move.b  #1,CH_ACTIVE(a1)
+        bra.w   .f_save
+.fm_on:
+        moveq   #0,d2
+        move.b  CH_INST(a1),d2
+        andi.w  #7,d2
+        move.w  d2,d3
+        mulu.w  #12,d2
+        movea.l RT_2MB_EXT+(rt2_inst_tbl_ptr-rt2_start),a2
+        adda.w  d2,a2
+        move.w  8(a2),CH_DECAY(a1)
+        move.w  10(a2),d2               ; sust_tier (0..5)
+        moveq   #0,d1
+        move.b  CH_BASE_TIER(a1),d1
+        cmp.w   d1,d2
+        bls.s   .su_ok
+        move.w  d1,d2
+.su_ok: lsl.w   #8,d2
+        move.w  d2,CH_SUST(a1)
+        move.b  d1,CH_CUR_TIER(a1)
+        move.w  d1,d2
+        lsl.w   #8,d2
+        move.w  d2,CH_VOL_CUR(a1)
+        mulu.w  #6,d3
+        add.w   d1,d3
+        lsl.w   #2,d3
+        lea     RT_2MB_EXT+(rt2_inst_tier_ptr-rt2_start),a2
+        move.l  (a2,d3.w),d2            ; attack start
+        move.l  d2,CH_SAMP_PTR(a1)
+        move.l  #1536,CH_SAMP_LEN(a1)
+        addi.l  #768,d2
+        move.l  d2,CH_LOOP_PTR(a1)
+        move.l  #768,CH_LOOP_LEN(a1)
+        lsl.w   #2,d0
+        movea.l RT_2MB_EXT+(rt2_step_tbl_ptr-rt2_start),a2
+        move.l  (a2,d0.w),d2
+        move.w  d2,CH_STEP_FRAC(a1)
+        swap    d2
+        move.w  d2,CH_STEP_INT(a1)
+        move.b  #1,CH_ACTIVE(a1)
+.f_save:
+        move.l  a0,CH_TRK_PTR(a1)
+.ch_nxt:
+        lea     CH_SIZE(a1),a1
+        addq.w  #1,d7
+        cmpi.w  #5,d7
+        blt.w   .ch_lp
+        bra.w   .st_lp
+.st_ret:
+        rts
+
+; ---------------------------------------------------------------------------
+; Zero-VOL_TBL Mixing Cores (Mono 5-ch 126 B / Warm Stereo 6-ch 250 B)
+; ---------------------------------------------------------------------------
+rt2_mix_mono:
+        ; Fused Ch 0 + Ch 1 -> a4 (126 B), Ch 2 add, Ch 6 Engine add, Ch 4 drum add, Ch 5 SFX clamp!
+        movea.l a4,a3
+        moveq   #MONO_SLOT_B,d7
+        moveq   #20,d6                  ; 21 x 6 = 126
+        bsr.w   rt2_mix_c0_c1
+        lea     RT_2MB_EXT+(rt2_ch_tbl+2*CH_SIZE-rt2_start),a1
+        movea.l a4,a3
+        moveq   #MONO_SLOT_B,d7
+        bsr.w   rt2_mix_add
+        lea     RT_2MB_EXT+(rt2_ch_tbl+6*CH_SIZE-rt2_start),a1
+        movea.l a4,a3
+        moveq   #MONO_SLOT_B,d7
+        bsr.w   rt2_mix_add
+        lea     RT_2MB_EXT+(rt2_ch_tbl+4*CH_SIZE-rt2_start),a1
+        movea.l a4,a3
+        moveq   #MONO_SLOT_B,d7
+        bsr.w   rt2_mix_fast_add
+        lea     RT_2MB_EXT+(rt2_ch_tbl+5*CH_SIZE-rt2_start),a1
+        movea.l a4,a3
+        moveq   #MONO_SLOT_B,d7
+        bra.w   rt2_mix_sfx_clamp
+
+rt2_mix_stereo:
+        ; Center bus (125 B): Fused Ch 0+1 + Ch 6 Engine + Ch 4 drum + Ch 5 SFX clamp
+        lea     RT_2MB_EXT+(rt2_mix_center-rt2_start),a3
+        moveq   #125,d7
+        moveq   #24,d6                  ; 25 x 5 = 125
+        bsr.w   rt2_mix_c0_c1
+        lea     RT_2MB_EXT+(rt2_ch_tbl+6*CH_SIZE-rt2_start),a1
+        lea     RT_2MB_EXT+(rt2_mix_center-rt2_start),a3
+        moveq   #125,d7
+        bsr.w   rt2_mix_add
+        lea     RT_2MB_EXT+(rt2_ch_tbl+4*CH_SIZE-rt2_start),a1
+        lea     RT_2MB_EXT+(rt2_mix_center-rt2_start),a3
+        moveq   #125,d7
+        bsr.w   rt2_mix_fast_add
+        lea     RT_2MB_EXT+(rt2_ch_tbl+5*CH_SIZE-rt2_start),a1
+        lea     RT_2MB_EXT+(rt2_mix_center-rt2_start),a3
+        moveq   #125,d7
+        bsr.w   rt2_mix_sfx_clamp
+        ; Stereo wings (125 frames -> 250 B interleaved L/R)
+        lea     RT_2MB_EXT+(rt2_ch_tbl+2*CH_SIZE-rt2_start),a1
+        lea     RT_2MB_EXT+(rt2_mix_center-rt2_start),a5
+        movea.l a4,a3
+        bsr.w   rt2_mix_wing
+        lea     RT_2MB_EXT+(rt2_ch_tbl+3*CH_SIZE-rt2_start),a1
+        lea     RT_2MB_EXT+(rt2_mix_center-rt2_start),a5
+        lea     1(a4),a3
+        bra.w   rt2_mix_wing
+
+; ---------------------------------------------------------------------------
+; rt2_update_engine: pitch-tracked SegaPCM superbike engine on Mixer Ch 6
+; Active only during live race/grid ($7524 != 0) and suppressed during CRASH.
+; ---------------------------------------------------------------------------
+rt2_update_engine:
+        lea     RT_2MB_EXT+(rt2_ch_tbl+6*CH_SIZE-rt2_start),a1
+        tst.b   $007524.l
+        beq.s   .eu_off
+        cmpi.b  #5,RT_2MB_EXT+(rt2_sfx_prio-rt2_start)
+        beq.s   .eu_off
+        tst.b   CH_ACTIVE(a1)
+        bne.s   .eu_pitch
+        lea     RT_2MB_EXT+(rt2_pcm_tbl+12-rt2_start),a0
+        move.l  (a0)+,d2                ; ENGINE start addr
+        move.l  (a0)+,d3                ; ENGINE end addr
+        sub.l   d2,d3                   ; length (1,644 B)
+        move.l  d2,CH_SAMP_PTR(a1)
+        move.l  d3,CH_SAMP_LEN(a1)
+        move.l  d2,CH_LOOP_PTR(a1)
+        move.l  d3,CH_LOOP_LEN(a1)
+        clr.w   CH_POS_INT(a1)
+        clr.w   CH_POS_FRAC(a1)
+        move.b  #1,CH_ACTIVE(a1)
+.eu_pitch:
+        moveq   #0,d0
+        move.w  $00828a.l,d0            ; speed 0..324
+        bne.s   .eu_run
+        tst.b   $007875.l               ; grid idle vs stopped idle
+        beq.s   .eu_grid
+        move.l  #$00008800,d0           ; 0.53x stopped idle
+        bra.s   .eu_st
+.eu_grid:
+        move.l  #$0000947b,d0           ; 0.58x grid idle
+        bra.s   .eu_st
+.eu_run:
+        cmpi.w  #330,d0
+        bls.s   .eu_ok
+        move.w  #330,d0
+.eu_ok:
+        mulu.w  #351,d0
+        addi.l  #44564,d0               ; 0.68x @ 1 km/h -> 2.18x @ 280 -> 2.42x @ 324
+.eu_st:
+        move.w  d0,CH_STEP_FRAC(a1)
+        swap    d0
+        move.w  d0,CH_STEP_INT(a1)
+        rts
+.eu_off:
+        clr.b   CH_ACTIVE(a1)
+        rts
+
+; Fused Ch 0 (Lead) + Ch 1 (Bass) -> (a3), d7.w = 125 or 126, d6.w = 24 (5x) or 20 (6x)
+rt2_mix_c0_c1:
+        movem.l a3-a5/d6-d7,-(sp)
+        lea     RT_2MB_EXT+(rt2_ch_tbl-rt2_start),a0
+        lea     RT_2MB_EXT+(rt2_ch_tbl+CH_SIZE-rt2_start),a1
+        tst.b   CH_ACTIVE(a0)
+        beq.w   .fc_fallback
+        tst.b   CH_ACTIVE(a1)
+        beq.w   .fc_fallback
+        ; Verify neither Ch 0 nor Ch 1 wraps within d7 samples
+        move.w  CH_STEP_INT(a0),d0
+        addq.w  #1,d0
+        mulu.w  d7,d0
+        add.w   CH_POS_INT(a0),d0
+        bcs.w   .fc_fallback
+        cmp.l   CH_SAMP_LEN(a0),d0
+        bhs.w   .fc_fallback
+        move.w  CH_STEP_INT(a1),d0
+        addq.w  #1,d0
+        mulu.w  d7,d0
+        add.w   CH_POS_INT(a1),d0
+        bcs.w   .fc_fallback
+        cmp.l   CH_SAMP_LEN(a1),d0
+        bhs.w   .fc_fallback
+
+        ; Load both channels into registers for blazing 26 cyc/sample/voice mixing!
+        move.w  CH_POS_FRAC(a0),d0
+        movea.w CH_STEP_FRAC(a0),a2
+        move.w  CH_POS_INT(a0),d2
+        move.w  CH_STEP_INT(a0),d3
+        move.w  CH_POS_FRAC(a1),d4
+        movea.w CH_STEP_FRAC(a1),a4
+        move.w  CH_POS_INT(a1),d5
+        move.w  CH_STEP_INT(a1),d7
+        movea.l CH_SAMP_PTR(a0),a0
+        movea.l CH_SAMP_PTR(a1),a1
+        move.w  d6,-(sp)
+        cmpi.w  #20,d6
+        beq.s   .fc_l6
+.fc_l5:
+        move.b  (a0,d2.w),d1
+        add.b   (a1,d5.w),d1
+        move.b  d1,(a3)+
+        add.w   a2,d0
+        addx.w  d3,d2
+        add.w   a4,d4
+        addx.w  d7,d5
+        move.b  (a0,d2.w),d1
+        add.b   (a1,d5.w),d1
+        move.b  d1,(a3)+
+        add.w   a2,d0
+        addx.w  d3,d2
+        add.w   a4,d4
+        addx.w  d7,d5
+        move.b  (a0,d2.w),d1
+        add.b   (a1,d5.w),d1
+        move.b  d1,(a3)+
+        add.w   a2,d0
+        addx.w  d3,d2
+        add.w   a4,d4
+        addx.w  d7,d5
+        move.b  (a0,d2.w),d1
+        add.b   (a1,d5.w),d1
+        move.b  d1,(a3)+
+        add.w   a2,d0
+        addx.w  d3,d2
+        add.w   a4,d4
+        addx.w  d7,d5
+        move.b  (a0,d2.w),d1
+        add.b   (a1,d5.w),d1
+        move.b  d1,(a3)+
+        add.w   a2,d0
+        addx.w  d3,d2
+        add.w   a4,d4
+        addx.w  d7,d5
+        dbra    d6,.fc_l5
+        bra.s   .fc_store
+.fc_l6:
+        move.b  (a0,d2.w),d1
+        add.b   (a1,d5.w),d1
+        move.b  d1,(a3)+
+        add.w   a2,d0
+        addx.w  d3,d2
+        add.w   a4,d4
+        addx.w  d7,d5
+        move.b  (a0,d2.w),d1
+        add.b   (a1,d5.w),d1
+        move.b  d1,(a3)+
+        add.w   a2,d0
+        addx.w  d3,d2
+        add.w   a4,d4
+        addx.w  d7,d5
+        move.b  (a0,d2.w),d1
+        add.b   (a1,d5.w),d1
+        move.b  d1,(a3)+
+        add.w   a2,d0
+        addx.w  d3,d2
+        add.w   a4,d4
+        addx.w  d7,d5
+        move.b  (a0,d2.w),d1
+        add.b   (a1,d5.w),d1
+        move.b  d1,(a3)+
+        add.w   a2,d0
+        addx.w  d3,d2
+        add.w   a4,d4
+        addx.w  d7,d5
+        move.b  (a0,d2.w),d1
+        add.b   (a1,d5.w),d1
+        move.b  d1,(a3)+
+        add.w   a2,d0
+        addx.w  d3,d2
+        add.w   a4,d4
+        addx.w  d7,d5
+        move.b  (a0,d2.w),d1
+        add.b   (a1,d5.w),d1
+        move.b  d1,(a3)+
+        add.w   a2,d0
+        addx.w  d3,d2
+        add.w   a4,d4
+        addx.w  d7,d5
+        dbra    d6,.fc_l6
+.fc_store:
+        addq.l  #2,sp
+        lea     RT_2MB_EXT+(rt2_ch_tbl-rt2_start),a0
+        move.w  d0,CH_POS_FRAC(a0)
+        move.w  d2,CH_POS_INT(a0)
+        move.w  d4,CH_SIZE+CH_POS_FRAC(a0)
+        move.w  d5,CH_SIZE+CH_POS_INT(a0)
+        movem.l (sp)+,a3-a5/d6-d7
+        rts
+.fc_fallback:
+        movem.l (sp)+,a3-a5/d6-d7
+        move.l  a3,-(sp)
+        move.w  d7,-(sp)
+        lea     RT_2MB_EXT+(rt2_ch_tbl-rt2_start),a1
+        bsr.s   rt2_mix_replace
+        move.w  (sp)+,d7
+        movea.l (sp)+,a3
+        lea     RT_2MB_EXT+(rt2_ch_tbl+CH_SIZE-rt2_start),a1
+        bra.w   rt2_mix_add
+
+; Replace d7.w samples (125 or 126) from channel a1 -> (a3) (zero-VOL_TBL)
+rt2_mix_replace:
+        tst.b   CH_ACTIVE(a1)
+        beq.s   .mr_z
+        movea.l CH_SAMP_PTR(a1),a0
+        move.w  CH_POS_FRAC(a1),d0
+        move.w  CH_STEP_FRAC(a1),d1
+        move.w  CH_POS_INT(a1),d2
+        move.w  CH_STEP_INT(a1),d3
+        move.l  CH_SAMP_LEN(a1),d5
+        move.w  d7,d4
+        subq.w  #1,d4
+.mr_lp:
+        cmp.w   d5,d2
+        blo.s   .mr_ok
+        move.l  CH_LOOP_LEN(a1),d6
+        beq.s   .mr_end
+        sub.w   d5,d2
+        movea.l CH_LOOP_PTR(a1),a0
+        move.l  a0,CH_SAMP_PTR(a1)
+        move.l  d6,d5
+        move.l  d6,CH_SAMP_LEN(a1)
+        cmp.w   d5,d2
+        blo.s   .mr_ok
+        moveq   #0,d2
+.mr_ok:
+        move.b  (a0,d2.w),(a3)+
+        add.w   d1,d0
+        addx.w  d3,d2
+        dbra    d4,.mr_lp
+        move.w  d0,CH_POS_FRAC(a1)
+        move.w  d2,CH_POS_INT(a1)
+        rts
+.mr_z:
+        move.w  d7,d4
+        subq.w  #1,d4
+.mr_zl: clr.b   (a3)+
+        dbra    d4,.mr_zl
+        rts
+.mr_end:
+        clr.b   CH_ACTIVE(a1)
+.mr_rm: clr.b   (a3)+
+        dbra    d4,.mr_rm
+        rts
+
+; Add d7.w samples (125 or 126) from channel a1 -> (a3) (zero-VOL_TBL)
+rt2_mix_add:
+        tst.b   CH_ACTIVE(a1)
+        beq.w   .ma_rt
+        movea.l CH_SAMP_PTR(a1),a0
+        move.w  CH_POS_FRAC(a1),d0
+        move.w  CH_STEP_FRAC(a1),d1
+        move.w  CH_POS_INT(a1),d2
+        move.w  CH_STEP_INT(a1),d3
+        move.l  CH_SAMP_LEN(a1),d5
+        move.w  d3,d6
+        addq.w  #1,d6
+        mulu.w  d7,d6
+        add.w   d2,d6
+        bcs.w   .ma_sl
+        cmp.w   d5,d6
+        bhs.w   .ma_sl
+        cmpi.w  #126,d7
+        bne.s   .ma_fl5
+        moveq   #20,d4                  ; 21 x 6 = 126 (Mono)
+.ma_fl6:
+        move.b  (a0,d2.w),d6
+        add.b   d6,(a3)+
+        add.w   d1,d0
+        addx.w  d3,d2
+        move.b  (a0,d2.w),d6
+        add.b   d6,(a3)+
+        add.w   d1,d0
+        addx.w  d3,d2
+        move.b  (a0,d2.w),d6
+        add.b   d6,(a3)+
+        add.w   d1,d0
+        addx.w  d3,d2
+        move.b  (a0,d2.w),d6
+        add.b   d6,(a3)+
+        add.w   d1,d0
+        addx.w  d3,d2
+        move.b  (a0,d2.w),d6
+        add.b   d6,(a3)+
+        add.w   d1,d0
+        addx.w  d3,d2
+        move.b  (a0,d2.w),d6
+        add.b   d6,(a3)+
+        add.w   d1,d0
+        addx.w  d3,d2
+        dbra    d4,.ma_fl6
+        bra.s   .ma_save
+.ma_fl5:
+        moveq   #24,d4                  ; 25 x 5 = 125 (Stereo)
+.ma_fl5l:
+        move.b  (a0,d2.w),d6
+        add.b   d6,(a3)+
+        add.w   d1,d0
+        addx.w  d3,d2
+        move.b  (a0,d2.w),d6
+        add.b   d6,(a3)+
+        add.w   d1,d0
+        addx.w  d3,d2
+        move.b  (a0,d2.w),d6
+        add.b   d6,(a3)+
+        add.w   d1,d0
+        addx.w  d3,d2
+        move.b  (a0,d2.w),d6
+        add.b   d6,(a3)+
+        add.w   d1,d0
+        addx.w  d3,d2
+        move.b  (a0,d2.w),d6
+        add.b   d6,(a3)+
+        add.w   d1,d0
+        addx.w  d3,d2
+        dbra    d4,.ma_fl5l
+.ma_save:
+        move.w  d0,CH_POS_FRAC(a1)
+        move.w  d2,CH_POS_INT(a1)
+.ma_rt: rts
+.ma_sl:
+        move.w  d7,d4
+        subq.w  #1,d4
+.ma_sp:
+        cmp.w   d5,d2
+        blo.s   .ma_ok
+        move.l  CH_LOOP_LEN(a1),d6
+        beq.s   .ma_end
+        sub.w   d5,d2
+        movea.l CH_LOOP_PTR(a1),a0
+        move.l  a0,CH_SAMP_PTR(a1)
+        move.l  d6,d5
+        move.l  d6,CH_SAMP_LEN(a1)
+        cmp.w   d5,d2
+        blo.s   .ma_ok
+        moveq   #0,d2
+.ma_ok:
+        move.b  (a0,d2.w),d6
+        add.b   d6,(a3)+
+        add.w   d1,d0
+        addx.w  d3,d2
+        dbra    d4,.ma_sp
+        move.w  d0,CH_POS_FRAC(a1)
+        move.w  d2,CH_POS_INT(a1)
+        rts
+.ma_end:
+        clr.b   CH_ACTIVE(a1)
+        rts
+
+; Ch 4 (SegaPCM Drums): fast 1:1 12,517 Hz add (d7.w = 125 or 126)
+rt2_mix_fast_add:
+        tst.b   CH_ACTIVE(a1)
+        beq.s   .mf_rt
+        move.w  CH_POS_INT(a1),d2
+        move.l  CH_SAMP_LEN(a1),d6
+        sub.w   d2,d6
+        ble.s   .mf_end
+        movea.l CH_SAMP_PTR(a1),a0
+        adda.w  d2,a0
+        cmp.w   d7,d6
+        blo.s   .mf_sl
+        cmpi.w  #126,d7
+        bne.s   .mf_fl5
+        moveq   #20,d4                  ; 21 x 6 = 126 (Mono)
+.mf_fl6:
+        move.b  (a0)+,d0
+        add.b   d0,(a3)+
+        move.b  (a0)+,d0
+        add.b   d0,(a3)+
+        move.b  (a0)+,d0
+        add.b   d0,(a3)+
+        move.b  (a0)+,d0
+        add.b   d0,(a3)+
+        move.b  (a0)+,d0
+        add.b   d0,(a3)+
+        move.b  (a0)+,d0
+        add.b   d0,(a3)+
+        dbra    d4,.mf_fl6
+        bra.s   .mf_save
+.mf_fl5:
+        moveq   #24,d4                  ; 25 x 5 = 125 (Stereo)
+.mf_fl5l:
+        move.b  (a0)+,d0
+        add.b   d0,(a3)+
+        move.b  (a0)+,d0
+        add.b   d0,(a3)+
+        move.b  (a0)+,d0
+        add.b   d0,(a3)+
+        move.b  (a0)+,d0
+        add.b   d0,(a3)+
+        move.b  (a0)+,d0
+        add.b   d0,(a3)+
+        dbra    d4,.mf_fl5l
+.mf_save:
+        add.w   d7,CH_POS_INT(a1)
+.mf_rt: rts
+.mf_sl:
+        subq.w  #1,d6
+.mf_lp:
+        move.b  (a0)+,d0
+        add.b   d0,(a3)+
+        dbra    d6,.mf_lp
+.mf_end:
+        clr.b   CH_ACTIVE(a1)
+        rts
+
+; Ch 5 (Dedicated SegaPCM SFX): 1:1 add with CORRECT signed saturation clamp (smi!)
+rt2_mix_sfx_clamp:
+        tst.b   CH_ACTIVE(a1)
+        beq.s   .ms_rt
+        move.w  CH_POS_INT(a1),d2
+        move.l  CH_SAMP_LEN(a1),d6
+        sub.w   d2,d6
+        ble.s   .ms_end
+        movea.l CH_SAMP_PTR(a1),a0
+        adda.w  d2,a0
+        cmp.w   d7,d6
+        blo.s   .ms_sl
+        move.w  d7,d4
+        subq.w  #1,d4
+.ms_fl:
+        move.b  (a0)+,d0
+        add.b   (a3),d0
+        bvc.s   .ms_o1
+        smi     d0                      ; overflow pos -> N=1 -> $ff; neg -> N=0 -> $00
+        eori.b  #$80,d0                 ; -> $7f (+127) or $80 (-128)!
+.ms_o1: move.b  d0,(a3)+
+        dbra    d4,.ms_fl
+        add.w   d7,CH_POS_INT(a1)
+.ms_rt: rts
+.ms_sl:
+        subq.w  #1,d6
+.ms_lp:
+        move.b  (a0)+,d0
+        add.b   (a3),d0
+        bvc.s   .ms_o2
+        smi     d0
+        eori.b  #$80,d0
+.ms_o2: move.b  d0,(a3)+
+        dbra    d6,.ms_lp
+.ms_end:
+        clr.b   CH_ACTIVE(a1)
+        clr.b   RT_2MB_EXT+(rt2_sfx_prio-rt2_start)
+        rts
+
+; Stereo wing output: (a3) stride 2 <- (a5)+ [MIX_CENTER] + Ch 2/3 (125 frames)
+rt2_mix_wing:
+        tst.b   CH_ACTIVE(a1)
+        beq.s   .mw_copy
+        movea.l CH_SAMP_PTR(a1),a0
+        move.w  CH_POS_FRAC(a1),d0
+        move.w  CH_STEP_FRAC(a1),d1
+        move.w  CH_POS_INT(a1),d2
+        move.w  CH_STEP_INT(a1),d3
+        move.l  CH_SAMP_LEN(a1),d5
+        move.w  d3,d6
+        addq.w  #1,d6
+        mulu.w  #125,d6
+        add.w   d2,d6
+        bcs.s   .mw_sl
+        cmp.w   d5,d6
+        bhs.s   .mw_sl
+        moveq   #24,d7
+.mw_fl:
+        move.b  (a0,d2.w),d6
+        add.b   (a5)+,d6
+        move.b  d6,0(a3)
+        add.w   d1,d0
+        addx.w  d3,d2
+        move.b  (a0,d2.w),d6
+        add.b   (a5)+,d6
+        move.b  d6,2(a3)
+        add.w   d1,d0
+        addx.w  d3,d2
+        move.b  (a0,d2.w),d6
+        add.b   (a5)+,d6
+        move.b  d6,4(a3)
+        add.w   d1,d0
+        addx.w  d3,d2
+        move.b  (a0,d2.w),d6
+        add.b   (a5)+,d6
+        move.b  d6,6(a3)
+        add.w   d1,d0
+        addx.w  d3,d2
+        move.b  (a0,d2.w),d6
+        add.b   (a5)+,d6
+        move.b  d6,8(a3)
+        add.w   d1,d0
+        addx.w  d3,d2
+        lea     10(a3),a3
+        dbra    d7,.mw_fl
+        move.w  d0,CH_POS_FRAC(a1)
+        move.w  d2,CH_POS_INT(a1)
+        rts
+.mw_copy:
+        moveq   #24,d7
+.mw_cl:
+        move.b  (a5)+,0(a3)
+        move.b  (a5)+,2(a3)
+        move.b  (a5)+,4(a3)
+        move.b  (a5)+,6(a3)
+        move.b  (a5)+,8(a3)
+        lea     10(a3),a3
+        dbra    d7,.mw_cl
+        rts
+.mw_sl:
+        moveq   #124,d7
+.mw_sp:
+        cmp.w   d5,d2
+        blo.s   .mw_ok
+        move.l  CH_LOOP_LEN(a1),d6
+        beq.s   .mw_end
+        sub.w   d5,d2
+        movea.l CH_LOOP_PTR(a1),a0
+        move.l  a0,CH_SAMP_PTR(a1)
+        move.l  d6,d5
+        move.l  d6,CH_SAMP_LEN(a1)
+        cmp.w   d5,d2
+        blo.s   .mw_ok
+        moveq   #0,d2
+.mw_ok:
+        move.b  (a0,d2.w),d6
+        add.b   (a5)+,d6
+        move.b  d6,(a3)
+        addq.l  #2,a3
+        add.w   d1,d0
+        addx.w  d3,d2
+        dbra    d7,.mw_sp
+        move.w  d0,CH_POS_FRAC(a1)
+        move.w  d2,CH_POS_INT(a1)
+        rts
+.mw_end:
+        clr.b   CH_ACTIVE(a1)
+.mw_rm:
+        move.b  (a5)+,(a3)
+        addq.l  #2,a3
+        dbra    d7,.mw_rm
+        rts
+        even
+rt2_end:
+        endc
+
 ; ---------------------------------------------------------------------------
 ; Loader data & BSS (discarded when GAME loads over $000900)
 ; ---------------------------------------------------------------------------
         section data
 fn_dir:         dc.b    "FILES\SHOGRAFX.DIR",0
+fn_parent:      dc.b    "..",0
 fn_gam:         dc.b    "FILES\HANGON.GAM",0
 fn_dat:         dc.b    "FILES\SHOGRAFX.DAT",0
+fn_courses_dir: dc.b    "COURSES",0
+fn_test_shc:    dc.b    "COURSES\_TEST.SHC",0
+fn_editor:      dc.b    "EDITOR.TOS",0
+ed_cmd:         dc.b    4,"MENU",0
+ed_env:         dc.b    0,0
 msg_load_err:   dc.b    13,10,"Super Hang-On: failed to load FILES\*",13,10,0
 msg_mem_err:    dc.b    13,10,"Super Hang-On: loader TPA too high for 1 MB RAM",13,10,0
+
+        ifd     ARCADE_2MB
+fn_ext_lo:      dc.b    "FILES\SHOEXTLO.DAT",0
+fn_ext_hi:      dc.b    "FILES\SHOEXTHI.DAT",0
+fn_mus:         dc.b    "FILES\SHOMUS.DAT",0
+fn_logo:        dc.b    "FILES\SHOLOGO.DAT",0
+msg_ram2m_err:  dc.b    13,10,"Super Hang-On 2MB Arcade Edition",13,10,"requires at least 2 MB of RAM.",13,10,"Please run v1.1 on 1 MB machines.",13,10,0
+str_bm_title:   dc.b    "SUPER HANG-ON",0
+str_bm_sub:     dc.b    "ARCADE 2MB EDITION - DAD PRG V2.0",0
+str_bm_hint:    dc.b    "UP/DN+RET [1-4] [C] [E] [A]:AUD",0
+str_bm_credit:  dc.b    "ENHANCED BY DAD PRG V2.0",0
+str_dma_on:     dc.b    "[A] ARCADE AUDIO: ON ",0
+str_dma_off:    dc.b    "[A] ARCADE AUDIO: OFF",0
+        else
+str_bm_title:   dc.b    "SUPER HANG-ON",0
+str_bm_sub:     dc.b    "ENHANCED EDITION  V1.1",0
+str_bm_hint:    dc.b    "UP/DN + RETURN   [1-4] [C] [E]",0
+str_bm_credit:  dc.b    "ENHANCED BY DAD PRG V1.1",0
+        endc
+        even
+bm_items:
+        dc.w    s_bm0-bm_items, s_bm1-bm_items, s_bm2-bm_items, s_bm3-bm_items
+s_bm0:  dc.b    "1.  PLAY ORIGINAL GAME",0
+s_bm1:  dc.b    "2.  PLAY CUSTOM COURSES",0
+s_bm2:  dc.b    "3.  TRACK EDITOR",0
+s_bm3:  dc.b    "4.  EXIT TO DESKTOP",0
+
+str_cb_hdr_c:   dc.b    "CUSTOM COURSES (COURSES\*.SHC)",0
+str_cb_hdr_a:   dc.b    "CUSTOM COURSES (A:\*.SHC)",0
+str_cb_none:    dc.b    "NO .SHC PACKS FOUND",0
+str_cb_hint:    dc.b    "RET:PLAY  [A/C]:DRIVE  ESC:BACK",0
+str_glob_c:     dc.b    "COURSES\*.SHC",0
+str_glob_a:     dc.b    "A:\COURSES\*.SHC",0
+str_glob_ar:    dc.b    "A:\*.SHC",0
+str_pfx_c:      dc.b    "COURSES\",0
+str_pfx_a:      dc.b    "A:\COURSES\",0
+str_pfx_ar:     dc.b    "A:\",0
+
+        even
+menu_pal:
+        dc.w    $0000,$0550,$0777,$0346,$0600,$0556,$0550,$0777
+        dc.w    $0003,$0334,$0005,$0556,$0346,$0420,$0030,$0563
+
+; 5x7 column-major bitmap font for ASCII $20..'_' (bit 0 = top row, bit 6 = bottom)
+bm_font5:
+        dc.b $00,$00,$00,$00,$00 ; ' '
+        dc.b $00,$00,$5f,$00,$00 ; '!'
+        dc.b $00,$07,$00,$07,$00 ; '"'
+        dc.b $14,$7f,$14,$7f,$14 ; '#'
+        dc.b $24,$2a,$7f,$2a,$12 ; '$'
+        dc.b $23,$13,$08,$64,$62 ; '%'
+        dc.b $36,$49,$55,$22,$50 ; '&'
+        dc.b $00,$05,$03,$00,$00 ; '''
+        dc.b $00,$1c,$22,$41,$00 ; '('
+        dc.b $00,$41,$22,$1c,$00 ; ')'
+        dc.b $14,$08,$3e,$08,$14 ; '*'
+        dc.b $08,$08,$3e,$08,$08 ; '+'
+        dc.b $00,$50,$30,$00,$00 ; ','
+        dc.b $08,$08,$08,$08,$08 ; '-'
+        dc.b $00,$60,$60,$00,$00 ; '.'
+        dc.b $20,$10,$08,$04,$02 ; '/'
+        dc.b $3e,$51,$49,$45,$3e ; '0'
+        dc.b $00,$42,$7f,$40,$00 ; '1'
+        dc.b $42,$61,$51,$49,$46 ; '2'
+        dc.b $21,$41,$45,$4b,$31 ; '3'
+        dc.b $18,$14,$12,$7f,$10 ; '4'
+        dc.b $27,$45,$45,$45,$39 ; '5'
+        dc.b $3c,$4a,$49,$49,$30 ; '6'
+        dc.b $01,$71,$09,$05,$03 ; '7'
+        dc.b $36,$49,$49,$49,$36 ; '8'
+        dc.b $06,$49,$49,$29,$1e ; '9'
+        dc.b $00,$36,$36,$00,$00 ; ':'
+        dc.b $00,$56,$36,$00,$00 ; ';'
+        dc.b $08,$14,$22,$41,$00 ; '<'
+        dc.b $14,$14,$14,$14,$14 ; '='
+        dc.b $00,$41,$22,$14,$08 ; '>'
+        dc.b $02,$01,$51,$09,$06 ; '?'
+        dc.b $32,$49,$79,$41,$3e ; '@'
+        dc.b $7e,$11,$11,$11,$7e ; 'A'
+        dc.b $7f,$49,$49,$49,$36 ; 'B'
+        dc.b $3e,$41,$41,$41,$22 ; 'C'
+        dc.b $7f,$41,$41,$22,$1c ; 'D'
+        dc.b $7f,$49,$49,$49,$41 ; 'E'
+        dc.b $7f,$09,$09,$09,$01 ; 'F'
+        dc.b $3e,$41,$49,$49,$7a ; 'G'
+        dc.b $7f,$08,$08,$08,$7f ; 'H'
+        dc.b $00,$41,$7f,$41,$00 ; 'I'
+        dc.b $20,$40,$41,$3f,$01 ; 'J'
+        dc.b $7f,$08,$14,$22,$41 ; 'K'
+        dc.b $7f,$40,$40,$40,$40 ; 'L'
+        dc.b $7f,$02,$0c,$02,$7f ; 'M'
+        dc.b $7f,$04,$08,$10,$7f ; 'N'
+        dc.b $3e,$41,$41,$41,$3e ; 'O'
+        dc.b $7f,$09,$09,$09,$06 ; 'P'
+        dc.b $3e,$41,$51,$21,$5e ; 'Q'
+        dc.b $7f,$09,$19,$29,$46 ; 'R'
+        dc.b $46,$49,$49,$49,$31 ; 'S'
+        dc.b $01,$01,$7f,$01,$01 ; 'T'
+        dc.b $3f,$40,$40,$40,$3f ; 'U'
+        dc.b $1f,$20,$40,$20,$1f ; 'V'
+        dc.b $3f,$40,$38,$40,$3f ; 'W'
+        dc.b $63,$14,$08,$14,$63 ; 'X'
+        dc.b $07,$08,$70,$08,$07 ; 'Y'
+        dc.b $61,$51,$49,$45,$43 ; 'Z'
+        dc.b $00,$7f,$41,$41,$00 ; '['
+        dc.b $02,$04,$08,$10,$20 ; '\'
+        dc.b $00,$41,$41,$7f,$00 ; ']'
+        dc.b $04,$02,$01,$02,$04 ; '^'
+        dc.b $40,$40,$40,$40,$40 ; '_'
         even
 
         section bss
@@ -5979,5 +9693,30 @@ ldr_gam_src:    ds.l    1
 ldr_dat_src:    ds.l    1
 ldr_dat_len:    ds.l    1
 ldr_is_2mb:     ds.w    1
+ldr_scr:        ds.l    1
+ldr_saved_pal:  ds.w    16
+ldr_menu_sel:   ds.w    1
+ldr_cb_sel:     ds.w    1
+ldr_cb_cnt:     ds.w    1
+ldr_drive_a:    ds.b    1
+ldr_drive_a_root: ds.b  1
+ldr_use_shc:    ds.b    1
+ldr_test_mode:  ds.b    1
+ldr_has_slot3:  ds.b    1
+ldr_pal_saved:  ds.b    1
+        even
 ldr_dir_buf:    ds.b    DIR_MAX_SZ
+ldr_shc_hdr:    ds.b    SHC_HDR_SZ
+ldr_shc_buf:    ds.b    SHC_MAX_SZ
+ldr_slot3_buf:  ds.b    1120
+ldr_cb_list:    ds.b    SHC_MAX_FILES*32
+ldr_dta:        ds.b    44
+ldr_path_buf:   ds.b    64
+ldr_tmp_str:    ds.b    16
+        ifd     ARCADE_2MB
+ldr_dma_en:     ds.b    1
+ldr_has_logo:   ds.b    1
+        even
+ldr_logo_buf:   ds.b    LOGO_MAX_SZ
+        endc
         end
