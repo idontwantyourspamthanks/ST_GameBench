@@ -1,0 +1,73 @@
+{
+  "mission": "1 MB 8 MHz STE Black Lamp enhancement (v1.0): 320x160 widescreen, decoupled 300 Hz world simulation with locked 25 fps rendering, STE corkscrew hardware HScroll & non-HOG Blitter dirty-rect/cached sprites, and 4-ch stereo STE DMA audio.",
+  "checks": [
+    {
+      "id": "sources",
+      "goal": "Record the supplied source file hashes",
+      "inputs": ["originals"],
+      "command": ["{python}", "{root}/tools/gamebench/inventory.py"]
+    },
+    {
+      "id": "build",
+      "goal": "Assemble bl_ste.s, patch RUNME.TOS & BLAL.FIC, and verify exact C3 round-trip",
+      "needs": ["sources"],
+      "inputs": [
+        "tests/build.py",
+        "tools/blpatch.py",
+        "tools/build_audio.py",
+        "patches/bl_ste.s",
+        "//tools/pp_depack.py",
+        "//tools/haga_68030.py",
+        "//games/2-in_progress/double-dragon/tools/ddpatch.py"
+      ],
+      "tools": ["vasmm68k_mot"],
+      "command": ["{python}", "tests/build.py"],
+      "timeout": 120
+    },
+    {
+      "id": "baseline-play",
+      "goal": "Cold-boot build/game on 1 MB STE (TOS 1.62, sound ON), verify BLST marker, STE probe, title credit, live gameplay movement/fire, and outdoor room scroll",
+      "needs": ["build"],
+      "inputs": [
+        "tests/baseline.py",
+        "//tools/stharness.py",
+        "//tos/TOS_1_62.img"
+      ],
+      "tools": ["hatari", "Xvfb", "xdotool"],
+      "command": ["{python}", "tests/baseline.py"],
+      "timeout": 240
+    },
+    {
+      "id": "perf-ste",
+      "goal": "Verify 1 MB 8 MHz STE >= 23.5 fps (target 25 fps) indoors & outdoors, 0 midline/late video_ste splits, 8 vs 16 MHz world-rate parity < 10%, 1 MB STfm fallback, and 4 MB STE",
+      "needs": ["build"],
+      "inputs": [
+        "tests/perf_ste.py",
+        "//tools/stharness.py",
+        "//tos/TOS_1_62.img",
+        "//tos/TOS_1_04.img"
+      ],
+      "tools": ["hatari", "Xvfb", "xdotool"],
+      "command": ["{python}", "tests/perf_ste.py"],
+      "timeout": 480
+    },
+    {
+      "id": "audio-ste",
+      "goal": "Verify 4-ch stereo STE DMA audio (12.5 kHz title, 6.25 kHz gameplay, stereo separation, SFX triggers, 0 YM2149 writes on STE) and STfm YM2149 fallback",
+      "needs": ["build"],
+      "inputs": [
+        "tests/audio_ste.py",
+        "//tools/stharness.py",
+        "//tos/TOS_1_62.img",
+        "//tos/TOS_1_04.img"
+      ],
+      "tools": ["hatari", "Xvfb", "xdotool"],
+      "command": ["{python}", "tests/audio_ste.py"],
+      "timeout": 240
+    },
+    {
+      "id": "acceptance",
+      "goal": "Verify multi-room playability, STfm/MegaSTE/TT/Falcon compatibility, title credit, standalone VHD cold boot, and pre-release hardware checklist before promotion."
+    }
+  ]
+}
