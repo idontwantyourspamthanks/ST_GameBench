@@ -132,3 +132,21 @@ games/**/*.DIF
 
 # Local Gamebench evidence, scratch builds and captures
 /.gamebench/
+
+# Demo videos, unpacked disk images, and per-game work scratch/captures
+**/*.mp4
+**/*.vhd
+**/*.VHD
+**/work/**/*.BIN
+**/work/**/*.lst
+**/work/**/*.shc
+**/work/demo_clips*/
+**/work/verify/
+**/work/record/
+**/work/perf_*/
+**/work/audio_*/
+**/work/ddd/
+**/work/build_info.json
+**/work/*_boot.s
+**/work/haga_*.s
+**/work/sko_stager.s
