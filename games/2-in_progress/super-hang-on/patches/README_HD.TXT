@@ -8,7 +8,7 @@ per-stage biome transitions, Boot Menu, and WYSIWYG Mouse-Driven Track Editor!
 
 New in v1.1:
   * Authentic Arcade Boot Menu (RUNME.TOS):
-      1. PLAY ORIGINAL GAME (100% untouched stock arcade courses & 30+ fps)
+      1. PLAY ENHANCED GAME (stock arcade courses, 1-px rivals on STE, 30+ fps)
       2. PLAY CUSTOM COURSES (scans COURSES\*.SHC and A:\ drive)
       3. TRACK EDITOR (launches EDITOR.TOS)
       4. EXIT TO DESKTOP
@@ -33,9 +33,11 @@ Core v1.0 Features:
     Falcon 030 (14 MB, TOS 4.02, RGB & VGA VIDEL ST-Low auto-switch +
     DMA sound crossbar init + 68030 I+D cache flush).
   * Exact 200 Hz race-speed parity across all CPUs and refresh rates.
-  * Boot-time pre-shifted smooth bikes (2-px on 1 MB, 1-px on 2 MB+).
-  * Frame-rate engine: 34.8-36.2 / 30.0-31.3 fps on 1 MB 8 MHz STfm/STE
-    (50 & 60 Hz), locked 50-60 fps on Mega STE / TT030 / Falcon 030.
+  * Boot-time pre-shifted smooth bikes (1-px smooth on 1 MB STE via Blitter
+    hardware barrel shifter, 2-px on 1 MB STfm, 1-px 8-shift on 2 MB+).
+  * Frame-rate engine: 36.0 / 31.3 fps (50 Hz) and 35.7 / 30.7 fps (60 Hz)
+    on 1 MB 8 MHz STE (1-px smooth rivals, ~194 KB RAM saved), 34.7 / 30.7 fps
+    on 1 MB 8 MHz STfm 60 Hz, locked 50-60 fps on Mega STE / TT030 / Falcon 030.
   * Discreet `ENHANCED BY DAD PRG V1.1` credit on Boot Menu & title screen.
 
 Controls:

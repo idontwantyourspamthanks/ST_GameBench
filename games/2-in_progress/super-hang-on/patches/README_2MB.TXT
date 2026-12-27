@@ -17,15 +17,20 @@ What's New in 2MB+ Arcade Edition v2.0:
         Crisis, Sprinter, Winning Run, Hard Road, Name Entry, Goal Fanfare)
         compiled from the arcade Z80 ROM with 8 4-op YM2151 FM instruments
         and an 8-piece SegaPCM drum kit (SHOMUS.DAT, 58,304 B).
-      - 6-ch 12,517 Hz Mono mixer on 8 MHz STE / 8 MHz Mega STE;
-        7-ch 12,517 Hz Warm Stereo mixer on 16 MHz+ Mega STE / TT030 / Falcon.
+      - 6-ch 6,258 Hz Mono default on plain 8 MHz STE (~16% CPU); 7-ch 12,517 Hz
+        Warm Stereo default on 16 MHz+ Mega STE / TT030 / Falcon 030.
+      - Boot Menu [A] audio cycle: 6KHZ MONO -> 12KHZ MONO -> 12KHZ STEREO ->
+        YM2149 (OFF).
+      - Mega STE cold-boot auto-enable: safely sets $ff8e21=$03 (16 MHz + 16 KB
+        cache) under a bus-error trap; real hardware DMA cache note: STE DMA
+        sound reads ST-RAM directly while the 16 KB CPU cache stays coherent
+        only via Mega STE hardware snoop/clear on DMA/Blitter activity.
       - Real pitch-tracked SegaPCM superbike engine loop (Ch 6, speed-mapped
         0.53x idle to 2.42x top speed; muted during CRASH and menus).
       - Balanced arcade PCM SFX (Ch 5): Crash, Curb/Off-road Skid (low-pass,
         30-frame cooldown), authentic Sega YM2151 FM Start Lights (cmd $94/$95
         patch p3: Red/Yellow BOOP, Green/GO & Extended Play BEEP), and
         Doppler Pass Swoosh.
-      - Boot Menu [A] toggle: ARCADE AUDIO: ON / OFF.
       - Falcon 030 XBIOS crossbar mixing (Devconnect + Soundcmd) built in.
       - Clean YM2149 music/SFX fallback on 2 MB STfm (no DMA hardware).
   * 17 Real Horizons (BG 0..16):
@@ -39,8 +44,10 @@ What's New in 2MB+ Arcade Edition v2.0:
         CYPRS, BONSA, OAK, BCACT, VLAMP, LOGS.
   * Full-Size Arcade Bikes:
       - Chunky arcade player bike (7 poses), 8-frame arcade crash/tumble,
-        and 4 distinct 1:1 full-size (54/48 px) 1-px pre-shifted rival
-        liveries (BLUE, GREEN, GOLD, SILVR) in upper RAM ($100000..$19df20).
+        and 4 distinct 1:1 full-size (54/48 px) 1-px smooth rival liveries
+        (BLUE, GREEN, GOLD, SILVR): STE HW-Blitter barrel-shift skew on plain
+        2 MB STE ($100000..$110cdc, saving ~564 KB RAM), 8-shift pre-shifted
+        pool on Mega STE / TT030 / Falcon 030 ($100000..$19df20).
   * 48-Stage Arcade Course Pack (COURSES\ARCADE.SHC):
       - Derived from Sega's 44 road splines and 24 arcade stage biomes
         across Africa (6), Asia (10), America (14), and Europe (18), with
@@ -62,8 +69,23 @@ Core v1.1 Engine Included:
   * Timer-B-gated triple buffering, adaptive plain-STE Blitter, lazy 3-bit
     HUD diff-skip, generation-cached horizons, and IKBD/MIDI ACIA reset.
 
+  * 5-Item Arcade Boot Menu:
+      1. PLAY ARCADE EDITION (default: loads COURSES\ARCADE.SHC, 48 stages)
+      2. PLAY ORIGINAL ST COURSES (stock ST layouts with arcade GFX/audio)
+      3. PLAY CUSTOM COURSES (scans COURSES\*.SHC and A:\ drive)
+      4. TRACK EDITOR (launches EDITOR.TOS)
+      5. EXIT TO DESKTOP
+  * Measured Performance (ARCADE.SHC Africa Stage 1, 3s straight):
+      - 8 MHz STE (2 MB, 50/60 Hz): 24.0 / 23.3 fps (6KHZ MONO default),
+        ~17.5 fps (12KHZ MONO), ~25.0 fps (YM2149 OFF)
+      - Mega STE (16 MHz + 16 KB cache, $ff8e21=$03): 32.0 fps (12KHZ STEREO
+        default), ~36.6 fps (6KHZ MONO), ~41.0 fps (YM2149 OFF); cache OFF
+        ($ff8e21=$02): 15.7 fps
+      - TT030 (32 MHz, VGA 60 Hz, 12KHZ STEREO): 59.7 / 60.0 fps
+      - Falcon 030 (16 MHz, RGB 50 Hz, 12KHZ STEREO): 49.7 / 50.0 fps
+
 Controls:
-  * Boot Menu: Up/Down + Return/Space, keys 1-4 / C / E, [A] ARCADE AUDIO.
+  * Boot Menu: Up/Down + Return/Space, keys 1-5 / C / E, [A] Audio Mode.
   * Editor: Mouse click/drag, Right-click reset/close, Arrows nav, [/]/Space
     page pickers, Z Undo, D Drive Preview, M Map, 1-4 modes, C/T/F, ESC.
   * Test Drive: R = instant restart, P = pause, ESC = return to editor.

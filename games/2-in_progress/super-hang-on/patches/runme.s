@@ -151,8 +151,15 @@ start:
         ; Require 2 MB+ RAM for Arcade Edition
         cmpi.l  #$00200000,hw_phystop
         blo.w   ram2m_fail
-        ; Default DMA SFX on when hardware DMA exists
-        move.b  hw_has_dma+1(pc),ldr_dma_en
+        ; Default audio mode: 0=YM2149 (no DMA), 1=6kHz Mono (plain 8 MHz STE), 3=12kHz Stereo (16 MHz+ Mega STE/TT/Falcon)
+        clr.b   ldr_aud_mode
+        tst.w   hw_has_dma
+        beq.s   .no_def_dma
+        move.b  #3,ldr_aud_mode
+        cmpi.l  #$00010000,hw_mch
+        bne.s   .no_def_dma
+        move.b  #1,ldr_aud_mode
+.no_def_dma:
         ; Falcon 030: wire DMA+PSG cleanly through XBIOS sound matrix
         cmpi.l  #$00030000,hw_vdo
         bne.s   .no_fal_xb_aud
@@ -266,12 +273,46 @@ start:
         bsr.w   check_test_shc
         tst.w   d0
         bmi.s   .go_menu                ; no valid _TEST.SHC -> Boot Menu
-        beq.s   .go_boot_game           ; test_mode 1/2 armed -> direct Test Drive!
+        beq.w   .go_boot_game           ; test_mode 1/2 armed -> direct Test Drive!
         ; d0 == 1: returned from Test Drive -> launch EDITOR.TOS
         bra.s   .run_editor
 
 .go_menu:
-        bsr.w   boot_menu               ; returns d0: 0=Original, 1=Custom SHC, 2=Editor, 3=Exit
+        ifd     ARCADE_2MB
+        bsr.w   boot_menu               ; returns d0: 0=Arcade, 1=Original ST, 2=Custom SHC, 3=Editor, 4=Exit
+        cmpi.w  #4,d0
+        beq.w   clean_exit
+        cmpi.w  #3,d0
+        beq.s   .run_editor
+        cmpi.w  #2,d0
+        beq.s   .go_custom_shc
+        cmpi.w  #1,d0
+        beq.s   .go_orig_st
+        ; d0 == 0: PLAY ARCADE EDITION -> load & validate COURSES\ARCADE.SHC
+        clr.b   ldr_use_shc
+        clr.b   ldr_test_mode
+        lea     fn_arcade_shc(pc),a0
+        lea     ldr_shc_buf,a1
+        move.l  #SHC_MAX_SZ,d0
+        bsr.w   gemdos_load
+        tst.l   d0
+        ble.s   .go_boot_game
+        lea     ldr_shc_buf,a0
+        bsr.w   shc_validate
+        tst.l   d0
+        bne.s   .go_boot_game
+        st.b    ldr_use_shc
+        bra.s   .go_boot_game
+.go_orig_st:
+        clr.b   ldr_use_shc
+        clr.b   ldr_test_mode
+        bra.s   .go_boot_game
+.go_custom_shc:
+        st.b    ldr_use_shc
+        clr.b   ldr_test_mode
+        bra.s   .go_boot_game
+        else
+        bsr.w   boot_menu               ; returns d0: 0=Enhanced ST, 1=Custom SHC, 2=Editor, 3=Exit
         cmpi.w  #3,d0
         beq.w   clean_exit
         cmpi.w  #2,d0
@@ -282,6 +323,7 @@ start:
         st.b    ldr_use_shc
         clr.b   ldr_test_mode
         bra.s   .go_boot_game
+        endc
 
 .run_editor:
         bsr.w   restore_pal_only
@@ -296,11 +338,11 @@ start:
         ; Restore ST-Low rez & check if editor requested Test Drive (exit code 42)
         bsr.w   ensure_st_low
         cmpi.l  #42,d3
-        bne.s   .go_menu
+        bne.w   .go_menu
         bsr.w   check_test_shc
         tst.w   d0
         beq.s   .go_boot_game
-        bra.s   .go_menu
+        bra.w   .go_menu
 
 .go_boot_game:
         ; Drain buffered keys while TOS $118 ISR stays active so key-break releases cleanly
@@ -730,9 +772,9 @@ boot_menu:
         ; Main menu panel
         move.w  #36,d0
         ifd     ARCADE_2MB
-        moveq   #74,d1
+        moveq   #72,d1
         move.w  #248,d2
-        moveq   #80,d3
+        moveq   #82,d3
         else
         moveq   #70,d1
         move.w  #248,d2
@@ -744,6 +786,24 @@ boot_menu:
 
         moveq   #0,d6
 .bm_row:
+        ifd     ARCADE_2MB
+        move.w  d6,d1
+        mulu.w  #15,d1
+        addi.w  #78,d1
+        cmp.w   ldr_menu_sel(pc),d6
+        bne.s   .bm_unsel
+        ; Highlight bar
+        move.w  #44,d0
+        move.w  d1,d7
+        subq.w  #3,d1
+        move.w  #232,d2
+        moveq   #12,d3
+        moveq   #6,d4                   ; gold bar
+        bsr.w   bm_fill_rect
+        move.w  d7,d1
+        moveq   #10,d2                  ; dark navy text
+        bra.s   .bm_txt
+        else
         move.w  d6,d1
         lsl.w   #4,d1
         add.w   d6,d1                   ; d1 = row * 17
@@ -761,6 +821,7 @@ boot_menu:
         move.w  d7,d1
         moveq   #10,d2                  ; dark navy text
         bra.s   .bm_txt
+        endc
 .bm_unsel:
         moveq   #7,d2
 .bm_txt:
@@ -771,22 +832,27 @@ boot_menu:
         move.w  #54,d0
         bsr.w   bm_str
         addq.w  #1,d6
+        ifd     ARCADE_2MB
+        cmpi.w  #5,d6
+        else
         cmpi.w  #4,d6
+        endc
         blt.s   .bm_row
 
         ; Footer hints + credit (cleanly above y=192 checkered stripe!)
         ifd     ARCADE_2MB
-        lea     str_dma_on(pc),a0
-        tst.b   ldr_dma_en
-        bne.s   .bm_dma_s
-        lea     str_dma_off(pc),a0
-.bm_dma_s:
-        move.w  #76,d0
+        moveq   #0,d0
+        move.b  ldr_aud_mode,d0
+        andi.w  #3,d0
+        add.w   d0,d0
+        lea     bm_aud_strs(pc),a0
+        adda.w  (a0,d0.w),a0
+        move.w  #91,d0
         move.w  #158,d1
         moveq   #7,d2
         bsr.w   bm_str
         lea     str_bm_hint(pc),a0
-        move.w  #44,d0
+        move.w  #67,d0
         move.w  #169,d1
         moveq   #11,d2
         bsr.w   bm_str
@@ -819,6 +885,32 @@ boot_menu:
         beq.w   .bm_up
         cmpi.b  #$50,d1                 ; Down
         beq.w   .bm_dn
+        ifd     ARCADE_2MB
+        cmpi.b  #'1',d0
+        beq.w   .bm_pick0
+        cmpi.b  #'2',d0
+        beq.w   .bm_pick1
+        cmpi.b  #'3',d0
+        beq.w   .bm_pick2
+        cmpi.b  #'c',d0
+        beq.w   .bm_pick2
+        cmpi.b  #'C',d0
+        beq.w   .bm_pick2
+        cmpi.b  #'4',d0
+        beq.w   .bm_pick3
+        cmpi.b  #'e',d0
+        beq.w   .bm_pick3
+        cmpi.b  #'E',d0
+        beq.w   .bm_pick3
+        cmpi.b  #'5',d0
+        beq.w   .bm_pick4
+        cmpi.b  #'a',d0
+        beq.s   .bm_aud_cyc
+        cmpi.b  #'A',d0
+        beq.s   .bm_aud_cyc
+        cmpi.b  #$01,d1                 ; ESC -> Exit
+        beq.w   .bm_pick4
+        else
         cmpi.b  #'1',d0
         beq.w   .bm_pick0
         cmpi.b  #'2',d0
@@ -835,14 +927,9 @@ boot_menu:
         beq.w   .bm_pick2
         cmpi.b  #'4',d0
         beq.w   .bm_pick3
-        ifd     ARCADE_2MB
-        cmpi.b  #'a',d0
-        beq.s   .bm_dma_tog
-        cmpi.b  #'A',d0
-        beq.s   .bm_dma_tog
-        endc
         cmpi.b  #$01,d1                 ; ESC -> Exit
         beq.w   .bm_pick3
+        endc
         cmpi.b  #$1c,d1                 ; Return
         beq.w   .bm_go
         cmpi.b  #' ',d0
@@ -850,21 +937,32 @@ boot_menu:
         bra.w   .bm_key
 
         ifd     ARCADE_2MB
-.bm_dma_tog:
+.bm_aud_cyc:
         tst.w   hw_has_dma
         beq.w   .bm_key
-        eori.b  #1,ldr_dma_en
+        move.b  ldr_aud_mode,d0
+        addq.b  #1,d0
+        andi.b  #3,d0                   ; 1(6k)->2(12kM)->3(12kS)->0(YM)->1(6k)
+        move.b  d0,ldr_aud_mode
         bra.w   .bm_redraw
         endc
 
 .bm_up:
         subq.w  #1,ldr_menu_sel
         bpl.w   .bm_redraw
+        ifd     ARCADE_2MB
+        move.w  #4,ldr_menu_sel
+        else
         move.w  #3,ldr_menu_sel
+        endc
         bra.w   .bm_redraw
 .bm_dn:
         addq.w  #1,ldr_menu_sel
+        ifd     ARCADE_2MB
+        cmpi.w  #5,ldr_menu_sel
+        else
         cmpi.w  #4,ldr_menu_sel
+        endc
         blt.w   .bm_redraw
         clr.w   ldr_menu_sel
         bra.w   .bm_redraw
@@ -879,14 +977,28 @@ boot_menu:
         bra.s   .bm_go
 .bm_pick3:
         move.w  #3,ldr_menu_sel
+        ifd     ARCADE_2MB
+        bra.s   .bm_go
+.bm_pick4:
+        move.w  #4,ldr_menu_sel
+        endc
 .bm_go:
         move.w  ldr_menu_sel(pc),d0
+        ifd     ARCADE_2MB
+        cmpi.w  #2,d0
+        bne.s   .bm_ret
+        bsr.w   custom_course_browser
+        tst.w   d0
+        bmi.w   .bm_redraw
+        moveq   #2,d0
+        else
         cmpi.w  #1,d0
         bne.s   .bm_ret
         bsr.w   custom_course_browser
         tst.w   d0
         bmi.w   .bm_redraw
         moveq   #1,d0
+        endc
 .bm_ret:
         movem.l (sp)+,d3-d7/a2-a6
         rts
@@ -2089,6 +2201,19 @@ install_rt_and_boot:
 .cp_rt: move.l  (a0)+,(a1)+
         dbra    d0,.cp_rt
 
+        ; Enable Mega STE 16 MHz + 16 KB cache ($ff8e21=$03) safely on cold boot
+        cmpi.l  #$00010010,hw_mch
+        bne.s   .no_mste_turbo
+        movea.l $8.w,a1
+        lea     .mste_berr(pc),a0
+        move.l  a0,$8.w
+        movea.l sp,a2
+        move.b  #$03,$ffff8e21.w
+.mste_berr:
+        movea.l a2,sp
+        move.l  a1,$8.w
+.no_mste_turbo:
+
         ifd     ARCADE_2MB
         ; Redirect Shifter away from TOS's 2 MB screen ($1f8000) before copying RT_2MB_EXT ($1f4000)
         lea     $ffff8200.w,a0
@@ -2104,7 +2229,7 @@ install_rt_and_boot:
 .cp_rt2:
         move.l  (a0)+,(a1)+
         dbra    d0,.cp_rt2
-        move.b  ldr_dma_en(pc),RT_2MB_EXT+(rt2_dma_en-rt2_start)
+        move.b  ldr_aud_mode(pc),RT_2MB_EXT+(rt2_aud_mode-rt2_start)
         endc
 
         ; Copy detected hardware info & boot parameters into RT_BASE vars
@@ -2168,6 +2293,7 @@ install_rt_and_boot:
         clr.w   RT_BASE+(rt_spr_pcols-rt_start)
         clr.w   RT_BASE+(rt_spr_vis10-rt_start)
         clr.w   RT_BASE+(rt_spr_ytop-rt_start)
+        clr.w   RT_BASE+(rt_spr_skew-rt_start)
         clr.b   RT_BASE+(rt_hud_sp_mask-rt_start)
         clr.b   RT_BASE+(rt_hud_tm_mask-rt_start)
         clr.b   RT_BASE+(rt_hud_1buf-rt_start)
@@ -2717,22 +2843,34 @@ rt_boot_finish:
 rt_build_preshifts:
         movem.l d0-d7/a0-a6,-(sp)
 
-        ; Select pool base & shift mode (1 MB: 2-px 4 shifts; 2 MB+: 1-px 8 shifts)
+        ; Select pool base & shift mode (1 MB STfm: 2-px 4 shifts, plain STE 1MB/2MB: 1-px HW skew, 2 MB+ non-STE: 1-px 8 shifts)
         lea     CHUNK_BASE,a5
         move.l  rt_dat_len(pc),d0
         addq.l  #1,d0
         andi.l  #$fffffffe,d0
         adda.l  d0,a5                   ; even-aligned start of 1 MB free RAM
-        moveq   #4,d6                   ; shift_count = 4 (0, 2, 4, 6)
-        moveq   #2,d5                   ; shift_step = 2
-        clr.w   RT_BASE+(rt_preshift_mode-rt_start)
         move.w  rt_is_2mb(pc),d0
         beq.s   .bp_pool_ok
         lea     STAGE_2M_GAM,a5         ; $100000+ free after step 5 & 6 copies
-        moveq   #8,d6                   ; shift_count = 8 (0..7)
-        moveq   #1,d5                   ; shift_step = 1
-        move.w  #1,RT_BASE+(rt_preshift_mode-rt_start)
 .bp_pool_ok:
+        tst.w   RT_BASE+(rt_ste_blt-rt_start)
+        beq.s   .bp_non_ste
+        moveq   #1,d6                   ; plain STE (1 MB or 2 MB): 1 base slot + HW Blitter barrel shift!
+        moveq   #0,d5
+        move.w  #2,RT_BASE+(rt_preshift_mode-rt_start)
+        bra.s   .bp_mode_ok
+.bp_non_ste:
+        move.w  rt_is_2mb(pc),d0
+        beq.s   .bp_1m_stfm
+        moveq   #8,d6                   ; 2 MB+ non-STE: 8 shifts (0..7)
+        moveq   #1,d5
+        move.w  #1,RT_BASE+(rt_preshift_mode-rt_start)
+        bra.s   .bp_mode_ok
+.bp_1m_stfm:
+        moveq   #4,d6                   ; 1 MB STfm: 4 shifts (0, 2, 4, 6)
+        moveq   #2,d5
+        clr.w   RT_BASE+(rt_preshift_mode-rt_start)
+.bp_mode_ok:
         move.l  a5,RT_BASE+(rt_rival_ptrtbl-rt_start)
         ; Reserve pointer table: 13 * 25 * shift_count * 4 bytes
         move.w  #RIVAL_NTBL*RIVAL_NSCALES,d0
@@ -2823,6 +2961,12 @@ rt_build_preshifts:
 .bp_sh_lp:
         tst.w   d2
         bne.s   .bp_emit_sh
+        ; Mode 2 (1 MB STE HW 1-px): odd width (1 or 3) -> append 1 transparent right col (d2=0)!
+        cmpi.w  #2,RT_BASE+(rt_preshift_mode-rt_start)
+        bne.s   .bp_s0_norm
+        btst.b  #0,1(a2)
+        bne.s   .bp_do_emit
+.bp_s0_norm:
         ; s == 0: if unflipped table (0..8) and not flipped into scratch, reuse original!
         tst.w   d3
         bne.s   .bp_copy_s0
@@ -4019,6 +4163,8 @@ rt_draw_rival:
         ; Choose shift slot & x_col (no 8-px snap!)
         move.w  rt_preshift_mode(pc),d0
         beq.s   .dr_2px
+        cmpi.w  #2,d0
+        beq.s   .dr_ste_hw
         ; 1-px mode (2 MB+): 8 shifts (0..7)
         move.w  d1,d2
         andi.w  #7,d2                   ; shift_idx = 0..7
@@ -4027,6 +4173,46 @@ rt_draw_rival:
         move.w  (sp)+,d0                ; table idx
         lsl.w   #3,d0                   ; * 8 shifts
         add.w   d2,d0
+        bra.s   .dr_lookup
+.dr_ste_hw:
+        ; 1-px STE HW Blitter skew mode (1 slot per table/scale, even word-aligned!)
+        move.w  (sp)+,d0                ; table idx (0..324)
+        move.w  d1,-(sp)                ; save exact X
+        lea     rt_rival_origw(pc),a1
+        moveq   #0,d3
+        move.b  (a1,d0.w),d3            ; origw (1..4)
+        addq.w  #1,d3
+        lsr.w   #1,d3                   ; w_even_words (1 or 2)
+        move.w  d1,d2
+        andi.w  #15,d2                  ; HW skew 0..15
+        tst.w   d1
+        bmi.s   .dr_hw_clip
+        asr.w   #4,d1                   ; x_word = X >> 4
+        add.w   d1,d3
+        tst.w   d2
+        beq.s   .dr_hw_ev
+        cmpi.w  #20,d3                  ; skew>0 needs +1 spillover word
+        bhs.s   .dr_hw_clip
+        move.w  d2,RT_BASE+(rt_spr_skew-rt_start)
+        bra.s   .dr_hw_ok
+.dr_hw_ev:
+        cmpi.w  #20,d3                  ; skew==0 fits if <= 20
+        bhi.s   .dr_hw_clip
+        clr.w   RT_BASE+(rt_spr_skew-rt_start)
+.dr_hw_ok:
+        add.w   d1,d1                   ; x_col = x_word * 2 (even!)
+        addq.l  #2,sp
+        move.w  d2,d3
+        andi.w  #7,d3                   ; pixel shift bit 0..7
+        bra.s   .dr_lookup
+.dr_hw_clip:
+        move.w  (sp)+,d1
+        clr.w   RT_BASE+(rt_spr_skew-rt_start)
+        move.w  d1,d3
+        andi.w  #7,d3
+        addq.w  #4,d1
+        asr.w   #3,d1
+        move.w  d3,d2
         bra.s   .dr_lookup
 .dr_2px:
         ; 2-px mode (1 MB): 4 shifts (0, 2, 4, 6)
@@ -4066,6 +4252,7 @@ rt_draw_rival:
         move.w  (sp)+,d1                ; restore x_col
         bra.w   rt_hclip_xcol
 .dr_vclipped:
+        clr.w   RT_BASE+(rt_spr_skew-rt_start)
         addq.l  #2,sp
         rts
 
@@ -4270,6 +4457,14 @@ rt_hclip_xcol:
         lsr.w   #1,d2                   ; last_w (first_w..19)
         sub.w   d1,d2
         addq.w  #1,d2                   ; w_words (1..20)
+        tst.w   RT_BASE+(rt_spr_skew-rt_start)
+        beq.s   .hl_nskw
+        moveq   #20,d7
+        sub.w   d1,d7                   ; max words from first_w to right edge
+        cmp.w   d7,d2
+        bhs.s   .hl_nskw
+        addq.w  #1,d2                   ; +1 spillover word for HW barrel shift!
+.hl_nskw:
         lsl.w   #3,d1                   ; x_byte_off (0,8,...,152)
         move.b  d6,(a4)+                ; y_top
         move.b  d4,(a4)+                ; y_bot
@@ -4416,6 +4611,16 @@ rt_hclip_xcol:
         blo.w   .hb_pop_tail
         cmp.w   6(sp),d5
         bhs.w   .hb_pop_tail
+        move.w  6(sp),RT_BASE+(rt_spr_pcols-rt_start)
+        move.w  d7,d0
+        add.w   d0,d0
+        move.w  d0,d1
+        lsl.w   #2,d0
+        add.w   d1,d0                   ; vis_h * 10
+        move.w  d0,RT_BASE+(rt_spr_vis10-rt_start)
+        move.w  d7,d6                   ; d6 = vis_h
+        move.w  rt_spr_skew(pc),d0
+        bne.w   .hb_blt_skew
         move.l  a5,d0
         btst    #0,d0
         bne.s   .hb_blt_chk_odd
@@ -4424,7 +4629,9 @@ rt_hclip_xcol:
         bra.s   .hb_cpu_disp
 .hb_blt_chk_odd:
         cmpi.w  #8,d7
-        bhs.w   .hb_blt_odd
+        blo.s   .hb_cpu_disp
+        moveq   #8,d0
+        bra.w   .hb_blt_skew
 .hb_cpu_disp:
         move.w  #156,d6
         move.l  a5,d0
@@ -4560,14 +4767,6 @@ rt_hclip_xcol:
 ; NEVER touch USP-relative (sp)/6(sp) between trap #0 and move.w #$0300,sr!
 ; ---------------------------------------------------------------------------
 .hb_blt_ev:
-        move.w  6(sp),RT_BASE+(rt_spr_pcols-rt_start)
-        move.w  d7,d0
-        add.w   d0,d0
-        move.w  d0,d1
-        lsl.w   #2,d0
-        add.w   d1,d0                   ; vis_h * 10
-        move.w  d0,RT_BASE+(rt_spr_vis10-rt_start)
-        move.w  d7,d6                   ; d6 = vis_h
         trap    #0
         clr.w   BLT_SRC_XINC.w
         move.w  #10,BLT_SRC_YINC.w
@@ -4657,25 +4856,22 @@ rt_hclip_xcol:
         move.w  #$0300,sr
         bra.w   .hb_pop_tail
 
-.hb_blt_odd:
-        move.w  6(sp),RT_BASE+(rt_spr_pcols-rt_start)
-        move.w  d7,d0
-        add.w   d0,d0
-        move.w  d0,d1
-        lsl.w   #2,d0
-        add.w   d1,d0                   ; vis_h * 10
-        move.w  d0,RT_BASE+(rt_spr_vis10-rt_start)
-        move.w  d7,d6                   ; d6 = vis_h
+.hb_blt_skew:
+        move.w  #$ffff,d1
+        lsr.w   d0,d1                   ; em1 = $ffff >> s (s=8 -> $00ff)
+        ori.b   #$40,d0                 ; NFSR=1 | skew (s=8 -> $48)
         trap    #0
         clr.w   BLT_SRC_XINC.w          ; forward shift (>= 0)
         move.w  #10,BLT_SRC_YINC.w      ; X_COUNT=2 NFSR=1 skips SRC_XINC -> +10/row
-        move.l  #$00ffffff,BLT_ENDMASK1.w
-        move.w  #$ff00,BLT_ENDMASK3.w
+        move.w  d1,BLT_ENDMASK1.w
+        move.w  #$ffff,BLT_ENDMASK2.w
+        not.w   d1
+        move.w  d1,BLT_ENDMASK3.w
         move.w  #8,BLT_DST_XINC.w       ; word 0 -> word 1
         move.w  #152,BLT_DST_YINC.w     ; word 1 -> next row word 0 (+8+152 = +160)
         move.w  #2,BLT_X_COUNT.w
         move.b  #2,BLT_HOP.w
-        move.b  #$48,BLT_SKEW.w         ; NFSR=1, SKEW=8
+        move.b  d0,BLT_SKEW.w
 .bo_col:
         cmpi.w  #2,d2
         blo.w   .be_exit
@@ -4685,7 +4881,11 @@ rt_hclip_xcol:
         adda.w  rt_spr_vis10(pc),a6     ; a6 = col end ptr
         lea     (a6,a2.w),a1
         move.l  a1,d7                   ; d7 = next_a0
-        lea     -1(a5),a1               ; a1 = even_dst (word 0 plane 0)
+        movea.l a5,a1
+        tst.w   RT_BASE+(rt_spr_skew-rt_start)
+        bne.s   .bo_al
+        subq.l  #1,a1                   ; odd s=8 path aligns to word 0 plane 0
+.bo_al:
         move.w  d6,d4                   ; d4 = vis_h
 .bo_tl:
         cmpi.w  #$ffff,(a0)
@@ -4702,6 +4902,8 @@ rt_hclip_xcol:
         subq.w  #1,d4
         bra.s   .bo_tb
 .bo_chk_h:
+        tst.w   RT_BASE+(rt_spr_skew-rt_start)
+        bne.w   .bo_blit                ; skewed rival ALWAYS uses Blitter (never s=8 CPU fallback!)
         cmpi.w  #8,d4
         bhs.w   .bo_blit
         ; Short trimmed odd column CPU fallback (spills d6-d7 cleanly on SSP)
@@ -4827,6 +5029,7 @@ rt_hclip_xcol:
 .hb_end:
         addq.l  #4,sp                   ; pop clip10 + orig_pair_cols
 .hc_done:
+        clr.w   RT_BASE+(rt_spr_skew-rt_start)
         movem.l (sp)+,d5-d7/a4-a6
         rts
 
@@ -7833,6 +8036,7 @@ rt_spr_clip_skip:   dc.w    0
 rt_spr_pcols:       dc.w    0
 rt_spr_vis10:       dc.w    0
 rt_spr_ytop:        dc.w    0
+rt_spr_skew:        dc.w    0
 rt_rival_zmask:     dc.l    0
 rt_tb_addrs:        dc.l    SCREEN_DISP,SCREEN_DRAW,SCREEN_BUF3
 rt_tb_hw13:         dc.w    $0f00,$0f80,$0e40
@@ -7902,6 +8106,10 @@ DMA_MODE        equ     $ffff8921
 MW_DATA         equ     $ffff8922
 MW_MASK         equ     $ffff8924
 
+MONO6K_SLOT_B   equ     64              ; even! 8 x 64 = 512 B (97.78 slots/s @ 6,258 Hz)
+MONO6K_RING_B   equ     512
+FAL6K_SLOT_B    equ     128             ; Falcon CLK_12K 2x dup! 8 x 128 = 1,024 B
+FAL6K_RING_B    equ     1024
 MONO_SLOT_B     equ     126             ; even! 8 x 126 = 1,008 B (99.34 slots/s @ 12,517 Hz)
 MONO_RING_B     equ     1008
 STEREO_SLOT_B   equ     250             ; 125 stereo frames! 8 x 250 = 2,000 B (100.14 slots/s)
@@ -7909,8 +8117,8 @@ STEREO_RING_B   equ     2000
 
         even
 rt2_start:
-rt2_dma_en:         dc.b    0           ; +0
-rt2_stereo_mode:    dc.b    0           ; +1 (0=5ch Mono STE, 1=6ch Warm Stereo MegaSTE/TT/Falcon)
+rt2_aud_mode:       dc.b    0           ; +0 (0=YM2149 off, 1=6kHz Mono, 2=12kHz Mono, 3=12kHz Stereo)
+rt2_stereo_mode:    dc.b    0           ; +1 (0=Mono, 1=7ch Warm Stereo)
 rt2_aud_running:    dc.w    0           ; +2
 rt2_aud_busy:       dc.b    0           ; +4
 rt2_sfx_prio:       dc.b    0           ; +5
@@ -8285,7 +8493,7 @@ rt2_audio_init:
         clr.l   (a0)+
         dbra    d0,.ai_zch
 
-        tst.b   RT_2MB_EXT+(rt2_dma_en-rt2_start)
+        tst.b   RT_2MB_EXT+(rt2_aud_mode-rt2_start)
         beq.w   .ai_done
         tst.w   RT_BASE+(rt_has_dma-rt_start)
         beq.w   .ai_done
@@ -8308,18 +8516,18 @@ rt2_audio_init:
         add.l   #SHOMUS_BASE,d0
         move.l  d0,RT_2MB_EXT+(rt2_step_tbl_ptr-rt2_start)
 
-        ; Select 5-ch Mono (8 MHz STE / 8 MHz Mega STE) vs 6-ch Warm Stereo (16 MHz+!)
-        move.b  #1,RT_2MB_EXT+(rt2_stereo_mode-rt2_start)
-        tst.w   RT_BASE+(rt_ste_blt-rt_start)
-        beq.s   .ai_chk_mste
+        ; Set rt2_stereo_mode strictly from rt2_aud_mode (3=Stereo, 1/2=Mono)
         clr.b   RT_2MB_EXT+(rt2_stereo_mode-rt2_start)
-        bra.s   .ai_mode_ok
-.ai_chk_mste:
+        cmpi.b  #3,RT_2MB_EXT+(rt2_aud_mode-rt2_start)
+        bne.s   .ai_mode_ok
+        move.b  #1,RT_2MB_EXT+(rt2_stereo_mode-rt2_start)
+        ; Check Mega STE 16 MHz bit (bit 1 of $ff8e21; bit 0 is cache)
         cmpi.l  #$00010010,RT_BASE+(rt_mch-rt_start)
         bne.s   .ai_mode_ok
-        btst.b  #0,$ffff8e21.w          ; bit 0 = 16 MHz enabled on Mega STE
+        btst.b  #1,$ffff8e21.w
         bne.s   .ai_mode_ok
         clr.b   RT_2MB_EXT+(rt2_stereo_mode-rt2_start)
+        move.b  #1,RT_2MB_EXT+(rt2_aud_mode-rt2_start)
 .ai_mode_ok:
 
         ; Expand 8 FM instruments x 6 amplitude tiers (73,728 B) -> FM_TIERS_BASE ($0ce000)
@@ -8371,12 +8579,26 @@ rt2_audio_init:
         bsr.w   rt2_mw_write
 .ai_nomw:
 
-        ; Start continuous 12,517 Hz hardware-looping DMA ring!
+        ; Start continuous hardware-looping DMA ring (6k Mono / 12k Mono / 12k Stereo)!
         clr.b   DMA_CTRL.w
         move.l  #RT_2MB_EXT+(rt2_dma_ring-rt2_start),d0
         move.l  d0,d1
-        tst.b   RT_2MB_EXT+(rt2_stereo_mode-rt2_start)
+        move.b  RT_2MB_EXT+(rt2_aud_mode-rt2_start),d2
+        cmpi.b  #3,d2
+        beq.s   .ai_st_hw
+        cmpi.b  #2,d2
         beq.s   .ai_mono_hw
+        ; Mode 1: 6,258 Hz Mono (on Falcon CLK_12K, use 12.5 kHz Mono 2x sample-dup for exact pitch!)
+        cmpi.l  #$00030000,RT_BASE+(rt_vdo-rt_start)
+        bne.s   .ai_m6_ste
+        move.b  #$81,DMA_MODE.w         ; Falcon 12,517 Hz MONO (2x dup'd 6 kHz)
+        addi.l  #FAL6K_RING_B,d1
+        bra.s   .ai_prog_hw
+.ai_m6_ste:
+        move.b  #$80,DMA_MODE.w         ; 6,258 Hz MONO signed 8-bit
+        addi.l  #MONO6K_RING_B,d1
+        bra.s   .ai_prog_hw
+.ai_st_hw:
         move.b  #$01,DMA_MODE.w         ; 12,517 Hz STEREO signed 8-bit
         addi.l  #STEREO_RING_B,d1
         bra.s   .ai_prog_hw
@@ -8456,10 +8678,16 @@ rt2_play_song:
         mulu.w  #24,d0
         movea.l RT_2MB_EXT+(rt2_song_tbl_ptr-rt2_start),a0
         adda.w  d0,a0
-        move.w  (a0)+,d1                ; speed_88 (160 stereo / +1 mono)
-        tst.b   RT_2MB_EXT+(rt2_stereo_mode-rt2_start)
-        bne.s   .ps_spd
+        move.w  (a0)+,d1                ; speed_88 (160 stereo / +1 12k mono / +4 6k mono)
+        move.b  RT_2MB_EXT+(rt2_aud_mode-rt2_start),d2
+        cmpi.b  #3,d2
+        beq.s   .ps_spd
+        cmpi.b  #2,d2
+        bne.s   .ps_spd6
         addq.w  #1,d1                   ; 161 compensates 126 vs 125 B slot rate!
+        bra.s   .ps_spd
+.ps_spd6:
+        addq.w  #4,d1                   ; 164 compensates 64 B @ 6,258 Hz (97.78 -> 100.22 slots/s!)
 .ps_spd:
         move.w  d1,RT_2MB_EXT+(rt2_song_speed-rt2_start)
         addq.l  #2,a0                   ; skip flags
@@ -8712,8 +8940,14 @@ rt2_dma_vbl_tick:
 
         lea     RT_2MB_EXT+(rt2_dma_ring-rt2_start),a5
         sub.l   a5,d0
-        tst.b   RT_2MB_EXT+(rt2_stereo_mode-rt2_start)
+        move.b  RT_2MB_EXT+(rt2_aud_mode-rt2_start),d2
+        cmpi.b  #3,d2
+        beq.s   .dt_stereo
+        cmpi.b  #2,d2
         beq.w   .dt_mono
+        bra.w   .dt_mono6k
+
+.dt_stereo:
 
         ; --- 6-channel Warm Stereo (250 B/slot, 2,000 B ring) ---
         tst.l   d0
@@ -8748,7 +8982,7 @@ rt2_dma_vbl_tick:
         move.w  d1,RT_2MB_EXT+(rt2_dma_wr_slot-rt2_start)
         movem.w (sp)+,d0/d6
         dbra    d6,.ds_lp
-        bra.s   .dt_done
+        bra.w   .dt_done
 
         ; --- 5-channel Mono (126 B/slot, 1,008 B ring) ---
 .dt_mono:
@@ -8767,7 +9001,7 @@ rt2_dma_vbl_tick:
         moveq   #2,d6                   ; up to 3 x 126 B slots/VBL
 .dm_lp:
         cmpi.w  #MONO_SLOT_B,d0
-        blt.s   .dt_done
+        blt.w   .dt_done
         subi.w  #MONO_SLOT_B,d0
         movem.w d0/d6,-(sp)
         move.w  RT_2MB_EXT+(rt2_dma_wr_slot-rt2_start),d1
@@ -8784,6 +9018,89 @@ rt2_dma_vbl_tick:
         move.w  d1,RT_2MB_EXT+(rt2_dma_wr_slot-rt2_start)
         movem.w (sp)+,d0/d6
         dbra    d6,.dm_lp
+        bra.w   .dt_done
+
+        ; --- 6-channel 6,258 Hz Mono (64 B/slot / 512 B ring; Falcon CLK_12K 128 B/slot / 1,024 B ring) ---
+.dt_mono6k:
+        cmpi.l  #$00030000,RT_BASE+(rt_vdo-rt_start)
+        beq.s   .dt_fal6k
+        tst.l   d0
+        bmi.s   .d6_r0
+        cmpi.l  #MONO6K_RING_B,d0
+        blt.s   .d6_rok
+.d6_r0: moveq   #0,d0
+.d6_rok:
+        move.w  RT_2MB_EXT+(rt2_dma_wr_slot-rt2_start),d1
+        lsl.w   #6,d1                   ; * 64
+        sub.w   d1,d0
+        bpl.s   .d6_pos
+        addi.w  #MONO6K_RING_B,d0
+.d6_pos:
+        moveq   #2,d6                   ; up to 3 x 64 B slots/VBL
+.d6_lp:
+        cmpi.w  #MONO6K_SLOT_B,d0
+        blt.w   .dt_done
+        subi.w  #MONO6K_SLOT_B,d0
+        movem.w d0/d6,-(sp)
+        move.w  RT_2MB_EXT+(rt2_dma_wr_slot-rt2_start),d1
+        lsl.w   #6,d1
+        lea     (a5,d1.w),a4
+        move.l  a5,-(sp)
+        bsr.w   rt2_seq_tick_10ms
+        bsr.w   rt2_mix_mono6k
+        movea.l (sp)+,a5
+        addq.l  #1,RT_2MB_EXT+(rt2_dma_ticks-rt2_start)
+        move.w  RT_2MB_EXT+(rt2_dma_wr_slot-rt2_start),d1
+        addq.w  #1,d1
+        andi.w  #7,d1
+        move.w  d1,RT_2MB_EXT+(rt2_dma_wr_slot-rt2_start)
+        movem.w (sp)+,d0/d6
+        dbra    d6,.d6_lp
+        bra.w   .dt_done
+
+.dt_fal6k:
+        tst.l   d0
+        bmi.s   .df_r0
+        cmpi.l  #FAL6K_RING_B,d0
+        blt.s   .df_rok
+.df_r0: moveq   #0,d0
+.df_rok:
+        move.w  RT_2MB_EXT+(rt2_dma_wr_slot-rt2_start),d1
+        lsl.w   #7,d1                   ; * 128
+        sub.w   d1,d0
+        bpl.s   .df_pos
+        addi.w  #FAL6K_RING_B,d0
+.df_pos:
+        moveq   #2,d6
+.df_lp:
+        cmpi.w  #FAL6K_SLOT_B,d0
+        blt.w   .dt_done
+        subi.w  #FAL6K_SLOT_B,d0
+        movem.w d0/d6,-(sp)
+        move.w  RT_2MB_EXT+(rt2_dma_wr_slot-rt2_start),d1
+        lsl.w   #7,d1
+        lea     (a5,d1.w),a4
+        move.l  a5,-(sp)
+        bsr.w   rt2_seq_tick_10ms
+        move.l  a4,-(sp)
+        lea     RT_2MB_EXT+(rt2_mix_center-rt2_start),a4
+        bsr.w   rt2_mix_mono6k
+        movea.l (sp)+,a4
+        lea     RT_2MB_EXT+(rt2_mix_center-rt2_start),a0
+        moveq   #63,d7
+.df_dup:
+        move.b  (a0)+,d0
+        move.b  d0,(a4)+
+        move.b  d0,(a4)+
+        dbra    d7,.df_dup
+        movea.l (sp)+,a5
+        addq.l  #1,RT_2MB_EXT+(rt2_dma_ticks-rt2_start)
+        move.w  RT_2MB_EXT+(rt2_dma_wr_slot-rt2_start),d1
+        addq.w  #1,d1
+        andi.w  #7,d1
+        move.w  d1,RT_2MB_EXT+(rt2_dma_wr_slot-rt2_start)
+        movem.w (sp)+,d0/d6
+        dbra    d6,.df_lp
 .dt_done:
         movem.l (sp)+,d0-d7/a0-a6
         rts
@@ -8953,6 +9270,10 @@ rt2_seq_tick_10ms:
         lsl.w   #2,d0
         movea.l RT_2MB_EXT+(rt2_step_tbl_ptr-rt2_start),a2
         move.l  (a2,d0.w),d2
+        cmpi.b  #1,RT_2MB_EXT+(rt2_aud_mode-rt2_start)
+        bne.s   .fm_st1
+        add.l   d2,d2                   ; double 16.16 step for 6,258 Hz Mono pitch parity!
+.fm_st1:
         move.w  d2,CH_STEP_FRAC(a1)
         swap    d2
         move.w  d2,CH_STEP_INT(a1)
@@ -8971,6 +9292,27 @@ rt2_seq_tick_10ms:
 ; ---------------------------------------------------------------------------
 ; Zero-VOL_TBL Mixing Cores (Mono 5-ch 126 B / Warm Stereo 6-ch 250 B)
 ; ---------------------------------------------------------------------------
+rt2_mix_mono6k:
+        ; 6,258 Hz 6-ch Mono (64 B/slot): Fused Ch 0+1, Ch 2, Ch 6 Engine, Ch 4 drum 2x, Ch 5 SFX clamp 2x
+        movea.l a4,a3
+        moveq   #MONO6K_SLOT_B,d7
+        moveq   #7,d6                   ; 8 x 8 = 64
+        bsr.w   rt2_mix_c0_c1
+        lea     RT_2MB_EXT+(rt2_ch_tbl+2*CH_SIZE-rt2_start),a1
+        movea.l a4,a3
+        moveq   #MONO6K_SLOT_B,d7
+        bsr.w   rt2_mix_add
+        lea     RT_2MB_EXT+(rt2_ch_tbl+6*CH_SIZE-rt2_start),a1
+        movea.l a4,a3
+        moveq   #MONO6K_SLOT_B,d7
+        bsr.w   rt2_mix_add
+        lea     RT_2MB_EXT+(rt2_ch_tbl+4*CH_SIZE-rt2_start),a1
+        movea.l a4,a3
+        bsr.w   rt2_mix_fast_add_2x
+        lea     RT_2MB_EXT+(rt2_ch_tbl+5*CH_SIZE-rt2_start),a1
+        movea.l a4,a3
+        bra.w   rt2_mix_sfx_clamp_2x
+
 rt2_mix_mono:
         ; Fused Ch 0 + Ch 1 -> a4 (126 B), Ch 2 add, Ch 6 Engine add, Ch 4 drum add, Ch 5 SFX clamp!
         movea.l a4,a3
@@ -9029,9 +9371,9 @@ rt2_mix_stereo:
 rt2_update_engine:
         lea     RT_2MB_EXT+(rt2_ch_tbl+6*CH_SIZE-rt2_start),a1
         tst.b   $007524.l
-        beq.s   .eu_off
+        beq.w   .eu_off
         cmpi.b  #5,RT_2MB_EXT+(rt2_sfx_prio-rt2_start)
-        beq.s   .eu_off
+        beq.w   .eu_off
         tst.b   CH_ACTIVE(a1)
         bne.s   .eu_pitch
         lea     RT_2MB_EXT+(rt2_pcm_tbl+12-rt2_start),a0
@@ -9064,6 +9406,10 @@ rt2_update_engine:
         mulu.w  #351,d0
         addi.l  #44564,d0               ; 0.68x @ 1 km/h -> 2.18x @ 280 -> 2.42x @ 324
 .eu_st:
+        cmpi.b  #1,RT_2MB_EXT+(rt2_aud_mode-rt2_start)
+        bne.s   .eu_st2
+        add.l   d0,d0                   ; double 16.16 step for 6,258 Hz Mono engine pitch parity!
+.eu_st2:
         move.w  d0,CH_STEP_FRAC(a1)
         swap    d0
         move.w  d0,CH_STEP_INT(a1)
@@ -9111,6 +9457,8 @@ rt2_mix_c0_c1:
         move.w  d6,-(sp)
         cmpi.w  #20,d6
         beq.s   .fc_l6
+        cmpi.w  #7,d6
+        beq.w   .fc_l8
 .fc_l5:
         move.b  (a0,d2.w),d1
         add.b   (a1,d5.w),d1
@@ -9148,7 +9496,7 @@ rt2_mix_c0_c1:
         add.w   a4,d4
         addx.w  d7,d5
         dbra    d6,.fc_l5
-        bra.s   .fc_store
+        bra.w   .fc_store
 .fc_l6:
         move.b  (a0,d2.w),d1
         add.b   (a1,d5.w),d1
@@ -9193,6 +9541,65 @@ rt2_mix_c0_c1:
         add.w   a4,d4
         addx.w  d7,d5
         dbra    d6,.fc_l6
+        bra.w   .fc_store
+.fc_l8:
+        move.b  (a0,d2.w),d1
+        add.b   (a1,d5.w),d1
+        move.b  d1,(a3)+
+        add.w   a2,d0
+        addx.w  d3,d2
+        add.w   a4,d4
+        addx.w  d7,d5
+        move.b  (a0,d2.w),d1
+        add.b   (a1,d5.w),d1
+        move.b  d1,(a3)+
+        add.w   a2,d0
+        addx.w  d3,d2
+        add.w   a4,d4
+        addx.w  d7,d5
+        move.b  (a0,d2.w),d1
+        add.b   (a1,d5.w),d1
+        move.b  d1,(a3)+
+        add.w   a2,d0
+        addx.w  d3,d2
+        add.w   a4,d4
+        addx.w  d7,d5
+        move.b  (a0,d2.w),d1
+        add.b   (a1,d5.w),d1
+        move.b  d1,(a3)+
+        add.w   a2,d0
+        addx.w  d3,d2
+        add.w   a4,d4
+        addx.w  d7,d5
+        move.b  (a0,d2.w),d1
+        add.b   (a1,d5.w),d1
+        move.b  d1,(a3)+
+        add.w   a2,d0
+        addx.w  d3,d2
+        add.w   a4,d4
+        addx.w  d7,d5
+        move.b  (a0,d2.w),d1
+        add.b   (a1,d5.w),d1
+        move.b  d1,(a3)+
+        add.w   a2,d0
+        addx.w  d3,d2
+        add.w   a4,d4
+        addx.w  d7,d5
+        move.b  (a0,d2.w),d1
+        add.b   (a1,d5.w),d1
+        move.b  d1,(a3)+
+        add.w   a2,d0
+        addx.w  d3,d2
+        add.w   a4,d4
+        addx.w  d7,d5
+        move.b  (a0,d2.w),d1
+        add.b   (a1,d5.w),d1
+        move.b  d1,(a3)+
+        add.w   a2,d0
+        addx.w  d3,d2
+        add.w   a4,d4
+        addx.w  d7,d5
+        dbra    d6,.fc_l8
 .fc_store:
         addq.l  #2,sp
         lea     RT_2MB_EXT+(rt2_ch_tbl-rt2_start),a0
@@ -9275,8 +9682,10 @@ rt2_mix_add:
         bcs.w   .ma_sl
         cmp.w   d5,d6
         bhs.w   .ma_sl
+        cmpi.w  #64,d7
+        beq.s   .ma_fl8
         cmpi.w  #126,d7
-        bne.s   .ma_fl5
+        bne.w   .ma_fl5
         moveq   #20,d4                  ; 21 x 6 = 126 (Mono)
 .ma_fl6:
         move.b  (a0,d2.w),d6
@@ -9304,6 +9713,43 @@ rt2_mix_add:
         add.w   d1,d0
         addx.w  d3,d2
         dbra    d4,.ma_fl6
+        bra.w   .ma_save
+.ma_fl8:
+        moveq   #7,d4                   ; 8 x 8 = 64 (6 kHz Mono)
+.ma_fl8l:
+        move.b  (a0,d2.w),d6
+        add.b   d6,(a3)+
+        add.w   d1,d0
+        addx.w  d3,d2
+        move.b  (a0,d2.w),d6
+        add.b   d6,(a3)+
+        add.w   d1,d0
+        addx.w  d3,d2
+        move.b  (a0,d2.w),d6
+        add.b   d6,(a3)+
+        add.w   d1,d0
+        addx.w  d3,d2
+        move.b  (a0,d2.w),d6
+        add.b   d6,(a3)+
+        add.w   d1,d0
+        addx.w  d3,d2
+        move.b  (a0,d2.w),d6
+        add.b   d6,(a3)+
+        add.w   d1,d0
+        addx.w  d3,d2
+        move.b  (a0,d2.w),d6
+        add.b   d6,(a3)+
+        add.w   d1,d0
+        addx.w  d3,d2
+        move.b  (a0,d2.w),d6
+        add.b   d6,(a3)+
+        add.w   d1,d0
+        addx.w  d3,d2
+        move.b  (a0,d2.w),d6
+        add.b   d6,(a3)+
+        add.w   d1,d0
+        addx.w  d3,d2
+        dbra    d4,.ma_fl8l
         bra.s   .ma_save
 .ma_fl5:
         moveq   #24,d4                  ; 25 x 5 = 125 (Stereo)
@@ -9360,6 +9806,106 @@ rt2_mix_add:
         rts
 .ma_end:
         clr.b   CH_ACTIVE(a1)
+        rts
+
+; Ch 4 (SegaPCM Drums) 6 kHz: stride-2 through 12,517 Hz drum (64 out = 128 in)
+rt2_mix_fast_add_2x:
+        tst.b   CH_ACTIVE(a1)
+        beq.s   .mf2_rt
+        move.w  CH_POS_INT(a1),d2
+        move.l  CH_SAMP_LEN(a1),d6
+        sub.w   d2,d6
+        ble.s   .mf2_end
+        movea.l CH_SAMP_PTR(a1),a0
+        adda.w  d2,a0
+        cmpi.w  #128,d6
+        blo.s   .mf2_sl
+        moveq   #7,d4                   ; 8 x 8 = 64 output samples
+.mf2_fl:
+        move.b  (a0),d0
+        addq.l  #2,a0
+        add.b   d0,(a3)+
+        move.b  (a0),d0
+        addq.l  #2,a0
+        add.b   d0,(a3)+
+        move.b  (a0),d0
+        addq.l  #2,a0
+        add.b   d0,(a3)+
+        move.b  (a0),d0
+        addq.l  #2,a0
+        add.b   d0,(a3)+
+        move.b  (a0),d0
+        addq.l  #2,a0
+        add.b   d0,(a3)+
+        move.b  (a0),d0
+        addq.l  #2,a0
+        add.b   d0,(a3)+
+        move.b  (a0),d0
+        addq.l  #2,a0
+        add.b   d0,(a3)+
+        move.b  (a0),d0
+        addq.l  #2,a0
+        add.b   d0,(a3)+
+        dbra    d4,.mf2_fl
+        addi.w  #128,CH_POS_INT(a1)
+.mf2_rt:
+        rts
+.mf2_sl:
+        lsr.w   #1,d6
+        beq.s   .mf2_end
+        subq.w  #1,d6
+.mf2_lp:
+        move.b  (a0),d0
+        addq.l  #2,a0
+        add.b   d0,(a3)+
+        dbra    d6,.mf2_lp
+.mf2_end:
+        clr.b   CH_ACTIVE(a1)
+        rts
+
+; Ch 5 (Dedicated SegaPCM SFX) 6 kHz: stride-2 with signed saturation clamp
+rt2_mix_sfx_clamp_2x:
+        tst.b   CH_ACTIVE(a1)
+        beq.s   .ms2_rt
+        move.w  CH_POS_INT(a1),d2
+        move.l  CH_SAMP_LEN(a1),d6
+        sub.w   d2,d6
+        ble.s   .ms2_end
+        movea.l CH_SAMP_PTR(a1),a0
+        adda.w  d2,a0
+        cmpi.w  #128,d6
+        blo.s   .ms2_sl
+        moveq   #63,d4
+.ms2_fl:
+        move.b  (a0),d0
+        addq.l  #2,a0
+        add.b   (a3),d0
+        bvc.s   .ms2_o1
+        smi     d0
+        eori.b  #$80,d0
+.ms2_o1:
+        move.b  d0,(a3)+
+        dbra    d4,.ms2_fl
+        addi.w  #128,CH_POS_INT(a1)
+.ms2_rt:
+        rts
+.ms2_sl:
+        lsr.w   #1,d6
+        beq.s   .ms2_end
+        subq.w  #1,d6
+.ms2_lp:
+        move.b  (a0),d0
+        addq.l  #2,a0
+        add.b   (a3),d0
+        bvc.s   .ms2_o2
+        smi     d0
+        eori.b  #$80,d0
+.ms2_o2:
+        move.b  d0,(a3)+
+        dbra    d6,.ms2_lp
+.ms2_end:
+        clr.b   CH_ACTIVE(a1)
+        clr.b   RT_2MB_EXT+(rt2_sfx_prio-rt2_start)
         rts
 
 ; Ch 4 (SegaPCM Drums): fast 1:1 12,517 Hz add (d7.w = 125 or 126)
@@ -9576,13 +10122,19 @@ fn_ext_lo:      dc.b    "FILES\SHOEXTLO.DAT",0
 fn_ext_hi:      dc.b    "FILES\SHOEXTHI.DAT",0
 fn_mus:         dc.b    "FILES\SHOMUS.DAT",0
 fn_logo:        dc.b    "FILES\SHOLOGO.DAT",0
+fn_arcade_shc:  dc.b    "COURSES\ARCADE.SHC",0
 msg_ram2m_err:  dc.b    13,10,"Super Hang-On 2MB Arcade Edition",13,10,"requires at least 2 MB of RAM.",13,10,"Please run v1.1 on 1 MB machines.",13,10,0
 str_bm_title:   dc.b    "SUPER HANG-ON",0
 str_bm_sub:     dc.b    "ARCADE 2MB EDITION - DAD PRG V2.0",0
-str_bm_hint:    dc.b    "UP/DN+RET [1-4] [C] [E] [A]:AUD",0
+str_bm_hint:    dc.b    "UP/DN+RET [1-5] [C] [E] [A]:AUD",0
 str_bm_credit:  dc.b    "ENHANCED BY DAD PRG V2.0",0
-str_dma_on:     dc.b    "[A] ARCADE AUDIO: ON ",0
-str_dma_off:    dc.b    "[A] ARCADE AUDIO: OFF",0
+        even
+bm_aud_strs:
+        dc.w    s_aud0-bm_aud_strs, s_aud1-bm_aud_strs, s_aud2-bm_aud_strs, s_aud3-bm_aud_strs
+s_aud0: dc.b    "[A] AUDIO: YM2149 (OFF)",0
+s_aud1: dc.b    "[A] AUDIO: 6KHZ MONO   ",0
+s_aud2: dc.b    "[A] AUDIO: 12KHZ MONO  ",0
+s_aud3: dc.b    "[A] AUDIO: 12KHZ STEREO",0
         else
 str_bm_title:   dc.b    "SUPER HANG-ON",0
 str_bm_sub:     dc.b    "ENHANCED EDITION  V1.1",0
@@ -9590,12 +10142,22 @@ str_bm_hint:    dc.b    "UP/DN + RETURN   [1-4] [C] [E]",0
 str_bm_credit:  dc.b    "ENHANCED BY DAD PRG V1.1",0
         endc
         even
+        ifd     ARCADE_2MB
+bm_items:
+        dc.w    s_bm0-bm_items, s_bm1-bm_items, s_bm2-bm_items, s_bm3-bm_items, s_bm4-bm_items
+s_bm0:  dc.b    "1.  PLAY ARCADE EDITION",0
+s_bm1:  dc.b    "2.  PLAY ORIGINAL ST COURSES",0
+s_bm2:  dc.b    "3.  PLAY CUSTOM COURSES",0
+s_bm3:  dc.b    "4.  TRACK EDITOR",0
+s_bm4:  dc.b    "5.  EXIT TO DESKTOP",0
+        else
 bm_items:
         dc.w    s_bm0-bm_items, s_bm1-bm_items, s_bm2-bm_items, s_bm3-bm_items
-s_bm0:  dc.b    "1.  PLAY ORIGINAL GAME",0
+s_bm0:  dc.b    "1.  PLAY ENHANCED GAME",0
 s_bm1:  dc.b    "2.  PLAY CUSTOM COURSES",0
 s_bm2:  dc.b    "3.  TRACK EDITOR",0
 s_bm3:  dc.b    "4.  EXIT TO DESKTOP",0
+        endc
 
 str_cb_hdr_c:   dc.b    "CUSTOM COURSES (COURSES\*.SHC)",0
 str_cb_hdr_a:   dc.b    "CUSTOM COURSES (A:\*.SHC)",0
@@ -9714,7 +10276,7 @@ ldr_dta:        ds.b    44
 ldr_path_buf:   ds.b    64
 ldr_tmp_str:    ds.b    16
         ifd     ARCADE_2MB
-ldr_dma_en:     ds.b    1
+ldr_aud_mode:   ds.b    1
 ldr_has_logo:   ds.b    1
         even
 ldr_logo_buf:   ds.b    LOGO_MAX_SZ

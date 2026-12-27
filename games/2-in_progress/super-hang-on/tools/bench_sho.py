@@ -133,8 +133,19 @@ def save_shot(h: Hatari, dst: Path) -> None:
         shutil.copy2(shots[-1], dst)
 
 
+def focus_hatari(h: Hatari) -> str:
+    ids = h._xdo("search", "--onlyvisible", "--name", "Hatari").stdout.split()
+    if not ids:
+        ids = h._xdo("search", "--name", "Hatari").stdout.split()
+    win = ids[-1] if ids else h.win
+    h.win = win
+    h._xdo("windowfocus", win)
+    h._xdo("windowactivate", win)
+    return win
+
+
 def wait_for_game(h: Hatari, is_mste: bool, title_dst: Path, is_60hz: bool = False, boot_timeout: float = 30.0, mste_cache_off: bool = False) -> bool:
-    # Let TOS & RUNME.TOS draw the Boot Menu, then press Return for Original Game
+    # Let TOS & RUNME.TOS draw the Boot Menu, then press Return (ST scancode 28) for Option 1
     time.sleep(5.0)
     t0 = time.monotonic()
     last_ret = 0.0
@@ -146,41 +157,40 @@ def wait_for_game(h: Hatari, is_mste: bool, title_dst: Path, is_60hz: bool = Fal
             break
         gam_sig = rd_hex(h, 0x0900, 4)
         if gam_sig != b"\x60\x00\x0b\x96" and (time.monotonic() - last_ret) >= 2.0:
-            h._xdo("windowfocus", h.win)
-            time.sleep(0.05)
-            h.key("Return", hold=0.15)
+            h.keypress(28)
             last_ret = time.monotonic()
         time.sleep(0.8)
     if not booted:
         return False
 
-    if is_mste:
-        # Mega STE 16 MHz ($ff8e21=$03 cache ON, or $02 cache OFF)
-        h.set_cpuclock(16)
-        h.debug(f"w $ff8e21 {2 if mste_cache_off else 3}", 0.25)
+    if is_mste and mste_cache_off:
+        # Mega STE explicit cache-OFF test ($ff8e21=$02); normal megaste runs unpoked cold boot!
+        h.debug("w $ff8e21 2", 0.25)
 
     time.sleep(0.8)
     save_shot(h, title_dst)
 
-    # Navigate: wait for options screen -> Joystick ('c') -> Start -> Africa -> Outride a Crisis
-    h._xdo("windowfocus", h.win)
+    # Navigate: wait for options screen -> Joystick ('c', scancode 46) -> Start -> Africa -> Outride a Crisis
+    focus_hatari(h)
     t_opt = time.monotonic()
     while time.monotonic() - t_opt < 12.0:
         if r8(h, 0x8293) == 0xFF:
             break
-        h._xdo("key", "c")
+        h.keypress(46)
         time.sleep(0.6)
     if r8(h, 0x8293) != 0xFF:
         return False
     if is_60hz:
-        # Press 'r' on Options screen to toggle 50/60 Hz ($ff820a bit 1 == 0 => 60 Hz)
-        h._xdo("key", "r")
+        # Press 'r' (scancode 19) on Options screen to toggle 50/60 Hz ($ff820a bit 1 == 0 => 60 Hz)
+        h.keypress(19)
         time.sleep(0.8)
         if (r8(h, 0xFF820A) & 2) != 0:
-            h._xdo("key", "r")
+            h.keypress(19)
             time.sleep(0.8)
     for step_wait in (1.0, 1.5, 1.5):
-        h._xdo("key", "Control_R")
+        focus_hatari(h)
+        time.sleep(0.05)
+        h.key("Control_R", hold=0.12)
         time.sleep(step_wait)
 
     # Wait up to 20s for lights-out live driving ($7524 != 0 AND $8293 == $ff AND $7875 != 0)
@@ -193,7 +203,9 @@ def wait_for_game(h: Hatari, is_mste: bool, title_dst: Path, is_60hz: bool = Fal
         if b75 != 0 and b8293 == 0xFF and len(b78) == 8 and b78[7] != 0 and (b78[0] * 10 + b78[1]) >= 150:
             return True
         if b75 == 0 and (not b78 or b78[0] == 0):
-            h._xdo("key", "Control_R")
+            focus_hatari(h)
+            time.sleep(0.05)
+            h.key("Control_R", hold=0.12)
         time.sleep(0.5)
     return False
 
@@ -232,12 +244,8 @@ def bench_one(name: str, out_dir: Path, is_2mb: bool = False) -> dict:
             rtxt = h.debug("r", 0.3).strip()[:300]
             return {"machine": name, "ok": False, "regs": rtxt, "title_shot": str(title_dst), "fail_shot": str(fail_shot)}
 
-        ff8e21 = r8(h, 0xFF8E21) if is_mste else None
-        sptr_b = rd_hex(h, 0x764C, 4)
-        sptr = int.from_bytes(sptr_b, "big") if len(sptr_b) == 4 else 0
-
         # Also handle Hatari window focus so Up/Right always register
-        h._xdo("windowfocus", h.win)
+        focus_hatari(h)
         time.sleep(0.1)
         h._xdo("keydown", "Up")
         # Wait up to 1.0s to confirm Up key latched (speed > 95 km/h)
@@ -251,7 +259,7 @@ def bench_one(name: str, out_dir: Path, is_2mb: bool = False) -> dict:
             time.sleep(0.1)
         if not latched:
             h._xdo("keyup", "Up")
-            h._xdo("windowfocus", h.win)
+            focus_hatari(h)
             time.sleep(0.15)
             h._xdo("keydown", "Up")
             time.sleep(0.3)
@@ -278,6 +286,19 @@ def bench_one(name: str, out_dir: Path, is_2mb: bool = False) -> dict:
         race_dst = out_dir / f"race_{name}.png"
         save_shot(h, race_dst)
 
+        # Read metadata AFTER measurement so debugger pauses don't burn Africa S1 straightaway!
+        ff8e21 = r8(h, 0xFF8E21) if is_mste else None
+        sptr_b = rd_hex(h, 0x764C, 4)
+        sptr = int.from_bytes(sptr_b, "big") if len(sptr_b) == 4 else 0
+        aud_mode = r8(h, 0x1F4000) if is_2mb else None
+        stereo = r8(h, 0x1F4001) if is_2mb else None
+        aud_run = int.from_bytes(rd_hex(h, 0x1F4002, 2), "big") if is_2mb else None
+        c0_ptr_b = rd_hex(h, 0x7512, 4)
+        c0_ptr = int.from_bytes(c0_ptr_b, "big") if len(c0_ptr_b) == 4 else 0
+        c0_nstg_b = rd_hex(h, c0_ptr + 0x28, 4) if c0_ptr else b""
+        c0_nstg = int.from_bytes(c0_nstg_b, "big") if len(c0_nstg_b) == 4 else -1
+        c0_hdr = rd_hex(h, c0_ptr, 8).hex() if c0_ptr else ""
+
         a_dt_s = (s0["clock_tenths"] - s1["clock_tenths"]) / 10.0
         b_dt_s = (s1["clock_tenths"] - s2["clock_tenths"]) / 10.0
         a_fr = s1["frames"] - s0["frames"]
@@ -291,6 +312,13 @@ def bench_one(name: str, out_dir: Path, is_2mb: bool = False) -> dict:
             "screen_ptr": f"${sptr:06x}",
             "preshift_mode": s2["preshift_mode"],
             "pool_end": f"${s2['pool_end']:06x}",
+            "aud_mode": aud_mode,
+            "aud_run": aud_run,
+            "stereo": stereo,
+            "c0_ptr": f"${c0_ptr:06x}",
+            "c0_nstg": c0_nstg,
+            "c0_hdr": c0_hdr,
+            "t_start_tenths": t_start,
             "rival_draws": s2["rival_draws"],
             "rival_sub8_draws": s2["rival_sub8"],
             "rival_shift_mask": f"0b{s2['rival_smask']:08b}",
