@@ -38,9 +38,10 @@ MAME_ZIP = GAME_DIR / "alt" / "mame" / "ddragon.zip"
 WORK_DIR = GAME_DIR / "work"
 
 DMA_RATE = 12517
+SFX_RATE = DMA_RATE / 2.0  # 6,258.5 Hz (2x paired output in dd_audio.s -> 4.2s budget!)
 CYCLE_LEN = 96          # exact integer samples per waveform cycle (zero-click loop!)
-ATTACK_CYCLES = 12      # 12 * 96 = 1152 samples
-LOOP_CYCLES = 18        # 18 * 96 = 1728 samples
+ATTACK_CYCLES = 5       # 5 * 96 = 480 samples (keeps all 17 Boot+L1 files <= 200,000 B HAGA cache!)
+LOOP_CYCLES = 6         # 6 * 96 = 576 samples (keeps dd_audio.s 125-sample fast path active!)
 MAX_MUS_BYTES = 47104   # $0dc800..$0e7fff (46 KB)
 MAX_SFX_BYTES = 26400   # $0298ec..$03000c (strictly inside $0298ec..$030081)
 
@@ -161,21 +162,23 @@ SONG_DEFS = [
     (10, True,  "After the Battle"),                      # cmd $0b (post-game / ending)
 ]
 
-# 13 DDM SFX addresses ($02038a) -> (adpcm_idx, max_dur_sec, desc)
+# 13 DDM SFX addresses ($02038a) -> (adpcm_idx, max_dur_sec, peak_out, desc)
+# Verified directly against MAME 21j-6 / 21j-7 ADPCM samples + DDM call sites:
+#   $0298EC/$02A25A are ONLY triggered on HP==0 (enemy death, act=4)!
 SFX_MAP = [
-    (0x0298EC, 13, 0.20, "heavy punch / KO"),
-    (0x02A25A, 14, 0.16, "punch impact"),
-    (0x02A7CE, 0,  0.18, "hard hit"),
-    (0x02B0D4, 6,  0.15, "quick hit / smack"),
-    (0x02B6A6, 1,  0.17, "enemy hit / slap"),
-    (0x02BBC8, 22, 0.20, "body fall / thud"),
-    (0x02C3C8, 16, 0.11, "whoosh / swing"),
-    (0x02C520, 17, 0.14, "pickup / chime / tap"),
-    (0x02C77C, 25, 0.18, "low thud"),
-    (0x02CCDE, 2,  0.22, "coin / bonus / shout"),
-    (0x02F0D0, 15, 0.18, "weapon hit"),
-    (0x02F6CE, 26, 0.20, "door / explosion / boss"),
-    (0x02FF22, 16, 0.11, "short whip / crack"),
+    (0x0298EC, 24, 0.78, 48, "male enemy death scream"),    # ADP #24 ("AARGH!")
+    (0x02A25A, 17, 0.42, 48, "female/Linda death scream"),  # ADP #17 ("KYAA!")
+    (0x02A7CE,  8, 0.46, 44, "Abobo/boss shout"),           # ADP #8  ("URGH!")
+    (0x02B0D4,  6, 0.24, 38, "quick hit / grunt"),          # ADP #6
+    (0x02B6A6,  0, 0.24, 40, "punch / kick impact"),        # ADP #0
+    (0x02BBC8,  3, 0.56, 48, "dynamite explosion"),         # ADP #3
+    (0x02C3C8, 16, 0.14, 34, "whoosh / swing"),             # ADP #16
+    (0x02C520, 26, 0.18, 38, "pickup / chime / tap"),       # ADP #26
+    (0x02C77C,  2, 0.22, 38, "weapon / box thud"),          # ADP #2
+    (0x02CCDE,  8, 0.46, 44, "cheat / bonus shout"),        # ADP #8 (dedup)
+    (0x02F0D0, 15, 0.20, 38, "weapon bounce / hit"),        # ADP #15
+    (0x02F6CE,  4, 0.56, 48, "wall smash / boulder / door"),# ADP #4
+    (0x02FF22, 16, 0.14, 34, "whip / crack"),               # ADP #16 (dedup)
 ]
 
 
@@ -225,7 +228,7 @@ def resample_linear(samples: list[float], src_rate: float, dst_rate: float) -> l
     return out
 
 
-def process_adpcm(pcm_raw: list[int], max_dur_s: float, peak_out: int) -> bytes:
+def process_adpcm(pcm_raw: list[int], max_dur_s: float, peak_out: int, dst_rate: float = SFX_RATE) -> bytes:
     if not pcm_raw:
         return b"\x00\x00"
     mean = sum(pcm_raw) / len(pcm_raw)
@@ -241,11 +244,11 @@ def process_adpcm(pcm_raw: list[int], max_dur_s: float, peak_out: int) -> bytes:
     while end > start + 64 and abs(centered[end - 1]) < thresh:
         end -= 1
     trimmed = centered[start:end]
-    rs = resample_linear(trimmed, 8000.0, float(DMA_RATE))
-    max_len = int(round(max_dur_s * DMA_RATE))
+    rs = resample_linear(trimmed, 8000.0, float(dst_rate))
+    max_len = int(round(max_dur_s * dst_rate))
     if len(rs) > max_len:
         rs = rs[:max_len]
-    fade_n = min(len(rs), int(0.010 * DMA_RATE))
+    fade_n = min(len(rs), int(0.015 * dst_rate))
     for i in range(fade_n):
         rs[len(rs) - fade_n + i] *= 1.0 - (i / fade_n)
     peak2 = max((abs(x) for x in rs), default=1.0)
@@ -1131,11 +1134,11 @@ def build_arcade_audio(zip_path: Path = MAME_ZIP, work_dir: Path = WORK_DIR) -> 
     sfx_hdr_sz = 8 + len(SFX_MAP) * 12
     sfx = bytearray(sfx_hdr_sz)
     struct.pack_into(">4sHH", sfx, 0, b"DDSX", len(SFX_MAP), 0)
-    dedup: dict[tuple[int, int], tuple[int, int]] = {}
-    for i, (ddm_addr, aidx, mdur, _desc) in enumerate(SFX_MAP):
-        key = (aidx, int(round(mdur * 1000)))
+    dedup: dict[tuple[int, int, int], tuple[int, int]] = {}
+    for i, (ddm_addr, aidx, mdur, peak_out, _desc) in enumerate(SFX_MAP):
+        key = (aidx, int(round(mdur * 1000)), peak_out)
         if key not in dedup:
-            pcm = process_adpcm(adpcm_raw[aidx], mdur, 38)
+            pcm = process_adpcm(adpcm_raw[aidx], mdur, peak_out, SFX_RATE)
             if len(sfx) & 1:
                 sfx.append(0)
             dedup[key] = (len(sfx), len(pcm))

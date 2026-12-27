@@ -249,20 +249,39 @@ def assemble_audio(out_bin: Path) -> bytes:
     return data
 
 
+BOOT_L1_ORDER = [
+    "TITLE.CRU", "BAR1.DD", "SCALE.DD", "TWIDDLE.DD",
+    "WALK1.CRU", "WALK2.CRU", "LINK1.DD", "WEAPONS.CRU",
+    "BIG1.CRU", "BIG2.CRU", "LINDA.CRU", "ANIMATE.CRU", "CUTIE.CRU",
+    "CHR_MIN.NW1", "HAT_MIN.NW1", "LEVEL11.CRU", "LEVEL12.CRU",
+]
+
+
 def rebuild_ddd(runme: bytearray, ddd_orig: bytes, replacements: dict[str, bytes]) -> bytes:
-    """Rebuild FILES/DDD replacing selected entries & updating RUNME.TOS offset/size tables."""
+    """Rebuild FILES/DDD packing boot + Level 1 contiguously & updating RUNME.TOS table."""
     entries = parse_ddd_table(bytes(runme))
     assert len(entries) == 34, f"Expected 34 DDD entries, got {len(entries)}"
+    by_name = {name: (off, size) for name, off, size in entries}
+    ordered = list(BOOT_L1_ORDER) + [name for name, _, _ in entries if name not in BOOT_L1_ORDER]
+    assert len(ordered) == 34 and set(ordered) == set(by_name), "DDD reorder mismatch"
+
     new_ddd = bytearray()
-    for idx, (name, off, size) in enumerate(entries):
+    boot_l1_end = 0
+    for idx, name in enumerate(ordered):
+        off, size = by_name[name]
         new_off = len(new_ddd)
-        struct.pack_into(">I", runme, DDD_TABLE_OFFSET + idx * DDD_ENTRY_SIZE + 12, new_off)
+        ent_pos = DDD_TABLE_OFFSET + idx * DDD_ENTRY_SIZE
+        runme[ent_pos : ent_pos + 12] = name.encode("ascii").ljust(12, b"\x00")
+        struct.pack_into(">I", runme, ent_pos + 12, new_off)
         payload = replacements.get(name, ddd_orig[off : off + size])
         new_ddd.extend(payload)
         if len(new_ddd) & 1:
             new_ddd.append(0)
+        if idx == len(BOOT_L1_ORDER) - 1:
+            boot_l1_end = len(new_ddd)
+    assert boot_l1_end <= 200_000, f"Boot+L1 exceeds 200,000 B HAGA cache: {boot_l1_end} B"
     total_sz = len(new_ddd)
-    # Update ZZ.TOS terminator entry offset
+    # Verify ZZ.TOS terminator entry and update offset + size constants
     zz_pos = DDD_TABLE_OFFSET + len(entries) * DDD_ENTRY_SIZE
     assert runme[zz_pos : zz_pos + 6] == b"ZZ.TOS", "Missing ZZ.TOS terminator"
     old_zz = struct.unpack_from(">I", runme, zz_pos + 12)[0]
@@ -272,7 +291,7 @@ def rebuild_ddd(runme: bytearray, ddd_orig: bytes, replacements: dict[str, bytes
         old_val = struct.unpack_from(">I", runme, soff)[0]
         assert old_val == DDD_ORIG_SIZE, f"RUNME DDD size @ {soff:#x}: expected {DDD_ORIG_SIZE:#x}, got {old_val:#x}"
         struct.pack_into(">I", runme, soff, total_sz)
-    return bytes(new_ddd)
+    return bytes(new_ddd), boot_l1_end
 
 
 def build_bootstrap(ste_len: int) -> bytes:
@@ -377,12 +396,8 @@ def patch_ddm(ddm_orig: bytes, ste_bin: bytes) -> bytes:
         (0x01B07A, "303900021e22", jmp_to(jt(9), 6), "hscroll -> dd_hscroll_hook"),
         (0x01BFA8, "303900021e26", jmp_to(jt(8), 6), "vscroll -> dd_vscroll_hook"),
         (0x01D3AC, "4eb90001f33e", jsr_to(jt(2), 6), "title -> dd_play_exit_title"),
-        (
-            0x01E1C8,
-            "2079000220082279000220043e3c1f3f",
-            jmp_to(jt(3), 16),
-            "mission complete -> dd_play_exit_mc",
-        ),
+        (0x01E1C8, "2079000220082279000220043e3c1f3f", jmp_to(jt(3), 16), "mission complete -> dd_play_exit_mc"),
+        (0x01E574, "22790001eb7a32290000b041", jmp_to(jt(23), 12), "spawn lookahead -> dd_spawn_hook"),
         (0x01FED6, "43f900065f62", jmp_to(jt(4), 6), "init map -> dd_init_map_hook"),
         (0x020156, "4bf9000298ec", jmp_to(jt(21), 6), "sfx load -> dd_sfx_load_hook"),
         (0x02017C, "41f90002955c", jmp_to(jt(20), 6), "music init -> dd_music_init_hook"),
@@ -426,7 +441,7 @@ def build(out_dir: Path, dump_work: bool = False) -> None:
 
     # 6. Rebuild FILES/DDD replacing dead .DD tracks with STE DMA engine + arcade music/SFX
     ddd_orig = (ORIG_DIR / "FILES" / "DDD").read_bytes()
-    ddd_new = rebuild_ddd(
+    ddd_new, boot_l1_end = rebuild_ddd(
         runme,
         ddd_orig,
         {
@@ -453,6 +468,7 @@ def build(out_dir: Path, dump_work: bool = False) -> None:
     print(
         f"Built {out_dir}: dd_ste.bin={len(ste_bin)} B, dd_audio.bin={len(audio_bin)} B, "
         f"ARC_MUS={audio_stats['arc_mus_bytes']} B, ARC_SFX={audio_stats['arc_sfx_bytes']} B, "
+        f"Boot+L1={boot_l1_end}/200000 B, "
         f"DDD {len(ddd_orig)} -> {len(ddd_new)} B, "
         f"RUNME.TOS {len(runme_packed)} -> {len(runme)} B, "
         f"DDM.FIC {len(ddm_fic_orig)} -> {len(ddm_fic_new)} B "

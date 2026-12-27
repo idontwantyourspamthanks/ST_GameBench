@@ -63,7 +63,8 @@ DIRTY_STACK0   equ     $0b6000         ; 48 * 12 = 576 B ($0b6000-$0b623f)
 DIRTY_STACK1   equ     $0b6240         ; 48 * 12 = 576 B ($0b6240-$0b647f)
 ENT_PREV_BUF    equ     $0b6480         ; 24 * 8  = 192 B ($0b6480-$0b653f)
 ENT_SAVED_BUF   equ     $0b6540         ; 24 * 4  =  96 B ($0b6540-$0b659f)
-SPR_DYN_MASK    equ     $0b65a0         ; 512 B           ($0b65a0-$0b679f)
+SPR_DYN_MASK    equ     $0b6940         ; 768 B (384 words, above MIX_CENTER $0b68c0..$0b693f!)
+DYN_MASK_WORDS  equ     384
 BSS_ZERO_BASE   equ     $0b6000
 BSS_ZERO_WORDS  equ     ($0b67a0-$0b6000)/2
 
@@ -100,6 +101,7 @@ DDM_CREDITS     equ     $01f33a
 DDM_TIME        equ     $011e28
 DDM_PAUSED      equ     $021e1a
 DDM_DEMO        equ     $010d5e
+DDM_IKBD_LAST   equ     $011e2b
 DDM_JOY0        equ     $011e2c
 DDM_JOY1        equ     $011e2d
 DDM_P1_DEB      equ     $0155aa
@@ -143,6 +145,7 @@ jt_arcade_attack:   bra.w   dd_arcade_attack    ; +76
 jt_music_init:      bra.w   dd_music_init_hook  ; +80
 jt_sfx_load:        bra.w   dd_sfx_load_hook    ; +84
 jt_sfx_play:        bra.w   dd_sfx_play_hook    ; +88
+jt_spawn_hook:      bra.w   dd_spawn_hook       ; +92
 
 ; ============================================================================
 ; Non-HOG Blitter Launch (blocks <= 16 lines so IKBD ACIA never overruns)
@@ -166,11 +169,15 @@ dd_ste_init:
 .zlp:   clr.w   (a0)+
         dbra    d2,.zlp
 
-        ; Clear external BSS arrays ($0b6000..$0b679f) unconditionally too
+        ; Clear external BSS arrays ($0b6000..$0b679f) and SPR_DYN_MASK ($0b6940..$0b6c3f)
         lea     BSS_ZERO_BASE,a0
         move.w  #BSS_ZERO_WORDS-1,d2
 .bz:    clr.w   (a0)+
         dbra    d2,.bz
+        lea     SPR_DYN_MASK,a0
+        move.w  #DYN_MASK_WORDS-1,d2
+.bz2:   clr.w   (a0)+
+        dbra    d2,.bz2
 
         ; Detect machine via TOS _p_cookies ($5a0.l) -> _MCH ($5f4d4348)
         ; (dd_ste_init runs at $010000 right after RUNME.TOS, before DDM overwrites low RAM)
@@ -209,7 +216,74 @@ dd_ste_init:
         move.w  #1,has_dma
         bsr.w   reset_state_all
 .done:
+        tst.w   has_dma
+        beq.s   .no_hwrap
+        bsr.w   patch_haga_io
+.no_hwrap:
         movem.l (a7)+,d0-d2/a0-a3
+        move.w  (a7)+,sr
+        rts
+
+; Wrap HAGA's two disk-read call sites ($07f0c2, $07f106) so TOS disk I/O
+; cleanly pauses/resumes STE DMA and never sticks the 80 ms DMA ring.
+patch_haga_io:
+        moveq   #0,d0
+        cmpi.l  #$227a031e,$07f0c2.l
+        bne.s   .ph2
+        cmpi.l  #$4eb11000,$07f0ca.l
+        bne.s   .ph2
+        move.w  #$4eb9,$07f0c2.l
+        move.l  #dd_haga_io_wrap,$07f0c4.l
+        move.w  #$4e71,$07f0c8.l
+        move.l  #$4e714e71,$07f0ca.l
+        moveq   #1,d0
+.ph2:
+        cmpi.l  #$227a02da,$07f106.l
+        bne.s   .ph_fl
+        cmpi.l  #$4eb11000,$07f10e.l
+        bne.s   .ph_fl
+        move.w  #$4eb9,$07f106.l
+        move.l  #dd_haga_io_wrap,$07f108.l
+        move.w  #$4e71,$07f10c.l
+        move.l  #$4e714e71,$07f10e.l
+        moveq   #1,d0
+.ph_fl:
+        tst.w   d0
+        beq.s   .ph_ret
+        bsr.w   flush_icache_safe
+.ph_ret:
+        rts
+
+dd_haga_io_wrap:
+        tst.w   dma_ready
+        beq.s   .hi_call
+        movem.l d0-d7/a0-a6,-(a7)
+        jsr     $0da020.l               ; dma_pause
+        movem.l (a7)+,d0-d7/a0-a6
+.hi_call:
+        movea.l $07f3e2.l,a1
+        move.w  $8(a1),d1
+        jsr     (a1,d1.w)
+        bsr.s   clear_stale_inputs
+        tst.w   dma_ready
+        beq.s   .hi_ret
+        movem.l d0-d7/a0-a6,-(a7)
+        jsr     $0da024.l               ; dma_resume
+        movem.l (a7)+,d0-d7/a0-a6
+.hi_ret:
+        rts
+
+clear_stale_inputs:
+        move.w  sr,-(a7)
+        move.w  #$2700,sr
+        clr.b   DDM_IKBD_LAST.l
+        clr.b   DDM_JOY0.l
+        clr.b   DDM_JOY1.l
+        clr.b   DDM_KEY_CHR.l
+        clr.b   jag_p1_latch
+        clr.b   jag_p2_latch
+        clr.b   cur_arcade_btn
+        clr.b   cur_arcade_held
         move.w  (a7)+,sr
         rts
 
@@ -254,10 +328,17 @@ reset_state_all:
         clr.w   dd_play_ready
         clr.w   dd_play_front
         clr.w   interp_phase
+        clr.w   vbl_debt
         clr.w   prev_valid
         clr.w   ent_saved_flag
         clr.w   hud_valid
         clr.w   hud_valid+2
+        clr.b   jag_p1_latch
+        clr.b   jag_p2_latch
+        clr.b   cur_arcade_btn
+        clr.b   cur_arcade_held
+        st.b    DDM_P1_DEB.l
+        st.b    DDM_P2_DEB.l
         move.b  #0,back_fine_x
         move.b  #0,front_fine_x
         move.b  #8,back_linewid
@@ -302,11 +383,11 @@ dd_play_enter:
 ; +8: replaces jsr $1f33e.l at $01d3ac (title screen entry)
 dd_play_exit_title:
         bsr.w   disable_play_hw
+        bsr.w   clear_stale_inputs
         tst.w   dma_ready
         beq.s   .no_t
         move.w  d0,-(a7)
-        jsr     $0da010.l               ; stop music first so Title restarts cleanly at t=0.0s!
-        moveq   #5,d0                   ; Song 5 = Title (BAR1.DD / Slums theme)
+        moveq   #5,d0                   ; Song 5 = Title (continues seamlessly from cover!)
         jsr     $0da008.l
         move.w  (a7)+,d0
 .no_t:
@@ -339,6 +420,7 @@ disable_play_hw:
         clr.w   dd_play_ready
         clr.w   dd_play_front
         clr.w   interp_phase
+        clr.w   vbl_debt
         clr.w   prev_valid
         move.w  sr,-(a7)
         move.w  #$2700,sr
@@ -1292,7 +1374,7 @@ get_sprite_mask:
         move.w  spr_h(pc),d3
         move.w  d2,d5
         mulu.w  d3,d5                   ; total words = w_words * h
-        cmpi.w  #256,d5
+        cmpi.w  #DYN_MASK_WORDS,d5      ; covers max sprite in DDM (320 words!)
         bls.s   .sz_ok
         suba.l  a4,a4
         bra.s   .ret
@@ -1301,6 +1383,13 @@ get_sprite_mask:
         ; Remapped sprites always use spr_dyn_mask (content changes per palette)
         tst.w   d6
         bne.s   .dyn
+        ; Mutable ANIMATE.CRU sprites ($05b1b2..$05d8b1) shift pixels in place
+        ; (e.g. Level 1 sliding double doors & wall breaks) -> never cache mask!
+        cmpa.l  #$05b1b2,a0
+        blo.s   .not_anim
+        cmpa.l  #$05d8b2,a0
+        blo.s   .dyn
+.not_anim:
 
         ; Hash lookup in MASK_LUT (keyed on (a0, d5) -> 1024-entry direct-mapped cache)
         move.l  a0,d0
@@ -1382,6 +1471,7 @@ dd_loop_top:
 
 .paused:
         clr.w   interp_phase
+        clr.w   vbl_debt
         clr.w   prev_valid
         bsr.w   ste_restore_dirty
         jmp     $01023a.l
@@ -1673,7 +1763,8 @@ dd_loop_tail:
         jmp     $010500.l
 
 ; ============================================================================
-; +56: VBL Wait Cap (replaces $010530..$01053b: 2 VBLs = 25 fps on STE!)
+; +56: VBL Wait Cap (replaces $010530..$01053b: cumulative 4 VBLs/sim = 12.5 Hz!)
+; Compensates overruns on BOTH Phase 0 and Phase 1 via clamped vbl_debt (0..4).
 ; ============================================================================
 dd_vbl_wait:
         move.w  DDM_VBL_CNT.l,d0
@@ -1681,6 +1772,31 @@ dd_vbl_wait:
         beq.s   .cap4
         tst.w   dd_play_active
         beq.s   .cap4
+        tst.b   DDM_PAUSED.l
+        bne.s   .cap2
+        tst.b   DDM_DEMO.l
+        bne.s   .cap2
+        moveq   #2,d1
+        tst.w   vbl_debt
+        ble.s   .vw_cmp
+        moveq   #1,d1
+.vw_cmp:
+        cmp.w   d1,d0
+        bcs.s   .wait_more
+        ; vbl_debt = clamp(vbl_debt + d0 - 2, 0, 4)
+        move.w  vbl_debt(pc),d1
+        add.w   d0,d1
+        subq.w  #2,d1
+        bpl.s   .vd_pos
+        moveq   #0,d1
+.vd_pos:
+        cmpi.w  #4,d1
+        ble.s   .vd_ok
+        moveq   #4,d1
+.vd_ok:
+        move.w  d1,vbl_debt
+        jmp     $01053c.l
+.cap2:
         cmpi.w  #2,d0
         bcs.s   .wait_more
         jmp     $01053c.l
@@ -1793,6 +1909,18 @@ jag_poll_vbl:
         ; Deselect all groups (Team Tap / adapter safe)
         move.w  #$ffff,HW_JAG_DIR.w
 
+        ; Prime previous state on first poll so initial levels never fire phantom edges
+        tst.w   jag_primed
+        bne.s   .jp_edges
+        move.w  #1,jag_primed
+        move.b  d2,jag_p1_prev
+        move.b  d2,jag_p1_held
+        move.b  d3,jag_p2_prev
+        move.b  d3,jag_p2_held
+        clr.b   jag_p1_latch
+        clr.b   jag_p2_latch
+        bra.w   .jp_pop
+.jp_edges:
         ; Update held + rising edges + latched combat buttons (bits 0..2)
         move.b  jag_p1_prev(pc),d0
         not.b   d0
@@ -2115,6 +2243,26 @@ dd_arcade_attack:
         jmp     $016738.l
 
 ; ============================================================================
+; +92: Widescreen Spawn Lookahead (replaces $01e574..$01e57f)
+; On 320px STE widescreen (view_right extends +32px further than 256px ST), add +112 px
+; lookahead for background overlays & hidden wall/door entities (act < 0: $fffe/$ffff)
+; so intact walls/doors always spawn off-screen right before scrolling into view.
+; ============================================================================
+dd_spawn_hook:
+        movea.l $01eb7a.l,a1
+        move.w  $0(a1),d1
+        tst.w   dd_ste_enabled
+        beq.s   .sp_cmp
+        tst.w   dd_play_active
+        beq.s   .sp_cmp
+        tst.w   $a(a1)
+        bpl.s   .sp_cmp
+        addi.w  #112,d0
+.sp_cmp:
+        cmp.w   d1,d0
+        jmp     $01e580.l
+
+; ============================================================================
 ; STE / Mega STE / Falcon Arcade DMA Audio Hooks ($0da000 engine)
 ; ============================================================================
 ; Cookie-free 68020/030 I+D cache flush after loading BAR1.DD into $0da000
@@ -2235,6 +2383,7 @@ render_cam_x:   dc.w    0
 render_cam_y:   dc.w    0
 
 interp_phase:   dc.w    0
+vbl_debt:       dc.w    0
 prev_valid:     dc.w    0
 prev_cam_x:     dc.w    0
 prev_cam_y:     dc.w    0
@@ -2267,6 +2416,7 @@ hc_sc1:         dc.l    0, 0
 hc_sc2:         dc.l    0, 0
 
 jag_enabled:    dc.w    0
+jag_primed:     dc.w    0
 jag_p1_dir:     dc.b    0
 jag_p2_dir:     dc.b    0
 jag_p1_held:    dc.b    0

@@ -74,14 +74,17 @@ jt_play_song:   bra.w   dma_play_song   ; $0da008 (+8):  d0.w = song_id (0..7)
 jt_play_sfx:    bra.w   dma_play_sfx    ; $0da00c (+12): a6 = DDM SFX addr
 jt_stop_music:  bra.w   dma_stop_music  ; $0da010 (+16)
 
-; Fixed-offset observable status words ($0da014..$0da01e)
+; Fixed-offset observable status words ($0da014..$0da01f)
 cur_song_id:    dc.w    -1              ; $0da014
 dma_running:    dc.w    0               ; $0da016
 sfx_lock_ticks: dc.w    0               ; $0da018 (always 0: Ch 5 is dedicated SFX!)
 dma_wr_slot:    dc.w    0               ; $0da01a
 sfx_play_cnt:   dc.w    0               ; $0da01c
 audio_busy:     dc.b    0               ; $0da01e
-                dc.b    0               ; pad
+sfx_prio:       dc.b    0               ; $0da01f (1 = active death scream/explosion)
+
+jt_pause:       bra.w   dma_pause       ; $0da020 (+32): pause DMA for HAGA disk I/O
+jt_resume:      bra.w   dma_resume      ; $0da024 (+36): resume DMA after HAGA disk I/O
 
 ; ============================================================================
 ; +0: dma_init (d0.w = is_falcon)
@@ -96,6 +99,8 @@ dma_init:
         clr.w   dma_wr_slot
         clr.w   sfx_play_cnt
         clr.b   audio_busy
+        clr.b   sfx_prio
+        clr.w   dma_paused
         clr.w   song_speed
         clr.w   tick_acc
         clr.l   inst_tbl_ptr
@@ -263,17 +268,76 @@ dma_stop_music:
         rts
 
 ; ============================================================================
+; +32: dma_pause — silence & stop STE DMA before HAGA/TOS disk I/O
+; ============================================================================
+dma_pause:
+        movem.l d0/a0,-(a7)
+        move.w  sr,-(a7)
+        move.w  #$2700,sr
+        tst.w   dma_running
+        beq.s   .dp_ret
+        move.w  #1,dma_paused
+        clr.w   dma_running
+        clr.b   DMA_CTRL.w
+        lea     DMA_RING_BASE,a0
+        move.w  #499,d0
+.dp_z:  clr.l   (a0)+
+        dbra    d0,.dp_z
+.dp_ret:
+        move.w  (a7)+,sr
+        movem.l (a7)+,d0/a0
+        rts
+
+; ============================================================================
+; +36: dma_resume — cleanly restart STE DMA ring after HAGA/TOS disk I/O
+; ============================================================================
+dma_resume:
+        movem.l d0-d1/a0,-(a7)
+        move.w  sr,-(a7)
+        move.w  #$2700,sr
+        tst.w   dma_paused
+        beq.s   .dr_ret
+        clr.w   dma_paused
+        lea     DMA_RING_BASE,a0
+        move.w  #499,d0
+.dr_z:  clr.l   (a0)+
+        dbra    d0,.dr_z
+        clr.b   DMA_CTRL.w
+        move.b  #$01,DMA_MODE.w
+        move.l  #DMA_RING_BASE,d0
+        move.l  d0,d1
+        addi.l  #DMA_RING_BYTES,d1
+        move.b  d0,DMA_START_LO.w
+        lsr.l   #8,d0
+        move.b  d0,DMA_START_MID.w
+        lsr.w   #8,d0
+        move.b  d0,DMA_START_HI.w
+        move.b  d1,DMA_END_LO.w
+        lsr.l   #8,d1
+        move.b  d1,DMA_END_MID.w
+        lsr.w   #8,d1
+        move.b  d1,DMA_END_HI.w
+        move.w  #4,dma_wr_slot
+        move.b  #$03,DMA_CTRL.w
+        move.w  #1,dma_running
+.dr_ret:
+        move.w  (a7)+,sr
+        movem.l (a7)+,d0-d1/a0
+        rts
+
+; ============================================================================
 ; +12: dma_play_sfx (a6 = original DDM SFX address) -> Dedicated Ch 5!
+; Priority-protects death screams ($0298ec/$02a25a) & explosions ($02bbc8/$02f6ce).
 ; Never touches or locks Ch 4 Drums!
 ; ============================================================================
 dma_play_sfx:
-        movem.l d0-d1/a0-a1,-(a7)
+        movem.l d0-d2/a0-a1,-(a7)
         tst.w   dma_running
-        beq.s   .sx_ret
+        beq.w   .sx_ret
         cmpi.l  #$44445358,ARC_SFX_BASE ; 'DDSX'
-        bne.s   .sx_ret
+        bne.w   .sx_ret
         move.w  ARC_SFX_BASE+4,d0       ; count (13)
-        beq.s   .sx_ret
+        beq.w   .sx_ret
         subq.w  #1,d0
         lea     ARC_SFX_BASE+8,a0
 .sx_lp:
@@ -283,23 +347,44 @@ dma_play_sfx:
         dbra    d0,.sx_lp
         bra.s   .sx_ret
 .sx_hit:
+        ; Classify incoming priority (d2.b = 1 for death screams & explosions)
+        moveq   #0,d2
+        cmpa.l  #$0298ec,a6             ; male enemy death scream
+        beq.s   .sx_hi
+        cmpa.l  #$02a25a,a6             ; female/Linda death scream
+        beq.s   .sx_hi
+        cmpa.l  #$02bbc8,a6             ; dynamite explosion
+        beq.s   .sx_hi
+        cmpa.l  #$02f6ce,a6             ; wall smash / boulder
+        bne.s   .sx_chk
+.sx_hi: moveq   #1,d2
+.sx_chk:
         move.l  4(a0),d0                ; samp_off relative to ARC_SFX_BASE
         addi.l  #ARC_SFX_BASE,d0
         move.l  8(a0),d1                ; samp_len
         move.w  sr,-(a7)
         move.w  #$2700,sr
         lea     ch_table+5*CH_SIZE,a1
+        tst.b   CH_ACTIVE(a1)
+        beq.s   .sx_go
+        tst.b   sfx_prio
+        beq.s   .sx_go
+        tst.b   d2
+        beq.s   .sx_skip                ; keep active death scream / explosion!
+.sx_go:
         move.l  d0,CH_SAMP_PTR(a1)
         move.l  d1,CH_SAMP_LEN(a1)
         clr.l   CH_LOOP_PTR(a1)
         clr.l   CH_LOOP_LEN(a1)
         clr.w   CH_POS_INT(a1)
         clr.w   CH_POS_FRAC(a1)
+        move.b  d2,sfx_prio
         move.b  #1,CH_ACTIVE(a1)
         addq.w  #1,sfx_play_cnt
+.sx_skip:
         move.w  (a7)+,sr
 .sx_ret:
-        movem.l (a7)+,d0-d1/a0-a1
+        movem.l (a7)+,d0-d2/a0-a1
         rts
 
 ; ============================================================================
@@ -641,7 +726,7 @@ mix_mono_replace:
         dbra    d7,.mmr_rm
         rts
 
-; Ch 1 -> MIX_CENTER (add, linear byte write)
+; Ch 1 -> MIX_CENTER (add, exact 2x paired stepping: 62 pairs + 1 = 125!)
 mix_mono_add:
         bsr.w   get_vol_tbl
         beq.w   .mma_rt
@@ -661,34 +746,31 @@ mix_mono_add:
         cmp.w   d5,d6
         bhs.s   .mma_sl
 
-        moveq   #24,d7
+        add.w   d1,d1                   ; d1 = 2 * step_frac (X = carry)
+        addx.w  d3,d3                   ; d3 = 2 * step_int
+        moveq   #30,d7                  ; 31 x 2 = 62 pairs (124 samples)
 .mma_fl:
         move.b  (a0,d2.w),d4
         move.b  (a2,d4.w),d6
         add.b   d6,(a3)+
-        add.w   d1,d0
-        addx.w  d3,d2
-        move.b  (a0,d2.w),d4
-        move.b  (a2,d4.w),d6
         add.b   d6,(a3)+
         add.w   d1,d0
         addx.w  d3,d2
         move.b  (a0,d2.w),d4
         move.b  (a2,d4.w),d6
         add.b   d6,(a3)+
-        add.w   d1,d0
-        addx.w  d3,d2
-        move.b  (a0,d2.w),d4
-        move.b  (a2,d4.w),d6
-        add.b   d6,(a3)+
-        add.w   d1,d0
-        addx.w  d3,d2
-        move.b  (a0,d2.w),d4
-        move.b  (a2,d4.w),d6
         add.b   d6,(a3)+
         add.w   d1,d0
         addx.w  d3,d2
         dbra    d7,.mma_fl
+        ; 125th sample (single step!)
+        move.b  (a0,d2.w),d4
+        move.b  (a2,d4.w),d6
+        add.b   d6,(a3)+
+        move.w  CH_STEP_FRAC(a1),d1
+        move.w  CH_STEP_INT(a1),d3
+        add.w   d1,d0
+        addx.w  d3,d2
         move.w  d0,CH_POS_FRAC(a1)
         move.w  d2,CH_POS_INT(a1)
 .mma_rt:
@@ -761,7 +843,8 @@ mix_mono_fast_add:
         clr.b   CH_ACTIVE(a1)
         rts
 
-; Ch 5 (Dedicated ADPCM SFX) -> MIX_CENTER (1:1 add with bvc saturation clamp!)
+; Ch 5 (Dedicated 6,258.5 Hz ADPCM SFX) -> MIX_CENTER (2x paired w/ bvc clamp!)
+; Uses CH_POS_FRAC bit 0 as 0/1 half-sample phase toggle across 125-sample slots.
 mix_mono_sfx_clamp:
         tst.b   CH_ACTIVE(a1)
         beq.s   .ms_rt
@@ -769,35 +852,92 @@ mix_mono_sfx_clamp:
         move.l  CH_SAMP_LEN(a1),d5
         move.l  d5,d6
         sub.w   d2,d6
-        ble.s   .ms_end
+        ble.w   .ms_end
         movea.l CH_SAMP_PTR(a1),a0
         adda.w  d2,a0
-        cmpi.w  #125,d6
-        blo.s   .ms_sl
-        moveq   #124,d7
-.ms_fl:
-        move.b  (a0)+,d0
+        move.w  CH_POS_FRAC(a1),d4
+        andi.w  #1,d4
+        bne.s   .ms_fodd
+        ; Fast path phase 0: need >= 63 source bytes (62 pairs + 1st half of 63rd)
+        cmpi.w  #63,d6
+        blo.w   .ms_sl
+        moveq   #61,d7
+.ms_f0l:
+        move.b  (a0)+,d1
+        move.b  d1,d0
         add.b   (a3),d0
-        bvc.s   .ms_o1
-        spl     d0                      ; $ff if overflowed positive, $00 if negative
-        eori.b  #$80,d0                 ; $7f (+127) or $80 (-128)!
-.ms_o1: move.b  d0,(a3)+
-        dbra    d7,.ms_fl
-        addi.w  #125,CH_POS_INT(a1)
+        bvc.s   .ms_0a
+        spl     d0
+        eori.b  #$80,d0
+.ms_0a: move.b  d0,(a3)+
+        add.b   (a3),d1
+        bvc.s   .ms_0b
+        spl     d1
+        eori.b  #$80,d1
+.ms_0b: move.b  d1,(a3)+
+        dbra    d7,.ms_f0l
+        ; 125th sample (1st half of byte [pos+62]; leave pos=pos+62, frac=1)
+        move.b  (a0),d0
+        add.b   (a3),d0
+        bvc.s   .ms_0c
+        spl     d0
+        eori.b  #$80,d0
+.ms_0c: move.b  d0,(a3)+
+        addi.w  #62,CH_POS_INT(a1)
+        move.w  #1,CH_POS_FRAC(a1)
 .ms_rt:
         rts
-.ms_sl:
-        subq.w  #1,d6
-.ms_lp:
+.ms_fodd:
+        ; Fast path phase 1: need >= 63 source bytes (2nd half of [pos] + 62 pairs)
+        cmpi.w  #63,d6
+        blo.s   .ms_sl
         move.b  (a0)+,d0
+        add.b   (a3),d0
+        bvc.s   .ms_1c
+        spl     d0
+        eori.b  #$80,d0
+.ms_1c: move.b  d0,(a3)+
+        moveq   #61,d7
+.ms_f1l:
+        move.b  (a0)+,d1
+        move.b  d1,d0
+        add.b   (a3),d0
+        bvc.s   .ms_1a
+        spl     d0
+        eori.b  #$80,d0
+.ms_1a: move.b  d0,(a3)+
+        add.b   (a3),d1
+        bvc.s   .ms_1b
+        spl     d1
+        eori.b  #$80,d1
+.ms_1b: move.b  d1,(a3)+
+        dbra    d7,.ms_f1l
+        addi.w  #63,CH_POS_INT(a1)
+        clr.w   CH_POS_FRAC(a1)
+        rts
+.ms_sl:
+        moveq   #124,d7
+.ms_lp:
+        cmp.w   d5,d2
+        bhs.s   .ms_end
+        move.b  (a0),d0
         add.b   (a3),d0
         bvc.s   .ms_o2
         spl     d0
         eori.b  #$80,d0
 .ms_o2: move.b  d0,(a3)+
-        dbra    d6,.ms_lp
+        eori.w  #1,d4
+        bne.s   .ms_nxt
+        addq.l  #1,a0
+        addq.w  #1,d2
+.ms_nxt:
+        dbra    d7,.ms_lp
+        move.w  d2,CH_POS_INT(a1)
+        move.w  d4,CH_POS_FRAC(a1)
+        rts
 .ms_end:
         clr.b   CH_ACTIVE(a1)
+        clr.b   sfx_prio
         rts
 
 ; Ch 2 Warm Cross-Bleed Output: (a3)+ <- (a5)+val2 [L], (a3)+ <- (a5)+(val2>>1) [R]
@@ -821,16 +961,26 @@ mix_stereo_ch2:
         cmp.w   d5,d6
         bhs.w   .m2_sl
 
-        moveq   #24,d7
+        add.w   d1,d1                   ; d1 = 2 * step_frac (X = carry)
+        addx.w  d3,d3                   ; d3 = 2 * step_int
+        moveq   #30,d7                  ; 31 x 2 = 62 pairs (124 samples)
 .m2_fl:
         move.b  (a0,d2.w),d4
         move.b  (a2,d4.w),d6
         move.b  d6,d5
         asr.b   #1,d5
-        add.b   (a5),d6
-        move.b  d6,(a3)+
-        add.b   (a5)+,d5
-        move.b  d5,(a3)+
+        move.b  (a5),d4
+        add.b   d6,d4
+        move.b  d4,(a3)+
+        move.b  (a5)+,d4
+        add.b   d5,d4
+        move.b  d4,(a3)+
+        move.b  (a5),d4
+        add.b   d6,d4
+        move.b  d4,(a3)+
+        move.b  (a5)+,d4
+        add.b   d5,d4
+        move.b  d4,(a3)+
         add.w   d1,d0
         addx.w  d3,d2
 
@@ -838,47 +988,37 @@ mix_stereo_ch2:
         move.b  (a2,d4.w),d6
         move.b  d6,d5
         asr.b   #1,d5
-        add.b   (a5),d6
-        move.b  d6,(a3)+
-        add.b   (a5)+,d5
-        move.b  d5,(a3)+
-        add.w   d1,d0
-        addx.w  d3,d2
-
-        move.b  (a0,d2.w),d4
-        move.b  (a2,d4.w),d6
-        move.b  d6,d5
-        asr.b   #1,d5
-        add.b   (a5),d6
-        move.b  d6,(a3)+
-        add.b   (a5)+,d5
-        move.b  d5,(a3)+
-        add.w   d1,d0
-        addx.w  d3,d2
-
-        move.b  (a0,d2.w),d4
-        move.b  (a2,d4.w),d6
-        move.b  d6,d5
-        asr.b   #1,d5
-        add.b   (a5),d6
-        move.b  d6,(a3)+
-        add.b   (a5)+,d5
-        move.b  d5,(a3)+
-        add.w   d1,d0
-        addx.w  d3,d2
-
-        move.b  (a0,d2.w),d4
-        move.b  (a2,d4.w),d6
-        move.b  d6,d5
-        asr.b   #1,d5
-        add.b   (a5),d6
-        move.b  d6,(a3)+
-        add.b   (a5)+,d5
-        move.b  d5,(a3)+
+        move.b  (a5),d4
+        add.b   d6,d4
+        move.b  d4,(a3)+
+        move.b  (a5)+,d4
+        add.b   d5,d4
+        move.b  d4,(a3)+
+        move.b  (a5),d4
+        add.b   d6,d4
+        move.b  d4,(a3)+
+        move.b  (a5)+,d4
+        add.b   d5,d4
+        move.b  d4,(a3)+
         add.w   d1,d0
         addx.w  d3,d2
 
         dbra    d7,.m2_fl
+        ; 125th sample (single step!)
+        move.b  (a0,d2.w),d4
+        move.b  (a2,d4.w),d6
+        move.b  d6,d5
+        asr.b   #1,d5
+        move.b  (a5),d4
+        add.b   d6,d4
+        move.b  d4,(a3)+
+        move.b  (a5)+,d4
+        add.b   d5,d4
+        move.b  d4,(a3)+
+        move.w  CH_STEP_FRAC(a1),d1
+        move.w  CH_STEP_INT(a1),d3
+        add.w   d1,d0
+        addx.w  d3,d2
         move.w  d0,CH_POS_FRAC(a1)
         move.w  d2,CH_POS_INT(a1)
         rts
@@ -964,7 +1104,9 @@ mix_stereo_ch3:
         cmp.w   d5,d6
         bhs.w   .m3_sl
 
-        moveq   #24,d7
+        add.w   d1,d1                   ; d1 = 2 * step_frac (X = carry)
+        addx.w  d3,d3                   ; d3 = 2 * step_int
+        moveq   #30,d7                  ; 31 x 2 = 62 pairs (124 samples)
 .m3_fl:
         move.b  (a0,d2.w),d4
         move.b  (a2,d4.w),d6
@@ -972,13 +1114,6 @@ mix_stereo_ch3:
         asr.b   #1,d5
         add.b   d5,(a3)+
         add.b   d6,(a3)+
-        add.w   d1,d0
-        addx.w  d3,d2
-
-        move.b  (a0,d2.w),d4
-        move.b  (a2,d4.w),d6
-        move.b  d6,d5
-        asr.b   #1,d5
         add.b   d5,(a3)+
         add.b   d6,(a3)+
         add.w   d1,d0
@@ -990,28 +1125,23 @@ mix_stereo_ch3:
         asr.b   #1,d5
         add.b   d5,(a3)+
         add.b   d6,(a3)+
-        add.w   d1,d0
-        addx.w  d3,d2
-
-        move.b  (a0,d2.w),d4
-        move.b  (a2,d4.w),d6
-        move.b  d6,d5
-        asr.b   #1,d5
-        add.b   d5,(a3)+
-        add.b   d6,(a3)+
-        add.w   d1,d0
-        addx.w  d3,d2
-
-        move.b  (a0,d2.w),d4
-        move.b  (a2,d4.w),d6
-        move.b  d6,d5
-        asr.b   #1,d5
         add.b   d5,(a3)+
         add.b   d6,(a3)+
         add.w   d1,d0
         addx.w  d3,d2
 
         dbra    d7,.m3_fl
+        ; 125th sample (single step!)
+        move.b  (a0,d2.w),d4
+        move.b  (a2,d4.w),d6
+        move.b  d6,d5
+        asr.b   #1,d5
+        add.b   d5,(a3)+
+        add.b   d6,(a3)+
+        move.w  CH_STEP_FRAC(a1),d1
+        move.w  CH_STEP_INT(a1),d3
+        add.w   d1,d0
+        addx.w  d3,d2
         move.w  d0,CH_POS_FRAC(a1)
         move.w  d2,CH_POS_INT(a1)
 .m3_rt:
@@ -1056,6 +1186,7 @@ mix_stereo_ch3:
 song_speed:     dc.w    0
 tick_acc:       dc.w    0
 num_songs_w:    dc.w    0
+dma_paused:     dc.w    0
 inst_tbl_ptr:   dc.l    0
 song_tbl_ptr:   dc.l    0
 step_tbl_ptr:   dc.l    0
