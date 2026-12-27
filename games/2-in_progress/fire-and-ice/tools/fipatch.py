@@ -58,7 +58,9 @@ EXPECTED_ORIG = {
     BOOT_ADDR: bytes.fromhex("3f3a4e4770ff610003106100048c610003f66600008231fcffff45163cbc00903cbc0190"),
     0x00506C: bytes.fromhex("48e721024df88606"),  # movem.l d2/d7/a6,-(a7); lea $8606.w,a6
     0x005FD8: bytes.fromhex("21fc00005fe20070"),  # move.l #$5fe2,$70.w (permanent VBL install)
+    0x006B16: bytes.fromhex("20782190610007e8"),  # movea.l $2190.w,a0; bsr.w $7304 (demo fade-in)
     0x006B2A: bytes.fromhex("08f8000733af"),      # bset.b #7,$33af.w (demo exit)
+    0x006DEE: bytes.fromhex("2078219061000510"),  # movea.l $2190.w,a0; bsr.w $7304 (level fade-in)
     0x006E0C: bytes.fromhex("61000906"),          # bsr.w $7714 (normal gameplay loop)
     0x006E18: bytes.fromhex("08f8000733af"),      # bset.b #7,$33af.w (level clear/death exit)
     0x006EE6: bytes.fromhex("08f8000733af"),      # bset.b #7,$33af.w (esc/quit exit)
@@ -107,6 +109,7 @@ JT_VP_UPDATE  = PAYLOAD_RUN_ADDR + 138
 JT_VP_START   = PAYLOAD_RUN_ADDR + 142
 JT_VP_STOP    = PAYLOAD_RUN_ADDR + 146
 JT_VBL_INST   = PAYLOAD_RUN_ADDR + 150
+JT_PLAY_FADE  = PAYLOAD_RUN_ADDR + 154
 
 
 def jmp_l(addr: int) -> bytes:
@@ -221,9 +224,13 @@ def build(out_dir: Path, dump_work: bool = False) -> dict:
     # And run_logic_tick calls $8ec0 and subq #1,$2328 directly, so hooking $7714 cleanly handles BOTH $6b1e AND $6e0c!
     # Wait: on STfm fallback ($7714 hook), execute original bsr.w $8ec0; subq.w #1,$2328.w and jmp $771c!
     assert fira[0x7714 - FIRA_BASE : 0x7714 - FIRA_BASE + 8] == bytes.fromhex("610017aa53782328"), "sub_007714 mismatch"
+    assert fira[0x006F5C - FIRA_BASE : 0x006F5C - FIRA_BASE + 4] == bytes.fromhex("04410120"), "spawn cam_x clamp mismatch @ $006f5c"
+    assert fira[0x023220 - FIRA_BASE : 0x023220 - FIRA_BASE + 4] == bytes.fromhex("323c0108"), "player right clamp mismatch @ $023220"
     verify_and_patch(fira, 0x00506C, jmp_l(JT_FDC_POLL) + b"\x4e\x71", "fdc_poll")
     verify_and_patch(fira, 0x005FD8, jsr_l_nop(JT_VBL_INST, 8), "vbl_install")
+    verify_and_patch(fira, 0x006B16, jsr_l_nop(JT_PLAY_FADE, 8), "demo_fade_in")
     verify_and_patch(fira, 0x006B2A, jsr_l(JT_DEMO_EXIT), "demo_exit")
+    verify_and_patch(fira, 0x006DEE, jsr_l_nop(JT_PLAY_FADE, 8), "play_fade_in")
     verify_and_patch(fira, 0x006E18, jsr_l(JT_PLAY_EXIT), "play_exit")
     verify_and_patch(fira, 0x006EE6, jsr_l(JT_PLAY_EXIT), "esc_exit")
     verify_and_patch(fira, 0x0073CC, jmp_l(JT_WORLD_LOAD) + b"\x4e\x71", "world_load")

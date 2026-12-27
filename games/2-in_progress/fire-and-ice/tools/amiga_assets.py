@@ -180,6 +180,32 @@ def build_fiau(adf_a: bytes, jt_addrs: dict[str, int] | None = None) -> bytes:
         assert AM_BASE <= old < AM_BASE + BLOB_SIZE, f"cmd[{i}] out of range: {old:#x}"
         struct.pack_into(">I", blob, cmd_tbl_off + i * 4, old + RELOC_DELTA)
 
+    # 2b. Wrap cmd 22 (COPY_WAVE) & cmd 23 (MORPH_WAVE) to invalidate VCH_CACHE_PTR[0..3]
+    #     since both mutate 128 B sample buffers in-place at the same source address.
+    VCH_TABLE_ADDR = 0x0A2F3C
+    VCH_CACHE_PTR_OFF = 30
+    VCH_SIZE = 48
+    stub_off = len(blob)
+    assert stub_off % 2 == 0
+    orig_cmd22_off = 0x33DE2 - BLOB_DISK_START
+    orig_cmd23_off = 0x33E3E - BLOB_DISK_START
+    wrap_cmd22_off = stub_off
+    wrap_cmd23_off = stub_off + 6
+    disp22 = orig_cmd22_off - (wrap_cmd22_off + 2)
+    disp23 = orig_cmd23_off - (wrap_cmd23_off + 2)
+    assert -32768 <= disp22 <= 32767 and -32768 <= disp23 <= 32767
+    stub = bytearray()
+    stub.extend(struct.pack(">Hh", 0x6100, disp22))  # bsr.w orig_cmd22
+    stub.extend(struct.pack(">H", 0x6004))           # bra.s inval_all (+4 skips bsr.w)
+    stub.extend(struct.pack(">Hh", 0x6100, disp23))  # bsr.w orig_cmd23
+    for ch in range(4):
+        stub.extend(struct.pack(">HI", 0x42B9, VCH_TABLE_ADDR + ch * VCH_SIZE + VCH_CACHE_PTR_OFF))  # clr.l abs.l
+    stub.extend(struct.pack(">H", 0x4E75))           # rts
+    blob.extend(stub)
+    assert len(blob) <= 3072, f"FIAU exceeds FIAU_MAX_LEN (3072): {len(blob)}"
+    struct.pack_into(">I", blob, cmd_tbl_off + 22 * 4, FIAU_ST_BASE + wrap_cmd22_off)
+    struct.pack_into(">I", blob, cmd_tbl_off + 23 * 4, FIAU_ST_BASE + wrap_cmd23_off)
+
     # 3. Relocate 4 initial dummy-script longwords in channel structs ($02a46c -> $0a29c8)
     dummy_st = FIAU_ST_BASE + (0x33E6C - BLOB_DISK_START)
     ch_off = 0x33E76 - BLOB_DISK_START
@@ -278,13 +304,17 @@ def build_fiau(adf_a: bytes, jt_addrs: dict[str, int] | None = None) -> bytes:
             pos = seg_end
     assert not bad, "Unmapped Amiga hardware/RAM refs remain:\n  " + "\n  ".join(bad)
 
-    # 8. Assert all 7 entry points disassemble cleanly
+    # 8. Assert all 7 entry points and cmd 22/23 cache-invalidation stub disassemble cleanly
     for name, addr in FIAU_ENTRIES.items():
         boff = addr - FIAU_ST_BASE
         ins = next(md.disasm(bytes(blob[boff : boff + 8]), addr), None)
         assert ins is not None and ins.mnemonic in ("movem.l", "move.l", "move.b", "cmpi.b"), (
             f"Bad entry {name} @ ${addr:06x}: {ins}"
         )
+    stub_insns = list(md.disasm(bytes(blob[stub_off:]), FIAU_ST_BASE + stub_off))
+    assert [i.mnemonic for i in stub_insns] == ["bsr.w", "bra.b", "bsr.w", "clr.l", "clr.l", "clr.l", "clr.l", "rts"], (
+        f"Unexpected FIAU stub disassembly: {[(i.mnemonic, i.op_str) for i in stub_insns]}"
+    )
 
     return bytes(blob)
 
