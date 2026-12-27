@@ -150,3 +150,6 @@ games/**/*.DIF
 **/work/*_boot.s
 **/work/haga_*.s
 **/work/sko_stager.s
+**/work/bko_stager.s
+**/work/sb2_sim_reloc.s
+**/work/sb2_syms.inc

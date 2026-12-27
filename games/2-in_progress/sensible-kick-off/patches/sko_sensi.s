@@ -484,9 +484,9 @@ sko_corner_vs_gk:
         cmpi.w  #SKO_HALF_Y,-$16ae(a4)
         bge.s   .cvg_cor
 .cvg_gk:
-        jmp     $01cf98.l               ; goal kick
+        jmp     $01cf98.l               ; goal kick ($19)
 .cvg_cor:
-        jmp     $01cf8a.l               ; corner kick
+        jmp     $01cf8a.l               ; corner kick ($18)
 
 sko_corner_ball_x:
         ; Replaces $01d644 (6 bytes): corner X = 200/712 in North Sensi half, 8/904 in South!
@@ -1264,8 +1264,8 @@ sko_sensi_tick:
         clr.l   $4(a1)                  ; strip Team A carrier!
         move.l  a3,$4(a0)
         move.l  a3,-$4ef4(a4)
-        move.l  a3,-$4f36(a4)
-        move.l  a0,-$4f3a(a4)
+        movea.l a3,a5
+        jsr     $01e6e6.l               ; KO2 record_ball_touch: -$4f3e=a0(TeamB), -$4f3a=a1(TeamA), -$4f36=a5
         clr.l   SKO_SPIN_X
         clr.l   -$16bc(a4)
 .st_have_carr:
@@ -1919,8 +1919,7 @@ sko_launch_ball:
         clr.l   SKO_SPIN_X
         clr.l   -$16bc(a4)
         move.l  a5,-$4ef4(a4)
-        move.l  a5,-$4f36(a4)
-        move.l  a0,-$4f3a(a4)
+        jsr     $01e6e6.l               ; KO2 record_ball_touch: -$4f3e=a0(TeamB), -$4f3a=a1(TeamA), -$4f36=a5
         moveq   #SKO_SFX_KICK,d0
         bsr.w   sko_play_sensi_sfx
         movem.l (sp)+,d0-d3/a2
