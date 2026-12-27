@@ -2,9 +2,9 @@
 
 Dino Dini / Anco Software (1990), based on PP's HAGA conversion and the supplied Amiga pitch and audio data. Enhanced by dad_prg.
 
-## v1.1.0 release
+## v1.1.1 release
 
-Version 1.1.0 ships as one release with four downloads. Both v1.1.0 and v1.0.9 are in `dist/`. The two editions have separate loaders and engines. Use the main edition on larger machines.
+Version 1.1.1 ships as one release with four downloads. v1.1.1 moves the 4 MB whole-image KRD cache to `$280100`, fixing a boot crash when large resident drivers push HAGA's relocated loader down into `$300100`. Earlier versions up to v1.0.9 are also in `dist/`. The two editions have separate loaders and engines. Use the main edition on larger machines.
 
 | Edition | Enhanced play | Media | Renderer |
 | --- | --- | --- | --- |
@@ -44,8 +44,8 @@ From this directory, run `python3 tools/ko2patch.py` to build `build/game`, `bui
 
 ```sh
 # Test archives outside dist
-FLOPPY_ZIP=build/test-v1.1.0/KickOff2_1MB_v1.1.0_Floppy.zip tools/run_floppy.sh 1mb --fastfdc no
-FLOPPY_ZIP=build/test-v1.1.0/KickOff2_Enhanced_v1.1.0_Floppy.zip tools/run_floppy.sh ste --fastfdc no
+FLOPPY_ZIP=build/test-v1.1.1/KickOff2_1MB_v1.1.1_Floppy.zip tools/run_floppy.sh 1mb --fastfdc no
+FLOPPY_ZIP=build/test-v1.1.1/KickOff2_Enhanced_v1.1.1_Floppy.zip tools/run_floppy.sh ste --fastfdc no
 
 # Launch from dist once the corresponding archive is present
 tools/run_floppy.sh [1mb|ste|st|megaste|tt|falcon]

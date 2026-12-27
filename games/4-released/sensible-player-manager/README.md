@@ -7,7 +7,7 @@ editing names in the Custom Nation Editor.
 pressing Return keeps the edited value. Use Save Now to write the slot.
 
 - **Slug:** `sensible-player-manager`
-- **Status:** Done (v1.5.3)
+- **Status:** Released (v1.5.3)
 - **Source:** Player Manager v1.5.1 grafted with Sensible Soccer v1.1 match engine, Amiga 12-bit STE graphics, and STE Hardware DMA Amiga 8SVX audio (`originals/PLAYERME/`, `originals/sensible-amiga/`, `originals/sensible-soccer/`).
 - **Requirements:** **2 MB+ Atari STE / Mega STE** (TOS 1.62 / 2.06), **4 MB+ TT 030** (TOS 3.06), or **14 MB Falcon 030** (TOS 4.02, RGB & VGA).
 

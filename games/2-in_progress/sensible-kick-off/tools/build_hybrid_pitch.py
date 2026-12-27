@@ -25,7 +25,7 @@ from pathlib import Path
 from PIL import Image
 
 ROOT = Path(__file__).resolve().parent.parent
-KO2_PITCHES = ROOT.parents[2] / "games" / "3-done" / "kick-off-2" / "work" / "amiga" / "extracted" / "pitches.dat"
+KO2_PITCHES = ROOT.parents[2] / "games" / "4-released" / "kick-off-2" / "work" / "amiga" / "extracted" / "pitches.dat"
 OUT_FILES = ROOT / "build" / "game" / "FILES"
 WORK = ROOT / "work"
 

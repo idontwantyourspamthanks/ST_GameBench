@@ -1,13 +1,20 @@
 # Mercenary 3
 
 - Slug: `mercenary-3`
-- Status: **queued, not started**
+- Status: **Released (v1.2)**
 - VHD source: `Atari3gb.vhd`, partition at offset 1840700928 (letters G-R), folder ::/M/MERCEN3
 - Local copy: `originals/MERCEN3` (git-ignored)
 - Loader: Gamex (START.TOS + .PCH/.FIC)
 - Machine/RAM notes: Gamex; 2MB min.
 - Alternatives found on VHD (not copied): none
 - Total: 7 files, 426824 bytes
+
+## Enhanced Edition (v1.2)
+
+- Multi-tab resident HUD overlay: Map (waypoints, route highlight, space-map click-to-autopilot), Inventory, Benson message log, numbered Teleports, Public Transport (bus/taxi & airport/spaceport routes) and controls quick-reference.
+- 4-slot Quick Save / Quick Load (Shift+F1..F4 save, Shift+F5..F8 load).
+- Native HELP menu preserved; runs on ST, STE, Mega STE, TT 030 (50 Hz) and Falcon 030.
+- Packaged as HD folder, 720 KB floppy (`.st` + `.msa`) and standalone auto-booting 8 MB `.vhd`.
 
 ## Files
 

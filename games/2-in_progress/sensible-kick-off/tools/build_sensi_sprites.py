@@ -35,7 +35,7 @@ from pathlib import Path
 from PIL import Image, ImageDraw
 
 ROOT = Path(__file__).resolve().parent.parent
-SENSI_D2 = ROOT.parents[2] / "games" / "3-done" / "sensible-player-manager" / "work" / "extracted" / "disk2"
+SENSI_D2 = ROOT.parents[2] / "games" / "4-released" / "sensible-player-manager" / "work" / "extracted" / "disk2"
 OUT_FILES = ROOT / "build" / "game" / "FILES"
 WORK = ROOT / "work"
 

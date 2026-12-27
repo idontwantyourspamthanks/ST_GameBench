@@ -9,7 +9,7 @@ import sys
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parent.parent
-KO2_ORIG = ROOT.parents[2] / "games" / "3-done" / "kick-off-2" / "originals" / "KICKOFF2"
+KO2_ORIG = ROOT.parents[2] / "games" / "4-released" / "kick-off-2" / "originals" / "KICKOFF2"
 BUILD = ROOT / "build" / "game"
 WORK = ROOT / "work"
 REPO_TOOLS = ROOT.parents[2] / "tools"

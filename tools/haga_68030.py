@@ -2,9 +2,9 @@
 """Shared 68030 / TT / Falcon compatibility fixes for PP's HAGA + D15R runtime.
 
 Used by:
-  - games/3-done/sensible-player-manager/tools/pmpatch.py
-  - games/3-done/player-manager/tools/pmpatch.py
-  - games/3-done/kick-off-2/tools/ko2patch.py
+  - games/4-released/sensible-player-manager/tools/pmpatch.py
+  - games/4-released/player-manager/tools/pmpatch.py
+  - games/4-released/kick-off-2/tools/ko2patch.py
 
 What this fixes (verified on Hatari TT 030 TOS 3.06 4MB & Falcon 030 TOS 4.02 14MB):
   1. D15RF.FIC & D15RH.FIC (PP-LZ 'C3' packed TOS runtime):

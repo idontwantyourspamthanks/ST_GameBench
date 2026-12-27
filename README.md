@@ -25,18 +25,20 @@ Each game folder has its own `README.md` explaining **why** the patch was made, 
 | [**Entombed**](games/3-done/entombed/README.md) | v2.7 | Locked 50/60 fps STE spiral rolling buffer, 12.5 kHz DMA SFX, 4096-color lighting, Jaguar pad, speedrun mode & Tomb Architect editor |
 | [**Flood**](games/4-released/flood/README.md) | v1.1 | STE Blitter 1-px smooth scrolling & sprites, 25 Hz pacing, 12.5 kHz stereo Amiga DMA audio, zero-lag IKBD joystick |
 | [**Hunter**](games/4-released/hunter/README.md) | v1.4 | STE Blitter polygon spans + 3D speed-ups, triple buffering, Amiga sky/dashboard & 12.5 kHz DMA SFX, HD save, Jaguar pad |
+| [**Kick Off 2 + World Cup 90**](games/4-released/kick-off-2/README.md) | v1.1.1 | 50/60 Hz triple-buffered STE hardware-scrolled Amiga pitches, DMA SFX, radar scales, 1 MB 50 Hz floppy edition, TT/Falcon support |
+| [**Mercenary III: The Dion Crisis**](games/4-released/mercenary-3/README.md) | v1.2 | Multi-tab HUD overlay (map, inventory, Benson log, teleports, public transport), 4-slot quick save/load, HD/VHD/720 KB floppy |
 | [**Midwinter**](games/4-released/midwinter/README.md) | v1.3 | 5 Hz real-time world + 25 Hz interpolated view, direct controls, 3D speed-ups & detail modes, static skip, Jaguar pad |
 | [**Midwinter II: Flames of Freedom**](games/4-released/midwinter2/README.md) | v1.7 | 5 Hz world + 25 Hz extrapolation across all 22 vehicles, direct controls, 3D speed-ups & detail modes, Amiga STE DMA audio, Jaguar pad |
 | [**Moonshine Racers**](games/4-released/moonshine-racers/README.md) | v1.4.2 | Fixed 10 steps/s (plus 2× variant), extra interpolated frames, new top-bar HUD, STE Blitter sprites, custom campaigns & track editor |
 | [**Nebulus**](games/4-released/nebulus/README.md) | v1.2 | Input-lag & IKBD stall fixes, shot hit-box & lift fixes, toggleable trainers, in-game level & campaign editor |
 | [**Overlander**](games/4-released/overlander/README.md) | v1.0.1 | Unpacked 5-machine PRG (ST–Falcon), STE Blitter acceleration, 25 fps pacing, 12.5 kHz stereo Amiga DMA audio, STE sky gradients |
-| [**Player Manager**](games/3-done/player-manager/README.md) | v1.4 | 4-country 1989–90 leagues, native Kick Off 2 match engine with 50 fps Amiga STE pitches & DMA SFX, 1–4P hotseat, squad fitness & honours |
+| [**Player Manager**](games/4-released/player-manager/README.md) | v1.5.10 | 4-country 1989–90 leagues, native Kick Off 2 match engine with 50 fps Amiga STE pitches & DMA SFX, 1–4P hotseat, custom nation editor & honours |
 | [**Populous**](games/4-released/populous/README.md) | v1.1 | Fixed 5 turns/s clock, faster rendering & low-detail mode, STE DMA SFX, keyboard shortcuts & hover tooltips, TT/Falcon fixes |
 | [**Populous II**](games/4-released/populous-2/README.md) | v1.1 | Fixed 6.25 turns/s clock, 60 Hz/NTSC fix, STE Blitter & DMA SFX, triple buffering, restored HD/floppy save, 512 KB low-RAM floppy |
 | [**Powermonger**](games/4-released/powermonger/README.md) | v1.3 | Fixed 4 ticks/s clock, STE Blitter & DMA SFX, triple buffering, native HD conversion, tooltips/hotkeys/detail mode, Mega STE 16 MHz |
 | [**Powermonger: World War One Edition**](games/4-released/powermonger-ww1/README.md) | v1.0 | Standalone HD & floppy (no key-disk/protection), fixed 4 ticks/s clock, STE Blitter & DMA SFX, triple buffering, tooltips/hotkeys |
 | [**Seconds Out**](games/4-released/seconds-out/README.md) | v1.4 | STE Blitter 50 fps engine with arcade juice, 5-act Career mode & newspaper, tactical stamina/daze, rebalanced AI, 2P Versus |
-| [**Sensible Player Manager**](games/3-done/sensible-player-manager/) | v1.5.1 | Custom Nation Editor, 4-country 1989–90 leagues, 1–4P hotseat & head-to-head, 50 fps Amiga STE Kick Off 2 engine, fitness & honours |
+| [**Sensible Player Manager**](games/4-released/sensible-player-manager/README.md) | v1.5.3 | Custom Nation Editor, 4-country 1989–90 leagues, 1–4P hotseat & head-to-head, 50 fps Amiga STE Kick Off 2 engine, fitness & honours |
 
 ### In progress
 

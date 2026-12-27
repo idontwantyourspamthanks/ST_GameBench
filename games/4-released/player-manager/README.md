@@ -7,7 +7,7 @@ editing names in the Custom Nation Editor.
 pressing Return keeps the edited value. Use Save Now to write the slot.
 
 **Original game:** Dino Dini / Anco Software (1990)  
-**Status:** Done (v1.5.10 released — Custom Nation Editor & Shareable `.PMN` Export/Import)  
+**Status:** Released (v1.5.10 — Custom Nation Editor & Shareable `.PMN` Export/Import)  
 **Source:** PP's HAGA HD conversion (`originals/PLAYERME/`) + Atari ST *Kick Off 2* (`KRD`) + Amiga *Kick Off 2* audio/pitches  
 **Requirements:** **2 MB RAM minimum** (Atari STE / Mega STE 2 MB+ runs the 50 FPS Amiga STE engine; plain 2 MB+ ST auto-falls back to Classic v1.0 ST match mode)
 
@@ -73,7 +73,7 @@ pressing Return keeps the edited value. Use Save Now to write the slot.
 | `PLAYERME/RUNME.TOS` | 4,818 | `a320e198918aa0340a4d8322f23004ac` |
 
 **Additional build inputs (git-ignored):**
-- Atari ST *Kick Off 2*: `games/queue/kick-off-2/originals/KICKOFF2/FILES/KRD` + extracted `work/{ko2_ram.bin,setup_ram.bin,DEMO92.DAT}`
+- Atari ST *Kick Off 2*: `games/4-released/kick-off-2/originals/KICKOFF2/FILES/KRD` + extracted `work/{ko2_ram.bin,setup_ram.bin,DEMO92.DAT}`
 - Amiga *Kick Off 2*: `work/amiga/extracted/{sounds,pitches.dat}`
 
 ## Build, Run & Package

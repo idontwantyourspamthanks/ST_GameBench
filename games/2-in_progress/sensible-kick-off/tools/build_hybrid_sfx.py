@@ -22,8 +22,8 @@ import struct
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parent.parent
-KO2_SND = ROOT.parents[2] / "games" / "3-done" / "kick-off-2" / "work" / "amiga" / "extracted" / "sounds"
-SENSI_D2 = ROOT.parents[2] / "games" / "3-done" / "sensible-player-manager" / "work" / "extracted" / "disk2"
+KO2_SND = ROOT.parents[2] / "games" / "4-released" / "kick-off-2" / "work" / "amiga" / "extracted" / "sounds"
+SENSI_D2 = ROOT.parents[2] / "games" / "4-released" / "sensible-player-manager" / "work" / "extracted" / "disk2"
 AMIGA_ADF = (
     ROOT.parents[2]
     / "games"

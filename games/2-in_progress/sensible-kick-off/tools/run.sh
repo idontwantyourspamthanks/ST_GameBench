@@ -23,7 +23,7 @@ MACHINE="$TARGET"
 if [[ "$TARGET" == "orig" ]]; then
     MACHINE="ste"
     PLAY="$GAME_DIR/build/play-orig"
-    SRC="$BENCH_DIR/games/3-done/kick-off-2/originals/KICKOFF2"
+    SRC="$BENCH_DIR/games/4-released/kick-off-2/originals/KICKOFF2"
     if [[ "$HATARI" != "echo" ]]; then
         rm -rf "$PLAY" && mkdir -p "$GAME_DIR/build"
         cp -r "$SRC" "$PLAY"
