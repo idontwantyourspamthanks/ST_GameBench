@@ -2850,28 +2850,28 @@ rt_boot_finish:
 rt_build_preshifts:
         movem.l d0-d7/a0-a6,-(sp)
 
-        ; Select pool base & shift mode (1 MB STfm: 2-px 4 shifts, plain STE 1MB/2MB: 1-px HW skew, 2 MB+ non-STE: 1-px 8 shifts)
+        ; Select pool base & shift mode:
+        ;   2 MB+ (all machines incl. STE): 1-px 8 pre-shifted copies at $100000..$19df20 (zero edge snap + 50% 1-word aligned blits)
+        ;   1 MB STE: 1-px HW Blitter barrel-shift skew (1 base slot, saves ~194 KB RAM)
+        ;   1 MB STfm: 2-px 4 shifts (0, 2, 4, 6)
+        move.w  rt_is_2mb(pc),d0
+        beq.s   .bp_1m
+        lea     STAGE_2M_GAM,a5         ; $100000+ free after step 5 & 6 copies
+        moveq   #8,d6                   ; 2 MB+: 8 shifts (0..7)
+        moveq   #1,d5
+        move.w  #1,RT_BASE+(rt_preshift_mode-rt_start)
+        bra.s   .bp_mode_ok
+.bp_1m:
         lea     CHUNK_BASE,a5
         move.l  rt_dat_len(pc),d0
         addq.l  #1,d0
         andi.l  #$fffffffe,d0
         adda.l  d0,a5                   ; even-aligned start of 1 MB free RAM
-        move.w  rt_is_2mb(pc),d0
-        beq.s   .bp_pool_ok
-        lea     STAGE_2M_GAM,a5         ; $100000+ free after step 5 & 6 copies
-.bp_pool_ok:
         tst.w   RT_BASE+(rt_ste_blt-rt_start)
-        beq.s   .bp_non_ste
-        moveq   #1,d6                   ; plain STE (1 MB or 2 MB): 1 base slot + HW Blitter barrel shift!
+        beq.s   .bp_1m_stfm
+        moveq   #1,d6                   ; 1 MB STE: 1 base slot + HW Blitter barrel shift
         moveq   #0,d5
         move.w  #2,RT_BASE+(rt_preshift_mode-rt_start)
-        bra.s   .bp_mode_ok
-.bp_non_ste:
-        move.w  rt_is_2mb(pc),d0
-        beq.s   .bp_1m_stfm
-        moveq   #8,d6                   ; 2 MB+ non-STE: 8 shifts (0..7)
-        moveq   #1,d5
-        move.w  #1,RT_BASE+(rt_preshift_mode-rt_start)
         bra.s   .bp_mode_ok
 .bp_1m_stfm:
         moveq   #4,d6                   ; 1 MB STfm: 4 shifts (0, 2, 4, 6)

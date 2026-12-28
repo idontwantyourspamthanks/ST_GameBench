@@ -46,9 +46,9 @@ What's New in 2MB+ Arcade Edition v2.0:
   * Full-Size Arcade Bikes:
       - Chunky arcade player bike (7 poses), 8-frame arcade crash/tumble,
         and 4 distinct 1:1 full-size (54/48 px) 1-px smooth rival liveries
-        (BLUE, GREEN, GOLD, SILVR): STE HW-Blitter barrel-shift skew on plain
-        2 MB STE ($100000..$110cdc, saving ~564 KB RAM), 8-shift pre-shifted
-        pool on Mega STE / TT030 / Falcon 030 ($100000..$19df20).
+        (BLUE, GREEN, GOLD, SILVR): 8-shift pre-shifted 1-px pool across all
+        2 MB+ machines including 2 MB STE / Mega STE / TT030 / Falcon 030
+        ($100000..$19df20), eliminating 8-px edge snapping on clipped rivals.
   * 48-Stage Arcade Course Pack (COURSES\ARCADE.SHC):
       - Derived from Sega's 44 road splines and 24 arcade stage biomes
         across Africa (6), Asia (10), America (14), and Europe (18), with

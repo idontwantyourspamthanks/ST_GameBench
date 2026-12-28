@@ -709,23 +709,23 @@ def build_bikes(main_rom: bytes, spr_hi: bytes, spr_lo: bytes, spr_pals: list, f
             out.append(row)
         return out
 
-    # 1. Player bike (7 poses: arcade ROM pb_ptrs[1..4] lean RIGHT natively, so hflip=True -> P[0..2] LEFT leans!)
+    # 1. Player bike (7 poses: arcade ROM pb_ptrs[1..3] lean RIGHT natively, so hflip=True -> P[0..2] LEFT leans!)
     pb_ptrs = [struct.unpack_from(">I", main_rom, 0x0CCF0 + i * 4)[0] for i in range(26)]
     def grab_rgba(p, pal):
         _, _, gr = decode_arcade_sprite(main_rom, spr_hi, spr_lo, p)
         return sprite_to_rgba(gr, pal, None)
 
     pose_specs = [
-        (pb_ptrs[4], True,  42, 56),  # full L lean
+        (pb_ptrs[3], True,  44, 48),  # full L lean
         (pb_ptrs[2], True,  48, 48),  # med L lean
         (pb_ptrs[1], True,  52, 40),  # slight L lean
         (pb_ptrs[0], False, 54, 32),  # upright
         (pb_ptrs[1], False, 52, 40),  # slight R lean
         (pb_ptrs[2], False, 48, 48),  # med R lean
-        (pb_ptrs[4], False, 42, 56),  # full R lean
+        (pb_ptrs[3], False, 44, 48),  # full R lean
     ]
 
-    player_xs = [128, 136, 144, 144, 144, 144, 136]
+    player_xs = [128, 136, 144, 144, 144, 144, 144]
     blob = bytearray()
     player_meta = []
     player_prev = []
