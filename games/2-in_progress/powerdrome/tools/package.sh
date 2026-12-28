@@ -3,7 +3,7 @@ set -euo pipefail
 
 ROOT="$(cd "$(dirname "$0")/.." && pwd)"
 GAMEBENCH="$(cd "$ROOT/../../.." && pwd)"
-VERSION="1.4"
+VERSION="1.5"
 DATE="$(date +%Y-%m-%d)"
 DIST="$ROOT/dist"
 STAGE="$ROOT/build/stage"
@@ -20,10 +20,31 @@ cp "$ROOT/build/game/AWK/"* "$STAGE/POWERDROME/AWK/"
 rm -f "$STAGE/POWERDROME/AWK/ACTARUS.PRG"
 
 cat > "$STAGE/POWERDROME/README.TXT" <<'EOF'
-Powerdrome v1.4 (enhanced by dad_prg) - Atari ST / STE / Mega STE / TT / Falcon
+Powerdrome v1.5 (enhanced by dad_prg) - Atari ST / STE / Mega STE / TT / Falcon
 ===============================================================================
 
-Enhancements (v1.4):
+Enhancements (v1.5):
+  - Track 6 (ESTORICA) lap record persistence (H.DAT slot 6 seeded from Amiga
+    highscores.tab as 00:22.71 MJP; slot==0 treated as unset so first lap saves).
+  - Runtime 2P datalink toggle (MIDI 31,250 baud <-> RS-232/AUX 19,200 baud):
+    Toggle live in Pause (L) for Atari ST <-> Amiga null-modem links; persisted
+    in AWK\PD.CFG and reflected dynamically on the Datalink hover tooltip.
+  - AI & 2P opponent ship interpolation (+ $568c frame-rate swerve fix):
+    Fixes 4.5x-too-fast AI swerves on TT/Falcon and smoothly interpolates up to
+    16 AI/2P craft at full render FPS.
+  - STE / Mega STE / Falcon 030 JagPad support (Port A matrix):
+    A=Gas, B=Brake, C/A+B=Afterburner, Option/*/#=Autopilot, Keypad 0-9=Force
+    Field, Pause=Pause card (with floating/DB9 joystick Fire safety guards).
+  - Live-3D triple-buffering (lock-free VBL handshake, zero menu/pit flicker):
+    STE 14.07 -> ~16.9 fps, TT030 58.87 -> ~115 fps, Falcon 48.48 -> ~57 fps.
+    (CPU $11450 sprites kept after A/B showed +19.5% faster than 8-pass Blitter.)
+  - 2-channel 12.5 kHz DMA software mixer + pitch-tracked Amiga turbine (MIX):
+    Default on Falcon 030 (with bus-error-guarded crossbar & Timer-A Xbtimer
+    protection); selectable on STE / Mega STE via Pause A (YM / DMA / MIX).
+    4,096 B seamless Amiga turbine drone + overlapping SFX, preemptible IPL
+    $2300 (zero y=150 Timer-B flicker), YM Ch A muted when MIX is active.
+
+Enhancements (v1.0-v1.4):
   - Amiga-style controls:
       Force Field (centring assist, levels 0-9):
         C = Increase Force Field (0 -> 9)
@@ -47,11 +68,13 @@ Enhancements (v1.4):
         In-game or while paused: - / [ decrease, + / = / ] increase
       Pitch Y-Invert (mouse & joystick):
         Toggle live inside Pause menu (I: ON/OFF).
-      Audio Toggle (DMA / YM2149):
-        Toggle live inside Pause menu (A: DMA/YM) on STE/Mega STE/TT/Falcon.
+      Audio Toggle (YM / DMA / MIX):
+        Toggle live inside Pause menu (A: YM/DMA/MIX) on STE/Mega STE/TT/Falcon.
+      Datalink Toggle (MIDI / RS-232):
+        Toggle live inside Pause menu (L: MIDI/RS232) for MIDI or ST-Amiga link.
       Persistent Config (AWK\PD.CFG):
-        Mouse sensitivity, Direct/Yoke mode, Y-invert, and Audio mode auto-save
-        to disk and reload on cold boot (ignored gracefully on read-only media).
+        Mouse sensitivity, Direct/Yoke mode, Y-invert, Audio mode, and Link mode
+        auto-save to disk and reload on cold boot (ignored on read-only media).
   - Joystick bug fixes:
       Fixed missing clamp write-backs on X (-150..+150) and Y (-100..+100).
       Added smooth X-axis self-centering decay when Left/Right are released.
@@ -69,17 +92,17 @@ Enhancements (v1.4):
       In-game y=150 32-color Timer-B cockpit split (STE/Mega STE): pairs each
       track's 12-bit STE atmosphere (incl. ESTORICA twilight) with crisp metallic
       Amiga COCKPIT gunmetal instruments, with STE-safe linear darkening ($f9b2).
-      STE/TT/Falcon DMA PCM SFX (AWK\STE.DAT, 91.9 KB, 15 Amiga samples @
-      12,517 Hz — maps $2dca x7, $2d88, $34d4, unclipped 1.35s Thunder; YM2149
-      fallback on plain ST) + STE LMC1992 Microwire mix (DMA+YM, +2dB bass).
+      STE/TT/Falcon DMA PCM SFX (AWK\STE.DAT, 95.9 KB, 15 Amiga samples +
+      4,096 B seamless turbine loop @ 12,517 Hz; YM2149 fallback on plain ST)
+      + STE LMC1992 Microwire mix (DMA+YM, +2dB bass) + Falcon 030 crossbar.
   - Fast 68000 Polygon Rasterizer (pd_fast_poly):
       add.w/addx.w edge-walker + 20-chunk unrolled register-pair span fill +
       color-specialized 4-plane or.w/and.w edge masks (+3.8% STE, +10.6% TT030,
       +11.9% Falcon 030, zero self-modifying code, pixel-exact 8.8 math).
-  - 2-Player MIDI Datalink (31,250 baud):
-      Redirects all 14 native BIOS AUX(1) datalink calls to MIDI(3) with
-      TOS 1.x Bconin(3) upper-byte fix (pd_midi_bconin). Works across any mix
-      of ST/STE/Mega STE/TT/Falcon via standard MIDI cables (or tools/run_2p.sh).
+  - 2-Player MIDI / RS-232 Datalink:
+      Routes all 14 native BIOS datalink calls through runtime pd_link_dev
+      (default MIDI(3) 31,250 baud with TOS 1.x Bconin(3) upper-byte fix, or
+      toggle to AUX(1) RS-232 19,200 baud via Pause L for ST-Amiga null-modem).
   - Bonus Track 6 (ESTORICA):
       Includes the Amiga-only 7th track (AWK\C6.TRK) with dedicated native-style
       112x84 4bpp mini-map, selectable by cycling Tracks (0-6) on Race Control.
@@ -94,11 +117,11 @@ Enhancements (v1.4):
       Fixed 14 24-bit I/O addresses ($00ff8240/$00fffa0f -> $ffff8240/$fffffa0f)
       for real 32-bit 68030 TT030 / Falcon 030 compatibility.
       Automatic ST-Low video mode selection on TT030 and Falcon 030 (RGB/VGA).
-  - Replaced crack banner with discreet "ENHANCED: DAD PRG" credit.
+  - Replaced crack banner with discreet "ENHANCED: DAD v1.5" credit.
 
 Installation (HD):
   Copy AUTO\ and AWK\ to the root of a bootable drive (or mount the standalone
-  Powerdrome_v1.4.vhd image).
+  Powerdrome_v1.5.vhd image).
 EOF
 
 # 1. HD zip
@@ -116,12 +139,12 @@ rm -rf "$FL_STAGE"
 python3 "$ROOT/tools/mkfloppy.py" "$ROOT/build/game" "$FL_STAGE" "Powerdrome_v${VERSION}"
 
 cat > "$FL_STAGE/WRITING_DISKS.TXT" <<'EOF'
-Powerdrome v1.4 (enhanced by dad_prg) - Floppy Disk Writing Guide
+Powerdrome v1.5 (enhanced by dad_prg) - Floppy Disk Writing Guide
 =================================================================
 
 Files in this archive:
-  Powerdrome_v1.4.st    737,280 bytes  Standard DD 720 KB (80 tracks x 2 sides x 9 sectors/track)
-  Powerdrome_v1.4.msa   Uncompressed MSA image (explicit 80 x 2 x 9 geometry)
+  Powerdrome_v1.5.st    737,280 bytes  Standard DD 720 KB (80 tracks x 2 sides x 9 sectors/track)
+  Powerdrome_v1.5.msa   Uncompressed MSA image (explicit 80 x 2 x 9 geometry)
 
 Media:
   Use a standard 720 KB Double-Density (DD) 3.5" floppy disk (not 1.44 MB HD).
@@ -129,14 +152,14 @@ Media:
 
 Writing instructions:
   Atari ST (real hardware):
-    Use JayMSA or MSA Converter to write Powerdrome_v1.4.msa to a DD disk.
+    Use JayMSA or MSA Converter to write Powerdrome_v1.5.msa to a DD disk.
 
   PC / Windows / DOS:
-    FloImg:   Write Powerdrome_v1.4.st or Powerdrome_v1.4.msa as 720 KB (80x2x9).
-    Makedisk: makedisk /write Powerdrome_v1.4.st
+    FloImg:   Write Powerdrome_v1.5.st or Powerdrome_v1.5.msa as 720 KB (80x2x9).
+    Makedisk: makedisk /write Powerdrome_v1.5.st
 
   Greaseweazle (USB floppy controller):
-    gw write --format=atarist.720 Powerdrome_v1.4.st
+    gw write --format=atarist.720 Powerdrome_v1.5.st
 
   Gotek / FlashFloppy / HxC:
     Copy Powerdrome_v1.4.st (or .msa) directly to the USB stick / SD card.

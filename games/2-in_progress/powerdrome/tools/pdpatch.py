@@ -188,7 +188,7 @@ def build_prg() -> bytes:
     verify_and_patch(
         text, 0x016E6,
         b" CRACKED BY STCS  ",
-        b"ENHANCED: DAD_PRG ",
+        b"ENHANCED: DAD v1.5",
         "Race Control credit string",
     )
 
@@ -348,7 +348,13 @@ def build_prg() -> bytes:
         text, relocs, 0x0CDD8,
         bytes.fromhex("302e00f46100d2da"),
         JSR_L, sym("pd_track_record"),
-        "Track 6 lap record guard (H.DAT holds 0..5)",
+        "Track 6 lap record display from H.DAT slot 6",
+    )
+    patch_abs_branch(
+        text, relocs, 0x07C70,
+        bytes.fromhex("22300000b2ae01e66f24"),
+        JMP_L, sym("pd_hdat_cmp"),
+        "Treat H.DAT slot==0 as unset when recording new lap record",
     )
     patch_abs_branch(
         text, relocs, 0x0CDE2,
@@ -420,28 +426,31 @@ def build_prg() -> bytes:
         "Race Control Mouse icon cycles sensitivity 1-5 (dispatch 2)",
     )
 
-    # --- 14. Redirect native 2P datalink BIOS calls from AUX (1) to MIDI (3) ---
-    aux_sites = [
-        (0x04D68, "0001"), (0x04DBA, "0001"), (0x04DCA, "0002"),
-        (0x04DF0, "0001"), (0x04E00, "0002"), (0x04E18, "0001"), (0x04E28, "0002"),
-        (0x04E50, "0008"), (0x04E66, "0003"), (0x05586, "0008"), (0x0559E, "0003"),
-        (0x055C2, "0001"), (0x055D2, "0002"),
+    # --- 14. Runtime 2P datalink BIOS calls: MIDI(3) default <-> AUX/RS-232(1) ---
+    link_sites = [
+        (0x04D68, "0001", "588f", "pd_link_bconstat"),
+        (0x04D7A, "0002", "588f", "pd_link_bconin"),
+        (0x04DBA, "0001", "588f", "pd_link_bconstat"),
+        (0x04DCA, "0002", "588f", "pd_link_bconin"),
+        (0x04DF0, "0001", "588f", "pd_link_bconstat"),
+        (0x04E00, "0002", "588f", "pd_link_bconin"),
+        (0x04E18, "0001", "588f", "pd_link_bconstat"),
+        (0x04E28, "0002", "588f", "pd_link_bconin"),
+        (0x04E50, "0008", "588f", "pd_link_bcostat"),
+        (0x04E66, "0003", "5c8f", "pd_link_bconout"),
+        (0x05586, "0008", "588f", "pd_link_bcostat"),
+        (0x0559E, "0003", "5c8f", "pd_link_bconout"),
+        (0x055C2, "0001", "588f", "pd_link_bconstat"),
+        (0x055D2, "0002", "588f", "pd_link_bconin"),
     ]
-    for off, fn_hex in aux_sites:
-        verify_and_patch(
-            text, off,
-            bytes.fromhex(f"3f3c00013f3c{fn_hex}4e4d"),
-            bytes.fromhex(f"3f3c00033f3c{fn_hex}4e4d"),
-            f"BIOS AUX(1)->MIDI(3) fn=${fn_hex} at 0x{off:05x}",
+    for off, fn_hex, add_hex, helper in link_sites:
+        patch_abs_branch(
+            text, relocs, off,
+            bytes.fromhex(f"3f3c00013f3c{fn_hex}4e4d{add_hex}"),
+            JSR_L, sym(helper),
+            f"BIOS datalink fn=${fn_hex} -> {helper} at 0x{off:05x}",
         )
-    # $04d7a also clears dirty upper byte of d0.w returned by TOS 1.x Bconin(MIDI=3)
-    patch_abs_branch(
-        text, relocs, 0x04D7A,
-        bytes.fromhex("3f3c00013f3c00024e4d588f"),
-        JSR_L, sym("pd_midi_bconin"),
-        "BIOS Bconin(AUX=1)->pd_midi_bconin (masks d0.w to $00ff)",
-    )
-    print(f"Patched {len(aux_sites)+1} datalink BIOS sites AUX(1) -> MIDI(3)")
+    print(f"Patched {len(link_sites)} datalink BIOS sites -> runtime pd_link_dev (MIDI/RS-232)")
 
     # --- 15. In-game 32-color 12-bit STE palettes (Amiga COCKPIT + track atmospheres + STE-safe $f9b2) ---
     patch_abs_branch(
@@ -480,6 +489,61 @@ def build_prg() -> bytes:
         JSR_L, sym("pd_set_angles"),
         "Hold persistent ship lean/bank in Direct Mouse mode",
     )
+
+    # --- 18. Stage 2: Fix $568c frame-rate-dependent AI swerve/collision bug ---
+    patch_abs_branch(
+        text, relocs, 0x0568C,
+        bytes.fromhex("48e7fff820790001eaba"),
+        JMP_L, sym("pd_ai_568c"),
+        "AI $568c render-only bypass -> $5b5e",
+    )
+    patch_abs_branch(
+        text, relocs, 0x05B5E,
+        bytes.fromhex("302d00204a6e00a8"),
+        JMP_L, sym("pd_ai_5b5e"),
+        "AI $5b5e physics-only early return",
+    )
+
+    # --- 19. Stage 3: Triple-buffering + STE Blitter masked sprite accelerator ---
+    patch_abs_branch(
+        text, relocs, 0x070EA,
+        bytes.fromhex("4eb90000fbe861000158"),
+        JSR_L, sym("pd_race_scr3_init"),
+        "Copy initial cockpit screen into 3rd buffer (pd_scr3)",
+    )
+    patch_abs_branch(
+        text, relocs, 0x095BA,
+        bytes.fromhex("4a6e01ba663a"),
+        JMP_L, sym("pd_tb_flip"),
+        "Lock-free triple-buffer screen flip (live 3D only)",
+    )
+    patch_abs_branch(
+        text, relocs, 0x0402A,
+        bytes.fromhex("2f0e4dfac1863d7cffff04062c5f4e75"),
+        JMP_L, sym("pd_tb_vbl"),
+        "Triple-buffer _vblqueue latch (replaces $0402a, 68000/68030 safe)",
+    )
+    patch_abs_branch(
+        text, relocs, 0x0A70C,
+        bytes.fromhex("2f2e034c2d790001ea92034c610000142d790001ea96034c610000082d5f034c4e75"),
+        JMP_L, sym("pd_hud_scr3"),
+        "Mirror dual-buffer HUD updates ($0a70c) to pd_scr3",
+    )
+
+    # --- 20. Stage 4: Mute YM2149 engine buzz while MIX Amiga turbine is active ---
+    patch_abs_branch(
+        text, relocs, 0x08884,
+        bytes.fromhex("48e7e0e03f3c0086"),
+        JMP_L, sym("pd_ym_engine_gate"),
+        "Mute YM2149 engine in MIX mode (2-ch DMA turbine active)",
+    )
+    for xb_off in (0x043FE, 0x046DE):
+        patch_abs_branch(
+            text, relocs, xb_off,
+            bytes.fromhex("3f3c00003f3c001f4e4e"),
+            JSR_L, sym("pd_xbtimer0_gate"),
+            f"Guard Timer-A Xbtimer(0) from clobbering MIX ISR at 0x{xb_off:05x}",
+        )
 
     # Check none of the new reloc offsets collide with existing ones
     pad_len = PAYLOAD_ORG - ORIG_TLEN

@@ -41,12 +41,21 @@ pd_bank_target: dc.w 0          ; persistent target lean/bank (-160..+160) for D
 pd_mouse_direct: dc.w 1         ; 1=Direct mouse control (default), 0=classic Yoke
 pd_inv_y:       dc.w 0          ; 0=normal pitch, 1=inverted Y pitch (mouse & joystick)
 pd_audio_dma:   dc.w 1          ; 1=DMA PCM audio (when available), 0=force YM2149
+pd_link_dev:    dc.w 3          ; 2P datalink BIOS device: 3=MIDI (default), 1=AUX/RS-232
 pd_cfg_dirty:   dc.w 0          ; 1 when pause overlay changed a persistent setting
 cfg_path:       dc.b "\AWK\PD.CFG",0
                 even
-cfg_buf:        dcb.b 16,0      ; persistent config buffer ("PD14" + 4 words + reserved)
+cfg_buf:        dcb.b 16,0      ; persistent config buffer ("PD14" + 5 words + reserved)
 pd_vdo_cookie:  dc.l 0          ; _VDO cookie (0=ST, $10000=STE, $20000=TT, $30000=Falcon)
+pd_mch_cookie:  dc.l 0          ; _MCH cookie ($10000=STE, $10010=MegaSTE, $20000=TT, $30000=Falcon)
 pd_snd_cookie:  dc.l 0          ; _SND cookie (bit 1 = STE/TT/Falcon DMA sound)
+pd_has_jagpad:  dc.w 0          ; 1 on STE/MegaSTE/Falcon (safe to read $ff9200/$ff9202)
+pd_jag_dir:     dc.b 0          ; JagPad D-pad (bit0=U, 1=D, 2=L, 3=R)
+pd_jag_btn:     dc.b 0          ; JagPad buttons (0=A, 1=B, 2=C, 3=Opt, 4=Pause, 5=*/#)
+pd_jag_key:     dc.w -1         ; JagPad keypad digit 0..9 (-1=none)
+pd_jag_key_prev: dc.w -1        ; edge-detect for keypad Force Field
+pd_jag_pause_prev: dc.w 0       ; edge-detect for Pause button
+pd_ai_only_phys: dc.w 0         ; 1 while running $568c physics-only in PHYSICS_ONLY step
 pd_ste_buf:     dc.l 0          ; pointer to loaded AWK\STE.DAT buffer (0 if unavailable)
 pd_has_dma:     dc.w 0          ; 1 if STE DMA bank loaded & ready
 pd_dma_start:   dc.l 0          ; temp start address for Supexec DMA trigger
@@ -56,6 +65,34 @@ pd_raster_on:   dc.w 0          ; 1 while title-screen Timer-B raster split is i
 pd_race_raster_on: dc.w 0       ; 1 while in-game y=150 cockpit Timer-B split is installed
 pd_race_a6:     dc.l 0          ; saved a6 for in-game VBL palette lookup
 pd_tunnel_pal:  dc.l 0          ; saved TEXT+$3714 for tunnel darkened palette
+; Stage 3: Triple-buffering state (Blitter removed after A/B showed CPU $11450 +19.5% faster!)
+pd_scr3:        dc.l 0          ; 256-byte aligned 3rd screen buffer (0 if unavailable)
+tb_active:      dc.w 0          ; 1 while live 3D triple-buffering is active
+tb_bufs:        dc.l 0,0,0      ; [0]=$1ea92, [1]=$1ea96, [2]=pd_scr3
+tb_shown:       dc.w 0          ; index currently displayed by Shifter/VIDEL (0..2)
+tb_pending:     dc.w -1         ; index queued for next VBL (-1 = none)
+tb_draw:        dc.w 1          ; index currently being drawn into (0..2)
+; Stage 4: 2-channel 12,517 Hz DMA software mixer state
+mix_buf_a:      dc.l 0          ; 256 B ping-pong buffer A
+mix_buf_b:      dc.l 0          ; 256 B ping-pong buffer B
+mix_turb_ptr:   dc.l 0          ; 4,096 B seamless turbine sample (STE.DAT slot 15)
+mix_running:    dc.w 0          ; 1 while Timer-A DMA mixer ISR is installed
+mix_which:      dc.w 0          ; ping-pong toggle (0 or 1)
+mix_busy:       dc.b 0          ; tas re-entrancy guard
+                even
+mix_eng_on:     dc.w 0          ; 1 when player engine turbine active
+mix_eng_phase:  dc.l 0          ; 8.8 fixed-point phase (integer masked & $0fff)
+mix_eng_step:   dc.w $00a0      ; 8.8 phase step ($0080 idle .. $0200 afterburner)
+mix_sfx_ptr:    dc.l 0          ; current Ch1 SFX sample pointer
+mix_sfx_rem:    dc.l 0          ; remaining Ch1 SFX bytes
+mix_isr_cnt:    dc.l 0          ; heartbeat counter for verification
+ym_eng_muted:   dc.w 0          ; 1 after YM Ch A muted in MIX mode
+pd_old_ta:      dc.l 0          ; saved $134 Timer-A vector
+pd_old_ta_iera: dc.b 0
+pd_old_ta_imra: dc.b 0
+pd_old_tacr:    dc.b 0
+pd_old_tadr:    dc.b 0
+                even
 pd_old_vbl:     dc.l 0          ; saved $70 VBL vector
 pd_old_tb:      dc.l 0          ; saved $120 Timer-B vector
 pd_old_iera:    dc.b 0
@@ -76,6 +113,14 @@ bank_curr:      dc.w 0
 pos_save_cam:   dc.w 0,0,0
 rot_save:       dcb.w 9,0
 bank_save:      dc.w 0
+
+; AI & 2P opponent ship interpolation snapshots (up to 16 ships: X, Y, Z, bank)
+MAX_AI_SHIPS    equ 16
+ai_count:       dc.w 0          ; number of snapshotted ships in $2ec array
+ai_has_2p:      dc.w 0          ; 1 if distinct $2f0 opponent is snapshotted in slot 15
+ai_prev:        dcb.w MAX_AI_SHIPS*4,0
+ai_curr:        dcb.w MAX_AI_SHIPS*4,0
+ai_save:        dcb.w MAX_AI_SHIPS*4,0
 
 ; HUD message strings (Powerdrome terminator is ETX = $03)
 msg_ff_off:     dc.b "FORCE FIELD OFF",3
@@ -121,8 +166,19 @@ pd_print_msg:
                 adda.l  #$e0b4, a1
                 adda.l  #$1ea96, a0
                 move.l  (a0), $34c(a6)
-                move.l  (a7)+, a3
+                move.l  (a7), a3
                 jsr     (a1)
+
+                ; Draw to buffer 3 (pd_scr3) if allocated
+                lea     pd_scr3(pc), a0
+                move.l  (a0), d0
+                beq.b   .pm_no3
+                move.l  d0, $34c(a6)
+                bsr.w   get_text_base
+                adda.l  #$e0b4, a0
+                move.l  (a7), a3
+                jsr     (a0)
+.pm_no3:        addq.l  #4, a7
 
                 move.w  (a7)+, $a8(a6)
                 move.l  (a7)+, $34c(a6)
@@ -158,7 +214,14 @@ pd_clear_msg_if_expired:
                 adda.l  #$1ea96, a0
                 move.l  (a0), $34c(a6)
                 jsr     (a1)
-                move.l  (a7)+, $34c(a6)
+                lea     pd_scr3(pc), a0
+                move.l  (a0), d0
+                beq.b   .cme_no3
+                move.l  d0, $34c(a6)
+                bsr.w   get_text_base
+                adda.l  #$fe6c, a0
+                jsr     (a0)
+.cme_no3:       move.l  (a7)+, $34c(a6)
                 movem.l (a7)+, d0-d7/a0-a5
 .cme_done:      rts
 
@@ -190,6 +253,44 @@ snap_curr:
                 dbra    d0, .rc
                 lea     bank_curr(pc), a1
                 move.w  $f6(a6), (a1)
+                ; Snapshot AI / 2P opponent ships ($10=X, $12=Y, $14=Z, $20=bank)
+                movem.l d0/a1-a3, -(a7)
+                lea     ai_count(pc), a1
+                clr.w   (a1)
+                lea     ai_has_2p(pc), a1
+                clr.w   (a1)
+                move.w  $2ea(a6), d0
+                bmi.b   .sc_chk2p
+                cmp.w   #MAX_AI_SHIPS-2, d0
+                ble.b   .sc_cnt_ok
+                moveq   #MAX_AI_SHIPS-2, d0
+.sc_cnt_ok:     move.l  $2ec(a6), d1
+                beq.b   .sc_chk2p
+                movea.l d1, a2
+                lea     ai_count(pc), a1
+                addq.w  #1, d0
+                move.w  d0, (a1)
+                subq.w  #1, d0
+                lea     ai_curr(pc), a3
+.sc_ailp:       move.w  $10(a2), (a3)+
+                move.w  $12(a2), (a3)+
+                move.w  $14(a2), (a3)+
+                move.w  $20(a2), (a3)+
+                adda.w  #$6c, a2
+                dbra    d0, .sc_ailp
+.sc_chk2p:      move.l  $2f0(a6), d1
+                beq.b   .sc_ai_done
+                cmp.l   $2ec(a6), d1
+                beq.b   .sc_ai_done
+                movea.l d1, a2
+                lea     ai_has_2p(pc), a1
+                move.w  #1, (a1)
+                lea     ai_curr+(MAX_AI_SHIPS-1)*8(pc), a3
+                move.w  $10(a2), (a3)+
+                move.w  $12(a2), (a3)+
+                move.w  $14(a2), (a3)+
+                move.w  $20(a2), (a3)+
+.sc_ai_done:    movem.l (a7)+, d0/a1-a3
                 rts
 
 ; Helper: copy curr -> prev
@@ -206,6 +307,12 @@ copy_curr_to_prev:
                 lea     bank_curr(pc), a1
                 lea     bank_prev(pc), a2
                 move.w  (a1), (a2)
+                ; Copy ai_curr -> ai_prev (16 * 8 B = 32 longs)
+                lea     ai_curr(pc), a1
+                lea     ai_prev(pc), a2
+                moveq   #MAX_AI_SHIPS*2-1, d0
+.cp_ai:         move.l  (a1)+, (a2)+
+                dbra    d0, .cp_ai
                 rts
 
 ; Helper: apply interpolated camera pos, 3x3 matrix, and bank angle
@@ -293,11 +400,105 @@ apply_interp:
                 add.w   #360, d0
 .b4:            move.w  d0, $f6(a6)
 
+                ; Interpolate AI & 2P opponent ships (d6 = alpha 0..15)
+                lea     ai_count(pc), a0
+                move.w  (a0), d7
+                beq.b   .ai_chk2p
+                move.l  $2ec(a6), d0
+                beq.b   .ai_chk2p
+                movea.l d0, a0              ; ship struct ptr
+                lea     ai_prev(pc), a1
+                lea     ai_curr(pc), a2
+                lea     ai_save(pc), a3
+                subq.w  #1, d7
+.ai_lp:         bsr.w   lerp_one_ai
+                adda.w  #$6c, a0
+                dbra    d7, .ai_lp
+.ai_chk2p:      lea     ai_has_2p(pc), a0
+                tst.w   (a0)
+                beq.b   .ai_lerp_done
+                move.l  $2f0(a6), d0
+                beq.b   .ai_lerp_done
+                movea.l d0, a0
+                lea     ai_prev+(MAX_AI_SHIPS-1)*8(pc), a1
+                lea     ai_curr+(MAX_AI_SHIPS-1)*8(pc), a2
+                lea     ai_save+(MAX_AI_SHIPS-1)*8(pc), a3
+                bsr.w   lerp_one_ai
+.ai_lerp_done:
                 movem.l (a7)+, d0-d7/a0-a3
                 rts
 
+; Helper: save & lerp one AI/2P ship (a0=ship, a1=prev, a2=curr, a3=save, d6=alpha)
+; Snaps immediately to curr if |delta| > 512 (pit respawn / teleport).
+lerp_one_ai:
+                move.w  $10(a0), (a3)+
+                move.w  $12(a0), (a3)+
+                move.w  $14(a0), (a3)+
+                move.w  $20(a0), (a3)+
+                ; X
+                move.w  (a1)+, d0
+                move.w  (a2)+, d1
+                move.w  d1, d2
+                sub.w   d0, d2
+                cmp.w   #512, d2
+                bgt.b   .lx_snap
+                cmp.w   #-512, d2
+                blt.b   .lx_snap
+                muls.w  d6, d2
+                asr.l   #4, d2
+                add.w   d2, d0
+                move.w  d0, $10(a0)
+                bra.b   .ly
+.lx_snap:       move.w  d1, $10(a0)
+.ly:            ; Y
+                move.w  (a1)+, d0
+                move.w  (a2)+, d1
+                move.w  d1, d2
+                sub.w   d0, d2
+                cmp.w   #512, d2
+                bgt.b   .ly_snap
+                cmp.w   #-512, d2
+                blt.b   .ly_snap
+                muls.w  d6, d2
+                asr.l   #4, d2
+                add.w   d2, d0
+                move.w  d0, $12(a0)
+                bra.b   .lz
+.ly_snap:       move.w  d1, $12(a0)
+.lz:            ; Z
+                move.w  (a1)+, d0
+                move.w  (a2)+, d1
+                move.w  d1, d2
+                sub.w   d0, d2
+                cmp.w   #512, d2
+                bgt.b   .lz_snap
+                cmp.w   #-512, d2
+                blt.b   .lz_snap
+                muls.w  d6, d2
+                asr.l   #4, d2
+                add.w   d2, d0
+                move.w  d0, $14(a0)
+                bra.b   .lb
+.lz_snap:       move.w  d1, $14(a0)
+.lb:            ; bank ($20)
+                move.w  (a1)+, d0
+                move.w  (a2)+, d1
+                move.w  d1, d2
+                sub.w   d0, d2
+                cmp.w   #180, d2
+                ble.b   .lb1
+                sub.w   #360, d2
+.lb1:           cmp.w   #-180, d2
+                bge.b   .lb2
+                add.w   #360, d2
+.lb2:           muls.w  d6, d2
+                asr.l   #4, d2
+                add.w   d2, d0
+                move.w  d0, $20(a0)
+                rts
+
 restore_interp:
-                movem.l d0/a1-a3, -(a7)
+                movem.l d0-d1/a1-a3, -(a7)
                 lea     pos_save_cam(pc), a3
                 move.w  (a3)+, $342(a6)
                 move.w  (a3)+, $344(a6)
@@ -309,7 +510,33 @@ restore_interp:
                 dbra    d0, .rr
                 lea     bank_save(pc), a3
                 move.w  (a3), $f6(a6)
-                movem.l (a7)+, d0/a1-a3
+                ; Restore AI & 2P opponent ships
+                lea     ai_count(pc), a1
+                move.w  (a1), d0
+                beq.b   .rr_chk2p
+                move.l  $2ec(a6), d1
+                beq.b   .rr_chk2p
+                movea.l d1, a2
+                lea     ai_save(pc), a3
+                subq.w  #1, d0
+.rr_ai:         move.w  (a3)+, $10(a2)
+                move.w  (a3)+, $12(a2)
+                move.w  (a3)+, $14(a2)
+                move.w  (a3)+, $20(a2)
+                adda.w  #$6c, a2
+                dbra    d0, .rr_ai
+.rr_chk2p:      lea     ai_has_2p(pc), a1
+                tst.w   (a1)
+                beq.b   .rr_done
+                move.l  $2f0(a6), d1
+                beq.b   .rr_done
+                movea.l d1, a2
+                lea     ai_save+(MAX_AI_SHIPS-1)*8(pc), a3
+                move.w  (a3)+, $10(a2)
+                move.w  (a3)+, $12(a2)
+                move.w  (a3)+, $14(a2)
+                move.w  (a3)+, $20(a2)
+.rr_done:       movem.l (a7)+, d0-d1/a1-a3
                 rts
 
 ; =============================================================================
@@ -330,6 +557,45 @@ pd_race_tick:
                 bne.b   .no_rsplit
                 bsr.w   pd_race_split_on
 .no_rsplit:
+                ; Enable/disable triple-buffering strictly for live 3D flight ($29c==0)
+                ; (Works in both Practice [$c8=$ffff] and Championship Race [$c8=0]!)
+                tst.w   $29c(a6)
+                bne.b   .tb_chk_off
+                bsr.w   pd_tb_enable
+                bra.b   .tb_ok
+.tb_chk_off:    bsr.w   pd_tb_disable
+.tb_ok:
+                ; Stage 4: start 2-ch DMA mixer in live flight (after game's own Timer-A boot/pit effects)
+                lea     pd_audio_dma(pc), a0
+                cmp.w   #2, (a0)
+                bne.b   .eng_off
+                tst.w   $29c(a6)
+                bne.b   .eng_off
+                lea     mix_running(pc), a0
+                tst.w   (a0)
+                bne.b   .eng_chk_on
+                bsr.w   pd_mix_start
+.eng_chk_on:    ; Update pitch-tracked Amiga turbine engine state in MIX mode
+                lea     mix_eng_on(pc), a0
+                tst.w   $d4(a6)             ; engines running?
+                beq.b   .eng_off
+                move.w  #1, (a0)
+                move.w  $170(a6), d0        ; speed (0..$a0, boosted up to ~$180+)
+                bpl.b   .eng_spd_ok
+                moveq   #0, d0
+.eng_spd_ok:    tst.w   $3da(a6)            ; afterburner active?
+                beq.b   .eng_no_ab
+                add.w   #$0040, d0
+.eng_no_ab:     add.w   #$0080, d0          ; idle pitch = $0080 (0.5x)
+                cmp.w   #$0200, d0
+                ble.b   .eng_clamp
+                move.w  #$0200, d0
+.eng_clamp:     lea     mix_eng_step(pc), a0
+                move.w  d0, (a0)
+                bra.b   .eng_done
+.eng_off:       lea     mix_eng_on(pc), a0
+                clr.w   (a0)
+.eng_done:
                 ; Original check at $75da: if $a8(a6) != 0, call $4d2e
                 tst.w   $a8(a6)
                 beq.b   .no_4d2e
@@ -382,11 +648,48 @@ pd_race_tick:
                 bsr.w   copy_curr_to_prev
 
                 ; Run ONE pure-physics step
+                bsr.w   pd_read_jagpad
+                ; Handle JagPad keypad 0..9 Force Field toggle (edge-triggered)
+                lea     pd_jag_key(pc), a0
+                move.w  (a0), d0
+                lea     pd_jag_key_prev(pc), a1
+                cmp.w   (a1), d0
+                beq.b   .no_jk
+                move.w  d0, (a1)
+                tst.w   d0
+                bmi.b   .no_jk
+                lea     pd_ff_level(pc), a2
+                move.w  d0, (a2)
+                beq.b   .jk_off
+                bsr.w   disengage_pitch_lock
+                lea     msg_ff_buf(pc), a3
+                add.b   #'0', d0
+                move.b  d0, 13(a3)
+                bsr.w   pd_print_msg
+                bra.b   .no_jk
+.jk_off:        lea     msg_ff_off(pc), a3
+                bsr.w   pd_print_msg
+.no_jk:         ; Handle JagPad Pause button (bit 4, edge-triggered)
+                lea     pd_jag_btn(pc), a0
+                moveq   #0, d0
+                move.b  (a0), d0
+                and.w   #$0010, d0
+                lea     pd_jag_pause_prev(pc), a1
+                cmp.w   (a1), d0
+                beq.b   .no_jp
+                move.w  d0, (a1)
+                tst.w   d0
+                beq.b   .no_jp
+                bsr.w   pd_pause_overlay
+                bra.w   .reset_ts
+.no_jp:
                 lea     pd_mode(pc), a5
                 move.w  #1, (a5)
                 bsr.w   get_text_base
                 lea     $7ffc(a0), a1
                 jsr     (a1)
+                ; Run visible AI $568c swerve/collision ONCE per 12.5 Hz physics step!
+                bsr.w   pd_run_ai_phys
                 lea     pd_mode(pc), a5
                 clr.w   (a5)
 
@@ -531,11 +834,18 @@ pd_joystick:
                 move.w  #0, $3ae(a6)
                 moveq   #0, d0
                 move.b  $3ad(a6), d0        ; raw IKBD joystick packet
+                ; Merge STE/Falcon JagPad D-pad & dedicated A/B/C buttons
+                lea     pd_jag_dir(pc), a0
+                or.b    (a0), d0
+                lea     pd_jag_btn(pc), a0
+                move.b  (a0), d1
+                and.b   #$07, d1            ; A=bit0, B=bit1, C=bit2
+                bne.w   .jag_buttons
                 btst    #7, d0              ; Fire button pressed?
                 bne.w   .fire_pressed
 
                 ; --- X axis (Left=bit2, Right=bit3) ---
-                move.w  $3b0(a6), d1
+.jx_start:      move.w  $3b0(a6), d1
                 bpl.b   .xabs
                 neg.w   d1
 .xabs:          move.w  #$00af, d2          ; 175
@@ -655,6 +965,151 @@ pd_joystick:
                 blt.b   .fp_ret
                 move.w  #3, $3b4(a6)        ; signal accel + afterburner!
 .fp_ret:        rts
+
+; JagPad dedicated buttons: C (or A+B) = afterburner, A = gas, B = brake
+; Steering D-pad stays active simultaneously!
+.jag_buttons:
+                btst    #2, d1              ; C -> afterburner
+                bne.b   .jb_ab
+                cmp.b   #$03, d1            ; A+B -> afterburner
+                beq.b   .jb_ab
+                btst    #0, d1              ; A -> accelerate
+                beq.b   .jb_chk_b
+                move.w  #1, $3b4(a6)
+                bra.b   .jb_steer
+.jb_chk_b:      move.w  #2, $3b4(a6)        ; B -> brake
+                bra.b   .jb_steer
+.jb_ab:         cmp.w   #AB_MIN_SPEED, $170(a6)
+                blt.b   .jb_ab_norm
+                move.w  #3, $3b4(a6)
+                bra.b   .jb_steer
+.jb_ab_norm:    move.w  #1, $3b4(a6)
+.jb_steer:      and.w   #$000f, d0          ; keep only U/D/L/R bits
+                bra.w   .jx_start
+
+; =============================================================================
+; STE / Mega STE / Falcon 030 JagPad Port A matrix reader
+; Safely gated by pd_has_jagpad (never touches $ff9200/$ff9202 on ST or TT).
+; Rejects floating/unconnected ports (all 4 dirs low) and standard DB9 joystick
+; Fire button (all 4 row pin-6 inputs A/B/C/Option low simultaneously).
+; =============================================================================
+pd_read_jagpad:
+                lea     pd_has_jagpad(pc), a0
+                tst.w   (a0)
+                beq.b   .rjp_none
+                movem.l d0-d4/a0-a2, -(a7)
+                moveq   #0, d2              ; btn mask: 0=A,1=B,2=C,3=Opt,4=Pause,5=*/#
+                moveq   #-1, d3             ; keypad digit 0..9 (-1=none)
+
+                ; Row 0 ($fffe): Pause ($9200 b0), A ($9200 b1), U/D/L/R ($9202 b8..11)
+                move.w  #$fffe, $ffff9202.w
+                nop
+                nop
+                move.w  $ffff9200.w, d0
+                move.w  $ffff9202.w, d1
+                not.w   d0
+                not.w   d1
+                lsr.w   #8, d1
+                and.w   #$000f, d1          ; d1.b = D-pad (U=1,D=2,L=4,R=8)
+                cmp.w   #$000f, d1          ; impossible all-4 dirs = floating/no pad
+                beq.b   .rjp_clear
+                btst    #0, d0
+                beq.b   .r0_a
+                bset    #4, d2              ; Pause
+.r0_a:          btst    #1, d0
+                beq.b   .r1
+                bset    #0, d2              ; Fire A
+.r1:            ; Row 1 ($fffd): B ($9200 b1), */7/4/1 ($9202 b8..11)
+                move.w  #$fffd, $ffff9202.w
+                nop
+                nop
+                move.w  $ffff9200.w, d0
+                move.w  $ffff9202.w, d4
+                not.w   d0
+                not.w   d4
+                btst    #1, d0
+                beq.b   .r1_k
+                bset    #1, d2              ; Fire B
+.r1_k:          btst    #8, d4
+                beq.b   .r1_7
+                bset    #5, d2              ; * -> Autopilot
+.r1_7:          btst    #9, d4
+                beq.b   .r1_4
+                moveq   #7, d3
+.r1_4:          btst    #10, d4
+                beq.b   .r1_1
+                moveq   #4, d3
+.r1_1:          btst    #11, d4
+                beq.b   .r2
+                moveq   #1, d3
+.r2:            ; Row 2 ($fffb): C ($9200 b1), 0/8/5/2 ($9202 b8..11)
+                move.w  #$fffb, $ffff9202.w
+                nop
+                nop
+                move.w  $ffff9200.w, d0
+                move.w  $ffff9202.w, d4
+                not.w   d0
+                not.w   d4
+                btst    #1, d0
+                beq.b   .r2_k
+                bset    #2, d2              ; Fire C
+.r2_k:          btst    #8, d4
+                beq.b   .r2_8
+                moveq   #0, d3
+.r2_8:          btst    #9, d4
+                beq.b   .r2_5
+                moveq   #8, d3
+.r2_5:          btst    #10, d4
+                beq.b   .r2_2
+                moveq   #5, d3
+.r2_2:          btst    #11, d4
+                beq.b   .r3
+                moveq   #2, d3
+.r3:            ; Row 3 ($fff7): Option ($9200 b1), #/9/6/3 ($9202 b8..11)
+                move.w  #$fff7, $ffff9202.w
+                nop
+                nop
+                move.w  $ffff9200.w, d0
+                move.w  $ffff9202.w, d4
+                not.w   d0
+                not.w   d4
+                btst    #1, d0
+                beq.b   .r3_k
+                bset    #3, d2              ; Option -> Autopilot
+.r3_k:          btst    #8, d4
+                beq.b   .r3_9
+                bset    #5, d2              ; # -> Autopilot
+.r3_9:          btst    #9, d4
+                beq.b   .r3_6
+                moveq   #9, d3
+.r3_6:          btst    #10, d4
+                beq.b   .r3_3
+                moveq   #6, d3
+.r3_3:          btst    #11, d4
+                beq.b   .rjp_chk
+                moveq   #3, d3
+.rjp_chk:       move.w  #$ffff, $ffff9202.w
+                ; Reject standard 1-button DB9 joystick holding Fire (A+B+C+Opt all low)
+                move.b  d2, d0
+                and.b   #$0f, d0
+                cmp.b   #$0f, d0
+                beq.b   .rjp_zero
+                lea     pd_jag_dir(pc), a0
+                move.b  d1, (a0)
+                lea     pd_jag_btn(pc), a0
+                move.b  d2, (a0)
+                lea     pd_jag_key(pc), a0
+                move.w  d3, (a0)
+                bra.b   .rjp_exit
+.rjp_clear:     move.w  #$ffff, $ffff9202.w
+.rjp_zero:      lea     pd_jag_dir(pc), a0
+                clr.b   (a0)
+                lea     pd_jag_btn(pc), a0
+                clr.b   (a0)
+                lea     pd_jag_key(pc), a0
+                move.w  #-1, (a0)
+.rjp_exit:      movem.l (a7)+, d0-d4/a0-a2
+.rjp_none:      rts
 
 ; =============================================================================
 ; HOOK 3b: pd_accel_check (TEXT+$8624)
@@ -781,10 +1236,15 @@ pd_force_field_steer:
                 move.w  pd_ff_level(pc), d4
                 beq.w   .do_rot             ; FF off -> normal steering
 
-                ; Check Right Shift (Kbshift bit 0) for Autopilot
+                ; Check Right Shift (Kbshift bit 0) or JagPad Option/*/# for Autopilot
                 bsr.w   pd_kbshift
                 btst    #0, d0
+                bne.b   .ap_go
+                lea     pd_jag_btn(pc), a0
+                move.b  (a0), d0
+                and.b   #$28, d0            ; Option (bit3) or */# (bit5)
                 beq.b   .ff_damp_only
+.ap_go:
 
                 ; Autopilot ENGAGED!
                 move.w  #1, (a4)
@@ -1145,7 +1605,25 @@ pd_init_video:
                 trap    #14
                 lea     12(a7), a7
 
+                ; Bus-error-guarded Falcon crossbar setup (replaces FPATCH.PRG on real hardware)
+                pea     pd_falcon_crossbar(pc)
+                move.w  #38, -(a7)          ; Supexec
+                trap    #14
+                addq.l  #6, a7
+
 .vid_check_dma:
+                ; Stage 3: Allocate 256-byte aligned 3rd screen buffer (32,256 B) if RAM allows
+                move.l  #32256, -(a7)
+                move.w  #$48, -(a7)         ; Malloc
+                trap    #1
+                addq.l  #6, a7
+                tst.l   d0
+                beq.b   .vid_no_scr3
+                add.l   #255, d0
+                andi.l  #$ffffff00, d0
+                lea     pd_scr3(pc), a0
+                move.l  d0, (a0)
+.vid_no_scr3:
                 ; Configure STE LMC1992 Microwire mix (DMA+YM, 0dB master, +2dB bass, 0dB treble)
                 lea     pd_vdo_cookie(pc), a0
                 cmp.l   #$00010000, (a0)
@@ -1219,6 +1697,38 @@ pd_init_video:
                 move.l  a5, (a0)
                 lea     pd_has_dma(pc), a0
                 move.w  #1, (a0)
+                ; Stage 4: cache slot 15 (4,096 B seamless turbine loop) & allocate 512 B ping-pong buffers
+                cmp.w   #16, 4(a5)
+                blt.b   .ste_close
+                move.l  8+15*8(a5), d0      ; turbine offset
+                move.l  12+15*8(a5), d1     ; turbine length
+                cmp.l   #4096, d1
+                bne.b   .ste_close
+                add.l   a5, d0
+                lea     mix_turb_ptr(pc), a0
+                move.l  d0, (a0)
+                move.l  #512, -(a7)         ; 2 x 256 B ping-pong DMA buffers
+                move.w  #$48, -(a7)         ; Malloc
+                trap    #1
+                addq.l  #6, a7
+                tst.l   d0
+                beq.b   .ste_close
+                movea.l d0, a0
+                moveq   #127, d1            ; zero 512 bytes
+.z_mb:          clr.l   (a0)+
+                dbra    d1, .z_mb
+                lea     mix_buf_a(pc), a0
+                move.l  d0, (a0)
+                add.l   #256, d0
+                lea     mix_buf_b(pc), a0
+                move.l  d0, (a0)
+                ; Default MIX on Falcon 030 (_MCH hi==3); DMA on STE & Mega STE
+                ; (avoids DMA-sound 16 KB cache flushes on real Mega STE; MIX selectable via Pause A!)
+                lea     pd_mch_cookie(pc), a0
+                cmp.w   #3, (a0)
+                bne.b   .ste_close
+                lea     pd_audio_dma(pc), a0
+                move.w  #2, (a0)
                 bra.b   .ste_close
 
 .ste_free:      move.l  a5, -(a7)
@@ -1252,8 +1762,21 @@ pd_init_video:
 .rc_loop:       move.l  (a0)+, d1
                 beq.b   .rc_done
                 cmp.l   #'_VDO', d1
-                bne.b   .rc_chk_snd
+                bne.b   .rc_chk_mch
                 move.l  (a0)+, (a1)
+                bra.b   .rc_loop
+.rc_chk_mch:    cmp.l   #'_MCH', d1
+                bne.b   .rc_chk_snd
+                lea     pd_mch_cookie(pc), a3
+                move.l  (a0)+, d1
+                move.l  d1, (a3)
+                swap    d1
+                cmp.w   #1, d1              ; STE / Mega STE
+                beq.b   .rc_jp_yes
+                cmp.w   #3, d1              ; Falcon 030
+                bne.b   .rc_loop
+.rc_jp_yes:     lea     pd_has_jagpad(pc), a3
+                move.w  #1, (a3)
                 bra.b   .rc_loop
 .rc_chk_snd:    cmp.l   #'_SND', d1
                 bne.b   .rc_skip
@@ -1298,7 +1821,8 @@ tt_ms_3:        dc.b "MOUSE SENS: 3 NORM",$d,"CLICK TO CYCLE 1-5",$d,"RMB GAS / 
 tt_ms_4:        dc.b "MOUSE SENS: 4 HIGH",$d,"CLICK TO CYCLE 1-5",$d,"RMB GAS / LMB BRAKE",$d,"BOTH = AFTERBURNER",3
 tt_ms_5:        dc.b "MOUSE SENS: 5 V.HIGH",$d,"CLICK TO CYCLE 1-5",$d,"RMB GAS / LMB BRAKE",$d,"BOTH = AFTERBURNER",3
 tt_m_7:         dc.b "JOYSTICK CONTROL",$d,"FIRE+UP GAS/DN BRK",$d,"FIRE ALONE = BOOST",3
-tt_m_8:         dc.b "DATALINK",$d,"2-PLAYER MIDI",$d,"CABLE LINK",3
+tt_m_8:         dc.b "DATALINK (MIDI)",$d,"2P MIDI CABLE",$d,"L IN PAUSE: RS232",3
+tt_m_8_aux:     dc.b "DATALINK (RS-232)",$d,"ST-AMIGA NULL MODEM",$d,"L IN PAUSE: MIDI",3
 
 ; --- Tooltip strings (Tune-Up, max 12 cols x 3 lines in panel under OK, ETX=$03) ---
 tt_t_idle:      dc.b "HOVER ICON",$d,"FOR HELP",3
@@ -1318,7 +1842,7 @@ tt_t_10:        dc.b "BIAS: MORE",$d,"ROLL CTRL",3
 msg_pit_launch: dc.b "PRESS SPACE",$d,"TO LAUNCH",3
 
 ; --- In-game Pause + Controls card (ETX=$03) ---
-msg_pause_ctl:  dc.b "PAUSED - CONTROLS",$d,$d
+msg_pause_ctl:  dc.b "PAUSED - CONTROLS",$d
                 dc.b "MOUSE: PITCH / ROLL",$d
                 dc.b " RMB=GAS LMB=BRK",$d
                 dc.b " BOTH=AFTERBURNER",$d
@@ -1341,6 +1865,9 @@ msg_pause_invy:
                 dc.b "A: AUDIO ("
 msg_pause_audio:
                 dc.b "DMA)",$d
+                dc.b "L: LINK ("
+msg_pause_link:
+                dc.b "MIDI )",$d
                 dc.b "S/ESC: RESUME",$d
                 dc.b "SHIFT+Q: QUIT",3
                 even
@@ -1416,6 +1943,8 @@ pd_draw_textbox:
 ; Forces tooltip redraw on the next cursor loop iteration after menu text updates.
 ; =============================================================================
 pd_menu_refresh:
+                bsr.w   pd_mix_stop
+                bsr.w   pd_tb_disable
                 lea     pd_race_raster_on(pc), a0
                 tst.w   (a0)
                 beq.b   .mr_no_rs
@@ -1461,10 +1990,18 @@ pd_menu_tooltip:
                 bmi.b   .mt_idle
                 cmp.w   #6, d0              ; Mouse icon shows live sensitivity level
                 beq.b   .mt_mouse
+                cmp.w   #8, d0              ; Datalink icon shows live MIDI / RS-232 mode
+                beq.b   .mt_link
                 lea     tt_m_tbl(pc), a2
                 add.w   d0, d0
                 move.w  (a2, d0.w), d0
                 lea     (a2, d0.w), a3
+                bra.b   .mt_draw
+.mt_link:       lea     tt_m_8(pc), a3
+                lea     pd_link_dev(pc), a2
+                cmp.w   #1, (a2)
+                bne.b   .mt_draw
+                lea     tt_m_8_aux(pc), a3
                 bra.b   .mt_draw
 .mt_mouse:      lea     pd_mouse_sens(pc), a2
                 move.w  (a2), d0
@@ -1547,6 +2084,8 @@ pd_tune_tooltip:
 pd_pit_hint:
                 addq.l  #1, $58(a6)
                 move.l  a0, -(a7)
+                bsr.w   pd_mix_stop
+                bsr.w   pd_tb_disable
                 lea     pd_race_raster_on(pc), a0
                 tst.w   (a0)
                 beq.b   .ph_no_rs
@@ -1606,6 +2145,13 @@ pd_pit_hint:
 pd_pause_overlay:
                 movem.l d0-d7/a0-a5, -(a7)
                 bsr.w   pd_stop_dma
+                ; Ensure any pending triple-buffer flip has latched before drawing Pause card
+                lea     tb_active(pc), a0
+                tst.w   (a0)
+                beq.b   .po_redraw
+                move.w  #37, -(a7)          ; Vsync
+                trap    #14
+                addq.l  #2, a7
 .po_redraw:
                 ; Update sensitivity digit
                 lea     pd_mouse_sens(pc), a0
@@ -1636,25 +2182,49 @@ pd_pause_overlay:
                 move.b  (a1)+, (a2)+
                 move.b  (a1)+, (a2)+
                 move.b  (a1), (a2)
-                ; Update audio mode (3 chars: "DMA" or "YM ")
+                ; Update audio mode (3 chars: "YM ", "DMA", or "MIX")
                 lea     pd_has_dma(pc), a0
                 lea     str_aud_ym(pc), a1
                 tst.w   (a0)
                 beq.b   .po_set_au
                 lea     pd_audio_dma(pc), a0
-                tst.w   (a0)
+                move.w  (a0), d0
                 beq.b   .po_set_au
-                lea     str_aud_dma(pc), a1
+                cmp.w   #2, d0
+                bne.b   .po_aud_dma
+                lea     str_aud_mix(pc), a1
+                bra.b   .po_set_au
+.po_aud_dma:    lea     str_aud_dma(pc), a1
 .po_set_au:     lea     msg_pause_audio(pc), a2
+                move.b  (a1)+, (a2)+
+                move.b  (a1)+, (a2)+
+                move.b  (a1), (a2)
+                ; Update link mode (5 chars: "MIDI " or "RS232")
+                lea     pd_link_dev(pc), a0
+                lea     str_link_midi(pc), a1
+                cmp.w   #1, (a0)
+                bne.b   .po_set_lk
+                lea     str_link_aux(pc), a1
+.po_set_lk:     lea     msg_pause_link(pc), a2
+                move.b  (a1)+, (a2)+
+                move.b  (a1)+, (a2)+
                 move.b  (a1)+, (a2)+
                 move.b  (a1)+, (a2)+
                 move.b  (a1), (a2)
 
                 lea     msg_pause_ctl(pc), a3
                 movea.l $348(a6), a4        ; currently displayed screen
-                ; Centered card in 3D viewport (y=18..140, center x=159.5)
+                lea     tb_active(pc), a0
+                tst.w   (a0)
+                beq.b   .po_scr_ok
+                lea     tb_shown(pc), a0
+                move.w  (a0), d0
+                lsl.w   #2, d0
+                lea     tb_bufs(pc), a0
+                movea.l (a0, d0.w), a4      ; exact hardware-displayed triple buffer
+.po_scr_ok:     ; Centered card in 3D viewport (y=18..144, clears ET box & y=150 split)
                 move.w  #$0018, d0          ; y1 = 24 (clear starts y=18)
-                move.w  #$008c, d1          ; y2 = 140
+                move.w  #$0090, d1          ; y2 = 144
                 move.w  #$001e, d2          ; col 30 (text x=120)
                 move.w  #$0034, d3          ; col 52 (clear ends x=207)
                 bsr.w   pd_draw_textbox
@@ -1691,6 +2261,10 @@ pd_pause_overlay:
                 beq.b   .po_au_tog
                 cmp.b   #'A', d0
                 beq.b   .po_au_tog
+                cmp.b   #'l', d0
+                beq.b   .po_lk_tog
+                cmp.b   #'L', d0
+                beq.b   .po_lk_tog
                 bra.b   .po_wait
 .po_ms_dec:
                 lea     pd_mouse_sens(pc), a0
@@ -1725,9 +2299,31 @@ pd_pause_overlay:
                 tst.w   (a0)
                 beq.b   .po_wait
                 lea     pd_audio_dma(pc), a0
-                eor.w   #1, (a0)
+                move.w  (a0), d0
+                addq.w  #1, d0
+                cmp.w   #2, d0
+                blt.b   .po_au_set
+                bgt.b   .po_au_zero
+                ; Only allow MIX (2) when mixer ring & turbine loop are loaded
+                lea     mix_buf_a(pc), a1
+                tst.l   (a1)
+                beq.b   .po_au_zero
+                lea     mix_turb_ptr(pc), a1
+                tst.l   (a1)
+                beq.b   .po_au_zero
+                bra.b   .po_au_set
+.po_au_zero:    moveq   #0, d0
+.po_au_set:     move.w  d0, (a0)
                 lea     pd_cfg_dirty(pc), a0
                 move.w  #1, (a0)
+                bra.w   .po_redraw
+.po_lk_tog:
+                lea     pd_link_dev(pc), a0
+                eor.w   #2, (a0)            ; 3 (MIDI) <-> 1 (AUX/RS-232)
+                lea     pd_cfg_dirty(pc), a0
+                move.w  #1, (a0)
+                lea     pd_menu_hover(pc), a0
+                move.w  #-2, (a0)           ; refresh Datalink hover tooltip
                 bra.w   .po_redraw
 .po_resume:
                 lea     pd_cfg_dirty(pc), a0
@@ -1747,7 +2343,15 @@ pd_pause_overlay:
                 clr.w   (a0)
                 lea     pd_rem_y(pc), a0
                 clr.w   (a0)
-.po_rst_ts:     lea     pd_valid(pc), a0
+.po_rst_ts:     ; Restart 2-channel DMA mixer if MIX mode is selected
+                lea     pd_has_dma(pc), a0
+                tst.w   (a0)
+                beq.b   .po_no_mix
+                lea     pd_audio_dma(pc), a0
+                cmp.w   #2, (a0)
+                bne.b   .po_no_mix
+                bsr.w   pd_mix_start
+.po_no_mix:     lea     pd_valid(pc), a0
                 clr.w   (a0)                ; reset fixed-timestep accumulator on resume
                 movem.l (a7)+, d0-d7/a0-a5
                 rts
@@ -1757,7 +2361,10 @@ str_mm_yoke:    dc.b "YOKE  "
 str_on3:        dc.b "ON "
 str_off3:       dc.b "OFF"
 str_aud_dma:    dc.b "DMA"
+str_aud_mix:    dc.b "MIX"
 str_aud_ym:     dc.b "YM "
+str_link_midi:  dc.b "MIDI "
+str_link_aux:   dc.b "RS232"
                 even
 
 ; =============================================================================
@@ -1840,7 +2447,24 @@ pd_play_dma:
                 beq.b   .pd_done
                 add.l   d1, d2              ; d2 = start addr (even)
                 add.l   d2, d3              ; d3 = end addr (exclusive, even)
-                lea     pd_dma_start(pc), a1
+                ; In MIX mode (pd_audio_dma==2 & mix_running!=0), queue onto Ch1 software mixer!
+                lea     pd_audio_dma(pc), a1
+                cmp.w   #2, (a1)
+                bne.b   .pd_oneshot
+                lea     mix_running(pc), a1
+                tst.w   (a1)
+                beq.b   .pd_oneshot
+                move.l  d3, d1
+                sub.l   d2, d1              ; length in bytes
+                move.w  sr, -(a7)
+                ori.w   #$0700, sr
+                lea     mix_sfx_ptr(pc), a1
+                move.l  d2, (a1)
+                lea     mix_sfx_rem(pc), a1
+                move.l  d1, (a1)
+                move.w  (a7)+, sr
+                bra.b   .pd_done
+.pd_oneshot:    lea     pd_dma_start(pc), a1
                 move.l  d2, (a1)
                 lea     pd_dma_end(pc), a1
                 move.l  d3, (a1)
@@ -1873,7 +2497,12 @@ pd_play_dma:
 
 ; Stop STE DMA playback cleanly (used on pause entry)
 pd_stop_dma:
-                lea     pd_has_dma(pc), a0
+                lea     mix_running(pc), a0
+                tst.w   (a0)
+                beq.b   .sd_chk_os
+                bsr.w   pd_mix_stop
+                rts
+.sd_chk_os:     lea     pd_has_dma(pc), a0
                 tst.w   (a0)
                 beq.b   .sd_done
                 movem.l d0-d2/a0-a2, -(a7)
@@ -1887,6 +2516,355 @@ pd_stop_dma:
 .dma_hw_stop:
                 clr.b   $ffff8901.w
                 rts
+
+; =============================================================================
+; STAGE 4: FALCON 030 CROSSBAR + 2-CHANNEL 12,517 Hz DMA SOFTWARE MIXER
+;   Ch 0: Pitch-tracked 4,096 B Amiga turbine loop (STE.DAT slot 15)
+;   Ch 1: Overlapping 1-shot Amiga SFX (from pd_play_dma)
+; =============================================================================
+pd_falcon_crossbar:
+                move.l  $8.w, a2            ; bus-error guard
+                movea.l a7, a3
+                lea     .fc_skip(pc), a0
+                move.l  a0, $8.w
+                tst.w   $ffff8930.w
+                move.w  #$0001, $ffff8930.w ; DMAPLAY -> DAC, no handshake
+                clr.w   $ffff8932.w
+                clr.b   $ffff8934.w
+                move.b  #7, $ffff8935.w     ; preserve 12,292 Hz prescale (25.175MHz / 7)
+                clr.b   $ffff8936.w
+                move.b  #$03, $ffff8937.w   ; DAC <- adder <- matrix
+                clr.w   $ffff893a.w
+                clr.b   $ffff8920.w
+.fc_skip:       movea.l a3, a7
+                move.l  a2, $8.w
+                rts
+
+pd_mix_start:
+                lea     mix_running(pc), a0
+                tst.w   (a0)
+                bne.b   .ms_done
+                lea     mix_buf_a(pc), a0
+                tst.l   (a0)
+                beq.b   .ms_done
+                lea     mix_turb_ptr(pc), a0
+                tst.l   (a0)
+                beq.b   .ms_done
+                movem.l d0-d2/a0-a2, -(a7)
+                pea     .ms_sup(pc)
+                move.w  #38, -(a7)          ; Supexec
+                trap    #14
+                addq.l  #6, a7
+                movem.l (a7)+, d0-d2/a0-a2
+.ms_done:       rts
+.ms_sup:        move.w  sr, -(a7)
+                ori.w   #$0700, sr
+                ; Save Timer-A state (only bit 5 of IERA/IMRA so Timer-B bit 0 is untouched!)
+                lea     pd_old_ta(pc), a0
+                move.l  $134.w, (a0)
+                lea     pd_old_ta_iera(pc), a0
+                move.b  $fffffa07.w, (a0)
+                lea     pd_old_ta_imra(pc), a0
+                move.b  $fffffa13.w, (a0)
+                lea     pd_old_tacr(pc), a0
+                move.b  $fffffa19.w, (a0)
+                lea     pd_old_tadr(pc), a0
+                move.b  $fffffa1f.w, (a0)
+                ; Zero both 256 B ping-pong buffers
+                movea.l mix_buf_a(pc), a0
+                moveq   #127, d0
+.ms_z:          clr.l   (a0)+
+                dbra    d0, .ms_z
+                ; Reset mixer state
+                lea     mix_which(pc), a0
+                clr.w   (a0)
+                lea     mix_busy(pc), a0
+                clr.b   (a0)
+                lea     mix_sfx_rem(pc), a0
+                clr.l   (a0)
+                lea     mix_eng_phase(pc), a0
+                clr.l   (a0)
+                lea     mix_eng_on(pc), a0
+                clr.w   (a0)
+                ; On Falcon 030 (_MCH hi==3), explicitly write $ff8900=$05 & AER bit 4=1
+                ; so DMA end-of-frame clocks MFP Timer-A (per Falcon030 Service Guide)
+                lea     pd_mch_cookie(pc), a0
+                cmp.w   #3, (a0)
+                bne.b   .ms_not_fal
+                move.b  #$05, $ffff8900.w
+                bset    #4, $fffffa03.w     ; AER bit 4 = end-of-frame (low->high)
+.ms_not_fal:    ; Program DMA start/end = mix_buf_a..mix_buf_a+256
+                clr.b   $ffff8901.w
+                move.l  mix_buf_a(pc), d0
+                move.l  d0, d1
+                add.l   #256, d1
+                move.b  d0, $ffff8907.w
+                lsr.l   #8, d0
+                move.b  d0, $ffff8905.w
+                lsr.l   #8, d0
+                move.b  d0, $ffff8903.w
+                move.b  d1, $ffff8913.w
+                lsr.l   #8, d1
+                move.b  d1, $ffff8911.w
+                lsr.l   #8, d1
+                move.b  d1, $ffff890f.w
+                move.b  #$81, $ffff8921.w   ; mono, 12,517 Hz signed 8-bit
+                ; Install Timer-A ISR in event count mode (fires every DMA frame wrap)
+                clr.b   $fffffa19.w
+                lea     pd_mix_isr(pc), a0
+                move.l  a0, $134.w
+                move.b  #1, $fffffa1f.w     ; TADR = 1 (every frame)
+                move.b  #8, $fffffa19.w     ; TACR = event count
+                bset    #5, $fffffa07.w     ; IERA bit 5
+                bset    #5, $fffffa13.w     ; IMRA bit 5
+                move.b  #3, $ffff8901.w     ; DMA play LOOP
+                lea     mix_running(pc), a0
+                move.w  #1, (a0)
+                move.w  (a7)+, sr
+                rts
+
+pd_mix_stop:
+                lea     mix_running(pc), a0
+                tst.w   (a0)
+                beq.b   .mx_done
+                movem.l d0-d2/a0-a2, -(a7)
+                pea     .mx_sup(pc)
+                move.w  #38, -(a7)          ; Supexec
+                trap    #14
+                addq.l  #6, a7
+                movem.l (a7)+, d0-d2/a0-a2
+.mx_done:       rts
+.mx_sup:        move.w  sr, -(a7)
+                ori.w   #$0700, sr
+                clr.b   $ffff8901.w         ; stop DMA
+                clr.b   $fffffa19.w         ; stop Timer-A
+                lea     pd_mch_cookie(pc), a0
+                cmp.w   #3, (a0)
+                bne.b   .mx_not_fal
+                bclr    #4, $fffffa03.w     ; restore default Falcon AER bit 4 = 0
+.mx_not_fal:    lea     pd_old_ta(pc), a0
+                move.l  (a0), $134.w
+                lea     pd_old_tacr(pc), a0
+                move.b  (a0), $fffffa19.w
+                lea     pd_old_tadr(pc), a0
+                move.b  (a0), $fffffa1f.w
+                ; Restore ONLY bit 5 of IERA/IMRA (preserve Timer-B bit 0!)
+                lea     pd_old_ta_iera(pc), a0
+                btst.b  #5, (a0)
+                bne.b   .mx_i1
+                bclr    #5, $fffffa07.w
+                bra.b   .mx_i2
+.mx_i1:         bset    #5, $fffffa07.w
+.mx_i2:         lea     pd_old_ta_imra(pc), a0
+                btst.b  #5, (a0)
+                bne.b   .mx_m1
+                bclr    #5, $fffffa13.w
+                bra.b   .mx_m2
+.mx_m1:         bset    #5, $fffffa13.w
+.mx_m2:         bclr    #5, $fffffa0f.w
+                lea     mix_running(pc), a0
+                clr.w   (a0)
+                lea     mix_busy(pc), a0
+                clr.b   (a0)
+                move.w  (a7)+, sr
+                rts
+
+; Timer-A DMA End-of-Frame ISR: swaps ping-pong buffer, clears ISRA + lowers IPL to $2300
+; BEFORE running the 256-sample software mix so Timer-B (y=150) & IKBD preempt cleanly!
+pd_mix_isr:
+                move.l  a0, -(a7)
+                lea     mix_busy(pc), a0
+                tas.b   (a0)
+                movea.l (a7)+, a0
+                bne.b   .mi_busy
+                movem.l d0-d7/a0-a4, -(a7)
+                lea     mix_isr_cnt(pc), a0
+                addq.l  #1, (a0)
+                ; Flip ping-pong: queue next buffer in d0, fill finished buffer in a0
+                lea     mix_which(pc), a1
+                eor.w   #1, (a1)
+                beq.b   .mi_q_a
+                movea.l mix_buf_a(pc), a0   ; fill A (just finished)
+                move.l  mix_buf_b(pc), d0   ; queue B
+                bra.b   .mi_prog
+.mi_q_a:        movea.l mix_buf_b(pc), a0   ; fill B (just finished)
+                move.l  mix_buf_a(pc), d0   ; queue A
+.mi_prog:       move.l  d0, d1
+                add.l   #256, d1
+                move.b  d0, $ffff8907.w
+                lsr.l   #8, d0
+                move.b  d0, $ffff8905.w
+                lsr.l   #8, d0
+                move.b  d0, $ffff8903.w
+                move.b  d1, $ffff8913.w
+                lsr.l   #8, d1
+                move.b  d1, $ffff8911.w
+                lsr.l   #8, d1
+                move.b  d1, $ffff890f.w
+                ; Allow Timer-B (y=150 cockpit split), IKBD ($118), Timer-C, VBL to preempt!
+                bclr    #5, $fffffa0f.w
+                move.w  #$2300, sr
+
+                ; Determine active channels
+                move.w  mix_eng_on(pc), d6
+                move.l  mix_sfx_rem(pc), d7
+                bne.b   .mi_has_sfx
+                tst.w   d6
+                bne.b   .mi_eng_only
+                ; Fast silence path (64 x clr.l = 256 B)
+                moveq   #63, d0
+.mi_sil:        clr.l   (a0)+
+                dbra    d0, .mi_sil
+                bra.w   .mi_end
+
+.mi_eng_only:   ; Engine-only 4x unrolled (256 samples)
+                movea.l mix_turb_ptr(pc), a2
+                move.l  mix_eng_phase(pc), d4
+                moveq   #0, d5
+                move.w  mix_eng_step(pc), d5
+                moveq   #63, d3
+.mi_eo:         rept    4
+                move.l  d4, d0
+                lsr.l   #8, d0
+                and.w   #$0fff, d0
+                move.b  (a2, d0.w), d1
+                asr.b   #1, d1
+                move.b  d1, (a0)+
+                add.l   d5, d4
+                endr
+                dbra    d3, .mi_eo
+                and.l   #$000fffff, d4
+                lea     mix_eng_phase(pc), a3
+                move.l  d4, (a3)
+                bra.w   .mi_end
+
+.mi_has_sfx:    ; Clamp SFX count for this frame to 256
+                movea.l mix_sfx_ptr(pc), a1
+                move.l  #256, d2
+                cmp.l   d2, d7
+                bls.b   .mi_sc_ok
+                move.l  d2, d7
+.mi_sc_ok:      move.l  d7, d3              ; d3 = SFX samples this frame (1..256)
+                move.l  mix_sfx_rem(pc), d0
+                sub.l   d3, d0
+                lea     mix_sfx_rem(pc), a3
+                move.l  d0, (a3)
+                move.l  a1, d0
+                add.l   d3, d0
+                lea     mix_sfx_ptr(pc), a3
+                move.l  d0, (a3)
+                move.w  #256, d2
+                sub.w   d3, d2              ; d2 = remaining tail samples (0..255)
+                subq.w  #1, d3
+                tst.w   d6
+                bne.b   .mi_both
+
+                ; SFX-only + silence tail
+.mi_so:         move.b  (a1)+, d1
+                asr.b   #1, d1
+                move.b  d1, (a0)+
+                dbra    d3, .mi_so
+                tst.w   d2
+                beq.b   .mi_end
+                subq.w  #1, d2
+.mi_st:         clr.b   (a0)+
+                dbra    d2, .mi_st
+                bra.b   .mi_end
+
+.mi_both:       ; Both engine (Ch 0) + SFX (Ch 1), scaled /2 each -> zero clipping!
+                movea.l mix_turb_ptr(pc), a2
+                move.l  mix_eng_phase(pc), d4
+                moveq   #0, d5
+                move.w  mix_eng_step(pc), d5
+.mi_b1:         move.l  d4, d0
+                lsr.l   #8, d0
+                and.w   #$0fff, d0
+                move.b  (a2, d0.w), d1
+                ext.w   d1
+                asr.w   #1, d1
+                move.b  (a1)+, d0
+                ext.w   d0
+                asr.w   #1, d0
+                add.w   d0, d1
+                move.b  d1, (a0)+
+                add.l   d5, d4
+                dbra    d3, .mi_b1
+                tst.w   d2
+                beq.b   .mi_b_save
+                subq.w  #1, d2
+.mi_b2:         move.l  d4, d0
+                lsr.l   #8, d0
+                and.w   #$0fff, d0
+                move.b  (a2, d0.w), d1
+                asr.b   #1, d1
+                move.b  d1, (a0)+
+                add.l   d5, d4
+                dbra    d2, .mi_b2
+.mi_b_save:     and.l   #$000fffff, d4
+                lea     mix_eng_phase(pc), a3
+                move.l  d4, (a3)
+
+.mi_end:        lea     mix_busy(pc), a0
+                clr.b   (a0)
+                movem.l (a7)+, d0-d7/a0-a4
+                rte
+.mi_busy:       bclr    #5, $fffffa0f.w
+                rte
+
+; HOOK: pd_ym_engine_gate (TEXT+$08884, JMP, replaces 8 B: movem.l d0-d2/a0-a2,-(a7); move.w #$86,-(a7))
+; Mutes YM2149 Channel A once and skips engine Giaccess calls while MIX turbine is active.
+pd_ym_engine_gate:
+                lea     pd_audio_dma(pc), a0
+                cmp.w   #2, (a0)
+                bne.b   .ym_orig
+                lea     mix_running(pc), a0
+                tst.w   (a0)
+                beq.b   .ym_orig
+                lea     ym_eng_muted(pc), a0
+                tst.w   (a0)
+                bne.b   .ym_skip
+                move.w  #1, (a0)
+                movem.l d0-d2/a0-a2, -(a7)
+                move.w  #$88, -(a7)
+                clr.w   -(a7)               ; YM Ch A volume = 0
+                move.w  #$1c, -(a7)         ; Giaccess
+                trap    #14
+                addq.l  #6, a7
+                movem.l (a7)+, d0-d2/a0-a2
+.ym_skip:       bsr.w   get_text_base
+                adda.l  #$88d8, a0
+                jmp     (a0)
+.ym_orig:       lea     ym_eng_muted(pc), a0
+                clr.w   (a0)
+                movem.l d0-d2/a0-a2, -(a7)
+                move.w  #$86, -(a7)
+                bsr.w   get_text_base
+                adda.l  #$888c, a0
+                jmp     (a0)
+
+; HOOK: pd_xbtimer0_gate (TEXT+$043fe & TEXT+$046de, replaces 10 B: Xbtimer(0, ...) trap #14)
+; Prevents the game's YM2149 software-sample Timer-A player from clobbering our DMA mixer ISR!
+; On entry: stack has [ctrl.w, data.w, isr.l] (8 B); caller executes `adda.l #$c, a7` (12 B).
+pd_xbtimer0_gate:
+                move.l  (a7)+, a1           ; pop return addr (8 B left on stack)
+                lea     mix_running(pc), a0
+                tst.w   (a0)
+                beq.b   .xb_orig
+                bsr.w   get_text_base
+                clr.w   $462(a0)            ; clear $2ae(a6) so $0b224 never waits on YM digi!
+                subq.l  #4, a7              ; pad to 12 B so caller's adda.l #$c, a7 matches
+                jmp     (a1)
+.xb_orig:       move.l  4(a7), d1           ; copy isr.l (stack-local, 100% re-entrant!)
+                move.l  (a7), d0            ; copy ctrl.w | data.w
+                move.l  a1, -(a7)           ; preserve return addr across trap #14 (12 B)
+                move.l  d1, -(a7)
+                move.l  d0, -(a7)
+                clr.w   -(a7)               ; timer 0 = Timer-A
+                move.w  #$1f, -(a7)         ; Xbtimer
+                trap    #14
+                lea     12(a7), a7          ; pop Xbtimer args (12 B left: ret + orig 8 B)
+                move.l  (a7), a1            ; load saved return addr (leave 12 B for caller!)
+                jmp     (a1)
 
 ; =============================================================================
 ; BONUS TRACK 6 (ESTORICA — AWK\C6.TRK) HOOKS
@@ -1923,16 +2901,98 @@ pd_track_map:
                 movea.l (a7)+, a1
                 rts
 
+; HOOK: pd_hdat_cmp (TEXT+$07c70, JMP, replaces 10 B: move.l (a0,d0.w),d1; cmp.l $1e6(a6),d1; ble.b $7c9e)
+; Treats 0 in H.DAT slot as "no record yet" so Track 6 (or any blank slot) records the first lap.
+pd_hdat_cmp:
+                move.l  (a0, d0.w), d1
+                beq.b   .hc_new
+                cmp.l   $1e6(a6), d1
+                ble.b   .hc_skip
+.hc_new:        bsr.w   get_text_base
+                adda.l  #$7c7a, a0
+                jmp     (a0)
+.hc_skip:       bsr.w   get_text_base
+                adda.l  #$7c9e, a0
+                jmp     (a0)
+
 ; HOOK: pd_track_record (TEXT+$00cdd8, replaces `move.w $f4(a6),d0; bsr.w $a0b8`, 8 B)
-; Skips $a0b8 lap-record lookup for Track 6 since H.DAT/$1c06 only hold tracks 0..5.
+; Formats Track 6 (ESTORICA) lap record from H.DAT slot 6 ($1eb26+24 / +100) into msg_track6_rec.
 pd_track_record:
                 move.w  $f4(a6), d0
                 cmp.w   #6, d0
-                bge.b   .tr_skip
+                beq.b   .tr_estorica
+                bgt.b   .tr_skip
                 bsr.w   get_text_base
                 adda.l  #$a0b8, a0
                 jmp     (a0)
 .tr_skip:       rts
+.tr_estorica:
+                movem.l d0-d4/d7/a0-a5, -(a7)
+                bsr.w   get_text_base
+                adda.l  #$1eb26, a0
+                movea.l (a0), a1            ; a1 = decoded H.DAT buffer (220 B)
+                move.l  a1, d0
+                beq.b   .tr_est_done
+                move.l  24(a1), d0          ; slot 6 time (1/200s units)
+                lea     msg_track6_rec(pc), a3
+                tst.l   d0
+                beq.b   .tr_blank
+                ; Exact $0a0f0..$0a16a MM:SS.HH formatting (asr.l #1 -> centiseconds)
+                asr.l   #1, d0
+                move.l  d0, d3
+                divs.w  #$1770, d3          ; minutes = cs / 6000
+                move.w  d3, d4
+                ext.l   d4
+                divs.w  #10, d4
+                addi.b  #'0', d4
+                move.b  d4, (a3)
+                swap    d4
+                addi.b  #'0', d4
+                move.b  d4, 1(a3)
+                move.b  #':', 2(a3)
+                muls.w  #$1770, d3
+                sub.l   d3, d0              ; remaining cs (0..5999)
+                ext.l   d0
+                divs.w  #10, d0
+                swap    d0
+                addi.b  #'0', d0
+                move.b  d0, 7(a3)           ; hundredths ones
+                swap    d0
+                ext.l   d0
+                divs.w  #10, d0
+                swap    d0
+                addi.b  #'0', d0
+                move.b  d0, 6(a3)           ; hundredths tens
+                move.b  #'.', 5(a3)
+                swap    d0
+                ext.l   d0
+                divs.w  #10, d0
+                swap    d0
+                addi.b  #'0', d0
+                move.b  d0, 4(a3)           ; seconds ones
+                swap    d0
+                addi.b  #'0', d0
+                move.b  d0, 3(a3)           ; seconds tens
+                move.b  #' ', 8(a3)
+                ; Copy 10-byte pilot name from H.DAT +$28 + 6*10 = +100
+                lea     100(a1), a4
+                lea     9(a3), a5
+                moveq   #9, d7
+.tr_name:       move.b  (a4)+, d1
+                bne.b   .tr_ch
+                moveq   #' ', d1
+.tr_ch:         move.b  d1, (a5)+
+                dbra    d7, .tr_name
+                bra.b   .tr_est_done
+.tr_blank:      moveq   #18, d7
+                lea     msg_track6_blk(pc), a4
+.tr_bl:         move.b  (a4)+, (a3)+
+                dbra    d7, .tr_bl
+.tr_est_done:   movem.l (a7)+, d0-d4/d7/a0-a5
+                rts
+
+msg_track6_blk: dc.b "  :  .             "
+                even
 
 ; HOOK: pd_track_desc (TEXT+$00cde2, replaces `move.w $f4(a6),d5; asl.w #2,d5; tst.w $2de(a6)`, 10 B)
 ; Prints Estorica description when $f4(a6)==6; otherwise resumes original $cdec flow.
@@ -1964,7 +3024,7 @@ msg_track6_desc:
                 dc.b "LENGTH - 1.95 KM",$d,$d
                 dc.b "BONUS AMIGA TRACK",$d,$d
                 dc.b "LAP RECORD - ",$d
-                dc.b "  :  .   ",3
+msg_track6_rec: dc.b "  :  .             ",3
                 even
 
 ; =============================================================================
@@ -2044,11 +3104,15 @@ pd_f9b2_ste:
                 rts
 
 ; HOOK: pd_mshrink_reserve (TEXT+$00118, replaces `subi.l #$1000, d3`, 6 B)
-; Leaves 144 KB ($24000) free to TOS Malloc on machines with >= 512 KB free
-; so \AWK\STE.DAT (~89 KB, limit 140 KB) loads cleanly. Plain 512 KB ST keeps $1000.
+; Reserves 192 KB ($30000) on >= 768 KB free (STE.DAT + 32 KB scr3 + mixer ring),
+; 144 KB ($24000) on 512..768 KB free, and keeps $1000 on plain 512 KB ST.
 ; =============================================================================
 pd_mshrink_reserve:
-                cmp.l   #$00080000, d0
+                cmp.l   #$000c0000, d0
+                blt.b   .msr_mid
+                subi.l  #$00030000, d3
+                rts
+.msr_mid:       cmp.l   #$00080000, d0
                 blt.b   .msr_small
                 subi.l  #$00024000, d3
                 rts
@@ -2699,12 +3763,13 @@ pd_set_angles:
                 rts
 
 ; =============================================================================
-; PERSISTENT CONFIG (\AWK\PD.CFG): 16 bytes = 'PD14' + 4 words + 4 zero bytes
+; PERSISTENT CONFIG (\AWK\PD.CFG): 16 bytes = 'PD14' + 5 words + 2 zero bytes
 ;   +0: 'PD14' magic
 ;   +4: pd_mouse_sens   (1..5)
 ;   +6: pd_mouse_direct (0..1)
 ;   +8: pd_inv_y        (0..1)
 ;  +10: pd_audio_dma    (0..1)
+;  +12: pd_link_dev     (3=MIDI default, 1=AUX/RS-232)
 ; =============================================================================
 pd_load_cfg:
                 movem.l d0-d2/d6/a0-a2, -(a7)
@@ -2752,11 +3817,29 @@ pd_load_cfg:
                 bhi.b   .lc_au
                 lea     pd_inv_y(pc), a1
                 move.w  d0, (a1)
-.lc_au:         ; Validate & apply pd_audio_dma (0..1)
+.lc_au:         ; Validate & apply pd_audio_dma (0=YM, 1=DMA, 2=MIX)
                 move.w  10(a0), d0
+                cmp.w   #2, d0
+                bhi.b   .lc_lk
+                cmp.w   #2, d0
+                bne.b   .lc_au_set
+                ; Downgrade MIX -> DMA if mixer ring or turbine loop unavailable
+                lea     mix_buf_a(pc), a1
+                tst.l   (a1)
+                beq.b   .lc_au_d1
+                lea     mix_turb_ptr(pc), a1
+                tst.l   (a1)
+                bne.b   .lc_au_set
+.lc_au_d1:      moveq   #1, d0
+.lc_au_set:     lea     pd_audio_dma(pc), a1
+                move.w  d0, (a1)
+.lc_lk:         ; Validate & apply pd_link_dev (1=AUX/RS-232 or 3=MIDI)
+                move.w  12(a0), d0
                 cmp.w   #1, d0
-                bhi.b   .lc_done
-                lea     pd_audio_dma(pc), a1
+                beq.b   .lc_lk_set
+                cmp.w   #3, d0
+                bne.b   .lc_done
+.lc_lk_set:     lea     pd_link_dev(pc), a1
                 move.w  d0, (a1)
 .lc_done:       movem.l (a7)+, d0-d2/d6/a0-a2
                 rts
@@ -2773,7 +3856,9 @@ pd_save_cfg:
                 move.w  (a1), 8(a0)
                 lea     pd_audio_dma(pc), a1
                 move.w  (a1), 10(a0)
-                clr.l   12(a0)
+                lea     pd_link_dev(pc), a1
+                move.w  (a1), 12(a0)
+                clr.w   14(a0)
                 clr.w   -(a7)               ; attr 0
                 pea     cfg_path(pc)
                 move.w  #$3c, -(a7)         ; Fcreate
@@ -2833,16 +3918,49 @@ pd_mouse_toggle:
                 rts
 
 ; =============================================================================
-; HOOK: pd_midi_bconin (TEXT+$04d7a, replaces 12-byte Bconin(1) + addq #4,a7)
-; Calls Bconin(MIDI=3) and masks dirty upper byte of d0.w returned by TOS 1.x.
+; 2P DATALINK BIOS HELPERS (runtime pd_link_dev: 3=MIDI, 1=AUX/RS-232)
+; Replaces all 14 hardcoded BIOS AUX(1) trap #13 call sites (12 B each).
 ; =============================================================================
-pd_midi_bconin:
-                move.w  #3, -(a7)
-                move.w  #2, -(a7)           ; Bconin(MIDI)
+pd_link_bconstat:
+                lea     pd_link_dev(pc), a0
+                move.w  (a0), -(a7)
+                move.w  #1, -(a7)           ; Bconstat
                 trap    #13
                 addq.l  #4, a7
-                and.w   #$00ff, d0
                 rts
+
+pd_link_bconin:
+                lea     pd_link_dev(pc), a0
+                move.w  (a0), -(a7)
+                move.w  #2, -(a7)           ; Bconin
+                trap    #13
+                addq.l  #4, a7
+                lea     pd_link_dev(pc), a0
+                cmp.w   #3, (a0)
+                bne.b   .lbi_ok
+                and.w   #$00ff, d0          ; TOS 1.x MIDI Bconin upper-byte fix
+.lbi_ok:        rts
+
+pd_link_bcostat:
+                lea     pd_link_dev(pc), a0
+                move.w  (a0), -(a7)
+                move.w  #8, -(a7)           ; Bcostat
+                trap    #13
+                addq.l  #4, a7
+                rts
+
+; Caller pushed char word on stack right before jsr; preserve a3/d3/d6/d7
+pd_link_bconout:
+                move.l  (a7)+, a1           ; return address
+                move.w  (a7)+, d0           ; char word
+                move.l  a1, -(a7)           ; preserve return addr across trap #13!
+                move.w  d0, -(a7)
+                lea     pd_link_dev(pc), a0
+                move.w  (a0), -(a7)
+                move.w  #3, -(a7)           ; Bconout
+                trap    #13
+                addq.l  #6, a7
+                rts                         ; pops saved return addr cleanly!
 
 ; =============================================================================
 ; IN-GAME 32-COLOR STE/MEGA STE COCKPIT TIMER-B SPLIT (y=150)
@@ -2964,6 +4082,322 @@ pd_tb_cockpit:
                 bclr    #0, $fffffa0f.w
                 movem.l (a7)+, a0-a1
                 rte
+
+; =============================================================================
+; STAGE 3A: TRIPLE-BUFFERING (live 3D flight only — zero menu/pit flicker!)
+; =============================================================================
+
+; HOOK: pd_race_scr3_init (TEXT+$070ea, replaces `jsr $fbe8.l; bsr.w $724a`, 10 B)
+; Copies initial 32,000 B cockpit screen into pd_scr3 when allocated.
+pd_race_scr3_init:
+                move.l  a0, -(a7)           ; preserve src = $1ea92 from $70de!
+                bsr.w   get_text_base
+                movea.l a0, a2
+                adda.l  #$fbe8, a2
+                movea.l (a7)+, a0           ; restore src = $1ea92 (a1 = $1ea96 intact)
+                jsr     (a2)                ; original copy $1ea92 -> $1ea96
+                bsr.w   get_text_base
+                adda.l  #$724a, a0
+                jsr     (a0)                ; original initial gauge draw
+                lea     pd_scr3(pc), a0
+                move.l  (a0), d0
+                beq.b   .rs3_done
+                movem.l d0/a0-a2, -(a7)
+                movea.l d0, a1              ; dst = pd_scr3
+                bsr.w   get_text_base
+                movea.l a0, a2
+                adda.l  #$1ea96, a0
+                movea.l (a0), a0            ; src = $1ea96
+                adda.l  #$fbe8, a2
+                jsr     (a2)                ; copy 32,000 B
+                movem.l (a7)+, d0/a0-a2
+.rs3_done:      rts
+
+; Enable triple-buffering if pd_scr3 allocated and not yet active
+pd_tb_enable:
+                lea     tb_active(pc), a0
+                tst.w   (a0)
+                bne.b   .tbe_done
+                lea     pd_scr3(pc), a1
+                move.l  (a1), d0
+                beq.b   .tbe_done
+                movem.l d0-d2/a0-a3, -(a7)
+                bsr.w   get_text_base
+                lea     tb_bufs(pc), a2
+                movea.l a0, a3
+                adda.l  #$1ea92, a3
+                move.l  (a3), d1            ; b0 = $1ea92
+                move.l  d1, (a2)
+                movea.l a0, a3
+                adda.l  #$1ea96, a3
+                move.l  (a3), d2            ; b1 = $1ea96
+                move.l  d2, 4(a2)
+                move.l  d0, 8(a2)           ; b2 = pd_scr3
+                ; Sync full 32,000 B live cockpit screen from $348(a6) -> pd_scr3 (b2)
+                ; (Guarantees top bar, cockpit bezel & gauges in Practice, Race & post-pit)
+                movem.l d0-d2/a0-a2, -(a7)
+                movea.l a0, a2              ; a2 = tbase
+                adda.l  #$fbe8, a2          ; a2 = 32,000 B screen copy
+                movea.l $348(a6), a0        ; src = current live cockpit screen
+                movea.l d0, a1              ; dst = pd_scr3
+                jsr     (a2)
+                movem.l (a7)+, d0-d2/a0-a2
+                ; Match tb_shown & tb_pending (tb_armed) to current $348(a6)
+                lea     tb_shown(pc), a1
+                lea     tb_draw(pc), a3
+                lea     tb_pending(pc), a2
+                cmp.l   $348(a6), d1
+                bne.b   .tbe_s1
+                clr.w   (a1)                ; tb_shown = 0
+                clr.w   (a2)                ; tb_armed = 0
+                move.w  #1, (a3)            ; tb_draw  = 1
+                bra.b   .tbe_go
+.tbe_s1:        move.w  #1, (a1)            ; tb_shown = 1
+                move.w  #1, (a2)            ; tb_armed = 1
+                clr.w   (a3)                ; tb_draw  = 0
+.tbe_go:        lea     tb_active(pc), a1
+                move.w  #1, (a1)
+                movem.l (a7)+, d0-d2/a0-a3
+.tbe_done:      rts
+
+; Disable triple-buffering cleanly and latch buffer 0 directly before menus/pit
+pd_tb_disable:
+                lea     tb_active(pc), a0
+                tst.w   (a0)
+                beq.b   .tbd_done
+                movem.l d0-d2/a0-a2, -(a7)
+                clr.w   (a0)                ; tb_active = 0
+                lea     tb_pending(pc), a0
+                move.w  #-1, (a0)
+                lea     tb_shown(pc), a0
+                clr.w   (a0)
+                ; Restore clean 2-buffer state ($1ba, $348, $34c, $350, $44e, $406)
+                bsr.w   get_text_base
+                movea.l a0, a1
+                adda.l  #$1ea92, a1
+                move.l  (a1), d0            ; b0
+                movea.l a0, a1
+                adda.l  #$1ea96, a1
+                move.l  (a1), d1            ; b1
+                move.l  d0, $348(a6)
+                move.l  d1, $34c(a6)
+                move.l  d1, $350(a6)
+                move.l  d1, $44e.l
+                move.w  #1, $1ba(a6)
+                move.w  #$ffff, $406(a6)
+                ; Write b0 directly to Shifter/VIDEL (High -> Mid -> Low) even if $04012 removed _vblqueue
+                move.l  d0, d2
+                swap    d2
+                move.b  d2, $ffff8201.w
+                lsr.l   #8, d0
+                move.b  d0, $ffff8203.w
+                lea     pd_vdo_cookie(pc), a0
+                tst.l   (a0)
+                beq.b   .tbd_novdo
+                clr.b   $ffff820d.w
+.tbd_novdo:     move.w  #37, -(a7)          ; Vsync so hardware latches b0
+                trap    #14
+                addq.l  #2, a7
+                movem.l (a7)+, d0-d2/a0-a2
+.tbd_done:      rts
+
+; HOOK: pd_tb_flip (TEXT+$095ba, JMP, replaces `tst.w $1ba(a6); bne.b $95fa`, 6 B)
+; Lock-free 3-buffer flip — eliminates $0c164 VBL stall during live 3D flight!
+pd_tb_flip:
+                lea     tb_active(pc), a0
+                tst.w   (a0)
+                beq.b   .tbf_orig
+                ; Safety check: ensure TOS _vblqueue slot ($408(a6)) is still installed!
+                move.l  $408(a6), d0
+                beq.b   .tbf_dis
+                movea.l d0, a0
+                tst.l   (a0)
+                bne.b   .tbf_live
+.tbf_dis:       bsr.w   pd_tb_disable
+                bra.b   .tbf_orig
+.tbf_live:      movem.l d1-d2/a1, -(a7)     ; preserve caller regs (original only clobbers d0/d7/a0)
+                move.w  sr, -(a7)
+                ori.w   #$0700, sr          ; atomic vs _vblqueue (pd_tb_vbl)
+                lea     tb_draw(pc), a1
+                move.w  (a1), d0            ; d0 = finished buffer to arm for next VBL
+                ; Program hardware Shifter/VIDEL immediately (latches at start of NEXT VBL!)
+                lea     tb_bufs(pc), a0
+                move.w  d0, d2
+                lsl.w   #2, d2
+                move.l  (a0, d2.w), d7
+                move.l  d7, $348(a6)
+                move.l  d7, $44e.l
+                move.l  d7, d1
+                swap    d1
+                move.b  d1, $ffff8201.w     ; High byte
+                lsr.l   #8, d7
+                move.b  d7, $ffff8203.w     ; Mid byte
+                lea     pd_vdo_cookie(pc), a0
+                tst.l   (a0)
+                beq.b   .tbf_novdo
+                clr.b   $ffff820d.w         ; Low byte = 0 (256-B aligned; STE/TT/Falcon only)
+.tbf_novdo:     lea     tb_pending(pc), a0
+                move.w  d0, (a0)            ; tb_armed = d0
+                lea     tb_shown(pc), a0
+                move.w  (a0), d2            ; d2 = buffer currently scanning out since last VBL
+                cmp.w   d0, d2
+                beq.b   .tbf_same
+                moveq   #3, d1
+                sub.w   d0, d1
+                sub.w   d2, d1              ; d1 = free buffer (neither armed nor scanning out!)
+                bra.b   .tbf_set
+.tbf_same:      move.w  d0, d1
+                addq.w  #1, d1
+                cmp.w   #3, d1
+                blt.b   .tbf_set
+                moveq   #0, d1
+.tbf_set:       move.w  d1, (a1)            ; tb_draw = d1
+                lea     tb_bufs(pc), a0
+                lsl.w   #2, d1
+                move.l  (a0, d1.w), d7
+                move.l  d7, $34c(a6)
+                move.l  d7, $350(a6)
+                move.w  #$ffff, $406(a6)    ; never stall at $0c164!
+                move.w  (a7)+, sr
+                movem.l (a7)+, d1-d2/a1
+                rts
+.tbf_orig:      tst.w   $1ba(a6)
+                bne.b   .tbf_o1
+                bsr.w   get_text_base
+                adda.l  #$95c0, a0
+                jmp     (a0)
+.tbf_o1:        bsr.w   get_text_base
+                adda.l  #$95fa, a0
+                jmp     (a0)
+
+; HOOK: pd_hud_scr3 (TEXT+$0a70c, JMP, replaces entire 34-B dual-buffer HUD writer)
+; Calls $0a72e on $1ea92, $1ea96, and pd_scr3 (when allocated) so LAPS/ET/LT stay in sync!
+pd_hud_scr3:
+                move.l  $34c(a6), -(a7)
+                bsr.w   get_text_base
+                movea.l a0, a1
+                adda.l  #$1ea92, a1
+                move.l  (a1), $34c(a6)
+                adda.l  #$0a72e, a0
+                jsr     (a0)
+                bsr.w   get_text_base
+                movea.l a0, a1
+                adda.l  #$1ea96, a1
+                move.l  (a1), $34c(a6)
+                adda.l  #$0a72e, a0
+                jsr     (a0)
+                lea     pd_scr3(pc), a0
+                move.l  (a0), d0
+                beq.b   .hs3_done
+                move.l  d0, $34c(a6)
+                bsr.w   get_text_base
+                adda.l  #$0a72e, a0
+                jsr     (a0)
+.hs3_done:      move.l  (a7)+, $34c(a6)
+                rts
+
+; HOOK: pd_tb_vbl (TEXT+$0402a, JMP, replaces entire 16-B TOS _vblqueue callback)
+; Called via jsr from TOS VBL handler AFTER hardware latched $ff8201/$8203/$820d.
+; Always clears $406(a6) = -1; when tb_active != 0, promotes tb_armed (tb_pending)
+; into tb_shown so pd_tb_flip never overwrites the buffer actively scanning out!
+pd_tb_vbl:
+                movem.l d0/a0/a6, -(a7)
+                bsr.w   get_text_base
+                lea     $1b4(a0), a6
+                move.w  #$ffff, $406(a6)    ; preserve original $0402a behavior
+                lea     tb_active(pc), a0
+                tst.w   (a0)
+                beq.b   .tbv_done
+                lea     tb_pending(pc), a0
+                move.w  (a0), d0            ; tb_armed (just latched by Shifter/VIDEL!)
+                bmi.b   .tbv_done
+                lea     tb_shown(pc), a0
+                move.w  d0, (a0)            ; tb_shown = tb_armed
+.tbv_done:      movem.l (a7)+, d0/a0/a6
+                rts
+
+; (Stage 3B STE Blitter hook removed after A/B showed CPU $11450 is +19.5% faster on STE!)
+
+; =============================================================================
+; STAGE 2: AI $568c FRAME-RATE BUG FIX (run swerve/collision at 12.5 Hz only!)
+; =============================================================================
+
+; Helper: run visible AI $568c physics half ONCE per physics step ($c0a6..$c0e2 logic)
+pd_run_ai_phys:
+                tst.w   $c8(a6)
+                bne.b   .rap_done
+                move.w  $2ea(a6), d7
+                bmi.b   .rap_done
+                move.l  $2ec(a6), d0
+                beq.b   .rap_done
+                movea.l d0, a5
+                move.w  $fa(a6), d6
+                move.w  $1c0(a6), d5
+                lea     pd_ai_only_phys(pc), a0
+                move.w  #1, (a0)
+                cmp.w   d6, d5
+                bge.b   .rap_nowrap
+.rap_wlp:       move.w  $2(a5), d4
+                cmp.w   d6, d4
+                bge.b   .rap_wcall
+                cmp.w   d5, d4
+                bgt.b   .rap_wnext
+.rap_wcall:     tst.w   $56(a5)
+                bne.b   .rap_wnext
+                bsr.w   .rap_call
+.rap_wnext:     adda.w  #$6c, a5
+                dbra    d7, .rap_wlp
+                bra.b   .rap_end
+.rap_nowrap:    move.w  $2(a5), d4
+                cmp.w   d6, d4
+                blt.b   .rap_nnext
+                cmp.w   d5, d4
+                bgt.b   .rap_nnext
+                tst.w   $56(a5)
+                bne.b   .rap_nnext
+                bsr.w   .rap_call
+.rap_nnext:     adda.w  #$6c, a5
+                dbra    d7, .rap_nowrap
+.rap_end:       lea     pd_ai_only_phys(pc), a0
+                clr.w   (a0)
+.rap_done:      rts
+.rap_call:      movem.l d5-d7/a5, -(a7)
+                bsr.w   get_text_base
+                adda.l  #$568c, a0
+                jsr     (a0)
+                movem.l (a7)+, d5-d7/a5
+                rts
+
+; HOOK: pd_ai_568c (TEXT+$0568c, replaces 10 B: movem.l d0-d7/a0-a4,-(a7); movea.l $1eaba.l,a0)
+; In RENDER_ONLY mode (pd_mode==2), skips physics/swerve/collision straight to $5b5e projection!
+pd_ai_568c:
+                movem.l d0-d7/a0-a4, -(a7)
+                lea     pd_mode(pc), a0
+                cmp.w   #2, (a0)
+                bne.b   .ai_do_phys
+                bsr.w   get_text_base
+                adda.l  #$5b5e, a0
+                jmp     (a0)
+.ai_do_phys:    bsr.w   get_text_base
+                movea.l a0, a1
+                adda.l  #$1eaba, a0
+                movea.l (a0), a0
+                adda.l  #$5696, a1
+                jmp     (a1)
+
+; HOOK: pd_ai_5b5e (TEXT+$05b5e, replaces 8 B: move.w $20(a5),d0; tst.w $a8(a6))
+; When pd_ai_only_phys==1, returns cleanly matching $5f46 instead of projecting to screen.
+pd_ai_5b5e:
+                lea     pd_ai_only_phys(pc), a0
+                tst.w   (a0)
+                beq.b   .ai_do_rend
+                movem.l (a7)+, d0-d7/a0-a4
+                rts
+.ai_do_rend:    bsr.w   get_text_base
+                adda.l  #$5b66, a0
+                move.w  $20(a5), d0
+                tst.w   $a8(a6)             ; set CCR right before jmp $5b66 (bne.b $5b7a)!
+                jmp     (a0)
 
 ; =============================================================================
 ; HOOK: pd_fast_poly (TEXT+$10f5c, JMP)

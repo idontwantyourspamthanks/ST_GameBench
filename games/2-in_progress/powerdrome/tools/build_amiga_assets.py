@@ -403,8 +403,27 @@ def resample_and_normalize(pcm: np.ndarray, src_hz: float, dst_hz: float = STE_R
     return y_i8.tobytes()
 
 
+def build_turbine_loop(pcm: np.ndarray, src_hz: float, dst_hz: float = STE_RATE, loop_len: int = 4096, xf: int = 512) -> bytes:
+    """Extract a seamless crossfaded mono signed 8-bit loopable turbine drone."""
+    x = pcm.astype(np.float32)
+    x -= np.mean(x)
+    out_len = max(loop_len + xf, int(round(len(x) * dst_hz / src_hz)))
+    y = np.interp(np.linspace(0.0, len(x) - 1, out_len, dtype=np.float32), np.arange(len(x), dtype=np.float32), x)
+    start = max(0, (len(y) - (loop_len + xf)) // 2)
+    seg = y[start : start + loop_len].copy()
+    tail = y[start + loop_len : start + loop_len + xf]
+    w = np.linspace(0.0, 1.0, xf, dtype=np.float32)
+    seg[:xf] = seg[:xf] * w + tail * (1.0 - w)
+    peak = float(np.max(np.abs(seg)))
+    if peak > 1e-3:
+        seg = seg * (100.0 / peak)
+    seg_i8 = np.clip(np.round(seg), -128, 127).astype(np.int8)
+    assert len(seg_i8) == loop_len and (loop_len & (loop_len - 1)) == 0
+    return seg_i8.tobytes()
+
+
 def build_ste_dat(out_path: Path) -> None:
-    """Pack 12 mapped Amiga PCM SFX at 12,517 Hz signed 8-bit mono into STE.DAT."""
+    """Pack 15 one-shot Amiga PCM SFX + 1 seamless turbine loop into STE.DAT."""
     s1 = load_amiga_bank("Sounds")
     s2 = load_amiga_bank("Sounds2")
     s3_bank = load_amiga_bank("Sounds3")
@@ -430,7 +449,8 @@ def build_ste_dat(out_path: Path) -> None:
         (14, "Synth burst ($34d4)",     s3_bank[2][0], s3_bank[2][1], 0.28),
     ]
 
-    hdr_size = 8 + len(spec) * 8  # "PSTE" + count.w + reserved.w + N*(off.l, len.l)
+    total_slots = len(spec) + 1  # + slot 15: 4,096 B seamless turbine loop
+    hdr_size = 8 + total_slots * 8  # "PSTE" + count.w + reserved.w + N*(off.l, len.l)
     cur_off = hdr_size
     blob = bytearray()
     table: list[tuple[int, int]] = []
@@ -443,7 +463,15 @@ def build_ste_dat(out_path: Path) -> None:
         print(f"    [{slot:2d}] {label:30s} off=0x{cur_off:05x} len={len(raw):6d} B ({len(raw)/STE_RATE:.2f}s)")
         cur_off += len(raw)
 
-    hdr = bytearray(struct.pack(">4sHH", b"PSTE", len(spec), 0))
+    # Slot 15: 4,096 B seamless crossfaded turbine loop (Sounds[0], wrap_diff=0)
+    turb = build_turbine_loop(s1[0][0], s1[0][1], STE_RATE, loop_len=4096, xf=512)
+    wrap_d = abs(struct.unpack_from("b", turb, 4095)[0] - struct.unpack_from("b", turb, 0)[0])
+    table.append((cur_off, len(turb)))
+    blob.extend(turb)
+    print(f"    [15] {'Turbine loop (Sounds[0])':30s} off=0x{cur_off:05x} len={len(turb):6d} B ({len(turb)/STE_RATE:.2f}s, wrap_diff={wrap_d})")
+    cur_off += len(turb)
+
+    hdr = bytearray(struct.pack(">4sHH", b"PSTE", total_slots, 0))
     for off, slen in table:
         hdr.extend(struct.pack(">II", off, slen))
     data = bytes(hdr) + bytes(blob)
@@ -485,6 +513,25 @@ def main(out_dir: Path = DEFAULT_OUT) -> None:
     c6_dst = out_dir / "C6.TRK"
     shutil.copy2(c6_src, c6_dst)
     print(f"  C6.TRK  <- Champ6.Trk ({c6_dst.stat().st_size} B)")
+
+    # 5. Seed Track 6 (ESTORICA) lap record into H.DAT from Amiga highscores.tab
+    build_h_dat(out_dir / "H.DAT")
+
+
+def build_h_dat(out_path: Path) -> None:
+    """Seed slot 6 (ESTORICA) in H.DAT (220 B, XOR $2a) from Amiga highscores.tab."""
+    st_raw = bytes(b ^ 0x2A for b in (ST_ORIG_AWK / "H.DAT").read_bytes())
+    am_raw = bytes(b ^ 0x2A for b in (AMIGA_DATA / "highscores.tab").read_bytes())
+    assert len(st_raw) == 220 and len(am_raw) == 220
+    merged = bytearray(st_raw)
+    # Slot 6: u32 time at [24:28], 10B name at [100:110], 4B initials at [204:208]
+    merged[24:28] = am_raw[24:28]
+    merged[100:110] = am_raw[100:110]
+    merged[204:208] = am_raw[204:208]
+    out_path.write_bytes(bytes(b ^ 0x2A for b in merged))
+    t_val = struct.unpack_from(">I", merged, 24)[0]
+    name = merged[100:110].split(b"\x00", 1)[0].decode("ascii", "ignore").strip()
+    print(f"  H.DAT   <- seeded slot 6 (ESTORICA): {t_val/200:.2f}s (raw {t_val}) {name}")
 
 
 if __name__ == "__main__":
