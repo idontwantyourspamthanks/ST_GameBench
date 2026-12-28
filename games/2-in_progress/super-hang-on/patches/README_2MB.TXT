@@ -19,8 +19,9 @@ What's New in 2MB+ Arcade Edition v2.0:
         and an 8-piece SegaPCM drum kit (SHOMUS.DAT, 58,304 B).
       - 6-ch 6,258 Hz Mono default on plain 8 MHz STE (~16% CPU); 7-ch 12,517 Hz
         Warm Stereo default on 16 MHz+ Mega STE / TT030 / Falcon 030.
-      - Boot Menu [A] audio cycle: 6KHZ MONO -> 12KHZ MONO -> 12KHZ STEREO ->
-        YM2149 (OFF).
+      - Boot Menu & live Music Select [A] audio cycle: 6KHZ MONO -> 12KHZ MONO
+        -> 12KHZ STEREO -> YM2149 (OFF) (restarts the Music Select preview
+        track immediately at the new rate/mode).
       - Mega STE cold-boot auto-enable: safely sets $ff8e21=$03 (16 MHz + 16 KB
         cache) under a bus-error trap; real hardware DMA cache note: STE DMA
         sound reads ST-RAM directly while the 16 KB CPU cache stays coherent
@@ -86,6 +87,8 @@ Core v1.1 Engine Included:
 
 Controls:
   * Boot Menu: Up/Down + Return/Space, keys 1-5 / C / E, [A] Audio Mode.
+  * Music Select: Accelerate/Up = track, Nitro/Right-click = select,
+    Space = no music, [A] = live Audio Mode cycle (DMA machines).
   * Editor: Mouse click/drag, Right-click reset/close, Arrows nav, [/]/Space
     page pickers, Z Undo, D Drive Preview, M Map, 1-4 modes, C/T/F, ESC.
   * Test Drive: R = instant restart, P = pause, ESC = return to editor.

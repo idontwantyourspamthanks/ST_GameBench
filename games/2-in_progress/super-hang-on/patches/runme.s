@@ -8150,6 +8150,8 @@ rt2_mix_center:     ds.b    128         ; even-aligned center bus for Stereo mod
 rt2_dma_ring:       ds.b    2048        ; even-aligned DMA ring (1008 B mono / 2000 B stereo)
 rt2_slot_alias:     dc.b    0,7,15,20,21
 rt2_tier_scales:    dc.b    15,24,33,42,52,64
+rt2_fm_expanded:    dc.b    0
+rt2_a_prev:         dc.b    0
         even
 
 ; rt2_init_pre: relocate SH2L + SH2H tables & install arcade bikes BEFORE rt_build_preshifts
@@ -8376,7 +8378,22 @@ rt2_init_post:
         move.w  #$4ef9,$00224a.w
         move.l  #RT_2MB_EXT+(rt2_ym_vol_hook-rt2_start),$00224c.w
 
+        ; 6b. Hook Music Select screen for live [A] audio quality toggle
+        ; Move "NITRO SELECTS - SPACE FOR NO MUSIC" from row 23 (y=184) -> y=179
+        move.b  #$1f,$007398.w
+        move.b  #$b3,$00739a.w
+        move.w  #$4eb9,$000e64.w
+        move.l  #RT_2MB_EXT+(rt2_mussel_init-rt2_start),$000e66.w
+        move.w  #$4e71,$000e6a.w
+        move.w  #$4eb9,$000ea6.w
+        move.l  #RT_2MB_EXT+(rt2_mussel_poll1-rt2_start),$000ea8.w
+        move.w  #$4e71,$000eac.w
+        move.w  #$4eb9,$000ebc.w
+        move.l  #RT_2MB_EXT+(rt2_mussel_poll2-rt2_start),$000ebe.w
+
         ; 7. Clear diagnostic state & launch Sega Arcade DMA Audio Engine
+        clr.b   RT_2MB_EXT+(rt2_fm_expanded-rt2_start)
+        clr.b   RT_2MB_EXT+(rt2_a_prev-rt2_start)
         clr.b   RT_2MB_EXT+(rt2_sfx_prio-rt2_start)
         clr.l   RT_2MB_EXT+(rt2_last_pass-rt2_start)
         clr.l   RT_2MB_EXT+(rt2_last_skid-rt2_start)
@@ -8531,6 +8548,8 @@ rt2_audio_init:
 .ai_mode_ok:
 
         ; Expand 8 FM instruments x 6 amplitude tiers (73,728 B) -> FM_TIERS_BASE ($0ce000)
+        tst.b   RT_2MB_EXT+(rt2_fm_expanded-rt2_start)
+        bne.s   .ai_fm_ok
         movea.l RT_2MB_EXT+(rt2_inst_tbl_ptr-rt2_start),a2
         lea     FM_TIERS_BASE,a3
         lea     RT_2MB_EXT+(rt2_inst_tier_ptr-rt2_start),a5
@@ -8557,6 +8576,8 @@ rt2_audio_init:
         dbra    d6,.ai_tlp
         lea     12(a2),a2               ; next inst_tbl entry
         dbra    d7,.ai_ilp
+        move.b  #1,RT_2MB_EXT+(rt2_fm_expanded-rt2_start)
+.ai_fm_ok:
 
         ; Clear 2,048 B DMA ring buffer
         lea     RT_2MB_EXT+(rt2_dma_ring-rt2_start),a0
@@ -10097,6 +10118,98 @@ rt2_mix_wing:
         addq.l  #2,a3
         dbra    d7,.mw_rm
         rts
+        even
+; ---------------------------------------------------------------------------
+; Music Select live [A] audio quality toggle (RT_2MB_EXT only)
+; ---------------------------------------------------------------------------
+rt2_mussel_init:
+        lea     $007378.w,a0
+        jsr     $001b38.w
+        move.b  $0075c8.w,RT_2MB_EXT+(rt2_a_prev-rt2_start)
+rt2_mussel_draw:
+        movem.l d0-d7/a0-a6,-(sp)
+        tst.w   RT_BASE+(rt_has_dma-rt_start)
+        beq.s   .md_done
+        ; Erase 8 scanlines (y=190..197) on visible buffer a5 with brown col 1
+        lea     190*160(a5),a0
+        move.l  #$ffff0000,d1
+        move.w  #159,d0
+.md_clr:
+        move.l  d1,(a0)+
+        clr.l   (a0)+
+        dbra    d0,.md_clr
+        moveq   #0,d0
+        move.b  RT_2MB_EXT+(rt2_aud_mode-rt2_start),d0
+        andi.w  #3,d0
+        add.w   d0,d0
+        lea     rt2_ms_aud_tbl(pc),a0
+        adda.w  (a0,d0.w),a0
+        jsr     $001b38.w
+.md_done:
+        movem.l (sp)+,d0-d7/a0-a6
+        rts
+
+rt2_mussel_poll1:
+        bsr.s   rt2_mussel_check_a
+        cmpi.b  #$32,$007870.w
+        rts
+
+rt2_mussel_poll2:
+        bsr.s   rt2_mussel_check_a
+        tst.b   $0075e3.w
+        rts
+
+rt2_mussel_check_a:
+        tst.w   RT_BASE+(rt_has_dma-rt_start)
+        beq.s   .mc_ret
+        tst.b   $0075c8.w               ; ST scancode $1e ('A') in $75aa key matrix
+        bne.s   .mc_down
+        clr.b   RT_2MB_EXT+(rt2_a_prev-rt2_start)
+        rts
+.mc_down:
+        tst.b   RT_2MB_EXT+(rt2_a_prev-rt2_start)
+        bne.s   .mc_ret
+        st.b    RT_2MB_EXT+(rt2_a_prev-rt2_start)
+        movem.l d0-d7/a0-a6,-(sp)
+        ; Cycle 0(YM)->1(6kM)->2(12kM)->3(12kS)->0(YM)
+        move.b  RT_2MB_EXT+(rt2_aud_mode-rt2_start),d0
+        addq.b  #1,d0
+        andi.b  #3,d0
+        move.b  d0,RT_2MB_EXT+(rt2_aud_mode-rt2_start)
+        ; Stop current music cleanly in User mode (triggers $1fb2)
+        movem.l d5/a5,-(sp)
+        moveq   #0,d7
+        moveq   #-1,d2
+        jsr     $001fb2.w
+        movem.l (sp)+,d5/a5
+        ; Reconfigure DMA engine atomically in Supervisor mode
+        trap    #0
+        move.w  #$2700,sr
+        bsr.w   rt2_stop_dma
+        tst.b   RT_2MB_EXT+(rt2_aud_mode-rt2_start)
+        beq.s   .mc_nodma
+        bsr.w   rt2_audio_init
+.mc_nodma:
+        move.w  #$0300,sr
+        ; Restart highlighted Music Select preview track (d5 + 2) live
+        movem.l d5/a5,-(sp)
+        move.w  d5,d7
+        addq.w  #2,d7
+        moveq   #0,d2
+        jsr     $001fb2.w
+        movem.l (sp)+,d5/a5
+        bsr.w   rt2_mussel_draw
+        movem.l (sp)+,d0-d7/a0-a6
+.mc_ret:
+        rts
+
+rt2_ms_aud_tbl:
+        dc.w    rt2_ms_a0-rt2_ms_aud_tbl, rt2_ms_a1-rt2_ms_aud_tbl
+        dc.w    rt2_ms_a2-rt2_ms_aud_tbl, rt2_ms_a3-rt2_ms_aud_tbl
+rt2_ms_a0:      dc.b    $1f,$87,190,$83,"PRESS A ? AUDIO YM2149 OFF",0
+rt2_ms_a1:      dc.b    $1f,$87,190,$83,"PRESS A ? AUDIO 6KHZ MONO",0
+rt2_ms_a2:      dc.b    $1f,$87,190,$83,"PRESS A ? AUDIO 12KHZ MONO",0
+rt2_ms_a3:      dc.b    $1f,$86,190,$83,"PRESS A ? AUDIO 12KHZ STEREO",0
         even
 rt2_end:
         endc
