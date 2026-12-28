@@ -263,11 +263,11 @@ blt_wait_idle:
 blt_go_chunked:
         btst.b  #6,blt_mode(pc)         ; HOG active?
         beq.s   .ck_nh_once             ; non-HOG: 1 shot with literal #$80 (race-free!)
-.ck_lp: cmp.w   #12,d0
+.ck_lp: cmp.w   #8,d0
         ble.s   .ck_last
-        move.w  #12,BLT_YCNT.w
+        move.w  #8,BLT_YCNT.w
         bsr.s   blt_go_nh
-        subi.w  #12,d0
+        subi.w  #8,d0
         bra.s   .ck_lp
 .ck_last:
         move.w  d0,BLT_YCNT.w
@@ -347,6 +347,12 @@ fi_ste_init:
         move.w  #1,fi_ste_enabled
         move.w  #VIEW_W,$006f5e.l       ; widen spawn cam_x clamp $120 -> $140 (320px STE)
         move.w  #VIEW_W-24,$023222.l    ; widen player right viewport clamp $108 -> $128 (G_MAP_W - 24)
+        move.w  #VIEW_W+16,$007e70.l    ; widen stock draw-rect right bound $130 -> $150 (320px STE)
+        lea     $008170.l,a0            ; RTS: disable stock ST map-dirtying ($8170/$8188/$8192 only called by $7de4!)
+        move.w  #$4e75,d0
+        move.w  d0,(a0)
+        move.w  d0,$18(a0)
+        move.w  d0,$22(a0)
 .done:
         ; Blank ST palette before FIRA1 overwrites Graftgold's $078000 screen buffer
         lea     $ffff8240.w,a0
@@ -398,17 +404,15 @@ ste_play_enter:
         move.b  #$80,blt_mode           ; start safe in non-HOG mode
 
         ; Zero buffers and state
-        clr.l   buf_valid
-        clr.l   dirty_cnt
-        clr.l   save_ptr
-        clr.l   save_ptr+4
-        clr.l   anim_gen
-        move.l  #-1,buf_anim_gen
-        move.l  #-1,buf_anim_gen+4
-        move.l  #-1,anim_list_gen
-        clr.w   anim_list_cnt
-        clr.l   prev_ent_cnt            ; prev_ent_cnt + curr_ent_cnt
-        clr.w   ste_loop_inited
+        lea     ste_loop_inited(pc),a0
+        moveq   #(latch_dx+2-ste_loop_inited)/2-1,d0
+.zst:   clr.w   (a0)+
+        dbra    d0,.zst
+        moveq   #-1,d0
+        lea     buf_anim_gen(pc),a0
+        move.l  d0,(a0)+
+        move.l  d0,(a0)+
+        move.l  d0,anim_list_gen
         clr.w   tb_top_ran
         clr.l   star_cnt0               ; star_cnt0 + star_cnt1
         clr.w   star_tbl_inited
@@ -422,8 +426,7 @@ ste_play_enter:
         bsr.w   blt_wait_idle
 
         ; Clear playfield rows (y=16..175) in both stock screens so stale bitmaps can never leak
-        move.w  #$ffff,BLT_EM1.w
-        move.w  #$ffff,BLT_EM2.w
+        move.l  #$ffffffff,BLT_EM1.w
         move.w  #$ffff,BLT_EM3.w
         move.w  #2,BLT_DXINC.w
         move.w  #2,BLT_DYINC.w
@@ -459,23 +462,13 @@ ste_play_enter:
         ; Save stock clip rect ($33ba..$33c9)
         lea     G_CLIP_TBL.w,a0
         lea     orig_clip(pc),a1
-        move.l  (a0)+,(a1)+
-        move.l  (a0)+,(a1)+
-        move.l  (a0)+,(a1)+
-        move.l  (a0)+,(a1)+
-        move.w  (a0)+,(a1)+
+        bsr.w   copy_9w
 
         ; Widen clip rect to full 320x160 widescreen (x=0..320, y=0..160)
         ; Note: stock sprites also read $33ba + $18 for 2nd rect -> widen both!
-        lea     G_CLIP_TBL.w,a0
-        clr.l   (a0)                    ; x0=0, y0=0
-        move.w  #VIEW_H,4(a0)
-        clr.w   6(a0)
-        move.w  #-16,8(a0)
-        move.w  #-32,10(a0)
-        move.w  #VIEW_W,12(a0)
-        move.w  #VIEW_W-16,14(a0)
-        move.w  #VIEW_W-32,16(a0)
+        lea     wide_clip_tbl(pc),a0
+        lea     G_CLIP_TBL.w,a1
+        bsr.w   copy_9w
 
         ; Lock silky-smooth 25.00 fps (2 VBLs/fr, 2-phase interpolation; >2.1x stock!)
         move.w  #1,G_FRAME_CAP.w
@@ -540,15 +533,19 @@ ste_play_exit:
         ; Restore stock clip rect
         lea     orig_clip(pc),a0
         lea     G_CLIP_TBL.w,a1
-        move.l  (a0)+,(a1)+
-        move.l  (a0)+,(a1)+
-        move.l  (a0)+,(a1)+
-        move.l  (a0)+,(a1)+
-        move.w  (a0)+,(a1)+
+        bsr.s   copy_9w
 
         movem.l (a7)+,d0/a0-a1
         move.w  (a7)+,sr
 .rts:   rts
+
+copy_9w:
+        moveq   #8,d0
+.c9lp:  move.w  (a0)+,(a1)+
+        dbra    d0,.c9lp
+        rts
+wide_clip_tbl:
+        dc.w    0,0,VIEW_H,0,-16,-32,VIEW_W,VIEW_W-16,VIEW_W-32
 
 fi_play_exit_hook:
         bsr.w   ste_play_exit
@@ -672,11 +669,14 @@ ste_tb_top:
         lea     4(a0),a1
         move.l  a1,G_TB_COLPTR.w
         move.w  #1,tb_top_ran
-        ; Non-HOG playfield ($80) + RLE 4px copper sky (9 splits W1 night, 29 W1 day!)
+        ; RLE 4px copper sky (9 splits W1 night, 29 W1 day; solid sky/cave d_0==156 enables HOG!)
         move.l  #ste_tb_sky_grad,$120.w
         move.b  2(a0),$fffffa21.w ; d_0 (live counter to 1st color change)
         move.b  #8,$fffffa1b.w
         move.b  3(a0),$fffffa21.w ; d_1 (reload latch after 1st change)
+        cmpi.b  #156,2(a0)
+        bne.s   .t_sky_done
+        move.b  #$c0,blt_mode
         bra.s   .t_sky_done
 .t_stock_sky:
         move.l  #G_SKY_GRAD,G_TB_COLPTR.w
@@ -919,18 +919,10 @@ fi_frame_loop_enter:
         move.l  G_VBL_CNT.w,d0
         move.l  d0,next_logic_vbl
         clr.w   latch_fire
-        clr.w   latch_up
-        bsr.w   snap_prev_ents
-        move.w  G_CAM_X.w,prev_cam_x
-        move.w  G_CAM_Y.w,prev_cam_y
-        bsr.w   run_logic_tick
-        bsr.w   snap_curr_ents
-        move.w  G_CAM_X.w,curr_cam_x
-        move.w  G_CAM_Y.w,curr_cam_y
+        clr.l   latch_up                ; latch_up + latch_dx
+        bsr.s   .do_logic_step
         move.w  curr_cam_x(pc),prev_cam_x
         move.w  curr_cam_y(pc),prev_cam_y
-        bsr.w   match_prev_curr
-        addq.l  #LOGIC_PERIOD,next_logic_vbl
         moveq   #1,d7                   ; Frame A (just ran logic tick)
         bra.w   .render_phase
 
@@ -953,6 +945,14 @@ fi_frame_loop_enter:
         moveq   #1,d7                   ; Frame A (running logic tick)
         moveq   #MAX_CATCHUP-1,d6
 .tick_lp:
+        bsr.s   .do_logic_step
+        move.l  G_VBL_CNT.w,d0
+        cmp.l   next_logic_vbl(pc),d0
+        blt.s   .render_phase
+        dbra    d6,.tick_lp
+        bra.s   .render_phase
+
+.do_logic_step:
         bsr.w   snap_prev_ents
         move.w  G_CAM_X.w,prev_cam_x
         move.w  G_CAM_Y.w,prev_cam_y
@@ -962,10 +962,7 @@ fi_frame_loop_enter:
         move.w  G_CAM_Y.w,curr_cam_y
         bsr.w   match_prev_curr
         addq.l  #LOGIC_PERIOD,next_logic_vbl
-        move.l  G_VBL_CNT.w,d0
-        cmp.l   next_logic_vbl(pc),d0
-        blt.s   .render_phase
-        dbra    d6,.tick_lp
+        rts
 
 .render_phase:
         ; Deterministic 2-phase interpolation (eliminates 3:1 scroll stutter!):
@@ -1065,16 +1062,19 @@ sample_input_latch:
         move.w  $2408.w,d0
         lea     $008f1e.l,a0
         movea.l (a0,d0.w),a0
-        jsr     (a0)                    ; returns d0=(y<<16)|x, d1=fire_bits
+        jsr     (a0)                    ; returns d0=(dx<<16)|dy, d1=fire_bits
         or.w    d1,latch_fire
-        swap    d0
-        tst.w   d0
+        tst.w   d0                      ; low word = dy (-1 = UP)
         bpl.s   .no_up
         move.w  #1,latch_up
-.no_up: movem.l (a7)+,d0-d1/d7/a0-a1
+.no_up: swap    d0                      ; high word = dx (-1 = LEFT, +1 = RIGHT)
+        tst.w   d0
+        beq.s   .no_dx
+        move.w  d0,latch_dx
+.no_dx: movem.l (a7)+,d0-d1/d7/a0-a1
         rts
 
-; Execute one exact stock 12.5 Hz gameplay logic tick (with latched fire/up merged)
+; Execute one exact stock 12.5 Hz gameplay logic tick (with latched fire/up/dx merged)
 run_logic_tick:
         addq.l  #1,fi_logic_ticks
         addq.l  #1,anim_gen
@@ -1091,7 +1091,28 @@ run_logic_tick:
         clr.w   $233c.w
 .clr_lf:
         clr.w   latch_fire
-.no_lf: clr.w   latch_up
+.no_lf: moveq   #0,d1
+        tst.w   latch_up
+        beq.s   .no_lu
+        tst.w   $2334.w                 ; $2334.w = dy
+        bne.s   .clr_lu
+        move.w  #-1,$2334.w
+        moveq   #1,d1
+.clr_lu:
+        clr.w   latch_up
+.no_lu: move.w  latch_dx(pc),d0
+        beq.s   .no_lx
+        tst.w   $2332.w                 ; $2332.w = dx
+        bne.s   .clr_lx
+        move.w  d0,$2332.w
+        moveq   #1,d1
+.clr_lx:
+        clr.w   latch_dx
+.no_lx: tst.w   d1
+        beq.s   .no_dir
+        move.l  $2332.w,d0
+        jsr     $008f3c.l
+.no_dir:
         subq.w  #1,$2328.w
         jsr     $0087d0.l
         jsr     $0216e4.l
@@ -1434,8 +1455,7 @@ ste_draw_tiles:
 ; Setup Blitter constants for unshifted 16x16 4-plane tile copies
 blt_tile_setup:
         bsr.w   blt_wait_idle
-        move.w  #$ffff,BLT_EM1.w
-        move.w  #$ffff,BLT_EM2.w
+        move.l  #$ffffffff,BLT_EM1.w
         move.w  #$ffff,BLT_EM3.w
         move.w  #2,BLT_SXINC.w
         move.w  #2,BLT_SYINC.w
@@ -1448,16 +1468,15 @@ blt_tile_setup:
         movea.l G_TILE_TBL.w,a3
         rts
 
-; Draw 1 column of VIS_TY_CNT tiles at tile (d1=mx, d2=top_my); a4=BUF, d6=idx*2
-blt_draw_col:
-        movem.l d0-d5/a0-a1,-(a7)
+; Compute a0 = &map[d2][d1], a1 = &BUF[(d2 - win_ty)*16][d1]. Clobbers d0, d3.
+calc_tile_ptrs:
         move.w  d2,d0
         mulu.w  #MAP_STRIDE_B,d0
         movea.l a2,a0
         adda.l  d0,a0
         move.w  d1,d0
         add.w   d0,d0
-        adda.w  d0,a0                   ; a0 = &map[top_my][mx]
+        adda.w  d0,a0
 
         move.w  d2,d0
         lea     buf_win_ty(pc),a1
@@ -1468,7 +1487,13 @@ blt_draw_col:
         lsl.w   #3,d3
         add.l   d3,d0
         movea.l a4,a1
-        adda.l  d0,a1                   ; a1 = dst in BUF
+        adda.l  d0,a1
+        rts
+
+; Draw 1 column of VIS_TY_CNT tiles at tile (d1=mx, d2=top_my); a4=BUF, d6=idx*2
+blt_draw_col:
+        movem.l d0-d5/a0-a1,-(a7)
+        bsr.s   calc_tile_ptrs
 
         moveq   #VIS_TY_CNT-1,d4
 .lp:    move.w  (a0),d0
@@ -1490,24 +1515,7 @@ blt_draw_col:
 ; Draw 1 row of VIS_TX_CNT tiles at tile (d1=left_mx, d2=my); a4=BUF, d6=idx*2
 blt_draw_row:
         movem.l d0-d5/a0-a1,-(a7)
-        move.w  d2,d0
-        mulu.w  #MAP_STRIDE_B,d0
-        movea.l a2,a0
-        adda.l  d0,a0
-        move.w  d1,d0
-        add.w   d0,d0
-        adda.w  d0,a0                   ; a0 = &map[my][left_mx]
-
-        move.w  d2,d0
-        lea     buf_win_ty(pc),a1
-        sub.w   (a1,d6.w),d0
-        mulu.w  #16*HW_STRIDE,d0
-        moveq   #0,d3
-        move.w  d1,d3
-        lsl.w   #3,d3
-        add.l   d3,d0
-        movea.l a4,a1
-        adda.l  d0,a1
+        bsr.s   calc_tile_ptrs
 
         moveq   #VIS_TX_CNT-1,d4
 .lp:    move.w  (a0)+,d0
@@ -1692,8 +1700,7 @@ ste_restore_sprites:
         adda.w  d3,a3
 
         bsr.w   blt_wait_idle
-        move.w  #$ffff,BLT_EM1.w
-        move.w  #$ffff,BLT_EM2.w
+        move.l  #$ffffffff,BLT_EM1.w
         move.w  #$ffff,BLT_EM3.w
         move.w  #2,BLT_SXINC.w
         move.w  #2,BLT_SYINC.w
@@ -1868,18 +1875,11 @@ ste_spr6:
         or.l    d6,d4
         move.l  d4,(a3)+                ; combined mask (+0)
         not.l   d6
-        move.l  (a4)+,d4
+        moveq   #3,d2
+.fg32p: move.l  (a4)+,d4
         and.l   d6,d4
-        move.l  d4,(a3)+                ; p0
-        move.l  (a4)+,d4
-        and.l   d6,d4
-        move.l  d4,(a3)+                ; p1
-        move.l  (a4)+,d4
-        and.l   d6,d4
-        move.l  d4,(a3)+                ; p2
-        move.l  (a4)+,d4
-        and.l   d6,d4
-        move.l  d4,(a3)+                ; p3
+        move.l  d4,(a3)+                ; p0..p3
+        dbra    d2,.fg32p
         dbra    d3,.fg32
         move.w  #20,spr_mask_stride
         move.w  #20,spr_src_stride
@@ -1892,22 +1892,12 @@ ste_spr6:
         or.w    d6,d4
         move.w  d4,(a3)+
         not.w   d6
-        move.w  (a4)+,d4                ; p0
+        moveq   #3,d2
+.fg16p: move.w  (a4)+,d4                ; p0..p3
         addq.l  #2,a4
         and.w   d6,d4
         move.w  d4,(a3)+
-        move.w  (a4)+,d4                ; p1
-        addq.l  #2,a4
-        and.w   d6,d4
-        move.w  d4,(a3)+
-        move.w  (a4)+,d4                ; p2
-        addq.l  #2,a4
-        and.w   d6,d4
-        move.w  d4,(a3)+
-        move.w  (a4)+,d4                ; p3
-        addq.l  #2,a4
-        and.w   d6,d4
-        move.w  d4,(a3)+
+        dbra    d2,.fg16p
         dbra    d3,.fg16
         move.w  #10,spr_mask_stride
         move.w  #10,spr_src_stride
@@ -2433,65 +2423,44 @@ ste_blit_sprite:
         move.b  #7,BLT_OP.w             ; SRC OR DST
         adda.w  d4,a1                   ; p0
         movea.l a4,a0
-
-        move.l  a1,(a5)
-        move.l  a0,$e(a5)
-        move.w  d7,$14(a5)
-        move.b  blt_mode(pc),$18(a5)
-        tst.b   $18(a5)
-        bpl.s   .ok0
-.w0:    bset.b  #7,$18(a5)
-        bne.s   .w0
-.ok0:   adda.w  d4,a1                   ; p1
+        bsr.s   .blt_or_wait
+        adda.w  d4,a1                   ; p1
         addq.l  #2,a0
-
-        move.l  a1,(a5)
-        move.l  a0,$e(a5)
-        move.w  d7,$14(a5)
-        move.b  blt_mode(pc),$18(a5)
-        tst.b   $18(a5)
-        bpl.s   .ok1
-.w1:    bset.b  #7,$18(a5)
-        bne.s   .w1
-.ok1:   adda.w  d4,a1                   ; p2
+        bsr.s   .blt_or_wait
+        adda.w  d4,a1                   ; p2
         addq.l  #2,a0
 
         tst.w   spr_flash_mode
         beq.s   .norm_p23
         move.w  spr_mask_yinc(pc),BLT_SYINC.w
         move.b  #13,BLT_OP.w            ; ~SRC OR DST (solid cyan/white flash)
-        move.l  a3,(a5)
-        move.l  a0,$e(a5)
-        move.w  d7,$14(a5)
-        move.b  blt_mode(pc),$18(a5)
-        tst.b   $18(a5)
-        bpl.s   .okf2
-.wf2:   bset.b  #7,$18(a5)
-        bne.s   .wf2
-.okf2:  addq.l  #2,a0
-        move.l  a3,(a5)
-        move.l  a0,$e(a5)
-        move.w  d7,$14(a5)
-        move.b  blt_mode(pc),$18(a5)    ; fire & return immediately (overlaps next sprite!)
-        bra.s   .s_done
+        movea.l a3,a1
+        bsr.s   .blt_or_wait
+        addq.l  #2,a0
+        bra.s   .fire_p3
 
 .norm_p23:
-        move.l  a1,(a5)
-        move.l  a0,$e(a5)
-        move.w  d7,$14(a5)
-        move.b  blt_mode(pc),$18(a5)
-        tst.b   $18(a5)
-        bpl.s   .ok2
-.w2:    bset.b  #7,$18(a5)
-        bne.s   .w2
-.ok2:   adda.w  d4,a1                   ; p3
+        bsr.s   .blt_or_wait
+        adda.w  d4,a1                   ; p3
         addq.l  #2,a0
-
+.fire_p3:
         move.l  a1,(a5)
         move.l  a0,$e(a5)
         move.w  d7,$14(a5)
         move.b  blt_mode(pc),$18(a5)    ; fire & return immediately (overlaps next sprite!)
 .s_done:
+        rts
+
+.blt_or_wait:
+        move.l  a1,(a5)
+        move.l  a0,$e(a5)
+        move.w  d7,$14(a5)
+        move.b  blt_mode(pc),$18(a5)
+        tst.b   $18(a5)
+        bpl.s   .bow_ok
+.bow_w: bset.b  #7,$18(a5)
+        bne.s   .bow_w
+.bow_ok:
         rts
 
 ; ============================================================================
@@ -2691,12 +2660,12 @@ ste_dma_init:
         ori.b   #$3f,d0                 ; disable tone+noise on ch A/B/C
         move.b  #7,$ffff8800.w
         move.b  d0,$ffff8802.w
-        move.b  #8,$ffff8800.w
+        moveq   #8,d0
+.zym:   move.b  d0,$ffff8800.w
         clr.b   $ffff8802.w
-        move.b  #9,$ffff8800.w
-        clr.b   $ffff8802.w
-        move.b  #10,$ffff8800.w
-        clr.b   $ffff8802.w
+        addq.b  #1,d0
+        cmp.b   #10,d0
+        ble.s   .zym
 
         ; Bus-error-safe LMC1992 Microwire init (0 dB master/L/R, flat EQ, mix YM+DMA)
         movea.l $8.w,a2
@@ -2761,34 +2730,30 @@ load_fa_bank:
         cmpi.l  #$46494155,(a0)         ; "FIAU"
         bne.w   .lf_err
         move.l  a0,d0
-        move.l  d0,cur_fa_base
+        lea     cur_fa_base(pc),a1
+        move.l  d0,(a1)+                ; cur_fa_base
         move.l  d0,d1
         add.l   4(a0),d1
-        move.l  d1,cur_samp_ptr
+        move.l  d1,(a1)+                ; cur_samp_ptr
         move.l  d0,d1
         add.l   8(a0),d1
-        move.l  d1,cur_song_ptr
-        move.l  12(a0),d1
-        beq.s   .lf_nosky
+        move.l  d1,(a1)+                ; cur_song_ptr
+        move.w  d2,fi_dma_world         ; store real world_id (0..8) before reusing d2
+        lea     12(a0),a0
+        moveq   #1,d2                   ; cur_sky_ptr, cur_ocn_ptr
+.lfp:   move.l  (a0)+,d1
+        beq.s   .lfp0
         add.l   d0,d1
-.lf_nosky:
-        move.l  d1,cur_sky_ptr
-        move.l  16(a0),d1
-        beq.s   .lf_noocn
-        add.l   d0,d1
-.lf_noocn:
-        move.l  d1,cur_ocn_ptr
-        move.w  20(a0),cur_sky_len
-        move.w  22(a0),cur_ocn_len
-        move.w  24(a0),cur_num_songs
-        move.w  26(a0),cur_fa_flags
+.lfp0:  move.l  d1,(a1)+
+        dbra    d2,.lfp
+        move.l  (a0)+,(a1)+             ; cur_sky_len + cur_ocn_len
+        move.l  (a0)+,(a1)+             ; cur_num_songs + cur_fa_flags
         clr.l   prev_sky_ptr
         lea     VCH_TABLE,a1
-        clr.l   VCH_CACHE_PTR(a1)
-        clr.l   VCH_CACHE_PTR+VCH_SIZE(a1)
-        clr.l   VCH_CACHE_PTR+2*VCH_SIZE(a1)
-        clr.l   VCH_CACHE_PTR+3*VCH_SIZE(a1)
-        move.w  d2,fi_dma_world
+        moveq   #3,d2
+.lfc:   clr.l   VCH_CACHE_PTR(a1)
+        lea     VCH_SIZE(a1),a1
+        dbra    d2,.lfc
         moveq   #1,d0
         movem.l (a7)+,d1-d2/a0-a1
         rts
@@ -3116,7 +3081,7 @@ dma_vbl_service:
         bne.w   .dvs_rts
         move.w  sr,-(a7)
         move.w  #$2400,sr               ; IPL 4: blocks VBL reentry, Timer B (IPL 6) preempts!
-        movem.l d0-d7/a0-a5,-(a7)
+        movem.l d0-d7/a0-a6,-(a7)
 
         ; Atomic read of live 24-bit STE DMA playback cursor
 .rd_cnt:
@@ -3180,7 +3145,7 @@ dma_vbl_service:
         dbra    d6,.sl_lp
 
 .dvs_done:
-        movem.l (a7)+,d0-d7/a0-a5
+        movem.l (a7)+,d0-d7/a0-a6
         move.w  (a7)+,sr
         clr.b   audio_busy
 .dvs_rts:
@@ -3221,13 +3186,13 @@ mix_250_stereo:
 ; Mix one stereo side: a0=chA, a1=chB, a3=dst (even or odd byte). Preserves a4!
 mix_side_stereo:
         tst.b   VCH_ACTIVE(a0)
-        beq.s   ms_onlyB
+        beq.w   ms_onlyB
         cmp.w   #4,VCH_VOL(a0)
-        blt.s   ms_onlyB
+        blt.w   ms_onlyB
         tst.b   VCH_ACTIVE(a1)
-        beq.s   ms_onlyA
+        beq.w   ms_onlyA
         cmp.w   #4,VCH_VOL(a1)
-        blt.s   ms_onlyA
+        blt.w   ms_onlyA
         ; Both channels active (vol >= 4): try 1-pass cached stereo-pair mixers!
         movem.l a0-a1,-(a7)             ; 0(a7)=chA, 4(a7)=chB
         movea.l a0,a1
@@ -3242,7 +3207,7 @@ mix_side_stereo:
         bne.w   mix_pair_w
         movea.l 10(a7),a1               ; long=chB
         movea.l 6(a7),a2                ; wave=chA
-        bra.s   mix_pair_lw
+        bra.w   mix_pair_lw
 .ms_chkB:
         movea.l 4(a7),a1                ; chB
         bsr.w   try_prep_wave
@@ -3252,8 +3217,16 @@ mix_side_stereo:
         move.w  d5,-(a7)                ; 0(a7)=lenB.w
         movea.l 6(a7),a1                ; long=chA
         movea.l 10(a7),a2               ; wave=chB
-        bra.s   mix_pair_lw
+        bra.w   mix_pair_lw
 ms_fb2:
+        movea.l 4(a7),a1                ; chB
+        bsr.w   chk_nonwrap
+        bhs.s   .ms_fb2_slow
+        move.w  d2,d5                   ; d5 = posB_i (preserved across 2nd chk_nonwrap)
+        movea.l 0(a7),a1                ; chA
+        bsr.w   chk_nonwrap             ; d2 = posA_i, d3 = stepA_i, a1 = chA
+        blo.w   mix_pair_ll
+.ms_fb2_slow:
         movem.l (a7)+,a0-a1
         move.l  a1,-(a7)
         move.l  a3,-(a7)
@@ -3270,17 +3243,10 @@ ms_onlyB:
 ; 1-pass 5x-unrolled mixer: long non-wrapping sample (a1) + cached wave (a2).
 ; Entry stack: 0(a7)=lenW.w, 2(a7)=cacheW.l, 6(a7)=chA.l, 10(a7)=chB.l
 mix_pair_lw:
-        move.w  VCH_STEP_INT(a1),d3
-        move.w  d3,d6
-        addq.w  #1,d6
-        mulu.w  dma_slot_samps(pc),d6
-        moveq   #0,d2
-        move.w  VCH_POS_INT(a1),d2
-        add.l   d2,d6
-        cmp.l   VCH_CUR_LEN(a1),d6
+        bsr.w   chk_nonwrap
         blo.s   .mplw_ok
         addq.l  #6,a7
-        bra.s   ms_fb2
+        bra.w   ms_fb2
 .mplw_ok:
         move.w  (a7)+,d5                ; lenW.w
         movea.l (a7)+,a0                ; cacheW
@@ -3292,18 +3258,10 @@ mix_pair_lw:
 
         movea.l a0,a4                   ; tmp cacheW
         movea.l VCH_CUR_PTR(a1),a0      ; a0=long_src
+        bsr.w   get_vol_row             ; a2=vol_tbl_row (clobbers d0)
         move.w  VCH_POS_FRAC(a1),d0
         move.w  VCH_STEP_FRAC(a1),d1
-        move.w  VCH_VOL(a1),d4
-        lsr.w   #2,d4
-        cmp.w   #15,d4
-        ble.s   .mplw_vo
-        moveq   #15,d4
-.mplw_vo:
-        lsl.w   #8,d4
-        lea     VOL_TBL_BASE,a1
-        adda.w  d4,a1                   ; tmp vol_tbl_row
-        exg     a1,a2                   ; a2=vol_tbl_row, a1=chWave
+        movea.l 2(a7),a1                ; a1=chWave (from stack!)
         move.w  VCH_POS_FRAC(a1),d4
         move.w  VCH_POS_INT(a1),d6
         move.w  VCH_STEP_INT(a1),d7
@@ -3477,6 +3435,127 @@ mix_pair_w:
         move.w  d6,VCH_POS_INT(a2)
         rts
 
+; 1-pass 5x-unrolled non-wrapping mixer: long (a1=chA) + long (10(a7)=chB), ZERO add.b RMW, ZERO wrap!
+; Entry stack: 0(a7)=chA.l, 4(a7)=chB.l; d2.w=posA_i, d3.w=stepA_i, d5.w=posB_i
+mix_pair_ll:
+        move.l  a4,-(a7)
+        move.w  dma_loop_cnt(pc),-(a7)  ; 0(a7)=loop_cnt, 2(a7)=saved_a4, 6(a7)=chA, 10(a7)=chB
+        move.w  d5,d6                   ; d6=posB_i
+        ; a1 is already chA from ms_fb2
+        bsr.w   get_vol_row             ; a2=volA (clobbers d0, d7)
+        movea.l a2,a5                   ; a5=volA
+        movea.l 10(a7),a1               ; a1=chB
+        bsr.w   get_vol_row             ; a2=volB (clobbers d0, d7)
+        exg     a2,a5                   ; a2=volA, a5=volB
+        move.w  VCH_STEP_INT(a1),d7     ; d7=stepB_i (MUST load after get_vol_row!)
+        move.w  VCH_POS_FRAC(a1),d4     ; d4=posB_f
+        movea.w VCH_STEP_FRAC(a1),a6    ; a6=stepB_f
+        movea.l VCH_CUR_PTR(a1),a1      ; a1=srcB
+        movea.l 6(a7),a0                ; a0=chA
+        move.w  VCH_POS_FRAC(a0),d0     ; d0=posA_f
+        movea.w VCH_STEP_FRAC(a0),a4    ; a4=stepA_f
+        movea.l VCH_CUR_PTR(a0),a0      ; a0=srcA
+        moveq   #0,d1                   ; keep bits 8..31 == 0
+        moveq   #0,d5                   ; keep bits 8..31 == 0
+.mpll_lp:
+        move.b  (a0,d2.w),d1
+        move.b  (a2,d1.w),d1
+        move.b  (a1,d6.w),d5
+        add.b   (a5,d5.w),d1
+        move.b  d1,(a3)
+        add.w   a4,d0
+        addx.w  d3,d2
+        add.w   a6,d4
+        addx.w  d7,d6
+
+        move.b  (a0,d2.w),d1
+        move.b  (a2,d1.w),d1
+        move.b  (a1,d6.w),d5
+        add.b   (a5,d5.w),d1
+        move.b  d1,2(a3)
+        add.w   a4,d0
+        addx.w  d3,d2
+        add.w   a6,d4
+        addx.w  d7,d6
+
+        move.b  (a0,d2.w),d1
+        move.b  (a2,d1.w),d1
+        move.b  (a1,d6.w),d5
+        add.b   (a5,d5.w),d1
+        move.b  d1,4(a3)
+        add.w   a4,d0
+        addx.w  d3,d2
+        add.w   a6,d4
+        addx.w  d7,d6
+
+        move.b  (a0,d2.w),d1
+        move.b  (a2,d1.w),d1
+        move.b  (a1,d6.w),d5
+        add.b   (a5,d5.w),d1
+        move.b  d1,6(a3)
+        add.w   a4,d0
+        addx.w  d3,d2
+        add.w   a6,d4
+        addx.w  d7,d6
+
+        move.b  (a0,d2.w),d1
+        move.b  (a2,d1.w),d1
+        move.b  (a1,d6.w),d5
+        add.b   (a5,d5.w),d1
+        move.b  d1,8(a3)
+        add.w   a4,d0
+        addx.w  d3,d2
+        add.w   a6,d4
+        addx.w  d7,d6
+
+        lea     10(a3),a3
+        subq.w  #1,(a7)
+        bpl.w   .mpll_lp
+
+        addq.l  #2,a7                   ; drop loop_cnt
+        movea.l (a7)+,a4                ; restore a4
+        movea.l (a7)+,a2                ; chA
+        move.w  d0,VCH_POS_FRAC(a2)
+        move.w  d2,VCH_POS_INT(a2)
+        movea.l (a7)+,a2                ; chB
+        move.w  d4,VCH_POS_FRAC(a2)
+        move.w  d6,VCH_POS_INT(a2)
+        rts
+
+; Shared volume-table row helper: a1=vch -> d7.w=vol_lvl (0..15), a2=VOL_TBL_BASE+(d7<<8). Clobbers d0.
+get_vol_row:
+        move.w  VCH_VOL(a1),d0
+        lsr.w   #2,d0
+        cmp.w   #15,d0
+        ble.s   .gvr_ok
+        moveq   #15,d0
+.gvr_ok:
+        move.w  d0,d7
+        lsl.w   #8,d0
+        lea     VOL_TBL_BASE,a2
+        adda.w  d0,a2
+        rts
+
+; Check if vch (a1) is non-wrapping and < 32768 B for this DMA slot.
+; Output: d2.l=pos_i (bits 16..31 == 0), d3.w=step_i, d6.l=end_pos;
+;         Carry=1 (blo) iff safe (<32768 and <cur_len), else Carry=0 (bhs).
+; Clobbers d2, d3, d6. Preserves a0-a5/d0/d1/d4/d5/d7.
+chk_nonwrap:
+        move.w  VCH_STEP_INT(a1),d3
+        move.w  d3,d6
+        addq.w  #1,d6
+        mulu.w  dma_slot_samps(pc),d6
+        moveq   #0,d2
+        move.w  VCH_POS_INT(a1),d2
+        add.l   d2,d6
+        cmp.l   #32768,d6
+        bhs.s   .cnw_no
+        cmp.l   VCH_CUR_LEN(a1),d6
+        rts
+.cnw_no:
+        andi    #$fe,ccr
+        rts
+
 ; Check 4..448 B loop (or 4..128 B morphing) and build/reuse WAVE_CACHE slot.
 ; Input: a1=vch. Preserves a1/a3/a4. Returns d0=1, a0=cache, d5.w=L; or d0=0.
 try_prep_wave:
@@ -3495,16 +3574,7 @@ try_prep_wave:
         movea.l VCH_NEXT_PTR(a1),a0     ; morphing wavetable: latch NEXT_PTR
         move.l  a0,VCH_CUR_PTR(a1)
 .tpw_ok:
-        move.w  VCH_VOL(a1),d0
-        lsr.w   #2,d0
-        cmp.w   #15,d0
-        ble.s   .tpw_vok
-        moveq   #15,d0
-.tpw_vok:
-        move.w  d0,d7
-        lsl.w   #8,d0
-        lea     VOL_TBL_BASE,a2
-        adda.w  d0,a2
+        bsr.w   get_vol_row
         bsr.s   prep_wave_cache
         moveq   #1,d0
         rts
@@ -3578,47 +3648,43 @@ mix_ch_replace_250:
         blo.s   .mcr_w0
         moveq   #0,d2
 .mcr_w0:
-        move.w  dma_slot_samps(pc),d7
-        subq.w  #1,d7
+        move.w  dma_loop_cnt(pc),d7
 .mcr_w:
         move.b  (a0,d2.w),(a3)
-        addq.l  #2,a3
         add.w   d1,d0
         addx.w  d3,d2
+        move.b  (a0,d2.w),2(a3)
+        add.w   d1,d0
+        addx.w  d3,d2
+        move.b  (a0,d2.w),4(a3)
+        add.w   d1,d0
+        addx.w  d3,d2
+        move.b  (a0,d2.w),6(a3)
+        add.w   d1,d0
+        addx.w  d3,d2
+        move.b  (a0,d2.w),8(a3)
+        add.w   d1,d0
+        addx.w  d3,d2
+        lea     10(a3),a3
+.mcr_ww:
         cmp.w   d5,d2
         blo.s   .mcr_wn
         sub.w   d5,d2
+        bra.s   .mcr_ww
 .mcr_wn:
         dbra    d7,.mcr_w
         move.w  d0,VCH_POS_FRAC(a1)
         move.w  d2,VCH_POS_INT(a1)
         rts
 .mcr_notw_ld:
-        move.w  VCH_VOL(a1),d0
-        lsr.w   #2,d0
-        cmp.w   #15,d0
-        ble.s   .mcr_vok
-        moveq   #15,d0
-.mcr_vok:
-        lsl.w   #8,d0
-        lea     VOL_TBL_BASE,a2
-        adda.w  d0,a2
+        bsr.w   get_vol_row
         movea.l VCH_CUR_PTR(a1),a0
         move.w  VCH_POS_FRAC(a1),d0
         move.w  VCH_STEP_FRAC(a1),d1
-        moveq   #0,d2
-        move.w  VCH_POS_INT(a1),d2
-        move.w  VCH_STEP_INT(a1),d3
         move.l  VCH_CUR_LEN(a1),d5
         moveq   #0,d4
-.mcr_notw:
-        move.w  d3,d6
-        addq.w  #1,d6
-        mulu.w  dma_slot_samps(pc),d6
-        add.l   d2,d6
-        cmp.l   d5,d6
+        bsr.w   chk_nonwrap             ; sets d2.l=pos_i, d3.w=step_i
         bhs.s   .mcr_slow
-
         move.w  dma_slot_samps(pc),d7
         subq.w  #1,d7
 .mcr_f:
@@ -3680,17 +3746,10 @@ mix_ch_replace_250:
 
 mix_ch_add_250:
         tst.b   VCH_ACTIVE(a1)
-        beq.s   .mca_ret
-        move.w  VCH_VOL(a1),d0
-        lsr.w   #2,d0
-        beq.s   .mca_ret
-        cmp.w   #15,d0
-        ble.s   .mca_vok
-        moveq   #15,d0
-.mca_vok:
-        lsl.w   #8,d0
-        lea     VOL_TBL_BASE,a2
-        adda.w  d0,a2
+        beq.w   .mca_ret
+        bsr.w   get_vol_row
+        tst.w   d7
+        beq.w   .mca_ret
         movea.l VCH_CUR_PTR(a1),a0
         move.w  VCH_POS_FRAC(a1),d0
         move.w  VCH_STEP_FRAC(a1),d1
@@ -3699,6 +3758,7 @@ mix_ch_add_250:
         move.w  VCH_STEP_INT(a1),d3
         move.l  VCH_CUR_LEN(a1),d5
         moveq   #0,d4
+.mca_slow:
         move.w  dma_slot_samps(pc),d7
         subq.w  #1,d7
 .mca_s:
@@ -3747,6 +3807,7 @@ ste_tb_sky_grad:
         move.b  #$fe,$fffffa0f.w
         rte
 .sg_last:
+        move.b  #$80,blt_mode           ; drop any solid-sky/cave HOG 2 lines before ste_tb_bot!
         move.l  #ste_tb_bot,$120.w      ; d_M already latched -> fires at HBL 237 exact!
         movea.l (a7)+,a0
         move.b  #$fe,$fffffa0f.w
@@ -3810,16 +3871,8 @@ ste_maybe_build_title_tbl:
         beq.s   .mbt_done
         movea.l d1,a0
         lea     STE_TITLE_TBL,a1
+        bsr.s   get_fade16
         move.w  d0,d6
-        cmp.w   #256,d6
-        ble.s   .mbt_fok
-        move.w  #256,d6
-.mbt_fok:
-        tst.w   d6
-        bpl.s   .mbt_fpos
-        moveq   #0,d6
-.mbt_fpos:
-        lsr.w   #4,d6                   ; fade 0..16
         move.w  #$0111,d4
         moveq   #TITLE_BANDS-1,d7
 .mbt_lp:
@@ -3834,6 +3887,16 @@ ste_maybe_build_title_tbl:
         move.l  (a7)+,d0
         rts
 
+get_fade16:
+        move.w  $2cd6.w,d0
+        bpl.s   .gf_p
+        moveq   #0,d0
+.gf_p:  cmp.w   #256,d0
+        ble.s   .gf_ok
+        move.w  #256,d0
+.gf_ok: lsr.w   #4,d0
+        rts
+
 ; Scale Amiga 0x0RGB (d0.w) by brightness d6.w (0..16) and swizzle to STE 12-bit (d4.w=$0111)
 am12_fade_swz:
         cmp.w   #16,d6
@@ -3842,22 +3905,19 @@ am12_fade_swz:
         bne.s   .af_sc
         moveq   #0,d0
         rts
-.af_sc: move.w  d0,d1
-        and.w   #$000f,d1
-        mulu.w  d6,d1
+.af_sc: moveq   #0,d1
+        moveq   #2,d2
+.af_lp: move.w  d0,d5
+        and.w   #$000f,d5
+        mulu.w  d6,d5
+        lsr.w   #4,d5
+        ror.w   #4,d5
         lsr.w   #4,d1
-        move.w  d0,d2
-        lsr.w   #4,d2
-        and.w   #$000f,d2
-        mulu.w  d6,d2
-        andi.w  #$00f0,d2
-        or.w    d2,d1
-        lsr.w   #8,d0
-        and.w   #$000f,d0
-        mulu.w  d6,d0
-        lsl.w   #4,d0
-        andi.w  #$0f00,d0
-        or.w    d1,d0
+        or.w    d5,d1
+        lsr.w   #4,d0
+        dbra    d2,.af_lp
+        lsr.w   #4,d1
+        move.w  d1,d0
 .af_swz:
         move.w  d0,d5
         and.w   d4,d5
@@ -3940,16 +4000,7 @@ ste_build_sky_grad:
         add.w   d3,d3                   ; d3 = 2*u (14..0: cools Sunset toward indigo)
 .bs_chk_fade:
         ; Combine with level fade $2cd6.w (0..256 -> 0..16)
-        move.w  $2cd6.w,d0
-        cmp.w   #256,d0
-        ble.s   .bs_fhi
-        move.w  #256,d0
-.bs_fhi:
-        tst.w   d0
-        bpl.s   .bs_flo
-        moveq   #0,d0
-.bs_flo:
-        lsr.w   #4,d0
+        bsr.w   get_fade16
         mulu.w  d0,d6
         lsr.w   #4,d6                   ; final brightness 0..16
 
@@ -3973,41 +4024,28 @@ ste_build_sky_grad:
         move.w  d3,d5                   ; save mix
         moveq   #16,d2
         sub.w   d5,d2                   ; inv = 16 - mix
-        movem.w d3/d4,-(a7)
-        ; B
+        movem.w d3/d4/d7,-(a7)
+        moveq   #0,d7
+        moveq   #2,d4
+.bl_nib:
         move.w  d0,d3
         and.w   #$000f,d3
         mulu.w  d2,d3
-        move.w  d1,d4
-        and.w   #$000f,d4
-        mulu.w  d5,d4
-        add.w   d4,d3
-        lsr.w   #4,d3
-        move.w  d3,-(a7)
-        ; G
-        move.w  d0,d3
-        lsr.w   #4,d3
-        and.w   #$000f,d3
-        mulu.w  d2,d3
-        move.w  d1,d4
-        lsr.w   #4,d4
-        and.w   #$000f,d4
-        mulu.w  d5,d4
-        add.w   d4,d3
-        andi.w  #$00f0,d3
-        or.w    d3,(a7)
-        ; R
-        lsr.w   #8,d0
-        and.w   #$000f,d0
-        mulu.w  d2,d0
-        lsr.w   #8,d1
+        move.w  d1,-(a7)
         and.w   #$000f,d1
         mulu.w  d5,d1
-        add.w   d1,d0
-        lsl.w   #4,d0
-        andi.w  #$0f00,d0
-        or.w    (a7)+,d0
-        movem.w (a7)+,d3/d4
+        add.w   d1,d3
+        move.w  (a7)+,d1
+        lsr.w   #4,d3
+        ror.w   #4,d3
+        lsr.w   #4,d7
+        or.w    d3,d7
+        lsr.w   #4,d0
+        lsr.w   #4,d1
+        dbra    d4,.bl_nib
+        lsr.w   #4,d7
+        move.w  d7,d0
+        movem.w (a7)+,d3/d4/d7
 .bs_nobl:
         bsr.w   am12_fade_swz
         move.w  d0,(a1)+
@@ -4108,6 +4146,7 @@ prev_ent_cnt:       dc.w    0
 curr_ent_cnt:       dc.w    0
 latch_fire:         dc.w    0
 latch_up:           dc.w    0
+latch_dx:           dc.w    0
 
 draw_play_addr:     dc.l    0
 disp_play_addr:     dc.l    0

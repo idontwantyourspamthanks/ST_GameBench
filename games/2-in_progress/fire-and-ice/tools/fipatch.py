@@ -226,6 +226,10 @@ def build(out_dir: Path, dump_work: bool = False) -> dict:
     assert fira[0x7714 - FIRA_BASE : 0x7714 - FIRA_BASE + 8] == bytes.fromhex("610017aa53782328"), "sub_007714 mismatch"
     assert fira[0x006F5C - FIRA_BASE : 0x006F5C - FIRA_BASE + 4] == bytes.fromhex("04410120"), "spawn cam_x clamp mismatch @ $006f5c"
     assert fira[0x023220 - FIRA_BASE : 0x023220 - FIRA_BASE + 4] == bytes.fromhex("323c0108"), "player right clamp mismatch @ $023220"
+    assert fira[0x007E6E - FIRA_BASE : 0x007E6E - FIRA_BASE + 4] == bytes.fromhex("06400130"), "draw-rect right bound mismatch @ $007e6e"
+    assert fira[0x008170 - FIRA_BASE : 0x008170 - FIRA_BASE + 4] == bytes.fromhex("2078211e"), "map-dirty calc mismatch @ $008170"
+    assert fira[0x008188 - FIRA_BASE : 0x008188 - FIRA_BASE + 4] == bytes.fromhex("70128958"), "map-dirty row mismatch @ $008188"
+    assert fira[0x008192 - FIRA_BASE : 0x008192 - FIRA_BASE + 4] == bytes.fromhex("700a8950"), "map-dirty col mismatch @ $008192"
     verify_and_patch(fira, 0x00506C, jmp_l(JT_FDC_POLL) + b"\x4e\x71", "fdc_poll")
     verify_and_patch(fira, 0x005FD8, jsr_l_nop(JT_VBL_INST, 8), "vbl_install")
     verify_and_patch(fira, 0x006B16, jsr_l_nop(JT_PLAY_FADE, 8), "demo_fade_in")
