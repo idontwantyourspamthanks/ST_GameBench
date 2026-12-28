@@ -100,6 +100,19 @@ BKO_PREV_BY:            ds.w    9       ; Blue prev Y
 BKO_CURR_BX:            ds.w    9       ; Blue curr X
 BKO_CURR_BY:            ds.w    9       ; Blue curr Y
 BKO_TEAM_B_CACHE:       dc.l    0       ; cached -$4fbc(a4) ptr for ste_draw_id fast test
+BKO_MATCH_MODE:         dc.w    0       ; 0=KO2vKO2, 1=KO2vSB2, 2=SB2vKO2, 3=SB2vSB2
+BKO_SUPPRESS_A:         dc.l    0       ; -$5012(a4) ptr when Team A is SB2, else 0
+BKO_SUPPRESS_B:         dc.l    0       ; -$4fbc(a4) ptr when Team B is SB2, else 0
+BKO_SB2_TEAM_HDR:       dc.l    0       ; active SB2 team KO2 header (Mode 1/2)
+BKO_KO2_TEAM_HDR:       dc.l    0       ; active KO2 team KO2 header (Mode 1/2)
+BKO_SB2_PAL13:          dc.w    $0147   ; STE color 13 (primary SB2 team armor)
+BKO_SB2_PAL12:          dc.w    $0711   ; STE color 12 (rival SB2 team armor in Mode 3)
+BKO_PRAC_SB2:           dc.w    0       ; 0=KO2 Practice, 1=SB2 Practice
+BKO_PREV_RX:            ds.w    9       ; Red prev X (Mode 3 50 Hz interp)
+BKO_PREV_RY:            ds.w    9       ; Red prev Y
+BKO_CURR_RX:            ds.w    9       ; Red curr X
+BKO_CURR_RY:            ds.w    9       ; Red curr Y
+BKO_LAST_RED_CARR:      dc.l    0       ; last SB2 Red carrier (Mode 3)
 BKO_DBG_WALL_CNT:       dc.l    0       ; telemetry: steel wall ricochet count
 BKO_DBG_FOUL_CNT:       dc.l    0       ; telemetry: grass foul calls sent to KO2 ref
 BKO_DBG_INJ_CNT:        dc.l    0       ; telemetry: steel-half injury KOs
@@ -197,6 +210,15 @@ sko_install_extra_hooks:
         clr.l   BKO_LAST_BLUE_CARR
         clr.l   BKO_RED_CARR_PTR
         clr.l   BKO_TEAM_B_CACHE
+        clr.w   BKO_MATCH_MODE
+        clr.l   BKO_SUPPRESS_A
+        clr.l   BKO_SUPPRESS_B
+        clr.l   BKO_SB2_TEAM_HDR
+        clr.l   BKO_KO2_TEAM_HDR
+        move.w  #$0147,BKO_SB2_PAL13
+        move.w  #$0711,BKO_SB2_PAL12
+        clr.w   BKO_PRAC_SB2
+        clr.l   BKO_LAST_RED_CARR
         clr.l   BKO_DBG_WALL_CNT
         clr.l   BKO_DBG_FOUL_CNT
         clr.l   BKO_DBG_INJ_CNT
@@ -331,9 +353,27 @@ bko_patch_tbl:
         dc.l    $01f8ba
         dc.w    10
         dc.l    bko_tactic_postload
-        dc.l    $01f8e8
+        dc.l    $010114
+        dc.w    6
+        dc.l    bko_init_all_teams
+        dc.l    $0105f0
+        dc.w    12
+        dc.l    bko_protect_options_team
+        dc.l    $01063c
         dc.w    8
-        dc.l    bko_team_b_loop
+        dc.l    bko_practice_menu
+        dc.l    $0106c2
+        dc.w    8
+        dc.l    bko_practice_teams
+        dc.l    $014b80
+        dc.w    6
+        dc.l    bko_get_player_name
+        dc.l    $0160c8
+        dc.w    8
+        dc.l    bko_on_match_start
+        dc.l    $01f8d2
+        dc.w    42
+        dc.l    bko_teams_loop
         dc.l    $01bfa2
         dc.w    46
         dc.l    bko_human_clamp
@@ -408,8 +448,111 @@ bko_match_init:
         blt.s   .bmi_it
         move.b  #$03,(SB2_MODE).l       ; Red=mirrored(bit1=1), Blue=CPU initially(bit0=1), play(bit7=0)
         clr.b   (SB2_MODE+1).l
-        ; If Team B is human-controlled in KO2, clear bit 0 so SB2 reads sb2_joy1!
         lea     KO2_A4.l,a4
+
+        ; Detect Match Mode (0=KO2vKO2, 1=KO2vSB2, 2=SB2vKO2, 3=SB2vSB2) from $41e +$16 tag ($FF = SB2)
+        moveq   #0,d5                   ; Team A is SB2?
+        moveq   #0,d6                   ; Team B is SB2?
+        movea.l -$16fa(a4),a0
+        cmpa.l  #0,a0
+        beq.s   .bmi_ta_ok
+        cmpi.b  #$ff,$16(a0)
+        bne.s   .bmi_ta_ok
+        moveq   #1,d5
+.bmi_ta_ok:
+        tst.w   -$5014(a4)              ; Practice mode: Team B is always lone KO2 GK!
+        bne.s   .bmi_tb_ok
+        movea.l -$16f6(a4),a1
+        cmpa.l  #0,a1
+        beq.s   .bmi_tb_ok
+        cmpi.b  #$ff,$16(a1)
+        bne.s   .bmi_tb_ok
+        moveq   #1,d6
+.bmi_tb_ok:
+        move.w  d5,d0
+        add.w   d0,d0
+        or.w    d6,d0                   ; 0=KO2vKO2, 1=KO2vSB2, 2=SB2vKO2, 3=SB2vSB2
+        move.w  d0,BKO_MATCH_MODE
+        clr.l   BKO_SUPPRESS_A
+        clr.l   BKO_SUPPRESS_B
+        move.w  #$0147,BKO_SB2_PAL13
+        move.w  #$0711,BKO_SB2_PAL12
+        lea     bko_sb2_pal_tbl(pc),a2
+        ; Mode-specific team header pointers & armor colors
+        cmpi.w  #1,d0
+        beq.w   .bmi_m1
+        cmpi.w  #2,d0
+        beq.w   .bmi_m2
+        cmpi.w  #3,d0
+        beq.w   .bmi_m3
+        ; Mode 0: KO2 vs KO2
+        lea     -$5012(a4),a0
+        move.l  a0,BKO_KO2_TEAM_HDR
+        lea     -$4fbc(a4),a0
+        move.l  a0,BKO_SB2_TEAM_HDR
+        bra.w   .bmi_m_done
+.bmi_m1: ; Mode 1: KO2 (A) vs SB2 (B)
+        move.l  -$4fbc(a4),BKO_SUPPRESS_B
+        lea     -$4fbc(a4),a0
+        move.l  a0,BKO_SB2_TEAM_HDR
+        lea     -$5012(a4),a0
+        move.l  a0,BKO_KO2_TEAM_HDR
+        movea.l -$16f6(a4),a1
+        moveq   #0,d1
+        move.b  $17(a1),d1
+        andi.w  #3,d1
+        add.w   d1,d1
+        move.w  0(a2,d1.w),BKO_SB2_PAL13
+        bra.w   .bmi_m_done
+.bmi_m2: ; Mode 2: SB2 (A) vs KO2 (B)
+        move.l  -$5012(a4),BKO_SUPPRESS_A
+        lea     -$5012(a4),a0
+        move.l  a0,BKO_SB2_TEAM_HDR
+        lea     -$4fbc(a4),a0
+        move.l  a0,BKO_KO2_TEAM_HDR
+        movea.l -$16fa(a4),a1
+        moveq   #0,d1
+        move.b  $17(a1),d1
+        andi.w  #3,d1
+        add.w   d1,d1
+        move.w  0(a2,d1.w),BKO_SB2_PAL13
+        bra.s   .bmi_m_done
+.bmi_m3: ; Mode 3: SB2 (A = Blue/pal13) vs SB2 (B = Red/pal12)
+        move.l  -$5012(a4),BKO_SUPPRESS_A
+        move.l  -$4fbc(a4),BKO_SUPPRESS_B
+        lea     -$5012(a4),a0
+        move.l  a0,BKO_SB2_TEAM_HDR
+        lea     -$4fbc(a4),a0
+        move.l  a0,BKO_KO2_TEAM_HDR
+        movea.l -$16fa(a4),a1
+        moveq   #0,d1
+        move.b  $17(a1),d1
+        andi.w  #3,d1
+        add.w   d1,d1
+        move.w  0(a2,d1.w),BKO_SB2_PAL13
+        movea.l -$16f6(a4),a1
+        moveq   #0,d1
+        move.b  $17(a1),d1
+        andi.w  #3,d1
+        add.w   d1,d1
+        move.w  0(a2,d1.w),d2
+        cmp.w   BKO_SB2_PAL13(pc),d2
+        bne.s   .bmi_p12
+        eori.w  #$0660,d2               ; guarantee distinct away color if same team!
+.bmi_p12:move.w d2,BKO_SB2_PAL12
+.bmi_m_done:
+        ; Strictly enforce 9-player count on any SB2 team (slots 9 & 10 inactive!)
+        move.l  BKO_SUPPRESS_A(pc),d0
+        beq.s   .bmi_9b
+        movea.l d0,a0
+        clr.w   (9*$186+$c)(a0)
+        clr.w   (10*$186+$c)(a0)
+.bmi_9b:move.l  BKO_SUPPRESS_B(pc),d0
+        beq.s   .bmi_9ok
+        movea.l d0,a0
+        clr.w   (9*$186+$c)(a0)
+        clr.w   (10*$186+$c)(a0)
+.bmi_9ok:
         ; Lenient Kick Off 2 referee on Grass South (Steel North remains lawless!)
         cmpi.w  #55,-$f48(a4)
         ble.s   .bmi_foul_ok
@@ -419,9 +562,23 @@ bko_match_init:
         bge.s   .bmi_card_ok
         move.w  #20,-$f4e(a4)           ; floor KO2 card divisor at 20 (lenient)
 .bmi_card_ok:
-        tst.l   -$4fbc+$12(a4)
+        ; Set SB2 human joystick control bits from active team(s)
+        cmpi.w  #3,BKO_MATCH_MODE
+        beq.s   .bmi_j_m3
+        movea.l BKO_SB2_TEAM_HDR(pc),a0
+        tst.l   $12(a0)
         beq.s   .bmi_bcpu
         bclr.b  #0,(SB2_MODE).l
+        bra.s   .bmi_bcpu
+.bmi_j_m3:
+        bclr.b  #1,(SB2_MODE).l
+        tst.l   -$5012+$12(a4)
+        beq.s   .bmi_m3_b1
+        bclr.b  #0,(SB2_MODE).l
+.bmi_m3_b1:
+        tst.l   -$4fbc+$12(a4)
+        bne.s   .bmi_bcpu
+        bset.b  #1,(SB2_MODE).l
 .bmi_bcpu:
         ; Disable unused South Bounce Dome so South Grass has ZERO steel arena gimmicks!
         bset.b  #7,(SB2_DOME_S+$22).l
@@ -454,7 +611,9 @@ bko_match_init:
         move.b  #245,(SB2_BLUE0+$49).l  ; GK ATT (matches original SB2 250!)
         move.b  #205,(SB2_BLUE0+$4b).l  ; GK SPD (tier 3 > 200 for full diving reach!)
 
-        ; Unarmored KO2 footballers (SB2_RED0[0..8])
+        ; Cyborg stats for SB2_RED0[0..8]: unarmored KO2 in Modes 0..2, full cyborgs in Mode 3!
+        cmpi.w  #3,BKO_MATCH_MODE
+        beq.s   .bmi_rs_cyb
         lea     SB2_RED0.l,a0
         moveq   #8,d0
 .bmi_rs:move.b  #115,$4a(a0)            ; DEF
@@ -462,6 +621,24 @@ bko_match_init:
         move.b  #100,$4e(a0)            ; STA
         lea     SB2_P_STRIDE(a0),a0
         dbra    d0,.bmi_rs
+        bra.s   .bmi_rs_done
+.bmi_rs_cyb:
+        lea     SB2_RED0.l,a0
+        lea     bko_blue_agg(pc),a1
+        moveq   #8,d0
+.bmi_rc:move.b  (a1)+,$48(a0)
+        move.b  #200,$49(a0)
+        move.b  #175,$4a(a0)
+        move.b  #185,$4b(a0)
+        move.b  #210,$4c(a0)
+        move.b  #195,$4d(a0)
+        move.b  #180,$4e(a0)
+        move.b  #250,$4f(a0)
+        lea     SB2_P_STRIDE(a0),a0
+        dbra    d0,.bmi_rc
+        move.b  #245,(SB2_RED0+$49).l
+        move.b  #205,(SB2_RED0+$4b).l
+.bmi_rs_done:
 
         ; Reset persistent Team A HP (80), tackle grace cooldown (0) & injury timers (0)
         lea     BKO_KO2_HP(pc),a0
@@ -491,6 +668,19 @@ bko_match_init:
         move.w  $16(a1),(a6)+
         lea     SB2_P_STRIDE(a1),a1
         dbra    d0,.bmi_mp
+        lea     SB2_RED0.l,a1
+        lea     BKO_PREV_RX(pc),a2
+        lea     BKO_PREV_RY(pc),a3
+        lea     BKO_CURR_RX(pc),a5
+        lea     BKO_CURR_RY(pc),a6
+        moveq   #8,d0
+.bmi_mr:move.w  $14(a1),(a2)+
+        move.w  $14(a1),(a5)+
+        move.w  $16(a1),(a3)+
+        move.w  $16(a1),(a6)+
+        lea     SB2_P_STRIDE(a1),a1
+        dbra    d0,.bmi_mr
+        clr.l   BKO_LAST_RED_CARR
 
         move.l  -$4fbc(a4),BKO_TEAM_B_CACHE
         clr.w   BKO_SIM_PHASE
@@ -567,7 +757,10 @@ bko_goal_a:
         movem.l d0-d1,-(sp)
         moveq   #10,d0
         move.b  (SB2_MULT_R).l,d1
-        bsr.s   bko_apply_mult
+        cmpi.w  #2,BKO_MATCH_MODE
+        blt.s   .bga_m
+        move.b  (SB2_MULT_B).l,d1
+.bga_m: bsr.s   bko_apply_mult
         add.w   d0,-$4f66(a4)
         movem.l (sp)+,d0-d1
         tst.w   -$5014(a4)
@@ -577,7 +770,10 @@ bko_goal_b:
         movem.l d0-d1,-(sp)
         moveq   #10,d0
         move.b  (SB2_MULT_B).l,d1
-        bsr.s   bko_apply_mult
+        cmpi.w  #2,BKO_MATCH_MODE
+        blt.s   .bgb_m
+        move.b  (SB2_MULT_R).l,d1
+.bgb_m: bsr.s   bko_apply_mult
         add.w   d0,-$4f64(a4)
         movem.l (sp)+,d0-d1
         clr.w   -$4f50(a4)
@@ -588,14 +784,20 @@ bko_pen_goal:
         movem.l d0-d1,-(sp)
         moveq   #10,d0
         move.b  (SB2_MULT_B).l,d1
-        bsr.s   bko_apply_mult
+        cmpi.w  #2,BKO_MATCH_MODE
+        blt.s   .bpg_bm
+        move.b  (SB2_MULT_R).l,d1
+.bpg_bm:bsr.w   bko_apply_mult
         add.w   d0,-$4f64(a4)
         movem.l (sp)+,d0-d1
         jmp     $01de2e.l
 .bpg_a: movem.l d0-d1,-(sp)
         moveq   #10,d0
         move.b  (SB2_MULT_R).l,d1
-        bsr.w   bko_apply_mult
+        cmpi.w  #2,BKO_MATCH_MODE
+        blt.s   .bpg_am
+        move.b  (SB2_MULT_B).l,d1
+.bpg_am:bsr.w   bko_apply_mult
         add.w   d0,-$4f66(a4)
         movem.l (sp)+,d0-d1
         jmp     $01de2e.l
@@ -617,7 +819,7 @@ bko_foul_filter:
 ; 5 Relocated SB2 Simulation Callbacks (called from inside SB2SIM.SB2!)
 ; ---------------------------------------------------------------------------
 bko_cb_award_pts:
-        ; a0 = SB2 score ptr ($385a Blue/TeamB, $385c Red/TeamA), d1.w = base pts
+        ; a0 = SB2 score ptr ($385a Blue, $385c Red), d1.w = base pts
         tst.w   BKO_CANCEL_MEDIC
         bne.s   .cap_r
         move.w  d1,d0
@@ -626,12 +828,22 @@ bko_cb_award_pts:
         beq.s   .cap_b
         move.b  (SB2_MULT_R).l,d1
         bsr.w   bko_apply_mult
-        add.w   d0,-$4f66(a4)           ; Team A (KO2 / Red mirror)
+        cmpi.w  #2,BKO_MATCH_MODE
+        blt.s   .cap_ra
+        add.w   d0,-$4f64(a4)           ; Modes 2/3: Red = Team B
+        addq.l  #1,BKO_DBG_PTS_CNT
+        rts
+.cap_ra:add.w   d0,-$4f66(a4)           ; Modes 0/1: Red = Team A
         addq.l  #1,BKO_DBG_PTS_CNT
         rts
 .cap_b: move.b  (SB2_MULT_B).l,d1
         bsr.w   bko_apply_mult
-        add.w   d0,-$4f64(a4)           ; Team B (Brutal Deluxe / Blue)
+        cmpi.w  #2,BKO_MATCH_MODE
+        blt.s   .cap_bb
+        add.w   d0,-$4f66(a4)           ; Modes 2/3: Blue = Team A
+        addq.l  #1,BKO_DBG_PTS_CNT
+        rts
+.cap_bb:add.w   d0,-$4f64(a4)           ; Modes 0/1: Blue = Team B
         addq.l  #1,BKO_DBG_PTS_CNT
 .cap_r: rts
 
@@ -687,6 +899,9 @@ bko_cb_wall_bounds:
         rts
 
 bko_cb_injury_ko:
+        ; Mode 3 (SB2 vs SB2): SB2 handles both teams' injuries & medics natively!
+        cmpi.w  #3,BKO_MATCH_MODE
+        beq.w   .cik_r
         ; a5 = SB2 victim ptr
         cmpa.l  #SB2_RED0,a5
         bcs.s   .cik_r
@@ -715,6 +930,9 @@ bko_cb_injury_ko:
 .cik_r: rts
 
 bko_cb_tackle_hit:
+        ; Mode 3 (SB2 vs SB2): SB2 handles both teams' tackles natively!
+        cmpi.w  #3,BKO_MATCH_MODE
+        beq.w   .cth_r
         ; a4 = SB2 tackler (Blue), a5 = SB2 victim (Red)
         cmpa.l  #SB2_BLUE0,a4
         bcs.w   .cth_r
@@ -736,14 +954,16 @@ bko_cb_tackle_hit:
         cmpi.w  #9,d0
         bcc.w   .cth_r
         mulu.w  #$186,d0
-        movea.l -$4fbc(a4),a3
-        adda.l  d0,a3                   ; a3 = exact KO2 Team B offender puppet
+        movea.l BKO_SB2_TEAM_HDR(pc),a0
+        movea.l (a0),a3
+        adda.l  d0,a3                   ; a3 = exact KO2 offender puppet for SB2 team
         addq.l  #1,BKO_DBG_TACKLE_CNT
 
         ; ALWAYS dislodge carrier, knock KO2 footballer FLAT briefly (~1.0s), set immunity & knockback!
-        cmpa.l  -$5012+4(a4),a6
+        movea.l BKO_KO2_TEAM_HDR(pc),a0
+        cmpa.l  4(a0),a6
         bne.s   .cth_kd
-        clr.l   -$5012+4(a4)
+        clr.l   4(a0)
 .cth_kd:move.w  #$0e,$c(a6)             ; grounded tumble state!
         move.w  #$0500,$a2(a6)          ; 40 frames = ~1.0s crisp tumble & recovery!
         clr.w   $10(a6)
@@ -823,7 +1043,8 @@ bko_red_ptr_to_ko2:
         cmpi.w  #11,d1
         bcc.s   .r2k_0
         lea     KO2_A4.l,a4
-        movea.l -$5012(a4),a0
+        movea.l BKO_KO2_TEAM_HDR(pc),a0
+        movea.l (a0),a0
         move.w  d1,d0
         mulu.w  #$186,d0
         adda.l  d0,a0
@@ -863,7 +1084,8 @@ bko_queue_grass_foul:
         addq.w  #1,d6
         dbra    d7,.qgf_lp
         lea     KO2_A4.l,a4
-        movea.l -$4fbc(a4),a0
+        movea.l BKO_SB2_TEAM_HDR(pc),a0
+        movea.l (a0),a0
         mulu.w  #$186,d4
         adda.l  d4,a0
         move.l  a0,BKO_GRASS_FOUL_OFFEND
@@ -871,34 +1093,115 @@ bko_queue_grass_foul:
 .qgf_r: rts
 
 ; ---------------------------------------------------------------------------
-; Main Dual-Engine Loop Hook ($01f8e8 -> replaces KO2 Team B update!)
+; Unified Dual-Engine Team Loop Hook ($01f8d2..$01f8fb, replaces KO2 A+B loop!)
+; Handles all 4 modes: 0=KO2vKO2, 1=KO2vSB2, 2=SB2vKO2, 3=SB2vSB2
 ; ---------------------------------------------------------------------------
-bko_team_b_loop:
-        ; Displaced KO2 setup ($01f8e8..$01f8fb)
-        lea     -$4fbc(a4),a0
-        lea     -$5012(a4),a1
-        move.w  #2,-$ecc(a4)
-        move.w  #$64,-$14f4(a4)
-
+bko_teams_loop:
         ; Ensure SB2 binary is initialized at start of every match
         tst.w   BKO_SB2_ACTIVE
         bne.s   .tbl_act
         tst.w   STE_PITCH_OK
-        beq.w   .tbl_orig
+        beq.w   .tbl_orig_both
         bsr.w   bko_match_init
 .tbl_act:
         move.l  -$4fbc(a4),BKO_TEAM_B_CACHE
         addq.w  #1,BKO_OVL_TICK
 
+        ; Enforce 9-player count on any SB2 team (even during walkout/deadball!)
+        move.l  BKO_SUPPRESS_A(pc),d0
+        beq.s   .tbl_9b
+        movea.l d0,a2
+        clr.w   (9*$186+$c)(a2)
+        clr.w   (10*$186+$c)(a2)
+.tbl_9b:move.l  BKO_SUPPRESS_B(pc),d0
+        beq.s   .tbl_9ok
+        movea.l d0,a2
+        clr.w   (9*$186+$c)(a2)
+        clr.w   (10*$186+$c)(a2)
+.tbl_9ok:
+        move.w  BKO_MATCH_MODE(pc),d0
+        beq.w   .tbl_m0_ko2
+        cmpi.w  #2,d0
+        beq.w   .tbl_m2_sb2_a
+        cmpi.w  #3,d0
+        beq.w   .tbl_m3_sb2_both
+
+        ; --- Mode 1: KO2 (Team A) vs SB2 (Team B) ---
+        lea     -$5012(a4),a0
+        lea     -$4fbc(a4),a1
+        clr.w   -$14f4(a4)
+        move.w  #4,-$ecc(a4)
+        jsr     $01f8fc.l
+        lea     -$4fbc(a4),a0
+        lea     -$5012(a4),a1
+        move.w  #2,-$ecc(a4)
+        move.w  #$64,-$14f4(a4)
+        bra.w   .tbl_sb2_side
+
+.tbl_m2_sb2_a:
+        ; --- Mode 2: SB2 (Team A) vs KO2 (Team B) ---
+        lea     -$4fbc(a4),a0
+        lea     -$5012(a4),a1
+        move.w  #2,-$ecc(a4)
+        move.w  #$64,-$14f4(a4)
+        jsr     $01f8fc.l
+        lea     -$5012(a4),a0
+        lea     -$4fbc(a4),a1
+        clr.w   -$14f4(a4)
+        move.w  #4,-$ecc(a4)
+        bra.w   .tbl_sb2_side
+
+.tbl_m0_ko2:
+        ; --- Mode 0: KO2 vs KO2 on hybrid Steel/Grass pitch (+50 Hz pinball!) ---
+        bsr.w   .tbl_orig_both
+        bsr.w   bko_build_spr32_dome_only
+        bra.w   bko_sync_ovl16
+
+.tbl_m3_sb2_both:
+        ; --- Mode 3: SB2 (Team A = Blue) vs SB2 (Team B = Red) ---
+        move.w  -$5012+$8(a4),d0
+        cmp.w   BKO_SB2_SIDE(pc),d0
+        beq.s   .m3_sok
+        move.w  d0,BKO_SB2_SIDE
+        bsr.w   bko_apply_sb2_side
+.m3_sok:tst.w   -$f82(a4)
+        beq.s   .m3_open
+        ; Deadball: let KO2 position both teams (slots 9..10 already zeroed!)
+        bsr.w   .tbl_orig_both
+        clr.l   (SB2_CARR).l
+        clr.w   BKO_BALL_OWNER
+        clr.b   (SB2_SIM_BASE+$24).l
+        clr.b   (SB2_SIM_BASE+$25).l
+        bsr.w   bko_sync_deadball_spr32_both
+        bra.w   bko_build_spr32_deadball
+.m3_open:
+        movem.l d0-d7/a0-a6,-(sp)
+        bsr.w   bko_open_play_tick_m3
+        movem.l (sp)+,d0-d7/a0-a6
+        rts
+
+.tbl_orig_both:
+        lea     -$5012(a4),a0
+        lea     -$4fbc(a4),a1
+        clr.w   -$14f4(a4)
+        move.w  #4,-$ecc(a4)
+        jsr     $01f8fc.l
+        lea     -$4fbc(a4),a0
+        lea     -$5012(a4),a1
+        move.w  #2,-$ecc(a4)
+        move.w  #$64,-$14f4(a4)
+        jmp     $01f8fc.l
+
+.tbl_sb2_side:
         ; Dynamic side-aware SB2 formation & attack dir (handles kickoff & halftime cleanly!)
-        move.w  -$4fbc+$8(a4),d0
+        movea.l BKO_SB2_TEAM_HDR(pc),a2
+        move.w  $8(a2),d0
         cmp.w   BKO_SB2_SIDE(pc),d0
         beq.s   .tbl_side_ok
         move.w  d0,BKO_SB2_SIDE
         bsr.w   bko_apply_sb2_side
 .tbl_side_ok:
-
-        ; Step injury recovery timers for KO2 Team A (10s = 500 VBLs sideline!)
+        ; Step injury recovery timers for KO2 team (10s = 500 VBLs sideline!)
         bsr.w   bko_step_injuries
 
         ; Dead-ball / set-piece / celebration / walkout -> KO2 owns positioning!
@@ -923,16 +1226,14 @@ bko_team_b_loop:
         clr.l   BKO_LAST_BLUE_CARR
         clr.b   (SB2_SIM_BASE+$24).l
         move.b  #$03,(SB2_MODE).l
-        tst.l   -$4fbc+$12(a4)
+        movea.l BKO_SB2_TEAM_HDR(pc),a2
+        tst.l   $12(a2)
         beq.s   .tbl_db_go
         bclr.b  #0,(SB2_MODE).l
 .tbl_db_go:
         jsr     $01f8fc.l
         bsr.w   bko_sync_deadball_spr32
         bra.w   bko_build_spr32_deadball
-
-.tbl_orig:
-        jmp     $01f8fc.l
 
 .tbl_open:
         movem.l d0-d7/a0-a6,-(sp)
@@ -944,7 +1245,8 @@ bko_step_injuries:
         movem.l d0-d1/a0-a3,-(sp)
         lea     BKO_KO2_INJ_TMR(pc),a0
         lea     BKO_KO2_HP(pc),a1
-        movea.l -$5012(a4),a2
+        movea.l BKO_KO2_TEAM_HDR(pc),a2
+        movea.l (a2),a2
         lea     BKO_KO2_TACKLE_CD(pc),a3
         moveq   #10,d0
 .bsi_lp:tst.b   (a3)
@@ -1060,8 +1362,9 @@ bko_open_play_tick:
         move.w  #1120,d0
 .cy1:   move.w  d0,(SB2_CAM_Y).l
 
-        ; 2. Translate Team B human joystick -> sb2_joy1 ($082024) + $04ae bit 0
-        move.l  -$4fbc+$12(a4),d0
+        ; 2. Translate SB2 team human joystick -> sb2_joy1 ($082024) + $04ae bit 0
+        movea.l BKO_SB2_TEAM_HDR(pc),a2
+        move.l  $12(a2),d0
         beq.s   .b_cpu
         bclr.b  #0,(SB2_MODE).l
         movea.l d0,a2
@@ -1078,9 +1381,9 @@ bko_open_play_tick:
         bra.s   .b_jok
 .b_cpu: bset.b  #0,(SB2_MODE).l
 .b_jok:
-        bset.b  #1,(SB2_MODE).l          ; Red is ALWAYS mirrored from KO2 Team A!
+        bset.b  #1,(SB2_MODE).l          ; Red is ALWAYS mirrored from KO2 opponent!
 
-        ; 3. Mirror KO2 Team A (GK + 8 nearest outfielders) -> SB2 Red 9
+        ; 3. Mirror KO2 opponent (GK + 8 nearest outfielders) -> SB2 Red 9
         bsr.w   bko_mirror_ko2_to_red
 
         ; Step post-steal re-pickup cooldown so Blue tacklee doesn't instantly re-grab
@@ -1135,8 +1438,8 @@ bko_open_play_tick:
         move.l  d0,(SB2_LAST_THROW).l
         bra.s   .run_sb2
 .lt_loose:
-        lea     -$5012(a4),a0
-        cmpa.l  -$4f3e(a4),a0           ; KO2 Team A last touched the loose ball?
+        movea.l BKO_KO2_TEAM_HDR(pc),a0
+        cmpa.l  -$4f3e(a4),a0           ; KO2 opponent last touched the loose ball?
         bne.s   .run_sb2
         move.l  #SB2_RED0,(SB2_LAST_THROW).l
         bra.s   .run_sb2
@@ -1219,9 +1522,9 @@ bko_open_play_tick:
         move.l  (SB2_CARR).l,d0
         beq.w   .post_ball_loose
         cmpi.l  #SB2_BLUE0,d0
-        bcs.s   .post_ball_red
+        bcs.w   .post_ball_red
         cmpi.l  #SB2_BLUE_END,d0
-        bcc.s   .post_ball_red
+        bcc.w   .post_ball_red
         ; SB2 Blue holds ball!
         tst.w   BKO_BALL_OWNER
         bne.s   .pbb_held
@@ -1249,7 +1552,8 @@ bko_open_play_tick:
         clr.l   -$16c8(a4)
         clr.l   -$16c4(a4)
         clr.l   -$16c0(a4)
-        clr.l   -$5012+4(a4)            ; release KO2 Team A carrier!
+        movea.l BKO_KO2_TEAM_HDR(pc),a2
+        clr.l   4(a2)                   ; release KO2 opponent carrier!
         bra.w   .post_blue
 
 .post_ball_red:
@@ -1323,8 +1627,8 @@ bko_open_play_tick:
         clr.w   BKO_GRASS_FOUL_KIND
         movea.l d0,a6
         movea.l BKO_GRASS_FOUL_OFFEND(pc),a5
-        lea     -$4fbc(a4),a0
-        lea     -$5012(a4),a1
+        movea.l BKO_SB2_TEAM_HDR(pc),a0
+        movea.l BKO_KO2_TEAM_HDR(pc),a1
         ; Roll lenient foul probability: 40% normal tackle, 75% KO-level tackle
         movem.l d2-d7/a0-a6,-(sp)
         jsr     -$7e54(a4)
@@ -1360,7 +1664,8 @@ bko_odd_vbl_interp:
         lea     SB2_BLUE0.l,a0
         lea     BKO_CURR_BX(pc),a3
         lea     BKO_CURR_BY(pc),a5
-        movea.l -$4fbc(a4),a6
+        movea.l BKO_SB2_TEAM_HDR(pc),a6
+        movea.l (a6),a6
         move.w  BKO_BALL_OWNER(pc),d4
         move.l  BKO_LAST_BLUE_CARR(pc),d5
         moveq   #8,d7
@@ -1381,7 +1686,8 @@ bko_odd_vbl_interp:
         clr.l   -$16c8(a4)
         clr.l   -$16c4(a4)
         clr.l   -$16c0(a4)
-        clr.l   -$5012+4(a4)
+        movea.l BKO_KO2_TEAM_HDR(pc),a1
+        clr.l   4(a1)
 .ovi_nb:lea     $186(a6),a6
         lea     SB2_P_STRIDE(a0),a0
         dbra    d7,.ovi_lp
@@ -1393,18 +1699,19 @@ bko_odd_vbl_interp:
 ; ---------------------------------------------------------------------------
 bko_mirror_ko2_to_red:
         clr.l   BKO_RED_CARR_PTR
-        ; Find KO2 Team A ball carrier slot index (0..10, or -1 if none)
+        ; Find KO2 opponent ball carrier slot index (0..10, or -1 if none)
+        movea.l BKO_KO2_TEAM_HDR(pc),a5
         moveq   #-1,d5
-        move.l  -$5012+4(a4),d0
+        move.l  4(a5),d0
         beq.s   .mkr_nocarr
-        sub.l   -$5012(a4),d0
+        sub.l   (a5),d0
         bmi.s   .mkr_nocarr
         divu.w  #$186,d0
         cmpi.w  #11,d0
         bcc.s   .mkr_nocarr
         move.w  d0,d5                   ; d5 = carrier slot (0..10)
 .mkr_nocarr:
-        ; Red[0] = KO2 Team A slot 0 (GK)
+        ; Red[0] = KO2 opponent slot 0 (GK)
         lea     BKO_RED_TO_KO2(pc),a3
         clr.w   (a3)
         moveq   #1,d4
@@ -1413,15 +1720,15 @@ bko_mirror_ko2_to_red:
         blt.s   .mkr_scan
         move.w  d5,d0
         mulu.w  #$186,d0
-        movea.l -$5012(a4),a0
+        movea.l (a5),a0
         adda.l  d0,a0
         tst.w   $c(a0)
         beq.s   .mkr_scan
-        move.w  d5,2(a3)                ; Red[1] = Team A ball carrier!
+        move.w  d5,2(a3)                ; Red[1] = KO2 opponent ball carrier!
         moveq   #2,d4
 .mkr_scan:
         moveq   #1,d3
-        movea.l -$5012(a4),a0
+        movea.l (a5),a0
         lea     $186(a0),a0
 .mkr_pick:
         cmpi.w  #9,d4
@@ -1441,7 +1748,7 @@ bko_mirror_ko2_to_red:
         addq.w  #1,d3
         bra.s   .mkr_pick
 .mkr_fill:
-        ; Fewer than 8 active outfielders (injuries/red cards) -> mark 255
+        ; Fewer than 8 active outfielders (injuries/red cards/Practice!) -> mark 255
         add.w   d4,d4
         move.w  #255,0(a3,d4.w)
         lsr.w   #1,d4
@@ -1453,8 +1760,8 @@ bko_mirror_ko2_to_red:
         lea     SB2_RED0.l,a1
         lea     BKO_RED_TO_KO2(pc),a3
         lea     BKO_KO2_HP(pc),a2
-        movea.l -$5012(a4),a5
-        move.l  -$5012+4(a4),d5
+        move.l  4(a5),d5
+        movea.l (a5),a5
         moveq   #8,d7
 .mkr_lp:move.w  (a3)+,d0
         cmpi.w  #11,d0
@@ -1528,7 +1835,8 @@ bko_check_ko2_steal:
         addi.w  #BKO_S_X0,d2
         move.w  $16(a0),d3
         addi.w  #120,d3
-        movea.l -$5012(a4),a1
+        movea.l BKO_KO2_TEAM_HDR(pc),a1
+        movea.l (a1),a1
         lea     BKO_KO2_TACKLE_CD(pc),a2
         moveq   #10,d7
 .cks_lp:tst.w   $c(a1)
@@ -1576,7 +1884,8 @@ bko_check_ko2_steal:
         move.b  #8,$1f(a0)              ; brief 8-tick stagger
         move.l  a0,BKO_STOLEN_BLUE
         move.w  #12,BKO_NO_PICKUP_TMR   ; ~0.5s cooldown
-        move.l  a1,-$5012+4(a4)         ; KO2 Team A tackler wins possession cleanly!
+        movea.l BKO_KO2_TEAM_HDR(pc),a3
+        move.l  a1,4(a3)                ; KO2 opponent tackler wins possession cleanly!
         move.w  (a1),d2
         move.w  $4(a1),d3
         move.w  d2,-$16d4(a4)
@@ -1599,14 +1908,15 @@ bko_check_ko2_steal:
 ; ---------------------------------------------------------------------------
 bko_mirror_blue_to_ko2:
         lea     SB2_BLUE0.l,a0
-        movea.l -$4fbc(a4),a5
+        movea.l BKO_SB2_TEAM_HDR(pc),a5
+        clr.w   $3a(a5)
+        movea.l (a5),a5
         lea     BKO_PREV_BX(pc),a1
         lea     BKO_PREV_BY(pc),a2
         lea     BKO_CURR_BX(pc),a3
         lea     BKO_CURR_BY(pc),a6
         move.l  #$7fffffff,-$130c(a4)
         move.l  #$7fffffff,-$1308(a4)
-        clr.w   -$4fbc+$3a(a4)
         clr.l   -$ebe(a4)
         moveq   #8,d7
 .mbk_lp:move.w  (a3),d2                 ; old curr X
@@ -1679,8 +1989,9 @@ bko_mirror_blue_to_ko2:
         ; Park unused Team B slots 9 & 10 inactive so KO2 never tackles ghosts
         clr.w   $c(a5)
         clr.w   ($186+$c)(a5)
-        ; Sync KO2 Team B carrier ptr (-$4fbc+4(a4)) so KO2 AI marks/tackles the real SB2 carrier!
-        clr.l   -$4fbc+4(a4)
+        ; Sync KO2 SB2-team carrier ptr so KO2 AI marks/tackles the real SB2 carrier!
+        movea.l BKO_SB2_TEAM_HDR(pc),a0
+        clr.l   4(a0)
         tst.w   BKO_BALL_OWNER
         beq.s   .mbk_r
         move.l  BKO_LAST_BLUE_CARR(pc),d0
@@ -1693,9 +2004,9 @@ bko_mirror_blue_to_ko2:
         cmpi.w  #9,d0
         bcc.s   .mbk_r
         mulu.w  #$186,d0
-        movea.l -$4fbc(a4),a0
-        adda.l  d0,a0
-        move.l  a0,-$4fbc+4(a4)
+        movea.l (a0),a1
+        adda.l  d0,a1
+        move.l  a1,4(a0)
 .mbk_r: ; Telemetry: count 25 Hz ticks with >=1 Blue cyborg deep in Kick Off Grass half (y_sb>=610)
         lea     SB2_BLUE0.l,a0
         moveq   #8,d7
@@ -1737,30 +2048,58 @@ bko_build_spr32_list:
         bsr.w   .bs_add_ent
         lea     SB2_MEDIC2.l,a0
         bsr.w   .bs_add_ent
-        ; 3. All 9 SB2 Blue cyborgs (interpolated X/Y on odd VBL!)
+        ; 3. All 9 SB2 Blue cyborgs (viewport-culled, flags=0 -> palette index 13!)
         lea     SB2_BLUE0.l,a0
+        movea.l BKO_SB2_TEAM_HDR(pc),a1
+        movea.l (a1),a1
+        moveq   #0,d3                   ; remap flag = 0 (index 13)
+        bsr.w   .bs_add_team
+        ; 4. In Mode 3 (SB2 vs SB2), also add all 9 SB2 Red cyborgs (flags=1 -> palette index 12!)
+        cmpi.w  #3,BKO_MATCH_MODE
+        bne.s   .bs_sort
+        lea     SB2_RED0.l,a0
         movea.l -$4fbc(a4),a1
+        moveq   #1,d3                   ; remap flag = 1 (index 13 -> 12!)
+        bsr.w   .bs_add_team
+        bra.s   .bs_sort
+
+.bs_add_team:
         moveq   #8,d7
 .bs_blp:btst.b  #7,$22(a0)
         bne.s   .bs_bnx
         cmpi.w  #16,d6
-        bcc.s   .bs_sort
+        bcc.s   .bs_at_r
+        move.w  (a1),d1                 ; KO2 world_x (interpolated!)
+        addi.w  #160,d1                 ; map_x top-left = world_x + 176 - 16
+        move.w  $4(a1),d2               ; KO2 world_y (interpolated!)
+        addi.w  #48,d2                  ; map_y top-left = world_y + 64 - 16
+        ; Viewport cull (320x200 camera + 32px margin) so Mode 3's 18+ sprites fit in 16 slots!
+        move.w  d1,d4
+        sub.w   STE_CUR_WX(pc),d4
+        cmpi.w  #-32,d4
+        ble.s   .bs_bnx
+        cmpi.w  #320,d4
+        bge.s   .bs_bnx
+        move.w  d2,d4
+        sub.w   STE_CUR_WY(pc),d4
+        cmpi.w  #-32,d4
+        ble.s   .bs_bnx
+        cmpi.w  #PITCH_VIS_H,d4
+        bge.s   .bs_bnx
         move.w  $20(a0),d0
         cmpi.w  #147,d0
         bcs.s   .bs_bok
         moveq   #0,d0
 .bs_bok:move.w  d0,(a2)+
-        move.w  (a1),d1                 ; KO2 world_x (interpolated!)
-        addi.w  #160,d1                 ; map_x top-left = world_x + 176 - 16
         move.w  d1,(a2)+
-        move.w  $4(a1),d1               ; KO2 world_y (interpolated!)
-        addi.w  #48,d1                  ; map_y top-left = world_y + 64 - 16
-        move.w  d1,(a2)+
-        clr.w   (a2)+
+        move.w  d2,(a2)+
+        move.w  d3,(a2)+                ; 0 = pal13, 1 = pal12 (13->12 remap!)
         addq.w  #1,d6
 .bs_bnx:lea     SB2_P_STRIDE(a0),a0
         lea     $186(a1),a1
         dbra    d7,.bs_blp
+.bs_at_r:
+        rts
 
 .bs_sort:
         move.w  d6,BKO_SPR32_CNT
@@ -1823,11 +2162,11 @@ bko_record_blue_touch:
         cmpi.w  #9,d0
         bcc.s   .rbt_r
         mulu.w  #$186,d0
-        movea.l -$4fbc(a4),a5
+        movea.l BKO_SB2_TEAM_HDR(pc),a0
+        movea.l (a0),a5
         adda.l  d0,a5
         move.l  a5,-$4ef4(a4)
-        lea     -$4fbc(a4),a0           ; last-touch team = Team B (Blue)
-        lea     -$5012(a4),a1           ; opponent / restart-awarded team = Team A (KO2)
+        movea.l BKO_KO2_TEAM_HDR(pc),a1 ; opponent / restart-awarded team
         jsr     $01e6e6.l
 .rbt_r: movem.l (sp)+,d0/a0-a1/a5
         rts
@@ -1837,7 +2176,8 @@ bko_record_blue_touch:
 bko_sync_deadball_spr32:
         movem.l d0-d2/a0-a3/a5-a6,-(sp)
         lea     SB2_BLUE0.l,a0
-        movea.l -$4fbc(a4),a1
+        movea.l BKO_SB2_TEAM_HDR(pc),a1
+        movea.l (a1),a1
         lea     BKO_PREV_BX(pc),a2
         lea     BKO_PREV_BY(pc),a3
         lea     BKO_CURR_BX(pc),a5
@@ -1946,12 +2286,52 @@ bko_apply_sb2_side:
         lea     SB2_P_STRIDE(a1),a1
         dbra    d1,.ass_lp
         eori.b  #4,d0                   ; Red attacks opposite end from Blue!
+        ; In Mode 3 (SB2 vs SB2), populate full symmetric zones/homes/handlers for Red too!
+        cmpi.w  #3,BKO_MATCH_MODE
+        beq.s   .ass_r_full
         lea     SB2_RED0.l,a1
         moveq   #8,d1
 .ass_rlp:
         move.b  d0,$46(a1)
         lea     SB2_P_STRIDE(a1),a1
         dbra    d1,.ass_rlp
+        movem.l (sp)+,d0-d7/a0-a6
+        rts
+.ass_r_full:
+        tst.b   d0
+        beq.s   .ass_rn
+        lea     bko_sb2_defend_north(pc),a0
+        bra.s   .ass_rgo
+.ass_rn:lea     bko_sb2_defend_south(pc),a0
+.ass_rgo:
+        lea     SB2_RED0.l,a1
+        moveq   #8,d1
+.ass_rfl:
+        move.w  (a0)+,$2e(a1)
+        move.w  (a0)+,$30(a1)
+        move.w  (a0)+,d0
+        move.w  d0,$36(a1)
+        move.w  (a0)+,d2
+        move.w  d2,$38(a1)
+        add.w   d2,d0
+        asr.w   #1,d0
+        move.w  d0,$32(a1)
+        move.w  (a0)+,d0
+        move.w  d0,$3a(a1)
+        move.w  (a0)+,d2
+        move.w  d2,$3c(a1)
+        add.w   d2,d0
+        asr.w   #1,d0
+        move.w  d0,$34(a1)
+        move.w  (a0)+,d0
+        move.b  d0,$46(a1)
+        andi.b  #$c8,$22(a1)
+        bclr.b  #0,$22(a1)              ; enable native Red AI in Mode 3!
+        clr.l   $18(a1)
+        clr.b   $1f(a1)
+        move.l  (SB2_SIM_BASE+$2c).l,$8(a1)
+        lea     SB2_P_STRIDE(a1),a1
+        dbra    d1,.ass_rfl
         movem.l (sp)+,d0-d7/a0-a6
         rts
 
@@ -2038,20 +2418,26 @@ bko_hud_flash:
         rts
 
 bko_pinball_is_blue:
-        ; Returns d7.w = 1 if Team B (Speedball 2 / Blue) last touched, 0 if Team A (KO2 / Red)
-        ; Also syncs SB2_LAST_THROW so SB2 electro/dome logic knows the true owner!
+        ; Returns d7.w = 1 if SB2_BLUE side last touched, 0 if SB2_RED side last touched.
+        ; Modes 0/1: Team B = Blue, Team A = Red. Modes 2/3: Team A = Blue, Team B = Red.
+        cmpi.w  #2,BKO_MATCH_MODE
+        bge.s   .pib_flip
         lea     -$4fbc(a4),a0
         cmpa.l  -$4f3e(a4),a0
         beq.s   .pib_b
-        moveq   #0,d7
+.pib_r: moveq   #0,d7
         move.l  #SB2_RED0,(SB2_LAST_THROW).l
         rts
+.pib_flip:
+        lea     -$5012(a4),a0
+        cmpa.l  -$4f3e(a4),a0
+        bne.s   .pib_r
 .pib_b: moveq   #1,d7
         move.l  #SB2_BLUE0,(SB2_LAST_THROW).l
         rts
 
 bko_pinball_award:
-        ; d1.w = base points, d7.w = 0 (Team A / Red) or 1 (Team B / Blue)
+        ; d1.w = base points, d7.w = 0 (Red) or 1 (Blue)
         movem.l d0-d7/a0-a6,-(sp)
         lea     SB2_SCORE_R.l,a0
         tst.w   d7
@@ -2701,7 +3087,22 @@ bko_gk_gkick_ball:
 
 bko_walkout_pos:
         move.w  #4,$c(a5)
-        move.w  (a3)+,d1
+        ; Strictly enforce 9-player walkout for Speedball 2 teams (slots 9 & 10 stay inactive!)
+        cmpi.w  #2,d7                   ; dbra counts 10..0 -> d7<=1 means slots 9 or 10!
+        bge.s   .wop_go
+        lea     -$5012(a4),a0
+        cmpa.l  a0,a1
+        bne.s   .wop_tb
+        movea.l -$16fa(a4),a0
+        bra.s   .wop_chk
+.wop_tb:movea.l -$16f6(a4),a0
+.wop_chk:
+        cmpa.l  #0,a0
+        beq.s   .wop_go
+        cmpi.b  #$ff,$16(a0)
+        bne.s   .wop_go
+        clr.w   $c(a5)                  ; hide SB2 slots 9 & 10 during walkout!
+.wop_go:move.w  (a3)+,d1
         addi.w  #152,d1                 ; center walkout inside 640px steel deck!
         move.w  (a3)+,d2
         jmp     $01f756.l
@@ -2854,3 +3255,723 @@ bko_human_clamp:
         ble.s   .hc_ret
         move.w  #$3b8,(a5)
 .hc_ret:rts
+
+; ===========================================================================
+; Brutal Kick Off Meta-Game Overhaul
+;   - Single Game: BRIGHTON & HOVE (KO2) vs BRUTAL DELUXE (SB2)
+;   - League / Cup / Int. Friendly (8 teams):
+;       0: BRIGHTON       (KO2, Blue/White stripes)
+;       1: ENGLAND        (KO2, int1.sqd)
+;       2: ITALY          (KO2, copied from slot 4 int5.sqd)
+;       3: GERMANY        (KO2, int4.sqd)
+;       4: BRUTAL DELUXE  (SB2, Electric Blue $0147)
+;       5: REVOLVER       (SB2, Cyan-Teal $0075)
+;       6: STEEL FURY     (SB2, Crimson $0711)
+;       7: SUPER NASHWAN  (SB2, Imperial Gold $0750)
+;   - Authentic Speedball 2 & Brighton player names via $014b80 hook
+;   - Practice team selector (Kick Off 2 vs Speedball 2)
+;   - Mode 0 (KO2vKO2) & Mode 3 (SB2vSB2) runtime helpers
+; ===========================================================================
+
+bko_sb2_pal_tbl:
+        dc.w    $0147                   ; 0: BRUTAL DELUXE (electric blue)
+        dc.w    $0075                   ; 1: REVOLVER (cyan-teal)
+        dc.w    $0711                   ; 2: STEEL FURY (crimson red)
+        dc.w    $0750                   ; 3: SUPER NASHWAN (imperial gold)
+
+str_bko_bri_full:       dc.b    "BRIGHTON & HOVE",0
+str_bko_bri_short:      dc.b    "BRIGHTON",0
+str_bko_bd:             dc.b    "BRUTAL DELUXE",0
+str_bko_rev:            dc.b    "REVOLVER",0
+str_bko_sf:             dc.b    "STEEL FURY",0
+str_bko_sn:             dc.b    "SUPER NASHWAN",0
+str_prac_ko2:           dc.b    "KICK OFF 2",0
+str_prac_sb2:           dc.b    "SPEEDBALL 2",0
+                        even
+
+; Authentic Speedball 2 player name indices (extracted from work/sb2_live_ram.bin)
+bko_roster_bd:  dc.b    0,1,2,3,4,5,6,7,8,9,10,9,11,0
+bko_roster_rev: dc.b    12,13,14,15,16,17,18,19,20,21,22,21,23,0
+bko_roster_sf:  dc.b    29,27,26,28,25,24,23,22,21,16,15,19,14,0
+bko_roster_sn:  dc.b    16,26,22,21,15,18,27,29,14,23,24,19,13,0
+                even
+
+bko_sb2_names:
+        dc.l    sbn_0,sbn_1,sbn_2,sbn_3,sbn_4,sbn_5,sbn_6,sbn_7,sbn_8,sbn_9
+        dc.l    sbn_10,sbn_11,sbn_12,sbn_13,sbn_14,sbn_15,sbn_16,sbn_17,sbn_18,sbn_19
+        dc.l    sbn_20,sbn_21,sbn_22,sbn_23,sbn_24,sbn_25,sbn_26,sbn_27,sbn_28,sbn_29
+sbn_0:  dc.b    "BARRY",0
+sbn_1:  dc.b    "COLIN",0
+sbn_2:  dc.b    "JUSTIN",0
+sbn_3:  dc.b    "NIGEL",0
+sbn_4:  dc.b    "DARREN",0
+sbn_5:  dc.b    "GRAHAM",0
+sbn_6:  dc.b    "ARNOLD",0
+sbn_7:  dc.b    "ROBIN",0
+sbn_8:  dc.b    "TREVOR",0
+sbn_9:  dc.b    "STUART",0
+sbn_10: dc.b    "GORDON",0
+sbn_11: dc.b    "KEVIN",0
+sbn_12: dc.b    "JAMS",0
+sbn_13: dc.b    "NORMAN",0
+sbn_14: dc.b    "CAZA",0
+sbn_15: dc.b    "WEISS",0
+sbn_16: dc.b    "GARRIK",0
+sbn_17: dc.b    "ROSCOPP",0
+sbn_18: dc.b    "MONTEZ",0
+sbn_19: dc.b    "SHORN",0
+sbn_20: dc.b    "QUISS",0
+sbn_21: dc.b    "QUAID",0
+sbn_22: dc.b    "ROCCO",0
+sbn_23: dc.b    "LUTHOR",0
+sbn_24: dc.b    "JENSON",0
+sbn_25: dc.b    "COOPER",0
+sbn_26: dc.b    "STAVIA",0
+sbn_27: dc.b    "MIDIA",0
+sbn_28: dc.b    "SELINE",0
+sbn_29: dc.b    "BODINI",0
+        even
+
+bko_ko2_names:
+        dc.l    skn_0,skn_1,skn_2,skn_3,skn_4,skn_5,skn_6,skn_7,skn_8,skn_9
+        dc.l    skn_10,skn_11,skn_12
+skn_0:  dc.b    "P.Keeley",0
+skn_1:  dc.b    "G.Chivers",0
+skn_2:  dc.b    "I.Chapman",0
+skn_3:  dc.b    "S.Gatting",0
+skn_4:  dc.b    "N.Bissett",0
+skn_5:  dc.b    "M.Barham",0
+skn_6:  dc.b    "R.Wilkins",0
+skn_7:  dc.b    "J.Byrne",0
+skn_8:  dc.b    "G.Nelson",0
+skn_9:  dc.b    "K.Bremner",0
+skn_10: dc.b    "M.Small",0
+skn_11: dc.b    "R.Codner",0
+skn_12: dc.b    "D.Dublin",0
+        even
+
+; ---------------------------------------------------------------------------
+; bko_on_match_start ($0160c8): Reset active engine state on every match entry
+; ---------------------------------------------------------------------------
+bko_on_match_start:
+        clr.w   BKO_SB2_ACTIVE
+        clr.l   BKO_SUPPRESS_A
+        clr.l   BKO_SUPPRESS_B
+        clr.w   BKO_MATCH_MODE
+        move.w  #-1,BKO_SB2_SIDE
+        movem.l d2-d7/a0-a6,-(sp)
+        move.l  a0,-$16fa(a4)
+        jmp     $0160d0.l
+
+; ---------------------------------------------------------------------------
+; bko_get_player_name ($014b80): Custom Speedball 2 ($FF) & Brighton ($FE) names
+; ---------------------------------------------------------------------------
+bko_get_player_name:
+        movem.l d0-d7/a0-a2,-(sp)
+        move.b  (a5),d1
+        cmpi.b  #$ff,d1
+        beq.s   .gpn_sb2
+        cmpi.b  #$fe,d1
+        beq.s   .gpn_ko2
+        move.l  (a5),d0
+        jmp     $014b86.l
+.gpn_sb2:
+        moveq   #0,d0
+        move.b  3(a5),d0
+        cmpi.w  #30,d0
+        bcs.s   .gpn_s_ok
+        moveq   #0,d0
+.gpn_s_ok:
+        lsl.w   #2,d0
+        lea     bko_sb2_names(pc),a0
+        movea.l 0(a0,d0.w),a0
+        bra.s   .gpn_cp
+.gpn_ko2:
+        moveq   #0,d0
+        move.b  3(a5),d0
+        cmpi.w  #13,d0
+        bcs.s   .gpn_k_ok
+        moveq   #0,d0
+.gpn_k_ok:
+        lsl.w   #2,d0
+        lea     bko_ko2_names(pc),a0
+        movea.l 0(a0,d0.w),a0
+.gpn_cp:lea     -$32b4(a4),a3
+        movea.l a3,a1
+.gpn_cl:move.b  (a0)+,(a1)+
+        bne.s   .gpn_cl
+        movem.l (sp)+,d0-d7/a0-a2
+        rts
+
+; ---------------------------------------------------------------------------
+; bko_init_all_teams ($010114): Single Game + 4 KO2 / 4 SB2 League & Cup roster
+; ---------------------------------------------------------------------------
+bko_init_all_teams:
+        jsr     $010a2e.l               ; original KO2 loader for 8 teams at -$4450(a4)
+        movem.l d0-d7/a0-a6,-(sp)
+
+        ; 1. Single Game defaults: Team A = BRIGHTON & HOVE, Team B = BRUTAL DELUXE
+        lea     -$4c94(a4),a0
+        lea     str_bko_bri_full(pc),a1
+        bsr.w   bko_apply_ko2_brighton
+
+        lea     -$4876(a4),a0
+        lea     str_bko_bd(pc),a1
+        lea     bko_roster_bd(pc),a2
+        moveq   #0,d0                   ; team_id = 0 (Electric Blue $0147)
+        moveq   #0,d1                   ; solid armored kit
+        moveq   #1,d2                   ; bright blue
+        moveq   #4,d3                   ; white trim
+        bsr.w   bko_apply_sb2_team
+
+        ; 2. League / Cup / Int. Friendly 8-team array at -$4450(a4), stride $41e
+        movea.l -$4450(a4),a6
+        cmpa.l  #0,a6
+        beq.w   .iat_done
+
+        ; Copy Slot 0 (ENGLAND) -> Slot 1 BEFORE overwriting Slot 0 with BRIGHTON!
+        movea.l a6,a0
+        lea     (1*$41e)(a6),a1
+        move.w  #($41e/2-1),d0
+.iat_en:move.w  (a0)+,(a1)+
+        dbra    d0,.iat_en
+
+        ; Copy Slot 4 (ITALY) -> Slot 2 BEFORE overwriting Slot 4! (Slot 3=GERMANY kept!)
+        lea     (4*$41e)(a6),a0
+        lea     (2*$41e)(a6),a1
+        move.w  #($41e/2-1),d0
+.iat_it:move.w  (a0)+,(a1)+
+        dbra    d0,.iat_it
+
+        ; Slot 0: BRIGHTON (KO2, Blue & White stripes)
+        movea.l a6,a0
+        lea     str_bko_bri_short(pc),a1
+        bsr.w   bko_apply_ko2_brighton
+
+        ; Slot 4: BRUTAL DELUXE (SB2 id=0, Electric Blue)
+        lea     (4*$41e)(a6),a0
+        lea     str_bko_bd(pc),a1
+        lea     bko_roster_bd(pc),a2
+        moveq   #0,d0
+        moveq   #0,d1
+        moveq   #1,d2
+        moveq   #4,d3
+        bsr.w   bko_apply_sb2_team
+
+        ; Slot 5: REVOLVER (SB2 id=1, Cyan-Teal)
+        lea     (5*$41e)(a6),a0
+        lea     str_bko_rev(pc),a1
+        lea     bko_roster_rev(pc),a2
+        moveq   #1,d0
+        moveq   #0,d1
+        moveq   #3,d2
+        moveq   #4,d3
+        bsr.w   bko_apply_sb2_team
+
+        ; Slot 6: STEEL FURY (SB2 id=2, Crimson)
+        lea     (6*$41e)(a6),a0
+        lea     str_bko_sf(pc),a1
+        lea     bko_roster_sf(pc),a2
+        moveq   #2,d0
+        moveq   #0,d1
+        moveq   #10,d2
+        moveq   #5,d3
+        bsr.w   bko_apply_sb2_team
+
+        ; Slot 7: SUPER NASHWAN (SB2 id=3, Imperial Gold)
+        lea     (7*$41e)(a6),a0
+        lea     str_bko_sn(pc),a1
+        lea     bko_roster_sn(pc),a2
+        moveq   #3,d0
+        moveq   #0,d1
+        moveq   #12,d2
+        moveq   #7,d3
+        bsr.w   bko_apply_sb2_team
+
+.iat_done:
+        movem.l (sp)+,d0-d7/a0-a6
+        rts
+
+; ---------------------------------------------------------------------------
+; bko_protect_options_team ($0105f0): Keep Brighton/Brutal Deluxe after Options reload
+; ---------------------------------------------------------------------------
+bko_protect_options_team:
+        movea.l a2,a3
+        move.w  d7,d0
+        jsr     $014ebe.l
+        jsr     -$7ff2(a4)
+        movem.l d0-d3/a0-a2,-(sp)
+        lea     -$4c94(a4),a0
+        cmpa.l  a0,a2
+        bne.s   .pot_b
+        lea     str_bko_bri_full(pc),a1
+        bsr.w   bko_apply_ko2_brighton
+        bra.s   .pot_r
+.pot_b: lea     -$4876(a4),a0
+        cmpa.l  a0,a2
+        bne.s   .pot_r
+        lea     str_bko_bd(pc),a1
+        lea     bko_roster_bd(pc),a2
+        moveq   #0,d0
+        moveq   #0,d1
+        moveq   #1,d2
+        moveq   #4,d3
+        bsr.w   bko_apply_sb2_team
+.pot_r: movem.l (sp)+,d0-d3/a0-a2
+        jmp     $0105fc.l
+
+; Helper: copy team name (a1 -> a0, 20B NUL-padded)
+bko_copy_team_name:
+        movem.l d0/a0-a1,-(sp)
+        moveq   #19,d0
+.ctn_z: clr.b   0(a0,d0.w)
+        dbra    d0,.ctn_z
+        moveq   #18,d0
+.ctn_c: move.b  (a1)+,d1
+        beq.s   .ctn_r
+        move.b  d1,(a0)+
+        dbra    d0,.ctn_c
+.ctn_r: movem.l (sp)+,d0/a0-a1
+        rts
+
+; Helper: tag a $41e team struct as Brighton & Hove Albion ($FE name seeds + Blue/White kit)
+bko_apply_ko2_brighton:
+        movem.l d0-d3/a0-a3,-(sp)
+        bsr.s   bko_copy_team_name
+        move.w  #1,$418(a0)             ; vertical stripes
+        move.w  #1,$41a(a0)             ; bright blue
+        move.w  #4,$41c(a0)             ; white
+        move.w  $14(a0),d2
+        ble.s   .akb_r
+        subq.w  #1,d2
+        lea     $16(a0),a3
+.akb_lp:moveq   #0,d0
+        move.b  $15(a3),d0
+        andi.w  #$0f,d0
+        bsr.w   bko_shirt_to_idx        ; 1..11 -> 0..10, 12 -> 11, 14 -> 12
+        ori.l   #$fe000000,d0
+        move.l  d0,(a3)
+        lea     $2a(a3),a3
+        dbra    d2,.akb_lp
+.akb_r: movem.l (sp)+,d0-d3/a0-a3
+        rts
+
+; Helper: tag a $41e team struct as Speedball 2 ($FF name seeds + team_id + armor stats)
+bko_apply_sb2_team:
+        movem.l d0-d5/a0-a3,-(sp)
+        bsr.s   bko_copy_team_name
+        move.w  d1,$418(a0)
+        move.w  d2,$41a(a0)
+        move.w  d3,$41c(a0)
+        move.b  d0,d4                   ; save team_id (0..3)
+        move.w  $14(a0),d5
+        ble.s   .ast_r
+        subq.w  #1,d5
+        lea     $16(a0),a3
+.ast_lp:moveq   #0,d0
+        move.b  $15(a3),d0
+        andi.w  #$0f,d0
+        bsr.s   bko_shirt_to_idx
+        moveq   #0,d1
+        move.b  0(a2,d0.w),d1           ; authentic SB2 name index (0..29)
+        move.l  #$ff000000,d0
+        moveq   #0,d2
+        move.b  d4,d2
+        swap    d2
+        or.l    d2,d0
+        or.l    d1,d0
+        move.l  d0,(a3)                 ; $FF, team_id, $00, name_idx
+        ; Reflect cyborg athletic stats on KO2 team sheet / stats screens
+        move.b  #$c0,$0a(a3)            ; pace
+        move.b  #$c0,$0b(a3)            ; stamina
+        move.b  #$c0,$0c(a3)            ; fitness
+        move.b  #$c8,$0e(a3)            ; aggression
+        move.b  #$c8,$10(a3)            ; shooting
+        move.b  #$c0,$11(a3)            ; passing
+        move.b  #$c0,$12(a3)            ; control
+        move.b  #$dc,$13(a3)            ; GK skill
+        lea     $2a(a3),a3
+        dbra    d5,.ast_lp
+.ast_r: movem.l (sp)+,d0-d5/a0-a3
+        rts
+
+bko_shirt_to_idx:
+        cmpi.w  #1,d0
+        blt.s   .s2i_0
+        cmpi.w  #11,d0
+        ble.s   .s2i_sub
+        cmpi.w  #12,d0
+        beq.s   .s2i_11
+        cmpi.w  #14,d0
+        beq.s   .s2i_12
+.s2i_0: moveq   #0,d0
+        rts
+.s2i_sub:
+        subq.w  #1,d0
+        rts
+.s2i_11:moveq   #11,d0
+        rts
+.s2i_12:moveq   #12,d0
+        rts
+
+; ---------------------------------------------------------------------------
+; bko_practice_menu ($01063c): Choose KICK OFF 2 or SPEEDBALL 2 for Practice!
+; ---------------------------------------------------------------------------
+bko_practice_menu:
+        lea     -$7e06(a4),a2           ; "ko4.men"
+        jsr     $01408c.l
+        ; Re-label boxes 11/12/21/22 cleanly using KO2's own box-fill + text draw
+        moveq   #11,d0
+        lea     str_prac_ko2(pc),a3
+        bsr.s   .pm_btn
+        moveq   #12,d0
+        lea     str_prac_sb2(pc),a3
+        bsr.s   .pm_btn
+        moveq   #21,d0
+        lea     str_bko_bri_short(pc),a3
+        bsr.s   .pm_btn
+        moveq   #22,d0
+        lea     str_bko_bd(pc),a3
+        bsr.s   .pm_btn
+        ; Let player select 11 (KICK OFF 2) or 12 (SPEEDBALL 2)
+        moveq   #11,d0
+        add.w   BKO_PRAC_SB2(pc),d0
+        moveq   #11,d1
+        moveq   #1,d2
+        moveq   #12,d3
+        jsr     $012688.l
+        subi.w  #11,d0
+        andi.w  #1,d0
+        move.w  d0,BKO_PRAC_SB2
+        ; Restore normal ko4.men for 1P/2P + Up/Down pitch selection
+        lea     -$7e06(a4),a2
+        jsr     $01408c.l
+        jmp     $010644.l
+.pm_btn:jsr     $0142c4.l
+        jsr     $01444e.l
+        jmp     $013e94.l
+
+; ---------------------------------------------------------------------------
+; bko_practice_teams ($0106c2): Swap Team A/B when practicing as Speedball 2
+; ---------------------------------------------------------------------------
+bko_practice_teams:
+        tst.w   BKO_PRAC_SB2
+        beq.s   .pt_ko2
+        ; Copy selected joystick/tactics from Brighton slot -> Brutal Deluxe slot
+        lea     -$4c94+$406(a4),a2
+        lea     -$4876+$406(a4),a3
+        moveq   #8,d0
+.pt_cp: move.w  (a2)+,(a3)+
+        dbra    d0,.pt_cp
+        lea     -$4876(a4),a0           ; Team A = Brutal Deluxe (SB2!)
+        lea     -$4c94(a4),a1           ; Team B = Brighton (lone GK!)
+        jmp     $0106ca.l
+.pt_ko2:lea     -$4c94(a4),a0           ; Team A = Brighton (KO2!)
+        lea     -$4876(a4),a1           ; Team B = Brutal Deluxe (lone GK!)
+        jmp     $0106ca.l
+
+; ---------------------------------------------------------------------------
+; Mode 0 (KO2 vs KO2): render North Steel Bounce Dome sprite only
+; ---------------------------------------------------------------------------
+bko_build_spr32_dome_only:
+        movem.l d0-d1/a2,-(sp)
+        lea     BKO_SPR32_LIST.l,a2
+        moveq   #0,d0
+        btst.b  #7,(SB2_DOME_N+$22).l
+        bne.s   .bdo_wr
+        move.w  (SB2_DOME_N+$20).l,d1
+        cmpi.w  #147,d1
+        bcs.s   .bdo_ok
+        move.w  #135,d1
+.bdo_ok:move.w  d1,(a2)+
+        move.w  (SB2_DOME_N+$14).l,d1
+        addi.w  #296,d1
+        move.w  d1,(a2)+
+        move.w  (SB2_DOME_N+$16).l,d1
+        addi.w  #168,d1
+        move.w  d1,(a2)+
+        clr.w   (a2)+
+        moveq   #1,d0
+.bdo_wr:move.w  d0,BKO_SPR32_CNT
+        movem.l (sp)+,d0-d1/a2
+        rts
+
+; ---------------------------------------------------------------------------
+; Mode 3 (SB2 vs SB2): Deadball sync for BOTH Blue (Team A) & Red (Team B)
+; ---------------------------------------------------------------------------
+bko_sync_deadball_spr32_both:
+        movem.l d0-d2/a0-a3/a5-a6,-(sp)
+        lea     SB2_BLUE0.l,a0
+        movea.l -$5012(a4),a1
+        lea     BKO_PREV_BX(pc),a2
+        lea     BKO_PREV_BY(pc),a3
+        lea     BKO_CURR_BX(pc),a5
+        lea     BKO_CURR_BY(pc),a6
+        bsr.s   .sdb_one
+        lea     SB2_RED0.l,a0
+        movea.l -$4fbc(a4),a1
+        lea     BKO_PREV_RX(pc),a2
+        lea     BKO_PREV_RY(pc),a3
+        lea     BKO_CURR_RX(pc),a5
+        lea     BKO_CURR_RY(pc),a6
+        bsr.s   .sdb_one
+        movem.l (sp)+,d0-d2/a0-a3/a5-a6
+        rts
+.sdb_one:
+        moveq   #8,d0
+.sdbo:  move.w  (a1),d1
+        subi.w  #BKO_S_X0,d1
+        move.w  d1,$14(a0)
+        move.w  d1,(a2)+
+        move.w  d1,(a5)+
+        move.w  $4(a1),d1
+        subi.w  #120,d1
+        move.w  d1,$16(a0)
+        move.w  d1,(a3)+
+        move.w  d1,(a6)+
+        move.w  $8(a1),d1
+        andi.w  #7,d1
+        move.b  d1,$1e(a0)
+        tst.w   $a(a1)
+        beq.s   .sdbo_st
+        lsl.w   #2,d1
+        addi.w  #16,d1
+        move.w  BKO_OVL_TICK(pc),d2
+        add.w   d0,d2
+        add.w   d0,d2
+        lsr.w   #2,d2
+        andi.w  #3,d2
+        add.w   d2,d1
+.sdbo_st:
+        move.w  d1,$20(a0)
+        lea     SB2_P_STRIDE(a0),a0
+        lea     $186(a1),a1
+        dbra    d0,.sdbo
+        rts
+
+; ---------------------------------------------------------------------------
+; Mode 3 (SB2 vs SB2): 25 Hz native dual-team SB2 sim + 50 Hz interpolation
+; ---------------------------------------------------------------------------
+bko_open_play_tick_m3:
+        lea     KO2_A4.l,a4
+        eori.w  #1,BKO_SIM_PHASE
+        tst.w   BKO_SIM_PHASE
+        beq.w   .m3_odd
+
+        ; 1. Sync camera
+        move.w  STE_CUR_WX(pc),d0
+        subi.w  #312,d0
+        cmpi.w  #-136,d0
+        bge.s   .m3_cx0
+        move.w  #-136,d0
+.m3_cx0:cmpi.w  #456,d0
+        ble.s   .m3_cx1
+        move.w  #456,d0
+.m3_cx1:move.w  d0,(SB2_CAM_X).l
+        move.w  STE_CUR_WY(pc),d0
+        subi.w  #184,d0
+        bge.s   .m3_cy0
+        moveq   #0,d0
+.m3_cy0:cmpi.w  #1120,d0
+        ble.s   .m3_cy1
+        move.w  #1120,d0
+.m3_cy1:move.w  d0,(SB2_CAM_Y).l
+
+        ; 2. Translate Team A -> sb2_joy1 (bit 0) and Team B -> sb2_joy2 (bit 1)
+        move.l  -$5012+$12(a4),d0
+        lea     (SB2_SIM_BASE+$24).l,a3
+        moveq   #0,d2
+        bsr.w   .m3_joy
+        move.l  -$4fbc+$12(a4),d0
+        lea     (SB2_SIM_BASE+$25).l,a3
+        moveq   #1,d2
+        bsr.w   .m3_joy
+
+        ; 3. Step REAL Speedball 2 simulation natively for BOTH teams!
+        clr.w   BKO_CANCEL_MEDIC
+        movem.l d0-d7/a0-a6,-(sp)
+        jsr     (SB2_SIM_BASE+$00).l
+        movem.l (sp)+,d0-d7/a0-a6
+        lea     KO2_A4.l,a4
+        addq.l  #1,BKO_DBG_TICKS
+
+        ; Floor-token timer expiry
+        tst.b   (SB2_STATE+$2c4c).l
+        beq.s   .m3_tok0
+        addq.w  #1,BKO_TOK_SUB
+        cmpi.w  #25,BKO_TOK_SUB
+        blt.s   .m3_tok_ok
+        clr.w   BKO_TOK_SUB
+        subq.b  #1,(SB2_STATE+$2c4c).l
+        bne.s   .m3_tok_ok
+        movem.l d0-d7/a0-a6,-(sp)
+        jsr     (SB2_SIM_BASE+$28).l
+        movem.l (sp)+,d0-d7/a0-a6
+        lea     KO2_A4.l,a4
+        bra.s   .m3_tok_ok
+.m3_tok0:
+        clr.w   BKO_TOK_SUB
+.m3_tok_ok:
+
+        ; 4. Sync SB2_BALL -> KO2 ball & clear KO2 carrier pointers
+        clr.l   -$5012+4(a4)
+        clr.l   -$4fbc+4(a4)
+        move.w  (SB2_BALL+$14).l,d0
+        addi.w  #BKO_S_X0,d0
+        move.w  d0,-$16d4(a4)
+        clr.w   -$16d2(a4)
+        move.w  (SB2_BALL+$16).l,d0
+        addi.w  #120,d0
+        move.w  d0,-$16d0(a4)
+        clr.w   -$16ce(a4)
+        move.w  (SB2_BALL+$18).l,d0
+        ext.l   d0
+        asl.l   #8,d0
+        asl.l   #7,d0
+        move.l  d0,-$16c8(a4)
+        move.w  (SB2_BALL+$1a).l,d0
+        ext.l   d0
+        asl.l   #8,d0
+        asl.l   #7,d0
+        move.l  d0,-$16c4(a4)
+        move.l  (SB2_CARR).l,d0
+        beq.s   .m3_loose
+        move.w  #1,BKO_BALL_OWNER
+        move.w  #10,-$16cc(a4)
+        clr.w   -$16ca(a4)
+        clr.l   -$16c0(a4)
+        cmpi.l  #SB2_BLUE_END,d0
+        bcc.s   .m3_rcarr
+        move.l  d0,BKO_LAST_BLUE_CARR
+        clr.l   BKO_LAST_RED_CARR
+        lea     -$5012(a4),a0
+        move.l  a0,-$4f3e(a4)
+        bra.s   .m3_mir
+.m3_rcarr:
+        move.l  d0,BKO_LAST_RED_CARR
+        clr.l   BKO_LAST_BLUE_CARR
+        lea     -$4fbc(a4),a0
+        move.l  a0,-$4f3e(a4)
+        bra.s   .m3_mir
+.m3_loose:
+        clr.w   BKO_BALL_OWNER
+.m3_mir:
+        ; 5. Mirror Blue -> Team A (-$5012, radar=4) & Red -> Team B (-$4fbc, radar=2)
+        move.w  #4,-$ecc(a4)
+        lea     SB2_BLUE0.l,a0
+        movea.l -$5012(a4),a5
+        lea     BKO_PREV_BX(pc),a1
+        lea     BKO_PREV_BY(pc),a2
+        lea     BKO_CURR_BX(pc),a3
+        lea     BKO_CURR_BY(pc),a6
+        bsr.w   .m3_mir_one
+        move.w  #2,-$ecc(a4)
+        lea     SB2_RED0.l,a0
+        movea.l -$4fbc(a4),a5
+        lea     BKO_PREV_RX(pc),a1
+        lea     BKO_PREV_RY(pc),a2
+        lea     BKO_CURR_RX(pc),a3
+        lea     BKO_CURR_RY(pc),a6
+        bsr.w   .m3_mir_one
+        bsr.w   bko_build_spr32_list
+        bra.w   bko_sync_ovl16
+
+.m3_odd:
+        lea     SB2_BLUE0.l,a0
+        movea.l -$5012(a4),a6
+        lea     BKO_CURR_BX(pc),a3
+        lea     BKO_CURR_BY(pc),a5
+        bsr.w   .m3_odd_one
+        lea     SB2_RED0.l,a0
+        movea.l -$4fbc(a4),a6
+        lea     BKO_CURR_RX(pc),a3
+        lea     BKO_CURR_RY(pc),a5
+        bsr.w   .m3_odd_one
+        ; Keep KO2 ball synced to active SB2 carrier on odd VBLs so it never jitters!
+        tst.w   BKO_BALL_OWNER
+        beq.s   .m3o_nb
+        move.l  BKO_LAST_BLUE_CARR(pc),d0
+        bne.s   .m3o_bsync
+        move.l  BKO_LAST_RED_CARR(pc),d0
+        beq.s   .m3o_nb
+.m3o_bsync:
+        movea.l d0,a0
+        move.w  $14(a0),d1
+        addi.w  #BKO_S_X0,d1
+        move.w  d1,-$16d4(a4)
+        move.w  $16(a0),d1
+        addi.w  #120,d1
+        move.w  d1,-$16d0(a4)
+        move.w  #10,-$16cc(a4)
+.m3o_nb:bsr.w   bko_build_spr32_list
+        bra.w   bko_sync_ovl16
+
+.m3_joy:tst.l   d0
+        beq.s   .m3_jcpu
+        bclr.b  d2,(SB2_MODE).l
+        movea.l d0,a2
+        moveq   #0,d1
+        move.w  (a2),d0
+        bmi.s   .m3_jf
+        andi.w  #7,d0
+        lea     bko_dir_to_joy(pc),a0
+        move.b  0(a0,d0.w),d1
+.m3_jf: tst.w   2(a2)
+        bpl.s   .m3_jw
+        ori.b   #$80,d1
+.m3_jw: move.b  d1,(a3)
+        rts
+.m3_jcpu:
+        bset.b  d2,(SB2_MODE).l
+        clr.b   (a3)
+        rts
+
+.m3_mir_one:
+        moveq   #8,d7
+.m3m_lp:move.w  (a3),d2
+        move.w  (a6),d3
+        move.w  $14(a0),d0
+        move.w  $16(a0),d1
+        move.w  d0,(a3)+
+        move.w  d1,(a6)+
+        move.w  d2,(a1)+
+        move.w  d3,(a2)+
+        add.w   d0,d2
+        asr.w   #1,d2
+        add.w   d1,d3
+        asr.w   #1,d3
+        addi.w  #BKO_S_X0,d2
+        addi.w  #120,d3
+        move.w  d2,(a5)
+        move.w  d3,$4(a5)
+        move.b  $1e(a0),d2
+        andi.w  #7,d2
+        move.w  d2,$8(a5)
+        move.w  #1,$c(a5)
+        btst.b  #7,$22(a0)
+        beq.s   .m3m_rad
+        clr.w   $c(a5)
+.m3m_rad:
+        movem.l d0-d7/a0-a6,-(sp)
+        move.w  -$ecc(a4),d6
+        jsr     $01fcbe.l
+        movem.l (sp)+,d0-d7/a0-a6
+        lea     SB2_P_STRIDE(a0),a0
+        lea     $186(a5),a5
+        dbra    d7,.m3m_lp
+        clr.w   $c(a5)
+        clr.w   ($186+$c)(a5)
+        rts
+
+.m3_odd_one:
+        moveq   #8,d7
+.m3o_lp:move.w  (a3)+,d0
+        move.w  (a5)+,d1
+        addi.w  #BKO_S_X0,d0
+        addi.w  #120,d1
+        move.w  d0,(a6)
+        move.w  d1,$4(a6)
+        lea     $186(a6),a6
+        lea     SB2_P_STRIDE(a0),a0
+        dbra    d7,.m3o_lp
+        rts

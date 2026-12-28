@@ -47,6 +47,7 @@ SCRATCH_FLIP    equ     $0ea000         ; 2 KB boot scratch (flipped rival sourc
 SCRATCH_PAIR    equ     $0ea800         ; 2 KB boot scratch (in-place pair packing)
 SCRATCH_SHIFT   equ     $0eb000         ; 4 KB boot scratch (shifted 5-byte staging)
 POOL_1M_LIMIT   equ     $0e2700         ; End of 1 MB free pre-shift pool (actual end ~$0e11e0; $0e2700-1024=$0e2300 leaves 4.3 KB margin)
+GAME_SSP        equ     $0e2700         ; 1 KB+ game Supervisor stack ($0e2300..$0e26ff on 1 MB; 9.9 KB $0e0000..$0e26ff on 2 MB; pre-dec never touches M10_LUT_BASE $0e2700)
 M10_LUT_BASE    equ     $0e2700         ; 2,304 B (9x256 B) road_setup (d0*m+5)//10 LUT ($0e2700..$0e2fff)
 STEEP_LUT_BASE  equ     $0e3000         ; 1,024 B (256x4 B) road_interp steep DDA LUT ($0e3000..$0e33ff)
 M4_LUT_BASE     equ     $0e3400         ; 1 KB byte->4-plane mask LUT ($0e3400..$0e37ff)
@@ -2802,6 +2803,12 @@ rt_boot_finish:
         dbra    d0,.nop_15ce
         move.w  #$5c79,$0022d4.w        ; addq.w #3 -> addq.w #6, $157e6.l (exact tempo at 100 Hz)
 
+        ; (ae) Relocate game Supervisor stack ($0300 -> GAME_SSP $0e2700) & raise IKBD SR ($2300 -> $2500)
+        ;      so level-4 VBL (2MB DMA mixer) never preempts Timer C/IKBD and ISP has >=1 KB (9.9 KB on 2 MB).
+        move.w  #$4ef9,$001498.w
+        move.l  #RT_BASE+(rt_init_ssp-rt_start),$00149a.w
+        move.w  #$2500,$001852.w
+
         ; Initialize Phase 2D/2E state
         clr.b   RT_BASE+(rt_tc_odd-rt_start)
         clr.l   RT_BASE+(rt_rival_zmask-rt_start)
@@ -4840,7 +4847,7 @@ rt_hclip_xcol:
 .be_blit:
         tst.b   $fffffa1b.w
         beq.s   .be_hog
-        cmpi.w  #20,d4
+        cmpi.w  #8,d4
         bls.s   .be_hog
         bsr.w   rt_blit_8pass_nh
         bra.s   .be_next
@@ -4975,7 +4982,7 @@ rt_hclip_xcol:
 .bo_blit:
         tst.b   $fffffa1b.w
         beq.s   .bo_hog
-        cmpi.w  #12,d4
+        cmpi.w  #5,d4
         bls.s   .bo_hog
         bsr.w   rt_blit_8pass_nh
         bra.s   .bo_next
@@ -5492,7 +5499,7 @@ rt_clear_playfield:
         move.w  d1,BLT_Y_COUNT.w
         tst.b   $fffffa1b.w
         beq.s   .cb_p23_hog
-        cmpi.w  #10,d1
+        cmpi.w  #1,d1
         bls.s   .cb_p23_hog
         move.b  #$80,BLT_LINE_NUM.w
 .cb_p23_w0:
@@ -6797,7 +6804,7 @@ rt_road_outer:
 ; Keeps exact 200 Hz $7870 delta clock; cuts Timer C overhead in half.
 ; ---------------------------------------------------------------------------
 rt_timerc:
-        move.w  #$2300,sr               ; allow Timer B (ISRA bit 0) preemption
+        move.w  #$2500,sr               ; allow MFP level-6 Timer B / IKBD preemption, mask VBL level-4
         addq.b  #1,$007870.w            ; exact 200 Hz race-speed delta clock
         bchg.b  #0,RT_BASE+(rt_tc_odd-rt_start)
         beq.s   .tc_even                ; 100 Hz even tick -> full game + YM
@@ -7296,7 +7303,8 @@ rt_road_fill:
         lea     (a0,d0.w),a3
         move.w  2(a5,d4.w),(a0,d1.w)    ; right mask
         move.w  2(a2,d3.w),(a3)         ; left mask
-        sub.w   d1,d0                   ; -8,-16,...,-152
+        sub.w   d1,d0                   ; -8,-16,...,-152 (negative iff d0 < d1)
+        bpl.s   .rf_slide_end           ; crossed edges (d0 > d1): masks written, skip slide!
         asr.w   #1,d0                   ; -4,-8,...,-76
         jmp     .rf_slide_end+4(pc,d0.w)
         move.w  d5,144(a3)
@@ -7359,6 +7367,10 @@ rt_road_fill:
         move.w  #$0300,sr
         movea.l (sp)+,a4
         rts
+.rfb_cross:
+        move.w  2(a5,d4.w),(a0,d1.w)
+        move.w  2(a2,d3.w),(a0,d0.w)
+        bra.s   .rfb_next
 .rfb_lp:
         lea     -160(a0),a0
         move.w  (a6)+,d3
@@ -7373,6 +7385,7 @@ rt_road_fill:
         move.w  (a5,d4.w),d1            ; right word offset (0,8,...,152)
         cmp.w   d1,d0
         beq.s   .rfb_same
+        bhi.s   .rfb_cross              ; crossed edges (d0 > d1): write masks only, NEVER Blitter!
         sub.w   d0,d1                   ; span_bytes (8,16,...,152)
         cmpi.w  #32,d1                  ; >= 5 words -> Blitter!
         bhs.s   .rfb_blt
@@ -8008,6 +8021,12 @@ rt_acia_clean:
 .rac_m: move.b  #$bf,$fffffa11.w        ; clear MFP ACIA ISRB bit 6
         bset    #6,$fffffa15.l          ; original $172c instruction
         rts
+
+rt_init_ssp:
+        lea     GAME_SSP,sp
+        lea     $0900.w,a0
+        move.l  a0,usp
+        jmp     $0014a2.w
 
 ; ---------------------------------------------------------------------------
 ; Resident runtime variables (relocated inside RT_BASE)

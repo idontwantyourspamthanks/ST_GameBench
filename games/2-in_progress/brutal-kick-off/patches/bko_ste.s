@@ -20,6 +20,7 @@ BKO_STK32_A     equ     $0ab000         ; 256B (16 x 16B restore stack)
 BKO_STK32_B     equ     $0ab100         ; 256B
 BKO_STK32_C     equ     $0ab200         ; 256B
 BKO_SPR32_LIST  equ     $0ab300         ; 128B (16 x 8B active 32x32 draw requests)
+BKO_REM_P0      equ     $0ab380         ; 128B (32 x 4B Plane-0 13->12 remap scratch)
 
 STE_SND_PRELOAD equ     $19d000         ; 76 KB BKOSND.SND ($19d000..$1affff, 22,376B used)
 BKO_PIT_BUF     equ     $17a000         ; 64,544B active hybrid BKOPITx.STE ($17a000..$189c1f)
@@ -827,7 +828,11 @@ ste_vbl_end:
         move.w  #$0000,$ffff8252.w              ; 9: black outline / boots
         move.w  #$0446,$ffff8254.w              ; 10: crisp steel armor / Team B score
         move.w  #$0777,$ffff8256.w              ; 11: bright chrome white
-        move.w  #$0147,$ffff825a.w              ; 13: Brutal Deluxe electric blue
+        move.w  BKO_SB2_PAL13(pc),$ffff825a.w   ; 13: primary SB2 team armor color
+        cmpi.w  #3,BKO_MATCH_MODE
+        bne.s   .ve_p12ok
+        move.w  BKO_SB2_PAL12(pc),$ffff8258.w   ; 12: rival SB2 team armor color (Mode 3)
+.ve_p12ok:
         move.w  #$0556,$ffff825c.w              ; 14: mid chrome / steel
         move.w  #$0111,$ffff825e.w              ; 15: dark charcoal shadow (clean on steel & grass!)
 
@@ -1022,8 +1027,16 @@ ste_draw2_clip:
 ste_draw_id:
         tst.w   BKO_SB2_ACTIVE
         beq.s   .di_ko2
-        ; Suppress KO2's native 16x16 Team B sprites (drawn as 32x32 Brutal Deluxe cyborgs!)
-        move.l  BKO_TEAM_B_CACHE(pc),d2
+        ; Suppress KO2's native 16x16 sprites for any Speedball 2 team(s)!
+        move.l  BKO_SUPPRESS_A(pc),d2
+        beq.s   .di_chk_sb
+        cmpa.l  d2,a3
+        bcs.s   .di_chk_sb
+        addi.l  #(11*$186),d2
+        cmpa.l  d2,a3
+        bcs.s   .di_skip
+.di_chk_sb:
+        move.l  BKO_SUPPRESS_B(pc),d2
         beq.s   .di_chk_ball
         cmpa.l  d2,a3
         bcs.s   .di_chk_ball
@@ -3245,8 +3258,13 @@ ste_after_kit_load:
         move.w  #$0446,-$4f18(a4)
         move.w  #$0777,-$4f06(a4)        ; 11: bright chrome white
         move.w  #$0777,-$4f16(a4)
-        move.w  #$0147,-$4f02(a4)        ; 13: Brutal Deluxe electric blue
-        move.w  #$0147,-$4f12(a4)
+        move.w  BKO_SB2_PAL13(pc),-$4f02(a4) ; 13: primary SB2 team armor color
+        move.w  BKO_SB2_PAL13(pc),-$4f12(a4)
+        cmpi.w  #3,BKO_MATCH_MODE
+        bne.s   .akl_p12ok
+        move.w  BKO_SB2_PAL12(pc),-$4f04(a4) ; 12: rival SB2 team armor color (Mode 3)
+        move.w  BKO_SB2_PAL12(pc),-$4f14(a4)
+.akl_p12ok:
         move.w  #$0556,-$4f00(a4)        ; 14: mid chrome / steel
         move.w  #$0556,-$4f10(a4)
         move.w  #$0111,-$4efe(a4)        ; 15: dark charcoal shadow
@@ -3596,7 +3614,7 @@ bko_bk_draw_spr32:
         move.b  d5,(a3)+
         move.w  d2,(a3)+
         move.w  4(a2),(a3)+
-        clr.w   (a3)+
+        move.w  6(a5),(a3)+             ; +14: flags (1 = remap armor color 13 -> 12!)
         addq.w  #1,d6
         cmpi.w  #16,d6
         bcc.s   .d32_go
@@ -3704,6 +3722,34 @@ bko_bk_draw_spr32:
         ; OR P0/P1/P2 (skipping empty planes!)
         btst    #0,d2
         beq.s   .d32_np0
+        tst.w   14(a6)                  ; rival SB2 cyborg (remap color 13 -> 12)?
+        beq.s   .d32_p0_nrm
+        ; Build 128B Plane-0 scratch buffer: p0' = p0 & ~(p2 & ~p1 & p0)
+        movem.l d0-d3/a2-a3,-(sp)
+        lea     (a1),a2
+        lea     BKO_REM_P0.l,a3
+        move.w  d4,d0
+        subq.w  #1,d0
+.d32_rm:move.l  4(a2),d1                ; P0
+        move.l  8(a2),d2                ; P1
+        not.l   d2                      ; ~P1
+        and.l   12(a2),d2               ; P2 & ~P1
+        and.l   d1,d2                   ; P2 & ~P1 & P0 (pixels == index 13!)
+        not.l   d2
+        and.l   d2,d1                   ; clear P0 where index == 13 -> index 12!
+        move.l  d1,(a3)+
+        lea     16(a2),a2
+        dbra    d0,.d32_rm
+        movem.l (sp)+,d0-d3/a2-a3
+        move.w  #2,-2(a0)               ; SRC_YINC = 2 (4B/row packed scratch!)
+        lea     BKO_REM_P0.l,a2
+        move.l  a2,(a0)
+        move.l  a4,14(a0)
+        move.w  d4,20(a0)
+        move.b  d7,24(a0)
+        move.w  #14,-2(a0)              ; restore SRC_YINC = 14
+        bra.s   .d32_np0
+.d32_p0_nrm:
         lea     4(a1),a2
         move.l  a2,(a0)
         move.l  a4,14(a0)

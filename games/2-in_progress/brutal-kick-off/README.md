@@ -16,7 +16,22 @@
 - **Simultaneous Dual-Chip Audio**:
   - All 17 Kick Off 2 Amiga PCM samples via STE 8-bit DMA (`BKOSND.SND`).
   - Relocated Speedball 2 YM2149 PSG SFX engine running simultaneously on VBL (`psgcheck.py`: 0 violations, 0 warnings; YM2149 reg 7 direction bits 6/7 atomically restored after KO2's parallel-port joystick read).
+- **Loading Screen (`KICKOFF2.PCH`)**: custom flicker-free 320×200 Atari STE PhotoChrome artwork (`assets/loading_screen.png` -> `tools/build_loading_screen.py`, flags `$83c1`, per-scanline 16-color STE palette) depicting **BRUTAL KICK OFF** with a discreet `enhanced by dad_prg v1.0` credit in the bottom-right corner.
 - **Title Screen Credit**: discreet `brutal kick off - enhanced by dad_prg v1.0` credit in the upper-right of the title screen.
+
+## Meta-Game, Teams & Match Modes
+
+- **Single Game Defaults**: **BRIGHTON & HOVE** (Kick Off 2, Blue & White vertical stripes, 11 players: `P.KEELEY`, `G.CHIVERS`, `I.CHAPMAN`, `S.GATTING`, `N.BISSETT`, `M.BARHAM`, `R.WILKINS`, `J.BYRNE`, `G.NELSON`, `K.BREMNER`, `M.SMALL`, plus subs `R.CODNER`, `D.DUBLIN`) vs **BRUTAL DELUXE** (Speedball 2, Electric Blue `$0147`, 9 active players: `BARRY`, `COLIN`, `JUSTIN`, `NIGEL`, `DARREN`, `GRAHAM`, `ARNOLD`, `ROBIN`, `TREVOR`, plus subs `STUART`, `GORDON`, `KEVIN`). Options reloads automatically preserve these named teams.
+- **The League, The Cup & Int. Friendly (4 KO2 + 4 SB2 teams)**:
+  - **Kick Off 2 (11 players)**: `BRIGHTON`, `ENGLAND`, `ITALY`, `GERMANY`.
+  - **Speedball 2 (9 players)**: `BRUTAL DELUXE` (`$0147` Electric Blue), `REVOLVER` (`$0075` Cyan-Teal), `STEEL FURY` (`$0711` Crimson), `SUPER NASHWAN` (`$0750` Imperial Gold) — each with authentic Speedball 2 star rosters (`JAMS`, `NORMAN`, `CAZA`, `WEISS`, `GARRIK`, `ROSCOPP`, `MONTEZ`, `SHORN`, `QUISS`, `QUAID`, `ROCCO`, `LUTHOR`, `JENSON`, `COOPER`, `STAVIA`, `MIDIA`, `SELINE`, `BODINI`).
+- **Unified 4-Mode Match Dispatcher (`$01f8d2`)**:
+  - **Mode 0 — KO2 vs KO2** (11v11 native Kick Off 2 on the hybrid Steel/Grass pitch, with Bounce Dome + 50 Hz North Steel pinball elements and 10-pt goals).
+  - **Mode 1 — KO2 vs SB2** (11 Kick Off 2 vs 9 Speedball 2 cyborgs).
+  - **Mode 2 — SB2 vs KO2** (9 Speedball 2 cyborgs as Home Team A vs 11 Kick Off 2 footballers as Away Team B).
+  - **Mode 3 — SB2 vs SB2** (9v9 native dual-team `SB2SIM.SB2` co-execution with viewport culling and Plane-0 `13 -> 12` rival armor remap so both teams wear distinct signature colors).
+- **Strict 9-Player Speedball 2 Count**: Speedball 2 teams strictly deactivate slots 9 and 10 across walkout, deadball, radar, and open play while Kick Off 2 teams field all 11 players.
+- **Practice / Training Team Selector**: Choosing **PRACTICE** opens a native two-team selector letting you play as **KICK OFF 2** (`BRIGHTON`, 11 players vs lone GK) or **SPEEDBALL 2** (`BRUTAL DELUXE`, 9 cyborgs controlled by J1 vs lone GK).
 
 ## 2 MB+ STE Memory Map
 
@@ -27,8 +42,9 @@
 | `$094000` | `SB2STA.SB2` | 24,064 B | Pristine rebased Speedball 2 state snapshot |
 | `$0a5000` | `BKOSPR16.SPR` | 23,040 B | 90 × 256 B 16×16 Speedball 2 sprite slots |
 | `$0ab300` | `BKO_SPR32_LIST` | 128 B | Active 32×32 sprite draw queue (16 × 8 B) |
+| `$0ab380` | `BKO_REM_P0` | 128 B | Plane-0 `13 -> 12` rival armor color remap scratch buffer (Mode 3) |
 | `$0c0000` | K2LA stager | — | Boot-time asset loader stub installed by patched `FILES/K2LA` |
-| `$16a000` | `BKOSTE.STE` | 16,678 B | Main hybrid engine, Timer B split, 32×32 Blitter & dual-engine bridge (max 64 KB) |
+| `$16a000` | `BKOSTE.STE` | 24,406 B | Main hybrid engine, Timer B split, 32×32 Blitter, meta-game & 4-mode bridge (max 64 KB) |
 | `$17a000` | `BKO_PIT_BUF` | 64,544 B | Active hybrid pitch (`BKOPIT0..3.STE` loaded on match start) |
 | `$18a000` | `BKOSPR32.SPR` | 76,544 B | 147 × 512 B plane-grouped 32×32 Brutal Deluxe sprites (+ 1,280 B header) |
 | `$19d000` | `BKOSND.SND` | 22,376 B | 17 Kick Off 2 Amiga PCM samples for STE DMA playback |
@@ -58,7 +74,7 @@ Requires a **2 MB+ Atari STE, Mega STE, or Falcon 030** (TOS 1.62 / 2.06 / 4.02)
 ## Build, Package & Record
 
 ```sh
-python3 tools/bkopatch.py         # rebuilds BKOPIT0..3.STE, BKOSPR32/16.SPR, BKOSND.SND, SB2SIM/STA.SB2, BKOSTE.STE -> build/game/
+python3 tools/bkopatch.py         # rebuilds BKOPIT0..3.STE, BKOSPR32/16.SPR, BKOSND.SND, SB2SIM/STA.SB2, KICKOFF2.PCH, BKOSTE.STE -> build/game/
 bash tools/package.sh             # builds dist/BrutalKickOff_v1.0_HD.zip and standalone 8 MB dist/BrutalKickOff_v1.0_VHD.zip
 python3 tools/record_ai_match.py  # records a 50 fps AI-vs-AI match with dual-chip audio
 ```

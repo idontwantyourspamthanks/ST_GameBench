@@ -38,6 +38,7 @@ import json
 import os
 import re
 import shutil
+import socket
 import subprocess
 import sys
 import tempfile
@@ -166,6 +167,9 @@ class Hatari:
             if Path(f"/tmp/.X11-unix/X{display}").exists():
                 break
             time.sleep(0.1)
+        if self.xvfb.poll() is not None:
+            Path(f"/tmp/.mw2harness-display-{display}").unlink(missing_ok=True)
+            raise RuntimeError(f"Xvfb :{display} exited early with code {self.xvfb.returncode}")
         self.strict = strict
         self.psg_kept = self.R / "psg_kept.trace"
         self._psgproc = None
@@ -478,6 +482,14 @@ class Hatari:
                     Path(f"/tmp/.X11-unix/X{n}").unlink(missing_ok=True)
             if Path(f"/tmp/.X11-unix/X{n}").exists():
                 continue
+            sock = socket.socket(socket.AF_UNIX, socket.SOCK_STREAM)
+            try:
+                sock.connect(f"\0/tmp/.X11-unix/X{n}")
+                continue
+            except OSError:
+                pass
+            finally:
+                sock.close()
             claim = f"/tmp/.mw2harness-display-{n}"      # shared with the Midwinter 2 harness
             try:
                 fd = os.open(claim, os.O_CREAT | os.O_EXCL | os.O_WRONLY)

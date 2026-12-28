@@ -146,6 +146,8 @@ jt_music_init:      bra.w   dd_music_init_hook  ; +80
 jt_sfx_load:        bra.w   dd_sfx_load_hook    ; +84
 jt_sfx_play:        bra.w   dd_sfx_play_hook    ; +88
 jt_spawn_hook:      bra.w   dd_spawn_hook       ; +92
+jt_cru_depack:      bra.w   dd_cru_depack       ; +96
+jt_ste_pal_flush:   bra.w   dd_ste_pal_flush    ; +100
 
 ; ============================================================================
 ; Non-HOG Blitter Launch (blocks <= 16 lines so IKBD ACIA never overruns)
@@ -2327,6 +2329,148 @@ dd_sfx_play_hook:
         movem.l d0/a5,-(a7)
         movea.l $020386.l,a5
         jmp     $02031c.l
+
+; ============================================================================
+; +96: PPLZ LZSS Depacker Hook at $011e30 (16 bytes replaced)
+; Supports 'PPLZ' ($50504c5a) LZSS assets for smaller HAGA cache footprint &
+; faster loading, while falling back cleanly to original 'Vice'/Huffman CRU.
+; Entry: a6 = source buffer, a3 = destination buffer (32,034 B Degas PI1)
+; Format: 'PPLZ' (4B) + u32 uncompressed_len (4B) + LZSS stream:
+;   flag byte (LSB first): 0 = literal byte, 1 = match (b0, b1):
+;     off = (((b0 & 0x0f) << 8) | b1) + 1 (1..4096)
+;     len = (b0 >> 4) + 3 (3..18)
+; ============================================================================
+dd_cru_depack:
+        move.l  (a6),d7
+        cmpi.l  #$50504333,d7           ; 'PPC3'? (DP-optimal C3 byte-aligned LZSS)
+        beq.s   .ppc3
+        cmpi.l  #$50504c5a,d7           ; 'PPLZ'?
+        beq.s   .pplz
+        cmpi.l  #$56696365,d7           ; original 'Vice' check
+        bne.s   .orig_nv
+        addq.l  #4,a6
+.orig_nv:
+        jmp     $00011e40.l
+
+.ppc3:
+        movem.l d0-d7/a0-a6,-(a7)
+        addq.l  #4,a6                   ; skip 'PPC3'
+.c3_lp: moveq   #0,d0
+        move.b  (a6)+,d0
+        beq.s   .c3_done                ; 0 = end of stream
+        bmi.s   .c3_mat
+        subq.w  #1,d0                   ; 1..127 literals
+.c3_lt: move.b  (a6)+,(a3)+
+        dbra    d0,.c3_lt
+        bra.s   .c3_lp
+.c3_mat:
+        move.w  d0,d1
+        andi.w  #$003f,d1               ; cnt = c & 0x3f
+        btst    #6,d0
+        bne.s   .c3_far
+        addq.w  #2,d1                   ; near: copy (cnt+2)+1 bytes -> dbra = cnt+2
+        moveq   #0,d2
+        move.b  (a6)+,d2                ; 1-byte offset (1..255)
+        bra.s   .c3_cp
+.c3_far:
+        addq.w  #3,d1                   ; far: copy (cnt+3)+1 bytes -> dbra = cnt+3
+        moveq   #0,d2
+        move.b  (a6)+,d2
+        lsl.w   #8,d2
+        move.b  (a6)+,d2                ; 2-byte big-endian offset (1..65535)
+.c3_cp:
+        neg.l   d2
+        lea     (a3,d2.l),a4
+.c3_cl: move.b  (a4)+,(a3)+
+        dbra    d1,.c3_cl
+        bra.s   .c3_lp
+.c3_done:
+        movem.l (a7)+,d0-d7/a0-a6
+        rts
+
+.pplz:
+        movem.l d0-d7/a0-a6,-(a7)
+        addq.l  #4,a6                   ; skip magic
+        move.l  (a6)+,d3                ; uncompressed length
+        lea     (a3,d3.l),a0            ; end pointer
+.lz_blk:
+        cmpa.l  a0,a3
+        bcc.s   .lz_done
+        move.b  (a6)+,d1                ; flag byte
+        moveq   #7,d2                   ; 8 tokens per flag byte
+.lz_bit:
+        lsr.b   #1,d1
+        bcs.s   .lz_mat
+        move.b  (a6)+,(a3)+             ; literal
+        cmpa.l  a0,a3
+        bcc.s   .lz_done
+        dbra    d2,.lz_bit
+        bra.s   .lz_blk
+.lz_mat:
+        moveq   #0,d0
+        move.b  (a6)+,d0                ; hi: len-3 (7..4) | off hi (3..0)
+        move.w  d0,d3
+        lsr.w   #4,d3
+        addq.w  #2,d3                   ; (len-3) -> dbra count = len-1
+        andi.w  #$000f,d0
+        lsl.w   #8,d0
+        move.b  (a6)+,d0                ; off lo
+        addq.w  #1,d0                   ; off = 1..4096
+        neg.l   d0
+        lea     (a3,d0.l),a4            ; match src
+.lz_cp:
+        move.b  (a4)+,(a3)+
+        dbra    d3,.lz_cp
+        cmpa.l  a0,a3
+        bcc.s   .lz_done
+        dbra    d2,.lz_bit
+        bra.s   .lz_blk
+.lz_done:
+        movem.l (a7)+,d0-d7/a0-a6
+        rts
+
+; ============================================================================
+; +100: Fade-Safe STE 12-bit Palette Flush Hook at $01ddc8..$01ddeb (36 B)
+; On STE/Mega STE, when $1df8e matches the settled gameplay palette $29248,
+; emit the true 12-bit STE palette words directly to $ff8240 (preserving
+; color 11 skip so HUD/flash $ff8256 stays 100% untouched).
+; ============================================================================
+dd_ste_pal_flush:
+        lea     $0001df8e.l,a0
+        lea     $00ff8240.l,a2
+        tst.b   dd_mach_id
+        beq.s   .pf_copy
+        ; Verify $1df8e matches settled gameplay palette $29248 (16 words)
+        move.l  a1,-(a7)
+        lea     $00029248.l,a1
+        moveq   #7,d0
+.pf_chk:
+        cmpm.l  (a0)+,(a1)+
+        bne.s   .pf_norm
+        dbra    d0,.pf_chk
+        movea.l (a7)+,a1
+        lea     ste_game_pal(pc),a0
+        bra.s   .pf_copy
+.pf_norm:
+        movea.l (a7)+,a1
+        lea     $0001df8e.l,a0
+.pf_copy:
+        moveq   #10,d0
+.pf_l1: move.w  (a0)+,(a2)+
+        dbra    d0,.pf_l1
+        addq.l  #2,a0                   ; skip color 11 ($ff8256)
+        addq.l  #2,a2
+        moveq   #3,d0
+.pf_l2: move.w  (a0)+,(a2)+
+        dbra    d0,.pf_l2
+        jmp     $0001ddec.l
+
+; Default 12-bit STE gameplay palette (overwritten/patched by ddpatch.py from
+; extract_arcade_gfx.py; initial values match original 9-bit ST palette).
+        align   2
+ste_game_pal:
+        dc.w    $0000,$0531,$0ddd,$0fd4,$0642,$0718,$0831,$0333
+        dc.w    $0fd0,$09d2,$0888,$0fff,$0428,$093e,$0518,$0e98
 
 ; ============================================================================
 ; Read-only Pointer Tables

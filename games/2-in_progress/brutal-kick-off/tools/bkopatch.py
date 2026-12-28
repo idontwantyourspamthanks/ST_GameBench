@@ -29,6 +29,7 @@ if str(REPO_TOOLS) not in sys.path:
 from haga_68030 import patch_d15_fic, patch_haga_pmmu_bypass, patch_runme_falcon_stlow
 
 import build_hybrid_sfx
+import build_loading_screen
 import build_sb2_pitch
 import build_sb2_sprites
 import relocate_sb2
@@ -297,6 +298,7 @@ def build() -> None:
     build_sb2_sprites.main()
     build_hybrid_sfx.main()
     relocate_sb2.main()
+    build_loading_screen.main()
 
     bko_bin = assemble(
         ROOT / "patches" / "bko_ste.s",

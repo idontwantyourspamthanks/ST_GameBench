@@ -1,0 +1,18 @@
+{
+  "magic": "0x46495354",
+  "ste_enabled": 1,
+  "cpu_is_020": 0,
+  "has_blitter": 1,
+  "has_hscroll": 1,
+  "play_active": 1,
+  "vbls": 151,
+  "dlogic": 38,
+  "drender": 76,
+  "logic_hz": 12.58,
+  "render_fps": 25.17,
+  "cam_x": {
+    "start": 0,
+    "after_right": 145,
+    "after_left": 0
+  }
+}

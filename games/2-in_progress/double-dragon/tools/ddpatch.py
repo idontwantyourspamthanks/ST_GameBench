@@ -33,6 +33,7 @@ sys.path.insert(0, str(BENCH_DIR / "tools"))
 sys.path.insert(0, str(GAME_DIR / "tools"))
 import pp_depack  # noqa: E402
 import extract_arcade_audio  # noqa: E402
+import extract_arcade_gfx  # noqa: E402
 
 C3_HDR = 32
 DDM_BASE = 0x010000
@@ -185,6 +186,180 @@ def pack_c3(data: bytes, orig_hdr: bytes) -> bytes:
     _, check = unpack_c3(packed)
     assert check == data, "C3 round-trip self-test failed!"
     return packed
+
+
+def unpack_pplz(blob: bytes) -> bytes:
+    """Decode 'PPLZ' LZSS asset (matches dd_cru_depack in patches/dd_ste.s)."""
+    assert blob[:4] == b"PPLZ", f"Expected PPLZ magic, got {blob[:4]!r}"
+    ulen = struct.unpack_from(">I", blob, 4)[0]
+    src = 8
+    out = bytearray()
+    while len(out) < ulen:
+        flags = blob[src]
+        src += 1
+        for _ in range(8):
+            if len(out) >= ulen:
+                break
+            if flags & 1:
+                b0 = blob[src]
+                b1 = blob[src + 1]
+                src += 2
+                ln = (b0 >> 4) + 3
+                off = (((b0 & 0x0F) << 8) | b1) + 1
+                for _ in range(ln):
+                    out.append(out[-off])
+            else:
+                out.append(blob[src])
+                src += 1
+            flags >>= 1
+    assert len(out) == ulen
+    return bytes(out)
+
+
+def pack_pplz(raw: bytes, chain: int = 128) -> bytes:
+    """Lazy-matching hash-chained LZSS encoder matching dd_cru_depack ('PPLZ' magic)."""
+    n = len(raw)
+    out = bytearray(b"PPLZ")
+    out += struct.pack(">I", n)
+    heads: dict[bytes, list[int]] = {}
+
+    def find_best(pos: int) -> tuple[int, int]:
+        if pos + 3 > n:
+            return 0, 0
+        lim = min(18, n - pos)
+        cand = heads.get(raw[pos : pos + 3])
+        if not cand:
+            return 0, 0
+        bl = bo = 0
+        for p in reversed(cand[-chain:]):
+            off = pos - p
+            if off > 4096:
+                break
+            m = 3
+            while m < lim and raw[p + m] == raw[pos + m]:
+                m += 1
+            if m > bl:
+                bl, bo = m, off
+                if m == lim:
+                    break
+        return bl, bo
+
+    def add_pos(pos: int) -> None:
+        if pos + 3 <= n:
+            heads.setdefault(raw[pos : pos + 3], []).append(pos)
+
+    i = 0
+    while i < n:
+        flag_pos = len(out)
+        out.append(0)
+        flags = 0
+        for bit in range(8):
+            if i >= n:
+                break
+            best_len, best_off = find_best(i)
+            # Lazy match: if skipping 1 literal finds a strictly longer match, emit literal!
+            if best_len >= 3 and best_len < 18:
+                add_pos(i)
+                next_len, _ = find_best(i + 1)
+                if next_len > best_len + 1:
+                    best_len = 0
+            if best_len >= 3:
+                flags |= 1 << bit
+                off_m1 = best_off - 1
+                out.append(((best_len - 3) << 4) | ((off_m1 >> 8) & 0x0F))
+                out.append(off_m1 & 0xFF)
+                for k in range(best_len):
+                    add_pos(i + k)
+                i += best_len
+            else:
+                add_pos(i)
+                out.append(raw[i])
+                i += 1
+        out[flag_pos] = flags
+    packed = bytes(out)
+    assert unpack_pplz(packed) == raw, "PPLZ round-trip self-test failed!"
+    return packed
+
+
+def unpack_ppc3(blob: bytes) -> bytes:
+    """Decode 'PPC3' (4B magic + DP-optimal C3 stream)."""
+    assert blob[:4] == b"PPC3", f"Expected PPC3 magic, got {blob[:4]!r}"
+    src = blob[4:]
+    out = bytearray()
+    i = 0
+    while True:
+        c = src[i]
+        i += 1
+        if c == 0:
+            break
+        if c < 0x80:
+            out += src[i : i + c]
+            i += c
+            continue
+        cnt = c & 0x3F
+        if c & 0x40:
+            cnt += 3
+            off = (src[i] << 8) | src[i + 1]
+            i += 2
+        else:
+            cnt += 2
+            off = src[i]
+            i += 1
+        for _ in range(cnt + 1):
+            out.append(out[-off])
+    assert i == len(src)
+    return bytes(out)
+
+
+def pack_ppc3(raw: bytes) -> bytes:
+    packed = b"PPC3" + pack_c3_stream(raw)
+    assert unpack_ppc3(packed) == raw, "PPC3 round-trip self-test failed!"
+    return packed
+
+
+def unpack_cru(data: bytes) -> bytes:
+    """Decompress original Double Dragon Huffman/RLE .CRU (matching $011e30)."""
+    if data[:4] == b"PPC3":
+        return unpack_ppc3(data)
+    if data[:4] == b"PPLZ":
+        return unpack_pplz(data)
+    p = 4 if data[:4] == b"Vice" else 0
+    left = [struct.unpack_from(">h", data, p + i * 2)[0] for i in range(256)]
+    right = [struct.unpack_from(">h", data, p + 512 + i * 2)[0] for i in range(256)]
+    root = left[255]
+    pos = p + 1024
+    bits = 0
+    bit_cnt = 0
+
+    def next_sym() -> int:
+        nonlocal pos, bits, bit_cnt
+        node = root
+        while node >= 0:
+            if bit_cnt == 0:
+                bits = struct.unpack_from(">I", data, pos)[0]
+                pos += 4
+                bit_cnt = 32
+            b = bits & 1
+            bits >>= 1
+            bit_cnt -= 1
+            idx = node >> 1
+            node = right[idx] if b else left[idx]
+        return node & 0xFF
+
+    out = bytearray()
+    while len(out) < 32034:
+        c = next_sym()
+        if c == 0:
+            break
+        if c & 0x80:
+            cnt = c & 0x7F
+            val = next_sym()
+            out.extend([val] * cnt)
+        else:
+            for _ in range(c):
+                out.append(next_sym())
+    assert len(out) == 32034, f"CRU unpack mismatch: {len(out)} != 32034"
+    return bytes(out)
 
 
 def parse_ddd_table(runme: bytes) -> list[tuple[str, int, int]]:
@@ -387,6 +562,12 @@ def patch_ddm(ddm_orig: bytes, ste_bin: bytes) -> bytes:
             jmp_to(jt(5), 26),
             "vbl tb arm -> dd_vbl_tb_arm",
         ),
+        (
+            0x011E30,
+            "2e16bebc56696365660000064dee0004",
+            jmp_to(jt(24), 16),
+            "cru depack -> dd_cru_depack",
+        ),
         (0x0125CE, "287900021de0", jmp_to(jt(6), 6), "restore bg -> dd_restore_bg"),
         (0x01266E, "287900021de0", jmp_to(jt(7), 6), "draw sprite -> dd_draw_sprite"),
         (0x01554C, "103900011e2c", jmp_to(jt(17), 6), "p2 input -> dd_p2_input"),
@@ -396,6 +577,12 @@ def patch_ddm(ddm_orig: bytes, ste_bin: bytes) -> bytes:
         (0x01B07A, "303900021e22", jmp_to(jt(9), 6), "hscroll -> dd_hscroll_hook"),
         (0x01BFA8, "303900021e26", jmp_to(jt(8), 6), "vscroll -> dd_vscroll_hook"),
         (0x01D3AC, "4eb90001f33e", jsr_to(jt(2), 6), "title -> dd_play_exit_title"),
+        (
+            0x01DDC8,
+            "41f90001df8e45f900ff8240700a34d851c8fffc41e8000245ea0002700334d851c8fffc",
+            jmp_to(jt(25), 36),
+            "ste pal flush -> dd_ste_pal_flush",
+        ),
         (0x01E1C8, "2079000220082279000220043e3c1f3f", jmp_to(jt(3), 16), "mission complete -> dd_play_exit_mc"),
         (0x01E574, "22790001eb7a32290000b041", jmp_to(jt(23), 12), "spawn lookahead -> dd_spawn_hook"),
         (0x01FED6, "43f900065f62", jmp_to(jt(4), 6), "init map -> dd_init_map_hook"),
@@ -409,7 +596,7 @@ def patch_ddm(ddm_orig: bytes, ste_bin: bytes) -> bytes:
     return bytes(ddm) + ste_bin
 
 
-def build(out_dir: Path, dump_work: bool = False) -> None:
+def build(out_dir: Path, dump_work: bool = False, use_arcade_gfx: bool = True) -> None:
     assert ORIG_DIR.is_dir(), f"Missing originals directory: {ORIG_DIR}"
 
     # 1. Assemble patches/dd_ste.s & patches/dd_audio.s, build arcade audio blobs
@@ -439,18 +626,50 @@ def build(out_dir: Path, dump_work: bool = False) -> None:
     # 5. Repack FILES/DDM.FIC and self-verify round-trip
     ddm_fic_new = pack_c3(ddm_bytes, orig_hdr)
 
-    # 6. Rebuild FILES/DDD replacing dead .DD tracks with STE DMA engine + arcade music/SFX
+    # 6. Rebuild FILES/DDD replacing dead .DD tracks with STE DMA engine + arcade music/SFX,
+    #    upgrading sprites & level graphics from MAME ddragon.zip (when enabled),
+    #    and packing .CRU assets via 'PPLZ' LZSS for maximum HAGA cache headroom!
     ddd_orig = (ORIG_DIR / "FILES" / "DDD").read_bytes()
-    ddd_new, boot_l1_end = rebuild_ddd(
-        runme,
-        ddd_orig,
-        {
-            "BAR1.DD": audio_bin,
-            "LINK1.DD": arc_sfx,
-            "SCALE.DD": arc_mus,
-            "TWIDDLE.DD": b"\x00" * 16,
-        },
-    )
+    orig_entries = {name: ddd_orig[off : off + size] for name, off, size in parse_ddd_table(bytes(runme))}
+    replacements: dict[str, bytes] = {
+        "BAR1.DD": audio_bin,
+        "LINK1.DD": arc_sfx,
+        "SCALE.DD": arc_mus,
+        "TWIDDLE.DD": b"\x00" * 16,
+    }
+    orig_pi1s = {name: unpack_cru(raw) for name, raw in orig_entries.items() if name.endswith(".CRU")}
+    upgraded_pi1s: dict[str, bytes] = {}
+    if use_arcade_gfx:
+        nw_maps = {
+            n: extract_arcade_gfx.read_nw_map(
+                orig_entries[f"CHR_MIN.NW{n}"],
+                orig_entries[f"HAT_MIN.NW{n}"],
+            )
+            for n in (1, 2, 3, 4, 5)
+        }
+        upgraded_pi1s, gfx_stats = extract_arcade_gfx.build_all_arcade_cru(ddm_orig, orig_pi1s, nw_maps)
+        print(f"Arcade GFX: {len(upgraded_pi1s)} .CRU sheets ready | level tiles={gfx_stats}")
+
+    cru_saved = 0
+    for name, raw_orig in orig_entries.items():
+        if name.endswith(".CRU"):
+            if name in upgraded_pi1s:
+                pi1 = upgraded_pi1s[name]
+                lz = pack_pplz(pi1)
+                c3 = pack_ppc3(pi1)
+                best = c3 if len(c3) <= len(lz) else lz
+                replacements[name] = best
+                cru_saved += len(raw_orig) - len(best)
+            else:
+                pi1 = orig_pi1s[name]
+                lz = pack_pplz(pi1)
+                c3 = pack_ppc3(pi1)
+                best = min((raw_orig, lz, c3), key=len)
+                if best is not raw_orig:
+                    replacements[name] = best
+                    cru_saved += len(raw_orig) - len(best)
+    ddd_new, boot_l1_end = rebuild_ddd(runme, ddd_orig, replacements)
+    print(f"PPLZ .CRU packing delta: {cru_saved:+d} B vs original .CRU sizes")
 
     # 7. Patch the 3 embedded DDM.FIC size longs in unpacked RUNME.TOS
     for off in DDM_SIZE_OFFSETS:
@@ -486,8 +705,9 @@ def main() -> None:
     ap = argparse.ArgumentParser(description="Build patched Double Dragon tree")
     ap.add_argument("--out", type=Path, default=DEFAULT_OUT, help="Output directory (default: build/game)")
     ap.add_argument("--dump-work", action="store_true", help="Dump DDM_patched.bin, RUNME_unpacked.tos, and work/ddd/*")
+    ap.add_argument("--orig-gfx", action="store_true", help="Skip MAME arcade sprite/level upgrades (A/B test)")
     args = ap.parse_args()
-    build(args.out.resolve(), dump_work=args.dump_work)
+    build(args.out.resolve(), dump_work=args.dump_work, use_arcade_gfx=not args.orig_gfx)
 
 
 if __name__ == "__main__":

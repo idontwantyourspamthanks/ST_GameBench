@@ -22,6 +22,7 @@
         "tests/build.py",
         "tools/ddpatch.py",
         "tools/extract_arcade_audio.py",
+        "tools/extract_arcade_gfx.py",
         "patches/dd_ste.s",
         "patches/dd_audio.s",
         "//tools/pp_depack.py"
