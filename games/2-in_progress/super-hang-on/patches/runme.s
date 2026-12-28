@@ -3532,7 +3532,7 @@ rt_tb_flip:
 .tf_tb:
         movem.l d0-d2/a0,-(sp)          ; saved on USP before trap #0
         trap    #0
-        move.w  #$2700,sr
+        move.w  #$2500,sr
 .tf_retry:
         ; Wait only if a previous completed frame is still queued
         tst.b   RT_BASE+(rt_tb_ready-rt_start)
@@ -3568,7 +3568,7 @@ rt_tb_flip:
 .tf_wait_free:
         tst.b   RT_BASE+(rt_tb_ready-rt_start)
         bpl.s   .tf_wait_free
-        move.w  #$2700,sr
+        move.w  #$2500,sr
 .tf_pick:
         moveq   #0,d0
         move.b  rt_tb_hw(pc),d1
@@ -3596,7 +3596,7 @@ rt_tb_flip:
 .tf_wr_lp:
         tst.b   RT_BASE+(rt_tb_ready-rt_start)
         bpl.s   .tf_wr_lp
-        move.w  #$2700,sr
+        move.w  #$2500,sr
         bra.w   .tf_retry
 
 rt_vbl_hook:
@@ -4810,9 +4810,12 @@ rt_hclip_xcol:
         subq.w  #1,d4
         bra.s   .be_tb
 .be_chk_h:
+        tst.b   $fffffa1b.w
+        bne.s   .be_cpu                 ; Timer B armed -> pure CPU (0 bus lock, 2.5x faster!)
         cmpi.w  #10,d4
-        bhs.s   .be_blit
-        ; Short trimmed even column CPU fallback (no extra regs/stack)
+        bhs.s   .be_hog
+.be_cpu:
+        ; Short / Timer-B-active even column CPU path (no extra regs/stack)
         subq.w  #1,d4
 .be_sr:
         move.w  (a0)+,d0
@@ -4843,13 +4846,6 @@ rt_hclip_xcol:
         addq.w  #8,a0
         adda.w  d3,a1
         dbra    d4,.be_sr
-        bra.s   .be_next
-.be_blit:
-        tst.b   $fffffa1b.w
-        beq.s   .be_hog
-        cmpi.w  #8,d4
-        bls.s   .be_hog
-        bsr.w   rt_blit_8pass_nh
         bra.s   .be_next
 .be_hog:
         bsr.w   rt_blit_8pass_hog
@@ -4911,9 +4907,12 @@ rt_hclip_xcol:
 .bo_chk_h:
         tst.w   RT_BASE+(rt_spr_skew-rt_start)
         bne.w   .bo_blit                ; skewed rival ALWAYS uses Blitter (never s=8 CPU fallback!)
+        tst.b   $fffffa1b.w
+        bne.s   .bo_cpu                 ; Timer B armed -> pure CPU (0 bus lock, 2.3x faster!)
         cmpi.w  #8,d4
-        bhs.w   .bo_blit
-        ; Short trimmed odd column CPU fallback (spills d6-d7 cleanly on SSP)
+        bhs.w   .bo_hog
+.bo_cpu:
+        ; Short / Timer-B-active odd column CPU path (spills d6-d7 cleanly on SSP)
         movem.l d6-d7,-(sp)
         addq.l  #1,a1                   ; restore odd dst byte ptr
         lea     M4_LUT_BASE.l,a6
@@ -4982,7 +4981,7 @@ rt_hclip_xcol:
 .bo_blit:
         tst.b   $fffffa1b.w
         beq.s   .bo_hog
-        cmpi.w  #5,d4
+        cmpi.w  #3,d4
         bls.s   .bo_hog
         bsr.w   rt_blit_8pass_nh
         bra.s   .bo_next
@@ -5095,76 +5094,43 @@ rt_blit_8pass_hog:
         rts
 
 rt_blit_8pass_nh:
+        movem.l d1-d3,-(sp)
         lea     BLT_SRC_ADDR.w,a6
-        moveq   #-128,d0                ; non-HOG start (byte = $80, <= 0.5 scanline bus hold)
+        moveq   #-64,d0                 ; HOG start ($c0)
+        moveq   #3,d1                   ; 3 rows/chunk <= 36 cyc (even) / 60 cyc (odd)!
         move.b  #1,23(a6)               ; OP = AND (mask)
-        move.l  a0,(a6)
-        move.l  a1,14(a6)
-        move.w  d4,20(a6)
-        move.b  d0,24(a6)
-.b8_w0: bset.b  #7,24(a6)
-        nop
-        bne.s   .b8_w0
+        bsr.s   .b8_p
         addq.l  #2,a1
-        move.l  a0,(a6)
-        move.l  a1,14(a6)
-        move.w  d4,20(a6)
-        move.b  d0,24(a6)
-.b8_w1: bset.b  #7,24(a6)
-        nop
-        bne.s   .b8_w1
+        bsr.s   .b8_p
         addq.l  #2,a1
-        move.l  a0,(a6)
-        move.l  a1,14(a6)
-        move.w  d4,20(a6)
-        move.b  d0,24(a6)
-.b8_w2: bset.b  #7,24(a6)
-        nop
-        bne.s   .b8_w2
+        bsr.s   .b8_p
         addq.l  #2,a1
-        move.l  a0,(a6)
-        move.l  a1,14(a6)
-        move.w  d4,20(a6)
-        move.b  d0,24(a6)
-.b8_w3: bset.b  #7,24(a6)
-        nop
-        bne.s   .b8_w3
+        bsr.s   .b8_p
         move.b  #7,23(a6)               ; OP = OR (planes 3 -> 0)
         addq.l  #8,a0
-        move.l  a0,(a6)
-        move.l  a1,14(a6)
-        move.w  d4,20(a6)
-        move.b  d0,24(a6)
-.b8_w4: bset.b  #7,24(a6)
-        nop
-        bne.s   .b8_w4
+        bsr.s   .b8_p
         subq.l  #2,a0
         subq.l  #2,a1
-        move.l  a0,(a6)
-        move.l  a1,14(a6)
-        move.w  d4,20(a6)
-        move.b  d0,24(a6)
-.b8_w5: bset.b  #7,24(a6)
-        nop
-        bne.s   .b8_w5
+        bsr.s   .b8_p
         subq.l  #2,a0
         subq.l  #2,a1
-        move.l  a0,(a6)
-        move.l  a1,14(a6)
-        move.w  d4,20(a6)
-        move.b  d0,24(a6)
-.b8_w6: bset.b  #7,24(a6)
-        nop
-        bne.s   .b8_w6
+        bsr.s   .b8_p
         subq.l  #2,a0
         subq.l  #2,a1
-        move.l  a0,(a6)
+        bsr.s   .b8_p
+        movem.l (sp)+,d1-d3
+        rts
+.b8_p:  move.l  a0,(a6)
         move.l  a1,14(a6)
-        move.w  d4,20(a6)
-        move.b  d0,24(a6)
-.b8_w7: bset.b  #7,24(a6)
-        nop
-        bne.s   .b8_w7
+        move.w  d4,d2
+.b8_pl: move.w  d1,d3
+        cmp.w   d3,d2
+        bhs.s   .b8_pg
+        move.w  d2,d3
+.b8_pg: move.w  d3,20(a6)               ; Y_COUNT (1..3)
+        move.b  d0,24(a6)               ; HOG start
+        sub.w   d3,d2
+        bhi.s   .b8_pl
         rts
 
 ; ---------------------------------------------------------------------------
@@ -5369,34 +5335,38 @@ rt_clear_playfield:
         lea     (a1,d0.w),a2
         move.l  a2,BLT_DST_ADDR.w
         move.b  (a3)+,BLT_OP.w
-        tst.b   $fffffa1b.w
-        bne.s   .cb_snh
+        move.b  #$c0,d0
+        or.b    d7,d0
         move.w  d4,d2
+        tst.b   $fffffa1b.w
+        bne.s   .cb_s10_enter
+        move.w  #20,BLT_X_COUNT.w
 .cb_sch:
-        moveq   #40,d3                  ; bottom border: 40-row HOG <= 0.40 ms
+        tst.b   $fffffa1b.w
+        bne.s   .cb_s10_enter
+        moveq   #20,d3                  ; bottom border: 20-row HOG <= 0.20 ms
         cmp.w   d3,d2
         bhs.s   .cb_sch_go
         move.w  d2,d3
 .cb_sch_go:
-        move.w  #20,BLT_X_COUNT.w
         move.w  d3,BLT_Y_COUNT.w
-        move.b  #$c0,d0
-        or.b    d7,d0
         move.b  d0,BLT_LINE_NUM.w
         sub.w   d3,d2
         bhi.s   .cb_sch
         dbra    d5,.cb_sp_lp
         bra.s   .cb_grass
-.cb_snh:
-        move.w  #20,BLT_X_COUNT.w
-        move.w  d4,BLT_Y_COUNT.w
-        move.b  #$80,d0
-        or.b    d7,d0
-        move.b  d0,BLT_LINE_NUM.w       ; Timer B active: non-HOG (<= 0.5 scanline)
-.cb_sw:
-        bset.b  #7,BLT_LINE_NUM.w       ; preserves halftone line in bits 3..0
-        nop
-        bne.s   .cb_sw
+.cb_s10_enter:
+        move.w  #10,BLT_X_COUNT.w       ; Timer B armed: 2x10 words/row (40 cyc max HOG!)
+        lea     BLT_Y_COUNT.w,a2
+        moveq   #1,d3
+        subq.w  #1,d2
+.cb_s10:
+        move.w  d3,(a2)                 ; left 10 words = 40 cyc HOG
+        move.b  d0,4(a2)                ; BLT_LINE_NUM = $c0 | parity
+        move.w  d3,(a2)                 ; right 10 words = 40 cyc HOG (same parity!)
+        move.b  d0,4(a2)
+        eori.b  #1,d0                   ; flip halftone parity for next scanline
+        dbra    d2,.cb_s10
         dbra    d5,.cb_sp_lp
 
         ; --- Lower grass ($83d6 rows from $83d8) ---
@@ -5493,29 +5463,28 @@ rt_clear_playfield:
         dbra    d5,.cb_r_lp
         bra.w   .cb_done
 
-; Clear Planes 2 (a1) and 3 (2(a1)), height d1.w, adaptive HOG/non-HOG
+; Clear Planes 2 (a1) and 3 (2(a1)), height d1.w, HBLANK-safe HOG
 .cb_p23_blit:
         move.l  a1,BLT_DST_ADDR.w
-        move.w  d1,BLT_Y_COUNT.w
         tst.b   $fffffa1b.w
         beq.s   .cb_p23_hog
-        cmpi.w  #1,d1
-        bls.s   .cb_p23_hog
-        move.b  #$80,BLT_LINE_NUM.w
-.cb_p23_w0:
-        bset.b  #7,BLT_LINE_NUM.w
-        nop
-        bne.s   .cb_p23_w0
+        move.w  d1,d2
+        subq.w  #1,d2
+.cb_p23_r0:
+        move.w  #1,BLT_Y_COUNT.w
+        move.b  #$c0,BLT_LINE_NUM.w     ; 1-row HOG <= 80 cyc <= HBLANK
+        dbra    d2,.cb_p23_r0
         addq.l  #2,a1
         move.l  a1,BLT_DST_ADDR.w
-        move.w  d1,BLT_Y_COUNT.w
-        move.b  #$80,BLT_LINE_NUM.w
-.cb_p23_w1:
-        bset.b  #7,BLT_LINE_NUM.w
-        nop
-        bne.s   .cb_p23_w1
+        move.w  d1,d2
+        subq.w  #1,d2
+.cb_p23_r1:
+        move.w  #1,BLT_Y_COUNT.w
+        move.b  #$c0,BLT_LINE_NUM.w
+        dbra    d2,.cb_p23_r1
         rts
 .cb_p23_hog:
+        move.w  d1,BLT_Y_COUNT.w
         move.b  #$c0,BLT_LINE_NUM.w
         addq.l  #2,a1
         move.l  a1,BLT_DST_ADDR.w
@@ -5529,30 +5498,36 @@ rt_clear_playfield:
         lea     (a1,d0.w),a2
         move.l  a2,BLT_DST_ADDR.w
         move.b  (a3)+,BLT_OP.w
-        tst.b   $fffffa1b.w
-        bne.s   .cb_gnh
         move.w  d4,d2
+        tst.b   $fffffa1b.w
+        bne.s   .cb_g10_enter
+        move.w  #20,BLT_X_COUNT.w
 .cb_gch:
-        moveq   #40,d3
+        tst.b   $fffffa1b.w
+        bne.s   .cb_g10_enter
+        moveq   #20,d3                  ; bottom border: 20-row HOG <= 0.20 ms
         cmp.w   d3,d2
         bhs.s   .cb_gch_go
         move.w  d2,d3
 .cb_gch_go:
-        move.w  #20,BLT_X_COUNT.w
         move.w  d3,BLT_Y_COUNT.w
         move.b  #$c0,BLT_LINE_NUM.w
         sub.w   d3,d2
         bhi.s   .cb_gch
         dbra    d5,.cb_gr_planes
         rts
-.cb_gnh:
-        move.w  #20,BLT_X_COUNT.w
-        move.w  d4,BLT_Y_COUNT.w
-        move.b  #$80,BLT_LINE_NUM.w
-.cb_gw:
-        bset.b  #7,BLT_LINE_NUM.w
-        nop
-        bne.s   .cb_gw
+.cb_g10_enter:
+        move.w  #10,BLT_X_COUNT.w       ; Timer B armed: 2x10 words/row (40 cyc max HOG!)
+        lea     BLT_Y_COUNT.w,a2
+        moveq   #1,d3
+        moveq   #-64,d0
+        subq.w  #1,d2
+.cb_g10:
+        move.w  d3,(a2)                 ; left 10 words = 40 cyc HOG
+        move.b  d0,4(a2)                ; BLT_LINE_NUM = $c0
+        move.w  d3,(a2)                 ; right 10 words = 40 cyc HOG
+        move.b  d0,4(a2)
+        dbra    d2,.cb_g10
         dbra    d5,.cb_gr_planes
         rts
 
@@ -7702,10 +7677,15 @@ rt_horizon_copy:
         tst.w   RT_BASE+(rt_ste_blt-rt_start)
         beq.w   .hc_cpu
 
-        ; Plain 8 MHz STE adaptive Blitter copy: HOG (6-row <= 0.48 ms) in border,
-        ; non-HOG restart ($80 + bset #7) while Timer B is armed.
+        ; Plain 8 MHz STE bottom-border Blitter copy: HOG (6-row <= 0.48 ms)
         movem.l d2-d3,-(sp)
         trap    #0
+        tst.b   $fffffa1b.w             ; Timer B armed? Use interruptible CPU movem.l!
+        beq.s   .hcb_sup
+        move.w  #$0300,sr
+        movem.l (sp)+,d2-d3
+        bra.s   .hc_cpu
+.hcb_sup:
         move.w  #2,BLT_SRC_XINC.w
         move.w  d1,d3
         addq.w  #2,d3
@@ -7719,8 +7699,6 @@ rt_horizon_copy:
         clr.b   BLT_SKEW.w
         move.l  a1,BLT_SRC_ADDR.w
         move.l  a0,BLT_DST_ADDR.w
-        tst.b   $fffffa1b.w
-        bne.s   .hcb_nh
         move.w  d0,d2
 .hcb_lp:
         moveq   #6,d3
@@ -7733,15 +7711,6 @@ rt_horizon_copy:
         move.b  #$c0,BLT_LINE_NUM.w
         sub.w   d3,d2
         bhi.s   .hcb_lp
-        bra.s   .hcb_done
-.hcb_nh:
-        move.w  #80,BLT_X_COUNT.w
-        move.w  d0,BLT_Y_COUNT.w
-        move.b  #$80,BLT_LINE_NUM.w     ; non-HOG start
-.hcb_w:
-        bset.b  #7,BLT_LINE_NUM.w
-        nop
-        bne.s   .hcb_w
 .hcb_done:
         movea.l BLT_SRC_ADDR.w,a1
         movea.l BLT_DST_ADDR.w,a0
@@ -8916,7 +8885,7 @@ rt2_sfx_hook:
         movem.l d0-d2,-(sp)
         move.l  RT_BASE+(rt_frame_cnt-rt_start),d2
         sub.l   RT_2MB_EXT+(rt2_last_skid-rt2_start),d2
-        cmpi.l  #30,d2                  ; clean curb/gravel cooldown (never roaring REBOUND!)
+        cmpi.l  #22,d2                  ; clean curb/gravel cooldown (never roaring REBOUND!)
         blo.s   .sh_sk_out
         move.l  RT_BASE+(rt_frame_cnt-rt_start),RT_2MB_EXT+(rt2_last_skid-rt2_start)
         moveq   #2,d0                   ; SKID (low-pass attenuated!)
@@ -8954,7 +8923,7 @@ rt2_sfx_hook:
         cmpi.l  #40,d2                  ; cooldown prevents rapid repeat chime stutter
         blo.s   .sh_cp_out
         move.l  RT_BASE+(rt_frame_cnt-rt_start),RT_2MB_EXT+(rt2_last_chk-rt2_start)
-        moveq   #6,d0                   ; CHECKPOINT (v14_sfx_safety_zone)
+        moveq   #6,d0                   ; CHECKPOINT (YM2151 FM 3-note chime)
         moveq   #4,d1
         bsr.w   rt2_trigger_sfx_ch5
 .sh_cp_out:
@@ -9528,18 +9497,16 @@ rt2_update_engine:
         mulu.w  #351,d0
         addi.l  #44564,d0               ; 0.68x @ 1 km/h -> 2.18x @ 280 -> 2.42x @ 324
 .eu_st:
-        ; Nitro/Turbo rising-edge roar (slot 8) + subtle +6% engine pitch boost
+        ; Nitro/Turbo rising-edge supercharger spool-up (slot 8) + debounced +6% engine pitch boost
         tst.b   $008290.l
         bne.s   .eu_turbo
-        clr.b   RT_2MB_EXT+(rt2_turbo_prev-rt2_start)
-        bra.s   .eu_st1
-.eu_turbo:
-        move.l  d0,d1
-        lsr.l   #4,d1
-        add.l   d1,d0                   ; +1/16 (~+6.25%) pitch boost during Turbo
         tst.b   RT_2MB_EXT+(rt2_turbo_prev-rt2_start)
-        bne.s   .eu_st1
-        st.b    RT_2MB_EXT+(rt2_turbo_prev-rt2_start)
+        beq.s   .eu_st1
+        subq.b  #1,RT_2MB_EXT+(rt2_turbo_prev-rt2_start)
+        bra.s   .eu_boost               ; hold +6.25% boost across $273c..$288c per-frame clear
+.eu_turbo:
+        tst.b   RT_2MB_EXT+(rt2_turbo_prev-rt2_start)
+        bne.s   .eu_hold
         move.l  d0,-(sp)
         move.l  RT_BASE+(rt_frame_cnt-rt_start),d0
         sub.l   RT_2MB_EXT+(rt2_last_nitro-rt2_start),d0
@@ -9547,12 +9514,18 @@ rt2_update_engine:
         blo.s   .eu_tn
         move.l  RT_BASE+(rt_frame_cnt-rt_start),RT_2MB_EXT+(rt2_last_nitro-rt2_start)
         movem.l d1/a1,-(sp)
-        moveq   #8,d0                   ; NITRO roar (v11_sfx_rebound, low-pass)
+        moveq   #8,d0                   ; NITRO supercharger spool-up (band-limited <= 2.4 kHz)
         moveq   #3,d1
         bsr.w   rt2_trigger_sfx_ch5
         movem.l (sp)+,d1/a1
 .eu_tn:
         move.l  (sp)+,d0
+.eu_hold:
+        move.b  #4,RT_2MB_EXT+(rt2_turbo_prev-rt2_start)
+.eu_boost:
+        move.l  d0,d1
+        lsr.l   #4,d1
+        add.l   d1,d0                   ; +1/16 (~+6.25%) pitch boost during Turbo
 .eu_st1:
         cmpi.b  #1,RT_2MB_EXT+(rt2_aud_mode-rt2_start)
         bne.s   .eu_st2

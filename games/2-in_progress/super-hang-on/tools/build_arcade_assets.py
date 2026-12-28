@@ -1066,6 +1066,39 @@ def build_new_skies(main_rom: bytes, font) -> tuple[bytes, list[dict]]:
     return bytes(hdr_offs) + bytes(body), meta
 
 
+def fir_lowpass(vals: list[float], cutoff_hz: float, sr: float = 12517.0, taps: int = 31) -> list[float]:
+    """Symmetric Hamming-windowed sinc FIR low-pass filter with clamped edge reflection."""
+    if taps < 3 or cutoff_hz <= 0.0 or cutoff_hz >= sr * 0.5:
+        return list(vals)
+    if taps % 2 == 0:
+        taps += 1
+    half = taps // 2
+    fc = cutoff_hz / sr
+    kernel = []
+    for k in range(taps):
+        n = k - half
+        sinc = 2.0 * fc if n == 0 else math.sin(2.0 * math.pi * fc * n) / (math.pi * n)
+        win = 0.54 - 0.46 * math.cos(2.0 * math.pi * k / (taps - 1))
+        kernel.append(sinc * win)
+    ksum = sum(kernel)
+    kernel = [c / ksum for c in kernel]
+    n_vals = len(vals)
+    out = [0.0] * n_vals
+    for i in range(n_vals):
+        acc = 0.0
+        for k in range(taps):
+            idx = i + k - half
+            if idx < 0:
+                idx = -idx if -idx < n_vals else 0
+            elif idx >= n_vals:
+                idx = 2 * (n_vals - 1) - idx
+                if idx < 0:
+                    idx = n_vals - 1
+            acc += vals[idx] * kernel[k]
+        out[i] = acc
+    return out
+
+
 def resample_u8_to_s8(
     raw_u8: bytes,
     src_rate: int,
@@ -1075,6 +1108,7 @@ def resample_u8_to_s8(
     fade_out: int = 0,
     target_peak: float = 76.0,
     lowpass_taps: int = 1,
+    fir_cutoff_hz: float = 0.0,
 ) -> bytes:
     """Resample unsigned 8-bit PCM to signed 8-bit PCM at dst_rate with DC removal & balanced gain."""
     n_in = len(raw_u8)
@@ -1103,6 +1137,8 @@ def resample_u8_to_s8(
                 cnt += 1
             smoothed.append(s / cnt)
         vals = smoothed
+    if fir_cutoff_hz > 0.0:
+        vals = fir_lowpass(vals, fir_cutoff_hz, float(dst_rate), taps=31)
     mean = sum(vals) / len(vals)
     vals = [v - mean for v in vals]
     peak = max(1.0, max(abs(v) for v in vals))
@@ -1187,15 +1223,114 @@ def build_arcade_start_beep(z80: bytes, high: bool, target_peak: float = 64.0) -
     return bytes((max(-127, min(127, int(round(v * target_peak / pk)))) & 0xFF) for v in mix)
 
 
+def build_arcade_checkpoint_chime(z80: bytes, target_peak: float = 56.0) -> bytes:
+    """Synthesize authentic Sega YM2151 FM Extended Play / Checkpoint 3-note chime (cmd $85 v2 + cmd $94 v3)."""
+    import build_arcade_music  # noqa: E402
+
+    sr = 12517
+    ptr2 = struct.unpack_from("<H", z80, 0x0AB4 + 1 * 2)[0]
+    ptr3 = struct.unpack_from("<H", z80, 0x0AB4 + 2 * 2)[0]
+    opm2 = build_arcade_music.decode_opm_25(z80[ptr2 : ptr2 + 25])
+    opm3 = build_arcade_music.decode_opm_25(z80[ptr3 : ptr3 + 25])
+
+    dur_s = 0.40
+    n_out = int(round(dur_s * sr)) & ~1  # 5,006 B even length
+    mix = [0.0] * n_out
+    notes = [
+        (0.000, 81, 0.085, 0.90),  # A5
+        (0.095, 85, 0.085, 0.95),  # C#6
+        (0.190, 88, 0.130, 1.00),  # E6
+    ]
+    for delay_s, midi, tau_s, amp in notes:
+        hz = 440.0 * (2.0 ** ((midi - 69) / 12.0))
+        d0 = int(round(delay_s * sr))
+        n_ev = n_out - d0
+        if n_ev <= 0:
+            continue
+        w2 = build_arcade_music.opm_eval(opm2, hz, sr, n_ev, 1.0)
+        w3 = build_arcade_music.opm_eval(opm3, hz, sr, n_ev, 1.0)
+        pk2 = max(1e-6, max(abs(x) for x in w2))
+        pk3 = max(1e-6, max(abs(x) for x in w3))
+        for i in range(n_ev):
+            env = (i / 20.0) if i < 20 else math.exp(-(i - 20) / (tau_s * sr))
+            mix[d0 + i] += (w2[i] / pk2 + 0.35 * (w3[i] / pk3)) * env * amp
+
+    for i in range(96):
+        idx = n_out - 1 - i
+        if idx >= 0:
+            mix[idx] *= i / 96.0
+    mix = fir_lowpass(mix, cutoff_hz=2600.0, sr=float(sr), taps=31)
+    mean = sum(mix) / n_out
+    mix = [v - mean for v in mix]
+    pk = max(1e-6, max(abs(v) for v in mix))
+    return bytes((max(-127, min(127, int(round(v * target_peak / pk)))) & 0xFF) for v in mix)
+
+
+def build_arcade_turbo_boost(banks: list[bytes], target_peak: float = 48.0) -> bytes:
+    """Synthesize clean, band-limited superbike supercharger / turbo spool-up (<= 2.4 kHz for 6 kHz Mono safety)."""
+    sr = 12517
+    dur_s = 0.36
+    n_out = int(round(dur_s * sr)) & ~1  # 4,506 B even length
+
+    # Primary turbine layer (75%): smooth exponential glide 260 Hz -> 940 Hz
+    f0, f1 = 260.0, 940.0
+    turbine = [0.0] * n_out
+    ph = 0.0
+    for i in range(n_out):
+        u = i / max(1, n_out - 1)
+        f = f0 * ((f1 / f0) ** u)
+        ph += 2.0 * math.pi * f / sr
+        w2 = max(0.0, min(1.0, (2400.0 - 2.0 * f) / 600.0))
+        w3 = max(0.0, min(1.0, (2400.0 - 3.0 * f) / 600.0))
+        turbine[i] = math.sin(ph) + 0.42 * math.sin(2.0 * ph) * w2 + 0.18 * math.sin(3.0 * ph) * w3
+    t_rms = math.sqrt(sum(v * v for v in turbine) / n_out)
+
+    # Secondary intake-rush layer (25%): band-passed aerodynamic rush from bank 0 $0400..$2200
+    air_raw = banks[0][0x0400:0x2200]
+    air = []
+    for i in range(n_out):
+        pos = i * (len(air_raw) - 1) / max(1, n_out - 1)
+        i0 = int(pos)
+        if i0 >= len(air_raw) - 1:
+            air.append(float(air_raw[-1]) - 128.0)
+        else:
+            frac = pos - i0
+            air.append((air_raw[i0] * (1.0 - frac) + air_raw[i0 + 1] * frac) - 128.0)
+    air_lo = fir_lowpass(air, 280.0, float(sr), taps=31)
+    air_hi = fir_lowpass(air, 1500.0, float(sr), taps=31)
+    air_bp = [h - l for h, l in zip(air_hi, air_lo)]
+    a_rms = max(1e-6, math.sqrt(sum(v * v for v in air_bp) / n_out))
+    air_scale = (0.25 * t_rms) / a_rms
+
+    fade_in = 240
+    fade_out = 1800
+    mix = [0.0] * n_out
+    for i in range(n_out):
+        if i < fade_in:
+            env = 0.5 * (1.0 - math.cos(math.pi * i / fade_in))
+        elif i >= n_out - fade_out:
+            rem = n_out - 1 - i
+            env = 0.5 * (1.0 - math.cos(math.pi * rem / fade_out))
+        else:
+            env = 1.0
+        mix[i] = (0.75 * turbine[i] + air_bp[i] * air_scale) * env
+
+    mix = fir_lowpass(mix, cutoff_hz=2400.0, sr=float(sr), taps=31)
+    mean = sum(mix) / n_out
+    mix = [v - mean for v in mix]
+    pk = max(1e-6, max(abs(v) for v in mix))
+    return bytes((max(-127, min(127, int(round(v * target_peak / pk)))) & 0xFF) for v in mix)
+
+
 def tile_pcm_sample(raw_u8: bytes, repeats: int, xfade: int = 128) -> bytes:
-    """Tile a short unsigned 8-bit PCM sample with linear crossfades."""
+    """Tile a short unsigned 8-bit PCM sample with raised-cosine crossfades."""
     if repeats <= 1 or len(raw_u8) <= xfade * 2:
         return raw_u8
     out = [float(b) for b in raw_u8]
     for _ in range(repeats - 1):
         tail_start = len(out) - xfade
         for i in range(xfade):
-            t = i / max(1, xfade)
+            t = 0.5 * (1.0 - math.cos(math.pi * i / max(1, xfade)))
             out[tail_start + i] = out[tail_start + i] * (1.0 - t) + float(raw_u8[i]) * t
         out.extend(float(b) for b in raw_u8[xfade:])
     return bytes(max(0, min(255, int(round(v)))) for v in out)
@@ -1215,32 +1350,39 @@ def build_pcm_bank(zf: zipfile.ZipFile) -> tuple[bytes, bytes, list[dict]]:
     swoosh = banks[0][0x2E00:0x6000]
     sw_rate = round(31250 * 0x40 / 256)
 
-    # 9 balanced in-game SFX + real pitch-tracked SegaPCM engine + authentic YM2151 start lights
-    # (name, raw, rate, loop_flg, max_b, target_peak, lowpass_taps, fade_in, fade_out)
+    # 9 balanced in-game SFX + real pitch-tracked SegaPCM engine + authentic YM2151 start/checkpoint chimes
+    # (name, raw, rate, loop_flg, max_b, target_peak, lowpass_taps, fade_in, fade_out, fir_cutoff_hz)
     specs = [
-        ("CRASH",      grab_voice(13),                       12500, 0,    0, 78.0, 1,   0,  120),
-        ("ENGINE",     None,                                 12517, 1,    0, 20.0, 1,   0,    0),
-        ("SKID",       grab_voice(12),                       12500, 0,    0, 36.0, 3,  48,   96),
-        ("START_HI",   None,                                 12517, 0,    0, 64.0, 1,   0,    0),
-        ("START_LO",   None,                                 12517, 0,    0, 64.0, 1,   0,    0),
-        ("PASS",       swoosh,                               sw_rate, 0, 6144, 60.0, 1, 192,  384),
-        ("CHECKPOINT", grab_voice(14),                       12500, 0,    0, 62.0, 1,  16,   96),
-        ("CHEER",      tile_pcm_sample(grab_voice(15), 5, 128), 12500, 0, 0, 58.0, 1,  64, 1024),
-        ("NITRO",      grab_voice(11),                       12500, 0, 5632, 54.0, 3,  64,  512),
+        ("CRASH",      grab_voice(13),                          12500, 0,    0, 78.0, 1,   0,  120,    0.0),
+        ("ENGINE",     None,                                    12517, 1,    0, 20.0, 1,   0,    0,    0.0),
+        ("SKID",       tile_pcm_sample(grab_voice(12), 3, 128),  7400, 0, 3400, 32.0, 1, 192,  768, 2550.0),
+        ("START_HI",   None,                                    12517, 0,    0, 64.0, 1,   0,    0,    0.0),
+        ("START_LO",   None,                                    12517, 0,    0, 64.0, 1,   0,    0,    0.0),
+        ("PASS",       swoosh,                                  sw_rate, 0, 6144, 60.0, 1, 192,  384,  0.0),
+        ("CHECKPOINT", None,                                    12517, 0,    0, 56.0, 1,   0,    0,    0.0),
+        ("CHEER",      tile_pcm_sample(grab_voice(15), 5, 160), 12500, 0, 5200, 50.0, 1, 256, 1200, 2400.0),
+        ("NITRO",      None,                                    12517, 0,    0, 48.0, 1,   0,    0,    0.0),
     ]
 
     dat = bytearray()
     dir_buf = bytearray(struct.pack(">H", len(specs)))
     meta = []
-    for idx, (name, raw, rate, loop_flg, max_b, pk, lp, fi, fo) in enumerate(specs):
+    for idx, (name, raw, rate, loop_flg, max_b, pk, lp, fi, fo, fir_fc) in enumerate(specs):
         if name == "ENGINE":
             s8 = build_engine_loop(banks[1], target_peak=pk)
         elif name == "START_HI":
             s8 = build_arcade_start_beep(z80, high=True, target_peak=pk)
         elif name == "START_LO":
             s8 = build_arcade_start_beep(z80, high=False, target_peak=pk)
+        elif name == "CHECKPOINT":
+            s8 = build_arcade_checkpoint_chime(z80, target_peak=pk)
+        elif name == "NITRO":
+            s8 = build_arcade_turbo_boost(banks, target_peak=pk)
         else:
-            s8 = resample_u8_to_s8(raw, rate, 12517, max_bytes=(max_b or None), fade_in=fi, fade_out=fo, target_peak=pk, lowpass_taps=lp)
+            s8 = resample_u8_to_s8(
+                raw, rate, 12517, max_bytes=(max_b or None), fade_in=fi, fade_out=fo,
+                target_peak=pk, lowpass_taps=lp, fir_cutoff_hz=fir_fc,
+            )
         off = len(dat)
         dat.extend(s8)
         dir_buf.extend(struct.pack(">IIHH", off, len(s8), loop_flg, 0))
