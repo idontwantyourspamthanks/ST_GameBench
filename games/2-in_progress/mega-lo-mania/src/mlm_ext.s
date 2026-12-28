@@ -28,6 +28,7 @@ NET_TX_DIV     equ V+$12a
 NET_MIDI_ON    equ V+$318
 NET_XPORT      equ V+$3d0
 NET_RS_ON      equ V+$3d2
+NO_DISK_SPL    equ V+$3d3
 NET_OLD_V12C   equ V+$3f0
 NET_OLD_V130   equ V+$3f4
 ADP_USED       equ V+$3f8
@@ -453,13 +454,19 @@ adp_find:
         rts
 
 ; ---- $0a2018: ext_adp_read (a0=name, a1=dest or NULL for size query, d1=max_bytes)
-; Returns Z=1, d1=pcm_len on hit; Z=0 on miss
+; Returns d0=0 (Z=1), d1=pcm_len on hit; d0=-1 (N=1, Z=0) on floppy missing .SPL;
+; d0=1 (N=0, Z=0) on miss (fall through to GEMDOS).
 ext_adp_read:
         bsr.w   is_spl_name
         bne.s   .ar_miss
+        tst.b   NO_DISK_SPL.l
+        beq.s   .ar_chk
+        moveq   #-1,d0                  ; floppy without speech disk: skip FDC seek (N=1, Z=0)
+        rts
+.ar_chk:
         bsr.s   adp_find
         bne.s   .ar_miss
-        movem.l d0/d2-d7/a0-a5,-(a7)
+        movem.l d2-d7/a0-a5,-(a7)
         addq.w  #1,ADP_CLOCK.l
         move.w  ADP_CLOCK.l,22(a3)      ; touch LRU
         moveq   #0,d5
@@ -474,11 +481,11 @@ ext_adp_read:
         move.l  d5,d0                   ; pcm bytes to decode
         bsr.w   adp_decode
 .ar_sz: move.l  d5,d1
-        movem.l (a7)+,d0/d2-d7/a0-a5
-        ori.b   #$04,ccr                ; Z=1 hit
+        movem.l (a7)+,d2-d7/a0-a5
+        moveq   #0,d0                   ; Z=1, N=0 hit
         rts
 .ar_miss:
-        andi.b  #$fb,ccr                ; Z=0 miss
+        moveq   #1,d0                   ; Z=0, N=0 miss
         rts
 
 ; ---- $0a201c: ext_adp_store (a0=pcm_buf, d0.l=pcm_len, a1=name) ----
@@ -604,63 +611,66 @@ ext_adp_store:
         rts
 
 ; ---- IMA-ADPCM encode: a0=src s8 PCM, a1=dst 4-bit ADPCM, d0.l=pcm_len ----
+; Full 32-bit signed math avoids 16-bit overflow on diff and pred += diff_q.
 adp_encode:
         movem.l d0-d7/a0-a5,-(a7)
         move.l  d0,d7                   ; remaining samples
         beq.w   .ae_dn
         lea     ima_steps(pc),a2
         lea     ima_idx_t(pc),a3
-        moveq   #0,d4                   ; predictor (16-bit signed)
+        moveq   #0,d4                   ; predictor (32-bit signed, -32768..32767)
         moveq   #0,d5                   ; step index (0..88)
-        moveq   #0,d6                   ; nibble toggle (0=lo, 1=hi)
-        moveq   #0,d3                   ; packed output byte
+        moveq   #0,d6                   ; nibble state: 0=lo, $8000|lo=hi pending
 .ae_lp:
         move.b  (a0)+,d0
         ext.w   d0
-        lsl.w   #8,d0                   ; target = s8 << 8
-        move.w  d0,d1
-        sub.w   d4,d1                   ; diff = target - pred
-        moveq   #0,d2                   ; code (0..15)
+        lsl.w   #8,d0
+        ext.l   d0                      ; target.l = s8 << 8
+        moveq   #0,d2                   ; code = 0 (BEFORE sub.l so N flag is preserved!)
+        sub.l   d4,d0                   ; diff.l = target - pred
         bpl.s   .ae_p
-        neg.w   d1
+        neg.l   d0
         moveq   #8,d2                   ; sign bit
-.ae_p:  move.w  d5,d0
-        add.w   d0,d0
-        move.w  0(a2,d0.w),d0           ; step
-        movea.w d0,a4                   ; save step
-        lsr.w   #3,d0                   ; diff_q = step >> 3
-        move.w  a4,a5                   ; temp shifted step
-        ; bit 2: compare diff vs step
-        cmp.w   a5,d1
+.ae_p:  move.w  d5,d1
+        add.w   d1,d1
+        moveq   #0,d3
+        move.w  0(a2,d1.w),d3           ; step.l (7..32767)
+        move.l  d3,d1
+        lsr.l   #3,d1
+        movea.l d1,a5                   ; diff_q.l = step >> 3
+        ; bit 2
+        cmp.l   d3,d0
         blo.s   .ae_b1
-        sub.w   a5,d1
-        add.w   a5,d0
+        sub.l   d3,d0
+        adda.l  d3,a5
         ori.w   #4,d2
-.ae_b1: movea.w d0,a5                   ; save diff_q
-        move.w  a4,d0
-        lsr.w   #1,d0                   ; step >> 1
-        cmp.w   d0,d1
+.ae_b1: ; bit 1
+        lsr.l   #1,d3
+        cmp.l   d3,d0
         blo.s   .ae_b0
-        sub.w   d0,d1
-        adda.w  d0,a5
+        sub.l   d3,d0
+        adda.l  d3,a5
         ori.w   #2,d2
-.ae_b0: lsr.w   #1,d0                   ; step >> 2
-        cmp.w   d0,d1
+.ae_b0: ; bit 0
+        lsr.l   #1,d3
+        cmp.l   d3,d0
         blo.s   .ae_up
-        adda.w  d0,a5
+        adda.l  d3,a5
         ori.w   #1,d2
-.ae_up: move.w  a5,d0                   ; final diff_q
-        ; Update predictor
+.ae_up: move.l  a5,d0                   ; final diff_q.l (0..61438)
+        ; Update 32-bit predictor and clamp to [-32768..32767]
         btst    #3,d2
         beq.s   .ae_ad
-        sub.w   d0,d4
-        bvc.s   .ae_st
-        move.w  #-32768,d4
+        sub.l   d0,d4
+        cmpi.l  #-32768,d4
+        bge.s   .ae_st
+        move.l  #-32768,d4
         bra.s   .ae_st
-.ae_ad: add.w   d0,d4
-        bvc.s   .ae_st
-        move.w  #32767,d4
-.ae_st: ; Update step index
+.ae_ad: add.l   d0,d4
+        cmpi.l  #32767,d4
+        ble.s   .ae_st
+        move.l  #32767,d4
+.ae_st: ; Update step index (0..88)
         move.b  0(a3,d2.w),d0
         ext.w   d0
         add.w   d0,d5
@@ -670,32 +680,33 @@ adp_encode:
         bls.s   .ae_pk
         moveq   #88,d5
 .ae_pk: tst.w   d6
-        bne.s   .ae_hi
-        move.b  d2,d3
-        moveq   #1,d6
+        bmi.s   .ae_hi
+        move.w  d2,d6
+        ori.w   #$8000,d6               ; store low nibble, mark hi pending
         bra.s   .ae_nx
 .ae_hi: lsl.b   #4,d2
-        or.b    d2,d3
-        move.b  d3,(a1)+
-        moveq   #0,d6
+        or.b    d6,d2
+        move.b  d2,(a1)+
+        clr.w   d6
 .ae_nx: subq.l  #1,d7
         bne.w   .ae_lp
         tst.w   d6
-        beq.s   .ae_dn
-        move.b  d3,(a1)+
+        bpl.s   .ae_dn
+        move.b  d6,(a1)+                ; emit trailing low nibble
 .ae_dn: movem.l (a7)+,d0-d7/a0-a5
         rts
 
 ; ---- IMA-ADPCM decode: a0=src 4-bit ADPCM, a1=dst s8 PCM, d0.l=pcm_len ----
+; Full 32-bit signed math matches adp_encode bit-for-bit.
 adp_decode:
         movem.l d0-d7/a0-a3,-(a7)
         move.l  d0,d7
         beq.w   .ad_dn
         lea     ima_steps(pc),a2
         lea     ima_idx_t(pc),a3
-        moveq   #0,d4                   ; predictor
-        moveq   #0,d5                   ; step index
-        moveq   #0,d6                   ; nibble toggle
+        moveq   #0,d4                   ; predictor (32-bit signed, -32768..32767)
+        moveq   #0,d5                   ; step index (0..88)
+        moveq   #0,d6                   ; nibble toggle (0=lo, 1=hi)
         moveq   #0,d3
 .ad_lp: tst.w   d6
         bne.s   .ad_hi
@@ -710,31 +721,34 @@ adp_decode:
         moveq   #0,d6
 .ad_go: move.w  d5,d0
         add.w   d0,d0
-        move.w  0(a2,d0.w),d1           ; step
-        move.w  d1,d0
-        lsr.w   #3,d0                   ; diff = step >> 3
+        moveq   #0,d1
+        move.w  0(a2,d0.w),d1           ; step.l (7..32767)
+        move.l  d1,d0
+        lsr.l   #3,d0                   ; diff_q.l = step >> 3
         btst    #2,d2
         beq.s   .ad_b1
-        add.w   d1,d0
-.ad_b1: lsr.w   #1,d1
+        add.l   d1,d0
+.ad_b1: lsr.l   #1,d1
         btst    #1,d2
         beq.s   .ad_b0
-        add.w   d1,d0
-.ad_b0: lsr.w   #1,d1
+        add.l   d1,d0
+.ad_b0: lsr.l   #1,d1
         btst    #0,d2
         beq.s   .ad_up
-        add.w   d1,d0
+        add.l   d1,d0
 .ad_up: btst    #3,d2
         beq.s   .ad_p
-        sub.w   d0,d4
-        bvc.s   .ad_s
-        move.w  #-32768,d4
+        sub.l   d0,d4
+        cmpi.l  #-32768,d4
+        bge.s   .ad_s
+        move.l  #-32768,d4
         bra.s   .ad_s
-.ad_p:  add.w   d0,d4
-        bvc.s   .ad_s
-        move.w  #32767,d4
-.ad_s:  move.w  d4,d0
-        asr.w   #8,d0
+.ad_p:  add.l   d0,d4
+        cmpi.l  #32767,d4
+        ble.s   .ad_s
+        move.l  #32767,d4
+.ad_s:  move.l  d4,d0
+        asr.l   #8,d0
         move.b  d0,(a1)+
         move.b  0(a3,d2.w),d0
         ext.w   d0
@@ -745,7 +759,7 @@ adp_decode:
         bls.s   .ad_nx
         moveq   #88,d5
 .ad_nx: subq.l  #1,d7
-        bne.s   .ad_lp
+        bne.w   .ad_lp
 .ad_dn: movem.l (a7)+,d0-d7/a0-a3
         rts
 

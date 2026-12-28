@@ -196,9 +196,9 @@ def test_ste_4m() -> None:
         print(f"  Shift_L live $40dc: down=${sh_dn:02x}, up=${sh_up:02x}")
         assert sh_dn != 0 and sh_up == 0, f"Shift_L did not toggle $40dc (down={sh_dn:02x}, up={sh_up:02x})"
 
-        # Test Sector-X panning directly by feeding cannon2 sample to sfx_voices[0] ($0cea8e)
+        # Test Sector-X panning directly by feeding cannon2 sample to sfx_voices[0] ($0cea90)
         # with pan=0 (col 0, far L) vs pan=4 (col 3, far R), music/speech muted.
-        SFX_V0 = 0x0CEA8E
+        SFX_V0 = 0x0CEA90
         sfx0_off = h.peekl(0x0A6002)
         sfx0_len = h.peekl(0x0A6006)
         pokew(h, 0xAF7C, 0)  # mute music
@@ -232,6 +232,48 @@ def test_ste_4m() -> None:
     print("TEST_STE_4M_PASSED\n")
 
 
+def _ima_encode_ref(pcm_bytes: bytes) -> bytes:
+    idx_t = (-1, -1, -1, -1, 2, 4, 6, 8, -1, -1, -1, -1, 2, 4, 6, 8)
+    steps = (
+        7,8,9,10,11,12,13,14,16,17,19,21,23,25,28,31,
+        34,37,41,45,50,55,60,66,73,80,88,97,107,118,130,143,
+        157,173,190,209,230,253,279,307,337,371,408,449,494,544,598,658,
+        724,796,876,963,1060,1166,1282,1411,1552,1707,1878,2066,2272,2499,2749,3024,
+        3327,3660,4026,4428,4871,5358,5894,6484,7132,7845,8630,9493,10442,11487,12635,13899,
+        15289,16818,18500,20350,22385,24623,27086,29794,32767,
+    )
+    pred = idx = 0
+    out = bytearray()
+    lo = None
+    for b in pcm_bytes:
+        target = (b - 256 if b >= 128 else b) << 8
+        diff = target - pred
+        code = 0
+        if diff < 0:
+            code = 8
+            diff = -diff
+        step = steps[idx]
+        dq = step >> 3
+        if diff >= step:
+            diff -= step; dq += step; code |= 4
+        step >>= 1
+        if diff >= step:
+            diff -= step; dq += step; code |= 2
+        step >>= 1
+        if diff >= step:
+            dq += step; code |= 1
+        pred = max(-32768, min(32767, pred - dq if (code & 8) else pred + dq))
+        idx = max(0, min(88, idx + idx_t[code]))
+        if lo is None:
+            lo = code
+        else:
+            out.append(lo | (code << 4))
+            lo = None
+    if lo is not None:
+        out.append(lo)
+    return bytes(out)
+
+
 def test_ste_1m_adpcm() -> None:
     print("=== TEST 2: 1 MB STE (TOS 1.62, -s 1) — 4-bit IMA-ADPCM LRU Speech Cache ===")
     h = Hatari(
@@ -252,6 +294,20 @@ def test_ste_1m_adpcm() -> None:
         print(f"  1 MB ADPCM pre-warmed {len(loaded)} phrases, ADP_USED={adp_used}/73344 B: {loaded}")
         assert len(loaded) >= 6, f"Expected >=6 pre-warmed phrases, got {loaded}"
         assert 20000 < adp_used <= 73344, f"Unexpected ADP_USED={adp_used}"
+        # Regression check: verify exact IMA-ADPCM byte match & balanced negative nibbles
+        for slot in range(16):
+            nm = peek_str(h, 0x090000 + slot * 24)
+            if not nm:
+                continue
+            off = h.peekl(0x090000 + slot * 24 + 12)
+            raw = (GAME_DIR / "build/hd/DATA" / nm).read_bytes()
+            ref_adp = _ima_encode_ref(raw)
+            got_adp = peekbytes(h, 0x090180 + off, 256)
+            assert got_adp == ref_adp[:256], f"{nm} ADPCM mismatch vs reference!"
+            nibs = [x for b in got_adp for x in (b & 0xF, b >> 4)]
+            neg = sum(n >= 8 for n in nibs)
+            assert 120 < neg < 390, f"{nm} unbalanced ADPCM nibbles: neg={neg}/512"
+        print("  1 MB ADPCM exact byte match & nibble balance OK!")
         # Wait for intro to verify stereo DMA runs cleanly on 1 MB too
         assert wait_for(h, lambda x: peekb(x, 0xFFFF8901) == 0x03, 25.0), "1 MB DMA did not start!"
         assert peekb(h, 0xFFFF8921) == 0x01, "1 MB should use 12.5 kHz stereo!"
@@ -313,6 +369,7 @@ def test_megaste_16mhz() -> None:
 
 def test_falcon_030() -> None:
     print("=== TEST 4: 14 MB Falcon 030 (TOS 4.02) — 25 kHz Stereo, Crossbar, VIDEL ===")
+    SCR_DIR.mkdir(parents=True, exist_ok=True)
     h = Hatari(
         HD_DIR,
         machine="falcon",

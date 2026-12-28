@@ -39,6 +39,7 @@ mod_base_ptr: dc.l 0            ; $0ce818: filled by mlm_boot.s (MODMUSIC.BIN)
 cur_mod_ptr:  dc.l 0            ; active MOD pointer
 snd_active:   dc.w 0            ; 0=idle/off, 1=in-game, 2=WARINTRO.MOD intro
 dma_started:  dc.w 0            ; 1 once continuous DMA loop is running
+dma_kick:     dc.w 0            ; 1 to pre-fill RING[0..lead-1] before starting DMA
 write_idx:    dc.w 0            ; ring buffer write byte offset (0..4095, multiple of 4)
 lead_bytes:   dc.w 1024         ; 1024 @ 12.5k stereo, 2048 @ 25k stereo
 max_mix_b:    dc.w 1024         ; 1024 @ 12.5k stereo, 2048 @ 25k stereo
@@ -110,6 +111,7 @@ snd_init:
         bsr.w   clear_ring
         clr.w   snd_active
         clr.w   dma_started
+        clr.w   dma_kick
         clr.l   sp_ptr
         clr.l   sp_rem
         bset.b  #0,$484.w               ; speech idle bit = 1
@@ -322,13 +324,13 @@ snd_vbl:
         bsr.w   start_dma_hw
 
 .active:
-        ; Debounced DMA resume after GEMDOS pause
+        ; Debounced DMA resume after GEMDOS pause: pre-fill RING before starting DMA!
         tst.b   SAV_DMA.l
         beq.s   .dma_ok
         subq.b  #1,SAV_DMA.l
         bne.w   .done                   ; stay silent across back-to-back GEMDOS loads
         bsr.w   clear_ring
-        move.b  #$03,$ffff8901.w
+        move.w  #1,dma_kick             ; start $ffff8901=$03 AFTER Pass 4 fills RING[0..lead-1]
 .dma_ok:
         ; Step MOD sequencer 1 tick/VBL when intro active OR in-game music enabled
         cmpi.w  #2,snd_active
@@ -341,6 +343,12 @@ snd_vbl:
         bsr.w   mod_step_vbl
 .no_mod_step:
 
+        ; If resuming DMA after GEMDOS pause, fill RING[0..lead_bytes-1] before reading $ff8909
+        tst.w   dma_kick
+        beq.s   .rd_dma
+        move.w  lead_bytes(pc),d2
+        bra.s   .ok_cnt
+.rd_dma:
         ; Read DMA play pointer (double-read)
         lea     $ffff8909.w,a0
 .rd:    movep.l 0(a0),d1
@@ -613,7 +621,11 @@ snd_vbl:
 .cp0:   move.l  (a0)+,(a1)+
         dbra    d2,.cp0
 
-.done:  movem.l (a7)+,d0-d7/a0-a6
+.done:  tst.w   dma_kick
+        beq.s   .ret
+        clr.w   dma_kick
+        move.b  #$03,$ffff8901.w        ; start DMA now that RING[0..lead-1] is pre-filled
+.ret:   movem.l (a7)+,d0-d7/a0-a6
         rts
 
 ; ---- mod_step_vbl: advance ProTracker sequencer 1 tick ----
@@ -881,6 +893,9 @@ snd_play_speech:
         bclr.b  #0,$484.w               ; speech busy
         move.l  a0,sp_ptr
         move.l  d0,sp_rem
-        rts
+        tst.b   SAV_DMA.l
+        beq.s   .sp_ok
+        move.b  #1,SAV_DMA.l            ; resume DMA next VBL after on-demand .SPL cmd_read
+.sp_ok: rts
 .idle:  bset.b  #0,$484.w
         rts

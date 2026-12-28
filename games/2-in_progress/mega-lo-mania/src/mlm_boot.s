@@ -39,6 +39,8 @@ CHAT_TIMER   equ V+$12e         ; word: chat display timer
 NET_XPORT    equ V+$3d0         ; byte: 0=MIDI Ring, 1=RS-232 19200
 SND_RATE_25K equ V+$3d1         ; byte: $ff=25kHz stereo (MSTE 16MHz / Falcon)
 NET_RS_ON    equ V+$3d2         ; byte: $ff once MFP USART active
+NO_DISK_SPL  equ V+$3d3         ; byte: $ff on floppy when SPL_BASE==0 (skip FDC seeks)
+CACHE_CAP    equ V+$3d4         ; long: $00022000 (136 KB) or $00010000 (64 KB on 1 MB HD)
 HDBASE   equ V+$40
 
 SPL_ADDR_2M equ $0e0000
@@ -313,6 +315,8 @@ start:
         clr.b   NET_XPORT.l             ; default MIDI Ring
         clr.b   SND_RATE_25K.l          ; default 12.5 kHz stereo
         clr.b   NET_RS_ON.l
+        clr.b   NO_DISK_SPL.l
+        move.l  #$00022000,CACHE_CAP.l  ; default 136 KB $080000 cache (ADPCM inactive)
         jsr     EXT_ADDR+$14            ; ext_adp_init (1 MB ADPCM LRU cache)
         lea     local_hdbase(pc),a0
         lea     HDBASE.l,a2
@@ -359,12 +363,19 @@ start:
         bne.s   .spl_skip
         move.l  a4,SPL_BASE.l
 .spl_skip:
-        ; On 1 MB HD boot (SPL_BASE == 0), pre-warm 8 frequent phrases into ADPCM LRU cache
+        ; Keep 136 KB $080000 cache whenever ADPCM LRU is NOT used (2 MB+ OR floppy skip).
+        move.l  #$00022000,CACHE_CAP.l
+        clr.b   NO_DISK_SPL.l
         tst.l   SPL_BASE.l
         bne.s   .adp_pw_done
         move.b  local_hdbase(pc),d1
         cmpi.b  #'B',d1
-        bls.s   .adp_pw_done
+        bhi.s   .adp_hd_1m
+        st      NO_DISK_SPL.l           ; floppy without Disk 2 -> never seek Drive A for .SPL
+        bra.s   .adp_pw_done
+.adp_hd_1m:
+        ; 1 MB HD boot: 64 KB $080000 cache + 72 KB ADPCM LRU at $090000
+        move.l  #$00010000,CACHE_CAP.l
         lea     adp_prewarm_tbl(pc),a3
 .apw_lp:
         move.l  (a3)+,d5

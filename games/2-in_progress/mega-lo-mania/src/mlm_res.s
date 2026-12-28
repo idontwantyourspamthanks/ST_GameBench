@@ -89,6 +89,7 @@ NET_CL_NONCE   equ V+$3c0       ; 6 B: 3 words for joined Client 1..3 nonces
 NET_XPORT      equ V+$3d0       ; byte: 0=MIDI Ring, 1=RS-232 19200
 SND_RATE_25K   equ V+$3d1       ; byte: $ff=25kHz stereo
 NET_RS_ON      equ V+$3d2       ; byte: $ff once MFP USART active
+CACHE_CAP      equ V+$3d4       ; long: $22000 (136 KB) or $10000 (64 KB on 1 MB HD)
 EXT_ADDR       equ $0a2000
 
         org     $0d0000
@@ -177,8 +178,8 @@ res_launch:
         move.w  #$4ef9,$0078f2.w
         move.l  #$000d000c,$0078f4.w
 
-        ; 3. $007666: move.l #$80000, $6cce.w -> cap to #$10000 ($080000..$08ffff)
-        move.l  #$00010000,$007668.w
+        ; 3. $007666: cap $080000 cache (136 KB normally, 64 KB on 1 MB HD w/ ADPCM LRU)
+        move.l  CACHE_CAP.l,$007668.w
 
         ; 4. $006ce0: bypass Copylock -> addq.w #1, $6d4c.w; rts
         move.w  #$5278,$006ce0.w
@@ -538,6 +539,7 @@ cmd_open_size:
         bne.s   .no_spl_open
         suba.l  a1,a1
         jsr     EXT_ADDR+$18            ; ext_adp_read (size query)
+        bmi.w   adp_nope
         bne.s   .no_spl_open
         move.l  d1,$8788.l
         movem.l (a7)+,d2-d7/a0-a6
@@ -662,6 +664,7 @@ cmd_read:
         tst.l   SPL_BASE.l
         bne.s   .no_spl_cache
         jsr     EXT_ADDR+$18            ; 1 MB ADPCM LRU cache hit?
+        bmi.w   adp_nope
         bne.s   .no_spl_cache
         movem.l (a7)+,d2-d7/a0-a6
         clr.w   d0
@@ -816,6 +819,10 @@ cmd_read:
         movem.l (a7)+,d2-d7/a0-a6
         moveq   #-1,d0          ; Z=0
         rts
+adp_nope:
+        movem.l (a7)+,d2-d7/a0-a6
+        moveq   #-1,d0          ; Z=0 (floppy missing .SPL: skip FDC seek)
+        rts
 adp_name_sav: dc.l 0
 
 ; ---- cmd $0c: write file (a0=name, a1=src, d1=len) ----
@@ -904,7 +911,7 @@ tos_in:
         tst.b   SAV_DMA.l
         beq.s   .no_dma
 .stop_dma:
-        move.b  #15,SAV_DMA.l           ; debounce: stay silent for 15 VBLs (300ms) after last GEMDOS call
+        move.b  #15,SAV_DMA.l           ; debounce: 15 VBLs (300ms) across multi-chunk .MLM loads
         clr.b   $ffff8901.w
 .no_dma:
         lea     MFP.l,a0
