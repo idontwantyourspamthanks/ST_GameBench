@@ -103,6 +103,7 @@ BKO_TEAM_B_CACHE:       dc.l    0       ; cached -$4fbc(a4) ptr for ste_draw_id 
 BKO_MATCH_MODE:         dc.w    0       ; 0=KO2vKO2, 1=KO2vSB2, 2=SB2vKO2, 3=SB2vSB2
 BKO_SUPPRESS_A:         dc.l    0       ; -$5012(a4) ptr when Team A is SB2, else 0
 BKO_SUPPRESS_B:         dc.l    0       ; -$4fbc(a4) ptr when Team B is SB2, else 0
+BKO_GETREADY_PEND:      dc.w    0       ; 1 = play "GET READY!" DMA voice when walkout ends
 BKO_SB2_TEAM_HDR:       dc.l    0       ; active SB2 team KO2 header (Mode 1/2)
 BKO_KO2_TEAM_HDR:       dc.l    0       ; active KO2 team KO2 header (Mode 1/2)
 BKO_SB2_PAL13:          dc.w    $0147   ; STE color 13 (primary SB2 team armor)
@@ -211,6 +212,7 @@ sko_install_extra_hooks:
         clr.l   BKO_RED_CARR_PTR
         clr.l   BKO_TEAM_B_CACHE
         clr.w   BKO_MATCH_MODE
+        clr.w   BKO_GETREADY_PEND
         clr.l   BKO_SUPPRESS_A
         clr.l   BKO_SUPPRESS_B
         clr.l   BKO_SB2_TEAM_HDR
@@ -722,6 +724,7 @@ bko_match_init:
         clr.l   BKO_DBG_ELEC_CNT
         bsr.w   bko_clear_ovl_handles
 
+        move.w  #1,BKO_GETREADY_PEND
         move.w  #1,BKO_SB2_ACTIVE
         movem.l (sp)+,d0-d7/a0-a6
         rts
@@ -733,6 +736,27 @@ bko_ym_play:
         movem.l d0-d7/a0-a6,-(sp)
         jsr     (SB2_SIM_BASE+$08).l
         movem.l (sp)+,d0-d7/a0-a6
+        rts
+
+; ---------------------------------------------------------------------------
+; Play iconic Amiga Speedball 2 STE DMA voice/gong sample (slot 17..19)
+; Inputs: a2 = script ptr (bko_scr_*), d0.w = BKO_DMA_LOCK duration in VBLs
+; Safe from ANY context including SB2SIM callbacks (temporarily sets a4=KO2_A4).
+; ---------------------------------------------------------------------------
+bko_scr_icecream:       dc.w    18, 18, 0       ; "ICE CREAM! ICE CREAM!" (slot 17 x2)
+bko_scr_getready:       dc.w    19, 0           ; "GET READY!" (slot 18)
+bko_scr_gong:           dc.w    20, 0           ; Steel Gong (slot 19)
+
+bko_play_dma_voice:
+        movem.l d0/a2/a4,-(sp)
+        lea     KO2_A4.l,a4
+        tst.w   -$5eec(a4)              ; sound muted?
+        bne.s   .pdv_r
+        tst.l   STE_SND_BASE
+        beq.s   .pdv_r
+        move.w  d0,BKO_DMA_LOCK
+        bsr.w   ste_play_voice_hi
+.pdv_r: movem.l (sp)+,d0/a2/a4
         rts
 
 ; ---------------------------------------------------------------------------
@@ -901,7 +925,7 @@ bko_cb_wall_bounds:
 bko_cb_injury_ko:
         ; Mode 3 (SB2 vs SB2): SB2 handles both teams' injuries & medics natively!
         cmpi.w  #3,BKO_MATCH_MODE
-        beq.w   .cik_r
+        beq.s   .cik_ic
         ; a5 = SB2 victim ptr
         cmpa.l  #SB2_RED0,a5
         bcs.s   .cik_r
@@ -921,6 +945,9 @@ bko_cb_injury_ko:
         add.w   d1,d1
         move.w  #500,0(a1,d1.w)         ; 500 VBLs = 10s
         addq.l  #1,BKO_DBG_INJ_CNT
+.cik_ic:lea     bko_scr_icecream(pc),a2
+        move.w  #132,d0
+        bsr.w   bko_play_dma_voice
         rts
 .cik_grass:
         ; Grass South KO -> cancel SB2 medic pause & turn into a real KO2 Grass Foul!
@@ -1106,6 +1133,15 @@ bko_teams_loop:
 .tbl_act:
         move.l  -$4fbc(a4),BKO_TEAM_B_CACHE
         addq.w  #1,BKO_OVL_TICK
+        tst.w   BKO_GETREADY_PEND
+        beq.s   .tbl_gr_ok
+        tst.w   STE_WALKOUT
+        bne.s   .tbl_gr_ok
+        clr.w   BKO_GETREADY_PEND
+        lea     bko_scr_getready(pc),a2
+        moveq   #45,d0
+        bsr.w   bko_play_dma_voice
+.tbl_gr_ok:
 
         ; Enforce 9-player count on any SB2 team (even during walkout/deadball!)
         move.l  BKO_SUPPRESS_A(pc),d0
@@ -2692,6 +2728,9 @@ bko_ball_x_bounds:
         bsr.w   bko_pinball_award
         lea     str_bko_5star(pc),a3
         bsr.w   bko_hud_flash
+        lea     bko_scr_gong(pc),a2
+        moveq   #22,d0
+        bsr.w   bko_play_dma_voice
         bra.s   .st_sfx
 .st_one:moveq   #2,d1
         bsr.w   bko_pinball_award
@@ -2736,6 +2775,9 @@ bko_ball_x_bounds:
         bra.s   .mr_sfx
 .mr_20: lea     str_bko_m20(pc),a3
         bsr.w   bko_hud_flash
+        lea     bko_scr_gong(pc),a2
+        moveq   #22,d0
+        bsr.w   bko_play_dma_voice
 .mr_sfx:movem.l d0-d1,-(sp)
         moveq   #$17,d0
         moveq   #8,d1
@@ -3118,6 +3160,10 @@ bko_tactic_postload:
 bko_halftime_flip:
         ; Flip KO2 zones using exact Brutal Kick Off North aspect ratios
         movem.l d0-d7/a0-a6,-(sp)
+        move.w  #1,BKO_GETREADY_PEND
+        lea     bko_scr_gong(pc),a2
+        moveq   #22,d0
+        bsr.w   bko_play_dma_voice
         movea.l (a1),a5
         moveq   #10,d7
 .hf_ep: moveq   #0,d6
@@ -3355,6 +3401,8 @@ skn_12: dc.b    "D.Dublin",0
 ; ---------------------------------------------------------------------------
 bko_on_match_start:
         clr.w   BKO_SB2_ACTIVE
+        clr.w   BKO_GETREADY_PEND
+        clr.l   BKO_HUD_SB2_SIG
         clr.l   BKO_SUPPRESS_A
         clr.l   BKO_SUPPRESS_B
         clr.w   BKO_MATCH_MODE
@@ -3974,4 +4022,337 @@ bko_open_play_tick_m3:
         lea     $186(a6),a6
         lea     SB2_P_STRIDE(a0),a0
         dbra    d7,.m3o_lp
+        rts
+
+; ===========================================================================
+; Live Speedball 2 HUD Indicators stamped directly into STE_HUD_SRC ($07f1c0)
+;   Zero extra Blitter passes — rides inside existing 4-box transparent HUD!
+;   - Bottom-Left  (cols 0..4,  x=0..79,   y=9..13, Plane 0 gold Color 8):
+;       Active floor token (FRZ/REV/SLW/SPD/MAX/SHD/MAG/ZAP + sec) & ELC + sec
+;   - Bottom-Right (cols 15..19, x=240..319, y=9..13):
+;       Home (x=240..277, Plane 2 Color 12): 5 star pips + 1X/1.5/2X badge
+;       Away (x=282..319, Plane 1 Color 10): 5 star pips + 1X/1.5/2X badge
+; ===========================================================================
+bko_tok_tags:
+        dc.b    "FRZ",0         ; $37
+        dc.b    "REV",0         ; $38
+        dc.b    "SLW",0         ; $39
+        dc.b    "SPD",0         ; $3a
+        dc.b    "MAX",0         ; $3b
+        dc.b    "SHD",0         ; $3c
+        dc.b    "TOK",0         ; $3d
+        dc.b    "TOK",0         ; $3e
+        dc.b    "MAG",0         ; $3f
+        dc.b    "ZAP",0         ; $40
+
+; Compact 3x5 micro-font (bits 2..0 = left..right pixel; 5 rows per glyph)
+; Indices: 0..9 digits, 10=X, 11=., 12=A, 13=C, 14=D, 15=E, 16=F, 17=G, 18=H,
+;          19=K, 20=L, 21=M, 22=O, 23=P, 24=R, 25=S, 26=T, 27=V, 28=W, 29=Z
+bko_mfont:
+        dc.b    7,5,5,5,7       ; 0
+        dc.b    2,6,2,2,7       ; 1
+        dc.b    7,1,7,4,7       ; 2
+        dc.b    7,1,7,1,7       ; 3
+        dc.b    5,5,7,1,1       ; 4
+        dc.b    7,4,7,1,7       ; 5
+        dc.b    7,4,7,5,7       ; 6
+        dc.b    7,1,1,2,2       ; 7
+        dc.b    7,5,7,5,7       ; 8
+        dc.b    7,5,7,1,7       ; 9
+        dc.b    5,5,2,5,5       ; 10: X
+        dc.b    0,0,0,0,2       ; 11: .
+        dc.b    2,5,7,5,5       ; 12: A
+        dc.b    7,4,4,4,7       ; 13: C
+        dc.b    6,5,5,5,6       ; 14: D
+        dc.b    7,4,6,4,7       ; 15: E
+        dc.b    7,4,6,4,4       ; 16: F
+        dc.b    7,4,5,5,7       ; 17: G
+        dc.b    5,5,7,5,5       ; 18: H
+        dc.b    5,5,6,5,5       ; 19: K
+        dc.b    4,4,4,4,7       ; 20: L
+        dc.b    5,7,5,5,5       ; 21: M
+        dc.b    7,5,5,5,7       ; 22: O
+        dc.b    7,5,7,4,4       ; 23: P
+        dc.b    6,5,6,5,5       ; 24: R
+        dc.b    7,4,7,1,7       ; 25: S
+        dc.b    7,2,2,2,2       ; 26: T
+        dc.b    5,5,5,5,2       ; 27: V
+        dc.b    5,5,5,7,5       ; 28: W
+        dc.b    7,1,2,4,7       ; 29: Z
+        even
+
+bko_hud_char_map:
+        dc.b    '0','1','2','3','4','5','6','7','8','9','X','.'
+        dc.b    'A','C','D','E','F','G','H','K','L','M','O','P'
+        dc.b    'R','S','T','V','W','Z',0
+        even
+
+bko_stamp_hud_widgets:
+        movem.l d0-d7/a0-a5,-(sp)
+        ; Clear bottom-left (cols 0..4, y=9..13) and bottom-right (cols 15..19, y=9..13)
+        lea     (STE_HUD_SRC+9*160).l,a0
+        moveq   #4,d7
+.bhw_cl:moveq   #0,d0
+        move.l  d0,(a0)+                ; col 0
+        move.l  d0,(a0)+
+        move.l  d0,(a0)+                ; col 1
+        move.l  d0,(a0)+
+        move.l  d0,(a0)+                ; col 2
+        move.l  d0,(a0)+
+        move.l  d0,(a0)+                ; col 3
+        move.l  d0,(a0)+
+        move.l  d0,(a0)+                ; col 4
+        move.l  d0,(a0)+
+        lea     80(a0),a0               ; skip cols 5..14 (center clock/banner!)
+        move.l  d0,(a0)+                ; col 15
+        move.l  d0,(a0)+
+        move.l  d0,(a0)+                ; col 16
+        move.l  d0,(a0)+
+        move.l  d0,(a0)+                ; col 17
+        move.l  d0,(a0)+
+        move.l  d0,(a0)+                ; col 18
+        move.l  d0,(a0)+
+        move.l  d0,(a0)+                ; col 19
+        move.l  d0,(a0)+
+        dbra    d7,.bhw_cl
+
+        ; Map Home/Away stars & mults by BKO_MATCH_MODE
+        cmpi.w  #2,BKO_MATCH_MODE
+        bge.s   .bhw_flp
+        moveq   #0,d3
+        move.b  (SB2_STARS_R).l,d3      ; Home stars
+        moveq   #0,d4
+        move.b  (SB2_MULT_R).l,d4       ; Home mult
+        moveq   #0,d5
+        move.b  (SB2_STARS_B).l,d5      ; Away stars
+        moveq   #0,d6
+        move.b  (SB2_MULT_B).l,d6       ; Away mult
+        bra.s   .bhw_tm
+.bhw_flp:
+        moveq   #0,d3
+        move.b  (SB2_STARS_B).l,d3
+        moveq   #0,d4
+        move.b  (SB2_MULT_B).l,d4
+        moveq   #0,d5
+        move.b  (SB2_STARS_R).l,d5
+        moveq   #0,d6
+        move.b  (SB2_MULT_R).l,d6
+.bhw_tm:andi.w  #$1f,d3
+        andi.w  #3,d4
+        andi.w  #$1f,d5
+        andi.w  #3,d6
+        ; Compute electro-ball remaining seconds (0..3)
+        move.w  BKO_ELEC_TMR(pc),d0
+        beq.s   .bhw_e0
+        add.w   #49,d0
+        ext.l   d0
+        divu.w  #50,d0
+        cmpi.w  #9,d0
+        ble.s   .bhw_es
+        moveq   #9,d0
+        bra.s   .bhw_es
+.bhw_e0:moveq   #0,d0
+.bhw_es:move.w  d0,d1                   ; d1 = elec_sec
+        ; Active SB2 floor token sec & type
+        moveq   #0,d2
+        move.b  (SB2_STATE+$2c4c).l,d2  ; tok_sec
+        moveq   #0,d7
+        tst.w   d2
+        beq.s   .bhw_sig
+        cmpi.w  #9,d2
+        ble.s   .bhw_tt
+        moveq   #9,d2
+.bhw_tt:move.b  (SB2_STATE+$2c4d).l,d7  ; tok_type
+.bhw_sig:
+        ; Pack all 7 fields into BKO_HUD_SB2_SIG
+        move.l  d3,d0
+        lsl.l   #2,d0
+        or.l    d4,d0
+        lsl.l   #5,d0
+        or.l    d5,d0
+        lsl.l   #2,d0
+        or.l    d6,d0
+        lsl.l   #4,d0
+        or.l    d1,d0
+        lsl.l   #4,d0
+        or.l    d2,d0
+        lsl.l   #8,d0
+        or.l    d7,d0
+        move.l  d0,BKO_HUD_SB2_SIG
+
+        ; Draw Bottom-Right Home (x=240, Plane 2 = +4) & Away (x=282, Plane 1 = +2)
+        move.w  d3,-(sp)                ; save Home stars
+        move.w  d4,-(sp)                ; save Home mult
+        move.w  d1,-(sp)                ; save elec_sec
+        move.w  d2,-(sp)                ; save tok_sec
+        move.w  d7,-(sp)                ; save tok_type
+        move.w  d5,-(sp)                ; save Away stars
+        move.w  d6,-(sp)                ; save Away mult
+        move.w  10(sp),d1               ; Home mult
+        move.w  12(sp),d2               ; Home stars
+        moveq   #4,d3                   ; plane +4
+        move.w  #240,d0
+        bsr.w   .bhw_team_widget
+        move.w  0(sp),d1                ; Away mult
+        move.w  2(sp),d2                ; Away stars
+        moveq   #2,d3                   ; plane +2
+        move.w  #282,d0
+        bsr.w   .bhw_team_widget
+        addq.l  #4,sp                   ; pop Away mult/stars
+        move.w  (sp)+,d7                ; tok_type
+        move.w  (sp)+,d2                ; tok_sec
+        move.w  (sp)+,d1                ; elec_sec
+        addq.l  #4,sp                   ; pop Home mult/stars
+
+        ; Draw Bottom-Left active token & electro-ball timers (Plane 0 = +0 gold)
+        moveq   #2,d0                   ; x cursor
+        tst.w   d2
+        beq.s   .bhw_elc
+        subi.w  #$37,d7
+        cmpi.w  #10,d7
+        bcs.s   .bhw_tok_ok
+        moveq   #6,d7                   ; fallback "TOK"
+.bhw_tok_ok:
+        lsl.w   #2,d7
+        lea     bko_tok_tags(pc),a0
+        adda.w  d7,a0
+        moveq   #0,d3                   ; Plane 0
+        moveq   #2,d6
+.bhw_tl:move.b  (a0)+,d4
+        bsr.w   .bhw_draw_char
+        addq.w  #4,d0
+        dbra    d6,.bhw_tl
+        addq.w  #2,d0
+        move.b  d2,d4
+        addi.b  #'0',d4
+        bsr.w   .bhw_draw_char
+        moveq   #24,d0                  ; shift ELC right if token also shown
+.bhw_elc:
+        tst.w   d1
+        beq.s   .bhw_done
+        moveq   #0,d3                   ; Plane 0
+        move.b  #'E',d4
+        bsr.w   .bhw_draw_char
+        addq.w  #4,d0
+        move.b  #'L',d4
+        bsr.w   .bhw_draw_char
+        addq.w  #4,d0
+        move.b  #'C',d4
+        bsr.w   .bhw_draw_char
+        addq.w  #6,d0
+        move.b  d1,d4
+        addi.b  #'0',d4
+        bsr.w   .bhw_draw_char
+.bhw_done:
+        movem.l (sp)+,d0-d7/a0-a5
+        rts
+
+; Draw 5 star pips + multiplier badge (d0=x, d1=mult 0..2, d2=stars 0..$1f, d3=plane_off)
+.bhw_team_widget:
+        movem.l d0-d6/a0,-(sp)
+        moveq   #0,d5
+.btw_sl:move.w  d0,d4
+        addq.w  #1,d4                   ; center x
+        moveq   #11,d6                  ; center y
+        bsr.s   .bhw_plot               ; center pixel (lit OR unlit pip)
+        btst    d5,d2
+        beq.s   .btw_sn
+        moveq   #10,d6                  ; top
+        bsr.s   .bhw_plot
+        moveq   #12,d6                  ; bottom
+        bsr.s   .bhw_plot
+        move.w  d0,d4                   ; left
+        moveq   #11,d6
+        bsr.s   .bhw_plot
+        move.w  d0,d4
+        addq.w  #2,d4                   ; right
+        bsr.s   .bhw_plot
+.btw_sn:addq.w  #5,d0
+        addq.w  #1,d5
+        cmpi.w  #5,d5
+        blt.s   .btw_sl
+        addq.w  #1,d0                   ; x = base + 26
+        cmpi.w  #1,d1
+        beq.s   .btw_15
+        cmpi.w  #2,d1
+        beq.s   .btw_2x
+        move.b  #'1',d4
+        bsr.s   .bhw_draw_char
+        addq.w  #4,d0
+        move.b  #'X',d4
+        bsr.s   .bhw_draw_char
+        bra.s   .btw_r
+.btw_2x:move.b  #'2',d4
+        bsr.s   .bhw_draw_char
+        addq.w  #4,d0
+        move.b  #'X',d4
+        bsr.s   .bhw_draw_char
+        bra.s   .btw_r
+.btw_15:move.b  #'1',d4
+        bsr.s   .bhw_draw_char
+        addq.w  #4,d0
+        move.w  d0,d4
+        moveq   #13,d6
+        bsr.s   .bhw_plot               ; crisp 1px decimal dot
+        addq.w  #2,d0
+        move.b  #'5',d4
+        bsr.s   .bhw_draw_char
+.btw_r: movem.l (sp)+,d0-d6/a0
+        rts
+
+; Plot single pixel at (d4=x, d6=y) into STE_HUD_SRC plane d3 (+0/+2/+4)
+.bhw_plot:
+        movem.l d4-d6/a1,-(sp)
+        cmpi.w  #320,d4
+        bcc.s   .bp_r
+        move.w  d6,d5
+        mulu.w  #160,d5
+        move.w  d4,d6
+        lsr.w   #4,d6
+        lsl.w   #3,d6
+        add.w   d6,d5
+        add.w   d3,d5
+        lea     STE_HUD_SRC.l,a1
+        adda.w  d5,a1
+        andi.w  #15,d4
+        move.w  #$8000,d5
+        lsr.w   d4,d5
+        or.w    d5,(a1)
+.bp_r:  movem.l (sp)+,d4-d6/a1
+        rts
+
+; Draw 3x5 glyph for ASCII d4.b at (d0=x, y=9) in plane d3
+.bhw_draw_char:
+        movem.l d0-d6/a0-a1,-(sp)
+        lea     bko_hud_char_map(pc),a1
+        moveq   #0,d5
+.bdc_f: move.b  (a1)+,d6
+        beq.s   .bdc_r
+        cmp.b   d4,d6
+        beq.s   .bdc_ok
+        addq.w  #1,d5
+        bra.s   .bdc_f
+.bdc_ok:mulu.w  #5,d5
+        lea     bko_mfont(pc),a1
+        adda.w  d5,a1
+        moveq   #9,d6                   ; starting row = 9
+        moveq   #4,d5                   ; 5 rows
+.bdc_ry:move.b  (a1)+,d1
+        btst    #2,d1
+        beq.s   .bdc_b1
+        move.w  d0,d4
+        bsr.s   .bhw_plot
+.bdc_b1:btst    #1,d1
+        beq.s   .bdc_b0
+        move.w  d0,d4
+        addq.w  #1,d4
+        bsr.s   .bhw_plot
+.bdc_b0:btst    #0,d1
+        beq.s   .bdc_nx
+        move.w  d0,d4
+        addq.w  #2,d4
+        bsr.s   .bhw_plot
+.bdc_nx:addq.w  #1,d6
+        dbra    d5,.bdc_ry
+.bdc_r: movem.l (sp)+,d0-d6/a0-a1
         rts

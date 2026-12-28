@@ -29,6 +29,7 @@ SKO_KO2_TILES   equ     $17dc20         ; +15392: 256 KO2 3bpp tiles
 SKO_SENSI_TILES equ     $183c20         ; +39968: 256 SB2 steel 3bpp tiles
 BKO_SPR32_BASE  equ     $18a000         ; 76,544B BKOSPR32.SPR ($18a000..$19caff)
 BKO_SPR32_BODY  equ     $18a500         ; +1280: 147 x 512B plane-grouped 32x32 sprites
+BKO_SPR32_RIV_P0 equ    $1b0000         ; 4MB+ pre-baked rival Plane-0 (147*32*4 = 18,816B, <$200000!)
 RAD_SCRATCH     equ     $10c400
 RENDER_SP       equ     $10e000
 ALIAS_DELTA     equ     $100000
@@ -152,6 +153,11 @@ STE_DMA_CNT:    dc.w    0
 ; ---------------------------------------------------------------------------
 STE_PITCH_OK:   dc.w    0               ; +$24: 1 = AMIGAPx.STE loaded & pre-baked
 STE_BIG_RAM:    dc.w    0               ; 1 = STE arena verified
+STE_4MB_RAM:    dc.w    0               ; 1 = 4 MB+ RAM verified (enables BKO_SPR32_RIV_P0!)
+BKO_DMA_LOCK:   dc.w    0               ; VBL countdown blocking low-prio KO2 SFX during voice DMA
+BKO_HUD_SB2_SIG: dc.l   0               ; packed SB2 HUD state signature for instant dirty check
+BKO_JAG_OK:     dc.b    0               ; 0=unprobed, 1=STE/Falcon JagPad active, -1=disabled
+                even
 STE_SHOW_IDX:   dc.w    0               ; newest completed buffer index (0..2)
 STE_DISP_IDX:   dc.w    0               ; buffer index currently scanned out by Shifter
 STE_PEND_IDX:   dc.w    0               ; buffer index queued in $8201/$03/$0d for next VSync
@@ -221,6 +227,10 @@ ste_install_hooks:
         clr.b   STE_SND_PEND
         clr.b   STE_SND_STOP
         clr.w   STE_DMA_CNT
+        clr.w   BKO_DMA_LOCK
+        clr.l   BKO_HUD_SB2_SIG
+        clr.b   BKO_JAG_OK
+        clr.w   STE_4MB_RAM
         clr.w   STE_PITCH_OK
         clr.w   STE_SHOW_IDX
         clr.w   STE_DISP_IDX
@@ -253,6 +263,10 @@ ste_install_hooks:
         addq.l  #6,sp
         tst.w   STE_BIG_RAM
         beq.w   .ih_abort               ; Failed arena probe -> leave Classic ST intact!
+        tst.w   STE_4MB_RAM
+        beq.s   .ih_no4mb
+        bsr.w   bko_prebake_riv32_p0    ; 4 MB+: pre-bake rival Plane-0 sheet at $1b0000 once!
+.ih_no4mb:
 
         ; Prebuild 224-entry y*168 LUT ($09c8e0..$09ca9f)
         lea     STE_Y168_TBL.l,a0
@@ -553,6 +567,7 @@ ste_fast_sqrt:
 ste_inst_trap8:
         movem.l d3-d6/a3,-(sp)
         clr.w   STE_BIG_RAM
+        clr.w   STE_4MB_RAM
         ; HAGA overwrites $42e.w = $80000 and saves real top-$8000 in $608.w ($1f8000/$3f8000)!
         cmpi.l  #(STE_ARENA_END+4),$42e.w
         bge.s   .it8_probe
@@ -594,6 +609,43 @@ ste_inst_trap8:
         beq.w   .it8_done
         bsr.w   ste_falcon_xbar         ; route STE DMA -> DAC on Falcon 030 (TOS 4.0x)
         move.w  #1,STE_BIG_RAM
+        ; Optional 4 MB+ probe ($27fffc vs $17fffc) for pre-baked Mode 3 rival sprites ($1b0000)
+        cmpi.l  #$280000,$42e.w
+        bge.s   .it8_p4
+        cmpi.l  #$280000,$608.w
+        blt.s   .it8_no4
+.it8_p4:move.w  sr,d3
+        move.w  #$2700,sr
+        move.l  $8.w,a2
+        move.l  sp,a3
+        lea     .it8_p4f(pc),a0
+        move.l  a0,$8.w
+        moveq   #0,d4
+        move.l  $27fffc.l,d5
+        move.l  $17fffc.l,d6
+        move.l  #$5a3c96e1,$27fffc.l
+        nop
+        cmpi.l  #$5a3c96e1,$27fffc.l
+        bne.s   .it8_p4r
+        cmp.l   $17fffc.l,d6
+        bne.s   .it8_p4r
+        move.l  #$a5c3691e,$27fffc.l
+        nop
+        cmpi.l  #$a5c3691e,$27fffc.l
+        bne.s   .it8_p4r
+        moveq   #1,d4
+.it8_p4r:
+        move.l  d5,$27fffc.l
+        bra.s   .it8_p4d
+.it8_p4f:
+        moveq   #0,d4
+.it8_p4d:
+        move.l  a3,sp
+        move.l  a2,$8.w
+        move.w  d3,sr
+        move.w  d4,STE_4MB_RAM
+.it8_no4:
+        bsr.w   bko_jag_probe           ; probe STE Enhanced Joy / JagPad Ports A & B once at boot
         ifd COMPACT
         ; Fixed PAL on the 1 MB floppy, including machines booted at 60 Hz.
         bset    #1,$ffff820a.w
@@ -641,6 +693,7 @@ ste_inst_trap8:
 ; ---------------------------------------------------------------------------
 ste_cleanup:
         clr.b   $ffff8901.w             ; stop STE DMA audio
+        clr.w   BKO_DMA_LOCK
         clr.b   $fffffa1b.w             ; stop Timer B
         clr.w   BKO_SB2_ACTIVE
         jsr     (SB2_SIM_BASE+$0c).l    ; silence SB2 YM2149 safely
@@ -731,9 +784,14 @@ ste_load_samples:
         rts
 
 ste_play_sound:
+        tst.w   BKO_DMA_LOCK
+        bne.s   ste_ps_rts
         tst.w   -$142a(a4)
         bne.s   ste_ps_rts
 ste_play_sound_hi:
+        tst.w   BKO_DMA_LOCK
+        bne.s   ste_ps_rts
+ste_play_voice_hi:
         tst.w   -$5eec(a4)
         bne.s   ste_ps_rts
         tst.l   STE_SND_BASE
@@ -750,6 +808,8 @@ ste_ps_rts:
         rts
 
 ste_stop_sound:
+        tst.w   BKO_DMA_LOCK
+        bne.s   ste_ps_rts
         clr.b   STE_SND_PEND
         clr.l   STE_SCRIPT_PTR
         move.b  #1,STE_SND_STOP
@@ -796,6 +856,7 @@ ste_vbl_irq:
         clr.l   STE_SCRIPT_PTR
         clr.b   STE_SND_PEND
         clr.b   STE_SND_STOP
+        clr.w   BKO_DMA_LOCK
         clr.w   BKO_SB2_ACTIVE
         clr.w   BKO_SPR32_CNT
         bsr.w   bko_clear_ovl_handles
@@ -907,6 +968,15 @@ ste_vbl_end:
 .ve_vbl_flags:
         clr.w   $2718a.l
         move.w  #$ffff,$27190.l         ; VBL sync flag!
+
+        ; Poll STE Enhanced Joystick Ports / Atari JagPads (Port A->Joy1, Port B->Joy2)
+        bsr.w   bko_jag_vbl_poll
+
+        ; Step voice-DMA lock countdown
+        tst.w   BKO_DMA_LOCK
+        beq.s   .no_dlock
+        subq.w  #1,BKO_DMA_LOCK
+.no_dlock:
 
         ; Drive relocated Speedball 2 YM2149 SFX engine every VBL during active match!
         tst.w   BKO_SB2_ACTIVE
@@ -1690,6 +1760,10 @@ ste_bk_draw_hud:
         addq.w  #1,STE_HUD_TICK
         andi.w  #7,d0
         bne.s   .bdh_go
+        tst.w   BKO_SB2_ACTIVE
+        beq.s   .bdh_hash
+        bsr.w   bko_stamp_hud_widgets
+.bdh_hash:
         lea     (STE_HUD_SRC+2*160).l,a0
         moveq   #-1,d0
         bsr.s   .bh_hrow
@@ -1699,6 +1773,8 @@ ste_bk_draw_hud:
         bsr.s   .bh_hrow
         lea     (2*160)(a0),a0
         bsr.s   .bh_hrow
+        move.l  BKO_HUD_SB2_SIG(pc),d1
+        eor.l   d1,d0
         cmp.l   STE_HUD_HASH(pc),d0
         beq.s   .bdh_go
         move.l  d0,STE_HUD_HASH
@@ -3721,9 +3797,24 @@ bko_bk_draw_spr32:
         move.b  d7,24(a0)
         ; OR P0/P1/P2 (skipping empty planes!)
         btst    #0,d2
-        beq.s   .d32_np0
+        beq.w   .d32_np0
         tst.w   14(a6)                  ; rival SB2 cyborg (remap color 13 -> 12)?
-        beq.s   .d32_p0_nrm
+        beq.w   .d32_p0_nrm
+        tst.w   STE_4MB_RAM
+        beq.s   .d32_rm_cpu
+        ; 4 MB+ fast path: pre-baked rival Plane-0 sheet at BKO_SPR32_RIV_P0 ($1b0000)
+        move.l  a1,d0
+        subi.l  #BKO_SPR32_BODY,d0
+        lsr.l   #2,d0
+        addi.l  #BKO_SPR32_RIV_P0,d0
+        move.w  #2,-2(a0)               ; SRC_YINC = 2 (4B/row packed sheet!)
+        move.l  d0,(a0)
+        move.l  a4,14(a0)
+        move.w  d4,20(a0)
+        move.b  d7,24(a0)
+        move.w  #14,-2(a0)              ; restore SRC_YINC = 14
+        bra.s   .d32_np0
+.d32_rm_cpu:
         ; Build 128B Plane-0 scratch buffer: p0' = p0 & ~(p2 & ~p1 & p0)
         movem.l d0-d3/a2-a3,-(sp)
         lea     (a1),a2
@@ -4012,6 +4103,149 @@ ste_bk_draw_corner:
 .cd_out:
         movem.l (sp)+,d0-d7/a0-a5
 .cd_rts:
+        rts
+
+; ---------------------------------------------------------------------------
+; 4 MB+ Pre-Baked Mode 3 Rival Plane-0 Sheet (147 x 32 x 4B = 18,816B @ $1b0000)
+;   p0' = p0 & ~(p2 & ~p1 & p0)  (remaps armor color index 13 -> 12 once at boot!)
+; ---------------------------------------------------------------------------
+bko_prebake_riv32_p0:
+        movem.l d0-d2/a0-a1,-(sp)
+        lea     BKO_SPR32_BODY.l,a0
+        lea     BKO_SPR32_RIV_P0.l,a1
+        move.w  #(147*32-1),d0
+.pb_lp: move.l  4(a0),d1                ; P0
+        move.l  8(a0),d2                ; P1
+        not.l   d2                      ; ~P1
+        and.l   12(a0),d2               ; P2 & ~P1
+        and.l   d1,d2                   ; P2 & ~P1 & P0 (index == 13)
+        not.l   d2
+        and.l   d2,d1                   ; clear P0 bit -> index 12!
+        move.l  d1,(a1)+
+        lea     16(a0),a0
+        dbra    d0,.pb_lp
+        movem.l (sp)+,d0-d2/a0-a1
+        rts
+
+; ---------------------------------------------------------------------------
+; STE Enhanced Joystick Ports / Atari Jaguar Joypads (Port A->Joy1, Port B->Joy2)
+;   Word/long accesses ONLY on $ffff9200/$ffff9202 (byte reads fault on STE!).
+;   Merges non-destructively with KO2 DB9/keyboard structs ($0276ba / $0276b2).
+; ---------------------------------------------------------------------------
+bko_jag_dir_lut:
+        dc.b    -1, 0, 4, -1, 6, 7, 5, -1, 2, 1, 3, -1, -1, -1, -1, -1
+        even
+
+bko_jag_vbl_poll:
+        tst.b   BKO_JAG_OK
+        bmi.w   .bj_ret
+        beq.w   bko_jag_probe
+        movem.l d0-d3/a0-a1,-(sp)
+        moveq   #0,d2                   ; Port A: bits 0..3 = UDLR, bit 7 = Fire A/B/C
+        moveq   #0,d3                   ; Port B: bits 0..3 = UDLR, bit 7 = Fire A/B/C
+        lea     $ffff9200.w,a0          ; word/long ONLY!
+        move.l  (a0),d0                 ; hi=$ff9200 (buttons), lo=$ff9202 (dirs, Group 4)
+        move.w  d0,d1
+        andi.w  #$0f00,d1               ; Port A directions (active-low bits 8..11)
+        lsr.w   #8,d1
+        not.b   d1
+        andi.b  #$0f,d1
+        move.b  d1,d2
+        move.w  d0,d1
+        andi.w  #$f000,d1               ; Port B directions (active-low bits 12..15)
+        lsr.w   #8,d1
+        lsr.w   #4,d1
+        not.b   d1
+        andi.b  #$0f,d1
+        move.b  d1,d3
+        swap    d0                      ; d0.w = $ff9200: bit0=PortA Fire/A, bit2=PortB Fire/A
+        btst    #0,d0
+        bne.s   .bj_fa
+        bset    #7,d2
+.bj_fa: btst    #2,d0
+        bne.s   .bj_g3
+        bset    #7,d3
+.bj_g3: move.w  #$ffdd,2(a0)            ; Group 3: JagPad Fire B
+        nop
+        nop
+        nop
+        nop
+        move.w  (a0),d1
+        btst    #1,d1
+        bne.s   .bj_fb
+        bset    #7,d2
+.bj_fb: btst    #3,d1
+        bne.s   .bj_g2
+        bset    #7,d3
+.bj_g2: move.w  #$ffbb,2(a0)            ; Group 2: JagPad Fire C
+        nop
+        nop
+        nop
+        nop
+        move.w  (a0),d1
+        btst    #1,d1
+        bne.s   .bj_fc
+        bset    #7,d2
+.bj_fc: btst    #3,d1
+        bne.s   .bj_rg4
+        bset    #7,d3
+.bj_rg4:move.w  #$ffee,2(a0)            ; restore Group 4 for next VBL
+        lea     bko_jag_dir_lut(pc),a1
+        ; Merge Port A -> KO2 Joy 1 ($0276ba: dir.w, fire.w)
+        move.b  d2,d0
+        andi.w  #$0f,d0
+        beq.s   .bj_af
+        move.b  0(a1,d0.w),d1
+        ext.w   d1
+        bmi.s   .bj_af
+        move.w  d1,$0276ba.l
+.bj_af: btst    #7,d2
+        beq.s   .bj_pb
+        move.w  #$ffff,$0276bc.l
+        ; Merge Port B -> KO2 Joy 2 ($0276b2: dir.w, fire.w)
+.bj_pb: move.b  d3,d0
+        andi.w  #$0f,d0
+        beq.s   .bj_bf
+        move.b  0(a1,d0.w),d1
+        ext.w   d1
+        bmi.s   .bj_bf
+        move.w  d1,$0276b2.l
+.bj_bf: btst    #7,d3
+        beq.s   .bj_pop
+        move.w  #$ffff,$0276b4.l
+.bj_pop:movem.l (sp)+,d0-d3/a0-a1
+.bj_ret:rts
+
+bko_jag_probe:
+        movem.l d0-d3/a0-a2,-(sp)
+        moveq   #-1,d2
+        movea.l $8.w,a1
+        movea.l sp,a2
+        lea     .bjp_berr(pc),a0
+        move.l  a0,$8.w
+        moveq   #0,d3                   ; stage 0: SCU must fault (absent on ST/STE/Falcon)
+        tst.b   $ffff8e01.w
+        bra.s   .bjp_done               ; Mega STE / TT answered -> disable
+.bjp_berr:
+        movea.l a2,sp
+        tst.w   d3
+        bne.s   .bjp_done               ; stage 1 faulted -> plain ST -> disable
+        moveq   #1,d3
+        move.w  #$ffff,$ffff9202.w      ; deselect all groups
+        move.w  $ffff9202.w,d0
+        move.w  $ffff9200.w,d1
+        andi.w  #$ff00,d0               ; idle sanity: all direction lines high
+        cmpi.w  #$ff00,d0
+        bne.s   .bjp_done
+        andi.w  #$000f,d1               ; idle sanity: all button lines high
+        cmpi.w  #$000f,d1
+        bne.s   .bjp_done
+        moveq   #1,d2
+        move.w  #$ffee,$ffff9202.w      ; pre-select Group 4 for next VBL
+.bjp_done:
+        move.l  a1,$8.w
+        move.b  d2,BKO_JAG_OK
+        movem.l (sp)+,d0-d3/a0-a2
         rts
 
 

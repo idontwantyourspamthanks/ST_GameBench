@@ -13,9 +13,13 @@
   - **Ball**: morphs between chrome/electro Speedball (Steel North or held by Brutal Deluxe) and classic leather Kick Off 2 ball (Grass South).
 - **Unified Speedball-Scale Scoring**:
   - `10` pts/goal for both teams (scaled by active `1× / 1.5× / 2×` multiplier), `+2` bounce dome/star bonuses, `+10` all-5-stars bonus, and `+10` injury knockouts.
-- **Simultaneous Dual-Chip Audio**:
-  - All 17 Kick Off 2 Amiga PCM samples via STE 8-bit DMA (`BKOSND.SND`).
+- **Simultaneous Dual-Chip Audio (12.5 kHz STE DMA + YM2149)**:
+  - **20-slot `BKOSND.SND` bank at `12,517 Hz` (`$0081`)**: all 17 Kick Off 2 Amiga PCM samples bumped from `6,258 Hz` to `12,517 Hz`, plus three authentic Amiga Speedball 2 voice/arena samples extracted from the Amiga ADF — **`"ICE CREAM! ICE CREAM!"`** (slot 17, played on injury KOs / medic haul-offs), **`"GET READY!"`** (slot 18, played at post-walkout kickoff & second-half restart), and **Steel Gong** (slot 19, played at halftime, 5-star bank bonus, and `2×` multiplier). A `BKO_DMA_LOCK` guard protects active voice/gong clips from being truncated by low- or high-priority KO2 SFX (`ste_play_sound`, `ste_play_sound_hi`, and `ste_stop_sound`).
   - Relocated Speedball 2 YM2149 PSG SFX engine running simultaneously on VBL (`psgcheck.py`: 0 violations, 0 warnings; YM2149 reg 7 direction bits 6/7 atomically restored after KO2's parallel-port joystick read).
+- **Live Speedball 2 Bottom Transparent HUD**:
+  - Stamped directly into `STE_HUD_SRC` (`$07f1c0`) using a compact `3×5` micro-font — riding inside the existing 4-box Blitter HUD pass for **zero extra Blitter passes** (instant dirty-check via `BKO_HUD_SB2_SIG`):
+    - **Bottom-Left (Gold, Plane 0)**: active floor-token countdown (`FRZ`/`REV`/`SLW`/`SPD`/`MAX`/`SHD`/`MAG`/`ZAP` + seconds) and active electro-ball countdown (`ELC` + seconds).
+    - **Bottom-Right (Team-Matched Colors)**: Home (`Plane 2`) and Away (`Plane 1`) **5-star bank pips** (lit diamond vs unlit dot) plus live **`1X` / `1.5` / `2X` multiplier badge**.
 - **Loading Screen (`KICKOFF2.PCH`)**: custom flicker-free 320×200 Atari STE PhotoChrome artwork (`assets/loading_screen.png` -> `tools/build_loading_screen.py`, flags `$83c1`, per-scanline 16-color STE palette) depicting **BRUTAL KICK OFF** with a discreet `enhanced by dad_prg v1.0` credit in the bottom-right corner.
 - **Title Screen Credit**: discreet `brutal kick off - enhanced by dad_prg v1.0` credit in the upper-right of the title screen.
 
@@ -42,12 +46,13 @@
 | `$094000` | `SB2STA.SB2` | 24,064 B | Pristine rebased Speedball 2 state snapshot |
 | `$0a5000` | `BKOSPR16.SPR` | 23,040 B | 90 × 256 B 16×16 Speedball 2 sprite slots |
 | `$0ab300` | `BKO_SPR32_LIST` | 128 B | Active 32×32 sprite draw queue (16 × 8 B) |
-| `$0ab380` | `BKO_REM_P0` | 128 B | Plane-0 `13 -> 12` rival armor color remap scratch buffer (Mode 3) |
+| `$0ab380` | `BKO_REM_P0` | 128 B | Plane-0 `13 -> 12` rival armor remap scratch buffer (2 MB STE Mode 3 fallback) |
 | `$0c0000` | K2LA stager | — | Boot-time asset loader stub installed by patched `FILES/K2LA` |
-| `$16a000` | `BKOSTE.STE` | 24,406 B | Main hybrid engine, Timer B split, 32×32 Blitter, meta-game & 4-mode bridge (max 64 KB) |
+| `$16a000` | `BKOSTE.STE` | 26,188 B | Main hybrid engine, Timer B split, 32×32 Blitter, HUD widgets, JagPad A/B, meta-game & 4-mode bridge (max 64 KB) |
 | `$17a000` | `BKO_PIT_BUF` | 64,544 B | Active hybrid pitch (`BKOPIT0..3.STE` loaded on match start) |
 | `$18a000` | `BKOSPR32.SPR` | 76,544 B | 147 × 512 B plane-grouped 32×32 Brutal Deluxe sprites (+ 1,280 B header) |
-| `$19d000` | `BKOSND.SND` | 22,376 B | 17 Kick Off 2 Amiga PCM samples for STE DMA playback |
+| `$19d000` | `BKOSND.SND` | 75,378 B | 20 samples @ 12,517 Hz (`$0081`): 17 KO2 Amiga SFX + SB2 `"ICE CREAM!"`, `"GET READY!"`, Steel Gong (max 76 KB) |
+| `$1b0000` | `BKO_SPR32_RIV_P0` | 18,816 B | 4 MB+ pre-baked Mode 3 rival Plane-0 sheet (`147×32×4 B`, strictly below `$200000`) |
 | `$280100` | HAGA cache (STE/Mega STE) | — | 4 MB STE / Mega STE whole-game RAM cache (`'FORM'`) |
 | `$300100` | HAGA cache (Falcon 030) | — | 14 MB Falcon 030 whole-game RAM cache |
 
@@ -57,8 +62,8 @@ Requires a **2 MB+ Atari STE, Mega STE, or Falcon 030** (TOS 1.62 / 2.06 / 4.02)
 
 | Configuration | Result |
 | :--- | :--- |
-| **2 MB STE** (TOS 1.62, 8 MHz, DMA audio) | PASS — 5+ min AI-vs-AI soak at **33.5–36.7 fps**, 2,808 SB2 ticks, 124 wall ricochets, 18 dome/warp impulses, injury KO + medic bots, 1P input, halftime end-swap, grass foul (`FOUL BY J.STEEL`), `psgcheck` **0 violations / 0 warnings** |
-| **4 MB STE** (TOS 1.62, 8 MHz, GEMDOS + cold-boot `.vhd`) | PASS — `STE_BIG_RAM=1`, `$082000=$600001ac`, HAGA cache `$280100='FORM'`, cold-boot `.vhd` auto-launches `C:\BRUTALKO\RUNME.TOS` into live match (`ok=1`, `ticks=26`), `psgcheck` **0 violations / 0 warnings** |
+| **2 MB STE** (TOS 1.62, 8 MHz, DMA audio) | PASS — 5+ min AI-vs-AI soak at **33.5–36.7 fps**, 2,808 SB2 ticks, 124 wall ricochets, 18 dome/warp impulses, injury KO + medic bots, 1P & 2P asymmetric input (`SB2_MODE=$02`, `sb2_joy1=$88`), 12.5 kHz `BKOSND.SND` + `ICE CREAM!` voice DMA lock (`$1a7e1e`, mode `$81`, `lock=126`), `BKO_JAG_OK=1`, live bottom HUD (`FRZ`/`ELC`/stars/`1.5`/`2X`), halftime end-swap, grass foul (`FOUL BY J.STEEL`), `psgcheck` **0 violations / 0 warnings** |
+| **4 MB STE** (TOS 1.62, 8 MHz, GEMDOS + cold-boot `.vhd`) | PASS — `STE_BIG_RAM=1`, `STE_4MB_RAM=1`, `BKO_JAG_OK=1`, byte-exact pre-baked Mode 3 rival Plane-0 sheet at `$1b0000` (`18,816 B`), `$082000=$600001ac`, HAGA cache `$280100='FORM'`, Mode 3 (`SB2 vs SB2`) verified visually, cold-boot `.vhd` auto-launches `C:\BRUTALKO\RUNME.TOS` into live match (`ok=1`, `ticks=26`), `psgcheck` **0 violations / 0 warnings** |
 | **4 MB Mega STE** (TOS 2.06, 16 MHz config, GEMDOS + cold-boot `.vhd`) | PASS — `STE_BIG_RAM=1`, `$082000=$600001ac`, HAGA cache `$280100='FORM'`, cold-boot `.vhd` auto-launches via `NEWDESK.INF`, `psgcheck` **0 violations / 0 warnings** |
 | **14 MB Falcon 030** (TOS 4.02, 16 MHz) | PASS — ST-Low VIDEL mode, crossbar DMA `$ff8930=$0001` / `$ff8936=$0003`, live match ticks verified, `psgcheck` **0 violations / 0 warnings** |
 | **4 MB TT 030** (TOS 3.06, 32 MHz, `--mmu true`) | PASS — clean Classic ST fallback (`STE_BIG_RAM=0`), no crash |
@@ -67,7 +72,8 @@ Requires a **2 MB+ Atari STE, Mega STE, or Falcon 030** (TOS 1.62 / 2.06 / 4.02)
 ## Controls
 
 - **Menus**: Standard Kick Off 2 menu navigation (Joystick / Arrow keys + Fire / Right Ctrl / Space).
-- **In-Match**: Joystick / Keys + Fire.
+- **In-Match**: DB9 Joystick / Keys + Fire, plus **2P Human-vs-Human asymmetric play** (11-man Kick Off 2 on Port 1 vs 9-man Brutal Deluxe on Port 2; verified `SB2_MODE=$02`, live `sb2_joy1` mirroring).
+- **STE Enhanced Joystick / Atari JagPad**: Bus-error-guarded boot probe (`bko_jag_probe`) enables word/long-only `$ffff9200/$ffff9202` polling for **JagPad Port A → Joy 1** and **Port B → Joy 2** (D-pad + Fire A/B/C), merged non-destructively with standard DB9/keyboard input.
 - **`Esc`**: Return to menu.
 - **`H`**: Toggle **50 Hz / 60 Hz** display refresh during match play.
 
