@@ -38,7 +38,15 @@ if [[ "$TARGET" == "orig" ]]; then
         --sound 50066 --confirm-quit no "$@"
 fi
 
-HD_DIR="$GAME_DIR/build/hd/OPSTEAL"
+LANG_CODE="${LANG_CODE:-en}"
+case "$LANG_CODE" in
+    en) LANG_SFX="";    HD_DIR="$GAME_DIR/build/hd/OPSTEAL" ;;
+    fr) LANG_SFX="_FR"; HD_DIR="$GAME_DIR/build/hd_fr/OPSTEAL" ;;
+    es) LANG_SFX="_ES"; HD_DIR="$GAME_DIR/build/hd_es/OPSTEAL" ;;
+    it) LANG_SFX="_IT"; HD_DIR="$GAME_DIR/build/hd_it/OPSTEAL" ;;
+    *) echo "Invalid LANG_CODE='$LANG_CODE' (expected en|fr|es|it)" >&2; exit 1 ;;
+esac
+
 if [[ "$HATARI" != "echo" ]] && [[ ! -f "$HD_DIR/OPSTEAL.PRG" ]]; then
     python3 "$SCRIPT_DIR/cine_tools.py" >/dev/null
     mkdir -p "$HD_DIR"
@@ -49,9 +57,8 @@ if [[ "$HATARI" != "echo" ]] && [[ ! -f "$HD_DIR/OPSTEAL.PRG" ]]; then
         esac
         cp -f "$f" "$HD_DIR/$bn"
     done
-    rm -f "$HD_DIR/MIDI.OFF" "$HD_DIR/MIDI.ON"
-    python3 "$SCRIPT_DIR/build_assets.py" >/dev/null
-    python3 "$SCRIPT_DIR/build_prg.py" >/dev/null
+    python3 "$SCRIPT_DIR/build_assets.py" --lang "$LANG_CODE" --out "$HD_DIR" >/dev/null
+    python3 "$SCRIPT_DIR/build_prg.py" --lang "$LANG_CODE" --out "$HD_DIR/OPSTEAL.PRG" >/dev/null
 fi
 
 COMMON=(

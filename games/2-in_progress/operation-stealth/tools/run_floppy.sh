@@ -13,13 +13,20 @@ if [[ "$HATARI" != "echo" ]] && [[ ! -x "$HATARI" ]]; then
     HATARI="$(command -v hatari)"
 fi
 
-FLOPPY_ZIP="$(ls -1t "$GAME_DIR"/dist/OperationStealth_STe_v*_Floppy.zip 2>/dev/null | head -n 1 || true)"
+LANG_CODE="${LANG_CODE:-en}"
+case "$LANG_CODE" in
+    en) FL_PAT='OperationStealth_STe_v[0-9.]*_Floppy.zip';    FLOPPY_DIR="$GAME_DIR/work/floppy" ;;
+    fr) FL_PAT='OperationStealth_STe_v[0-9.]*_FR_Floppy.zip'; FLOPPY_DIR="$GAME_DIR/work/floppy_fr" ;;
+    es) FL_PAT='OperationStealth_STe_v[0-9.]*_ES_Floppy.zip'; FLOPPY_DIR="$GAME_DIR/work/floppy_es" ;;
+    it) FL_PAT='OperationStealth_STe_v[0-9.]*_IT_Floppy.zip'; FLOPPY_DIR="$GAME_DIR/work/floppy_it" ;;
+    *) echo "Invalid LANG_CODE='$LANG_CODE' (expected en|fr|es|it)" >&2; exit 1 ;;
+esac
+
+FLOPPY_ZIP="$(ls -1t "$GAME_DIR"/dist/$FL_PAT 2>/dev/null | { if [[ "$LANG_CODE" == "en" ]]; then grep -Ev '_(FR|ES|IT)_'; else cat; fi; } | head -n 1 || true)"
 if [[ -z "$FLOPPY_ZIP" || ! -f "$FLOPPY_ZIP" ]]; then
-    echo "Missing dist/OperationStealth_STe_v*_Floppy.zip — run: $SCRIPT_DIR/package.sh" >&2
+    echo "Missing dist/$FL_PAT — run: $SCRIPT_DIR/package.sh $LANG_CODE" >&2
     exit 1
 fi
-
-FLOPPY_DIR="$GAME_DIR/work/floppy"
 DISK1="$(ls -1t "$FLOPPY_DIR"/*Disk1.st 2>/dev/null | head -n 1 || true)"
 if [[ "$HATARI" != "echo" ]]; then
     mkdir -p "$FLOPPY_DIR"

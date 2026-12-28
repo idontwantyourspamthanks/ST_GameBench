@@ -13,13 +13,22 @@ if [[ "$HATARI" != "echo" ]] && [[ ! -x "$HATARI" ]]; then
     HATARI="$(command -v hatari)"
 fi
 
-VHD_ZIP="$(ls -1t "$GAME_DIR"/dist/OperationStealth_STe_v*_VHD.zip 2>/dev/null | head -n 1 || true)"
+LANG_CODE="${LANG_CODE:-en}"
+case "$LANG_CODE" in
+    en) VHD_PAT='OperationStealth_STe_v[0-9.]*_VHD.zip';    VHD_SLUG="operation-stealth";    VHD_DEF="$GAME_DIR/work/OperationStealth_STe.vhd" ;;
+    fr) VHD_PAT='OperationStealth_STe_v[0-9.]*_FR_VHD.zip'; VHD_SLUG="operation-stealth-fr"; VHD_DEF="$GAME_DIR/work/OperationStealth_STe_FR.vhd" ;;
+    es) VHD_PAT='OperationStealth_STe_v[0-9.]*_ES_VHD.zip'; VHD_SLUG="operation-stealth-es"; VHD_DEF="$GAME_DIR/work/OperationStealth_STe_ES.vhd" ;;
+    it) VHD_PAT='OperationStealth_STe_v[0-9.]*_IT_VHD.zip'; VHD_SLUG="operation-stealth-it"; VHD_DEF="$GAME_DIR/work/OperationStealth_STe_IT.vhd" ;;
+    *) echo "Invalid LANG_CODE='$LANG_CODE' (expected en|fr|es|it)" >&2; exit 1 ;;
+esac
+
+VHD_ZIP="$(ls -1t "$GAME_DIR"/dist/$VHD_PAT 2>/dev/null | { if [[ "$LANG_CODE" == "en" ]]; then grep -Ev '_(FR|ES|IT)_'; else cat; fi; } | head -n 1 || true)"
 if [[ -z "$VHD_ZIP" || ! -f "$VHD_ZIP" ]]; then
-    echo "Missing dist/OperationStealth_STe_v*_VHD.zip — run: python3 $BENCH_DIR/tools/make_game_vhds.py operation-stealth" >&2
+    echo "Missing dist/$VHD_PAT — run: python3 $BENCH_DIR/tools/make_game_vhds.py $VHD_SLUG" >&2
     exit 1
 fi
 
-VHD="${VHD:-$GAME_DIR/work/OperationStealth_STe.vhd}"
+VHD="${VHD:-$VHD_DEF}"
 if [[ "$HATARI" != "echo" ]] && [[ ! -f "$VHD" || "$VHD_ZIP" -nt "$VHD" ]]; then
     mkdir -p "$(dirname "$VHD")"
     TMP_DIR="$(mktemp -d)"

@@ -1,6 +1,8 @@
 #!/usr/bin/env python3
 """Build patched Operation Stealth assets (PROCS0, SINTRO2, Amiga audio, VOL.CNF) into build/hd/OPSTEAL/."""
 
+import argparse
+import shutil
 import struct
 import sys
 from pathlib import Path
@@ -15,11 +17,10 @@ from cine_tools import (
     parse_bundle,
     parse_bundle_raw,
 )
+from locales import EN_AMIGA_ADFS, LOCALES, build_errmess_bytes, ensure_fr_st_cache
 
 AMIGA_DIR = ROOT / "alt/amiga"
-ADF_1 = AMIGA_DIR / "Operation Stealth v3.7 (1990)(Delphine - U.S. Gold)(Disk 1 of 3)[cr PDX].adf"
-ADF_2 = AMIGA_DIR / "Operation Stealth v3.7 (1990)(Delphine - U.S. Gold)(Disk 2 of 3)[cr PDX].adf"
-ADF_3 = AMIGA_DIR / "Operation Stealth v3.7 (1990)(Delphine - U.S. Gold)(Disk 3 of 3)[cr PDX].adf"
+ADF_1, ADF_2, ADF_3 = EN_AMIGA_ADFS
 
 # Compact 4x5 pixel font for discreet title credit
 FONT_4X5 = {
@@ -465,8 +466,19 @@ def patch_intro_skip(prc_bytes: bytes, clear_on_airport: bool = False) -> bytes:
     return patch_prc_scripts(prc_bytes, _patch)
 
 
-def build_procs0(out_dir: Path) -> None:
-    raw = parse_bundle_raw((ROOT / "originals/OPSTEALE/FILES/PROCS0").read_bytes())
+def _read_lang_bundle(lang: str, bname: str, disk_idx: int) -> bytes:
+    """Read raw bundle bytes for the requested language (en/fr/es/it)."""
+    loc = LOCALES[lang]
+    if loc["source"] == "st_en":
+        return (ROOT / "originals/OPSTEALE/FILES" / bname).read_bytes()
+    if loc["source"] == "st_fr":
+        fr_dir = ensure_fr_st_cache()
+        return (fr_dir / bname).read_bytes()
+    return extract_adf_file(loc["adfs"][disk_idx], bname)
+
+
+def build_procs0(out_dir: Path, lang: str = "en") -> None:
+    raw = parse_bundle_raw(_read_lang_bundle(lang, "PROCS0", 0))
     am_procs0 = parse_bundle(extract_adf_file(ADF_1, "PROCS0"))
     entries = []
     for name, blob, usz in raw:
@@ -494,8 +506,8 @@ def build_procs0(out_dir: Path) -> None:
     (out_dir / "PROCS0").write_bytes(build_bundle(entries))
 
 
-def build_procs1_and_2(out_dir: Path) -> None:
-    raw1 = parse_bundle_raw((ROOT / "originals/OPSTEALE/FILES/PROCS1").read_bytes())
+def build_procs1_and_2(out_dir: Path, lang: str = "en") -> None:
+    raw1 = parse_bundle_raw(_read_lang_bundle(lang, "PROCS1", 1))
     e1 = []
     for name, blob, usz in raw1:
         unp = blob if len(blob) == usz else cine_unpack(blob)
@@ -509,7 +521,7 @@ def build_procs1_and_2(out_dir: Path) -> None:
             e1.append((name, blob, usz))
     (out_dir / "PROCS1").write_bytes(build_bundle(e1))
 
-    raw2 = parse_bundle_raw((ROOT / "originals/OPSTEALE/FILES/PROCS2").read_bytes())
+    raw2 = parse_bundle_raw(_read_lang_bundle(lang, "PROCS2", 2))
     e2 = []
     for name, blob, usz in raw2:
         unp = blob if len(blob) == usz else cine_unpack(blob)
@@ -534,16 +546,30 @@ def build_sd01c(out_dir: Path) -> None:
     (out_dir / "SD01C").write_bytes((ROOT / "originals/OPSTEALE/FILES/SD01C").read_bytes())
 
 
-def build_sintro2(out_dir: Path) -> None:
-    raw = parse_bundle_raw((ROOT / "originals/OPSTEALE/FILES/SINTRO2").read_bytes())
+def build_sd03(out_dir: Path, lang: str = "en") -> None:
+    (out_dir / "SD03").write_bytes(_read_lang_bundle(lang, "SD03", 0))
+
+
+def build_errmess(out_dir: Path, lang: str = "en") -> None:
+    loc = LOCALES[lang]
+    if loc["source"] == "st_en":
+        shutil.copyfile(ROOT / "originals/OPSTEALE/FILES/ERRMESS.DAT", out_dir / "ERRMESS.DAT")
+    elif loc["source"] == "st_fr":
+        shutil.copyfile(ensure_fr_st_cache() / "ERRMESS.DAT", out_dir / "ERRMESS.DAT")
+    else:
+        (out_dir / "ERRMESS.DAT").write_bytes(build_errmess_bytes(lang))
+
+
+def build_sintro2(out_dir: Path, lang: str = "en") -> None:
+    raw = parse_bundle_raw(_read_lang_bundle(lang, "SINTRO2", 0))
     entries = []
     for name, blob, usz in raw:
         if name == "CIEL03.PI1":
-            pi1 = bytearray(cine_unpack(blob))
-            draw_pi1_text(pi1, 206, 189, "enhanced by dad_prg v1.0", 14)
+            pi1 = bytearray(blob if len(blob) == usz else cine_unpack(blob))
+            draw_pi1_text(pi1, 206, 189, "enhanced by dad_prg v1.1", 14)
             entries.append((name, bytes(pi1), len(pi1)))
         elif name == "MASKB.PI1":
-            colored = colorize_maskb_pi1(cine_unpack(blob))
+            colored = colorize_maskb_pi1(blob if len(blob) == usz else cine_unpack(blob))
             entries.append((name, colored, len(colored)))
         else:
             entries.append((name, blob, usz))
@@ -551,10 +577,23 @@ def build_sintro2(out_dir: Path) -> None:
 
 
 def build_amiga_audio(out_dir: Path) -> None:
-    # Copy SDSONS, SDSONS2, SDSONS3 directly from Amiga ADFs
+    # Build dual-format SDSONS, SDSONS2, SDSONS3:
+    #   - All Amiga SoundFX 1.3 songs + .AMI instruments (original names)
+    #   - All original ST *.H32 Roland MT-32 SysEx timbres (original names)
+    #   - All original ST song binaries (BOND*, INTRO.MIG) renamed to "M_" + name
+    #     so STe DMA, Roland MT-32 MIDI, and YM2149 PSG can switch live on F8!
     for adf, bname in [(ADF_1, "SDSONS"), (ADF_2, "SDSONS2"), (ADF_3, "SDSONS3")]:
-        data = extract_adf_file(adf, bname)
-        (out_dir / bname).write_bytes(data)
+        am_entries = parse_bundle_raw(extract_adf_file(adf, bname))
+        st_entries = parse_bundle_raw((ROOT / "originals/OPSTEALE/FILES" / bname).read_bytes())
+        merged = list(am_entries)
+        seen = {n for n, _, _ in merged}
+        for name, blob, usz in st_entries:
+            out_name = name if name.upper().endswith(".H32") else f"M_{name}"
+            assert len(out_name) <= 12, f"Merged entry name too long for VOL.CNF: {out_name!r}"
+            assert out_name not in seen, f"Duplicate merged entry in {bname}: {out_name!r}"
+            merged.append((out_name, blob, usz))
+            seen.add(out_name)
+        (out_dir / bname).write_bytes(build_bundle(merged))
 
     # Extract and normalize SAMPLES, SAMPLES2, SAMPLES3
     st_samples = parse_bundle((ROOT / "originals/OPSTEALE/FILES/SAMPLES").read_bytes())
@@ -793,16 +832,27 @@ def build_mode_screen(build_dir: Path) -> None:
     print(f"Built mode_screen.rle ({len(rle_blob)} bytes) and previews")
 
 def main() -> None:
-    out_dir = ROOT / "build/hd/OPSTEAL"
+    ap = argparse.ArgumentParser()
+    ap.add_argument("--lang", choices=sorted(LOCALES.keys()), default="en")
+    ap.add_argument("--out", type=Path, default=None)
+    args = ap.parse_args()
+
+    lang = args.lang
+    default_out = ROOT / ("build/hd/OPSTEAL" if lang == "en" else f"build/hd_{lang}/OPSTEAL")
+    out_dir = args.out or default_out
     out_dir.mkdir(parents=True, exist_ok=True)
-    build_procs0(out_dir)
-    build_procs1_and_2(out_dir)
+    build_procs0(out_dir, lang)
+    build_procs1_and_2(out_dir, lang)
     build_sd01c(out_dir)
-    build_sintro2(out_dir)
+    build_sd03(out_dir, lang)
+    build_errmess(out_dir, lang)
+    build_sintro2(out_dir, lang)
     build_amiga_audio(out_dir)
     rebuild_vol_cnf(out_dir)
+    # Preserve native MIDI.OFF (rename to MIDI.ON to auto-boot in Roland MT-32 mode)
+    shutil.copyfile(ROOT / "originals/OPSTEALE/FILES/MIDI.OFF", out_dir / "MIDI.OFF")
     build_mode_screen(ROOT / "build")
-    print("Built all assets and VOL.CNF into", out_dir)
+    print(f"Built all [{lang}] assets and VOL.CNF into {out_dir}")
 
 
 if __name__ == "__main__":

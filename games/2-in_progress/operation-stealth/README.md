@@ -51,8 +51,16 @@
 ## Run
 
 ```sh
-tools/run.sh [ste|st|megaste|tt|falcon|orig]    # standard Hatari launcher (default: ste)
-tools/run_ste.sh                                # or run_st.sh, run_megaste.sh, run_tt.sh, run_falcon.sh, run_orig.sh
-tools/run_vhd.sh [ste|ste4|st|megaste|tt|falcon]   # standalone auto-booting .vhd from dist/
-tools/run_floppy.sh [ste|st|megaste|tt|falcon]     # 4-disk floppy set from dist/
+tools/run.sh [ste|st|megaste|tt|falcon|orig]         # standard Hatari launcher (default: ste)
+tools/run_ste.sh                                     # or run_st.sh, run_megaste.sh, run_tt.sh, run_falcon.sh, run_orig.sh
+tools/run_vhd.sh [ste|ste4|st|megaste|tt|falcon]     # standalone auto-booting .vhd from dist/
+tools/run_floppy.sh [ste|st|megaste|tt|falcon]       # 4-disk floppy set from dist/
+LANG_CODE=fr tools/run_vhd.sh ste4                   # launch FR/ES/IT edition (en|fr|es|it)
+```
+
+## Build & Package (v1.1)
+
+```sh
+tools/package.sh         # builds EN, FR, ES, IT HD + VHD + validated 4x720 KB Floppy sets
+tools/package.sh fr      # build a single language (en|fr|es|it|all)
 ```

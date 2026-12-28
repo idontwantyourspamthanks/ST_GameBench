@@ -28,19 +28,19 @@ POOL_BYTES      equ     86*1024         ; 64 KB insts + 4 KB ring + 4.3 KB vol_l
 ; Fixed Jump / Flag Table at PATCH_BASE ($18550)
 ; ---------------------------------------------------------------------------
 patch_table:
-        bra.w   ste_init                ; +$00: hooked at 0x05f80
-        bra.w   ste_play_song           ; +$04: hooked at 0x0453a
-        bra.w   ste_stop_song           ; +$08: hooked at 0x045a2
-        bra.w   ste_fade_song           ; +$0c: hooked at 0x045b8
-        bra.w   ste_exit_sound          ; +$10: hooked at 0x045f2
-        bra.w   ste_play_sample         ; +$14: hooked at 0x08626
-        bra.w   ste_blitter_copy32k     ; +$18: (Milestone 5)
-        bra.w   ste_fade_hook           ; +$1c: (Milestone 5)
+        bra.w   ste_init                ; +$00: hooked at 0x05f62 (initSound)
+        bra.w   ste_play_song           ; +$04: hooked at 0x05e9c (playSong)
+        bra.w   ste_stop_song           ; +$08: hooked at 0x05ed4 (stopSong)
+        bra.w   ste_fade_song           ; +$0c: hooked at 0x05eb8 (fadeOutSong)
+        bra.w   ste_exit_sound          ; +$10: hooked at 0x01f4c (appl_exit)
+        bra.w   ste_play_sample         ; +$14: hooked at 0x08626 (playSample)
+        bra.w   ste_blitter_copy32k     ; +$18: hooked at 0x0f322
+        bra.w   ste_fade_hook           ; +$1c: hooked at 0x12102
         bra.w   ste_load_insts          ; +$20: hooked at 0x0489a (end of loadSong)
 story_mode_flag:
         dc.w    1                       ; +$24: 1 = Story Mode ON, 0 = Full Mode
 audio_mode_flag:
-        dc.w    0                       ; +$26: 0 = Music+SFX, 1 = SFX only, 2 = Mute
+        dc.w    0                       ; +$26: 0=STe DMA, 1=MT-32 MIDI, 2=YM2149, 3=SFX Only, 4=Mute
 maze_skip_req:
         dc.w    0                       ; +$28: 1 = F6 skip requested in LABY/EGOU
 has_ste_dma:
@@ -56,6 +56,18 @@ has_blitter:
         bra.w   ste_blitter_clear32k    ; +$46: hooked at 0x0f3b6 (clear32k)
         bra.w   ste_script_hook         ; +$4a: hooked at 0x0ddfe (executeScript loop)
         bra.w   ste_sysmenu_hook        ; +$4e: hooked at 0x099f4 (both-mouse-buttons system menu)
+        bra.w   ste_load_song           ; +$52: hooked at 0x05e74 (loadSong)
+        bra.w   ste_lower_vol           ; +$56: hooked at 0x05ef0 (lowerSongVol)
+        bra.w   ste_raise_vol           ; +$5a: hooked at 0x05f0c (raiseSongVol)
+        bra.w   ste_fade_poll           ; +$5e: hooked at 0x05f8c (fadePoll)
+active_mus_engine:
+        dc.w    0                       ; +$62: 0=none, 1=STe DMA, 2=MT-32 MIDI, 3=YM2149
+song_should_play:
+        dc.w    0                       ; +$64: 1 if music should be playing
+midi_vec_installed:
+        dc.w    0                       ; +$66: 1 if $118.w MIDI IPL7 guard installed
+ste_loading_amiga:
+        dc.w    0                       ; +$68: 1 while loading Amiga song for STe DMA
 
 ; ---------------------------------------------------------------------------
 ; Internal State
@@ -83,6 +95,18 @@ kbd_iorec:      dc.l    0
 last_ibuftl:    dc.w    0
 intro_prompt_req:  dc.w 0
 intro_prompt_busy: dc.w 0
+audio_switch_req:  dc.w 0
+midi_file_det:     dc.w 0
+cur_song_name:     ds.b 16
+st_song_name:      ds.b 16
+
+; Plain ST YM2149 Timer-D digidrum SFX state (used only when has_ste_dma == 0)
+st_sfx_active:     dc.w 0
+st_sfx_old_td:     dc.l 0
+st_sfx_ptr:        dc.l 0
+st_sfx_pos_fp:     dc.l 0
+st_sfx_step_fp:    dc.l 0
+st_sfx_end_fp:     dc.l 0
 
 dlg_save_ptr:   dc.l    0               ; 10240-byte screen save buffer for intro-skip dialog
 
@@ -173,8 +197,9 @@ ste_falcon_xbar:
         rts
 
 ; ---------------------------------------------------------------------------
-; ste_init: Called from 0x05f80 (initSound). Saves a4/a5, probes STe DMA & Blitter,
-; Mallocs 68 KB pool+ring, inits Microwire + DMA ring, hooks $70.w VBL.
+; ste_init: Called from 0x05f62 (initSound). Saves a4/a5, applies localized BSS
+; strings, probes STe DMA & Blitter, sets up DMA (STe) or YM/MIDI (plain ST),
+; installs $70.w VBL unconditionally (so F6/F7/F8 & Story Mode work on plain ST).
 ; ---------------------------------------------------------------------------
 ste_init:
         movem.l d0-d7/a0-a6,-(a7)
@@ -182,6 +207,13 @@ ste_init:
         move.l  a4,(a0)
         lea     saved_a5(pc),a0
         move.l  a5,(a0)
+
+        ; Remember if MIDI.ON was detected by TEXT+0x016f0
+        lea     midi_file_det(pc),a0
+        move.w  -$6814(a4),(a0)
+
+        ; Apply localized global BSS string overrides for non-EN editions
+        bsr.w   ste_apply_lang_bss
 
         ; Call original init helpers ($b4(a5) and $30(a5)) so game timers/IO init
         jsr     $b4(a5)
@@ -215,17 +247,17 @@ ste_init:
         lea     ste_mousevec(pc),a1
         move.l  a1,16(a0)
 
-        ; Probe STe DMA safely in Supervisor
-        pea     .sup_init(pc)
+        ; Probe STe DMA & Blitter safely in Supervisor
+        pea     sup_init(pc)
         move.w  #$26,-(a7)
         trap    #14
         addq.l  #6,a7
 
         lea     has_ste_dma(pc),a0
         tst.w   (a0)
-        beq.w   .init_done
+        beq.w   .init_plain_st
 
-        ; Malloc 68 KB (65536 inst pool + 1024 ring + slack)
+        ; Malloc 86 KB (65536 inst pool + 4096 ring + 4352 vol_lut + 10240 dlg_save + slack)
         move.l  #POOL_BYTES,-(a7)
         move.w  #$48,-(a7)
         trap    #1
@@ -281,21 +313,126 @@ ste_init:
         move.l  d0,(a0)
 
         ; Start DMA loop & install VBL hook in Supervisor
-        pea     .sup_start_dma(pc)
+        pea     sup_start_dma(pc)
         move.w  #$26,-(a7)
         trap    #14
         addq.l  #6,a7
-        bra.s   .init_done
+        bra.s   .init_audio_mode
 
 .init_fail:
         lea     has_ste_dma(pc),a0
         clr.w   (a0)
+
+.init_plain_st:
+        ; Plain ST: allocate 10 KB dialog save buffer for Esc Skip Intro + install VBL
+        move.l  #10240,-(a7)
+        move.w  #$48,-(a7)
+        trap    #1
+        addq.l  #6,a7
+        lea     dlg_save_ptr(pc),a0
+        move.l  d0,(a0)
+
+        pea     sup_install_vbl(pc)
+        move.w  #$26,-(a7)
+        trap    #14
+        addq.l  #6,a7
+
+.init_audio_mode:
+        ; Select default audio mode:
+        ;   MIDI.ON present -> mode 1 (Roland MT-32 MIDI) + install $118.w guard
+        ;   STe DMA present -> mode 0 (STe DMA Amiga Music + SFX)
+        ;   Plain ST        -> mode 2 (YM2149 PSG Music)
+        lea     midi_file_det(pc),a0
+        tst.w   (a0)
+        beq.s   .iam_no_midi
+        lea     audio_mode_flag(pc),a0
+        move.w  #1,(a0)
+        bsr.w   ste_ensure_midi_vec
+        bra.s   .init_done
+.iam_no_midi:
+        lea     has_ste_dma(pc),a0
+        tst.w   (a0)
+        beq.s   .iam_st
+        lea     audio_mode_flag(pc),a0
+        clr.w   (a0)                    ; STe DMA default
+        bra.s   .init_done
+.iam_st:
+        lea     audio_mode_flag(pc),a0
+        move.w  #2,(a0)                 ; YM2149 default on plain ST
+        clr.w   -$6814(a4)
+
 .init_done:
         bsr.w   ste_mode_select
         movem.l (a7)+,d0-d7/a0-a6
         rts
 
-.sup_init:
+; Apply localized BSS strings directly into a4-relative game buffers (if LANG_ID != 0)
+ste_apply_lang_bss:
+        ifne    LANG_ID
+        movem.l d0/a0-a1,-(a7)
+        lea     lang_bss_preps(pc),a0
+        lea     -$6fc2(a4),a1
+        moveq   #34,d0
+.alb1:  move.b  (a0)+,(a1)+
+        dbra    d0,.alb1
+
+        lea     lang_bss_verbs(pc),a0
+        lea     -$704e(a4),a1
+        move.w  #139,d0
+.alb2:  move.b  (a0)+,(a1)+
+        dbra    d0,.alb2
+
+        lea     lang_bss_sysmenu(pc),a0
+        lea     -$70b2(a4),a1
+        moveq   #99,d0
+.alb3:  move.b  (a0)+,(a1)+
+        dbra    d0,.alb3
+
+        lea     lang_bss_confirm(pc),a0
+        lea     -$70da(a4),a1
+        moveq   #39,d0
+.alb4:  move.b  (a0)+,(a1)+
+        dbra    d0,.alb4
+
+        lea     lang_bss_drives(pc),a0
+        lea     -$712a(a4),a1
+        moveq   #79,d0
+.alb5:  move.b  (a0)+,(a1)+
+        dbra    d0,.alb5
+        movem.l (a7)+,d0/a0-a1
+        endc
+        rts
+
+; Install original DELPHINE MIDI $118.w IPL7 guard (TEXT+0x05f3a) once
+ste_ensure_midi_vec:
+        lea     midi_vec_installed(pc),a0
+        tst.w   (a0)
+        bne.s   .emv_ret
+        move.w  #1,(a0)
+        movea.l saved_a5(pc),a0
+        pea     $5f3a(a0)               ; TEXT + $05f3a
+        move.w  #$26,-(a7)
+        trap    #14
+        addq.l  #6,a7
+.emv_ret:
+        rts
+
+sup_install_vbl:
+        move.w  sr,-(a7)
+        ori.w   #$0700,sr
+        lea     vbl_installed(pc),a0
+        tst.w   (a0)
+        bne.s   .siv_ok
+        move.w  #1,(a0)
+        lea     old_vbl(pc),a0
+        move.l  $70.w,(a0)
+        lea     ste_vbl_handler(pc),a0
+        move.l  a0,$70.w
+.siv_ok:
+        move.w  (a7)+,sr
+        rts
+
+sup_init:
         ; Probe DMA_MODE ($ffff8921) for STe/MegaSTE/Falcon
         movea.l $8.w,a1
         lea     .no_dma(pc),a0
@@ -341,7 +478,7 @@ ste_init:
 .sup_ret:
         rts
 
-.sup_start_dma:
+sup_start_dma:
         move.w  sr,-(a7)
         ori.w   #$0700,sr
         clr.b   DMA_CTRL.w
@@ -378,21 +515,27 @@ ste_init:
         rts
 
 ; ---------------------------------------------------------------------------
-; ste_exit_sound: Hooked at 0x045f2 (exitSound)
+; ste_exit_sound: Hooked at 0x01f4c (appl_exit)
 ; ---------------------------------------------------------------------------
 ste_exit_sound:
         movem.l d0-d1/a0,-(a7)
-        lea     mus_active(pc),a0
-        clr.w   (a0)
+        bsr.w   ste_stop_active_music
+        bsr.w   ste_stop_st_sfx
         lea     sfx_ch(pc),a0
         clr.l   (a0)
         clr.l   CH_SIZE(a0)
         clr.l   2*CH_SIZE(a0)
         clr.l   3*CH_SIZE(a0)
-        lea     has_ste_dma(pc),a0
+        pea     .sup_exit(pc)
+        move.w  #$26,-(a7)
+        trap    #14
+        addq.l  #6,a7
+        lea     midi_vec_installed(pc),a0
         tst.w   (a0)
         beq.s   .ex_done
-        pea     .sup_exit(pc)
+        clr.w   (a0)
+        movea.l saved_a5(pc),a0
+        pea     $5f52(a0)               ; TEXT + $05f52
         move.w  #$26,-(a7)
         trap    #14
         addq.l  #6,a7
@@ -403,7 +546,11 @@ ste_exit_sound:
 .sup_exit:
         move.w  sr,-(a7)
         ori.w   #$0700,sr
+        lea     has_ste_dma(pc),a0
+        tst.w   (a0)
+        beq.s   .ex_no_dma
         clr.b   DMA_CTRL.w
+.ex_no_dma:
         lea     vbl_installed(pc),a0
         tst.w   (a0)
         beq.s   .ex_sup_done
@@ -422,10 +569,14 @@ ste_exit_sound:
 
 ; ---------------------------------------------------------------------------
 ; ste_load_insts: Hooked at 0x0489a (end of loadSong while SDSONS* is open!)
+; Only loads Amiga .AMI instruments when ste_loading_amiga != 0.
 ; ---------------------------------------------------------------------------
 ste_load_insts:
         move.w  #$1,-$28c(a4)           ; original 0x0489a instruction
         lea     has_ste_dma(pc),a0
+        tst.w   (a0)
+        beq.w   .li_ret
+        lea     ste_loading_amiga(pc),a0
         tst.w   (a0)
         beq.w   .li_ret
         movem.l d0-d7/a0-a6,-(a7)
@@ -528,9 +679,188 @@ ste_load_insts:
         rts
 
 ; ---------------------------------------------------------------------------
-; ste_play_song: Hooked at 0x0453a (playSong). Starts SoundFX sequencer.
+; ste_load_song: Hooked at 0x05e74 (loadSong(name)). Dispatches between:
+;   0 = STe DMA (Amiga SoundFX + .AMI), 1 = Roland MT-32 MIDI ("M_"+name),
+;   2 = YM2149 PSG ("M_"+name), 3 = SFX Only, 4 = Mute.
+; ---------------------------------------------------------------------------
+ste_load_song:
+        movem.l d1-d7/a0-a6,-(a7)       ; 14 regs = 56 bytes -> name at 60(sp)
+        movea.l 60(a7),a0
+        lea     cur_song_name(pc),a1
+        cmpa.l  a0,a1
+        beq.s   .ls_no_cp
+        moveq   #14,d1
+.ls_cp:
+        move.b  (a0)+,(a1)+
+        dbeq    d1,.ls_cp
+        clr.b   (a1)
+.ls_no_cp:
+        lea     song_should_play(pc),a0
+        clr.w   (a0)
+
+        bsr.w   ste_stop_active_music
+
+        move.w  audio_mode_flag(pc),d1
+        beq.s   .ls_dma
+        cmp.w   #1,d1
+        beq.s   .ls_midi
+        cmp.w   #2,d1
+        beq.s   .ls_ym
+        ; Mode 3 (SFX Only) or 4 (Mute)
+        clr.w   -$6814(a4)
+        moveq   #0,d0
+        bra.s   .ls_ret
+
+.ls_dma:
+        lea     has_ste_dma(pc),a0
+        tst.w   (a0)
+        beq.s   .ls_ym
+        clr.w   -$6814(a4)
+        lea     ste_loading_amiga(pc),a0
+        move.w  #1,(a0)
+        pea     cur_song_name(pc)
+        jsr     $11a(a5)                ; YM loadSong (loads raw SONG + triggers ste_load_insts)
+        addq.l  #4,a7
+        lea     ste_loading_amiga(pc),a0
+        clr.w   (a0)
+        lea     active_mus_engine(pc),a0
+        move.w  #1,(a0)
+        bra.s   .ls_ret
+
+.ls_midi:
+        bsr.w   ste_ensure_midi_vec
+        bsr.s   .ls_make_m_name
+        move.w  #1,-$6814(a4)
+        pea     st_song_name(pc)
+        jsr     $14a(a5)                ; MIDI loadSong (TEXT+0x05840)
+        addq.l  #4,a7
+        lea     active_mus_engine(pc),a0
+        move.w  #2,(a0)
+        bra.s   .ls_ret
+
+.ls_ym:
+        bsr.w   ste_stop_st_sfx
+        bsr.s   .ls_make_m_name
+        clr.w   -$6814(a4)
+        lea     ste_loading_amiga(pc),a0
+        clr.w   (a0)
+        pea     st_song_name(pc)
+        jsr     $11a(a5)                ; YM loadSong (TEXT+0x04656)
+        addq.l  #4,a7
+        lea     active_mus_engine(pc),a0
+        move.w  #3,(a0)
+
+.ls_ret:
+        movem.l (a7)+,d1-d7/a0-a6
+        rts
+
+.ls_make_m_name:
+        lea     cur_song_name(pc),a0
+        lea     st_song_name(pc),a1
+        move.b  #'M',(a1)+
+        move.b  #'_',(a1)+
+        moveq   #12,d2
+.lmn_cp:
+        move.b  (a0)+,(a1)+
+        dbeq    d2,.lmn_cp
+        clr.b   (a1)
+        rts
+
+; Stop whichever music engine is currently active (preserves cur_song_name & song_should_play)
+ste_stop_active_music:
+        movem.l d0-d2/a0-a2/a4-a5,-(a7)
+        move.l  saved_a4(pc),d0
+        beq.s   .sam_done
+        movea.l d0,a4
+        move.l  saved_a5(pc),d0
+        beq.s   .sam_done
+        movea.l d0,a5
+        lea     active_mus_engine(pc),a0
+        move.w  (a0),d0
+        clr.w   (a0)
+        cmp.w   #1,d0
+        beq.s   .sam_dma
+        cmp.w   #2,d0
+        beq.s   .sam_midi
+        cmp.w   #3,d0
+        beq.s   .sam_ym
+        bra.s   .sam_done
+.sam_dma:
+        bsr.w   ste_stop_dma_internal
+        bra.s   .sam_done
+.sam_midi:
+        move.w  #1,-$6814(a4)
+        jsr     $144(a5)                ; MIDI stopSong (TEXT+0x05758)
+        clr.w   -$6814(a4)
+        bra.s   .sam_done
+.sam_ym:
+        clr.w   -$6814(a4)
+        jsr     $114(a5)                ; YM stopSong (TEXT+0x045b8)
+.sam_done:
+        movem.l (a7)+,d0-d2/a0-a2/a4-a5
+        rts
+
+; Apply live audio mode switch (F8 or System Menu) in user mode
+ste_apply_audio_switch:
+        movem.l d0-d2/a0-a6,-(a7)
+        movea.l saved_a4(pc),a4
+        movea.l saved_a5(pc),a5
+        move.w  song_should_play(pc),d2
+        bsr.s   ste_stop_active_music
+        move.w  audio_mode_flag(pc),d0
+        cmp.w   #4,d0
+        bne.s   .aas_not_mute
+        lea     sfx_ch(pc),a0
+        clr.l   (a0)
+        clr.l   CH_SIZE(a0)
+        clr.l   2*CH_SIZE(a0)
+        clr.l   3*CH_SIZE(a0)
+        bsr.w   ste_stop_st_sfx
+.aas_not_mute:
+        cmp.w   #1,d0
+        bne.s   .aas_clr_m
+        move.w  #1,-$6814(a4)
+        bra.s   .aas_reload
+.aas_clr_m:
+        clr.w   -$6814(a4)
+.aas_reload:
+        tst.w   d2
+        beq.s   .aas_done
+        lea     cur_song_name(pc),a0
+        tst.b   (a0)
+        beq.s   .aas_done
+        cmp.w   #2,d0
+        bgt.s   .aas_done
+        pea     cur_song_name(pc)
+        bsr.w   ste_load_song
+        addq.l  #4,a7
+        bsr.w   ste_play_song
+.aas_done:
+        movem.l (a7)+,d0-d2/a0-a6
+        rts
+
+; ---------------------------------------------------------------------------
+; ste_play_song: Hooked at 0x05e9c (playSong). Dispatches by active_mus_engine.
 ; ---------------------------------------------------------------------------
 ste_play_song:
+        lea     song_should_play(pc),a0
+        move.w  #1,(a0)
+        move.w  active_mus_engine(pc),d0
+        cmp.w   #2,d0
+        beq.s   .ps_midi
+        cmp.w   #3,d0
+        beq.s   .ps_ym
+        cmp.w   #1,d0
+        beq.s   .ps_dma
+        rts
+.ps_midi:
+        move.w  #1,-$6814(a4)
+        jmp     $13e(a5)                ; MIDI playSong (TEXT+0x05882)
+.ps_ym:
+        bsr.w   ste_stop_st_sfx
+        clr.w   -$6814(a4)
+        jmp     $10e(a5)                ; YM playSong (TEXT+0x0453a)
+.ps_dma:
         lea     has_ste_dma(pc),a0
         tst.w   (a0)
         bne.s   .ps_ste
@@ -610,9 +940,17 @@ ste_play_song:
         rts
 
 ; ---------------------------------------------------------------------------
-; ste_stop_song (0x045b8) / ste_fade_song (0x045a2)
+; ste_stop_song (0x05ed4) / ste_fade_song (0x05eb8) /
+; ste_lower_vol (0x05ef0) / ste_raise_vol (0x05f0c) / ste_fade_poll (0x05f8c)
 ; ---------------------------------------------------------------------------
 ste_stop_song:
+        lea     song_should_play(pc),a0
+        clr.w   (a0)
+        lea     cur_song_name(pc),a0
+        clr.b   (a0)
+        bra.w   ste_stop_active_music
+
+ste_stop_dma_internal:
         movem.l d0-d2/a0-a2,-(a7)
         lea     mus_active(pc),a0
         clr.w   (a0)
@@ -643,6 +981,13 @@ ste_stop_song:
         rts
 
 ste_fade_song:
+        move.w  active_mus_engine(pc),d0
+        cmp.w   #2,d0
+        beq.s   .fs_midi
+        cmp.w   #3,d0
+        beq.s   .fs_ym
+        cmp.w   #1,d0
+        bne.s   .fs_done
         tst.w   -$28a(a4)
         beq.s   .fs_done
         move.w  #1,-$28e(a4)
@@ -650,6 +995,46 @@ ste_fade_song:
         move.w  #1,(a0)
 .fs_done:
         rts
+.fs_midi:
+        jmp     $156(a5)                ; MIDI fadeOutSong
+.fs_ym:
+        jmp     $12c(a5)                ; YM fadeOutSong
+
+ste_lower_vol:
+        move.w  active_mus_engine(pc),d0
+        cmp.w   #2,d0
+        beq.s   .lv_midi
+        cmp.w   #3,d0
+        beq.s   .lv_ym
+        rts
+.lv_midi:
+        jmp     $15c(a5)
+.lv_ym:
+        jmp     $126(a5)
+
+ste_raise_vol:
+        move.w  active_mus_engine(pc),d0
+        cmp.w   #2,d0
+        beq.s   .rv_midi
+        cmp.w   #3,d0
+        beq.s   .rv_ym
+        rts
+.rv_midi:
+        jmp     $150(a5)
+.rv_ym:
+        jmp     $120(a5)
+
+ste_fade_poll:
+        move.w  active_mus_engine(pc),d0
+        cmp.w   #2,d0
+        beq.s   .fp_midi
+        cmp.w   #3,d0
+        beq.s   .fp_ym
+        rts
+.fp_midi:
+        jmp     $132(a5)
+.fp_ym:
+        jmp     $108(a5)
 
 ; ---------------------------------------------------------------------------
 ; ste_play_sample: Hooked at 0x08626 (playSample).
@@ -657,14 +1042,14 @@ ste_fade_song:
 ; ---------------------------------------------------------------------------
 ste_play_sample:
         movem.l d0-d2/a0-a2,-(a7)
-        lea     has_ste_dma(pc),a0
-        tst.w   (a0)
+        ; Check audio_mode_flag (4 = Mute)
+        lea     audio_mode_flag(pc),a0
+        cmpi.w  #4,(a0)
         beq.w   .sps_done
 
-        ; Check audio_mode_flag (2 = Mute)
-        lea     audio_mode_flag(pc),a0
-        cmpi.w  #2,(a0)
-        beq.w   .sps_done
+        lea     has_ste_dma(pc),a0
+        tst.w   (a0)
+        beq.w   .sps_plain_st
 
         ; Offsets with 6 saved regs (24B): ch=28(sp), freq=30(sp), rep=32(sp), ptr=34(sp), size=38(sp)
         move.w  30(a7),d2
@@ -739,6 +1124,150 @@ ste_play_sample:
         movem.l (a7)+,d0-d2/a0-a2
         rts
 
+; Plain ST YM2149 Timer-D digidrum SFX fallback (never clobbers active YM music or MT-32)
+.sps_plain_st:
+        move.w  audio_mode_flag(pc),d0
+        cmp.w   #1,d0                   ; MT-32 handles SFX natively via 0x0592c
+        beq.s   .sps_done
+        cmp.w   #2,d0                   ; YM2149 mode: skip if YM music is actively playing
+        bne.s   .sps_st_ok
+        move.l  saved_a4(pc),d0
+        beq.s   .sps_st_ok
+        movea.l d0,a0
+        tst.w   -$28a(a0)
+        bne.s   .sps_done
+.sps_st_ok:
+        move.w  30(a7),d2               ; freq
+        bne.s   .sps_st_start
+        bsr.s   ste_stop_st_sfx
+        bra.s   .sps_done
+.sps_st_start:
+        movea.l 34(a7),a1               ; data_ptr
+        move.l  a1,d0
+        beq.s   .sps_done
+        move.l  38(a7),d1               ; size
+        cmp.l   #24,d1
+        ble.s   .sps_done
+        cmpi.l  #$41504c00,(a1)         ; 'APL\0'?
+        bne.s   .sps_st_raw
+        lea     22(a1),a1
+        sub.l   #22,d1
+.sps_st_raw:
+        bsr.s   ste_stop_st_sfx
+        ; Fixed Timer-D rate ~6144 Hz (div 50, data 8): step_fp = (freq << 16) / 6144 ≈ (freq * 10) + freq/2
+        cmp.w   #1000,d2
+        bge.s   .st_fq_lo
+        move.w  #1000,d2
+.st_fq_lo:
+        cmp.w   #24000,d2
+        ble.s   .st_fq_hi
+        move.w  #24000,d2
+.st_fq_hi:
+        moveq   #0,d0
+        move.w  d2,d0
+        mulu.w  #11,d0                  ; ~6000 Hz effective playback step
+        lea     st_sfx_ptr(pc),a0
+        move.l  a1,(a0)+                ; st_sfx_ptr
+        clr.l   (a0)+                   ; st_sfx_pos_fp = 0
+        move.l  d0,(a0)+                ; st_sfx_step_fp
+        lsl.l   #8,d1
+        lsl.l   #8,d1
+        move.l  d1,(a0)                 ; st_sfx_end_fp
+        pea     sup_st_sfx_on(pc)
+        move.w  #$26,-(a7)
+        trap    #14
+        addq.l  #6,a7
+        bra.w   .sps_done
+
+ste_stop_st_sfx:
+        lea     st_sfx_active(pc),a0
+        tst.w   (a0)
+        beq.s   .sss_ret
+        pea     sup_st_sfx_off(pc)
+        move.w  #$26,-(a7)
+        trap    #14
+        addq.l  #6,a7
+.sss_ret:
+        rts
+
+sup_st_sfx_on:
+        move.w  sr,-(a7)
+        ori.w   #$0700,sr
+        lea     st_sfx_active(pc),a0
+        move.w  #1,(a0)
+        lea     st_sfx_old_td(pc),a0
+        move.l  $110.w,(a0)
+        ; Mute YM tone+noise on channels A/B/C while keeping Port A/B direction intact
+        move.b  #7,$ffff8800.w
+        move.b  $ffff8800.w,d0
+        ori.b   #$3f,d0
+        move.b  d0,$ffff8802.w
+        lea     ste_st_sfx_isr(pc),a0
+        move.l  a0,$110.w
+        ori.b   #$10,$fffffa09.w        ; IERB enable Timer D
+        ori.b   #$10,$fffffa15.w        ; IMRB unmask Timer D
+        andi.b  #$f0,$fffffa1d.w
+        move.b  #8,$fffffa25.w          ; 2.4576MHz / (50 * 8) = 6144 Hz
+        ori.b   #$05,$fffffa1d.w        ; /50 prescaler -> start
+        move.w  (a7)+,sr
+        rts
+
+sup_st_sfx_off:
+        move.w  sr,-(a7)
+        ori.w   #$0700,sr
+        lea     st_sfx_active(pc),a0
+        tst.w   (a0)
+        beq.s   .ssso_ret
+        clr.w   (a0)
+        andi.b  #$f0,$fffffa1d.w
+        clr.b   $fffffa25.w
+        andi.b  #$ef,$fffffa09.w
+        andi.b  #$ef,$fffffa15.w
+        move.l  st_sfx_old_td(pc),$110.w
+        ; Silence YM vols A/B/C (never touch reg 14!)
+        movea.l #$ffff8800,a0
+        move.b  #8,(a0)
+        clr.b   2(a0)
+        move.b  #9,(a0)
+        clr.b   2(a0)
+        move.b  #10,(a0)
+        clr.b   2(a0)
+.ssso_ret:
+        move.w  (a7)+,sr
+        rts
+
+ste_st_sfx_isr:
+        movem.l d0-d2/a0-a2,-(a7)
+        lea     st_sfx_ptr(pc),a2
+        move.l  4(a2),d0                ; pos_fp
+        cmp.l   12(a2),d0               ; end_fp
+        bge.s   .ss_isr_stop
+        add.l   8(a2),d0                ; + step_fp
+        move.l  d0,4(a2)
+        sub.l   8(a2),d0
+        swap    d0
+        andi.l  #$ffff,d0               ; unsigned 16-bit offset (safe >32 KB)
+        movea.l (a2),a0
+        move.b  0(a0,d0.l),d0           ; signed 8-bit PCM (-128..127)
+        eor.b   #$7f,d0                 ; +127 -> 0 (loudest), -128 -> 255 (quietest)
+        and.w   #$00f0,d0
+        lsr.w   #1,d0                   ; ((idx) << 3)
+        movea.l saved_a5(pc),a0
+        adda.l  #$89c4,a0               ; TEXT + $089c4 (16x8B YM regs 8/9/10 LUT)
+        movea.l #$ffff8800,a1
+        move.l  0(a0,d0.w),d1
+        move.w  4(a0,d0.w),d2
+        movep.l d1,0(a1)
+        movep.w d2,0(a1)
+        move.b  #$ef,$fffffa11.w        ; clear Timer D in-service bit (MFP68901 EOI)
+        movem.l (a7)+,d0-d2/a0-a2
+        rte
+.ss_isr_stop:
+        move.b  #$ef,$fffffa11.w        ; clear Timer D in-service bit (MFP68901 EOI)
+        bsr.w   sup_st_sfx_off
+        movem.l (a7)+,d0-d2/a0-a2
+        rte
+
 ; ---------------------------------------------------------------------------
 ; ste_vbl_handler: Installed at $70.w. Calls hotkey poll + DMA audio mix,
 ; then jumps to original VBL vector.
@@ -758,7 +1287,11 @@ ste_vbl_handler:
         move.w  #1,$1fa(a0)
         clr.w   (a1)
 .no_mirror:
+        lea     has_ste_dma(pc),a0
+        tst.w   (a0)
+        beq.s   .no_dma_mix
         bsr.w   mix_dma_frame
+.no_dma_mix:
         movem.l (a7)+,d0-d7/a0-a6
         move.l  old_vbl(pc),-(a7)
         rts
@@ -766,11 +1299,11 @@ ste_vbl_handler:
 ; Peek XBIOS Iorec(1) keyboard buffer in RAM (never touch $fffffc02.w!) for F6/F7/F8
 poll_hotkeys:
         move.l  kbd_iorec(pc),d0
-        beq.s   .hk_done
+        beq.w   .hk_done
         movea.l d0,a0
         move.w  8(a0),d1                ; current ibuftl
         cmp.w   last_ibuftl(pc),d1
-        beq.s   .hk_done
+        beq.w   .hk_done
         lea     last_ibuftl(pc),a1
         move.w  d1,(a1)
         movea.l (a0),a1                 ; ibuf ptr
@@ -802,16 +1335,24 @@ poll_hotkeys:
         eor.w   #1,(a0)
         rts
 .chk_f8:
-        cmp.b   #$42,d0                 ; F8 -> cycle audio_mode_flag (0->1->2->0)
+        cmp.b   #$42,d0                 ; F8 -> cycle audio_mode_flag (0->1->2->3->4->0; skip 0 on plain ST)
         bne.s   .hk_done
         lea     audio_mode_flag(pc),a0
         move.w  (a0),d1
         addq.w  #1,d1
-        cmp.w   #3,d1
-        blt.s   .f8_st
+        cmp.w   #5,d1
+        blt.s   .f8_chk_st
+        lea     has_ste_dma(pc),a1
+        tst.w   (a1)
+        bne.s   .f8_wrap0
+        moveq   #1,d1                   ; plain ST skips STe DMA mode 0
+        bra.s   .f8_chk_st
+.f8_wrap0:
         moveq   #0,d1
-.f8_st:
+.f8_chk_st:
         move.w  d1,(a0)
+        lea     audio_switch_req(pc),a0
+        move.w  #1,(a0)
 .hk_done:
         rts
 
@@ -904,9 +1445,9 @@ mix_dma_frame:
         bsr.w   step_soundfx_seq
 .skip_seq:
 
-        ; If muted (audio_mode == 2), zero cur_mix_cnt samples and return
+        ; If muted (audio_mode == 4), zero cur_mix_cnt samples and return
         lea     audio_mode_flag(pc),a0
-        cmpi.w  #2,(a0)
+        cmpi.w  #4,(a0)
         beq.s   .zero_buf
 
         ; Quick check: anything active?
@@ -2052,6 +2593,12 @@ draw_card_tick:
 ; ste_script_hook: Hooked at 0x0ddfe (replaces move.w -$6(a6),d0; beq.w $b3f0)
 ; ---------------------------------------------------------------------------
 ste_script_hook:
+        lea     audio_switch_req(pc),a0
+        tst.w   (a0)
+        beq.s   .ssh_no_aud
+        clr.w   (a0)
+        bsr.w   ste_apply_audio_switch
+.ssh_no_aud:
         bsr.s   ste_check_intro_skip
         move.w  -$6(a6),d0
         bne.s   .ssh_exit
@@ -2156,7 +2703,7 @@ ste_check_intro_skip:
         dbra    d0,.cdb_vbdr
 
         ; Draw "SKIP INTRO? (Y/N)" at y=96, x=88
-        lea     .skip_msg(pc),a0
+        lea     skip_msg_str(pc),a0
         bsr.w   .cdb_draw_str
 
 .cis_poll:
@@ -2173,6 +2720,14 @@ ste_check_intro_skip:
         beq.s   .cis_yes
         cmp.b   #'Y',d0
         beq.s   .cis_yes
+        cmp.b   #'o',d0                 ; FR Oui
+        beq.s   .cis_yes
+        cmp.b   #'O',d0
+        beq.s   .cis_yes
+        cmp.b   #'s',d0                 ; ES/IT Si
+        beq.s   .cis_yes
+        cmp.b   #'S',d0
+        beq.s   .cis_yes
         cmp.b   #'n',d0
         beq.s   .cis_no
         cmp.b   #'N',d0
@@ -2182,8 +2737,8 @@ ste_check_intro_skip:
         bra.s   .cis_poll
 
 .cis_yes:
-        ; Overwrite prompt with "   LOADING...    " and stop heartbeat/music immediately
-        lea     .loading_msg(pc),a0
+        ; Overwrite prompt with localized "LOADING..." and stop music immediately
+        lea     loading_msg_str(pc),a0
         bsr.w   .cdb_draw_str
         movea.l saved_a4(pc),a4
         movea.l saved_a5(pc),a5
@@ -2306,10 +2861,6 @@ ste_check_intro_skip:
         rts
 
         even
-.skip_msg:
-        dc.b    "SKIP INTRO? (Y/N)",0
-.loading_msg:
-        dc.b    "   LOADING...    ",0
 .air_prc:
         dc.b    "AIRPORT.PRC",0
 .air_rel:
@@ -2683,32 +3234,51 @@ ste_sysmenu_hook:
         move.b  (a0)+,(a1)+
         dbra    d0,.ssm_cp
 
-        ; Append "Story Mode: ON" or "Story Mode: OFF"
-        lea     .sm_on_str(pc),a2
+        ; Append localized "Story Mode: ON/OFF"
+        lea     sm_on_str(pc),a2
         lea     story_mode_flag(pc),a3
         tst.w   (a3)
-        bne.s   .ssm_app
-        lea     .sm_off_str(pc),a2
-.ssm_app:
+        bne.s   .ssm_app1
+        lea     sm_off_str(pc),a2
+.ssm_app1:
         moveq   #19,d0
-.ssm_app_lp:
+.ssm_app1_lp:
         move.b  (a2)+,(a1)+
-        dbra    d0,.ssm_app_lp
+        dbra    d0,.ssm_app1_lp
 
-        ; Call makeSystemMenu(.sysmenu_buf, count+1, mx, my, width) via jsr $34e(a5)
+        ; Append localized "Audio: ..." (20 bytes from aud_menu_strs[audio_mode_flag])
+        move.w  audio_mode_flag(pc),d0
+        cmp.w   #4,d0
+        ble.s   .ssm_aidx_ok
+        moveq   #0,d0
+.ssm_aidx_ok:
+        mulu.w  #20,d0
+        lea     aud_menu_strs(pc),a2
+        adda.w  d0,a2
+        moveq   #19,d0
+.ssm_app2_lp:
+        move.b  (a2)+,(a1)+
+        dbra    d0,.ssm_app2_lp
+
+        ; Call makeSystemMenu(.sysmenu_buf, count+2, mx, my, width) via jsr $34e(a5)
         move.w  d7,-(a7)
         move.w  d6,-(a7)
         move.w  d5,-(a7)
         move.w  d4,d0
-        addq.w  #1,d0
+        addq.w  #2,d0
         move.w  d0,-(a7)
         pea     .sysmenu_buf(pc)
         jsr     $34e(a5)
         adda.w  #$c,a7
 
         cmp.w   d4,d0
-        bne.s   .ssm_ret
+        beq.s   .ssm_toggle_story
+        addq.w  #1,d4
+        cmp.w   d4,d0
+        beq.s   .ssm_cycle_audio
+        bra.w   .ssm_ret
 
+.ssm_toggle_story:
         ; Selected our extra "Story Mode" entry -> toggle flag & mirror global[0xfe]
         lea     story_mode_flag(pc),a0
         eor.w   #1,(a0)
@@ -2717,10 +3287,42 @@ ste_sysmenu_hook:
         adda.l  #-$6aaa,a1
         move.w  d1,$1fc(a1)
 
-        lea     .sm_msg_on(pc),a0
+        lea     sm_msg_on(pc),a0
         tst.w   d1
         bne.s   .ssm_box
-        lea     .sm_msg_off(pc),a0
+        lea     sm_msg_off(pc),a0
+        bra.s   .ssm_box
+
+.ssm_cycle_audio:
+        lea     audio_mode_flag(pc),a0
+        move.w  (a0),d1
+        addq.w  #1,d1
+        cmp.w   #5,d1
+        blt.s   .ssm_aud_set
+        lea     has_ste_dma(pc),a1
+        tst.w   (a1)
+        bne.s   .ssm_aud_0
+        moveq   #1,d1
+        bra.s   .ssm_aud_set
+.ssm_aud_0:
+        moveq   #0,d1
+.ssm_aud_set:
+        move.w  d1,(a0)
+        bsr.w   ste_apply_audio_switch
+        lea     aud_msg_dma(pc),a0
+        move.w  audio_mode_flag(pc),d0
+        beq.s   .ssm_box
+        lea     aud_msg_midi(pc),a0
+        cmp.w   #1,d0
+        beq.s   .ssm_box
+        lea     aud_msg_ym(pc),a0
+        cmp.w   #2,d0
+        beq.s   .ssm_box
+        lea     aud_msg_sfx(pc),a0
+        cmp.w   #3,d0
+        beq.s   .ssm_box
+        lea     aud_msg_mute(pc),a0
+
 .ssm_box:
         clr.w   -(a7)
         move.l  a0,-(a7)
@@ -2734,11 +3336,9 @@ ste_sysmenu_hook:
         movem.l (a7)+,d4-d7/a2-a3
         rts
 
-.sysmenu_buf:   ds.b    120             ; up to 6 entries * 20 bytes
-.sm_on_str:     dc.b    "Story Mode: ON",0,0,0,0,0,0
-.sm_off_str:    dc.b    "Story Mode: OFF",0,0,0,0,0
-.sm_msg_on:     dc.b    "Story Mode enabled.",0
-.sm_msg_off:    dc.b    "Normal Mode enabled.",0
+.sysmenu_buf:   ds.b    140             ; up to 7 entries * 20 bytes
+        even
+        include "lang_inc.s"
         even
 mode_screen_rle:
         incbin  "mode_screen.rle"
