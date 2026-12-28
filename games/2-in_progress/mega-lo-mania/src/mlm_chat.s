@@ -35,7 +35,7 @@ MAX_CHAT_LEN   equ 18             ; max 18 chars so ">SCARLET: " + 18 + "_" = 29
 MIDI_TX_PKT    equ $0d00f0        ; d0.b=type, d1.b=len, a0=payload
 PLOT_PX        equ $0d00f4        ; a1=line_base, d3.w=x, d4.b=color
 DRAW_STR_C     equ $0d00f8        ; a0=str, a6=screen, d5.w=x, d2.w=y, d4.b=col, d1.w=scale
-SND_PLAY_SFX   equ $0cf008        ; d0.w=sfx_id
+SND_PLAY_SFX   equ $0ce808        ; d0.w=sfx_id
 HIT_TEST       equ $012406        ; d1=x, d2=y, d3=w, d4=h -> d0.l != 0
 
         org     $0cf700

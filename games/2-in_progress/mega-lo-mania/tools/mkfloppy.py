@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Build real-hardware-safe 3-disk Atari ST floppy release (.st + .msa) for Mega Lo Mania v1.0."""
+"""Build real-hardware-safe 3-disk Atari ST floppy release (.st + .msa) for Mega Lo Mania v1.1."""
 from __future__ import annotations
 
 import os
@@ -99,7 +99,7 @@ def main() -> None:
         d3_bytes = set_tos_serial(d3, b"ML3")
         d3_msa = st_to_msa(d3_bytes, 80, 2, 10)
 
-        writing_txt = """Mega Lo Mania Enhanced v1.0 (enhanced by dad_prg) - Floppy Disk Set
+        writing_txt = """Mega Lo Mania Enhanced v1.1 (enhanced by dad_prg) - Floppy Disk Set
 ===================================================================
 
 Files & Exact Geometries:
@@ -134,7 +134,7 @@ Custom Campaign Sharing (A:\\CUSTOM.MLM):
     standard 720 KB formatted floppy disk.
 """
 
-        out_zip = DIST_DIR / "MegaLoMania_Enhanced_v1.0_Floppy.zip"
+        out_zip = DIST_DIR / "MegaLoMania_Enhanced_v1.1_Floppy.zip"
         with zipfile.ZipFile(out_zip, "w", compression=zipfile.ZIP_DEFLATED, compresslevel=9) as z:
             z.writestr("MLM_Disk1.st", d1_bytes)
             z.writestr("MLM_Disk1.msa", d1_msa)

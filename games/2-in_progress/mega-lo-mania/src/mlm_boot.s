@@ -7,10 +7,11 @@ SBASE_HI equ $180000
 SMAX_HI  equ $03fc00            ; 255 KB
 
 RES_ADDR equ $0d0000
-SND_ADDR equ $0cf000
+EXT_ADDR equ $0a2000
+SND_ADDR equ $0ce800
 CHAT_ADDR equ $0cf700
 SFX_ADDR equ $0a6000
-MOD_PTR  equ $0cf010
+MOD_PTR  equ $0ce818
 V        equ $0d5000
 READY    equ V+0
 RHI      equ V+4
@@ -35,6 +36,9 @@ NET_PL_Q      equ V+$1f4        ; 16 B: 4 x 4 B placement queue
 MODE_PICKED  equ V+$1e0         ; byte: 0=show 1P/2P mode select, 1=1P, 2=2P linked
 CHAT_TYPING  equ V+$12c         ; byte: $ff while typing chat
 CHAT_TIMER   equ V+$12e         ; word: chat display timer
+NET_XPORT    equ V+$3d0         ; byte: 0=MIDI Ring, 1=RS-232 19200
+SND_RATE_25K equ V+$3d1         ; byte: $ff=25kHz stereo (MSTE 16MHz / Falcon)
+NET_RS_ON    equ V+$3d2         ; byte: $ff once MFP USART active
 HDBASE   equ V+$40
 
 SPL_ADDR_2M equ $0e0000
@@ -232,7 +236,14 @@ start:
 .cres:  move.l  (a0)+,(a2)+
         dbra    d2,.cres
 
-        ; Copy STE DMA sound driver to $0cf000
+        ; Copy v1.1 expansion bank to $0a2000
+        lea     ext_bin(pc),a0
+        lea     EXT_ADDR.l,a2
+        move.l  #(ext_bin_end-ext_bin+3)/4-1,d2
+.cext:  move.l  (a0)+,(a2)+
+        dbra    d2,.cext
+
+        ; Copy STE DMA sound driver to $0ce800
         lea     snd_bin(pc),a0
         lea     SND_ADDR.l,a2
         move.l  #(snd_bin_end-snd_bin+3)/4-1,d2
@@ -299,6 +310,10 @@ start:
         clr.b   MODE_PICKED.l           ; show 1P/2P mode select first
         clr.b   CHAT_TYPING.l
         clr.w   CHAT_TIMER.l
+        clr.b   NET_XPORT.l             ; default MIDI Ring
+        clr.b   SND_RATE_25K.l          ; default 12.5 kHz stereo
+        clr.b   NET_RS_ON.l
+        jsr     EXT_ADDR+$14            ; ext_adp_init (1 MB ADPCM LRU cache)
         lea     local_hdbase(pc),a0
         lea     HDBASE.l,a2
 .chd:   move.b  (a0)+,(a2)+
@@ -344,6 +359,31 @@ start:
         bne.s   .spl_skip
         move.l  a4,SPL_BASE.l
 .spl_skip:
+        ; On 1 MB HD boot (SPL_BASE == 0), pre-warm 8 frequent phrases into ADPCM LRU cache
+        tst.l   SPL_BASE.l
+        bne.s   .adp_pw_done
+        move.b  local_hdbase(pc),d1
+        cmpi.b  #'B',d1
+        bls.s   .adp_pw_done
+        lea     adp_prewarm_tbl(pc),a3
+.apw_lp:
+        move.l  (a3)+,d5
+        beq.s   .adp_pw_done
+        movea.l d5,a0
+        movea.l sfx_buf(pc),a1          ; reuse freed 160 KB scratch Malloc
+        move.l  #65534,d0
+        move.l  a3,-(sp)
+        bsr.w   load_data_file
+        movea.l (sp)+,a3
+        tst.l   d0
+        ble.s   .apw_lp
+        movea.l sfx_buf(pc),a0
+        movea.l d5,a1                   ; filename ptr
+        move.l  a3,-(sp)
+        jsr     EXT_ADDR+$1c            ; ext_adp_store
+        movea.l (sp)+,a3
+        bra.s   .apw_lp
+.adp_pw_done:
         movem.l (sp)+,d0/a1
 
         ; Detect STE Blitter hardware via XBIOS Blitmode(-1)
@@ -371,11 +411,30 @@ start:
         move.l  (a0)+,d2
         cmpi.l  #'_MCH',d1
         bne.s   .chk_vdo
+        cmpi.l  #$00010010,d2           ; Mega STE?
+        bne.s   .not_mste
+        st      HAS_STE_PAL.l
+        ; Enable 25 kHz stereo only if Mega STE is running at 16 MHz ($ffff8e21 bit 1)
+        movem.l d3/a2-a3,-(sp)
+        move.l  $0008.w,d3
+        movea.l sp,a2
+        lea     .mste_be(pc),a3
+        move.l  a3,$0008.w
+        btst    #1,$ffff8e21.w
+        beq.s   .mste_be
+        st      SND_RATE_25K.l
+.mste_be:
+        movea.l a2,sp
+        move.l  d3,$0008.w
+        movem.l (sp)+,d3/a2-a3
+        bra.s   .mch_lp
+.not_mste:
         swap    d2
-        cmpi.w  #1,d2                   ; STE / Mega STE
+        cmpi.w  #1,d2                   ; STE
         beq.s   .yes_ste
-        cmpi.w  #3,d2                   ; Falcon
+        cmpi.w  #3,d2                   ; Falcon 030
         bne.s   .mch_lp
+        st      SND_RATE_25K.l          ; Falcon -> 25 kHz stereo
 .yes_ste:
         st      HAS_STE_PAL.l
         bra.s   .mch_lp
@@ -492,7 +551,19 @@ mlm_name:       dc.b    "MLM",0
 sfx_name:       dc.b    "AMIGASFX.BIN",0
 mod_name:       dc.b    "MODMUSIC.BIN",0
 spl_name:       dc.b    "AMIGASPL.BIN",0
-wmod_name:      dc.b    "W.MOD",0
+wmod_name:      dc.b    "WARINTRO.MOD",0
+adp_pw_0:       dc.b    "ARSECT.SPL",0
+adp_pw_1:       dc.b    "ARCONQ.SPL",0
+adp_pw_2:       dc.b    "DESREADY.SPL",0
+adp_pw_3:       dc.b    "PRODRUN.SPL",0
+adp_pw_4:       dc.b    "LABDES2.SPL",0
+adp_pw_5:       dc.b    "DA-TOWER.SPL",0
+adp_pw_6:       dc.b    "TEKLEV2.SPL",0
+adp_pw_7:       dc.b    "HOLD.SPL",0
+        even
+adp_prewarm_tbl:
+        dc.l    adp_pw_0,adp_pw_1,adp_pw_2,adp_pw_3
+        dc.l    adp_pw_4,adp_pw_5,adp_pw_6,adp_pw_7,0
 msg_disk2:      dc.b    13,10,"Insert Disk 2 (Speech) and press any key (Esc to skip)...",13,10,0
 msg_disk3:      dc.b    13,10,"Insert Disk 3 (Game) and press any key...",13,10,0
 msg_mem:        dc.b    13,10,"MLM HD: out of memory.",13,10,0
@@ -548,6 +619,10 @@ local_path:     ds.b    128
 res_bin:
         incbin  "res_hd.bin"
 res_bin_end:
+        even
+ext_bin:
+        incbin  "ext_v11.bin"
+ext_bin_end:
         even
 snd_bin:
         incbin  "snd_dma.bin"

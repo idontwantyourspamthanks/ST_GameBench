@@ -22,7 +22,7 @@ ED_MASK_TMP  equ ED_VARS+20     ; 16 B: temp land/sea mask for auto-tiling
 ED_PREV_RB   equ ED_VARS+36     ; byte: previous right-button state (edge latch)
 
 HD_DISP      equ $0d0008
-SND_SFX      equ $0cf008
+SND_SFX      equ $0ce808
 HITBOX       equ $012406
 
         org     $080000

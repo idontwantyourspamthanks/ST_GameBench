@@ -29,6 +29,15 @@
 
 - Request: have all the audio and music enabled at the same time.
 
+## Enhancements (v1.1)
+
+- Amiga `WARINTRO.MOD` intro + `MODMUSIC.BIN` on stereo STE DMA (12.5 kHz stereo STE / 25 kHz stereo 16 MHz Mega STE & Falcon) with authentic L-R-R-L panning and Sector-X SFX panning (cols `0..3`).
+- Full STE Blitter offload (`$0053bc`, `$004d60`, and `>16 px` `$004e6a` in shared-bus mode) + Amiga 12-bit STE/Falcon palettes.
+- Speech: 34 Amiga 8SVX phrases — full RAM preload on 2 MB+, or 72 KB 4-bit IMA-ADPCM LRU cache on 1 MB STE (zero DMA pauses on hits).
+- RTS hotkeys (`Tab` cycle sectors, `B/M/R/F/H/D/E` panels, `Q/Esc` back) + `Shift+Click ±10` men.
+- AI difficulty (`NORMAL / SMART / BRUTAL`), Skirmish & Custom Island Pack Creator (`HD` + `A:\CUSTOM.MLM`).
+- 2–4P Multiplayer over **MIDI Ring** or bare-metal **MFP RS-232 (`$fffa29`, 19200 8N1)** with a built-in **WiFi232/Zimodem AT terminal** (`MODEM` button) and flicker-free chat (`T`/`C`).
+
 ## Run
 
 ```sh

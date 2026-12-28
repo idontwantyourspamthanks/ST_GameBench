@@ -177,9 +177,13 @@ def build_audio_assets():
     (DATA_DIR / "AMIGASFX.BIN").write_bytes(amiga_sfx)
     print(f"Built DATA/AMIGASFX.BIN ({len(amiga_sfx)} bytes, {len(bodies)} samples).")
 
-    # 3. Stage d1_mod.music -> DATA/MODMUSIC.BIN
+    # 3. Stage d1_mod.music -> DATA/MODMUSIC.BIN and d1_mod.warintro -> DATA/WARINTRO.MOD
     shutil.copy2(AMIGA_FILES / "d1_mod.music", DATA_DIR / "MODMUSIC.BIN")
-    print(f"Staged DATA/MODMUSIC.BIN ({(DATA_DIR / 'MODMUSIC.BIN').stat().st_size} bytes).")
+    shutil.copy2(AMIGA_FILES / "d1_mod.warintro", DATA_DIR / "WARINTRO.MOD")
+    print(
+        f"Staged DATA/MODMUSIC.BIN ({(DATA_DIR / 'MODMUSIC.BIN').stat().st_size} B) & "
+        f"DATA/WARINTRO.MOD ({(DATA_DIR / 'WARINTRO.MOD').stat().st_size} B)."
+    )
 
 
 def main():
@@ -191,15 +195,20 @@ def main():
     staged = {}
     for fname in sorted(os.listdir(ST_FILES)):
         disk, asset = fname.split("_", 1)
-        if asset in staged:
+        if asset in staged or asset in ("W.MOD", "TRACKER.ROT"):
             continue
         staged[asset] = fname
         shutil.copy2(ST_FILES / fname, DATA_DIR / asset)
+    for obsolete in ("W.MOD", "TRACKER.ROT"):
+        obs_p = DATA_DIR / obsolete
+        if obs_p.exists():
+            obs_p.unlink()
 
     # Override .SPL files with Amiga 8SVX conversions + add AMIGASFX.BIN & MODMUSIC.BIN
     build_audio_assets()
 
     res_bin = BUILD_DIR / "res_hd.bin"
+    ext_bin = BUILD_DIR / "ext_v11.bin"
     snd_bin = BUILD_DIR / "snd_dma.bin"
     chat_bin = BUILD_DIR / "chat_ui.bin"
     ed_bin = DATA_DIR / "EDITOR.BIN"
@@ -209,6 +218,11 @@ def main():
         "vasmm68k_mot", "-Fbin", "-m68000", "-quiet",
         "-o", str(res_bin),
         str(SRC_DIR / "mlm_res.s"),
+    ])
+    run([
+        "vasmm68k_mot", "-Fbin", "-m68000", "-quiet",
+        "-o", str(ext_bin),
+        str(SRC_DIR / "mlm_ext.s"),
     ])
     run([
         "vasmm68k_mot", "-Fbin", "-m68000", "-quiet",
@@ -226,11 +240,13 @@ def main():
         str(SRC_DIR / "mlm_editor.s"),
     ])
     assert res_bin.stat().st_size <= 20480, f"res_hd.bin too large: {res_bin.stat().st_size}"
-    assert snd_bin.stat().st_size <= 1792, f"snd_dma.bin too large: {snd_bin.stat().st_size}"
+    assert ext_bin.stat().st_size <= 11776, f"ext_v11.bin too large: {ext_bin.stat().st_size}"
+    assert snd_bin.stat().st_size <= 3840, f"snd_dma.bin too large: {snd_bin.stat().st_size}"
     assert chat_bin.stat().st_size <= 2304, f"chat_ui.bin too large: {chat_bin.stat().st_size}"
     print(
         f"Sizes: res_hd.bin={res_bin.stat().st_size}/20480, "
-        f"snd_dma.bin={snd_bin.stat().st_size}/1792, "
+        f"ext_v11.bin={ext_bin.stat().st_size}/11776, "
+        f"snd_dma.bin={snd_bin.stat().st_size}/3840, "
         f"chat_ui.bin={chat_bin.stat().st_size}/2304"
     )
     run([

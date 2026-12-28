@@ -86,6 +86,10 @@ IS_030         equ V+$31a       ; byte: $ff if 68010+ (_longframe != 0)
 NET_OLD_V118   equ V+$31c       ; long: saved original $118.w IKBD handler
 CUSTOM_ACTIVE  equ V+$320       ; 160 B: active CUSTOM.MLM island record ($320..$3bf)
 NET_CL_NONCE   equ V+$3c0       ; 6 B: 3 words for joined Client 1..3 nonces
+NET_XPORT      equ V+$3d0       ; byte: 0=MIDI Ring, 1=RS-232 19200
+SND_RATE_25K   equ V+$3d1       ; byte: $ff=25kHz stereo
+NET_RS_ON      equ V+$3d2       ; byte: $ff once MFP USART active
+EXT_ADDR       equ $0a2000
 
         org     $0d0000
 
@@ -173,32 +177,48 @@ res_launch:
         move.w  #$4ef9,$0078f2.w
         move.l  #$000d000c,$0078f4.w
 
-        ; 3. $007666: move.l #$80000, $6cce.w -> cap to #$26000 ($080000..$0a5fff)
-        move.l  #$00026000,$007668.w
+        ; 3. $007666: move.l #$80000, $6cce.w -> cap to #$10000 ($080000..$08ffff)
+        move.l  #$00010000,$007668.w
 
         ; 4. $006ce0: bypass Copylock -> addq.w #1, $6d4c.w; rts
         move.w  #$5278,$006ce0.w
         move.w  #$6d4c,$006ce2.w
         move.w  #$4e75,$006ce4.w
 
-        ; 5. STE DMA Audio hooks ($0cf000)
-        ;    VBL $00597e: jsr $0cf004.l; bra.w $0059b8
+        ; 5. STE DMA Audio hooks ($0ce800)
+        ;    VBL $00597e: jsr $0ce804.l; bra.w $0059b8
         move.w  #$4eb9,$00597e.w
-        move.l  #$000cf004,$005980.w
+        move.l  #$000ce804,$005980.w
         move.w  #$6000,$005984.w
         move.w  #$0032,$005986.w
 
-        ;    SFX $00b43a: jmp $0cf008.l
+        ;    SFX $00b43a: jmp $0ce808.l
         move.w  #$4ef9,$00b43a.l
-        move.l  #$000cf008,$00b43c.l
+        move.l  #$000ce808,$00b43c.l
 
-        ;    Speech $009c8a: jmp $0cf00c.l
+        ;    Speech $009c8a: jmp $0ce80c.l
         move.w  #$4ef9,$009c8a.l
-        move.l  #$000cf00c,$009c8c.l
+        move.l  #$000ce80c,$009c8c.l
 
         ;    Skip unsigned YM2149 anti-click ramps around .SPL files ($00b77a / $00b7a0)
         move.w  #$600c,$00b77a.l        ; bra.s $00b788
         move.w  #$6012,$00b7a0.l        ; bra.s $00b7b4
+
+        ;    Route .SPL loader ($00b794) directly to hd_disp ($007e7a)
+        move.w  #$7e7a,$00b796.l
+
+        ;    Intro Amiga WARINTRO.MOD hooks ($01a5e0 / $01a6fa)
+        move.w  #$4ef9,$01a5e0.l
+        move.l  #EXT_ADDR+$0c,$01a5e2.l
+        move.w  #$4ef9,$01a6fa.l
+        move.l  #EXT_ADDR+$10,$01a6fc.l
+
+        ;    Shift+Click +-10 men allocation ($016bea)
+        move.w  #$4eb9,$016bea.l
+        move.l  #EXT_ADDR+$04,$016bec.l
+        move.l  #$60084e71,$016bf0.l    ; bra.s $016bfa; nop
+        move.l  #$4e714e71,$016bf4.l
+        move.w  #$4e71,$016bf8.l
 
         ;    Bypass YM2149 music fade-out ($009bce) which spins on bypassed VBL $9bc8
         move.w  #$4e75,$009bce.l        ; rts
@@ -225,8 +245,8 @@ res_launch:
         move.w  #1,$01b20e.l
         move.w  #1,$01b216.l
 
-        ; 8. Start STE DMA audio loop ($0cf000)
-        jsr     $0cf000.l
+        ; 8. Start STE DMA audio loop ($0ce800)
+        jsr     $0ce800.l
 
         ; 9. Install STE Blitter hooks if Blitter hardware is present
         tst.b   HAS_BLIT.l
@@ -235,6 +255,8 @@ res_launch:
         move.l  #$000d0010,$0053be.w
         move.w  #$4ef9,$004d60.w
         move.l  #$000d0014,$004d62.w
+        move.w  #$4ef9,$004e6a.w
+        move.l  #EXT_ADDR,$004e6c.w
 .no_blit_hooks:
 
         ; 10. Amiga 12-bit STE/Falcon palettes
@@ -505,11 +527,21 @@ cmd_open_size:
         tst.w   STRM_H.l
         bpl.s   .no_spl_open
         bsr.s   spl_find
-        bne.s   .no_spl_open
+        bne.s   .adp_open_chk
         move.l  16(a3),d1               ; entry.size
         move.l  d1,$8788.l
         movem.l (a7)+,d2-d7/a0-a6
         clr.w   d0                      ; Z=1
+        rts
+.adp_open_chk:
+        tst.l   SPL_BASE.l
+        bne.s   .no_spl_open
+        suba.l  a1,a1
+        jsr     EXT_ADDR+$18            ; ext_adp_read (size query)
+        bne.s   .no_spl_open
+        move.l  d1,$8788.l
+        movem.l (a7)+,d2-d7/a0-a6
+        clr.w   d0
         rts
 
 .no_spl_open:
@@ -626,7 +658,14 @@ cmd_read:
 
         ; Fast RAM path for preloaded .SPL speech files (no tos_in / no DMA pause)
         bsr.w   spl_find
+        beq.s   .spl_hit
+        tst.l   SPL_BASE.l
         bne.s   .no_spl_cache
+        jsr     EXT_ADDR+$18            ; 1 MB ADPCM LRU cache hit?
+        bne.s   .no_spl_cache
+        movem.l (a7)+,d2-d7/a0-a6
+        clr.w   d0
+        rts
 
 .spl_hit:
         move.l  16(a3),d5               ; entry.size
@@ -658,6 +697,7 @@ cmd_read:
         rts
 
 .no_spl_cache:
+        move.l  a0,adp_name_sav
         move.w  sr,SAV_SR.l
         ori.w   #$0700,sr
         movea.l a1,a5           ; dest
@@ -755,7 +795,16 @@ cmd_read:
         bne.s   .ok_dn
         move.l  #$0d890000,(a4)         ; movep.w d6,0(a1): avoid unmapped $ffff8804/6 on Falcon
         bsr.w   cflush
-.ok_dn: move.l  d5,d1
+.ok_dn: tst.l   SPL_BASE.l
+        bne.s   .no_adp_st
+        movem.l a0-a1/d0,-(a7)
+        movea.l a4,a0
+        move.l  d5,d0
+        movea.l adp_name_sav(pc),a1
+        jsr     EXT_ADDR+$1c            ; ext_adp_store (.SPL only)
+        movem.l (a7)+,a0-a1/d0
+.no_adp_st:
+        move.l  d5,d1
         move.w  SAV_SR.l,sr
         movem.l (a7)+,d2-d7/a0-a6
         clr.w   d0              ; Z=1
@@ -767,6 +816,7 @@ cmd_read:
         movem.l (a7)+,d2-d7/a0-a6
         moveq   #-1,d0          ; Z=0
         rts
+adp_name_sav: dc.l 0
 
 ; ---- cmd $0c: write file (a0=name, a1=src, d1=len) ----
 cmd_write:
@@ -871,7 +921,10 @@ tos_in:
         tst.b   NET_MIDI_ON.l
         beq.s   .ti_nm
         move.b  #$15,$fffffc04.w        ; disable MIDI ACIA RX IRQ during GEMDOS
-.ti_nm:
+.ti_nm: tst.b   NET_RS_ON.l
+        beq.s   .ti_nr
+        jsr     EXT_ADDR+$28            ; ext_rs232_suspend
+.ti_nr:
         move.l  $118.w,GV118.l
         move.l  a2,$118.w
         movea.l SBASEP.l,a1
@@ -933,7 +986,10 @@ tos_out:
         beq.s   .tc
         move.b  d1,$1d(a0)
 .tc:    move.b  d2,9(a0)
-        movea.l GSP.l,a7
+        tst.b   NET_RS_ON.l
+        beq.s   .to_nr
+        jsr     EXT_ADDR+$2c            ; ext_rs232_resume (after SMFP restore)
+.to_nr: movea.l GSP.l,a7
         jmp     (a6)
 
 hd_acia:
@@ -1191,11 +1247,11 @@ key_hook:
         clr.b   AI_MODE.l
 .kh_ai_ok:
         moveq   #0,d0
-        jsr     $0cf008.l               ; subtle UI click SFX
-        bra.s   .kh_exit
+        jsr     $0ce808.l               ; subtle UI click SFX
+        bra.w   .kh_exit
 .kh_not_ai:
         cmpi.w  #4,$017a74.l
-        bne.s   .kh_orig
+        bne.w   .kh_orig
         cmpi.w  #5,$40c0.w
         blt.s   .kh_orig
 
@@ -1224,12 +1280,16 @@ key_hook:
         bra.s   .kh_exit
 .not_dn:
         cmpi.w  #$31,d0                 ; '1'..'3'
-        blo.s   .kh_orig
+        blo.s   .kh_rts
         cmpi.w  #$33,d0
-        bhi.s   .kh_orig
+        bhi.s   .kh_rts
         subi.w  #$31,d0
         move.w  d0,$017a88.l
         move.w  #2,$63ce.w
+        bra.s   .kh_exit
+.kh_rts:
+        jsr     EXT_ADDR+$08            ; ext_rts_keys (Tab, Q/Esc, B/M/R/L/F/H/W/D/E/G)
+        bne.s   .kh_orig
 .kh_exit:
         jmp     $0041d0.l
 .kh_orig:
@@ -1260,7 +1320,7 @@ setup_screen:
         btst    d0,d1
         beq.s   .ss_claim
         moveq   #0,d0
-        jsr     $0cf008.l
+        jsr     $0ce808.l
         clr.b   $40a6.w
         movem.l (a7)+,d0-d7/a0-a6
         addq.l  #4,a7                   ; discard $019b8a return address
@@ -1334,7 +1394,7 @@ setup_screen:
         bset    d2,d0
         move.b  d0,NET_HUMAN_MASK.l
         moveq   #0,d0
-        jsr     $0cf008.l
+        jsr     $0ce808.l
         move.b  NET_HUMAN_MASK.l,d0
         bsr.w   net_popcount4
         cmp.b   NET_NUM_PL.l,d0
@@ -1388,7 +1448,7 @@ ss_picked:
         move.w  d0,NET_SEED.l
         clr.b   NET_PEER_PLACED.l
         moveq   #0,d0
-        jsr     $0cf008.l
+        jsr     $0ce808.l
         clr.b   IN_DIFF.l
         movem.l (a7)+,d0-d7/a0-a6
         jsr     $01927a.l
@@ -1454,7 +1514,7 @@ ss_1p_go:
         subi.w  #$31,d0
         move.b  d0,AI_MODE.l
         moveq   #0,d0
-        jsr     $0cf008.l
+        jsr     $0ce808.l
         bsr.w   .ss_draw2
         bra.w   .ss_loop
 
@@ -1466,18 +1526,18 @@ ss_1p_go:
 .ss_cgo:
         clr.b   ISLAND_SEL.l
         moveq   #0,d0
-        jsr     $0cf008.l
+        jsr     $0ce808.l
         bsr.w   .ss_draw2
         bra.w   .ss_loop
 .ss_skirm:
         moveq   #0,d0
-        jsr     $0cf008.l
+        jsr     $0ce808.l
         bsr.w   pick_skirmish
         bsr.w   .ss_draw2
         bra.w   .ss_loop
 .ss_cust:
         moveq   #0,d0
-        jsr     $0cf008.l
+        jsr     $0ce808.l
         bsr.w   pick_custom
         bsr.w   .ss_draw2
         bra.w   .ss_loop
@@ -1489,7 +1549,7 @@ ss_1p_go:
         clr.b   AI_MODE.l
 .ss_cy_ok:
         moveq   #0,d0
-        jsr     $0cf008.l
+        jsr     $0ce808.l
         bsr.w   .ss_draw2
         bra.w   .ss_loop
 
@@ -1563,7 +1623,7 @@ ss_1p_go:
         bsr.w   midi_tx_pkt
 .ss_play_go:
         moveq   #0,d0
-        jsr     $0cf008.l
+        jsr     $0ce808.l
         clr.b   IN_DIFF.l
         movem.l (a7)+,d0-d7/a0-a6
         jsr     $01927a.l
@@ -1989,7 +2049,7 @@ pick_skirmish:
         move.b  d7,ISLAND_SEL.l
 .ps_done:
         moveq   #0,d0
-        jsr     $0cf008.l
+        jsr     $0ce808.l
         movem.l (a7)+,d0-d7/a0-a6
         rts
 
@@ -2163,7 +2223,7 @@ pick_custom:
         move.b  d7,ISLAND_SEL.l
 .pc_done:
         moveq   #0,d0
-        jsr     $0cf008.l
+        jsr     $0ce808.l
         movem.l (a7)+,d0-d7/a0-a6
         rts
 
@@ -2709,7 +2769,10 @@ str_taken:  dc.b "TAKEN",0
 str_2p_wait_p: dc.b "CHARACTER SELECT",0
 str_2p_wait_s: dc.b "MULTIPLAYER SETUP",0
 str_wait_p1: dc.b "WAITING FOR HOST...",0
-str_cred:   dc.b "ENHANCED BY DAD_PRG V1.0",0
+str_cred:   dc.b "ENHANCED BY DAD_PRG V1.1",0
+str_lm:     dc.b "LINK: MIDI RING",0
+str_lr:     dc.b "LINK: RS-232 19200",0
+str_mdm:    dc.b "MODEM",0
         even
 cust_ep_strs:
         dc.l    ep_s0,ep_s1,ep_s2,ep_s3,ep_s4,ep_s5
@@ -3195,6 +3258,15 @@ cust_islands:
 ; Wire format: [$A5][$5A][SRC_NODE][TYPE][LEN][PAYLOAD...][XOR]
 ; XOR = SRC_NODE ^ TYPE ^ LEN ^ payload[0..LEN-1]
 midi_init:
+        tst.b   NET_XPORT.l
+        beq.s   .mi_midi
+        jmp     EXT_ADDR+$20            ; ext_rs232_init
+.mi_midi:
+        tst.b   NET_RS_ON.l
+        beq.s   .mi_nrs
+        jsr     EXT_ADDR+$28            ; disable MFP USART IRQs
+        clr.b   NET_RS_ON.l
+.mi_nrs:
         move.b  #$03,$fffffc04.w        ; MIDI ACIA master reset
         move.b  #$95,$fffffc04.w        ; /16 (31250 baud), 8N1, RX IRQ enabled
 .md_dr: btst    #0,$fffffc04.w
@@ -3250,6 +3322,9 @@ midi_rx_isr:
 
 ; d0.b = byte to send
 midi_tx_byte:
+        tst.b   NET_XPORT.l
+        beq.s   .mt_w
+        jmp     EXT_ADDR+$24            ; ext_rs232_tx
 .mt_w:  btst    #1,$fffffc04.w
         beq.s   .mt_w
         move.b  d0,$fffffc06.w
@@ -3328,6 +3403,8 @@ midi_rx_poll:
         beq.s   .mr_unass
         cmp.b   NET_NODE_ID.l,d2
         beq.s   .mr_lp                  ; own packet completed ring -> absorb
+        tst.b   NET_XPORT.l
+        bne.s   .mr_disp                ; RS-232 point-to-point: no ring forward
         bsr.w   midi_fwd_pkt            ; forward around ring
         bra.s   .mr_disp
 .mr_unass:
@@ -3830,7 +3907,7 @@ net_apply_peer_place:
         bset    d0,$018dd2.l
         move.w  #2,$63ce.w
         moveq   #0,d0
-        jsr     $0cf008.l
+        jsr     $0ce808.l
 .napp_nx:
         addq.l  #4,a1
         dbra    d3,.napp_lp
@@ -4710,7 +4787,7 @@ mode_or_select:
         bset    d1,d2
         move.b  d2,NET_HUMAN_MASK.l
         moveq   #0,d0
-        jsr     $0cf008.l
+        jsr     $0ce808.l
         bra.s   .mos_rx
 .mos_call:
         jsr     $019aa6.l
@@ -4890,7 +4967,7 @@ mode_select_screen:
         beq.s   .ms_lp
 .ms_ed:
         moveq   #0,d0
-        jsr     $0cf008.l
+        jsr     $0ce808.l
         lea     str_ed_bin(pc),a0
         lea     $080000.l,a1
         move.l  #$8000,d1
@@ -4902,13 +4979,13 @@ mode_select_screen:
         bra.w   .ms_draw
 .ms_2p:
         moveq   #0,d0
-        jsr     $0cf008.l
+        jsr     $0ce808.l
         bsr.s   net_link_pre
         bne.w   .ms_draw                ; cancelled -> redraw mode select
         bra.s   .ms_done
 .ms_1p:
         moveq   #0,d0
-        jsr     $0cf008.l
+        jsr     $0ce808.l
         clr.b   NET_ACTIVE.l
         move.b  #1,MODE_PICKED.l
 .ms_done:
@@ -4993,6 +5070,41 @@ net_link_pre:
         moveq   #15,d4
         bsr.w   draw_str_c
 
+        ; Transport selector button (84, 94, 152, 18) + optional MODEM button (244, 94, 58, 18)
+        move.w  #84,d1
+        move.w  #94,d2
+        move.w  #152,d3
+        move.w  #18,d5
+        moveq   #15,d4
+        moveq   #6,d0
+        bsr.w   draw_bevel_box
+        lea     str_lm(pc),a0
+        move.w  #115,d5
+        tst.b   NET_XPORT.l
+        beq.s   .nlp_lmt
+        lea     str_lr(pc),a0
+        move.w  #106,d5
+.nlp_lmt:
+        move.w  #101,d2
+        moveq   #14,d4
+        moveq   #1,d1
+        bsr.w   draw_str_c
+        tst.b   NET_XPORT.l
+        beq.s   .nlp_nb
+        move.w  #244,d1
+        move.w  #94,d2
+        move.w  #58,d3
+        move.w  #18,d5
+        moveq   #12,d4
+        moveq   #6,d0
+        bsr.w   draw_bevel_box
+        lea     str_mdm(pc),a0
+        move.w  #258,d5
+        move.w  #101,d2
+        moveq   #15,d4
+        moveq   #1,d1
+        bsr.w   draw_str_c
+.nlp_nb:
         ; Action button (68, 118, 184, 26)
         tst.b   NET_IS_HOST.l
         bne.s   .nlp_bh
@@ -5066,8 +5178,43 @@ net_link_pre:
         jsr     $6020.w
         cmpi.w  #$1b,d0                 ; Esc -> cancel
         beq.w   .nlp_can
+        cmpi.w  #'r',d0
+        beq.s   .nlp_xpt
+        cmpi.w  #'R',d0
+        beq.s   .nlp_xpt
         tst.b   $40a6.w
         beq.w   .nlp_tx
+        ; Transport toggle (84, 94, 152, 18)
+        move.w  #84,d1
+        move.w  #94,d2
+        move.w  #152,d3
+        move.w  #18,d4
+        jsr     $012406.l
+        tst.l   d0
+        bne.s   .nlp_xpt
+        ; MODEM button (244, 94, 58, 18) when RS-232 active
+        tst.b   NET_XPORT.l
+        beq.s   .nlp_cc
+        move.w  #244,d1
+        move.w  #94,d2
+        move.w  #58,d3
+        move.w  #18,d4
+        jsr     $012406.l
+        tst.l   d0
+        beq.s   .nlp_cc
+        jsr     EXT_ADDR+$30            ; ext_modem_ui
+        bra.w   .nlp_drw
+.nlp_xpt:
+        eori.b  #1,NET_XPORT.l
+        clr.b   NET_IS_HOST.l
+        clr.b   NET_HOST_SEEN.l
+        st      NET_NODE_ID.l
+        move.b  #1,NET_NUM_PL.l
+        bsr.w   midi_init
+        moveq   #0,d0
+        jsr     $0ce808.l
+        bra.w   .nlp_drw
+.nlp_cc:
         ; CANCEL (116, 166, 88, 18)
         move.w  #116,d1
         move.w  #166,d2
@@ -5096,7 +5243,7 @@ net_link_pre:
         move.b  #1,NET_NUM_PL.l
         move.w  #1,NET_TX_DIV.l
         moveq   #0,d0
-        jsr     $0cf008.l
+        jsr     $0ce808.l
         bra.w   .nlp_drw
 .nlp_chk_go:
         cmpi.b  #2,NET_NUM_PL.l
@@ -5233,7 +5380,7 @@ net_link_pre:
         move.b  2(a0),NET_NODE_ID.l
         move.b  3(a0),NET_NUM_PL.l
         moveq   #0,d0
-        jsr     $0cf008.l
+        jsr     $0ce808.l
         bra.w   .nlp_drw
 
 .nlp_rx_g:
@@ -5255,13 +5402,13 @@ net_link_pre:
         clr.b   NET_SETUP_PEND.l
         bsr.w   net_clr_plq
         moveq   #0,d0
-        jsr     $0cf008.l
+        jsr     $0ce808.l
         ori.b   #$04,ccr                ; Z=1
         movem.l (a7)+,d1-d7/a0-a6
         rts
 .nlp_can:
         moveq   #0,d0
-        jsr     $0cf008.l
+        jsr     $0ce808.l
         andi.b  #$fb,ccr                ; Z=0
         movem.l (a7)+,d1-d7/a0-a6
         rts
