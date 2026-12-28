@@ -169,6 +169,29 @@ def sega15_to_st9(w: int) -> int:
     return (r << 8) | (g << 4) | b
 
 
+def to_ste_nib(c4: int) -> int:
+    c4 = max(0, min(15, c4))
+    return ((c4 & 1) << 3) | (c4 >> 1)
+
+
+def from_ste_nib(nib: int) -> int:
+    return ((nib & 7) << 1) | ((nib >> 3) & 1)
+
+
+def sega15_to_ste12(w: int) -> int:
+    r4 = (((w & 0x0F) << 1) | ((w >> 12) & 1)) >> 1
+    g4 = ((((w >> 4) & 0x0F) << 1) | ((w >> 13) & 1)) >> 1
+    b4 = ((((w >> 8) & 0x0F) << 1) | ((w >> 14) & 1)) >> 1
+    return (to_ste_nib(r4) << 8) | (to_ste_nib(g4) << 4) | to_ste_nib(b4)
+
+
+def ste12_to_rgb8(w: int) -> tuple[int, int, int]:
+    r4 = from_ste_nib((w >> 8) & 0xF)
+    g4 = from_ste_nib((w >> 4) & 0xF)
+    b4 = from_ste_nib(w & 0xF)
+    return (r4 * 255 // 15, g4 * 255 // 15, b4 * 255 // 15)
+
+
 ST_SPR_RGB = {k: st9_to_rgb8(v) for k, v in ST_SPR_PAL_9BIT.items()}
 ST_HOR_RGB = {k: st9_to_rgb8(v) for k, v in ST_HOR_PAL_9BIT.items()}
 
@@ -1001,16 +1024,21 @@ def build_new_skies(main_rom: bytes, font) -> tuple[bytes, list[dict]]:
     H = 34 + 14 * 28 + 8
     canvas = Image.new("RGB", (W, H), (18, 22, 30))
     draw = ImageDraw.Draw(canvas)
-    draw.text((12, 10), "NEW 2MB+ ARCADE TIMER-B SKY GRADIENTS (SKY 10..23)", fill=(255, 220, 90), font=font)
+    draw.text((12, 10), "NEW 2MB+ ARCADE TIMER-B SKY GRADIENTS (SKY 10..23, 12-BIT STE)", fill=(255, 220, 90), font=font)
 
     for idx, (sky_id, name, b_idx) in enumerate(NEW_SKIES_SPEC):
         if b_idx < 0:
-            # Synthetic Crimson Dusk ($401 zenith -> $621 mid -> $753 horizon)
-            ramp = [0x401, 0x401, 0x402, 0x501, 0x511, 0x512, 0x611, 0x621, 0x622, 0x631, 0x731, 0x732, 0x742, 0x742, 0x752, 0x753]
+            # Synthetic Crimson Dusk: smooth 16-step STE 12-bit ramp from (8,0,2) zenith to (15,10,6) horizon
+            ramp = [
+                (to_ste_nib(round(8 + (15 - 8) * i / 15)) << 8)
+                | (to_ste_nib(round(0 + (10 - 0) * i / 15)) << 4)
+                | to_ste_nib(round(2 + (6 - 2) * i / 15))
+                for i in range(16)
+            ]
             sky32 = [ramp[i // 2] for i in range(32)]
         else:
             sub9 = [struct.unpack_from(">I", main_rom, ptrs[b_idx] + k * 4)[0] for k in range(9)]
-            sky32 = [sega15_to_st9(w) for w in struct.unpack_from(">32H", main_rom, sub9[0])]
+            sky32 = [sega15_to_ste12(w) for w in struct.unpack_from(">32H", main_rom, sub9[0])]
         # ST Timer-B table runs horizon-first (40 lines) then 6-8 bands of 4-6 lines to zenith (~76 total lines)
         # Note: sky32[0] = zenith, sky32[31] = horizon
         segs = [(sky32[31], sky32[31], 40)]
@@ -1031,7 +1059,7 @@ def build_new_skies(main_rom: bytes, font) -> tuple[bytes, list[dict]]:
         draw.text((12, py + 5), f"SKY[{sky_id:2d}] {name:4s} (BM{b_idx:02d})", fill=(255, 225, 140), font=font)
         for x in range(440):
             s_i = int(x * 31 / 439)
-            draw.line([165 + x, py, 165 + x, py + 20], fill=st9_to_rgb8(sky32[s_i]))
+            draw.line([165 + x, py, 165 + x, py + 20], fill=ste12_to_rgb8(sky32[s_i]))
         draw.rectangle([165, py, 605, py + 20], outline=(90, 100, 125))
 
     canvas.save(OUT_PREV / "skies_new14.png")
@@ -1159,6 +1187,20 @@ def build_arcade_start_beep(z80: bytes, high: bool, target_peak: float = 64.0) -
     return bytes((max(-127, min(127, int(round(v * target_peak / pk)))) & 0xFF) for v in mix)
 
 
+def tile_pcm_sample(raw_u8: bytes, repeats: int, xfade: int = 128) -> bytes:
+    """Tile a short unsigned 8-bit PCM sample with linear crossfades."""
+    if repeats <= 1 or len(raw_u8) <= xfade * 2:
+        return raw_u8
+    out = [float(b) for b in raw_u8]
+    for _ in range(repeats - 1):
+        tail_start = len(out) - xfade
+        for i in range(xfade):
+            t = i / max(1, xfade)
+            out[tail_start + i] = out[tail_start + i] * (1.0 - t) + float(raw_u8[i]) * t
+        out.extend(float(b) for b in raw_u8[xfade:])
+    return bytes(max(0, min(255, int(round(v)))) for v in out)
+
+
 def build_pcm_bank(zf: zipfile.ZipFile) -> tuple[bytes, bytes, list[dict]]:
     z80 = zf.read("epr-10649c.88")
     banks = [zf.read(n) for n in ("epr-10643.66", "epr-10644.67", "epr-10645.68", "epr-10646.69")]
@@ -1173,15 +1215,18 @@ def build_pcm_bank(zf: zipfile.ZipFile) -> tuple[bytes, bytes, list[dict]]:
     swoosh = banks[0][0x2E00:0x6000]
     sw_rate = round(31250 * 0x40 / 256)
 
-    # 6 balanced in-game SFX + real pitch-tracked SegaPCM engine + authentic YM2151 start lights
+    # 9 balanced in-game SFX + real pitch-tracked SegaPCM engine + authentic YM2151 start lights
     # (name, raw, rate, loop_flg, max_b, target_peak, lowpass_taps, fade_in, fade_out)
     specs = [
-        ("CRASH",    grab_voice(13), 12500, 0,    0, 78.0, 1,   0, 120),
-        ("ENGINE",   None,           12517, 1,    0, 20.0, 1,   0,   0),
-        ("SKID",     grab_voice(12), 12500, 0,    0, 36.0, 3,  48,  96),
-        ("START_HI", None,           12517, 0,    0, 64.0, 1,   0,   0),
-        ("START_LO", None,           12517, 0,    0, 64.0, 1,   0,   0),
-        ("PASS",     swoosh,         sw_rate, 0, 6144, 60.0, 1, 192, 384),
+        ("CRASH",      grab_voice(13),                       12500, 0,    0, 78.0, 1,   0,  120),
+        ("ENGINE",     None,                                 12517, 1,    0, 20.0, 1,   0,    0),
+        ("SKID",       grab_voice(12),                       12500, 0,    0, 36.0, 3,  48,   96),
+        ("START_HI",   None,                                 12517, 0,    0, 64.0, 1,   0,    0),
+        ("START_LO",   None,                                 12517, 0,    0, 64.0, 1,   0,    0),
+        ("PASS",       swoosh,                               sw_rate, 0, 6144, 60.0, 1, 192,  384),
+        ("CHECKPOINT", grab_voice(14),                       12500, 0,    0, 62.0, 1,  16,   96),
+        ("CHEER",      tile_pcm_sample(grab_voice(15), 5, 128), 12500, 0, 0, 58.0, 1,  64, 1024),
+        ("NITRO",      grab_voice(11),                       12500, 0, 5632, 54.0, 3,  64,  512),
     ]
 
     dat = bytearray()
@@ -1208,31 +1253,31 @@ def build_arcade_shc(main_rom: bytes, sub_rom: bytes) -> bytes:
     ptrs44 = [struct.unpack_from(">I", sub_rom, 0x019EC + i * 4)[0] for i in range(44)]
     biome_ptrs = [struct.unpack_from(">I", main_rom, 0x08AEC + i * 4)[0] for i in range(24)]
     bm_st = []
-    def bump_st9(c: int) -> int:
-        r, g, b = (c >> 8) & 7, (c >> 4) & 7, c & 7
-        if b < 7: b += 1
-        elif g < 7: g += 1
-        elif r < 7: r += 1
+    def bump_ste12(c: int) -> int:
+        r, g, b = from_ste_nib((c >> 8) & 0xF), from_ste_nib((c >> 4) & 0xF), from_ste_nib(c & 0xF)
+        if b < 15: b += 1
+        elif g < 15: g += 1
+        elif r < 15: r += 1
         else: b -= 1
-        return (r << 8) | (g << 4) | b
+        return (to_ste_nib(r) << 8) | (to_ste_nib(g) << 4) | to_ste_nib(b)
 
-    def st9_luma(c: int) -> int:
-        return ((c >> 8) & 7) * 3 + ((c >> 4) & 7) * 6 + (c & 7)
+    def ste12_luma(c: int) -> int:
+        return from_ste_nib((c >> 8) & 0xF) * 3 + from_ste_nib((c >> 4) & 0xF) * 6 + from_ste_nib(c & 0xF)
 
     for bi, p in enumerate(biome_ptrs):
         s9 = [struct.unpack_from(">I", main_rom, p + k * 4)[0] for k in range(9)]
-        c3a, c3b = (sega15_to_st9(w) for w in struct.unpack_from(">2H", main_rom, s9[3]))
-        r1, r2 = (sega15_to_st9(w) for w in struct.unpack_from(">2H", main_rom, s9[4]))
-        g1, g2 = (sega15_to_st9(w) for w in struct.unpack_from(">2H", main_rom, s9[5]))
-        cb = c3a if st9_luma(c3a) >= st9_luma(c3b) else c3b
+        c3a, c3b = (sega15_to_ste12(w) for w in struct.unpack_from(">2H", main_rom, s9[3]))
+        r1, r2 = (sega15_to_ste12(w) for w in struct.unpack_from(">2H", main_rom, s9[4]))
+        g1, g2 = (sega15_to_ste12(w) for w in struct.unpack_from(">2H", main_rom, s9[5]))
+        cb = c3a if ste12_luma(c3a) >= ste12_luma(c3b) else c3b
         if bi == 8:
-            # Midnight Night biome: deep midnight verge ($001/$002), slate-navy tarmac ($113/$114), glowing cream curbs ($665)
-            g1, g2, r1, r2 = 0x001, 0x002, 0x113, 0x114
+            # Midnight Night biome (12-bit STE): deep midnight verge (0,0,2)/(0,0,3), slate-navy tarmac (2,2,5)/(3,3,7)
+            g1, g2, r1, r2 = 0x001, 0x009, 0x11A, 0x99B
         else:
             if r1 == r2:
-                r2 = bump_st9(r1)
+                r2 = bump_ste12(r1)
             if g1 == g2:
-                g2 = bump_st9(g1)
+                g2 = bump_ste12(g1)
         bm_st.append((g1, g2, r1, r2, cb))
 
     def quant_spline_8segs(sp_idx: int, stage_i: int) -> list[tuple[tuple[int, int], int]]:
@@ -1491,7 +1536,7 @@ def main() -> None:
     print(f"  sprites_ext.bin  : {len(spr_bin):7,d} B (20 new 25-scale sprites; budget <= 256,000)")
     print(f"  logo_arcade.bin  : {len(logo_bin):7,d} B (288x56 4-plane chrome logo)")
     print(f"  skies_ext.bin    : {len(sky_bin):7,d} B (14 new Timer-B skies SKY 10..23)")
-    print(f"  SHOPCM.DAT/.DIR  : {len(pcm_dat):7,d} / {len(pcm_dir):d} B (6 balanced SFX @ 12,517 Hz)")
+    print(f"  SHOPCM.DAT/.DIR  : {len(pcm_dat):7,d} / {len(pcm_dir):d} B (9 balanced SFX @ 12,517 Hz)")
     print(f"  SHOMUS.DAT       : {len(mus_data):7,d} B (7 arcade songs + 8 FM + 8 SegaPCM drums)")
     print(f"  ARCADE.SHC       : {len(arcade_shc):7,d} B (48 stages, warnings={len(warns)})")
     print(f"  Ext assets total : {ext_total:7,d} B ({ext_total/1024:.1f} KB)")
@@ -1503,7 +1548,7 @@ def main() -> None:
 
     assert len(hor_bin) <= 65536, f"horizons_ext too big: {len(hor_bin)}"
     assert len(spr_bin) <= 256000, f"sprites_ext too big: {len(spr_bin)}"
-    assert len(pcm_dat) <= 32768, f"SHOPCM.DAT too big: {len(pcm_dat)}"
+    assert len(pcm_dat) <= 44000, f"SHOPCM.DAT too big: {len(pcm_dat)}"
     assert max_raw_rival < 2048, f"max raw rival too big for SCRATCH_FLIP (2048 B): {max_raw_rival}"
     assert 0x0A5200 + len(lo) <= 0x0CE000, f"SHOEXTLO.DAT overflows $0ce000: ${0x0a5200+len(lo):06x}"
     assert 0x1AC000 + len(hi) <= 0x1E0000, f"SHOEXTHI.DAT overflows $1e0000: ${0x1ac000+len(hi):06x}"

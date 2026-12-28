@@ -272,9 +272,10 @@ def validate_shc(data: bytes, arcade_2mb: bool = False) -> tuple[list[str], list
                 errors.append(f"{lbl} S{s+1}: invalid bg_id {bg}")
             if not (0 <= sky <= max_sky):
                 errors.append(f"{lbl} S{s+1}: invalid sky_id {sky}")
+            col_mask = ~0x0FFF if arcade_2mb else ~0x0777
             for cname, col in (("gnd1", g1), ("gnd2", g2), ("road1", r1), ("road2", r2), ("curb", cb)):
-                if col & ~0x0777:
-                    errors.append(f"{lbl} S{s+1}: invalid 9-bit ST color {cname}=${col:04x}")
+                if col & col_mask:
+                    errors.append(f"{lbl} S{s+1}: invalid {'12-bit STE' if arcade_2mb else '9-bit ST'} color {cname}=${col:04x}")
             for si, spr in enumerate(c["slots"][s]):
                 if spr not in spr_set:
                     errors.append(f"{lbl} S{s+1} s{si+1}: invalid sprite id {spr}")

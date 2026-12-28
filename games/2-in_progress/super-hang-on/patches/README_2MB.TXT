@@ -30,15 +30,17 @@ What's New in 2MB+ Arcade Edition v2.0:
         0.53x idle to 2.42x top speed; muted during CRASH and menus).
       - Balanced arcade PCM SFX (Ch 5): Crash, Curb/Off-road Skid (low-pass,
         30-frame cooldown), authentic Sega YM2151 FM Start Lights (cmd $94/$95
-        patch p3: Red/Yellow BOOP, Green/GO & Extended Play BEEP), and
-        Doppler Pass Swoosh.
+        patch p3: Red/Yellow BOOP, Green/GO BEEP), Doppler Pass Swoosh,
+        Checkpoint/Extended Play chime (v14), Goal Crowd Cheer (v15, 5x tiled),
+        and Nitro/Turbo roar (v11, low-pass + +6% engine pitch boost).
       - Falcon 030 XBIOS crossbar mixing (Devconnect + Soundcmd) built in.
       - Clean YM2149 music/SFX fallback on 2 MB STfm (no DMA hardware).
   * 17 Real Horizons (BG 0..16):
       - 8 new Sega arcade-inspired ST horizons: MTFJ (Mt. Fuji), TOKY,
         MANH (Manhattan), PYRM (Pyramids), ALPS, MESA, CLDS, NITE.
-  * 24 Timer-B Sky Gradients (SKY 0..23):
-      - 14 new arcade skies incl. NITE, OSUN, VDUS, PSUN, DAWN, COBL, LIME.
+  * 24 12-Bit STE Timer-B Sky Gradients (SKY 0..23):
+      - 14 new arcade skies incl. NITE, OSUN, VDUS, PSUN, DAWN, COBL, LIME
+        in full 12-bit STE 4,096-color gradients (clean 9-bit fallback on STfm).
   * 47 Roadside Sprites (0..46, all 25 scales):
       - 20 new arcade props/billboards/trees: SUSHI, RUINS, STEAK, NOVA,
         HLAMP, BOOT, BIRDL, CRUSH, BRDG2, RKCHN, NGK2, KEIH2, ACACA, PINE,
@@ -52,7 +54,7 @@ What's New in 2MB+ Arcade Edition v2.0:
   * 48-Stage Arcade Course Pack (COURSES\ARCADE.SHC):
       - Derived from Sega's 44 road splines and 24 arcade stage biomes
         across Africa (6), Asia (10), America (14), and Europe (18), with
-        authentic dark asphalt road palettes and bright curbs/dashes.
+        authentic 12-bit STE dark asphalt palettes and bright curbs/dashes.
   * Upgraded 2 MB WYSIWYG Track Editor (EDITOR.TOS):
       - Unlocks all 17 horizons (2 pages), 24 skies, 47 sprites (4 pages),
         and 8 new arcade biome presets (MT FUJI, TOKYO NT, MANHATN, PYRAMID,
@@ -93,7 +95,9 @@ Controls:
     page pickers, Z Undo, D Drive Preview, M Map, 1-4 modes, C/T/F, ESC.
   * Test Drive: R = instant restart, P = pause, ESC = return to editor.
   * Racing: Joystick (or Hatari --joy1 keys: Left/Right steer, Up or
-    Right Ctrl throttle/start).
+    Right Ctrl throttle/start), [P] = pause/resume, [A] = live Audio Mode
+    cycle (DMA machines), or Atari JagPad 3-button (B=Gas, A=Brake, C=Turbo,
+    Pause=pause, Option=audio mode cycle on STE/Mega STE/Falcon).
 
 Launching:
   * HD: copy the SHO2MB\ folder to your hard drive and run SHO2MB\RUNME.TOS.

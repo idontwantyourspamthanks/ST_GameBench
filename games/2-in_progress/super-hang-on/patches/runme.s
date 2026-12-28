@@ -2230,7 +2230,7 @@ install_rt_and_boot:
 .cp_rt2:
         move.l  (a0)+,(a1)+
         dbra    d0,.cp_rt2
-        move.b  ldr_aud_mode(pc),RT_2MB_EXT+(rt2_aud_mode-rt2_start)
+        move.b  ldr_aud_mode,RT_2MB_EXT+(rt2_aud_mode-rt2_start)
         endc
 
         ; Copy detected hardware info & boot parameters into RT_BASE vars
@@ -8162,7 +8162,7 @@ rt2_ext_bg_tbl:     ds.l    17          ; BG 0..16
 rt2_ext_sky_tbl:    ds.l    24          ; SKY 0..23
 rt2_ext_spr_tbl:    ds.l    47          ; SPR 0..46
 rt2_crash_tbl:      ds.b    8*8         ; 8 x [x.w, y.w, ptr.l]
-rt2_pcm_tbl:        ds.b    6*12        ; 6 slots: CRASH, ENGINE(loop), SKID, START_HI, START_LO, PASS
+rt2_pcm_tbl:        ds.b    12*12       ; up to 12 slots: CRASH, ENGINE, SKID, START_HI, START_LO, PASS, CHECKPOINT, CHEER, NITRO
 rt2_inst_tier_ptr:  ds.l    8*6         ; 48 ptrs to boot-expanded FM waveforms in FM_TIERS_BASE
 rt2_ch_tbl:         ds.b    7*CH_SIZE   ; 336 B (Ch 0..3 FM, Ch 4 Drums, Ch 5 SFX, Ch 6 Engine)
 rt2_mix_center:     ds.b    128         ; even-aligned center bus for Stereo mode
@@ -8171,6 +8171,16 @@ rt2_slot_alias:     dc.b    0,7,15,20,21
 rt2_tier_scales:    dc.b    15,24,33,42,52,64
 rt2_fm_expanded:    dc.b    0
 rt2_a_prev:         dc.b    0
+        even
+rt2_last_chk:       dc.l    0
+rt2_last_nitro:     dc.l    0
+rt2_last_song:      dc.w    0
+rt2_turbo_prev:     dc.b    0
+rt2_has_jagpad:     dc.b    0
+rt2_jp_joy:         dc.b    0
+rt2_jp_pause:       dc.b    0
+rt2_jp_opt:         dc.b    0
+rt2_paused:         dc.b    0
         even
 
 ; rt2_init_pre: relocate SH2L + SH2H tables & install arcade bikes BEFORE rt_build_preshifts
@@ -8185,13 +8195,19 @@ rt2_init_pre:
         bne.w   .ip_done
         move.w  #1,RT_2MB_EXT+(rt2_ext_ok-rt2_start)
 
-        ; 1. Relocate PCM SFX directory (6 balanced samples)
+        ; 1. Relocate PCM SFX directory (up to 12 balanced samples)
         move.l  $08(a4),d0              ; pcm_dir_off
-        lea     2(a4,d0.l),a0           ; skip count.w
+        lea     (a4,d0.l),a0
+        move.w  (a0)+,d7                ; count.w
+        beq.s   .ip_pcm_done
+        cmpi.w  #12,d7
+        bls.s   .ip_pcm_cnt
+        moveq   #12,d7
+.ip_pcm_cnt:
+        subq.w  #1,d7
         move.l  $0c(a4),d5              ; pcm_dat_off
         add.l   #SHOEXT_LO_BASE,d5      ; abs base of pcm_dat
         lea     RT_2MB_EXT+(rt2_pcm_tbl-rt2_start),a1
-        moveq   #5,d7
 .ip_pcm:
         move.l  (a0)+,d0                ; rel offset
         move.l  (a0)+,d1                ; len bytes
@@ -8204,6 +8220,7 @@ rt2_init_pre:
         move.w  d2,(a1)+
         clr.w   (a1)+
         dbra    d7,.ip_pcm
+.ip_pcm_done:
 
         ; 2. Relocate horizons table BG 0..8 (from $8cac) + BG 9..16 (from SH2L)
         lea     $008cac.l,a0
@@ -8410,17 +8427,52 @@ rt2_init_post:
         move.w  #$4eb9,$000ebc.w
         move.l  #RT_2MB_EXT+(rt2_mussel_poll2-rt2_start),$000ebe.w
 
-        ; 7. Clear diagnostic state & launch Sega Arcade DMA Audio Engine
+        ; 6c. Hook JagPad input merge ($0027ea) & in-race [P]/[A]/PAUSE/OPTION ($0026dc)
+        move.w  #$4eb9,$0027ea.w
+        move.l  #RT_2MB_EXT+(rt2_jagpad_in-rt2_start),$0027ec.w
+        move.w  #$4ef9,$0026dc.w
+        move.l  #RT_2MB_EXT+(rt2_inrace_keys-rt2_start),$0026de.w
+
+        ; 7. Clear diagnostic/input state, probe JagPad (STE/MegaSTE/Falcon only), start audio
         clr.b   RT_2MB_EXT+(rt2_fm_expanded-rt2_start)
         clr.b   RT_2MB_EXT+(rt2_a_prev-rt2_start)
         clr.b   RT_2MB_EXT+(rt2_sfx_prio-rt2_start)
-        clr.l   RT_2MB_EXT+(rt2_last_pass-rt2_start)
-        clr.l   RT_2MB_EXT+(rt2_last_skid-rt2_start)
+        move.l  #-100,RT_2MB_EXT+(rt2_last_pass-rt2_start)
+        move.l  #-100,RT_2MB_EXT+(rt2_last_skid-rt2_start)
         clr.l   RT_2MB_EXT+(rt2_last_reb-rt2_start)
+        move.l  #-100,RT_2MB_EXT+(rt2_last_chk-rt2_start)
+        move.l  #-100,RT_2MB_EXT+(rt2_last_nitro-rt2_start)
+        clr.w   RT_2MB_EXT+(rt2_last_song-rt2_start)
+        clr.b   RT_2MB_EXT+(rt2_turbo_prev-rt2_start)
+        clr.b   RT_2MB_EXT+(rt2_has_jagpad-rt2_start)
+        clr.b   RT_2MB_EXT+(rt2_jp_joy-rt2_start)
+        clr.b   RT_2MB_EXT+(rt2_jp_pause-rt2_start)
+        clr.b   RT_2MB_EXT+(rt2_jp_opt-rt2_start)
+        clr.b   RT_2MB_EXT+(rt2_paused-rt2_start)
         clr.l   RT_2MB_EXT+(rt2_sfx_plays-rt2_start)
         clr.l   RT_2MB_EXT+(rt2_songs_started-rt2_start)
         clr.l   RT_2MB_EXT+(rt2_dma_ticks-rt2_start)
         move.w  #-1,RT_2MB_EXT+(rt2_pending_sfx-rt2_start)
+
+        ; Probe enhanced joystick port ($ffff9200) ONLY on STE / Mega STE / Falcon
+        move.l  RT_BASE+(rt_mch-rt_start),d0
+        cmpi.l  #$00010000,d0
+        beq.s   .ipo_jp_try
+        cmpi.l  #$00010010,d0
+        beq.s   .ipo_jp_try
+        cmpi.l  #$00030000,d0
+        bne.s   .ipo_jp_done
+.ipo_jp_try:
+        movea.l $8.w,a1
+        lea     .ipo_jp_berr(pc),a0
+        move.l  a0,$8.w
+        movea.l sp,a2
+        tst.w   $ffff9200.w
+        move.b  #1,RT_2MB_EXT+(rt2_has_jagpad-rt2_start)
+.ipo_jp_berr:
+        movea.l a2,sp
+        move.l  a1,$8.w
+.ipo_jp_done:
         bsr.w   rt2_audio_init
 .ipo_done:
         movem.l (sp)+,d0-d7/a0-a6
@@ -8762,17 +8814,29 @@ rt2_play_song:
 ; YM2149 music channels were already stopped by $001fbc..$001fdf!
 ; ---------------------------------------------------------------------------
 rt2_music_hook:
+        tst.w   d7
+        beq.s   .mh_nosave
+        cmpi.w  #7,d7
+        bhi.s   .mh_nosave
+        move.w  d7,RT_2MB_EXT+(rt2_last_song-rt2_start)
+.mh_nosave:
         tst.w   RT_2MB_EXT+(rt2_aud_running-rt2_start)
         beq.s   .mh_orig
         tst.w   d7
         beq.s   .mh_stop
         cmpi.w  #7,d7
         bhi.s   .mh_done
-        move.w  d0,-(sp)
+        movem.l d0-d1,-(sp)
         move.w  d7,d0
         subq.w  #1,d0                   ; song_id 0..6
         bsr.w   rt2_play_song
-        move.w  (sp)+,d0
+        cmpi.w  #7,d7                   ; Goal Fanfare ($9e) -> trigger crowd CHEER (slot 7)!
+        bne.s   .mh_nocheer
+        moveq   #7,d0
+        moveq   #5,d1
+        bsr.w   rt2_trigger_sfx_ch5
+.mh_nocheer:
+        movem.l (sp)+,d0-d1
         rts
 .mh_stop:
         bsr.w   rt2_stop_music
@@ -8785,13 +8849,13 @@ rt2_music_hook:
         jmp     $001fe6.w
 
 ; ---------------------------------------------------------------------------
-; rt2_trigger_sfx_ch5: d0.w = sfx id (0..5), d1.b = priority (1..5)
+; rt2_trigger_sfx_ch5: d0.w = sfx id (0..8), d1.b = priority (1..5)
 ; Plays balanced SegaPCM SFX on dedicated Mixer Ch 5 (never interrupts music!)
 ; ---------------------------------------------------------------------------
 rt2_trigger_sfx_ch5:
         tst.w   RT_2MB_EXT+(rt2_aud_running-rt2_start)
         beq.s   .ts_r
-        cmpi.w  #5,d0
+        cmpi.w  #8,d0
         bhi.s   .ts_r
         movem.l d0-d3/a0-a1,-(sp)
         move.w  sr,-(sp)
@@ -8875,11 +8939,26 @@ rt2_sfx_hook:
 .sh_sl:
         cmpi.w  #$0f82,d6               ; Start Light Green/GO ($366a) & Extended Play ($1634)
         bne.s   .sh_orig
+        tst.b   $007875.l               ; 0 = grid start lights, !=0 = live race checkpoint/extended play
+        bne.s   .sh_chkpt
         movem.l d0-d1,-(sp)
         moveq   #3,d0                   ; START_HI (Sega YM2151 cmd $95, p3)
         moveq   #4,d1
         bsr.w   rt2_trigger_sfx_ch5
         movem.l (sp)+,d0-d1
+        rts
+.sh_chkpt:
+        movem.l d0-d2,-(sp)
+        move.l  RT_BASE+(rt_frame_cnt-rt_start),d2
+        sub.l   RT_2MB_EXT+(rt2_last_chk-rt2_start),d2
+        cmpi.l  #40,d2                  ; cooldown prevents rapid repeat chime stutter
+        blo.s   .sh_cp_out
+        move.l  RT_BASE+(rt_frame_cnt-rt_start),RT_2MB_EXT+(rt2_last_chk-rt2_start)
+        moveq   #6,d0                   ; CHECKPOINT (v14_sfx_safety_zone)
+        moveq   #4,d1
+        bsr.w   rt2_trigger_sfx_ch5
+.sh_cp_out:
+        movem.l (sp)+,d0-d2
         rts
 .sh_orig:
         neg.w   d6
@@ -8941,6 +9020,7 @@ rt2_check_pass_sfx:
 rt2_vbl_tail:
         clr.b   $007668.w
         movea.l (sp)+,a0                ; displaced $001ad2 instruction
+        bsr.w   rt2_poll_jagpad
         tst.w   RT_2MB_EXT+(rt2_aud_running-rt2_start)
         beq.s   .vt_rte
         bset.b  #0,RT_2MB_EXT+(rt2_aud_busy-rt2_start)
@@ -9412,6 +9492,8 @@ rt2_update_engine:
         lea     RT_2MB_EXT+(rt2_ch_tbl+6*CH_SIZE-rt2_start),a1
         tst.b   $007524.l
         beq.w   .eu_off
+        tst.b   RT_2MB_EXT+(rt2_paused-rt2_start)
+        bne.w   .eu_off
         cmpi.b  #5,RT_2MB_EXT+(rt2_sfx_prio-rt2_start)
         beq.w   .eu_off
         tst.b   CH_ACTIVE(a1)
@@ -9446,6 +9528,32 @@ rt2_update_engine:
         mulu.w  #351,d0
         addi.l  #44564,d0               ; 0.68x @ 1 km/h -> 2.18x @ 280 -> 2.42x @ 324
 .eu_st:
+        ; Nitro/Turbo rising-edge roar (slot 8) + subtle +6% engine pitch boost
+        tst.b   $008290.l
+        bne.s   .eu_turbo
+        clr.b   RT_2MB_EXT+(rt2_turbo_prev-rt2_start)
+        bra.s   .eu_st1
+.eu_turbo:
+        move.l  d0,d1
+        lsr.l   #4,d1
+        add.l   d1,d0                   ; +1/16 (~+6.25%) pitch boost during Turbo
+        tst.b   RT_2MB_EXT+(rt2_turbo_prev-rt2_start)
+        bne.s   .eu_st1
+        st.b    RT_2MB_EXT+(rt2_turbo_prev-rt2_start)
+        move.l  d0,-(sp)
+        move.l  RT_BASE+(rt_frame_cnt-rt_start),d0
+        sub.l   RT_2MB_EXT+(rt2_last_nitro-rt2_start),d0
+        cmpi.l  #45,d0
+        blo.s   .eu_tn
+        move.l  RT_BASE+(rt_frame_cnt-rt_start),RT_2MB_EXT+(rt2_last_nitro-rt2_start)
+        movem.l d1/a1,-(sp)
+        moveq   #8,d0                   ; NITRO roar (v11_sfx_rebound, low-pass)
+        moveq   #3,d1
+        bsr.w   rt2_trigger_sfx_ch5
+        movem.l (sp)+,d1/a1
+.eu_tn:
+        move.l  (sp)+,d0
+.eu_st1:
         cmpi.b  #1,RT_2MB_EXT+(rt2_aud_mode-rt2_start)
         bne.s   .eu_st2
         add.l   d0,d0                   ; double 16.16 step for 6,258 Hz Mono engine pitch parity!
@@ -9456,6 +9564,7 @@ rt2_update_engine:
         rts
 .eu_off:
         clr.b   CH_ACTIVE(a1)
+        clr.b   RT_2MB_EXT+(rt2_turbo_prev-rt2_start)
         rts
 
 ; Fused Ch 0 (Lead) + Ch 1 (Bass) -> (a3), d7.w = 125 or 126, d6.w = 24 (5x) or 20 (6x)
@@ -10229,6 +10338,162 @@ rt2_ms_a0:      dc.b    $1f,$87,190,$83,"PRESS A ? AUDIO YM2149 OFF",0
 rt2_ms_a1:      dc.b    $1f,$87,190,$83,"PRESS A ? AUDIO 6KHZ MONO",0
 rt2_ms_a2:      dc.b    $1f,$87,190,$83,"PRESS A ? AUDIO 12KHZ MONO",0
 rt2_ms_a3:      dc.b    $1f,$86,190,$83,"PRESS A ? AUDIO 12KHZ STEREO",0
+        even
+
+; ---------------------------------------------------------------------------
+; JagPad 3-button polling (Supervisor VBL) + input merge + in-race [P]/[A]
+;   Fire B = Gas (bit 0), Fire A = Brake (bit 1), Fire C = Turbo (bit 7+0)
+;   D-pad  = Left (bit 2), Right (bit 3), Up (bit 0), Down (bit 1)
+;   Pause  = pause/resume, Option = live audio mode cycle
+; ---------------------------------------------------------------------------
+rt2_poll_jagpad:
+        tst.b   RT_2MB_EXT+(rt2_has_jagpad-rt2_start)
+        beq.w   .pj_ret
+        movem.l d0-d2,-(sp)
+        move.w  #$fffe,$ffff9202.w      ; row 0: D-pad + Fire A + Pause
+        move.w  $ffff9202.w,d1
+        move.w  $ffff9200.w,d2
+        move.w  d1,d0
+        andi.w  #$0300,d0               ; Up+Down both low => floating/absent
+        beq.w   .pj_clr
+        move.w  d1,d0
+        andi.w  #$0c00,d0               ; Left+Right both low => floating/absent
+        beq.w   .pj_clr
+        moveq   #0,d0
+        btst    #10,d1                  ; Left (active low)
+        bne.s   .pj_nl
+        bset    #2,d0
+.pj_nl: btst    #11,d1                  ; Right (active low)
+        bne.s   .pj_nr
+        bset    #3,d0
+.pj_nr: btst    #8,d1                   ; Up = Gas (active low)
+        bne.s   .pj_nu
+        bset    #0,d0
+.pj_nu: btst    #9,d1                   ; Down = Brake (active low)
+        bne.s   .pj_nd
+        bset    #1,d0
+.pj_nd: btst    #1,d2                   ; Fire A = Brake (active low)
+        bne.s   .pj_na
+        bset    #1,d0
+.pj_na: btst    #0,d2                   ; Pause (active low)
+        seq     RT_2MB_EXT+(rt2_jp_pause-rt2_start)
+        move.w  #$fffd,$ffff9202.w      ; row 1: Fire B = Gas
+        move.w  $ffff9200.w,d2
+        btst    #1,d2
+        bne.s   .pj_nb
+        bset    #0,d0
+.pj_nb: move.w  #$fffb,$ffff9202.w      ; row 2: Fire C = Turbo (+ Gas if not braking)
+        move.w  $ffff9200.w,d2
+        btst    #1,d2
+        bne.s   .pj_nc
+        bset    #7,d0
+        btst    #1,d0
+        bne.s   .pj_nc
+        bset    #0,d0
+.pj_nc: move.w  #$fff7,$ffff9202.w      ; row 3: Option = Audio toggle
+        move.w  $ffff9200.w,d2
+        btst    #1,d2
+        seq     RT_2MB_EXT+(rt2_jp_opt-rt2_start)
+        move.w  #$fffe,$ffff9202.w      ; restore row 0
+        move.b  d0,RT_2MB_EXT+(rt2_jp_joy-rt2_start)
+        movem.l (sp)+,d0-d2
+.pj_ret:
+        rts
+.pj_clr:
+        clr.b   RT_2MB_EXT+(rt2_jp_joy-rt2_start)
+        clr.b   RT_2MB_EXT+(rt2_jp_pause-rt2_start)
+        clr.b   RT_2MB_EXT+(rt2_jp_opt-rt2_start)
+        movem.l (sp)+,d0-d2
+        rts
+
+rt2_jagpad_in:
+        move.b  $007641.l,d0
+        or.b    RT_2MB_EXT+(rt2_jp_joy-rt2_start),d0
+        move.b  d0,d1
+        rts
+
+rt2_inrace_keys:
+        bsr.w   rt2_inrace_check_a
+        tst.b   (SHC_CFG_ADDR+10).l     ; Test Drive active? Delegate to hk_pause!
+        beq.s   .ik_std
+        jmp     SHC_HOOK_BASE+(hk_pause-shc_hooks_start)
+.ik_std:
+        tst.b   $0075c3.w               ; [P] scancode $19
+        bne.s   .ik_pause
+        tst.b   RT_2MB_EXT+(rt2_jp_pause-rt2_start)
+        bne.s   .ik_pause
+        tst.b   $0075ab.l               ; stock [ESC] pause
+        bne.s   .ik_esc
+        rts
+.ik_esc:
+        jmp     $0026e6.w
+.ik_pause:
+        move.b  $007875.w,d0
+        move.w  d0,-(sp)
+        clr.b   $007875.w
+        st.b    RT_2MB_EXT+(rt2_paused-rt2_start)
+        movem.l d0-d7/a0-a4,-(sp)
+        moveq   #0,d0
+        moveq   #1,d6
+        moveq   #0,d7
+        jsr     $002010.w
+        movem.l (sp)+,d0-d7/a0-a4
+.ip_r1: tst.b   $0075c3.w
+        bne.s   .ip_r1
+        tst.b   RT_2MB_EXT+(rt2_jp_pause-rt2_start)
+        bne.s   .ip_r1
+.ip_wt: bsr.s   rt2_inrace_check_a
+        tst.b   $0075c3.w
+        bne.s   .ip_r2
+        tst.b   RT_2MB_EXT+(rt2_jp_pause-rt2_start)
+        beq.s   .ip_wt
+.ip_r2: tst.b   $0075c3.w
+        bne.s   .ip_r2
+        tst.b   RT_2MB_EXT+(rt2_jp_pause-rt2_start)
+        bne.s   .ip_r2
+        clr.b   RT_2MB_EXT+(rt2_paused-rt2_start)
+        move.w  (sp)+,d0
+        move.b  d0,$007875.w
+        rts
+
+rt2_inrace_check_a:
+        tst.w   RT_BASE+(rt_has_dma-rt_start)
+        beq.s   .ia_ret
+        tst.b   $0075c8.w               ; [A] scancode $1e
+        bne.s   .ia_dn
+        tst.b   RT_2MB_EXT+(rt2_jp_opt-rt2_start)
+        bne.s   .ia_dn
+        clr.b   RT_2MB_EXT+(rt2_a_prev-rt2_start)
+        rts
+.ia_dn: tst.b   RT_2MB_EXT+(rt2_a_prev-rt2_start)
+        bne.s   .ia_ret
+        st.b    RT_2MB_EXT+(rt2_a_prev-rt2_start)
+        movem.l d0-d7/a0-a6,-(sp)
+        move.b  RT_2MB_EXT+(rt2_aud_mode-rt2_start),d0
+        addq.b  #1,d0
+        andi.b  #3,d0
+        move.b  d0,RT_2MB_EXT+(rt2_aud_mode-rt2_start)
+        moveq   #0,d7
+        moveq   #-1,d2
+        jsr     $001fb2.w
+        trap    #0
+        move.w  #$2700,sr
+        bsr.w   rt2_stop_dma
+        tst.b   RT_2MB_EXT+(rt2_aud_mode-rt2_start)
+        beq.s   .ia_nodma
+        bsr.w   rt2_audio_init
+.ia_nodma:
+        move.w  #$0300,sr
+        move.w  RT_2MB_EXT+(rt2_last_song-rt2_start),d7
+        beq.s   .ia_done
+        cmpi.w  #7,d7
+        bhi.s   .ia_done
+        moveq   #0,d2
+        jsr     $001fb2.w
+.ia_done:
+        movem.l (sp)+,d0-d7/a0-a6
+.ia_ret:
+        rts
         even
 rt2_end:
         endc
