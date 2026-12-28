@@ -202,11 +202,39 @@ dmedit_main:
         clr.w   lnch_cnt
         clr.b   ed_has_path
         clr.b   ed_cur_path
+        clr.b   launched_from_dm
+        clr.b   start_mode_flag
+
+        ; Parse optional command line from Door loop controller ("-C" or "-E")
+        movea.l tramp_bp(pc),a5
+        moveq   #0,d0
+        move.b  128(a5),d0              ; p_cmdlin length
+        cmpi.w  #2,d0
+        blt.s   .no_args
+        cmpi.b  #'-',129(a5)
+        bne.s   .no_args
+        move.b  130(a5),d1
+        cmpi.b  #'a',d1
+        blo.s   .arg_u
+        cmpi.b  #'z',d1
+        bhi.s   .arg_u
+        subi.b  #$20,d1
+.arg_u: cmpi.b  #'C',d1
+        bne.s   .arg_e
+        move.b  #1,launched_from_dm
+        move.b  #1,start_mode_flag
+        bra.s   .no_args
+.arg_e: cmpi.b  #'E',d1
+        bne.s   .no_args
+        move.b  #1,launched_from_dm
+        move.b  #2,start_mode_flag
+.no_args:
         bsr     dun_new_template
 
         ; Initial fast HD-only scan; defer A:\ scan until after first Launcher draw
         bsr     lnch_scan_hd
         move.b  #1,lnch_need_a_scan
+        bsr     lnch_apply_start_mode
 
 main_loop:
         move.w  app_mode,d0
@@ -223,9 +251,21 @@ main_loop:
         cmpi.w  #MODE_LAUNCH_DM,d0
         bne.s   .do_quit
         bsr     restore_system
+        tst.b   launched_from_dm
+        beq.s   .cl_standalone
+        move.w  #42,-(sp)
+        move.w  #$4C,-(sp)              ; Pterm(42) -> return to loop_ctrl (relaunch DM)
+        trap    #1
+.cl_standalone:
         bra.w   pexec_trampoline
 .do_quit:
         bsr     restore_system
+        tst.b   launched_from_dm
+        beq.s   .dq_standalone
+        move.w  #42,-(sp)
+        move.w  #$4C,-(sp)              ; Pterm(42) -> Back Door (relaunch DM)
+        trap    #1
+.dq_standalone:
         clr.w   -(sp)
         trap    #1
 
@@ -492,6 +532,8 @@ ed_dirty:       ds.b    1
 import_flag:    ds.b    1
 keep_gear:      ds.b    1
 ed_has_path:    ds.b    1
+launched_from_dm: ds.b  1
+start_mode_flag: ds.b   1
         even
 imp_n_ch:       ds.w    1
 imp_n_items:    ds.w    1

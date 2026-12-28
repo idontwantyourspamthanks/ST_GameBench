@@ -125,6 +125,215 @@ lnch_scan_glob:
 .sg_end:
         rts
 
+; ---- Startup mode helpers (-C Campaign Loader, -E Direct Editor) ----
+; Read FILES\DMACTIVE.CFG into cfg_buf; returns d0.l = 0 if valid 'DMCC'
+load_active_cfg_path:
+        movem.l d6-d7/a0,-(sp)
+        clr.w   -(sp)
+        pea     s_cfg_path(pc)
+        move.w  #$3D,-(sp)              ; Fopen
+        trap    #1
+        addq.l  #8,sp
+        move.w  d0,d7
+        bmi.s   .lac_no
+        pea     cfg_buf
+        move.l  #176,-(sp)
+        move.w  d7,-(sp)
+        move.w  #$3F,-(sp)              ; Fread
+        trap    #1
+        lea     12(sp),sp
+        move.l  d0,d6
+        move.w  d7,-(sp)
+        move.w  #$3E,-(sp)              ; Fclose
+        trap    #1
+        addq.l  #4,sp
+        cmpi.l  #176,d6
+        bne.s   .lac_no
+        cmpi.l  #'DMCC',cfg_buf
+        bne.s   .lac_no
+        tst.b   cfg_buf+4
+        beq.s   .lac_no
+        moveq   #0,d0
+        movem.l (sp)+,d6-d7/a0
+        rts
+.lac_no:
+        moveq   #-1,d0
+        movem.l (sp)+,d6-d7/a0
+        rts
+
+; Find basename after last '\' or ':' in a0 -> returns a1
+find_basename:
+        movea.l a0,a1
+.fb_lp: move.b  (a0)+,d0
+        beq.s   .fb_r
+        cmpi.b  #'\',d0
+        beq.s   .fb_mk
+        cmpi.b  #':',d0
+        bne.s   .fb_lp
+.fb_mk: movea.l a0,a1
+        bra.s   .fb_lp
+.fb_r:  rts
+
+; Case-insensitive C-string compare (a0 vs a1); returns d0.w = 1 if equal, 0 otherwise
+cstr_eq_ci:
+        movem.l d1-d2/a0-a1,-(sp)
+.ce_lp: move.b  (a0)+,d1
+        move.b  (a1)+,d2
+        cmpi.b  #'a',d1
+        blo.s   .ce_u2
+        cmpi.b  #'z',d1
+        bhi.s   .ce_u2
+        subi.b  #$20,d1
+.ce_u2: cmpi.b  #'a',d2
+        blo.s   .ce_cm
+        cmpi.b  #'z',d2
+        bhi.s   .ce_cm
+        subi.b  #$20,d2
+.ce_cm: cmp.b   d1,d2
+        bne.s   .ce_no
+        tst.b   d1
+        bne.s   .ce_lp
+        moveq   #1,d0
+        movem.l (sp)+,d1-d2/a0-a1
+        rts
+.ce_no: moveq   #0,d0
+        movem.l (sp)+,d1-d2/a0-a1
+        rts
+
+; Pre-select matching entry in lnch_entries from DMACTIVE.CFG (-C mode)
+lnch_preselect_active:
+        movem.l d0-d7/a0-a3,-(sp)
+        bsr     load_active_cfg_path
+        tst.l   d0
+        bne.s   .lpa_fallback
+        moveq   #1,d7                   ; HD: type=1
+        cmpi.b  #':',cfg_buf+5
+        bne.s   .lpa_bn
+        moveq   #2,d7                   ; A: type=2
+.lpa_bn:
+        lea     cfg_buf+4,a0
+        bsr     find_basename
+        movea.l a1,a2                   ; basename ptr
+        lea     lnch_entries,a3
+        moveq   #0,d6
+.lpa_lp:
+        cmp.w   lnch_cnt,d6
+        bge.s   .lpa_fallback
+        cmp.b   (a3),d7
+        bne.s   .lpa_nx
+        lea     2(a3),a0
+        movea.l a2,a1
+        bsr     cstr_eq_ci
+        tst.w   d0
+        beq.s   .lpa_nx
+        move.w  d6,lnch_sel
+        bra.s   .lpa_done
+.lpa_nx:
+        adda.w  #LNCH_ENT_SZ,a3
+        addq.w  #1,d6
+        bra.s   .lpa_lp
+.lpa_fallback:
+        tst.w   lnch_sel
+        bne.s   .lpa_done
+        cmpi.w  #1,lnch_cnt
+        ble.s   .lpa_done
+        move.w  #1,lnch_sel             ; default to first custom campaign
+.lpa_done:
+        movem.l (sp)+,d0-d7/a0-a3
+        rts
+
+; Apply -C (Campaign Loader) or -E (Direct Editor) startup mode after lnch_scan_hd
+lnch_apply_start_mode:
+        movem.l d0-d7/a0-a3,-(sp)
+        move.b  start_mode_flag,d0
+        beq.w   .asm_done
+        cmpi.b  #1,d0
+        bne.s   .asm_edit
+        bsr     lnch_preselect_active
+        bra.w   .asm_done
+.asm_edit:
+        ; -E Direct Editor: load active campaign if DMACTIVE.CFG points to valid .DUN
+        bsr     load_active_cfg_path
+        tst.l   d0
+        bne.w   .asm_tmpl
+        ; Build OS path relative to game root (FILES\ + CUSTOM\X.DUN, or A:\X.DUN)
+        lea     lnch_dun_p,a1
+        cmpi.b  #':',cfg_buf+5
+        bne.s   .asm_hd
+        moveq   #1,d5                   ; is_a = 1
+        lea     cfg_buf+4,a0
+        bsr     copy_cstr
+        bra.s   .asm_nm
+.asm_hd:
+        moveq   #0,d5                   ; is_a = 0
+        lea     s_pfx_files(pc),a0
+        bsr     copy_cstr
+        lea     cfg_buf+4,a0
+        bsr     copy_cstr
+.asm_nm:
+        lea     cfg_buf+4,a0
+        bsr     find_basename
+        movea.l a1,a0
+        lea     lnch_stem,a1
+        bsr     copy_cstr
+        ; Open and read .DUN file (etv_critic guarded for A:\)
+        bsr     critic_on
+        clr.w   -(sp)
+        pea     lnch_dun_p
+        move.w  #$3D,-(sp)              ; Fopen
+        trap    #1
+        addq.l  #8,sp
+        move.w  d0,d7
+        bmi.w   .asm_ferr
+        pea     ed_io_buf
+        move.l  #ED_IO_SZ,-(sp)
+        move.w  d7,-(sp)
+        move.w  #$3F,-(sp)              ; Fread
+        trap    #1
+        lea     12(sp),sp
+        move.l  d0,d6
+        move.w  d7,-(sp)
+        move.w  #$3E,-(sp)              ; Fclose
+        trap    #1
+        addq.l  #4,sp
+        bsr     critic_off
+        lea     ed_io_buf,a0
+        move.l  d6,d0
+        bsr     dun_load_buf
+        tst.l   d0
+        bmi.s   .asm_tmpl
+        ; Loaded successfully — copy path/name/flags
+        lea     lnch_dun_p,a0
+        lea     ed_cur_path,a1
+        bsr     copy_cstr
+        lea     lnch_stem,a0
+        lea     ed_cur_name,a1
+        bsr     copy_cstr
+        move.b  d5,ed_cur_is_a
+        move.b  #1,ed_has_path
+        move.w  ed_start_x,eu_cur_x
+        move.w  ed_start_y,eu_cur_y
+        lea     s_ed_loaded(pc),a0
+        lea     eu_status,a1
+        bsr     copy_cstr
+        bra.s   .asm_enter
+.asm_ferr:
+        bsr     critic_off
+.asm_tmpl:
+        move.w  #2,eu_cur_x
+        move.w  #2,eu_cur_y
+.asm_enter:
+        clr.w   eu_lvl
+        clr.w   eu_cam_x
+        clr.w   eu_cam_y
+        move.w  #1,eu_tool
+        clr.w   eu_wire_mode
+        clr.b   eu_status_lock
+        move.w  #MODE_EDITOR,app_mode
+.asm_done:
+        movem.l (sp)+,d0-d7/a0-a3
+        rts
+
 ; ---- Main Launcher Loop ----
 launcher_run:
         clr.w   cursor_drawn
@@ -144,6 +353,10 @@ launcher_run:
         bsr     wait_vbl
         clr.b   lnch_need_a_scan
         bsr     lnch_scan_a
+        cmpi.b  #1,start_mode_flag
+        bne.s   .lr_sa_d
+        bsr     lnch_preselect_active
+.lr_sa_d:
         move.w  #1,lnch_dirty
 .l_lp:  bsr     wait_vbl
         ; Redraw if dirty
@@ -703,6 +916,10 @@ lnch_draw_all:
         moveq   #2,d4
         bsr     gfx_fill_rect
         lea     s_lnch_title(pc),a0
+        cmpi.b  #1,start_mode_flag
+        bne.s   .ld_ttl
+        lea     s_lnch_camp_title(pc),a0
+.ld_ttl:
         moveq   #8,d0
         moveq   #4,d1
         moveq   #15,d2
@@ -794,7 +1011,14 @@ lnch_draw_all:
 .lb_gof:
         lea     s_btn_gear_off(pc),a0
         bra.s   .lb_dr
-.lb_tb: lea     btn_lbls(pc),a1
+.lb_tb: cmpi.w  #7,d7
+        bne.s   .lb_tb2
+        tst.b   launched_from_dm
+        beq.s   .lb_tb2
+        lea     s_btn_back_door(pc),a0
+        bra.s   .lb_dr
+.lb_tb2:
+        lea     btn_lbls(pc),a1
         move.w  d7,d0
         lsl.w   #2,d0
         movea.l (a1,d0.w),a0
@@ -804,7 +1028,7 @@ lnch_draw_all:
         bsr     gfx_draw_str
         addq.w  #1,d7
         cmpi.w  #8,d7
-        blt.s   .lb_lp
+        blt.w   .lb_lp
 
         ; Footer status bar (y=184..199)
         moveq   #0,d0
@@ -823,6 +1047,7 @@ lnch_draw_all:
         section data
         even
 s_lnch_title:   dc.b "DUNGEON ARCHITECT  -  LAUNCHER",0
+s_lnch_camp_title: dc.b "DUNGEON ARCHITECT  -  CAMPAIGNS",0
 s_orig_name:    dc.b "ORIGINAL DUNGEON",0
 s_tag_hd:       dc.b "HD: ",0
 s_tag_a:        dc.b "A:  ",0
@@ -830,6 +1055,7 @@ s_glob_hd:      dc.b "FILES\CUSTOM\*.DUN",0
 s_glob_a:       dc.b "A:\*.DUN",0
 s_cfg_path:     dc.b "FILES\DMACTIVE.CFG",0
 s_pfx_cust:     dc.b "CUSTOM\",0
+s_pfx_files:    dc.b "FILES\",0
 s_pfx_fhd:      dc.b "FILES\CUSTOM\",0
 s_pfx_a:        dc.b "A:\",0
 s_ext_sav:      dc.b ".SAV",0
@@ -844,6 +1070,7 @@ s_btn_new:      dc.b "[N] NEW DUNGEON",0
 s_btn_copy:     dc.b "[C] COPY HD<>A:",0
 s_btn_scan:     dc.b "[R] RESCAN A:",0
 s_btn_quit:     dc.b "[Q] QUIT",0
+s_btn_back_door: dc.b "[Q] BACK DOOR",0
 s_lnch_ready:   dc.b "UP/DN:SELECT  ENTER/P:PLAY  E:EDIT",0
 s_scan_a:       dc.b "SCANNING A:...",0
 s_imp_off:      dc.b "PARTY IMPORT: OFF",0

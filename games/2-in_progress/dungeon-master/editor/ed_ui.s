@@ -252,6 +252,7 @@ editor_run:
         bra.w   .e_m
 .e_back:
         bsr     lnch_rescan
+        clr.b   lnch_need_a_scan
         move.w  #MODE_LAUNCHER,app_mode
         rts
 

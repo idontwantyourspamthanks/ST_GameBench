@@ -199,3 +199,25 @@ Record sizes (verified against `-$1c72(a4)` & `DRD[0:0x82A2]`): `[4, 6, 4, 8, 16
 | `tools/verify_phase_c1.py` | Full `HALK` carry-over HUD (`phaseA_carryover_ste.png`), `DMEDIT.PRG` edit/validate/`HD->A:` copy (`COPYTST.DUN`, `1,903 B`)/native 68000 `DMGAME.DAT` import/`Pexec("RUNME.TOS")` + Falcon 030 boot | **PASS** *(C1 STfm 9 s boot race fixed in C2 deferred `A:\` scan)* |
 | `tools/verify_phase_c2.py` | Authored `MYTEST.DUN` (`766 B`, 2 floors, `DB0=1 DB2=2 DB3=2 DB4=1`) inside `DMEDIT.PRG` → `A:\MYTEST.DUN` → `VALID: OK` → live Playtest (`pos=(0,2,2)`, `RYAN` resurrected, pad `(2,6)` opens portcullis `(2,7)=0x98`, stairs `(2,9)` descends to `(1,2,9)`, `mdir` + `dm_dungeon_lib` verified) + STfm 1 MB (`16 s`), TT030 4 MB, Falcon 030 4 MB Launcher boots (6/6 PNGs visually inspected) | **ALL PASS** |
 | `tools/verify_phase2.py --machines st,ste,tt,falcon` | Vanilla Original Dungeon zero-regression (`st` blitter=0, `ste` blitter=1 + HoC + glide + lit L1 Blitter 5/5 `diffs=0`, `tt` blitter=0, `falcon` blitter=1) | **4/4 PASS** |
+
+---
+
+## 7. Entrance Door `CAMPAIGN` / `EDITOR` Menu & Loop Controller
+
+- **Memory Map (`$000C9000..$000C97FF`, above `load_dmmap`'s `$0B2000..$0C8FFF` clear):**
+  - `$000C9000..$000C95FF` (`1,536 B`): `LOOP_BP1_SAVE` (`RUNME #1` basepage + `Mshrink(1536)` kept loop controller, `"DMLO"` signature at `bp1+$104`).
+  - `$000C9600..$000C96FF` (`256 B`): `LOOP_BP2_SAVE` (`RUNME #2` basepage).
+  - `$000C9700..$000C970F` (`16 B`): `LOOP_HDR` (`'DMLO'`, `exit_rc.w` [`10`=`-E`, `11`=`-C`], `cpu_020.w`, `bp1_addr.l`, `bp2_addr.l`).
+  - `$000C9710` (`loop_ctrl_pterm`): restores `bp1` & `bp2`, flushes 68030 I+D caches (`movec cacr,d0; ori.w #$0808,d0; movec d0,cacr` — `$4E7A,$0002`/`$4E7B,$0002`), clears `'DMLO'`, calls `Pterm(exit_rc)`.
+- **Why `Mshrink(1536)` instead of relocating into `$0C9000` at boot:** Hatari's GEMDOS HD `Pexec(5)` zeroes the entire allocated TPA up to `p_hitpa` (`$0F8000`) when loading `RUNME #2`, wiping anything placed in free RAM beforehand. Keeping `RUNME #1`'s loop controller legally inside its own `Mshrink(1536)` TPA makes it immune across all TOS versions and real hardware; `RUNME #2`'s `load_dmmap` then backs up `bp1`/`bp2` after `Pexec(5)` completes.
+- **New Hooks & Artifacts (`DMMAP.BIN` = `17,256 B`, `RUNME.TOS` = `13,068 B` [+1,170 B stub], `DMEDIT.PRG` = `41,056 B`):**
+  - **Hook 10 (`A5+$1EEF8`, `map_title_credit_hook`):** Draws carved stone `CAMPAIGN` (`x=226..313, y=108..130`, amber gem, `$00CB`) and `EDITOR` (`x=226..313, y=137..159`, silver gem, `$00CC`) buttons plus recessed active campaign badge (`x=226..313, y=165..178` when `CUST_CFG_ADDR == 'DMCC'`), and sets `OFF_HITBOX_PTR(a4)` (`-$3FDE(a4)`) to `door_hitbox_tbl`.
+  - **Hook 11 (`A5+$1A8E4`, `map_door_click_hook`):** Handles `$CA` (`CREDITS`), `$CB` (`CAMPAIGN`, `exit_rc=11`), `$CC` (`EDITOR`, `exit_rc=10`) -> `door_exit_sup` -> `HAGA+$1806`.
+  - **`HAGA+$192A` (`haga_exit_tramp`):** Redirected to `HAGA+$3900` block (`<= 64 B` limit); runs `Setscreen(a6, a6, d7)` then jumps to `$000C9710` if `LOOP_MAGIC == 'DMLO'`, else plain `Pterm0`.
+  - **`DMEDIT.PRG` `-C` / `-E` modes:** `-C` sets title `"DUNGEON ARCHITECT  -  CAMPAIGNS"`, pre-selects active/first `.DUN`, labels button 7 `"[Q] BACK DOOR"`, returns `Pterm(42)`. `-E` loads active `.DUN` (prefixing `"FILES\"` for relative HD paths, `critic_on/off` for `A:\`) straight into Editor and clears `lnch_need_a_scan` on `.e_back`.
+  - **`build_hd.py`:** Automatically writes `build/hd/FILES/CUSTOM/CRYPT.DUN` (`1,903 B`) on every rebuild.
+- **Verification Results (latest build, `sound=True`):**
+  - `tools/verify_door_menu.py`: **5/5 PASS** (`st` `$0326aa`, `ste` 6/6 full round-trip + live `CRYPT.DUN` `(0,2,2)`, `megaste` `$03272e`, `tt` `$0326aa`, `falcon` `$0326b6`; all PNGs visually inspected).
+  - `tools/verify_phase2.py --machines st,ste,tt,falcon`: **4/4 PASS** (zero regressions, lit L1 Blitter 5/5 `diffs=0`).
+  - `tools/verify_phase5.py`: Tests A, A3, B1, B2, and C1 (`SIGKILL` + `fsck.fat` + `mdir`) **PASS**; refreshed `build/DungeonMaster_v1.0.vhd` (`8,389,632 B`, verified via `mdir`: `DMEDIT.PRG` `41,056 B`, `RUNME.TOS` `13,068 B`, `DMMAP.BIN` `17,256 B`, `FILES/CUSTOM/CRYPT.DUN` `1,903 B`).
+  - *Note:* `verify_phase5.py` C3 `RESUME`, `verify_phase_c1.py`, and `verify_phase_c2.py` hit intermittent SDL3/Xvfb `xdotool mousedown` drops (`-$572e == 0`) on `ENTER`/`RESUME` during this session; `verify_door_menu.py` uses native Hatari FIFO events (`hatari-event doubleclick`, `hatari-event keypress 0x01`/`q`) and passed 5/5.

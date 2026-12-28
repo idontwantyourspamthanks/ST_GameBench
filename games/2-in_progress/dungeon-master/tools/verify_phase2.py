@@ -74,6 +74,7 @@ def click_at(h: Hatari, a4: int, x: int, y: int, btn: str = "1", hold: float = 0
     write_u16(h, a4 - 0x5730, x)
     write_u16(h, a4 - 0x5732, y)
     time.sleep(0.35)
+    h._xdo("windowactivate", "--sync", h.win)
     h._xdo("mousedown", btn)
     time.sleep(hold)
     h._xdo("mouseup", btn)
@@ -147,10 +148,12 @@ def enter_hoc(h: Hatari, tag: str, a4: int, save_title: bool = False) -> None:
                 h.shot(str(p))
                 print(f"  saved {p}", flush=True)
                 title_saved = True
+            h._xdo("windowactivate", "--sync", h.win)
             h.click(hold=0.35)
             time.sleep(0.3)
             h.rel(10, 0)
             time.sleep(0.2)
+            h._xdo("windowactivate", "--sync", h.win)
             h.click(hold=0.35)
             time.sleep(2.5)
         else:

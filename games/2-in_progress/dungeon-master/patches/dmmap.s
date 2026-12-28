@@ -32,6 +32,9 @@ CUST_CFG_SAV    equ     $000BDF04       ; 48 B NUL-term path
 CUST_CFG_MAP    equ     $000BDF34       ; 48 B NUL-term path
 CUST_CFG_IMP    equ     $000BDF64       ; u16 import_flag (0/1)
 CUST_CFG_GEAR   equ     $000BDF66       ; u16 import_keep_gear (0/1)
+LOOP_MAGIC      equ     $000C9700       ; 'DMLO' when launched via loop controller
+LOOP_EXIT_RC    equ     $000C9704       ; u16: 0=quit, 10=EDITOR(-E), 11=CAMPAIGN(-C)
+LOOP_PTERM_ENTRY equ    $000C9710       ; Supervisor Pterm trampoline in loop_ctrl_pterm
 CUST_IO_BUF     equ     $000B1D44       ; DMLA DMGAME.DAT staging buffer (49,000 B)
 CUST_IO_MAX     equ     49000
 DMLA_TRAP1_PRE  equ     $002C0E         ; cmpi.w #$3d,(a0); beq.w $2c44 (8 B exact)
@@ -79,6 +82,7 @@ OFF_VBL_PALCHG  equ     -$2BFE
 OFF_TICK_DUE    equ     -$2BD4
 OFF_UI_PAL      equ     -$2CC6
 OFF_SCREEN_PTR  equ     -$2CCA
+OFF_HITBOX_PTR  equ     -$3FDE          ; active mouse hitbox table pointer
 OFF_Q_HEAD      equ     -$3FCC
 OFF_Q_TAIL      equ     -$3FCE
 OFF_MOUSE_BTN   equ     -$572E          ; bit 1 = Left, bit 0 = Right
@@ -98,7 +102,9 @@ OFF_HOOK_SAVE   equ     $1DF20          ; move.w #1,-$5608(a4) (DMGAME.DAT save 
 OFF_HOOK_NEWGM  equ     $1E752          ; jsr $354(a5); jsr $2be(a5) (new game start)
 OFF_HOOK_LOADGM equ     $1E7A6          ; move.w #1,-$5608(a4) (DMGAME.DAT load succeeded)
 OFF_SET_PALETTE equ     $1E858          ; DM palette fade/set routine ($0292aa on STE)
+OFF_HOOK_DOORCLK equ    $1A8E4          ; cmpi.w #$ca,d6; bne.b +6; jsr $59a(a5); bra.b $25366
 OFF_HOOK_TITLE  equ     $1EEF8          ; pea -$168(a4); jsr $292aa(pc); addq.l #4,sp
+HAGA_EXIT_LEA   equ     $192A           ; lea $193e(pc),a2 ($45FA0012)
 
 DMMAP_HDR_LEN   equ     16
 DMMAP_DATA_LEN  equ     17920           ; $0C4000..$0C85FF contiguous
@@ -228,6 +234,15 @@ dmmap_boot_install:
         cmpi.w  #$588F,8(a0)
         bne.w   .fail
 
+        movea.l a2,a0
+        adda.l  #OFF_HOOK_DOORCLK,a0
+        cmpi.l  #$0C4600CA,(a0)
+        bne.w   .fail
+        cmpi.l  #$66064EAD,4(a0)
+        bne.w   .fail
+        cmpi.l  #$059A6024,8(a0)
+        bne.w   .fail
+
         cmpi.w  #$4EF9,DMLA_TRAP1_JMP.w
         bne.w   .fail
         cmpi.l  #$0C50003D,DMLA_TRAP1_PRE.w
@@ -243,6 +258,8 @@ dmmap_boot_install:
         cmpi.l  #$41EE000E,$1006(a0)
         bne.w   .fail
         cmpi.w  #$4850,$100A(a0)
+        bne.w   .fail
+        cmpi.l  #$45FA0012,HAGA_EXIT_LEA(a0)
         bne.w   .fail
 
         ; Install all 10 DM hooks relative to live a2 (DM_TEXT_BASE)
@@ -299,6 +316,14 @@ dmmap_boot_install:
         move.w  #$4E71,(a0)+
         move.w  #$4E71,(a0)
 
+        movea.l a2,a0
+        adda.l  #OFF_HOOK_DOORCLK,a0
+        move.w  #$4EB9,(a0)+            ; jsr map_door_click_hook.l (6 B)
+        move.l  #map_door_click_hook,(a0)+
+        move.w  #$4A40,(a0)+            ; tst.w d0 (2 B)
+        move.w  #$6626,(a0)+            ; bne.s +$26 -> $025366 (2 B)
+        move.w  #$4E71,(a0)             ; nop (2 B)
+
         ; Hook DMLA Trap #1 pre-filter ($2c08) and fallback ($2c3e)
         move.w  #$4EF9,DMLA_TRAP1_PRE.w
         move.l  #dmmap_trap1_pre,DMLA_TRAP1_PRE+2.w
@@ -307,7 +332,7 @@ dmmap_boot_install:
         move.l  DMLA_TRAP1_TGT.w,orig_trap1
         move.l  #dmmap_trap1_hook,DMLA_TRAP1_TGT.w
 
-        ; Install position-independent Dfree() + path-override stub at HAGA+$3900
+        ; Install position-independent Dfree() + path-override + exit stub at HAGA+$3900
         movea.l haga_base(pc),a0
         lea     HAGA_STUB_OFF(a0),a1
         lea     haga_dfree_stub(pc),a3
@@ -320,6 +345,8 @@ dmmap_boot_install:
         move.w  #$6100,$1006(a0)
         move.w  #(HAGA_STUB_OFF+(haga_path_stub-haga_dfree_stub)-$1008),$1008(a0)
         move.w  #$4E71,$100A(a0)
+        ; Hook HAGA+$192A (lea $193e(pc),a2 -> lea haga_exit_tramp(pc),a2)
+        move.w  #(HAGA_EXIT_TRAMP_OFF-(HAGA_EXIT_LEA+2)),HAGA_EXIT_LEA+2(a0)
 
         ; Reset runtime state
         clr.w   map_state
@@ -3414,10 +3441,29 @@ hs_ovr_pad:
 hs_ovr_path:
         ds.b    64
         even
+haga_exit_tramp:
+        move.w  d7,-(sp)
+        pea     (a6)
+        pea     (a6)
+        move.w  #5,-(sp)                ; Setscreen(a6, a6, d7)
+        trap    #14
+        lea     12(sp),sp
+        cmpi.l  #'DMLO',LOOP_MAGIC.l
+        bne.s   .het_plain
+        jmp     LOOP_PTERM_ENTRY.l
+.het_plain:
+        clr.w   -(sp)
+        trap    #1
+haga_exit_tramp_end:
+        ifgt    (haga_exit_tramp_end-haga_exit_tramp)-64
+        fail    "haga_exit_tramp exceeded 64-byte HAGA+$1934 copy limit!"
+        endc
+        even
 haga_dfree_stub_end:
 
-HAGA_OVR_FLAG_OFF equ (HAGA_STUB_OFF+(hs_ovr_flag-haga_dfree_stub))
-HAGA_OVR_PATH_OFF equ (HAGA_STUB_OFF+(hs_ovr_path-haga_dfree_stub))
+HAGA_OVR_FLAG_OFF   equ (HAGA_STUB_OFF+(hs_ovr_flag-haga_dfree_stub))
+HAGA_OVR_PATH_OFF   equ (HAGA_STUB_OFF+(hs_ovr_path-haga_dfree_stub))
+HAGA_EXIT_TRAMP_OFF equ (HAGA_STUB_OFF+(haga_exit_tramp-haga_dfree_stub))
 
 ; Supervisor helper: set HAGA full-path override from NUL-term string at a0
 set_haga_ovr_path:
@@ -4118,11 +4164,627 @@ map_title_credit_hook:
         addq.w  #5,d4
         bra.s   .cr_ch
 .cr_done:
+        ; Draw native FTL-style carved stone CAMPAIGN and EDITOR options on right pillar
+        movea.l OFF_SCREEN_PTR(a4),a3
+        bsr     door_clear_stone_bricks
+
+        ; CAMPAIGN (Brick 3: y=102..139)
+        move.w  #244,d0
+        move.w  #111,d1
+        lea     gem_pal_amber(pc),a0
+        bsr     door_draw_gem_ftl
+        move.w  #260,d0
+        move.w  #114,d1
+        lea     s_door_campaign(pc),a0
+        bsr     door_draw_runic_str
+
+        ; EDITOR (Brick 4: y=140..165)
+        move.w  #244,d0
+        move.w  #144,d1
+        lea     gem_pal_silver(pc),a0
+        bsr     door_draw_gem_ftl
+        move.w  #260,d0
+        move.w  #147,d1
+        lea     s_door_editor(pc),a0
+        bsr     door_draw_runic_str
+
+        ; Draw active custom campaign badge if CUST_CFG_ADDR == 'DMCC'
+        cmpi.l  #'DMCC',CUST_CFG_ADDR
+        bne.s   .cr_no_badge
+        tst.b   CUST_CFG_DUN
+        beq.s   .cr_no_badge
+        bsr     door_draw_badge
+.cr_no_badge:
+
+        ; Activate extended hitbox table (adds $CB CAMPAIGN and $CC EDITOR)
+        move.l  #door_hitbox_tbl,OFF_HITBOX_PTR(a4)
+
         movem.l (sp)+,d0-d7/a0-a3
         pea     -$168(a4)               ; displaced Entrance palette fade
         movea.l dm_set_palette(pc),a0
         jsr     (a0)
         addq.l  #4,sp
+        rts
+
+; ============================================================================
+; Hook 11: map_door_click_hook (A5+$1A8E4) — handle $CA/$CB/$CC on Door screen
+; Returns d0.w = 1 if handled (jumps to click dispatcher exit), 0 otherwise
+; ============================================================================
+map_door_click_hook:
+        cmpi.w  #$00CA,d6               ; CREDITS (original)
+        bne.s   .mdc_cb
+        jsr     $059A(a5)
+        moveq   #1,d0
+        rts
+.mdc_cb:
+        cmpi.w  #$00CB,d6               ; CAMPAIGN -> DMEDIT.PRG -C
+        bne.s   .mdc_cc
+        move.w  #11,door_exit_rc
+        pea     door_exit_sup(pc)
+        move.w  #$4D4E,-(sp)
+        trap    #1
+        addq.l  #6,sp
+        moveq   #1,d0
+        rts
+.mdc_cc:
+        cmpi.w  #$00CC,d6               ; EDITOR -> DMEDIT.PRG -E
+        bne.s   .mdc_no
+        move.w  #10,door_exit_rc
+        pea     door_exit_sup(pc)
+        move.w  #$4D4E,-(sp)
+        trap    #1
+        addq.l  #6,sp
+        moveq   #1,d0
+        rts
+.mdc_no:
+        moveq   #0,d0
+        rts
+
+; Supervisor clean exit via HAGA entry[5] (+$1806) -> haga_exit_tramp -> loop_ctrl_pterm
+door_exit_sup:
+        cmpi.l  #'DMLO',LOOP_MAGIC.l
+        bne.s   .des_go
+        move.w  door_exit_rc(pc),LOOP_EXIT_RC.l
+.des_go:
+        movea.l haga_base(pc),a1
+        move.w  10(a1),d1
+        jmp     (a1,d1.w)
+
+; ---- Entrance Door 4bpp UI Helpers (target a3 = OFF_SCREEN_PTR) ----
+
+; door_put_px: a3=screen, d0.w=x, d1.w=y, d4.w=color (clobbers d2,d3,d6,d7,a2)
+door_put_px:
+        cmpi.w  #320,d0
+        bhs.s   .dpp_r
+        cmpi.w  #200,d1
+        bhs.s   .dpp_r
+        move.w  d1,d6
+        mulu.w  #160,d6
+        move.w  d0,d7
+        lsr.w   #4,d7
+        lsl.w   #3,d7
+        add.w   d7,d6
+        lea     (a3,d6.w),a2
+        move.w  d0,d7
+        andi.w  #15,d7
+        move.w  #$8000,d2
+        lsr.w   d7,d2
+        move.w  d2,d3
+        not.w   d3
+        ; Plane 0
+        and.w   d3,(a2)
+        btst    #0,d4
+        beq.s   .dp1
+        or.w    d2,(a2)
+.dp1:   and.w   d3,2(a2)
+        btst    #1,d4
+        beq.s   .dp2
+        or.w    d2,2(a2)
+.dp2:   and.w   d3,4(a2)
+        btst    #2,d4
+        beq.s   .dp3
+        or.w    d2,4(a2)
+.dp3:   and.w   d3,6(a2)
+        btst    #3,d4
+        beq.s   .dpp_r
+        or.w    d2,6(a2)
+.dpp_r: rts
+
+; door_get_px: a3=screen, d0.w=x, d1.w=y -> d4.w=color (0..15)
+; (clobbers d2,d3,d6,d7,a2)
+door_get_px:
+        moveq   #0,d4
+        cmpi.w  #320,d0
+        bhs.s   .dgp_r
+        cmpi.w  #200,d1
+        bhs.s   .dgp_r
+        move.w  d1,d6
+        mulu.w  #160,d6
+        move.w  d0,d7
+        lsr.w   #4,d7
+        lsl.w   #3,d7
+        add.w   d7,d6
+        lea     (a3,d6.w),a2
+        move.w  d0,d7
+        andi.w  #15,d7
+        move.w  #$8000,d2
+        lsr.w   d7,d2
+        move.w  (a2),d3
+        and.w   d2,d3
+        beq.s   .dgp1
+        bset    #0,d4
+.dgp1:  move.w  2(a2),d3
+        and.w   d2,d3
+        beq.s   .dgp2
+        bset    #1,d4
+.dgp2:  move.w  4(a2),d3
+        and.w   d2,d3
+        beq.s   .dgp3
+        bset    #2,d4
+.dgp3:  move.w  6(a2),d3
+        and.w   d2,d3
+        beq.s   .dgp_r
+        bset    #3,d4
+.dgp_r: rts
+
+; door_is_stone: tests d4.w in {4, 8, 10, 11}; returns Z=0 if stone, Z=1 if not
+door_is_stone:
+        cmpi.w  #4,d4
+        beq.s   .dis_y
+        cmpi.w  #8,d4
+        beq.s   .dis_y
+        cmpi.w  #10,d4
+        beq.s   .dis_y
+        cmpi.w  #11,d4
+        beq.s   .dis_y
+        moveq   #0,d2
+        rts
+.dis_y: moveq   #1,d2
+        rts
+
+; door_clear_stone_bricks: a3=screen
+; Restores weathered sandstone on Bricks 3 (y=102..139) and 4 (y=140..165)
+; by sampling FTL's own clean Brick 2 sandstone (x=242..301, y=67..101).
+door_clear_stone_bricks:
+        movem.l d0-d7/a0-a2,-(sp)
+
+        ; ---- Brick 3: y=102..139, x=240..319 (preserve ivy on x>=315) ----
+        move.w  #102,d1                 ; dst_y
+.b3_y:
+        move.w  #240,d0                 ; dst_x
+.b3_x:
+        movem.w d0-d1,-(sp)
+        cmpi.w  #315,d0
+        blt.s   .b3_not_vine
+        bsr     door_get_px
+        cmpi.w  #5,d4
+        beq.w   .b3_skip
+        cmpi.w  #6,d4
+        beq.w   .b3_skip
+        cmpi.w  #7,d4
+        beq.w   .b3_skip
+        movem.w (sp),d0-d1
+.b3_not_vine:
+        cmpi.w  #103,d1
+        bgt.s   .b3_body
+        ; Top bright sandstone bevel y=102..103: only replace ivy (5,6,7)
+        bsr     door_get_px
+        cmpi.w  #5,d4
+        beq.s   .b3_top_rep
+        cmpi.w  #6,d4
+        beq.s   .b3_top_rep
+        cmpi.w  #7,d4
+        bne.w   .b3_skip
+.b3_top_rep:
+        move.w  (sp),d0
+        subi.w  #240,d0
+        ext.l   d0
+        divu.w  #60,d0
+        swap    d0
+        addi.w  #242,d0
+        move.w  2(sp),d1
+        subi.w  #102,d1
+        addi.w  #67,d1
+        bsr     door_get_px
+        bsr     door_is_stone
+        bne.s   .b3_wr
+        moveq   #4,d4
+        bra.s   .b3_wr
+
+.b3_body:
+        cmpi.w  #136,d1
+        bgt.s   .b3_mortar
+        ; Weathered sandstone body y=104..136
+        move.w  2(sp),d5
+        subi.w  #104,d5
+        ext.l   d5
+        divu.w  #9,d5                   ; low=q, high=r
+        move.w  d5,d3                   ; q = (y-104)/9
+        swap    d5                      ; r = (y-104)%9
+        addi.w  #69,d5                  ; src_y
+        mulu.w  #17,d3
+        move.w  (sp),d0
+        subi.w  #240,d0
+        add.w   d3,d0
+        ext.l   d0
+        divu.w  #60,d0
+        swap    d0
+        addi.w  #242,d0                 ; src_x
+        move.w  d5,d1                   ; src_y
+        bsr     door_get_px
+        bsr     door_is_stone
+        bne.s   .b3_wr
+        moveq   #10,d4
+        bra.s   .b3_wr
+
+.b3_mortar:
+        ; Mortar 3-4: y=137..139 sampled from y=99..101
+        move.w  (sp),d0
+        subi.w  #240,d0
+        ext.l   d0
+        divu.w  #60,d0
+        swap    d0
+        addi.w  #242,d0
+        move.w  2(sp),d1
+        subi.w  #137,d1
+        addi.w  #99,d1
+        bsr     door_get_px
+        bsr     door_is_stone
+        bne.s   .b3_wr
+        moveq   #8,d4
+        cmpi.w  #139,2(sp)
+        bne.s   .b3_wr
+        moveq   #11,d4
+
+.b3_wr:
+        movem.w (sp),d0-d1
+        bsr     door_put_px
+.b3_skip:
+        movem.w (sp)+,d0-d1
+        addq.w  #1,d0
+        cmpi.w  #319,d0
+        ble.w   .b3_x
+        addq.w  #1,d1
+        cmpi.w  #139,d1
+        ble.w   .b3_y
+
+        ; ---- Brick 4: y=140..165, organic ivy & rock fringe (preserve vine/rock on x>=306) ----
+        lea     brick4_bot_y(pc),a0
+        move.w  #140,d1                 ; dst_y
+.b4_y:
+        move.w  #319,d5                 ; x_max (vine/rock mask handles organic right edge)
+        move.w  #240,d0                 ; dst_x
+.b4_x:
+        cmp.w   d5,d0
+        bgt.w   .b4_ny
+        ; Look up organic bottom contour y for (x-240)>>2 (clamped 0..15)
+        move.w  d0,d7
+        subi.w  #240,d7
+        lsr.w   #2,d7
+        cmpi.w  #15,d7
+        ble.s   .b4_ci
+        moveq   #15,d7
+.b4_ci: moveq   #0,d6
+        move.b  (a0,d7.w),d6
+        cmp.w   d6,d1
+        bgt.w   .b4_nx                  ; preserve lower ivy bush
+
+        movem.w d0-d1/d5,-(sp)
+        move.l  a0,-(sp)
+        cmpi.w  #306,d0
+        blt.s   .b4_not_edge
+        bsr     door_get_px
+        cmpi.w  #5,d4
+        beq.w   .b4_skip
+        cmpi.w  #6,d4
+        beq.w   .b4_skip
+        cmpi.w  #7,d4
+        beq.w   .b4_skip
+        cmpi.w  #0,d4
+        beq.w   .b4_skip
+        cmpi.w  #1,d4
+        beq.w   .b4_skip
+        cmpi.w  #2,d4
+        beq.w   .b4_skip
+        cmpi.w  #12,d4
+        beq.w   .b4_skip
+        cmpi.w  #13,d4
+        beq.w   .b4_skip
+        movem.w 4(sp),d0-d1
+.b4_not_edge:
+        cmpi.w  #141,d1
+        bgt.s   .b4_body
+        ; Top bright sandstone bevel y=140..141
+        subi.w  #240,d0
+        ext.l   d0
+        divu.w  #60,d0
+        swap    d0
+        addi.w  #242,d0
+        subi.w  #140,d1
+        addi.w  #67,d1
+        bsr     door_get_px
+        bsr     door_is_stone
+        bne.s   .b4_wr
+        moveq   #4,d4
+        bra.s   .b4_wr
+
+.b4_body:
+        ; src_y = 69 + ((y - 142 + 4) % 9)
+        ; src_x = 242 + ((x - 240 + ((y - 142)/9)*23 + 11) % 60)
+        move.w  d1,d5
+        subi.w  #142,d5
+        move.w  d5,d3
+        ext.l   d3
+        divu.w  #9,d3                   ; q = (y-142)/9
+        addq.w  #4,d5
+        ext.l   d5
+        divu.w  #9,d5
+        swap    d5
+        addi.w  #69,d5                  ; src_y
+        mulu.w  #23,d3
+        subi.w  #240,d0
+        add.w   d3,d0
+        addi.w  #11,d0
+        ext.l   d0
+        divu.w  #60,d0
+        swap    d0
+        addi.w  #242,d0                 ; src_x
+        move.w  d5,d1
+        bsr     door_get_px
+        bsr     door_is_stone
+        bne.s   .b4_wr
+        moveq   #10,d4
+
+.b4_wr:
+        movea.l (sp),a0
+        movem.w 4(sp),d0-d1
+        bsr     door_put_px
+.b4_skip:
+        movea.l (sp)+,a0
+        movem.w (sp)+,d0-d1/d5
+.b4_nx:
+        addq.w  #1,d0
+        bra.w   .b4_x
+.b4_ny:
+        addq.w  #1,d1
+        cmpi.w  #165,d1
+        ble.w   .b4_y
+
+        movem.l (sp)+,d0-d7/a0-a2
+        rts
+
+; door_draw_str: a3=screen, a0=NUL-term ASCII, d0.w=x, d1.w=y, d4.w=color
+door_draw_str:
+        movem.l d0-d7/a0-a2,-(sp)
+        move.w  d0,d5                   ; cur x
+        move.w  d1,d6                   ; base y
+.dds_ch:
+        moveq   #0,d0
+        move.b  (a0)+,d0
+        beq.s   .dds_done
+        cmpi.b  #$20,d0
+        blo.s   .dds_adv
+        cmpi.b  #$5F,d0
+        bhi.s   .dds_adv
+        subi.b  #$20,d0
+        lsl.w   #3,d0
+        lea     font_6x8,a1
+        adda.w  d0,a1
+        moveq   #0,d2                   ; row 0..7
+.dds_row:
+        move.b  (a1)+,d3                ; glyph row bits (MSB=left)
+        moveq   #5,d7                   ; 6 px wide (bits 7..2)
+        move.w  d5,d0
+.dds_col:
+        move.w  d7,d1
+        addq.w  #2,d1
+        btst    d1,d3
+        beq.s   .dds_np
+        move.w  d6,d1
+        add.w   d2,d1
+        movem.w d2-d3/d6-d7,-(sp)
+        movem.l a0-a1,-(sp)
+        bsr     door_put_px
+        movem.l (sp)+,a0-a1
+        movem.w (sp)+,d2-d3/d6-d7
+.dds_np:
+        addq.w  #1,d0
+        dbf     d7,.dds_col
+        addq.w  #1,d2
+        cmpi.w  #8,d2
+        blt.s   .dds_row
+.dds_adv:
+        addq.w  #6,d5
+        bra.s   .dds_ch
+.dds_done:
+        movem.l (sp)+,d0-d7/a0-a2
+        rts
+
+; door_draw_gem_ftl: a3=screen, d0.w=x0, d1.w=y0, a0=pal2 (body, dark)
+; Draws exact FTL 14x14 recessed stone-socket diamond gem (matching ENTER/RESUME)
+door_draw_gem_ftl:
+        movem.l d0-d7/a0-a2,-(sp)
+        move.w  d0,-(sp)                ; x0 at 2(sp)
+        move.w  d1,-(sp)                ; y0 at 0(sp)
+        lea     ftl_gem_14x14(pc),a1
+        moveq   #0,d5                   ; row 0..13
+.dgf_y:
+        moveq   #0,d6                   ; col 0..13
+.dgf_x:
+        moveq   #0,d4
+        move.b  (a1)+,d4
+        beq.s   .dgf_nx                 ; 0 = transparent
+        cmpi.w  #1,d4
+        bne.s   .dgf_c2
+        moveq   #11,d4                  ; 1 = stone dark (11)
+        bra.s   .dgf_pl
+.dgf_c2: cmpi.w #2,d4
+        bne.s   .dgf_c3
+        moveq   #8,d4                   ; 2 = stone mid (8)
+        bra.s   .dgf_pl
+.dgf_c3: cmpi.w #3,d4
+        bne.s   .dgf_c4
+        moveq   #4,d4                   ; 3 = stone light (4)
+        bra.s   .dgf_pl
+.dgf_c4: cmpi.w #4,d4
+        bne.s   .dgf_c5
+        moveq   #0,d4                   ; 4 = black outline (0)
+        bra.s   .dgf_pl
+.dgf_c5: cmpi.w #5,d4
+        bne.s   .dgf_c6
+        moveq   #15,d4                  ; 5 = white specular glint (15)
+        bra.s   .dgf_pl
+.dgf_c6: cmpi.w #6,d4
+        bne.s   .dgf_c7
+        moveq   #0,d4
+        move.b  (a0),d4                 ; 6 = gem body
+        bra.s   .dgf_pl
+.dgf_c7:
+        moveq   #0,d4
+        move.b  1(a0),d4                ; 7 = gem dark facet
+.dgf_pl:
+        move.w  2(sp),d0
+        add.w   d6,d0
+        move.w  (sp),d1
+        add.w   d5,d1
+        movem.w d5-d6,-(sp)
+        movem.l a0-a1,-(sp)
+        bsr     door_put_px
+        movem.l (sp)+,a0-a1
+        movem.w (sp)+,d5-d6
+.dgf_nx:
+        addq.w  #1,d6
+        cmpi.w  #14,d6
+        blt.s   .dgf_x
+        addq.w  #1,d5
+        cmpi.w  #14,d5
+        blt.s   .dgf_y
+        addq.l  #4,sp
+        movem.l (sp)+,d0-d7/a0-a2
+        rts
+
+; door_draw_runic_str: a3=screen, a0=NUL-term ASCII, d0.w=x, d1.w=y
+; Draws 8px-tall 2bpp FTL chiselled runic text transparently onto sandstone
+door_draw_runic_str:
+        movem.l d0-d7/a0-a2,-(sp)
+        move.w  d0,d5                   ; cur_x
+        move.w  d1,d6                   ; base_y
+.drs_ch:
+        moveq   #0,d0
+        move.b  (a0)+,d0
+        beq.w   .drs_done
+        lea     runic_font_tbl(pc),a1
+.drs_find:
+        move.b  (a1),d1
+        beq.s   .drs_sp                 ; end of table -> advance
+        cmp.b   d1,d0
+        beq.s   .drs_got
+        lea     18(a1),a1               ; 2B header + 8*2B rows
+        bra.s   .drs_find
+.drs_sp:
+        addq.w  #4,d5
+        bra.s   .drs_ch
+.drs_got:
+        moveq   #0,d7
+        move.b  1(a1),d7                ; glyph width
+        addq.l  #2,a1                   ; -> 8 row words
+        moveq   #0,d2                   ; row 0..7
+.drs_row:
+        move.w  (a1)+,d3                ; 16 bits = 8 x 2bpp MSB-first
+        moveq   #0,d4                   ; col 0..width-1 (temp)
+        movem.w d4-d7,-(sp)
+        move.w  d7,-(sp)                ; save width at (sp)
+        moveq   #0,d7                   ; col idx
+.drs_col:
+        cmp.w   (sp),d7
+        bge.s   .drs_col_done
+        rol.w   #2,d3
+        move.w  d3,d4
+        andi.w  #3,d4
+        beq.s   .drs_np
+        cmpi.w  #3,d4
+        bne.s   .drs_pal_ok
+        moveq   #15,d4                  ; 3 -> color 15 ($777 lit lip)
+.drs_pal_ok:
+        move.w  d5,d0
+        add.w   d7,d0
+        move.w  d6,d1
+        add.w   d2,d1
+        movem.w d2-d3/d5-d7,-(sp)
+        movem.l a0-a1,-(sp)
+        bsr     door_put_px
+        movem.l (sp)+,a0-a1
+        movem.w (sp)+,d2-d3/d5-d7
+.drs_np:
+        addq.w  #1,d7
+        bra.s   .drs_col
+.drs_col_done:
+        addq.l  #2,sp                   ; pop width
+        movem.w (sp)+,d4-d7
+        addq.w  #1,d2
+        cmpi.w  #8,d2
+        blt.s   .drs_row
+        add.w   d7,d5
+        addq.w  #1,d5                   ; +1 px inter-letter gap
+        bra.w   .drs_ch
+.drs_done:
+        movem.l (sp)+,d0-d7/a0-a2
+        rts
+
+; door_draw_badge: draws box-free chiselled active campaign filename on Brick 3 (y=126)
+door_draw_badge:
+        movem.l d0-d7/a0-a2,-(sp)
+        ; Find basename after last '\' or ':' in CUST_CFG_DUN
+        lea     CUST_CFG_DUN,a0
+        movea.l a0,a1
+.ddb_scan:
+        move.b  (a0)+,d0
+        beq.s   .ddb_cp_init
+        cmpi.b  #'\',d0
+        beq.s   .ddb_mark
+        cmpi.b  #':',d0
+        bne.s   .ddb_scan
+.ddb_mark:
+        movea.l a0,a1
+        bra.s   .ddb_scan
+.ddb_cp_init:
+        lea     door_badge_buf,a2
+        moveq   #0,d7                   ; char count (<= 12)
+.ddb_cp:
+        cmpi.w  #12,d7
+        bge.s   .ddb_term
+        move.b  (a1)+,d0
+        beq.s   .ddb_term
+        cmpi.b  #'a',d0
+        blo.s   .ddb_st
+        cmpi.b  #'z',d0
+        bhi.s   .ddb_st
+        subi.b  #$20,d0
+.ddb_st:
+        move.b  d0,(a2)+
+        addq.w  #1,d7
+        bra.s   .ddb_cp
+.ddb_term:
+        clr.b   (a2)
+        tst.w   d7
+        beq.s   .ddb_done
+
+        ; Center basename across Brick 3 (x = 242 + (72 - d7*6) / 2, y = 127)
+        mulu.w  #6,d7
+        move.w  #72,d0
+        sub.w   d7,d0
+        asr.w   #1,d0
+        addi.w  #242,d0
+        move.w  #127,d1
+        lea     door_badge_buf,a0
+        moveq   #1,d4                   ; dark carved groove ($333)
+        bsr     door_draw_str
+        addq.w  #1,d0
+        addq.w  #1,d1
+        moveq   #15,d4                  ; bright lit lip ($777)
+        bsr     door_draw_str
+.ddb_done:
+        movem.l (sp)+,d0-d7/a0-a2
         rts
 
 ; ============================================================================
@@ -4162,6 +4824,64 @@ credit_font:
         dc.b    %0000,%1011,%1100,%1000,%1000,%0000    ; 'r'
         dc.b    %0000,%1001,%1001,%1001,%0110,%0000    ; 'v'
         dc.b    %0000,%1001,%1001,%0111,%0001,%0110    ; 'y'
+s_door_campaign: dc.b "CAMPAIGN",0
+s_door_editor:   dc.b "EDITOR",0
+gem_pal_amber:   dc.b 3,14
+gem_pal_silver:  dc.b 13,1
+brick4_bot_y:
+        dc.b    164,165,164,162,164,166,165,163
+        dc.b    162,164,165,163,161,162,160,159
+ftl_gem_14x14:
+        dc.b    0,0,0,0,0,0,1,1,0,0,0,2,0,0
+        dc.b    0,0,0,0,0,1,4,4,2,0,0,2,3,0
+        dc.b    0,0,0,0,1,4,5,6,4,2,2,3,0,0
+        dc.b    0,0,1,1,4,5,5,6,6,4,2,3,0,0
+        dc.b    0,1,1,4,5,5,5,6,6,6,4,2,0,0
+        dc.b    0,1,4,5,5,5,6,6,6,6,6,4,2,0
+        dc.b    1,4,5,5,5,6,6,6,6,6,6,6,4,3
+        dc.b    1,4,6,6,6,6,6,6,6,7,7,7,4,3
+        dc.b    0,2,4,6,6,6,6,6,7,7,7,4,3,0
+        dc.b    0,0,2,4,6,6,6,7,7,7,4,3,3,3
+        dc.b    0,0,0,2,4,6,6,7,7,4,3,3,0,0
+        dc.b    0,0,0,0,2,4,6,7,4,3,0,0,0,0
+        dc.b    0,0,0,0,0,2,4,4,3,0,0,0,0,0
+        dc.b    0,0,0,0,0,0,3,3,0,0,0,0,0,0
+        even
+runic_font_tbl:
+        dc.b    'E',7
+        dc.w    $009C,$097C,$97C0,$555C,$D7FC,$3D40,$03DC,$003C
+        dc.b    'R',7
+        dc.w    $5800,$7580,$7F5C,$75F0,$5F00,$7580,$7F5C,$F0FC
+        dc.b    'T',7
+        dc.w    $555C,$F7FC,$0700,$0700,$0700,$0700,$0700,$0F00
+        dc.b    'N',7
+        dc.w    $701C,$5C1C,$771C,$7DDC,$735C,$70DC,$701C,$F03C
+        dc.b    'M',7
+        dc.w    $709C,$5E5C,$75DC,$7F1C,$701C,$701C,$701C,$F03C
+        dc.b    'C',6
+        dc.w    $0270,$25F0,$97C0,$5F00,$D700,$3D40,$0F70,$00F0
+        dc.b    'A',6
+        dc.w    $09C0,$1770,$7070,$5570,$7FF0,$7070,$7070,$F0F0
+        dc.b    'P',6
+        dc.w    $5800,$7580,$7F70,$75F0,$5F00,$7000,$7000,$F000
+        dc.b    'I',4
+        dc.w    $5700,$DF00,$1C00,$1C00,$1C00,$1C00,$5700,$FF00
+        dc.b    'G',6
+        dc.w    $0270,$25F0,$97C0,$5D70,$DF70,$3C70,$3570,$0FF0
+        dc.b    'D',6
+        dc.w    $5600,$7D40,$7070,$7070,$7070,$7170,$57C0,$FF00
+        dc.b    'O',7
+        dc.w    $0970,$17DC,$701C,$701C,$701C,$701C,$3570,$0FF0
+        dc.b    0,0
+        even
+door_hitbox_tbl:
+        dc.w    $00C8,244,298, 45, 58,2 ; ENTER
+        dc.w    $00C9,244,298, 76, 93,2 ; RESUME
+        dc.w    $00CA,248,293,187,199,2 ; CREDITS
+        dc.w    $00CB,242,315,108,134,2 ; CAMPAIGN
+        dc.w    $00CC,242,310,142,162,2 ; EDITOR
+        dc.w    0,0,0,0,0,0
+door_exit_rc:     dc.w  0
 s_floor:       dc.b "FLOOR",0
 s_floor_sep:   dc.b "FLOOR - ",0
 s_pad:         dc.b "PRESSURE PAD",0
@@ -4248,6 +4968,7 @@ cust_sav_len:     dc.l  0
 cust_sav_pos:     dc.l  0
 haga_pblk:        ds.b  28
 cust_pblk:        ds.b  28
+door_badge_buf:   ds.b  16
 cursor_bg:        ds.b  256
         even
 dmmap_end:

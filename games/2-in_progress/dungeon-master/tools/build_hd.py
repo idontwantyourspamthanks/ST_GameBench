@@ -100,9 +100,36 @@ def build_runme_stub(stub_source_template: str) -> tuple[bytes, int]:
 
 RUNME_STUB_SRC = r"""
 ; Reloc-free RUNME.TOS prefix stub:
-;   1. Falcon 030 VIDEL ST-Low auto-switch (preserving PAL/NTSC & VGA/RGB)
-;   2. load_dmmap helper (called via bsr.w from orig+$0298 after Dsetpath("FILES"))
+;   1. First 1,280 B (kept via Mshrink(1536) in RUNME #1's own legal TPA):
+;        - Falcon 030 VIDEL ST-Low auto-switch (preserving PAL/NTSC & VGA/RGB)
+;        - Parent loop controller: Pexec("RUNME.TOS", "-GO") <-> Pexec("DMEDIT.PRG", "-C"/"-E")
+;   2. Outside kept region:
+;        - load_dmmap helper (called via bsr.w from orig+$0298 after Dsetpath("FILES"))
+;        - Backs up bp1 (1536 B -> $0C9000), bp2 (256 B -> $0C9600), and copies
+;          loop_ctrl_pterm -> $0C9710 (header at $0C9700).
+
+LOOP_BP1_SAVE   equ     $000C9000       ; 1,536 B saved RUNME #1 basepage + kept loop ctrl
+LOOP_BP2_SAVE   equ     $000C9600       ;   256 B saved RUNME #2 basepage
+LOOP_HDR        equ     $000C9700       ; 16 B header
+LOOP_MAGIC      equ     $000C9700       ; 'DMLO' while active
+LOOP_EXIT_RC    equ     $000C9704       ; u16: 0=quit, 10=EDITOR(-E), 11=CAMPAIGN(-C)
+LOOP_CPU_020    equ     $000C9706       ; u16: 0=68000, 1=68020+
+LOOP_BP1_ADDR   equ     $000C9708       ; RUNME #1 basepage ptr
+LOOP_BP2_ADDR   equ     $000C970C       ; RUNME #2 basepage ptr
+LOOP_PTERM_DST  equ     $000C9710       ; loop_ctrl_pterm destination
+LC_KEEP_BYTES   equ     1280            ; max size of stub_entry..lc_keep_end
+LC_MSHRINK_SZ   equ     256+LC_KEEP_BYTES ; 1,536 B ($600)
+
 stub_entry:
+        bra.w   stub_start
+        ifgt    (*-stub_entry)-4
+        fail    "bra.w stub_start exceeded 4 bytes!"
+        endc
+        dcb.b   4-(*-stub_entry),0
+        dc.b    "DMLO"                  ; bp1 + $104 signature checked by RUNME #2
+
+stub_start:
+        movea.l 4(sp),a5                ; basepage pointer (preserved across Supexec)
         movem.l d0-d2/a0-a2,-(sp)
         pea     .getvdo(pc)
         move.w  #38,-(sp)               ; Supexec
@@ -128,7 +155,101 @@ stub_entry:
         lea     14(sp),sp
 .v_done:
         movem.l (sp)+,d0-d2/a0-a2
+
+        ; Child launch ("-GO") from RUNME #1 loop controller?
+        cmpi.b  #3,$80(a5)
+        bne.s   .lc_parent
+        cmpi.b  #'-',$81(a5)
+        bne.s   .lc_parent
+        cmpi.b  #'G',$82(a5)
+        bne.s   .lc_parent
+        cmpi.b  #'O',$83(a5)
+        bne.s   .lc_parent
+
+        ; RUNME #2: save our basepage ptr so load_dmmap can back up bp1 & bp2
+        lea     runme2_bp_slot(pc),a0
+        move.l  a5,(a0)
         bra.w   stub_end
+
+.lc_parent:
+        ; RUNME #1: shrink legally to 1,536 B inside our own TPA and run loop
+        lea     lc_stack_top(pc),sp
+        move.l  #LC_MSHRINK_SZ,-(sp)
+        move.l  a5,-(sp)
+        clr.w   -(sp)
+        move.w  #$4A,-(sp)              ; Mshrink(0, bp1, 1536)
+        trap    #1
+        lea     12(sp),sp
+
+        ; Save original drive and directory
+        move.w  #$19,-(sp)              ; Dgetdrv
+        trap    #1
+        addq.l  #2,sp
+        lea     lc_orig_drv(pc),a0
+        move.w  d0,(a0)
+
+        clr.w   -(sp)                   ; default drive
+        pea     lc_cwd_buf(pc)
+        move.w  #$47,-(sp)              ; Dgetpath
+        trap    #1
+        addq.l  #8,sp
+        lea     lc_cwd_buf(pc),a0
+        tst.b   (a0)
+        bne.s   .lc_run_dm
+        move.b  #'\',(a0)+
+        clr.b   (a0)
+
+.lc_run_dm:
+        bsr.s   .lc_restore_cwd
+        pea     lc_env(pc)
+        pea     lc_cmd_go(pc)
+        pea     lc_prog_dm(pc)
+        clr.w   -(sp)                   ; Pexec load & go
+        move.w  #$4B,-(sp)
+        trap    #1
+        lea     16(sp),sp
+
+        bsr.s   .lc_restore_cwd
+        cmpi.l  #10,d0                  ; EDITOR (-E)
+        bne.s   .lc_chk_camp
+        lea     lc_cmd_ed(pc),a0
+        bra.s   .lc_run_ed
+.lc_chk_camp:
+        cmpi.l  #11,d0                  ; CAMPAIGN (-C)
+        bne.s   .lc_quit
+        lea     lc_cmd_camp(pc),a0
+
+.lc_run_ed:
+        pea     lc_env(pc)
+        pea     (a0)
+        pea     lc_prog_ed(pc)
+        clr.w   -(sp)                   ; Pexec load & go
+        move.w  #$4B,-(sp)
+        trap    #1
+        lea     16(sp),sp
+
+        bsr.s   .lc_restore_cwd
+        tst.l   d0                      ; missing DMEDIT.PRG -> return to DM
+        bmi.s   .lc_run_dm
+        cmpi.l  #42,d0                  ; DMEDIT_RELAUNCH_DM / Back Door
+        beq.s   .lc_run_dm
+
+.lc_quit:
+        clr.w   -(sp)                   ; Pterm0
+        trap    #1
+
+.lc_restore_cwd:
+        move.l  d0,-(sp)
+        move.w  lc_orig_drv(pc),-(sp)
+        move.w  #$0E,-(sp)              ; Dsetdrv
+        trap    #1
+        addq.l  #4,sp
+        pea     lc_cwd_buf(pc)
+        move.w  #$3B,-(sp)              ; Dsetpath
+        trap    #1
+        addq.l  #6,sp
+        move.l  (sp)+,d0
+        rts
 
 .getvdo:
         moveq   #0,d0
@@ -142,6 +263,69 @@ stub_entry:
         bne.s   .gv_l
         move.l  d2,d0
 .gv_r:  rts
+
+lc_orig_drv:    dc.w    0
+lc_prog_dm:     dc.b    "RUNME.TOS",0
+lc_prog_ed:     dc.b    "DMEDIT.PRG",0
+lc_cmd_go:      dc.b    3,"-GO",0
+lc_cmd_ed:      dc.b    2,"-E",0
+lc_cmd_camp:    dc.b    2,"-C",0
+lc_env:         dc.b    0,0
+        even
+lc_cwd_buf:     ds.b    128
+lc_stack:       ds.b    256
+lc_stack_top:
+lc_keep_end:
+        ifgt    (lc_keep_end-stub_entry)-LC_KEEP_BYTES
+        fail    "stub_entry..lc_keep_end exceeded 1280-byte Mshrink(1536) budget!"
+        endc
+
+; ============================================================================
+; Outside Mshrink(1536) kept region (used by RUNME #2 only)
+; ============================================================================
+        even
+runme2_bp_slot:
+        dc.l    0
+
+; Copied to $000C9710 by load_dmmap; entered from haga_exit_tramp in Supervisor mode
+        even
+loop_ctrl_pterm:
+        lea     LOOP_HDR.l,a2
+        ; Restore RUNME #1 (1,536 B from $000C9000 -> bp1)
+        move.l  8(a2),d0
+        beq.s   .pt_b2
+        movea.l d0,a1
+        lea     LOOP_BP1_SAVE.l,a0
+        move.w  #(LC_MSHRINK_SZ/4)-1,d1
+.pt_c1: move.l  (a0)+,(a1)+
+        dbf     d1,.pt_c1
+.pt_b2:
+        ; Restore RUNME #2 (256 B from $000C9600 -> bp2)
+        move.l  12(a2),d0
+        beq.s   .pt_fl
+        movea.l d0,a1
+        lea     LOOP_BP2_SAVE.l,a0
+        moveq   #63,d1
+.pt_c2: move.l  (a0)+,(a1)+
+        dbf     d1,.pt_c2
+.pt_fl:
+        tst.w   6(a2)                   ; LOOP_CPU_020
+        beq.s   .pt_ex
+        dc.w    $4E7A,$0002             ; movec cacr,d0
+        ori.w   #$0808,d0               ; flush I+D caches after restoring RAM
+        dc.w    $4E7B,$0002             ; movec d0,cacr
+.pt_ex:
+        move.w  4(a2),d0                ; LOOP_EXIT_RC
+        clr.w   4(a2)
+        clr.l   (a2)                    ; clear 'DMLO'
+        move.w  d0,-(sp)
+        move.w  #$4C,-(sp)              ; Pterm(d0)
+        trap    #1
+        even
+loop_ctrl_pterm_end:
+        ifgt    (loop_ctrl_pterm_end-loop_ctrl_pterm)-$E0
+        fail    "loop_ctrl_pterm exceeded $E0 bytes!"
+        endc
 
 ; Called via bsr.w from orig+$0298 (in Supervisor mode, CWD = FILES\)
 ; Replaces: moveq #4,d0; clr.b d2 (4 bytes)
@@ -157,12 +341,12 @@ load_dmmap:
 
         ; Fopen("DMMAP.BIN", 0)
         clr.w   -(sp)
-        pea     .dmmap_name(pc)
+        pea     ld_dmmap_name(pc)
         move.w  #$3D,-(sp)
         trap    #1
         addq.l  #8,sp
         move.w  d0,d7
-        bmi.s   .ld_done
+        bmi.w   .ld_done
 
         ; Fread(d7, 24576, $000BE000)
         pea     $000BE000.l
@@ -180,7 +364,7 @@ load_dmmap:
 
         ; Optional custom dungeon config: Fopen("DMACTIVE.CFG", 0) -> $000BDED0 (176 B)
         clr.w   -(sp)
-        pea     .cfg_name(pc)
+        pea     ld_cfg_name(pc)
         move.w  #$3D,-(sp)
         trap    #1
         addq.l  #8,sp
@@ -198,9 +382,47 @@ load_dmmap:
         addq.l  #4,sp
 .ld_no_cfg:
 
+        ; Back up RUNME #1 (1,536 B -> $000C9000), RUNME #2 (256 B -> $000C9600),
+        ; and copy loop_ctrl_pterm -> $000C9710 (header at $000C9700)
+        move.l  runme2_bp_slot(pc),d0
+        beq.s   .ld_no_loop
+        movea.l d0,a5                   ; bp2
+        movea.l $24(a5),a4              ; bp2->p_parent = bp1
+        cmpi.l  #'DMLO',$104(a4)
+        bne.s   .ld_no_loop
+
+        movea.l a4,a0
+        lea     LOOP_BP1_SAVE.l,a1
+        move.w  #(LC_MSHRINK_SZ/4)-1,d0
+.ld_b1: move.l  (a0)+,(a1)+
+        dbf     d0,.ld_b1
+
+        movea.l a5,a0
+        lea     LOOP_BP2_SAVE.l,a1
+        moveq   #63,d0
+.ld_b2: move.l  (a0)+,(a1)+
+        dbf     d0,.ld_b2
+
+        lea     loop_ctrl_pterm(pc),a0
+        lea     LOOP_PTERM_DST.l,a1
+        move.w  #((loop_ctrl_pterm_end-loop_ctrl_pterm)/2)-1,d0
+.ld_pt: move.w  (a0)+,(a1)+
+        dbf     d0,.ld_pt
+
+        moveq   #2,d0
+        lea     ld_cputbl(pc),a0
+        dc.w    $3030,$0200             ; move.w (a0,d0.w*2),d0
+        lea     LOOP_HDR.l,a0
+        move.l  #'DMLO',(a0)+           ; +$00 LOOP_MAGIC
+        clr.w   (a0)+                   ; +$04 LOOP_EXIT_RC
+        move.w  d0,(a0)+                ; +$06 LOOP_CPU_020
+        move.l  a4,(a0)+                ; +$08 LOOP_BP1_ADDR
+        move.l  a5,(a0)+                ; +$0C LOOP_BP2_ADDR
+.ld_no_loop:
+
         ; Flush I+D caches and disable during DMLA/D15RF self-mod depack (safe on 68030)
         moveq   #2,d0
-        lea     .ld_cputbl(pc),a0
+        lea     ld_cputbl(pc),a0
         dc.w    $3030,$0200             ; move.w (a0,d0.w*2),d0
         tst.w   d0
         beq.s   .ld_done
@@ -214,11 +436,11 @@ load_dmmap:
         rts
 
         even
-.ld_cputbl:
+ld_cputbl:
         dc.w    0,0,1,1
-.dmmap_name:
+ld_dmmap_name:
         dc.b    "DMMAP.BIN",0
-.cfg_name:
+ld_cfg_name:
         dc.b    "DMACTIVE.CFG",0
         even
 stub_end:
@@ -344,7 +566,15 @@ def main() -> None:
             check=True,
         )
         print(f"Assembled {dmedit_out}: {dmedit_out.stat().st_size:,} B")
-    (BUILD_HD / "FILES" / "CUSTOM").mkdir(parents=True, exist_ok=True)
+    custom_dir = BUILD_HD / "FILES" / "CUSTOM"
+    custom_dir.mkdir(parents=True, exist_ok=True)
+    # 7. Auto-populate starter campaign CRYPT.DUN so Campaigns works out of the box
+    sys.path.insert(0, str(GAME_DIR / "tools"))
+    import build_campaign_disk  # noqa: E402
+    crypt_bytes = build_campaign_disk.build_crypt_of_ashes()
+    crypt_out = custom_dir / "CRYPT.DUN"
+    crypt_out.write_bytes(crypt_bytes)
+    print(f"Populated {crypt_out}: {len(crypt_bytes):,} B")
     print("[OK] Built build/hd/")
 
 

@@ -103,6 +103,7 @@ def click_at(h: Hatari, a4: int, x: int, y: int, btn: str = "1", hold: float = 0
     write_u16(h, a4 - 0x5730, x)
     write_u16(h, a4 - 0x5732, y)
     time.sleep(0.35)
+    h._xdo("windowactivate", "--sync", h.win)
     h._xdo("mousedown", btn)
     time.sleep(hold)
     h._xdo("mouseup", btn)
