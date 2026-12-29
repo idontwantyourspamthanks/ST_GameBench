@@ -1,0 +1,62 @@
+{
+  "mission": "Native 68000 Atari STE port of arcade Double Dragon (1 MB STE, TOS 1.62, 50 fps), starting with a Mission 1 vertical slice using 1:1 pre-baked MAME sprites/tiles, STE HSCROLL + single Timer B top-HUD split, 3-button controls with hair-grab/throw, and STE DMA arcade audio.",
+  "checks": [
+    {
+      "id": "build",
+      "goal": "Generate 1:1 arcade DATA/*.BIN assets, assemble src/main.s to DDARCADE.PRG ($601a), and verify RAM budget on 1 MB STE",
+      "inputs": [
+        "tests/build.py",
+        "tools/build.py",
+        "tools/build_assets.py",
+        "src/main.s",
+        "src/defs.inc",
+        "src/ste_hw.s",
+        "src/input.s",
+        "src/render.s",
+        "src/audio.s",
+        "src/combat.s",
+        "src/enemy.s",
+        "src/game.s"
+      ],
+      "tools": [
+        "vasmm68k_mot"
+      ],
+      "command": [
+        "{python}",
+        "tests/build.py"
+      ],
+      "timeout": 120
+    },
+    {
+      "id": "m1-slice",
+      "goal": "Cold-boot DDARCADE.PRG on 1 MB STE (TOS 1.62), verify title/DMA/HUD split, Mission 1 FPS, 3-button controls, hair-grab throw, Wave 2 Linda/VW, Wave 3 Abobo wall break, and clean Esc exit",
+      "needs": [
+        "build"
+      ],
+      "inputs": [
+        "tests/m1_slice.py",
+        "//tools/gameplay.py",
+        "//tools/stharness.py",
+        "//tos/TOS_1_62.img"
+      ],
+      "tools": [
+        "hatari",
+        "Xvfb",
+        "xdotool"
+      ],
+      "command": [
+        "{python}",
+        "tests/m1_slice.py"
+      ],
+      "timeout": 180
+    },
+    {
+      "id": "missions-2-4",
+      "goal": "Port Missions 2, 3, and 4 arcade tiles, maps, enemy rosters, hazards, and bosses"
+    },
+    {
+      "id": "acceptance",
+      "goal": "Verify full multi-mission playability, title credit, standalone VHD cold boot, and real hardware/pre-release checklist before promotion"
+    }
+  ]
+}

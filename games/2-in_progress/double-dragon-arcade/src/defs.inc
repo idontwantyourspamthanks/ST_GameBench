@@ -1,0 +1,189 @@
+; ============================================================================
+; Double Dragon Arcade (Native 68k Atari STE) — Shared Constants & Structs
+; ============================================================================
+
+; --- Atari STE Hardware Registers ---
+HW_JAG_BTN      equ     $ffff9200       ; word read only on STE
+HW_JAG_DIR      equ     $ffff9202       ; word read/write only
+HW_PAL          equ     $ffff8240
+HW_SCR_HI       equ     $ffff8201
+HW_SCR_MID      equ     $ffff8203
+HW_SCR_LO       equ     $ffff820d
+HW_VCNT_HI      equ     $ffff8205
+HW_VCNT_MID     equ     $ffff8207
+HW_VCNT_LO      equ     $ffff8209
+HW_LINEWID      equ     $ffff820f
+HW_HSCROLL      equ     $ffff8265
+HW_SHIFTMD      equ     $ffff8260
+HW_SYNCMODE     equ     $ffff820a
+
+BLT_SXINC       equ     $ffff8a20
+BLT_SYINC       equ     $ffff8a22
+BLT_SADDR       equ     $ffff8a24
+BLT_EM1         equ     $ffff8a28
+BLT_EM2         equ     $ffff8a2a
+BLT_EM3         equ     $ffff8a2c
+BLT_DXINC       equ     $ffff8a2e
+BLT_DYINC       equ     $ffff8a30
+BLT_DADDR       equ     $ffff8a32
+BLT_XCNT        equ     $ffff8a36
+BLT_YCNT        equ     $ffff8a38
+BLT_HOP         equ     $ffff8a3a
+BLT_OP          equ     $ffff8a3b
+BLT_CTRL        equ     $ffff8a3c
+BLT_SKEW        equ     $ffff8a3d
+
+MFP_IERA        equ     $fffffa07
+MFP_IERB        equ     $fffffa09
+MFP_IPRA        equ     $fffffa0b
+MFP_IPRB        equ     $fffffa0d
+MFP_ISRA        equ     $fffffa0f
+MFP_ISRB        equ     $fffffa11
+MFP_IMRA        equ     $fffffa13
+MFP_IMRB        equ     $fffffa15
+MFP_TBCR        equ     $fffffa1b
+MFP_TBDR        equ     $fffffa21
+
+; --- Screen / Torus-Linear Buffer Geometry ---
+HUD_H           equ     16              ; Transparent Top HUD (0..15) & Bottom HUD (184..199)
+HUD_BYTES       equ     HUD_H*160       ; 2,560 B (4-plane)
+HUD_MASK_BYTES  equ     HUD_H*40        ; 640 B (1-plane opaque mask)
+PLAY_W          equ     320
+PLAY_H          equ     200             ; Full 320x200 playfield — ZERO black bars!
+HW_STRIDE       equ     176             ; 22 words/plane = 352 px
+HW_LINES        equ     272             ; 8 top slack + 256 full map + 8 bot slack
+HW_TOP_SLACK    equ     8
+HW_TOP_OFF      equ     HW_TOP_SLACK*HW_STRIDE ; 1,408 B
+HW_BUF_BYTES    equ     HW_STRIDE*HW_LINES     ; 47,872 B
+SAVE_SIZE       equ     24576           ; 24 KB dirty-rect save pool / buffer (sprites + 2 HUD strips)
+DIRTY_MAX       equ     48              ; max sprites saved per frame
+SPRQ_MAX        equ     24              ; max queued sprites per frame
+
+; --- Gameplay Mode ---
+MODE_TITLE      equ     0
+MODE_PLAY       equ     1
+MODE_CLEAR      equ     2
+MODE_GAMEOVER   equ     3
+
+; --- Input Bits ---
+DIR_UP          equ     0
+DIR_DOWN        equ     1
+DIR_LEFT        equ     2
+DIR_RIGHT       equ     3
+
+BTN_PUNCH       equ     0               ; Z / Jag C / ST Fire
+BTN_JUMP        equ     1               ; X / Jag B
+BTN_KICK        equ     2               ; C / Jag A
+BTN_START       equ     3               ; Space / 1 / Jag Option
+BTN_PAUSE       equ     4               ; P / Jag Pause
+BTN_QUIT        equ     5               ; Esc
+
+; --- Playable Street Bounds (Mission 1 arcade coordinates) ---
+MAP_W_PX        equ     1280            ; 80 tiles x 16
+CAM_Y_FIXED     equ     48              ; initial Y showing MATIN sign + full street
+CAM_Y_MAX       equ     56              ; 256 - 200 = 56 px vertical scroll range!
+WALK_MIN_X      equ     20
+WALK_MAX_X      equ     1258
+WALK_MIN_Y      equ     180
+WALK_MAX_Y      equ     248
+
+; --- Billy Lee States ---
+PST_IDLE        equ     0
+PST_WALK        equ     1
+PST_PUNCH       equ     2
+PST_KICK        equ     3
+PST_ELBOW       equ     4
+PST_JUMP        equ     5
+PST_JUMPKICK    equ     6
+PST_GRAB        equ     7               ; Hair-grab lock hold!
+PST_KNEE        equ     8               ; Knee bash in lock
+PST_THROW       equ     9               ; Shoulder throw
+PST_HURT        equ     10
+PST_KNOCKBACK   equ     11
+PST_LYING       equ     12
+PST_GETUP       equ     13
+PST_HEADBUTT    equ     14
+PST_CLIMB       equ     15
+
+; --- Weapons ---
+WPN_NONE        equ     0
+WPN_BAT         equ     1
+WPN_WHIP        equ     2
+
+; --- Mission 1 Ladders & Upper Concrete Roof Ledge ---
+LAD1_X          equ     523
+LAD2_X          equ     777
+LEDGE_MIN_X     equ     512
+LEDGE_MAX_X     equ     832
+LEDGE_MIN_Y     equ     76
+LEDGE_MAX_Y     equ     94
+LEDGE_EXIT_Y    equ     184
+
+; --- Ground Weapon Struct (12 bytes x 2 slots) ---
+WP_ACTIVE       equ     0               ; .w
+WP_TYPE         equ     2               ; .w (WPN_*)
+WP_X            equ     4               ; .w
+WP_Y            equ     6               ; .w
+WP_USES         equ     8               ; .w
+WP_SIZE         equ     12
+MAX_WEAPONS     equ     2
+
+; --- Enemy Types ---
+ETYPE_WILLIAMS  equ     0
+ETYPE_ROPER     equ     1
+ETYPE_LINDA     equ     2
+ETYPE_ABOBO     equ     3
+
+; --- Enemy States ---
+EST_IDLE        equ     0
+EST_WALK        equ     1
+EST_WINDUP      equ     2
+EST_ATTACK      equ     3
+EST_HURT        equ     4
+EST_STUNNED     equ     5               ; Hunched, grabbable!
+EST_HELD        equ     6               ; Locked in Billy's hair-grab
+EST_THROWN      equ     7               ; Flying arc from shoulder throw
+EST_KNOCKBACK   equ     8
+EST_LYING       equ     9
+EST_GETUP       equ     10
+EST_DEAD        equ     11
+
+; --- Enemy Struct (48 bytes x 4 slots) ---
+EN_ACTIVE       equ     0               ; .w (0=free, 1=active)
+EN_TYPE         equ     2               ; .w (ETYPE_*)
+EN_X            equ     4               ; .w
+EN_Y            equ     6               ; .w
+EN_Z            equ     8               ; .w
+EN_VX           equ     10              ; .w
+EN_VZ           equ     12              ; .w
+EN_HP           equ     14              ; .w
+EN_MAX_HP       equ     16              ; .w
+EN_STATE        equ     18              ; .w (EST_*)
+EN_FACING       equ     20              ; .w (0=right, 1=left)
+EN_TIMER        equ     22              ; .w
+EN_ANIM         equ     24              ; .w
+EN_HIT_CNT      equ     26              ; .w (hits toward stun)
+EN_COOLDOWN     equ     28              ; .w (attack cooldown)
+EN_FLASH        equ     30              ; .w (blink timer on lying/death)
+EN_HIT_ID       equ     32              ; .w (prevents multi-hit same swing)
+EN_AI_PHASE     equ     34              ; .w (flanking offset seed)
+EN_WEAPON       equ     36              ; .w (WPN_NONE / WPN_WHIP — cleared on drop!)
+EN_SIZE         equ     48
+MAX_ENEMIES     equ     4
+
+; --- SFX Indices in ARC_SFX.BIN ('DDSX', 0..12 — exact 21j-0-1 $8966 arcade commands!) ---
+SFX_DEATH_M     equ     0               ; cmd $98 (ADP #24): Male death scream ("AARGH!") [prio 1]
+SFX_DEATH_F     equ     1               ; cmd $91 (ADP #17): Linda death scream ("KYAA!") [prio 1]
+SFX_BOSS_SHOUT  equ     2               ; cmd $88 (ADP #8):  Abobo/boss shout
+SFX_HIT_GRUNT   equ     3               ; cmd $86 (ADP #6):  Body thud / grunt
+SFX_IMPACT_ALT  equ     4               ; cmd $81 (ADP #1):  Crisp punch/kick crack
+SFX_EXPLODE     equ     5               ; cmd $83 (ADP #3):  Dynamite explosion [prio 1]
+SFX_PUNCH       equ     6               ; cmd $90 (ADP #16): Short air swing / whoosh
+SFX_KICK        equ     6               ; cmd $90 (ADP #16): Short air swing / whoosh
+SFX_ELBOW       equ     6               ; cmd $90 (ADP #16): Short air swing / whoosh
+SFX_PICKUP      equ     7               ; cmd $9a (ADP #26): Weapon pickup tap
+SFX_HIT         equ     8               ; cmd $82 (ADP #2):  0ms-onset punch/kick contact SMACK!
+SFX_BAT_HIT     equ     9               ; cmd $8d (ADP #13): 0ms-onset baseball bat SMACK!
+SFX_HIT_HEAVY   equ     10              ; cmd $8f (ADP #15): 0ms-onset heavy knockdown SMACK!
+SFX_WALL_BREAK  equ     11              ; cmd $84 (ADP #4):  Wall smash / boulder [prio 1]
+SFX_WHIP        equ     12              ; cmd $8c (ADP #12): Real arcade whip crack!
