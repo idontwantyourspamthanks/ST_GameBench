@@ -93,9 +93,11 @@ All launchers are executable and build automatically if needed (preserve `HATARI
 - `tools/run_vhd.sh` — Standalone auto-booting `.vhd` image launcher
 - `tools/run_floppy.sh` — Single-disk 720 KB `.st` floppy launcher (`[ste|st|megaste|tt|falcon]`)
 
-## Verification Summary (v1.0)
+## Verification Summary (v1.1)
 
-- **1 MB STE TOS 1.62 (`--sound 50066`)**: Default `ARCPROF.MOD` (`mpm_use_arc=1`), all 3 MODs + `PROF7` cached in RAM, `F9` live switch to/from `PROFY.MOD` with native yellow HUD toast & 2s auto-restore, `F10` cycle `[1, 2, 0]`, locked `dt=2` VBL cadence, phase-locked player (`+2/+2` at left edge, constant `128` while scrolling), `804/804` exact `nHBL=207` Timer B HUD splits, Door Hub clean after attract demo, Jump SFX verified on `ch3` from permanent `PROFY.MOD` table.
-- **4 MB STE TOS 1.62 standalone ACSI VHD cold boot**: Verified via `package.sh` + `--gemdos-drive skip --acsi 0=<vhd> --fast-boot no` (see release check output).
-- **512 KB ST TOS 1.04**: Clean boot with `blt=0 hscr=0 dma=0 1mb=0 jp=0` (zero bus errors).
-- **4 MB Mega STE TOS 2.06 & 14 MB Falcon 030 TOS 4.02**: Verified clean boot to title (Falcon ST-Low VIDEL + crossbar init).
+- **1 MB STE TOS 1.62 (`--sound 50066`)**: Default `ARCPROF.MOD` (`mpm_use_arc=1`), all 3 MODs + `PROF7` cached, `F9:ARC/AMI F10:AUDIO` verified on `$7d29` and all 4 language `PRESS FIRE` cards (`$7db3`, `$7df8`, `$7e3d`, `$7e82`), ST Arrow Left+Up entered Level 1 (`scroll_active=1`), `Q`/`A` keyboard inventory scrolling verified (`$178=$8100/$8200`), `F1` Lab Map overlay visually verified (5 hollow `LABS:` boxes using bit-15 `$8876` check, crisp white viewport box, `4×4` player dot blinking white/red every 12 VBLs), clean `F2` resume (`$c4=0`).
+- **Persistent High Scores (`MARIARTI.HIS`)**: Full save + cold-boot auto-reload round-trip verified (`204` B, `MPHS` magic, CRC skip-on-unchanged, `$8304`/`$79b8` sort/clear entry points).
+- **720 KB Single-Disk Floppy (`tools/check_floppy.py`: `[PASS]`)**: Cold-boot verified on **1 MB STE TOS 1.62** (LZ4 unpacked to `0xaa9a`, `Dsetpath("..")`, all 3 MODs + `PROF2` + `PROF7` cached) and **512 KB plain ST TOS 1.04** (LZ4 unpacked inside 512 KB RAM to `0xaa56`, zero bus errors, clean `ENHANCED BY DAD_PRG V1.1` title screen).
+- **4 MB STE TOS 1.62 ACSI VHD cold boot**: Verified (`pbase=0x1ae16`, all 3 MODs + all 7 `PROF1..PROF7` cached).
+- **14 MB Falcon 030 TOS 4.02**: Verified (`is_68030=1`, `dma_en=1`, `arc=1`, all 3 MODs + all 7 `PROF1..PROF7` cached, crossbar `$ff8930=$0001`, `$ff8937=$03`).
+- **Launchers**: All 9 `tools/run*.sh` scripts passed `bash -n` and `HATARI=echo` dry runs.

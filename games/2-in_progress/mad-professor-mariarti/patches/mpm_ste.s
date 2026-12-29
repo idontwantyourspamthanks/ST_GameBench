@@ -4339,10 +4339,10 @@ mpm_load_hiscores:
         movem.l (a7)+,d0-d7/a0-a6
         rts
 
-; High-score sort hook (replaces rel 0x80f6: bsr.w $8306; bsr.w $79ba)
+; High-score sort hook (replaces rel 0x80f6: bsr.w $8304; bsr.w $79b8)
 mpm_hiscore_hook:
         movea.l cfg_prof0_base(pc),a0
-        adda.l  #$8306,a0
+        adda.l  #$8304,a0
         jsr     (a0)                    ; run original top-10 sort
         movem.l d0-d7/a0-a6,-(a7)
         bsr.w   mpm_his_pack
@@ -4374,7 +4374,7 @@ mpm_hiscore_hook:
 .hs_no_save:
         movem.l (a7)+,d0-d7/a0-a6
         movea.l cfg_prof0_base(pc),a0
-        jsr     $79ba(a0)               ; run original clear/finish
+        jsr     $79b8(a0)               ; run original clear/finish
         movea.l cfg_prof0_base(pc),a0
         adda.l  #$80fe,a0
         jmp     (a0)
@@ -4513,7 +4513,7 @@ mpm_pause_hook:
         moveq   #6,d2
         moveq   #5,d3
         tst.w   (a4)+
-        bne.s   .pm_lab_done
+        bmi.s   .pm_lab_done            ; bit 15 ($8000+) = shut down; $0001 = entered/open
         ; Open lab: hollow yellow outline
         moveq   #10,d4
         bsr.w   map_hline
@@ -4662,7 +4662,7 @@ mpm_pause_hook:
         mulu.w  6(a7),d2                ; w = 20 * tw
         moveq   #9,d3
         mulu.w  4(a7),d3                ; h = 9 * th
-        moveq   #15,d4
+        moveq   #10,d4                  ; bright white viewport outline (distinct from yellow walls)
         movem.l d0-d3,-(a7)
         bsr.w   map_hline               ; top
         move.w  6(a7),d1
@@ -4713,8 +4713,8 @@ mpm_pause_hook:
         tst.b   $01e9(a5)
         bne.s   .pm_deb
 
-        ; Blink player dot every 16 VBLs until F2, F1, or JagPad Pause
-        moveq   #1,d4                   ; 1 = dot visible (yellow 10)
+        ; Blink player dot every 12 VBLs between white (10) and red (3) until F2, F1, or JagPad Pause
+        moveq   #1,d4                   ; 1 = white (10), 0 = red (3) — never punches a black hole
         move.w  $1a4(a6),d7             ; last toggle VBL counter
 .pm_loop:
         tst.w   d5
@@ -4725,13 +4725,16 @@ mpm_pause_hook:
         moveq   #4,d3
         move.w  d4,-(a7)
         tst.w   d4
-        beq.s   .pm_dot_clr
+        beq.s   .pm_dot_alt
         moveq   #10,d4
-.pm_dot_clr:
+        bra.s   .pm_dot_draw
+.pm_dot_alt:
+        moveq   #3,d4
+.pm_dot_draw:
         bsr.w   map_fill_rect
         move.w  (a7)+,d4
 .pm_no_dot:
-        ; Poll exit keys while checking 16-VBL blink timer
+        ; Poll exit keys while checking 12-VBL blink timer
 .pm_poll:
         tst.b   $01ea(a5)               ; F2 = resume
         bne.s   .pm_exit
@@ -4742,7 +4745,7 @@ mpm_pause_hook:
         bne.s   .pm_exit_jp
         move.w  $1a4(a6),d0
         sub.w   d7,d0
-        cmp.w   #16,d0
+        cmp.w   #12,d0
         blt.s   .pm_poll
         move.w  $1a4(a6),d7
         eori.w  #1,d4
