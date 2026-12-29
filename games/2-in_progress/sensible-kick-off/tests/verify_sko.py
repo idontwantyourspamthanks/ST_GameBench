@@ -15,8 +15,11 @@ REPO = ROOT.parents[2]
 sys.path.insert(0, str(REPO / "tools"))
 from stharness import Hatari
 
+MODE_NAME = sys.argv[1] if len(sys.argv) > 1 else "ste"
 OUT = ROOT / "work" / "verify"
+TMP = OUT / f"tmp_{MODE_NAME}"
 OUT.mkdir(parents=True, exist_ok=True)
+TMP.mkdir(parents=True, exist_ok=True)
 PLAY = ROOT / "build" / "game"
 LST = (ROOT / "work" / "sko_ste.lst").read_text()
 
@@ -35,10 +38,26 @@ ADDR_WX = sym("STE_CUR_WX")
 ADDR_WY = sym("STE_CUR_WY")
 ADDR_SPR_CNT = sym("STE_SPR_CNT")
 ADDR_WALKOUT = sym("STE_WALKOUT")
-ADDR_SENSI_CARR = sym("SKO_SENSI_CARR")
-ADDR_SLIDE_TMR = sym("SKO_SLIDE_TMR")
-ADDR_AT_TIMER = sym("SKO_AT_TIMER")
 ADDR_SPIN_X = sym("SKO_SPIN_X")
+ADDR_MATCH_MODE = sym("SKO_MATCH_MODE")
+ADDR_SENSI_A = sym("SKO_SENSI_A")
+ADDR_SENSI_B = sym("SKO_SENSI_B")
+ADDR_ST_A = sym("SKO_ST_A")
+ADDR_ST_B = sym("SKO_ST_B")
+ADDR_MUS_ON = sym("SKO_MUS_ON")
+ADDR_MUS_OK = sym("SKO_MUS_OK")
+ADDR_MUS_TICKS = sym("SKO_MUS_TICKS")
+ADDR_PRAC_SENSI = sym("SKO_PRAC_SENSI")
+# Per-team state offsets (must match patches/sko_sensi.s)
+ST_CARR = 0
+ST_STEAL_CD = 20
+ST_AT_TIMER = 28
+ST_SLIDE_TMR = 32
+ST_FORM_IDX = 42
+ADDR_SENSI_CARR = ADDR_ST_B + ST_CARR
+ADDR_SLIDE_TMR = ADDR_ST_B + ST_SLIDE_TMR
+ADDR_AT_TIMER = ADDR_ST_B + ST_AT_TIMER
+ADDR_FORM_B = ADDR_ST_B + ST_FORM_IDX
 
 A4 = 0x0284AA
 ADDR_TEAM_A = A4 - 0x5012
@@ -82,7 +101,7 @@ def poke_batch(h: Hatari, ops: list[tuple[int, int, int]]) -> None:
         else:
             raise ValueError(f"Unsupported poke size: {size}")
         lines.append(f"w ${addr:x} " + " ".join(f"${b:02x}" for b in bs))
-    p = OUT / "_poke.ini"
+    p = TMP / "_poke.ini"
     p.write_text("\n".join(lines) + "\n")
     out = h.debug(f"parse {p}", 0.08)
     wrote = out.count("Wrote ")
@@ -91,7 +110,7 @@ def poke_batch(h: Hatari, ops: list[tuple[int, int, int]]) -> None:
 
 def read_team(h: Hatari, base: int) -> list[tuple[int, int, int, int, int]]:
     """Fast single-savebin read of 11 player structs -> [(x, y, d, sp, st), ...]."""
-    p = OUT / "_team.bin"
+    p = TMP / "_team.bin"
     p.unlink(missing_ok=True)
     h.debug(f"savebin {p} ${base:x} $10c2", 0.15)
     b = p.read_bytes()
@@ -137,13 +156,13 @@ def press(h: Hatari, k: str = "Control_R", dur: float = 0.14) -> None:
 
 
 def state(h: Hatari) -> dict:
-    p1 = OUT / "_st1.bin"
-    p2 = OUT / "_st2.bin"
-    p3 = OUT / "_st3.bin"
+    p1 = TMP / "_st1.bin"
+    p2 = TMP / "_st2.bin"
+    p3 = TMP / "_st3.bin"
     for p in (p1, p2, p3):
         p.unlink(missing_ok=True)
     h.debug(f"savebin {p1} $16a000 $100", 0.05)
-    h.debug(f"savebin {p2} $16c318 $40", 0.05)
+    h.debug(f"savebin {p2} ${ADDR_SPIN_X:x} $120", 0.05)
     h.debug(f"savebin {p3} $23490 $40a0", 0.05)
     b1 = p1.read_bytes()
     b2 = p2.read_bytes()
@@ -158,11 +177,11 @@ def state(h: Hatari) -> dict:
         return int.from_bytes(b1[o : o + 4], "big")
 
     def w2(addr):
-        o = addr - 0x16C318
+        o = addr - ADDR_SPIN_X
         return int.from_bytes(b2[o : o + 2], "big")
 
     def l2(addr):
-        o = addr - 0x16C318
+        o = addr - ADDR_SPIN_X
         return int.from_bytes(b2[o : o + 4], "big")
 
     def w3(addr):
@@ -191,9 +210,15 @@ def state(h: Hatari) -> dict:
         sb=w3(ADDR_SCORE_B),
         ref=w3(ADDR_REF_ST),
         carr=l2(ADDR_SENSI_CARR),
+        carr_a=l2(ADDR_ST_A + ST_CARR),
         slide=w2(ADDR_SLIDE_TMR),
         at=w2(ADDR_AT_TIMER),
-        spin_x=struct.unpack(">i", b2[ADDR_SPIN_X - 0x16C318 : ADDR_SPIN_X - 0x16C318 + 4])[0],
+        form_b=w2(ADDR_FORM_B),
+        form_a=w2(ADDR_ST_A + ST_FORM_IDX),
+        mmode=w2(ADDR_MATCH_MODE),
+        sensi_a=l2(ADDR_SENSI_A),
+        sensi_b=l2(ADDR_SENSI_B),
+        spin_x=struct.unpack(">i", b2[0:4])[0],
     )
 
 
@@ -232,11 +257,17 @@ def main() -> None:
         ]
         print(f"Booting {mode} ({vhd_img.name}, {mem} KB, {tos})...", flush=True)
     else:
-        machine = mode
-        mem = 2048 if mode == "ste" else (4096 if mode == "megaste" else 14336)
-        tos = "TOS_1_62.img" if mode == "ste" else ("TOS_2_06.img" if mode == "megaste" else "TOS_4_02.img")
+        machine = mode if mode != "ste4" else "ste"
+        if mode == "ste":
+            mem, tos = 2048, "TOS_1_62.img"
+        elif mode == "ste4":
+            mem, tos = 4096, "TOS_1_62.img"
+        elif mode == "megaste":
+            mem, tos = 4096, "TOS_2_06.img"
+        else:
+            mem, tos = 14336, "TOS_4_02.img"
         autorun = r"C:\RUNME.TOS"
-        extra = ["--cpuclock", "8" if mode == "ste" else "16", "--joy1", "keys", "--fast-forward", "no", "--debug-except", "none"]
+        extra = ["--cpuclock", "8" if mode in ("ste", "ste4") else "16", "--joy1", "keys", "--fast-forward", "no", "--debug-except", "none"]
         if mode == "megaste":
             extra += ["--fast-boot", "no"]
         print(f"Booting {mode} ({mem} KB, {tos})...", flush=True)
@@ -278,6 +309,29 @@ def main() -> None:
             )
         time.sleep(6.0)
         shot(h, f"{mode}_02_title")
+
+        # Verify Goal Scoring Superstar Hero menu music is live!
+        mus_ok = h.peekw(ADDR_MUS_OK)
+        mus_on = h.peekw(ADDR_MUS_ON)
+        mus_t0 = h.peekl(ADDR_MUS_TICKS)
+        time.sleep(0.6)
+        mus_t1 = h.peekl(ADDR_MUS_TICKS)
+        dma_ctrl = h.peekw(0xFFFF8900) & 0xFF
+        dma_mode = h.peekw(0xFFFF8920) & 0xFF
+        ring_p = TMP / "_ring.bin"
+        ring_p.unlink(missing_ok=True)
+        h.debug(f"savebin {ring_p} $0b6000 $1000", 0.05)
+        ring_nz = sum(1 for b in ring_p.read_bytes() if b not in (0, 0xFF))
+        print(f"MENU MUSIC (GSSH): ok={mus_ok} on={mus_on} ticks={mus_t0}->{mus_t1} dma_ctrl=${dma_ctrl:02x} dma_mode=${dma_mode:02x} ring_nz={ring_nz}/4096", flush=True)
+        assert mus_ok == 1, f"Expected SKO_MUS_OK=1, got {mus_ok}"
+        assert mus_on == 1, f"Expected SKO_MUS_ON=1 in menu, got {mus_on}"
+        assert mus_t1 > mus_t0, f"Menu music ticks stalled: {mus_t0}->{mus_t1}"
+        assert dma_ctrl == 0x03 and dma_mode == 0x81, f"Bad menu DMA: ctrl=${dma_ctrl:02x} mode=${dma_mode:02x}"
+        assert ring_nz > 100, f"Menu music ring buffer nearly silent: {ring_nz}/2048"
+        if mode in ("ste4", "megaste"):
+            haga_hdr = h.peekl(0x280100)
+            print(f"4MB {mode} HAGA cache $280100=${haga_hdr:08x} (expect FORM=$464f524d)", flush=True)
+            assert haga_hdr == 0x464F524D, f"Expected HAGA FORM cache at $280100, got ${haga_hdr:08x}"
 
         for i in range(25):
             time.sleep(0.7)
@@ -324,7 +378,10 @@ def main() -> None:
         tb_joy = h.peekl(ADDR_TEAM_B + 0x12)
         ta_side = h.peekw(ADDR_TEAM_A + 0x08)
         tb_side = h.peekw(ADDR_TEAM_B + 0x08)
-        print(f"  TEAMS: TA=${ta:x} joy=${ta_joy:x} side={ta_side} | TB=${tb:x} joy=${tb_joy:x} side={tb_side}", flush=True)
+        print(f"  TEAMS: TA=${ta:x} joy=${ta_joy:x} side={ta_side} | TB=${tb:x} joy=${tb_joy:x} side={tb_side} | MODE={s['mmode']} sensA=${s['sensi_a']:x} sensB=${s['sensi_b']:x}", flush=True)
+        assert s["mmode"] == 1, f"Expected Single Game Mode 1 (KO2vSensi), got {s['mmode']}"
+        assert s["sensi_a"] == 0 and s["sensi_b"] != 0, f"Bad Mode 1 ptrs: A=${s['sensi_a']:x} B=${s['sensi_b']:x}"
+        assert h.peekw(ADDR_MUS_ON) == 0, "Expected menu music stopped during live match!"
         pa0 = read_team(h, ta)
         pb0 = read_team(h, tb)
         print(fmt_team("TA0", pa0), flush=True)
@@ -368,7 +425,8 @@ def main() -> None:
                 (ADDR_SENSI_CARR, 4, 0),
                 (ADDR_TEAM_A + 4, 4, 0),
                 (ADDR_TEAM_B + 4, 4, 0),
-                (sym("SKO_STEAL_CD"), 2, 0),
+                (ta + 0x0C, 2, 1),  # release TA GK if holding ball (st=44)
+                (ADDR_ST_B + ST_STEAL_CD, 2, 0),
                 (ADDR_BALL_X, 2, 456),
                 (ADDR_BALL_Y, 2, 560),
                 (ADDR_BALL_Z, 2, 0),
@@ -405,7 +463,7 @@ def main() -> None:
                 (ADDR_SENSI_CARR, 4, 0),
                 (ADDR_TEAM_A + 4, 4, 0),
                 (ADDR_TEAM_B + 4, 4, 0),
-                (sym("SKO_STEAL_CD"), 2, 0),
+                (ADDR_ST_B + ST_STEAL_CD, 2, 0),
                 (p5, 2, 456),
                 (p5 + 4, 2, 560),
                 (p5 + 0x08, 2, 2),  # face East
@@ -541,6 +599,43 @@ def main() -> None:
             )
             shot(h, f"{mode}_09_after_goal")
 
+            # 5) Dynamic Formation Hotkey 'F' test (cycles 0 -> 1 -> 2 -> 0)
+            f_start = state(h)["form_b"]
+            h.keypress(0x21)  # Atari scancode 'F'
+            time.sleep(0.25)
+            f_1 = state(h)["form_b"]
+            shot(h, f"{mode}_10_form_hud")
+            h.keypress(0x21)
+            time.sleep(0.20)
+            f_2 = state(h)["form_b"]
+            h.keypress(0x21)
+            time.sleep(0.20)
+            f_3 = state(h)["form_b"]
+            print(f"Formation hotkey 'F': {f_start} -> {f_1} -> {f_2} -> {f_3}", flush=True)
+            assert f_1 == (f_start + 1) % 3 and f_2 == (f_start + 2) % 3 and f_3 == f_start, (
+                f"Formation toggle did not cycle mod 3: {f_start}->{f_1}->{f_2}->{f_3}"
+            )
+
+            # 6) Escape back to menu -> verify GSSH menu music resumes cleanly!
+            #    Use xdotool Escape hold (matching real key press / kick-off-2 practice.py);
+            #    hatari-event single-shot keypress(1) is too brief for KO2's in-match poll.
+            mus_res = 0
+            for idx in range(10):
+                press(h, "Escape", 0.15)
+                time.sleep(0.55)
+                if h.peekw(ADDR_MUS_ON) == 1:
+                    mus_res = 1
+                    break
+                if idx % 3 == 2:
+                    press(h, "Control_R", 0.14)
+                    time.sleep(0.45)
+            shot(h, f"{mode}_11_menu_resume")
+            mt0 = h.peekl(ADDR_MUS_TICKS)
+            time.sleep(0.6)
+            mt1 = h.peekl(ADDR_MUS_TICKS)
+            print(f"Return to menu (Esc): mus_on={mus_res} ticks={mt0}->{mt1}", flush=True)
+            assert mus_res == 1 and mt1 > mt0, f"Menu music did not resume after Esc: on={mus_res} ticks={mt0}->{mt1}"
+
         print(f"DONE {mode}!", flush=True)
     finally:
         h.close()
@@ -552,6 +647,8 @@ def main() -> None:
                 if any(tok in line for tok in ("Bus Error", "Address Error", "Illegal Instruction", "Privilege Violation"))
                 and "at address $ffff8e21" not in line  # benign HAGA Mega STE cache/clock probe (HAGA+$1ac)
                 and "at address $fffffc3b" not in line  # benign D15R Mega ST RP5C15 RTC probe (trapped via $8)
+                and "at address $ffff8781" not in line  # benign HDDRIVER SCSI boot probe
+                and not re.search(r"Bus Error reading at address \$fff000[0-9a-f]{2}\b", line, re.I)  # benign HDDRIVER IDE boot probe
                 and not ("Bus Error" in line and re.search(r"PC=\$e[0-7][0-9a-f]{4}", line, re.I))  # benign TOS ROM sizing probe
             ]
             if bad:

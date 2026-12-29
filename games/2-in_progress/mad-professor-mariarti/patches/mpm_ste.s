@@ -69,12 +69,15 @@ mpm_entry_table:
         bra.w   mpm_sfx_prio_hook       ; +$44: SFX priority gate (rel 0x6f92)
         bra.w   mpm_flip_wait_hook      ; +$48: locked 25 Hz flip pacing (rel 0xb180)
         bra.w   mpm_input_hook          ; +$4c: STE Joypad / JagPad input (rel 0x20d4)
+        bra.w   mpm_pause_hook          ; +$50: Pause Lab Map overlay (rel 0x998a)
+        bra.w   mpm_hiscore_hook        ; +$54: High-score save hook (rel 0x80f6)
+        bra.w   mpm_pause_key_hook      ; +$58: F1 / JagPad Pause check (rel 0x97f4)
 
-; Config filled by tools/build.py at payload +$50..+$54:
-cfg_prof0_base:     dc.l    0           ; +$50: runtime PROF0 text[0]
-cfg_payload_off:    dc.l    0           ; +$54: offset of mpm_entry_table from text[0]
-cfg_orig_startup:   dc.l    $00009660   ; +$58: rel offset of PROF0 real entry
-cfg_orig_titlecpy:  dc.l    $00007790   ; +$5c: rel offset of title copy loop body
+; Config filled by tools/build.py at payload +$5c..+$60:
+cfg_prof0_base:     dc.l    0           ; +$5c: runtime PROF0 text[0]
+cfg_payload_off:    dc.l    0           ; +$60: offset of mpm_entry_table from text[0]
+cfg_orig_startup:   dc.l    $00009660   ; +$64: rel offset of PROF0 real entry
+cfg_orig_titlecpy:  dc.l    $00007790   ; +$68: rel offset of title copy loop body
 
 ; Runtime capabilities & state (at payload +$54)
 mpm_has_blt:        dc.w    0           ; +$54: 1 if Blitter present
@@ -130,6 +133,10 @@ mpm_snap_pl_y:      dc.w    0           ; flip-VBL phase-locked $19e(a6)
 mpm_snap_pl_frame:  dc.w    0           ; flip-VBL phase-locked $1aa(a6)
 mpm_has_joypad:     dc.w    0           ; 1 if STE $ff9200/$ff9202 joypad regs present
 mpm_hud_toast_cnt:  dc.w    0           ; 50 Hz countdown to restore room name after toast
+mpm_map_stride:     dc.w    160         ; byte stride for sc_glyph (160 normal, 352 Lab Map)
+mpm_jp_pause_prev:  dc.b    0           ; JagPad Pause edge-detect latch
+mpm_jp_pause_trig:  dc.b    0           ; JagPad Pause pending trigger
+mpm_his_crc:        dc.l    0           ; checksum of last loaded/saved high-score table
 mpm_prev_dirty_cnt: dc.w    0,0         ; dirty rect counts for buf0, buf1
 ; Dirty rect entries: x.w (word-aligned offset in px), y.w, w_words.w, h.w (8 B each)
 mpm_dirty_buf0:     ds.b    MAX_DIRTY*8
@@ -297,6 +304,28 @@ mpm_boot_init:
         trap    #14
         lea     14(a7),a7
 .not_falcon_vid:
+
+        ; If launched from AUTO\ (e.g. 720 KB floppy), step up to root dir for assets & .HIS
+        clr.w   -(a7)
+        pea     fn_prof2_probe(pc)
+        move.w  #$3d,-(a7)              ; Fopen("PROF2", 0)
+        trap    #1
+        addq.l  #8,a7
+        tst.l   d0
+        bpl.s   .cwd_ok
+        pea     fn_dotdot(pc)
+        move.w  #$3b,-(a7)              ; Dsetpath("..")
+        trap    #1
+        addq.l  #6,a7
+        bra.s   .cwd_done
+.cwd_ok:
+        move.w  d0,-(a7)
+        move.w  #$3e,-(a7)              ; Fclose
+        trap    #1
+        addq.l  #4,a7
+.cwd_done:
+        ; Load persistent high scores on all machines (incl. 512 KB ST floppy)
+        bsr.w   mpm_load_hiscores
 
         move.w  mpm_has_1mb(pc),d0
         beq.s   .done_init
@@ -566,6 +595,12 @@ fn_profy:
         dc.b    'PROFY.MOD',0
 fn_arcprof:
         dc.b    'ARCPROF.MOD',0
+fn_prof2_probe:
+        dc.b    'PROF2',0
+fn_dotdot:
+        dc.b    '..',0
+fn_hiscore:
+        dc.b    'MARIARTI.HIS',0
         even
 
 ; ============================================================================
@@ -2467,9 +2502,9 @@ sc_glyph:
         btst    #7,d2
         beq.s   .gl_skip
         move.w  d3,d1
-        mulu.w  #160,d1
+        mulu.w  mpm_map_stride(pc),d1
         movea.l a0,a2
-        adda.w  d1,a2
+        adda.l  d1,a2
         move.w  d0,d1
         and.w   #$fff0,d1
         lsr.w   #1,d1
@@ -2509,7 +2544,7 @@ sc_glyph:
         rts
 
 credit_str:
-        dc.b    'enhanced by dad_prg v1.0',0
+        dc.b    'enhanced by dad_prg v1.1',0
 audio_hint_str:
         dc.b    'f9: arc/ami  f10: dma/ym',0
 title_audio_card_str:
@@ -2522,6 +2557,12 @@ toast_ymsfx_str:
         dc.b    '   AUDIO: YM + DMA SFX   ',0
 toast_ym_str:
         dc.b    '  AUDIO: ORIGINAL ST YM  ',0
+map_title_str:
+        dc.b    'lab map',0
+map_labs_str:
+        dc.b    'labs:',0
+map_legend2_str:
+        dc.b    'f4-f7: lang  f2/pause: go',0
         even
 
 font_map:
@@ -2534,6 +2575,8 @@ font_map:
         dc.b 'g',%01110000,%10000000,%10110000,%10010000,%01110000
         dc.b 'h',%10010000,%10010000,%11110000,%10010000,%10010000
         dc.b 'i',%01100000,%01000000,%01000000,%01000000,%01100000
+        dc.b 'k',%10010000,%10100000,%11000000,%10100000,%10010000
+        dc.b 'l',%10000000,%10000000,%10000000,%10000000,%11110000
         dc.b 'm',%10010000,%11110000,%11110000,%10010000,%10010000
         dc.b 'n',%10010000,%11010000,%10110000,%10010000,%10010000
         dc.b 'o',%01100000,%10010000,%10010000,%10010000,%01100000
@@ -2543,14 +2586,22 @@ font_map:
         dc.b 't',%11100000,%01000000,%01000000,%01000000,%01000000
         dc.b 'u',%10010000,%10010000,%10010000,%10010000,%01100000
         dc.b 'v',%10010000,%10010000,%10010000,%01100000,%01100000
+        dc.b 'w',%10010000,%10010000,%11110000,%11110000,%10010000
         dc.b 'y',%10010000,%10010000,%01100000,%01100000,%01100000
         dc.b '/',%00010000,%00100000,%01000000,%10000000,%00000000
         dc.b ':',%00000000,%01000000,%00000000,%01000000,%00000000
+        dc.b '-',%00000000,%00000000,%11100000,%00000000,%00000000
         dc.b '_',%00000000,%00000000,%00000000,%00000000,%11110000
         dc.b '.',%00000000,%00000000,%00000000,%00000000,%01000000
         dc.b '0',%01100000,%10010000,%10010000,%10010000,%01100000
         dc.b '1',%01000000,%11000000,%01000000,%01000000,%11100000
         dc.b '2',%11100000,%00010000,%01100000,%10000000,%11110000
+        dc.b '3',%11100000,%00010000,%01100000,%00010000,%11100000
+        dc.b '4',%10010000,%10010000,%11110000,%00010000,%00010000
+        dc.b '5',%11110000,%10000000,%11100000,%00010000,%11100000
+        dc.b '6',%01110000,%10000000,%11100000,%10010000,%01100000
+        dc.b '7',%11110000,%00010000,%00100000,%01000000,%01000000
+        dc.b '8',%01100000,%10010000,%01100000,%10010000,%01100000
         dc.b '9',%01100000,%10010000,%01110000,%00010000,%11100000
         dc.b 0
         even
@@ -2772,15 +2823,24 @@ mpm_dma_init:
         clr.w   (a0)                    ; default mode 0 = DMA MOD + DMA SFX
 
         ; Surface F9/F10 controls on animated title cards ONLY when DMA audio is active
+        ; Patches MAD MUSIC BY ($7d29) + all 4 language PRESS FIRE cards (EN/FR/IT/DE)
         movea.l cfg_prof0_base(pc),a0
+        lea     .card_offs_tbl(pc),a3
+        moveq   #4,d1
+.pt_card_lp:
+        movea.l a0,a2
+        adda.w  (a3)+,a2
         lea     title_audio_card_str(pc),a1
-        lea     $7d29(a0),a2            ; line 3 of 'MAD MUSIC BY / MATT FURNISS'
-        lea     $7db3(a0),a3            ; line 3 of 'PRESS FIRE TO PLAY'
         moveq   #19,d0
 .pt_card:
-        move.b  (a1),(a2)+
-        move.b  (a1)+,(a3)+
+        move.b  (a1)+,(a2)+
         dbra    d0,.pt_card
+        dbra    d1,.pt_card_lp
+        bra.s   .pt_card_done
+        even
+.card_offs_tbl:
+        dc.w    $7d29,$7db3,$7df8,$7e3d,$7e82
+.pt_card_done:
 
         ; Populate permanent SFX sample table once from PROFY.MOD so ARCPROF.MOD
         ; can be music-only (84 KB) while all 15 SFX stay 100% identical!
@@ -4062,7 +4122,7 @@ mpm_show_audio_toast:
 ;   Option -> Inventory Scroll Up ($81) in-game
 ; ============================================================================
 mpm_input_hook:
-        movem.l d1/a0,-(a7)
+        movem.l d1-d2/a0-a1,-(a7)
         moveq   #0,d0
         movea.l cfg_prof0_base(pc),a0
         move.b  $0231(a0),d0            ; IKBD Joystick 1
@@ -4077,6 +4137,25 @@ mpm_input_hook:
         andi.w  #$0f,d1
         or.b    d1,d0
         move.w  $ff9200.l,d1
+        btst    #0,d1                   ; JagPad Pause (row $fffe, bit 0 active-low)
+        bne.s   .jp_pause_up
+        move.b  mpm_jp_pause_prev(pc),d2
+        bne.s   .jp_pause_done
+        lea     mpm_jp_pause_prev(pc),a1
+        st.b    (a1)
+        tst.w   $1ac(a6)
+        bne.s   .jp_pause_done
+        tst.w   $1a2(a6)
+        bne.s   .jp_pause_done
+        tst.b   $1f32(a0)
+        beq.s   .jp_pause_done
+        lea     mpm_jp_pause_trig(pc),a1
+        st.b    (a1)
+        bra.s   .jp_pause_done
+.jp_pause_up:
+        lea     mpm_jp_pause_prev(pc),a1
+        sf.b    (a1)
+.jp_pause_done:
         btst    #1,d1
         bne.s   .jp_no_a
         bset    #7,d0                   ; Fire A = Action / Use / Start
@@ -4123,7 +4202,46 @@ mpm_input_hook:
 .jp_no_opt:
         move.w  #$ffff,$ff9202.l
 .in_done_jp:
-        movem.l (a7)+,d1/a0
+        ; Keyboard Arrow keys + Q/A/[/] inventory keys when Joy1/JagPad idle
+        tst.b   d0
+        bne.s   .in_skip_kbd
+        tst.b   $01ae+$48(a0)           ; Up arrow
+        beq.s   .ka_d
+        bset    #0,d0
+.ka_d:  tst.b   $01ae+$50(a0)           ; Down arrow
+        beq.s   .ka_l
+        bset    #1,d0
+.ka_l:  tst.b   $01ae+$4b(a0)           ; Left arrow
+        beq.s   .ka_r
+        bset    #2,d0
+.ka_r:  tst.b   $01ae+$4d(a0)           ; Right arrow
+        beq.s   .ka_inv
+        bset    #3,d0
+.ka_inv:
+        tst.b   d0
+        bne.s   .in_skip_kbd
+        tst.w   $1ac(a6)                ; title screen?
+        bne.s   .in_skip_kbd
+        tst.w   $1a2(a6)                ; attract demo?
+        bne.s   .in_skip_kbd
+        tst.b   $1f32(a0)               ; in-game HUD active?
+        beq.s   .in_skip_kbd
+        tst.b   $01ae+$10(a0)           ; Q -> Inventory Up
+        bne.s   .ka_inv_up
+        tst.b   $01ae+$1a(a0)           ; [ -> Inventory Up
+        beq.s   .ka_inv_chk_dn
+.ka_inv_up:
+        move.b  #$81,d0
+        bra.s   .in_skip_kbd
+.ka_inv_chk_dn:
+        tst.b   $01ae+$1e(a0)           ; A -> Inventory Down
+        bne.s   .ka_inv_dn
+        tst.b   $01ae+$1b(a0)           ; ] -> Inventory Down
+        beq.s   .in_skip_kbd
+.ka_inv_dn:
+        move.b  #$82,d0
+.in_skip_kbd:
+        movem.l (a7)+,d1-d2/a0-a1
         subq.l  #4,a7
         move.l  a0,-(a7)
         movea.l cfg_prof0_base(pc),a0
@@ -4137,4 +4255,636 @@ mpm_input_hook:
         adda.l  #$2118,a0               ; store d0 into $178(a6)
         move.l  a0,4(a7)
         movea.l (a7)+,a0
+        rts
+
+; ============================================================================
+; Phase 6 (v1.1): Persistent High Scores (MARIARTI.HIS)
+; Format: 'MPHS' (4 B) + 10 x 20-byte sorted records = 204 bytes total.
+; ============================================================================
+mpm_his_buf:
+        ds.b    204
+
+; Compute simple additive/rotate checksum in d0.l over 200 bytes at a0
+mpm_his_crc_calc:
+        movem.l d1-d2/a0,-(a7)
+        moveq   #0,d0
+        moveq   #49,d2                  ; 50 longs = 200 bytes
+.hc_lp:
+        rol.l   #3,d0
+        move.l  (a0)+,d1
+        eor.l   d1,d0
+        add.l   d1,d0
+        dbra    d2,.hc_lp
+        movem.l (a7)+,d1-d2/a0
+        rts
+
+; Pack current top-10 sorted records (via prof0_base+$82d8) into mpm_his_buf+4
+mpm_his_pack:
+        movem.l d0-d1/a0-a3,-(a7)
+        lea     mpm_his_buf(pc),a1
+        move.l  #'MPHS',(a1)+
+        movea.l cfg_prof0_base(pc),a0
+        movea.l a0,a2
+        adda.l  #$82d8,a2               ; sorted pointer table (0..9)
+        moveq   #9,d0
+.hp_rec:
+        movea.l (a2)+,a3
+        moveq   #4,d1                   ; 5 longs = 20 bytes
+.hp_cp:
+        move.l  (a3)+,(a1)+
+        dbra    d1,.hp_cp
+        dbra    d0,.hp_rec
+        movem.l (a7)+,d0-d1/a0-a3
+        rts
+
+; Load MARIARTI.HIS into prof0_base + $081fc at boot (safe if missing/corrupt)
+mpm_load_hiscores:
+        movem.l d0-d7/a0-a6,-(a7)
+        clr.w   -(a7)
+        pea     fn_hiscore(pc)
+        move.w  #$3d,-(a7)              ; Fopen("MARIARTI.HIS", 0)
+        trap    #1
+        addq.l  #8,a7
+        tst.l   d0
+        bmi.s   .lh_baseline
+        move.w  d0,d6
+        pea     mpm_his_buf(pc)
+        move.l  #204,-(a7)
+        move.w  d6,-(a7)
+        move.w  #$3f,-(a7)              ; Fread
+        trap    #1
+        lea     12(a7),a7
+        move.l  d0,d5
+        move.w  d6,-(a7)
+        move.w  #$3e,-(a7)              ; Fclose
+        trap    #1
+        addq.l  #4,a7
+        cmp.l   #204,d5
+        bne.s   .lh_baseline
+        lea     mpm_his_buf(pc),a0
+        cmp.l   #'MPHS',(a0)+
+        bne.s   .lh_baseline
+        movea.l cfg_prof0_base(pc),a1
+        adda.l  #$81fc,a1
+        moveq   #49,d0                  ; copy 200 bytes (10 x 20 B)
+.lh_cp:
+        move.l  (a0)+,(a1)+
+        dbra    d0,.lh_cp
+.lh_baseline:
+        bsr.w   mpm_his_pack
+        lea     mpm_his_buf+4(pc),a0
+        bsr.w   mpm_his_crc_calc
+        lea     mpm_his_crc(pc),a1
+        move.l  d0,(a1)
+        movem.l (a7)+,d0-d7/a0-a6
+        rts
+
+; High-score sort hook (replaces rel 0x80f6: bsr.w $8306; bsr.w $79ba)
+mpm_hiscore_hook:
+        movea.l cfg_prof0_base(pc),a0
+        adda.l  #$8306,a0
+        jsr     (a0)                    ; run original top-10 sort
+        movem.l d0-d7/a0-a6,-(a7)
+        bsr.w   mpm_his_pack
+        lea     mpm_his_buf+4(pc),a0
+        bsr.w   mpm_his_crc_calc
+        cmp.l   mpm_his_crc(pc),d0
+        beq.s   .hs_no_save
+        lea     mpm_his_crc(pc),a1
+        move.l  d0,(a1)
+        bset.b  #5,$fffffa15.w          ; ensure Timer C enabled for GEMDOS/FDC
+        clr.w   -(a7)
+        pea     fn_hiscore(pc)
+        move.w  #$3c,-(a7)              ; Fcreate("MARIARTI.HIS", 0)
+        trap    #1
+        addq.l  #8,a7
+        tst.l   d0
+        bmi.s   .hs_no_save             ; ignore errors (e.g. write-protected floppy)
+        move.w  d0,d6
+        pea     mpm_his_buf(pc)
+        move.l  #204,-(a7)
+        move.w  d6,-(a7)
+        move.w  #$40,-(a7)              ; Fwrite
+        trap    #1
+        lea     12(a7),a7
+        move.w  d6,-(a7)
+        move.w  #$3e,-(a7)              ; Fclose
+        trap    #1
+        addq.l  #4,a7
+.hs_no_save:
+        movem.l (a7)+,d0-d7/a0-a6
+        movea.l cfg_prof0_base(pc),a0
+        jsr     $79ba(a0)               ; run original clear/finish
+        movea.l cfg_prof0_base(pc),a0
+        adda.l  #$80fe,a0
+        jmp     (a0)
+
+; ============================================================================
+; Phase 6 (v1.1): Pause Key Check Hook (replaces rel 0x97f4: tst.b $01e9.l)
+; Sets CCR Z=0 (bne) to enter Pause on either F1 or JagPad Pause edge.
+; ============================================================================
+mpm_pause_key_hook:
+        move.l  a0,-(a7)
+        movea.l cfg_prof0_base(pc),a0
+        tst.b   $01e9(a0)               ; F1 pressed?
+        bne.s   .pk_yes
+        lea     mpm_jp_pause_trig(pc),a0
+        tst.b   (a0)                    ; JagPad Pause triggered?
+        bne.s   .pk_yes_jp
+        movea.l (a7)+,a0
+        bra.s   .pk_ret_no
+.pk_yes_jp:
+        sf.b    (a0)
+.pk_yes:
+        movea.l (a7)+,a0
+        subq.l  #4,a7
+        move.l  a0,-(a7)
+        movea.l cfg_prof0_base(pc),a0
+        adda.l  #$97fa,a0
+        move.l  a0,4(a7)
+        movea.l (a7)+,a0
+        move.w  #0,ccr                  ; Z=0 -> bne.w $998a enters Pause!
+        rts
+.pk_ret_no:
+        subq.l  #4,a7
+        move.l  a0,-(a7)
+        movea.l cfg_prof0_base(pc),a0
+        adda.l  #$97fa,a0
+        move.l  a0,4(a7)
+        movea.l (a7)+,a0
+        move.w  #4,ccr                  ; Z=1 -> skip Pause!
+        rts
+
+; ============================================================================
+; Phase 6 (v1.1): In-Game Pause Lab Map Overlay (replaces rel 0x998a)
+; Draws live blueprint tilemap, viewport outline, blinking player dot,
+; 5-lab shutdown indicators, and key legend directly on displayed scroll buf.
+; ============================================================================
+mpm_pause_hook:
+        move.w  mpm_scroll_active(pc),d0
+        bne.s   .pm_scroll
+        movea.l cfg_prof0_base(pc),a5
+        lea     $6ba0(a5),a0
+        adda.l  #$9990,a5
+        jmp     (a5)
+
+.pm_scroll:
+        st.b    $c4(a6)                 ; freeze gameplay / enemy motion
+        movem.l d0-d7/a0-a6,-(a7)
+
+        ; Wait 1 VBL so displayed buffer & camera settle completely
+        move.w  $1a4(a6),d0
+.pm_w1: cmp.w   $1a4(a6),d0
+        beq.s   .pm_w1
+
+        ; Compute displayed buffer pointer & viewport x origin (vx = cam_x % 352)
+        move.w  mpm_disp_cam_x(pc),d0
+        bsr.w   mpm_mod352
+        move.w  d0,d7                   ; d7 = vx (0..351)
+        bsr.w   mpm_get_disp_sbuf       ; a0 = displayed 704x145 scroll buffer
+
+        ; Panel frame: x=[vx+32 .. vx+287] (w=256), y=[6 .. 137] (h=132)
+        move.w  d7,d0
+        addi.w  #32,d0
+        moveq   #6,d1
+        move.w  #256,d2
+        move.w  #132,d3
+        moveq   #0,d4                   ; solid black interior
+        bsr.w   map_fill_rect
+
+        ; Outer yellow border (color 10)
+        move.w  d7,d0
+        addi.w  #32,d0
+        moveq   #6,d1
+        move.w  #256,d2
+        moveq   #10,d4
+        bsr.w   map_hline
+        move.w  #137,d1
+        bsr.w   map_hline
+        move.w  d7,d0
+        addi.w  #32,d0
+        moveq   #6,d1
+        move.w  #132,d3
+        moveq   #10,d4
+        bsr.w   map_vline
+        move.w  d7,d0
+        addi.w  #287,d0
+        bsr.w   map_vline
+
+        ; Header & footer divider lines
+        move.w  d7,d0
+        addi.w  #33,d0
+        moveq   #15,d1
+        move.w  #254,d2
+        moveq   #10,d4
+        bsr.w   map_hline
+        moveq   #118,d1
+        bsr.w   map_hline
+
+        ; Use SCROLL_STRIDE (352) for sc_draw_str
+        lea     mpm_map_stride(pc),a1
+        move.w  #SCROLL_STRIDE,(a1)
+
+        ; Draw "lab map" at (vx+40, 8)
+        lea     map_title_str(pc),a3
+        move.w  d7,d5
+        addi.w  #40,d5
+        moveq   #8,d6
+        moveq   #10,d4
+        bsr.w   sc_draw_str
+
+        ; Draw "labs:" + 5 shutdown boxes (solid = shut down, hollow = open)
+        lea     map_labs_str(pc),a3
+        move.w  d7,d5
+        addi.w  #188,d5
+        moveq   #8,d6
+        moveq   #10,d4
+        bsr.w   sc_draw_str
+
+        movea.l cfg_prof0_base(pc),a5
+        movea.l a5,a4
+        adda.l  #$8876,a4               ; 5 lab shutdown flag words
+        moveq   #4,d6                   ; 5 labs (0..4)
+        move.w  d7,d5
+        addi.w  #224,d5
+.pm_lab_lp:
+        move.w  d5,d0
+        moveq   #8,d1
+        moveq   #6,d2
+        moveq   #5,d3
+        tst.w   (a4)+
+        bne.s   .pm_lab_done
+        ; Open lab: hollow yellow outline
+        moveq   #10,d4
+        bsr.w   map_hline
+        moveq   #12,d1
+        bsr.w   map_hline
+        moveq   #8,d1
+        moveq   #5,d3
+        bsr.w   map_vline
+        move.w  d5,d0
+        addq.w  #5,d0
+        bsr.w   map_vline
+        bra.s   .pm_lab_nx
+.pm_lab_done:
+        ; Shut down lab: solid yellow fill
+        moveq   #10,d4
+        bsr.w   map_fill_rect
+.pm_lab_nx:
+        addi.w  #10,d5
+        dbra    d6,.pm_lab_lp
+
+        ; Legend lines (y=121 and y=129)
+        lea     audio_hint_str(pc),a3
+        move.w  d7,d5
+        addi.w  #104,d5
+        moveq   #121,d6
+        moveq   #10,d4
+        bsr.w   sc_draw_str
+
+        lea     map_legend2_str(pc),a3
+        move.w  d7,d5
+        addi.w  #101,d5
+        move.w  #129,d6
+        moveq   #10,d4
+        bsr.w   sc_draw_str
+
+        ; Restore sc_glyph stride back to 160 immediately
+        lea     mpm_map_stride(pc),a1
+        move.w  #160,(a1)
+
+        ; ---- Render Live Tilemap Blueprint inside (vx+40, 18, 240, 96) ----
+        movea.l $1be(a6),a5             ; room struct
+        move.l  $14(a5),d4              ; map_w (tiles)
+        move.l  $18(a5),d5              ; map_h (tiles)
+        tst.w   d4
+        ble.w   .pm_no_map
+        tst.w   d5
+        ble.w   .pm_no_map
+
+        ; tw = min(4, max(1, 240 / map_w))
+        move.l  #240,d0
+        divu.w  d4,d0
+        tst.w   d0
+        bne.s   .tw_nz
+        moveq   #1,d0
+.tw_nz: cmp.w   #4,d0
+        ble.s   .tw_ok
+        moveq   #4,d0
+.tw_ok: move.w  d0,-(a7)                ; stack: (a7)=tw
+
+        ; th = min(4, max(1, 96 / map_h))
+        move.l  #96,d0
+        divu.w  d5,d0
+        tst.w   d0
+        bne.s   .th_nz
+        moveq   #1,d0
+.th_nz: cmp.w   #4,d0
+        ble.s   .th_ok
+        moveq   #4,d0
+.th_ok: move.w  d0,-(a7)                ; stack: (a7)=th, 2(a7)=tw
+
+        ; Centering origin: ox = vx + 40 + (240 - map_w*tw)/2, oy = 18 + (96 - map_h*th)/2
+        move.w  d4,d0
+        mulu.w  2(a7),d0                ; map_w * tw
+        move.w  #240,d1
+        sub.w   d0,d1
+        lsr.w   #1,d1
+        add.w   d7,d1
+        addi.w  #40,d1
+        move.w  d1,-(a7)                ; stack: (a7)=ox, 2(a7)=th, 4(a7)=tw
+
+        move.w  d5,d0
+        mulu.w  2(a7),d0                ; map_h * th
+        move.w  #96,d1
+        sub.w   d0,d1
+        lsr.w   #1,d1
+        addi.w  #18,d1
+        move.w  d1,-(a7)                ; stack: (a7)=oy, 2(a7)=ox, 4(a7)=th, 6(a7)=tw
+
+        ; Draw each tile from room map_data (6 bytes/cell, type word at +2)
+        movea.l a5,a4
+        adda.l  $0c(a5),a4              ; map_data
+        moveq   #0,d6                   ; row = 0
+.pm_row_lp:
+        cmp.w   d5,d6
+        bge.s   .pm_tiles_done
+        move.w  (a7),d1                 ; oy
+        move.w  d6,d0
+        mulu.w  4(a7),d0                ; row * th
+        add.w   d0,d1
+        move.w  d1,-(a7)                ; save py at (a7)
+        moveq   #0,d7                   ; col = 0
+.pm_col_lp:
+        cmp.w   d4,d7
+        bge.s   .pm_col_done
+        move.w  2(a4),d0                ; tile type word
+        addq.l  #6,a4
+        beq.s   .pm_col_nx
+        ; Choose color: 1 (solid floor/wall) -> color 15; >=2 (interactive/ladder/hazard) -> color 3
+        cmp.w   #1,d0
+        beq.s   .pm_c_solid
+        moveq   #3,d0
+        bra.s   .pm_c_draw
+.pm_c_solid:
+        moveq   #15,d0
+.pm_c_draw:
+        movem.l d4-d5,-(a7)
+        move.w  d0,d4
+        move.w  12(a7),d0               ; ox (shifted by 2+8=10? py=2B, d4-d5=8B -> 2+8+2=12)
+        move.w  d7,d1
+        mulu.w  16(a7),d1               ; col * tw (6+2+8=16)
+        add.w   d1,d0
+        move.w  8(a7),d1                ; py
+        move.w  16(a7),d2               ; tw
+        move.w  14(a7),d3               ; th
+        bsr.w   map_fill_rect
+        movem.l (a7)+,d4-d5
+.pm_col_nx:
+        addq.w  #1,d7
+        bra.s   .pm_col_lp
+.pm_col_done:
+        addq.l  #2,a7                   ; drop py
+        addq.w  #1,d6
+        bra.s   .pm_row_lp
+.pm_tiles_done:
+        ; Restore local frame: (a7)=oy, 2(a7)=ox, 4(a7)=th, 6(a7)=tw
+        ; Draw viewport rectangle outline (20 x 9 tiles) in color 15
+        move.w  mpm_disp_cam_x(pc),d0
+        lsr.w   #4,d0                   ; vx_tile
+        mulu.w  6(a7),d0
+        add.w   2(a7),d0                ; x0 = ox + vx_tile * tw
+        move.w  $19a(a6),d1
+        lsr.w   #4,d1                   ; vy_tile
+        mulu.w  4(a7),d1
+        add.w   (a7),d1                 ; y0 = oy + vy_tile * th
+        moveq   #20,d2
+        mulu.w  6(a7),d2                ; w = 20 * tw
+        moveq   #9,d3
+        mulu.w  4(a7),d3                ; h = 9 * th
+        moveq   #15,d4
+        movem.l d0-d3,-(a7)
+        bsr.w   map_hline               ; top
+        move.w  6(a7),d1
+        add.w   14(a7),d1
+        subq.w  #1,d1
+        bsr.w   map_hline               ; bottom
+        movem.l (a7)+,d0-d3
+        movem.l d0-d3,-(a7)
+        bsr.w   map_vline               ; left
+        move.w  2(a7),d0
+        add.w   10(a7),d0
+        subq.w  #1,d0
+        bsr.w   map_vline               ; right
+        movem.l (a7)+,d0-d3
+
+        ; Compute blinking 4x4 player dot position (d5=dot_x, d6=dot_y)
+        move.w  mpm_disp_cam_x(pc),d0
+        add.w   $19c(a6),d0
+        addi.w  #16,d0
+        lsr.w   #4,d0
+        mulu.w  6(a7),d0
+        add.w   2(a7),d0
+        subq.w  #1,d0
+        move.w  d0,d5                   ; dot_x
+
+        move.w  $19a(a6),d1
+        add.w   $19e(a6),d1
+        addi.w  #16,d1
+        lsr.w   #4,d1
+        mulu.w  4(a7),d1
+        add.w   (a7),d1
+        subq.w  #1,d1
+        move.w  d1,d6                   ; dot_y
+
+        addq.l  #8,a7                   ; drop oy, ox, th, tw
+        bra.s   .pm_wait_rel
+
+.pm_no_map:
+        moveq   #0,d5
+        moveq   #0,d6
+
+.pm_wait_rel:
+        ; Debounce entering F1 / JagPad Pause release
+        movea.l cfg_prof0_base(pc),a5
+        lea     mpm_jp_pause_trig(pc),a1
+        sf.b    (a1)
+.pm_deb:
+        tst.b   $01e9(a5)
+        bne.s   .pm_deb
+
+        ; Blink player dot every 16 VBLs until F2, F1, or JagPad Pause
+        moveq   #1,d4                   ; 1 = dot visible (yellow 10)
+        move.w  $1a4(a6),d7             ; last toggle VBL counter
+.pm_loop:
+        tst.w   d5
+        beq.s   .pm_no_dot
+        move.w  d5,d0
+        move.w  d6,d1
+        moveq   #4,d2
+        moveq   #4,d3
+        move.w  d4,-(a7)
+        tst.w   d4
+        beq.s   .pm_dot_clr
+        moveq   #10,d4
+.pm_dot_clr:
+        bsr.w   map_fill_rect
+        move.w  (a7)+,d4
+.pm_no_dot:
+        ; Poll exit keys while checking 16-VBL blink timer
+.pm_poll:
+        tst.b   $01ea(a5)               ; F2 = resume
+        bne.s   .pm_exit
+        tst.b   $01e9(a5)               ; F1 = resume
+        bne.s   .pm_exit_wait
+        lea     mpm_jp_pause_trig(pc),a1
+        tst.b   (a1)                    ; JagPad Pause = resume
+        bne.s   .pm_exit_jp
+        move.w  $1a4(a6),d0
+        sub.w   d7,d0
+        cmp.w   #16,d0
+        blt.s   .pm_poll
+        move.w  $1a4(a6),d7
+        eori.w  #1,d4
+        bra.s   .pm_loop
+
+.pm_exit_jp:
+        lea     mpm_jp_pause_trig(pc),a1
+        sf.b    (a1)
+        bra.s   .pm_exit
+.pm_exit_wait:
+        tst.b   $01e9(a5)
+        bne.s   .pm_exit_wait
+.pm_exit:
+        ; Fully redraw all 3 scroll buffers cleanly from room tiles
+        bsr.w   mpm_fill_scroll_band
+        movem.l (a7)+,d0-d7/a0-a6
+        sf.b    $c4(a6)                 ; unfreeze gameplay
+        clr.l   $102(a6)                ; redraw room name in HUD
+        movea.l cfg_prof0_base(pc),a5
+        adda.l  #$99aa,a5               ; bra.w $97f4
+        jmp     (a5)
+
+; ---- Minimal 4bpp Scroll-Buffer Drawing Helpers (stride = SCROLL_STRIDE 352) ----
+; map_hline: a0=buf, d0.w=x, d1.w=y, d2.w=w, d4.w=color. Preserves all regs.
+map_hline:
+        movem.l d0-d3,-(a7)
+        moveq   #1,d3
+        bsr.s   map_fill_rect
+        movem.l (a7)+,d0-d3
+        rts
+
+; map_vline: a0=buf, d0.w=x, d1.w=y, d3.w=h, d4.w=color. Preserves all regs.
+map_vline:
+        movem.l d0-d3,-(a7)
+        moveq   #1,d2
+        bsr.s   map_fill_rect
+        movem.l (a7)+,d0-d3
+        rts
+
+; map_fill_rect: a0=buf, d0.w=x, d1.w=y, d2.w=w, d3.w=h, d4.w=color (0..15).
+; Fast word-chunked 4bpp fill using SCROLL_STRIDE (352 B). Preserves all regs.
+map_fill_rect:
+        movem.l d0-d7/a0-a3,-(a7)
+        tst.w   d2
+        ble.w   .fr_done
+        tst.w   d3
+        ble.w   .fr_done
+        cmp.w   #144,d1
+        bhs.w   .fr_done
+        ; Clip height to scanline 143
+        move.w  d1,d5
+        add.w   d3,d5
+        cmp.w   #144,d5
+        ble.s   .fr_hok
+        move.w  #144,d3
+        sub.w   d1,d3
+        ble.w   .fr_done
+.fr_hok:
+        ; Start row ptr a2 = a0 + y*352 + (x>>4)*8 (adda.l because y*352 can exceed 32767!)
+        move.w  d1,d5
+        mulu.w  #SCROLL_STRIDE,d5
+        movea.l a0,a2
+        adda.l  d5,a2
+        move.w  d0,d5
+        andi.w  #$fff0,d5
+        lsr.w   #1,d5
+        adda.w  d5,a2
+        ; Compute end pixel x1 = x + w - 1, word span
+        move.w  d0,d6
+        add.w   d2,d6
+        subq.w  #1,d6                   ; x1
+        move.w  d0,d5
+        lsr.w   #4,d5                   ; w0
+        move.w  d6,d7
+        lsr.w   #4,d7                   ; w1
+        sub.w   d5,d7                   ; d7 = word count - 1 (0 = single word)
+        ; Left mask = $ffff >> (x & 15)
+        andi.w  #15,d0
+        moveq   #-1,d5
+        lsr.w   d0,d5                   ; d5 = left mask
+        ; Right mask = $ffff << (15 - (x1 & 15))
+        andi.w  #15,d6
+        moveq   #15,d0
+        sub.w   d6,d0
+        moveq   #-1,d6
+        lsl.w   d0,d6                   ; d6 = right mask
+        ; Precompute plane fill pattern words (d4 bits 0..3) — store on stack via a3
+        tst.w   d7
+        bne.s   .fr_multi
+        and.w   d6,d5                   ; single-word rect: combine masks
+.fr_multi:
+        subq.w  #1,d3                   ; h - 1 for dbra
+.fr_row:
+        movea.l a2,a1
+        move.w  d4,d0
+        move.w  d5,d1
+        bsr.s   .fr_word
+        tst.w   d7
+        beq.s   .fr_next_row
+        move.w  d7,d2
+        subq.w  #2,d2                   ; middle full words - 1
+        bmi.s   .fr_last_word
+.fr_mid:
+        move.w  d2,-(a7)
+        move.w  d4,d0
+        moveq   #-1,d1
+        bsr.s   .fr_word
+        move.w  (a7)+,d2
+        dbra    d2,.fr_mid
+.fr_last_word:
+        move.w  d4,d0
+        move.w  d6,d1
+        bsr.s   .fr_word
+.fr_next_row:
+        adda.w  #SCROLL_STRIDE,a2
+        dbra    d3,.fr_row
+.fr_done:
+        movem.l (a7)+,d0-d7/a0-a3
+        rts
+
+; Write masked color d0.w (0..15) with mask d1.w to 4 planes at (a1)+
+.fr_word:
+        move.w  d1,d2
+        not.w   d2
+        btst    #0,d0
+        beq.s   .fw0
+        or.w    d1,(a1)+
+        bra.s   .fw1
+.fw0:   and.w   d2,(a1)+
+.fw1:   btst    #1,d0
+        beq.s   .fw2
+        or.w    d1,(a1)+
+        bra.s   .fw3
+.fw2:   and.w   d2,(a1)+
+.fw3:   btst    #2,d0
+        beq.s   .fw4
+        or.w    d1,(a1)+
+        bra.s   .fw5
+.fw4:   and.w   d2,(a1)+
+.fw5:   btst    #3,d0
+        beq.s   .fw6
+        or.w    d1,(a1)+
+        rts
+.fw6:   and.w   d2,(a1)+
         rts

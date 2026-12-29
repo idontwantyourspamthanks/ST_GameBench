@@ -149,8 +149,8 @@ def main() -> int:
     payload.extend(b"\x00" * (pad_len - len(payload)))
     payload_off = text_sz  # appended immediately after PROF0 text
 
-    # Fill payload config header at +$50..+$54 (+$4c is mpm_input_hook)
-    struct.pack_into(">I", payload, 0x54, payload_off)
+    # Fill payload config header at +$5c..+$60 (+$58 is mpm_pause_key_hook)
+    struct.pack_into(">I", payload, 0x60, payload_off)
 
     # 1) Un-relocate all 1,009 PROF0 entries by subtracting MEDWAY_BASE ($10420)
     #    and shift any BSS reference (>= text_sz) forward by +pad_len.
@@ -294,6 +294,22 @@ def main() -> int:
     text[0x20D4:0x20DC] = b"\x4e\xf9" + struct.pack(">I", payload_off + 0x4C) + b"\x4e\x71"
     reloc_set.add(0x20D6)
     reloc_set.discard(0x20D8)  # overwritten $0231 pointer
+
+    # 7) Phase 6 (v1.1): Pause Lab Map overlay, JagPad Pause key, & Persistent High Scores
+    #    - rel 0x998a..0x9990 (Pause entry: lea $6ba0.l,a0 = 6 bytes)
+    assert text[0x998A:0x9990] == bytes.fromhex("41f900006ba0"), text[0x998A:0x9990].hex()
+    text[0x998A:0x9990] = b"\x4e\xf9" + struct.pack(">I", payload_off + 0x50)
+    assert 0x998C in reloc_set
+
+    #    - rel 0x80f6..0x80fe (High-score sort + clear: bsr.w $8306; bsr.w $79ba = 8 bytes)
+    assert text[0x80F6:0x80FE] == bytes.fromhex("6100020c6100f8bc"), text[0x80F6:0x80FE].hex()
+    text[0x80F6:0x80FE] = b"\x4e\xf9" + struct.pack(">I", payload_off + 0x54) + b"\x4e\x71"
+    reloc_set.add(0x80F8)
+
+    #    - rel 0x97f4..0x97fa (F1 Pause key check: tst.b $01e9.l = 6 bytes)
+    assert text[0x97F4:0x97FA] == bytes.fromhex("4a39000001e9"), text[0x97F4:0x97FA].hex()
+    text[0x97F4:0x97FA] = b"\x4e\xf9" + struct.pack(">I", payload_off + 0x58)
+    assert 0x97F6 in reloc_set
 
     # Assemble updated GEMDOS PRG
     new_text = bytes(text) + bytes(payload)

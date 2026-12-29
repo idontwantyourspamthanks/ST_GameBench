@@ -11,7 +11,7 @@ Tests:
        - B1: Remove DMMAP.DAT, keep DMGAME.DAT -> RESUME succeeds cleanly, old map cleared
        - B2: Corrupt game_tick in DMMAP.DAT header -> RESUME discards sidecar cleanly
   C. Standalone 8 MB ACSI .vhd Cold Boot + Hard Crash-Kill Durability (fsck.fat):
-       - Build build/DungeonMaster_v1.0.vhd using HDDRIVER + FAT16 BGM (make_game_vhds pattern)
+       - Build build/DungeonMaster_v2.0.vhd using HDDRIVER + FAT16 BGM (make_game_vhds pattern)
        - Boot 4 MB STE TOS 1.62 with --gemdos-drive skip --acsi 0=... --fast-boot no
        - Walk, resurrect HALK, pin (7,9)=2, Save in-game, wait 2 s, SIGKILL Hatari!
        - Run fsck.fat -n on partition offset 1024 -> 0 errors, mdir shows DMGAME.DAT + DMMAP.DAT
@@ -35,7 +35,7 @@ GAME_DIR = Path(__file__).resolve().parent.parent
 BENCH = GAME_DIR.parent.parent.parent
 HD_ASSETS = BENCH / "hd"
 BUILD_HD = GAME_DIR / "build" / "hd"
-VHD_PATH = GAME_DIR / "build" / "DungeonMaster_v1.0.vhd"
+VHD_PATH = GAME_DIR / "build" / "DungeonMaster_v2.0.vhd"
 DUMP_DIR = GAME_DIR / "work" / "dumps"
 DUMP_DIR.mkdir(parents=True, exist_ok=True)
 
@@ -197,7 +197,7 @@ def wait_dm_ready(h: Hatari, machine: str = "ste", vhd: bool = False) -> int:
     h.keypress(57); time.sleep(6)
     h.keypress(57); time.sleep(12 if not vhd else 16)
     magic = b""
-    for i in range(20):
+    for i in range(30):
         try:
             magic = read_bytes(h, 0x0BDFF8, 4)
         except RuntimeError:
@@ -205,12 +205,12 @@ def wait_dm_ready(h: Hatari, machine: str = "ste", vhd: bool = False) -> int:
             continue
         if magic in (b"DMMP", b"DMMF"):
             break
-        if i in (2, 5, 8, 12):
+        if i in (2, 5, 8, 12, 16, 20):
             h.keypress(57)
         time.sleep(2.0)
     assert magic == b"DMMP", f"Expected b'DMMP', got {magic!r}"
     dm_base = read_u32(h, 0x0BDFFC)
-    a4 = read_u32(h, dm_base + 0x0B0C)
+    a4 = dm_base + 0x27C58
     # Wait for Entrance screen (pl == 0xFF) or active play (pl < 14 and tick > 0)
     for _ in range(35):
         pl = read_u16(h, a4 - 0x2BB8)
@@ -575,7 +575,7 @@ def test_vhd_crash_durability() -> None:
             finally:
                 h.close()
 
-        # Restore clean VHD (no test save files baked into build/DungeonMaster_v1.0.vhd)
+        # Restore clean VHD (no test save files baked into build/DungeonMaster_v2.0.vhd)
         build_dm_vhd(VHD_PATH)
     finally:
         shutil.rmtree(empty_dir, ignore_errors=True)

@@ -74,6 +74,101 @@ STE_PAL_WORDS = tuple(
 
 STE_PAL_RGB8 = tuple((r * 17, g * 17, b * 17) for r, g, b in STE_PAL_RGB15)
 
+# Per-level 12-bit STE palettes (1..5):
+# Keep shared HUD & character sprite indices (0, 3, 8, 10, 11, 13, 14, 15) consistent
+# across every mission while tuning environment registers (1, 2, 4, 5, 6, 7, 9, 12)
+# to match each arcade stage's distinct atmosphere!
+STE_LEVEL_PAL_RGB15: dict[int, tuple[tuple[int, int, int], ...]] = {
+    # Mission 1 — Slums (identical to STE_PAL_RGB15 so M1 & perf-ste stay locked)
+    1: STE_PAL_RGB15,
+    # Mission 2 — Industrial Factory (cool steel greys, vivid chain-link green, rust shadow)
+    2: (
+        (0, 0, 0),      #  0: black
+        (9, 6, 3),      #  1: warm crate/skin shadow
+        (10, 11, 12),   #  2: cool pale factory steel
+        (15, 11, 8),    #  3: light skin
+        (12, 8, 4),     #  4: mid skin / wooden crates
+        (14, 2, 1),     #  5: bright red / alerts
+        (0, 6, 3),      #  6: deep factory fence green
+        (5, 6, 7),      #  7: slate steel blue-grey
+        (15, 12, 0),    #  8: bright hazard stripe yellow
+        (2, 12, 5),     #  9: crisp chain-link emerald
+        (1, 1, 1),      # 10: crisp near-black outline ($0888)
+        (15, 15, 15),   # 11: pure white
+        (7, 4, 2),      # 12: industrial dark rust
+        (3, 6, 13),     # 13: Billy blue
+        (10, 2, 1),     # 14: deep burgundy
+        (13, 3, 1),     # 15: bright brick / red accent
+    ),
+    # Mission 3 — Forest / Woods (rich woodland emerald, bark brown, cool stream rock)
+    3: (
+        (0, 0, 0),      #  0: black
+        (9, 5, 2),      #  1: woodland bark shadow
+        (11, 11, 10),   #  2: pale stone / cloud highlight
+        (15, 11, 8),    #  3: light skin
+        (12, 8, 3),     #  4: warm woodland earth / trunks
+        (14, 2, 1),     #  5: bright red
+        (1, 5, 1),      #  6: deep pine forest green
+        (5, 6, 5),      #  7: mossy grey stone
+        (15, 11, 0),    #  8: sunlit gold
+        (3, 10, 2),     #  9: rich forest moss green
+        (1, 1, 1),      # 10: crisp near-black outline ($0888)
+        (15, 15, 15),   # 11: pure white
+        (6, 3, 1),      # 12: dark bark / soil shadow
+        (3, 6, 13),     # 13: Billy blue / stream highlight
+        (10, 2, 1),     # 14: deep burgundy
+        (13, 3, 1),     # 15: bright red
+    ),
+    # Mission 4 — Cliff / Military Base (twilight slate cliff, teal bridge, crimson sunset)
+    4: (
+        (0, 0, 0),      #  0: black
+        (9, 5, 3),      #  1: warm rock/skin shadow
+        (10, 11, 12),   #  2: cool pale cliff rock
+        (15, 11, 8),    #  3: light skin
+        (11, 8, 4),     #  4: dusty cliff dirt / skin
+        (13, 2, 0),     #  5: moody crimson sunset
+        (1, 6, 4),      #  6: dark teal steel bridge
+        (5, 6, 8),      #  7: twilight slate cliff grey
+        (15, 11, 0),    #  8: bright gold
+        (3, 11, 7),     #  9: bright teal bridge highlight
+        (1, 1, 1),      # 10: crisp near-black outline ($0888)
+        (15, 15, 15),   # 11: pure white
+        (6, 3, 3),      # 12: deep twilight umber
+        (3, 6, 13),     # 13: Billy blue
+        (10, 2, 1),     # 14: deep burgundy
+        (13, 3, 1),     # 15: bright red
+    ),
+    # Mission 5 — Temple / Hideout (warm gilded sandstone, weathered stone, royal crimson carpet)
+    5: (
+        (0, 0, 0),      #  0: black
+        (11, 6, 2),     #  1: warm temple shadow
+        (12, 11, 9),    #  2: warm pale sandstone
+        (15, 11, 8),    #  3: light skin
+        (13, 9, 4),     #  4: gilded ochre sandstone
+        (14, 1, 1),     #  5: royal crimson boss carpet
+        (1, 6, 2),      #  6: deep green
+        (7, 6, 5),      #  7: weathered temple stone
+        (15, 12, 0),    #  8: gilded gold
+        (3, 11, 4),     #  9: bright green
+        (1, 1, 1),      # 10: crisp near-black outline ($0888)
+        (15, 15, 15),   # 11: pure white
+        (7, 3, 1),      # 12: deep temple umber
+        (3, 6, 13),     # 13: Billy blue
+        (10, 1, 1),     # 14: deep crimson shadow
+        (13, 3, 1),     # 15: bright red
+    ),
+}
+
+STE_LEVEL_PAL_WORDS: dict[int, tuple[int, ...]] = {
+    lv: tuple((_nib_to_ste(r) << 8) | (_nib_to_ste(g) << 4) | _nib_to_ste(b) for r, g, b in p)
+    for lv, p in STE_LEVEL_PAL_RGB15.items()
+}
+
+STE_LEVEL_PAL_RGB8: dict[int, tuple[tuple[int, int, int], ...]] = {
+    lv: tuple((r * 17, g * 17, b * 17) for r, g, b in p)
+    for lv, p in STE_LEVEL_PAL_RGB15.items()
+}
+
 
 # Exact 10 DDM.bin sprite color remappers ($14e88..$15194)
 REMAP_BILLY = {12: 8, 14: 13, 15: 13}                        # $15194 (Billy P1)
@@ -153,26 +248,26 @@ MAP_ABOBO = {
     15: 12, # dark red mouth/shadow
 }
 
-# Linda (char[10], pal $ef75)
+# Linda (char[10], true MAME palette $f115 — only character where idx 5 is black outline!)
 # Remappers: Red/Wht ($14ff4): {11:14, 15:11}
 #            Green   ($14f92): {2:9, 7:6, 11:9, 14:6, 15:6}
 MAP_LINDA = {
     0: 0,
     1: 3,   # lt skin
-    2: 4,   # mid skin
-    3: 1,   # dk skin
-    4: 14,  # mid leotard
-    5: 15,  # bright leotard
-    6: 8,   # blonde hair highlight
-    7: 10,  # black outline
-    8: 7,   # dk boot/trim
-    9: 2,   # mid boot/trim
-    10: 11, # white boot/hair highlight
-    11: 14, # dark leotard trim
-    12: 3,  # lt skin highlight
-    13: 12, # hair shadow
-    14: 8,  # mid blonde hair
-    15: 11, # bright white trim
+    2: 3,   # mid-lt skin
+    3: 4,   # mid skin
+    4: 1,   # dk skin shadow
+    5: 10,  # black outline ($f115[5] = 0,0,0)
+    6: 14,  # mid leotard (crimson -> dk green on Green)
+    7: 15,  # bright leotard (bright red -> white on Red/Wht, dk green on Green)
+    8: 14,  # dk leotard shadow
+    9: 7,   # dk boot shadow (dk grey -> dk green on Green)
+    10: 2,  # lt boot (lt grey -> bright green on Green)
+    11: 5,  # red lipstick (unremapped)
+    12: 2,  # silver/white buckle highlight (avoid 11 so $14ff4 keeps it bright)
+    13: 1,  # warm skin/neck shadow
+    14: 4,  # mid blonde hair (warm golden tan)
+    15: 8,  # bright blonde hair (golden yellow)
 }
 
 # Willy (char[2], pal $efb5) — no remappers!
@@ -271,17 +366,17 @@ WALK1_POSES: dict[int, tuple] = {
     18: (0, 24, False, MAP_WALK, "center"),
     19: (0, 25, False, MAP_WALK, "center"),
     20: (0, 30, False, MAP_WALK, "foot"),
-    21: (0, 31, False, MAP_WALK, "foot"),
+    21: (0, 31, True,  MAP_WALK, "foot"),
     # High knee / windup / kneel / dizzy / back idle (22..26)
-    22: (0, 21, False, MAP_WALK, "foot"),
-    23: (0, 47, False, MAP_WALK, "foot"),
-    24: (0, 16, False, MAP_WALK, "foot"),
+    22: (0, 85, False, MAP_WALK, "foot", (3, 4, 5, 6)),
+    23: (0, 86, False, MAP_WALK, "foot", (3, 4, 5, 6)),
+    24: (0, 83, True,  MAP_WALK, "foot", (0, 1, 2, 3)),
     25: (0, 15, False, MAP_WALK, "foot"),
     26: (0, 12, False, MAP_WALK, "foot"),
     # Knocked back / flying / lying (27..31)
-    27: (0, 11, False, MAP_WALK, "center"),
+    27: (0, 11, True,  MAP_WALK, "center"),
     28: (0, 14, False, MAP_WALK, "center"),
-    29: (0, 16, False, MAP_WALK, "foot"),
+    29: (0, 84, True,  MAP_WALK, "foot", (0, 1, 2)),
     30: (0, 100, False, MAP_WALK, "center"),
     31: (0, 101, False, MAP_WALK, "center"),
     # Carrying walk front (32..35)
@@ -313,7 +408,7 @@ WALK2_POSES: dict[int, tuple] = {
     14: (0, 75, False, MAP_WALK, "foot"),    # carry back 1
     15: (0, 76, False, MAP_WALK, "foot"),    # carry back 2
     16: (0, 77, False, MAP_WALK, "foot"),    # carry back 3
-    17: (0, 43, False, MAP_WALK, "center"),  # tucked fall
+    17: (0, 84, False, MAP_WALK, "foot", (0, 1, 2)),  # bent-over victim held in lock
     18: (0, 53, False, MAP_WALK, "center"),  # somersault upside-down
     19: (0, 10, False, MAP_WALK, "center"),  # thrown flying body
 }
@@ -356,7 +451,7 @@ LINDA_POSES: dict[int, tuple] = {
     6:  (10, 17, False, MAP_LINDA, "foot"),  # punch windup
     7:  (10, 29, False, MAP_LINDA, "foot"),  # whip windup
     8:  (10, 11, False, MAP_LINDA, "center"),# knocked down back
-    9:  (10, 12, False, MAP_LINDA, "center"),# lying face down
+    9:  (10, 12, True,  MAP_LINDA, "center"),# lying face down
     10: (10, 19, False, MAP_LINDA, "foot"),  # punch / whip strike
     11: (10, 2,  False, MAP_LINDA, "foot"),  # back idle
     12: (10, 8,  False, MAP_LINDA, "foot"),  # hurt / stagger
@@ -373,7 +468,7 @@ BIGBOSS_POSES: dict[int, tuple] = {
     7:  (2, 1,  False, MAP_WILLY, "foot"),   # walk back 1
     8:  (2, 2,  False, MAP_WILLY, "foot"),   # walk back 2
     9:  (2, 3,  False, MAP_WILLY, "foot"),   # walk back 3
-    10: (2, 14, False, MAP_WILLY, "center"), # knocked down lying
+    10: (2, 14, True,  MAP_WILLY, "center"), # knocked down lying
     11: (2, 16, False, MAP_WILLY, "foot"),   # kneeling
     # 12 (bullet) & 13 (heart) + ending kiss sprites preserved verbatim!
 }
@@ -556,9 +651,17 @@ class MameRom:
             parts.append((dx, dy, tid, tall, xf))
         return parts
 
-    def render_mcu_sprite(self, char_idx: int, frame_idx: int, flip_h: bool = False) -> list[list[int]]:
+    def render_mcu_sprite(
+        self,
+        char_idx: int,
+        frame_idx: int,
+        flip_h: bool = False,
+        part_indices: tuple[int, ...] | None = None,
+    ) -> list[list[int]]:
         """Render assembled MCU metasprite as tight 2D array of raw MAME indices (0..15)."""
         parts = self.decode_mcu_frame(char_idx, frame_idx)
+        if part_indices is not None:
+            parts = [parts[i] for i in part_indices]
         grid: dict[tuple[int, int], int] = {}
         for dx, dy, tid, tall, xf in parts:
             xb = dx - 8
@@ -644,53 +747,213 @@ def read_cuts(ddm: bytes, addr: int) -> list[tuple[int, int, int, int]]:
 
 
 # ============================================================================
-# Outline-preserving crisp pixel-art resizer for indexed sprites
+# Area-weighted perceptual RGB pixel-art resizer (used only for non-1:1 sheets)
 # ============================================================================
-def resample_sprite(src: list[list[int]], target_w: int, target_h: int) -> list[list[int]]:
+def smart_resample(src: list[list[int]], target_w: int, target_h: int) -> list[list[int]]:
+    import math
+
     sh = len(src)
     sw = len(src[0])
     if sw == target_w and sh == target_h:
         return [row[:] for row in src]
-    # Use super-sampled cell voting with outline (index 10) preservation so
-    # 1px dark outlines never vanish when shrinking 62px -> 47px.
+    pal = STE_PAL_RGB8
     out = [[0] * target_w for _ in range(target_h)]
     for oy in range(target_h):
         y0 = oy * sh / target_h
         y1 = (oy + 1) * sh / target_h
-        iy0 = int(y0)
-        iy1 = min(sh, max(iy0 + 1, int(y1 + 0.9999)))
+        iy0 = int(math.floor(y0))
+        iy1 = min(sh, int(math.ceil(y1)))
         for ox in range(target_w):
             x0 = ox * sw / target_w
             x1 = (ox + 1) * sw / target_w
-            ix0 = int(x0)
-            ix1 = min(sw, max(ix0 + 1, int(x1 + 0.9999)))
-            # Exact center pixel sample first
-            cy = min(sh - 1, int((y0 + y1) * 0.5))
-            cx = min(sw - 1, int((x0 + x1) * 0.5))
-            center = src[cy][cx]
-            if center == 10:
+            ix0 = int(math.floor(x0))
+            ix1 = min(sw, int(math.ceil(x1)))
+            tot_w = (y1 - y0) * (x1 - x0)
+            opaq_w = 0.0
+            outl_w = 0.0
+            non_outl_w = 0.0
+            r_sum = g_sum = b_sum = 0.0
+            col_w: dict[int, float] = {}
+            for sy in range(iy0, iy1):
+                wy = min(y1, sy + 1.0) - max(y0, float(sy))
+                if wy <= 0:
+                    continue
+                row = src[sy]
+                for sx in range(ix0, ix1):
+                    wx = min(x1, sx + 1.0) - max(x0, float(sx))
+                    if wx <= 0:
+                        continue
+                    w = wx * wy
+                    c = row[sx]
+                    if c != 0:
+                        opaq_w += w
+                        col_w[c] = col_w.get(c, 0.0) + w
+                        if c == 10:
+                            outl_w += w
+                        else:
+                            non_outl_w += w
+                            r, g, b = pal[c]
+                            r_sum += r * w
+                            g_sum += g * w
+                            b_sum += b * w
+            if opaq_w < 0.45 * tot_w:
+                continue
+            if outl_w >= 0.55 * opaq_w or non_outl_w == 0.0:
                 out[oy][ox] = 10
                 continue
-            # Check cell votes
-            votes: Counter[int] = Counter()
-            has_outline = False
-            for sy in range(iy0, iy1):
-                for sx in range(ix0, ix1):
-                    c = src[sy][sx]
-                    if c != 0:
-                        votes[c] += 1
-                        if c == 10:
-                            has_outline = True
-            if not votes:
-                out[oy][ox] = 0
-            elif center != 0:
-                out[oy][ox] = center
-            elif has_outline and votes[10] >= 1:
-                out[oy][ox] = 10
-            else:
-                out[oy][ox] = votes.most_common(1)[0][0]
-    # Second pass: restore crisp 1px outer silhouette border where ST outline dropped
+            ar = r_sum / non_outl_w
+            ag = g_sum / non_outl_w
+            ab = b_sum / non_outl_w
+            best_c = 10
+            best_score = 1e18
+            for c, cw in col_w.items():
+                if c == 10:
+                    continue
+                r, g, b = pal[c]
+                dr = r - ar
+                dg = g - ag
+                db = b - ab
+                dist = 2 * dr * dr + 4 * dg * dg + 3 * db * db
+                score = dist * (1.25 - 0.5 * (cw / non_outl_w))
+                if score < best_score:
+                    best_score = score
+                    best_c = c
+            out[oy][ox] = best_c
     return out
+
+
+def resample_sprite(src: list[list[int]], target_w: int, target_h: int) -> list[list[int]]:
+    return smart_resample(src, target_w, target_h)
+
+
+def _unpack_pose(entry: tuple) -> tuple[int, int, bool, dict[int, int], str, tuple[int, ...] | None]:
+    if len(entry) == 6:
+        return entry  # type: ignore[return-value]
+    ch, fr, fl, cmap, mode = entry
+    return (ch, fr, fl, cmap, mode, None)
+
+
+def _encode_planar_rect(grid: list[list[int]], ww: int, mh: int) -> bytes:
+    buf = bytearray()
+    for y in range(mh):
+        row = grid[y]
+        for g in range(ww):
+            p0 = p1 = p2 = p3 = 0
+            base_x = g * 16
+            for b in range(16):
+                c = row[base_x + b]
+                if c:
+                    m = 1 << (15 - b)
+                    if c & 1:
+                        p0 |= m
+                    if c & 2:
+                        p1 |= m
+                    if c & 4:
+                        p2 |= m
+                    if c & 8:
+                        p3 |= m
+            buf += struct.pack(">4H", p0, p1, p2, p3)
+    return bytes(buf)
+
+
+# Base descriptor indices in DDM $019e9e table (14 bytes/entry)
+RAW_1TO1_SHEETS = [
+    ("WALK1", WALK1_POSES, 0),
+    ("WALK2", WALK2_POSES, 39),
+    ("BIG1",  BIG1_POSES,  144),
+    ("BIG2",  BIG2_POSES,  161),
+    ("LINDA", LINDA_POSES, 118),
+]
+
+
+def build_1to1_raw_sheets(
+    ddm: bytes,
+    orig_pi1s: dict[str, bytes],
+    mame_zip: Path = MAME_ZIP_PATH,
+) -> tuple[dict[str, tuple[bytes, bytes]], dict[str, list[dict]]]:
+    """Build true 1:1 native MAME planar raw streams & descriptor metadata for core cast.
+
+    Returns:
+      raw_sheets: { 'WALK1.CRU': (raw_planar_bytes, pal32_bytes), ... }
+      sheet_meta: { 'WALK1': [ {new_h, new_ww, new_x_off, new_y_off, xpad, mw}, ... ], ... }
+    """
+    rom = MameRom(mame_zip)
+    raw_sheets: dict[str, tuple[bytes, bytes]] = {}
+    sheet_meta: dict[str, list[dict]] = {}
+    desc_base = 0x19E9E - 0x10000
+
+    for name, pose_map, desc_start in RAW_1TO1_SHEETS:
+        fname = f"{name}.CRU"
+        orig_pi1 = orig_pi1s[fname]
+        pal32 = orig_pi1[2:34]
+        orig_grid = pi1_to_grid(orig_pi1)
+        cuts = read_cuts(ddm, CUT_TABLES[name])
+        raw_buf = bytearray()
+        meta: list[dict] = []
+
+        for cidx, (bx, by, bw, bh) in enumerate(cuts):
+            # Read original ST descriptor (h, w_words, x_off, y_off)
+            d_off = desc_base + (desc_start + cidx) * 14
+            _, old_h, old_w, old_x_off, old_y_off, _ = struct.unpack_from(">IHHhhH", ddm, d_off)
+
+            # Original ST opaque bounding box inside cut box
+            xs = [x - bx for y in range(by, by + bh) for x in range(bx, bx + bw) if orig_grid[y][x] != 0]
+            ys = [y - by for y in range(by, by + bh) for x in range(bx, bx + bw) if orig_grid[y][x] != 0]
+            if xs:
+                st_cx = (min(xs) + max(xs)) // 2
+            else:
+                st_cx = bw // 2
+
+            if cidx in pose_map:
+                mchar, mframe, flip_h, cmap, mode, part_idx = _unpack_pose(pose_map[cidx])
+                mraw = rom.render_mcu_sprite(mchar, mframe, flip_h=flip_h, part_indices=part_idx)
+                mapped = [[cmap.get(c, 0) for c in row] for row in mraw]
+                mh = len(mapped)
+                mw = len(mapped[0])
+                assert mw <= 64, f"{name}[{cidx}] width {mw} > 64px"
+                assert mh <= 127, f"{name}[{cidx}] height {mh} > 127px"
+                ww = (mw + 15) // 16
+                pw = ww * 16
+                if name == "WALK1" and cidx == 0:
+                    # Keep Billy's 14px head (x=3..16) strictly inside word 0 for bottom HUD portraits
+                    xpad = 0
+                else:
+                    xpad = (pw - mw) // 2
+                padded = [[0] * pw for _ in range(mh)]
+                for y in range(mh):
+                    srow = mapped[y]
+                    drow = padded[y]
+                    for x in range(mw):
+                        drow[xpad + x] = srow[x]
+                if mode == "foot":
+                    new_y_off = old_y_off + old_h - mh
+                else:
+                    new_y_off = old_y_off + (old_h - mh) // 2
+                new_x_off = old_x_off + st_cx - (xpad + mw // 2)
+            else:
+                ww = bw // 16
+                mw = bw
+                mh = bh
+                xpad = 0
+                padded = [orig_grid[by + y][bx : bx + bw] for y in range(bh)]
+                new_x_off = old_x_off
+                new_y_off = old_y_off
+
+            assert ww * mh <= 384, f"{name}[{cidx}] words {ww*mh} > DYN_MASK_WORDS(384)"
+            assert ww * mh * 8 <= 2560, f"{name}[{cidx}] bytes {ww*mh*8} > DDM_REMAP_BUF(2560)"
+            raw_buf += _encode_planar_rect(padded, ww, mh)
+            meta.append({
+                "new_h": mh,
+                "new_ww": ww,
+                "new_x_off": new_x_off,
+                "new_y_off": new_y_off,
+                "xpad": xpad,
+                "mw": mw,
+            })
+
+        raw_sheets[fname] = (bytes(raw_buf), pal32)
+        sheet_meta[name] = meta
+    return raw_sheets, sheet_meta
 
 
 def blit_pose_into_box(
@@ -778,9 +1041,10 @@ def build_arcade_sprite_sheets(
         orig_grid = pi1_to_grid(orig_pi1)
         grid = [row[:] for row in orig_grid]
         cuts = read_cuts(ddm, CUT_TABLES[name])
-        for cidx, (mchar, mframe, flip_h, cmap, mode) in pose_map.items():
+        for cidx, pose_entry in pose_map.items():
+            mchar, mframe, flip_h, cmap, mode, part_idx = _unpack_pose(pose_entry)
             bx, by, bw, bh = cuts[cidx]
-            raw = rom.render_mcu_sprite(mchar, mframe, flip_h=flip_h)
+            raw = rom.render_mcu_sprite(mchar, mframe, flip_h=flip_h, part_indices=part_idx)
             mapped = [[cmap.get(c, 0) for c in row] for row in raw]
             # Verify no opaque pixels leaked to index 0
             blit_pose_into_box(grid, orig_grid, bx, by, bw, bh, mapped, mode=mode)
@@ -792,6 +1056,7 @@ def dump_sprite_comparisons(
     orig_pi1s: dict[str, bytes],
     new_pi1s: dict[str, bytes],
     out_dir: Path,
+    ddm: bytes | None = None,
 ) -> None:
     from PIL import Image, ImageDraw
 
@@ -801,29 +1066,68 @@ def dump_sprite_comparisons(
         pal_rgb.append((((w >> 8) & 7) * 36, ((w >> 4) & 7) * 36, (w & 7) * 36))
 
     def render_grid(grid: list[list[int]], remap: dict[int, int] | None = None) -> Image.Image:
-        im = Image.new("RGB", (320, 200))
+        im = Image.new("RGB", (len(grid[0]), len(grid)))
         px = im.load()
         rm = remap or {}
-        for y in range(200):
+        for y in range(len(grid)):
             row = grid[y]
-            for x in range(320):
+            for x in range(len(grid[0])):
                 c = row[x]
                 px[x, y] = pal_rgb[rm.get(c, c)]
         return im
 
-    for name, _ in ALL_SPRITE_SHEETS:
+    rom_cmp = MameRom() if ddm is not None else None
+    raw_1to1_names = {n for n, _, _ in RAW_1TO1_SHEETS}
+
+    for name, pose_map in ALL_SPRITE_SHEETS:
         fname = f"{name}.CRU"
         og = pi1_to_grid(orig_pi1s[fname])
-        ng = pi1_to_grid(new_pi1s[fname])
         im_o = render_grid(og)
-        im_n = render_grid(ng)
-        comp = Image.new("RGB", (644, 218), (32, 32, 48))
-        comp.paste(im_o, (0, 18))
-        comp.paste(im_n, (324, 18))
-        dr = ImageDraw.Draw(comp)
-        dr.text((4, 3), f"{name} ORIGINAL ST", fill=(220, 220, 220))
-        dr.text((328, 3), f"{name} MAME ARCADE (unremapped)", fill=(120, 255, 120))
-        comp.resize((comp.width * 2, comp.height * 2), Image.NEAREST).save(out_dir / f"{name}_cmp.png")
+        if rom_cmp is not None and name in raw_1to1_names:
+            # Render true 1:1 native MAME poses tiled neatly on a wide canvas
+            cuts = read_cuts(ddm, CUT_TABLES[name])
+            tiles = []
+            for cidx in range(len(cuts)):
+                if cidx in pose_map:
+                    mchar, mframe, flip_h, cmap, mode, part_idx = _unpack_pose(pose_map[cidx])
+                    mraw = rom_cmp.render_mcu_sprite(mchar, mframe, flip_h=flip_h, part_indices=part_idx)
+                    tiles.append((cidx, [[cmap.get(c, 0) for c in row] for row in mraw]))
+                else:
+                    bx, by, bw, bh = cuts[cidx]
+                    tiles.append((cidx, [og[by + y][bx : bx + bw] for y in range(bh)]))
+            cols = 10
+            cell_w = max(56, max(len(t[0]) for _, t in tiles) + 6)
+            cell_h = max(72, max(len(t) for _, t in tiles) + 14)
+            rows = (len(tiles) + cols - 1) // cols
+            cw = max(320, cols * cell_w)
+            ch = max(200, rows * cell_h)
+            im_n = Image.new("RGB", (cw, ch), (0, 0, 0))
+            dn = ImageDraw.Draw(im_n)
+            for ti, (cidx, tg) in enumerate(tiles):
+                cx = (ti % cols) * cell_w
+                cy = (ti // cols) * cell_h
+                tim = render_grid(tg)
+                im_n.paste(tim, (cx + (cell_w - tim.width) // 2, cy + cell_h - tim.height - 2))
+                dn.text((cx + 2, cy + 1), f"{cidx:02d}", fill=(160, 180, 200))
+            comp_h = max(im_o.height, im_n.height) + 18
+            comp = Image.new("RGB", (im_o.width + 8 + im_n.width, comp_h), (32, 32, 48))
+            comp.paste(im_o, (0, 18))
+            comp.paste(im_n, (im_o.width + 8, 18))
+            dr = ImageDraw.Draw(comp)
+            dr.text((4, 3), f"{name} ORIGINAL ST", fill=(220, 220, 220))
+            dr.text((im_o.width + 12, 3), f"{name} TRUE 1:1 NATIVE MAME (unremapped)", fill=(120, 255, 120))
+            scale = 2 if comp.width <= 700 else 1
+            comp.resize((comp.width * scale, comp.height * scale), Image.NEAREST).save(out_dir / f"{name}_cmp.png")
+        else:
+            ng = pi1_to_grid(new_pi1s[fname])
+            im_n = render_grid(ng)
+            comp = Image.new("RGB", (644, 218), (32, 32, 48))
+            comp.paste(im_o, (0, 18))
+            comp.paste(im_n, (324, 18))
+            dr = ImageDraw.Draw(comp)
+            dr.text((4, 3), f"{name} ORIGINAL ST", fill=(220, 220, 220))
+            dr.text((328, 3), f"{name} MAME ARCADE (unremapped)", fill=(120, 255, 120))
+            comp.resize((comp.width * 2, comp.height * 2), Image.NEAREST).save(out_dir / f"{name}_cmp.png")
 
     # Remapper gallery: Billy P1 + enemies on WALK1, Green/Brown Abobo on BIG1, Red/Green Linda on LINDA
     w1 = pi1_to_grid(new_pi1s["WALK1.CRU"])
@@ -1045,6 +1349,53 @@ def resolve_votes_into_tiles(
     return replaced
 
 
+# Compact 5x7 uppercase bitmap font for TITLE.CRU credit line
+_FONT_5X7 = {
+    " ": (0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00),
+    ".": (0x00, 0x00, 0x00, 0x00, 0x00, 0x04, 0x04),
+    "_": (0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x1F),
+    "0": (0x0E, 0x11, 0x13, 0x15, 0x19, 0x11, 0x0E),
+    "1": (0x04, 0x0C, 0x04, 0x04, 0x04, 0x04, 0x0E),
+    "A": (0x0E, 0x11, 0x11, 0x1F, 0x11, 0x11, 0x11),
+    "B": (0x1E, 0x11, 0x11, 0x1E, 0x11, 0x11, 0x1E),
+    "C": (0x0E, 0x11, 0x10, 0x10, 0x10, 0x11, 0x0E),
+    "D": (0x1C, 0x12, 0x11, 0x11, 0x11, 0x12, 0x1C),
+    "E": (0x1F, 0x10, 0x10, 0x1E, 0x10, 0x10, 0x1F),
+    "G": (0x0E, 0x11, 0x10, 0x17, 0x11, 0x11, 0x0F),
+    "H": (0x11, 0x11, 0x11, 0x1F, 0x11, 0x11, 0x11),
+    "N": (0x11, 0x19, 0x15, 0x13, 0x11, 0x11, 0x11),
+    "P": (0x1E, 0x11, 0x11, 0x1E, 0x10, 0x10, 0x10),
+    "R": (0x1E, 0x11, 0x11, 0x1E, 0x14, 0x12, 0x11),
+    "V": (0x11, 0x11, 0x11, 0x11, 0x11, 0x0A, 0x04),
+    "Y": (0x11, 0x11, 0x0A, 0x04, 0x04, 0x04, 0x04),
+}
+
+
+def add_title_credit(orig_title_pi1: bytes, text: str = "ENHANCED BY DAD_PRG V1.0") -> bytes:
+    """Stamp a discreet warm-bronze credit cleanly between logo (y<=177) & start prompt (y>=192)."""
+    gr = pi1_to_grid(orig_title_pi1)
+    # 5px glyph + 1px spacing = 6px/char
+    total_w = len(text) * 6 - 1
+    x0 = (320 - total_w) // 2
+    y0 = 181  # occupies y=181..188 (1px shadow at y+1); safe margin above y=192 prompt!
+    fg = 5    # title_pal[5] = $542 warm bronze-gold
+    sh = 7    # title_pal[7] = $320 dark brown drop shadow
+    for i, ch in enumerate(text.upper()):
+        rows = _FONT_5X7.get(ch, _FONT_5X7[" "])
+        gx = x0 + i * 6
+        for ry, bits in enumerate(rows):
+            for rx in range(5):
+                if bits & (1 << (4 - rx)):
+                    # Shadow first (only on empty pixels so glyphs stay crisp)
+                    if gr[y0 + ry + 1][gx + rx + 1] == 0:
+                        gr[y0 + ry + 1][gx + rx + 1] = sh
+        for ry, bits in enumerate(rows):
+            for rx in range(5):
+                if bits & (1 << (4 - rx)):
+                    gr[y0 + ry][gx + rx] = fg
+    return grid_to_pi1(gr, orig_title_pi1[:34])
+
+
 def build_arcade_levels(
     rom: MameRom,
     orig_cru_pi1s: dict[str, bytes],
@@ -1053,13 +1404,14 @@ def build_arcade_levels(
 ) -> tuple[dict[str, bytes], dict[str, int]]:
     """Build pixel-exact, zero-artifact arcade tile upgrades + seam-matched ANIMATE.CRU.
 
-    Only apply 1:1 grid-verified landmarks and repeating brick textures so zero
-    half-tile offsets or shared-tile bleeds can ever appear in gameplay!
+    Uses each mission's own 12-bit STE palette for quantization and only updates
+    verified 1:1 landmarks and clean repeating texture tiles.
     """
     out_pi1s: dict[str, bytes] = {}
     stats: dict[str, int] = {}
 
     # ---- Level 1 (Slums: exact brick texture + VW SCOOP/MOTO + Japanese Kunio-kun) ----
+    p1 = STE_LEVEL_PAL_RGB8[1]
     l1_tiles = slice_pi1_tiles(orig_cru_pi1s["LEVEL11.CRU"], 12) + slice_pi1_tiles(
         orig_cru_pi1s["LEVEL12.CRU"], 8
     )
@@ -1069,13 +1421,12 @@ def build_arcade_levels(
         (52, 5, 7, 5, 38, 6, False),     # VW Beetle SCOOP / MOTO poster (exact 1:1!)
         (67, 0, 5, 2, 66, 0, False),     # Japanese Kunio-kun poster (exact 1:1!)
     ], v1, unique_only=True)
-    # Also map the VW poster's right edge col (x=59) cleanly via unique check
     # Repeating terracotta arcade brick wall (125 & 159 checkerboard, 131 occurrences!)
-    brick_a = quantize_tile_rgb(_tile_flat_to_2d(_extract_mame_tile(c1, 54, 4)), pal_rgb)
-    brick_b = quantize_tile_rgb(_tile_flat_to_2d(_extract_mame_tile(c1, 55, 4)), pal_rgb)
+    brick_a = quantize_tile_rgb(_tile_flat_to_2d(_extract_mame_tile(c1, 54, 4)), p1)
+    brick_b = quantize_tile_rgb(_tile_flat_to_2d(_extract_mame_tile(c1, 55, 4)), p1)
     l1_tiles[125] = brick_a
     l1_tiles[159] = brick_b
-    stats["L1_tiles"] = resolve_votes_into_tiles(l1_tiles, v1, pal_rgb) + 2
+    stats["L1_tiles"] = resolve_votes_into_tiles(l1_tiles, v1, p1) + 2
     out_pi1s["LEVEL11.CRU"] = pack_tiles_to_pi1(l1_tiles[:240], orig_cru_pi1s["LEVEL11.CRU"], 12)
     out_pi1s["LEVEL12.CRU"] = pack_tiles_to_pi1(l1_tiles[240:], orig_cru_pi1s["LEVEL12.CRU"], 8)
 
@@ -1091,21 +1442,40 @@ def build_arcade_levels(
                     anim_grid[ay][ax] = brick_a[dy & 15][dx & 15]
     out_pi1s["ANIMATE.CRU"] = grid_to_pi1(anim_grid, anim_orig[:34])
 
-    # ---- Level 2, 3, 4: keep crisp ST scenery enhanced by the 12-bit STE palette ----
-    # (M2/M3/M4 have half-tile offsets and cross-level LEVEL32 sharing)
-    out_pi1s["LEVEL21.CRU"] = orig_cru_pi1s["LEVEL21.CRU"]
-    out_pi1s["LEVEL22.CRU"] = orig_cru_pi1s["LEVEL22.CRU"]
+    # ---- Level 2 (Industrial Factory: corrugated shutter, green fence, arcade brick wall) ----
+    # preset_idx=2 renders s10 green chain-link fence & s14 dark corrugated steel shutter
+    p2 = STE_LEVEL_PAL_RGB8[2]
+    l2_tiles = slice_pi1_tiles(orig_cru_pi1s["LEVEL21.CRU"], 12) + slice_pi1_tiles(
+        orig_cru_pi1s["LEVEL22.CRU"], 8
+    )
+    c2 = render_mame_canvas(rom, [10, 11, 12, 13, 14, 15, 16, 17, 18, 19], preset_idx=2)
+    l2_shutter = quantize_tile_rgb(_tile_flat_to_2d(_extract_mame_tile(c2, 73, 8)), p2)    # s14 rolling shutter slats
+    l2_fence = quantize_tile_rgb(_tile_flat_to_2d(_extract_mame_tile(c2, 6, 5)), p2)       # s10 green chain-link fence
+    l2_brick_a = quantize_tile_rgb(_tile_flat_to_2d(_extract_mame_tile(c1, 54, 4)), p2)    # textured arcade brick (right wall)
+    l2_brick_b = quantize_tile_rgb(_tile_flat_to_2d(_extract_mame_tile(c1, 55, 4)), p2)
+    l2_tiles[192] = l2_shutter    # 38 occ: rolling garage shutter
+    l2_tiles[15] = l2_fence       # 19 occ: green chain-link diamond fence
+    l2_tiles[282] = l2_brick_a    # 51 occ: right-hand textured brick wall
+    l2_tiles[283] = l2_brick_b    # 15 occ: right-hand textured brick wall alt
+    l2_tiles[303] = l2_brick_a    # 21 occ: right pillar
+    stats["L2_tiles"] = 5
+    out_pi1s["LEVEL21.CRU"] = pack_tiles_to_pi1(l2_tiles[:240], orig_cru_pi1s["LEVEL21.CRU"], 12)
+    out_pi1s["LEVEL22.CRU"] = pack_tiles_to_pi1(l2_tiles[240:], orig_cru_pi1s["LEVEL22.CRU"], 8)
+
+    # ---- Level 3 & 4 (Woods + Cliff/Base — share LEVEL32.CRU cleanly!) ----
+    # Keep ST's smooth rounded foliage/dirt/cliff silhouettes enhanced by M3 emerald & M4 twilight
+    # 12-bit STE palettes, with zero seam mismatch across shared LEVEL32.CRU tiles.
     out_pi1s["LEVEL31.CRU"] = orig_cru_pi1s["LEVEL31.CRU"]
     out_pi1s["LEVEL32.CRU"] = orig_cru_pi1s["LEVEL32.CRU"]
-    stats["L2_tiles"] = 0
     stats["L34_tiles"] = 0
 
     # ---- Level 5 (Temple / Hideout: shaded arcade stone trap-wall brick tid 180) ----
+    p5 = STE_LEVEL_PAL_RGB8[5]
     l5_tiles = slice_pi1_tiles(orig_cru_pi1s["LEVEL51.CRU"], 12) + slice_pi1_tiles(
         orig_cru_pi1s["LEVEL52.CRU"], 8
     )
     c5 = render_mame_canvas(rom, [45, 46, 47, 48, 49, 50], preset_idx=5)
-    l5_brick = quantize_tile_rgb(_tile_flat_to_2d(_extract_mame_tile(c5, 68, 4)), pal_rgb)
+    l5_brick = quantize_tile_rgb(_tile_flat_to_2d(_extract_mame_tile(c5, 68, 4)), p5)
     l5_tiles[180] = l5_brick
     stats["L5_tiles"] = 1
     out_pi1s["LEVEL51.CRU"] = pack_tiles_to_pi1(l5_tiles[:240], orig_cru_pi1s["LEVEL51.CRU"], 12)
@@ -1120,13 +1490,15 @@ def build_all_arcade_cru(
     nw_maps: dict[int, list[int]],
     mame_zip: Path = MAME_ZIP_PATH,
 ) -> tuple[dict[str, bytes], dict[str, int]]:
-    """Build ALL upgraded arcade .CRU Degas PI1 buffers (sprites + levels + ANIMATE)."""
+    """Build ALL upgraded arcade .CRU Degas PI1 buffers (sprites + levels + ANIMATE + TITLE)."""
     rom = MameRom(mame_zip)
     sprites = build_arcade_sprite_sheets(rom, ddm, orig_cru_pi1s)
     levels, lvl_stats = build_arcade_levels(rom, orig_cru_pi1s, nw_maps, STE_PAL_RGB8)
     merged = {}
     merged.update(sprites)
     merged.update(levels)
+    if "TITLE.CRU" in orig_cru_pi1s:
+        merged["TITLE.CRU"] = add_title_credit(orig_cru_pi1s["TITLE.CRU"])
     return merged, lvl_stats
 
 
@@ -1140,7 +1512,6 @@ def dump_level_comparisons(
 
     out_dir.mkdir(parents=True, exist_ok=True)
     orig_pal = [(((w >> 8) & 7) * 36, ((w >> 4) & 7) * 36, (w & 7) * 36) for w in ST_PAL_WORDS]
-    new_pal = list(STE_PAL_RGB8)
 
     def render_map(n: int, pi1s: dict[str, bytes], pal: list[tuple[int, int, int]]) -> Image.Image:
         spec = LEVEL_SPECS[n]
@@ -1166,12 +1537,12 @@ def dump_level_comparisons(
 
     for n in (1, 2, 3, 4, 5):
         im_o = render_map(n, orig_pi1s, orig_pal)
-        im_n = render_map(n, new_pi1s, new_pal)
+        im_n = render_map(n, new_pi1s, list(STE_LEVEL_PAL_RGB8[n]))
         comp = Image.new("RGB", (im_o.width, im_o.height * 2 + 24), (24, 24, 36))
         dr = ImageDraw.Draw(comp)
         dr.text((4, 1), f"LEVEL {n} ORIGINAL ST", fill=(220, 220, 220))
         comp.paste(im_o, (0, 12))
-        dr.text((4, im_o.height + 13), f"LEVEL {n} MAME ARCADE + STE 12-BIT PALETTE", fill=(120, 255, 120))
+        dr.text((4, im_o.height + 13), f"LEVEL {n} MAME ARCADE + PER-LEVEL STE 12-BIT PALETTE", fill=(120, 255, 120))
         comp.paste(im_n, (0, im_o.height + 24))
         comp.save(out_dir / f"level{n}_cmp.png")
 
@@ -1185,7 +1556,7 @@ def dump_level_comparisons(
         return im
 
     ao = gr_to_im(pi1_to_grid(orig_pi1s["ANIMATE.CRU"]), orig_pal)
-    an = gr_to_im(pi1_to_grid(new_pi1s["ANIMATE.CRU"]), new_pal)
+    an = gr_to_im(pi1_to_grid(new_pi1s["ANIMATE.CRU"]), list(STE_LEVEL_PAL_RGB8[1]))
     acmp = Image.new("RGB", (644, 218), (24, 24, 36))
     dr = ImageDraw.Draw(acmp)
     dr.text((4, 3), "ANIMATE ORIGINAL ST", fill=(220, 220, 220))
@@ -1220,7 +1591,7 @@ def main() -> None:
     new_pi1s, lvl_stats = build_all_arcade_cru(ddm, orig_pi1s, nw_maps)
     print(f"Built {len(new_pi1s)} arcade .CRU sheets | Level tile upgrades: {lvl_stats}")
     if args.dump_compare:
-        dump_sprite_comparisons(orig_pi1s, new_pi1s, args.dump_compare)
+        dump_sprite_comparisons(orig_pi1s, new_pi1s, args.dump_compare, ddm=ddm)
         print(f"Saved sprite comparisons to {args.dump_compare}")
     if args.dump_levels:
         dump_level_comparisons(orig_pi1s, new_pi1s, nw_maps, args.dump_levels)

@@ -1,0 +1,461 @@
+{
+  "version": "1.0",
+  "features": [
+    "ai",
+    "aircraft_id",
+    "campaign",
+    "clock60",
+    "credit",
+    "dma",
+    "edge",
+    "f117_model",
+    "matrix",
+    "pause_menu",
+    "span",
+    "ste_pal",
+    "ym"
+  ],
+  "img_base": 671744,
+  "sites": [
+    {
+      "which": "F1A",
+      "addr": 28866,
+      "new": "4ef9000a40284e714e714e714e71"
+    },
+    {
+      "which": "F1A",
+      "addr": 28974,
+      "new": "4eb9000a402c4e71"
+    },
+    {
+      "which": "F1A",
+      "addr": 52632,
+      "new": "4ef9000a40304e71"
+    },
+    {
+      "which": "F1A",
+      "addr": 52664,
+      "new": "4ef9000a40344e714e71"
+    },
+    {
+      "which": "F1A",
+      "addr": 57098,
+      "new": "33fc00030000dfea"
+    },
+    {
+      "which": "F1A",
+      "addr": 57214,
+      "new": "027900030000dfec"
+    },
+    {
+      "which": "F23",
+      "addr": 126920,
+      "new": "4ef9000a40804e714e714e71"
+    },
+    {
+      "which": "F23",
+      "addr": 132084,
+      "new": "4ef9000a40844e714e71"
+    },
+    {
+      "which": "F1A",
+      "addr": 52566,
+      "new": "4ef9000a4040"
+    },
+    {
+      "which": "F23",
+      "addr": 254708,
+      "new": "4ef9000a403c4e714e714e71"
+    },
+    {
+      "which": "F23",
+      "addr": 150512,
+      "new": "4ef9000a4044"
+    },
+    {
+      "which": "F23",
+      "addr": 151110,
+      "new": "4ef9000a40484e714e714e714e714e714e714e714e714e714e714e71"
+    },
+    {
+      "which": "F23",
+      "addr": 149704,
+      "new": "4ef9000a406c4e71"
+    },
+    {
+      "which": "F23",
+      "addr": 136956,
+      "new": "49f90002042439430012d040d241d44238003a013c02c1d4c3ec0006c5ec000c"
+    },
+    {
+      "which": "F23",
+      "addr": 136988,
+      "new": "d081d0822940002a2240300432053406c1ec0002c3ec0008c5ec000ed081d082"
+    },
+    {
+      "which": "F23",
+      "addr": 137020,
+      "new": "2940002e2440c9ec0004cbec000acdec0010d885d8862944003226444e714e71"
+    },
+    {
+      "which": "F23",
+      "addr": 137052,
+      "new": "4e714e714e714e714e714e714e714e714e71"
+    },
+    {
+      "which": "F23",
+      "addr": 137402,
+      "new": "49f90002042439430012d040d241d44238003a013c02c1d4c3ec0006c5ec000c"
+    },
+    {
+      "which": "F23",
+      "addr": 137434,
+      "new": "d081d0822940002a2240300432053406c1ec0002c3ec0008c5ec000ed081d082"
+    },
+    {
+      "which": "F23",
+      "addr": 137466,
+      "new": "2940002e2440c9ec0004cbec000acdec0010d885d8862944003226444e714e71"
+    },
+    {
+      "which": "F23",
+      "addr": 137498,
+      "new": "4e714e714e714e714e714e714e714e714e71"
+    },
+    {
+      "which": "F23",
+      "addr": 137874,
+      "new": "49f90002042439430012d040d241d44238003a013c02c1d4c3ec0006c5ec000c"
+    },
+    {
+      "which": "F23",
+      "addr": 137906,
+      "new": "d081d0822940002a2240300432053406c1ec0002c3ec0008c5ec000ed081d082"
+    },
+    {
+      "which": "F23",
+      "addr": 137938,
+      "new": "2940002e2440c9ec0004cbec000acdec0010d885d8862944003226444e714e71"
+    },
+    {
+      "which": "F23",
+      "addr": 137970,
+      "new": "4e714e714e714e714e714e714e714e714e71"
+    },
+    {
+      "which": "F23",
+      "addr": 138346,
+      "new": "49f90002042439430012d040d241d44238003a013c02c1d4c3ec0006c5ec000c"
+    },
+    {
+      "which": "F23",
+      "addr": 138378,
+      "new": "d081d0822940002a2240300432053406c1ec0002c3ec0008c5ec000ed081d082"
+    },
+    {
+      "which": "F23",
+      "addr": 138410,
+      "new": "2940002e2440c9ec0004cbec000acdec0010d885d8862944003226444e714e71"
+    },
+    {
+      "which": "F23",
+      "addr": 138442,
+      "new": "4e714e714e714e714e714e714e714e714e71"
+    },
+    {
+      "which": "F23",
+      "addr": 138908,
+      "new": "4ef9000a4070"
+    },
+    {
+      "which": "F23",
+      "addr": 142512,
+      "new": "4ef9000a4054"
+    },
+    {
+      "which": "F23",
+      "addr": 142696,
+      "new": "4ef9000a4074"
+    },
+    {
+      "which": "F23",
+      "addr": 145524,
+      "new": "4ef9000a4058"
+    },
+    {
+      "which": "F23",
+      "addr": 146790,
+      "new": "4ef9000a405c"
+    },
+    {
+      "which": "F23",
+      "addr": 177440,
+      "new": "4ef9000a4060"
+    },
+    {
+      "which": "F23",
+      "addr": 198056,
+      "new": "2f0841fa00ce38003a013c02c1d0c3e80006c5e8000cd081d082260030043205"
+    },
+    {
+      "which": "F23",
+      "addr": 198088,
+      "new": "3406c1e80002c3e80008c5e8000ed081d0822200c9e80004cbe8000acde80010"
+    },
+    {
+      "which": "F23",
+      "addr": 198120,
+      "new": "d885d8862404205f4e714e714e714e714e714e71"
+    },
+    {
+      "which": "F23",
+      "addr": 132378,
+      "new": "4ef9000a40684e714e714e714e714e714e714e71"
+    },
+    {
+      "which": "F23",
+      "addr": 250634,
+      "new": "4ef9000c05004e714e714e714e714e714e714e714e714e714e714e714e714e71"
+    },
+    {
+      "which": "F23",
+      "addr": 250666,
+      "new": "4e71"
+    },
+    {
+      "which": "F23",
+      "addr": 248196,
+      "new": "0003d30a"
+    },
+    {
+      "which": "F23",
+      "addr": 257508,
+      "new": "4eb9000c05044e714e714e714e714e714e71"
+    },
+    {
+      "which": "F23",
+      "addr": 195736,
+      "new": "4ef9000c05084e714e714e714e714e714e714e71"
+    },
+    {
+      "which": "F23",
+      "addr": 196068,
+      "new": "4ef9000c050c4e714e714e714e714e714e714e71"
+    },
+    {
+      "which": "F23",
+      "addr": 196410,
+      "new": "0c47007f"
+    },
+    {
+      "which": "F23",
+      "addr": 248228,
+      "new": "000a3980"
+    },
+    {
+      "which": "F23",
+      "addr": 248176,
+      "new": "000a3988"
+    },
+    {
+      "which": "F1A",
+      "addr": 52886,
+      "new": "000a3990"
+    },
+    {
+      "which": "F23",
+      "addr": 186526,
+      "new": "d2c14e71"
+    },
+    {
+      "which": "F23",
+      "addr": 187104,
+      "new": "d6c4"
+    },
+    {
+      "which": "F23",
+      "addr": 187550,
+      "new": "02400001"
+    },
+    {
+      "which": "F23",
+      "addr": 187560,
+      "new": "02410001"
+    },
+    {
+      "which": "F1A",
+      "addr": 11282,
+      "new": "00030003000200010000fffffffeffff00030002000200020001000100010002"
+    },
+    {
+      "which": "F1A",
+      "addr": 11314,
+      "new": "0003000300030002000200020003000300030003000300030003fffdfffdfffd"
+    },
+    {
+      "which": "F1A",
+      "addr": 11346,
+      "new": "000300030003fffdfffdfffdfffdfffdfffdfffdfffefffefffefffdfffdfffd"
+    },
+    {
+      "which": "F1A",
+      "addr": 11378,
+      "new": "fffefffffffffffffffefffefffefffd0001000200010000fffffffefffdfffd"
+    },
+    {
+      "which": "F1A",
+      "addr": 11410,
+      "new": "0002000300020002000100010001fffe00040004000300020001000400040004"
+    },
+    {
+      "which": "F1A",
+      "addr": 11442,
+      "new": "0004000400040004fffe00040004000400040004fffcfffc0004000400040004"
+    },
+    {
+      "which": "F1A",
+      "addr": 11474,
+      "new": "fffcfffcfffcfffc00040004fffcfffcfffcfffcfffc0002fffcfffcfffcfffc"
+    },
+    {
+      "which": "F1A",
+      "addr": 11506,
+      "new": "fffcfffcfffcfffffffdfffcfffcfffc0002fffffffffffffffefffefffdffff"
+    },
+    {
+      "which": "F1A",
+      "addr": 11538,
+      "new": "000200030002000200010001fffffffe000400040003000200010004fffc0004"
+    },
+    {
+      "which": "F1A",
+      "addr": 11570,
+      "new": "0004000400040004010000040100010001000004fffcfffc0200000401000100"
+    },
+    {
+      "which": "F1A",
+      "addr": 11602,
+      "new": "01000100fffc020000040004fffc010001000100fffc0004fffcfffcfffcfffc"
+    },
+    {
+      "which": "F1A",
+      "addr": 11634,
+      "new": "fffc00040100fffffffdfffcfffcfffc00020001fffffffffffefffefffdffff"
+    },
+    {
+      "which": "F1A",
+      "addr": 8946,
+      "new": "53412d3132002020202000fa0005"
+    },
+    {
+      "which": "F23",
+      "addr": 185620,
+      "new": "4eb9000b4cf8"
+    },
+    {
+      "which": "F23",
+      "addr": 183070,
+      "new": "30385b3c48c081fc0003323830865241c1c14e71"
+    },
+    {
+      "which": "F23",
+      "addr": 187382,
+      "new": "4eb9000b4d08"
+    },
+    {
+      "which": "F23",
+      "addr": 189668,
+      "new": "4eb9000b4d08"
+    },
+    {
+      "which": "F23",
+      "addr": 193522,
+      "new": "4eb9000b4d08"
+    },
+    {
+      "which": "F23",
+      "addr": 201132,
+      "new": "4eb9000b4d08"
+    },
+    {
+      "which": "F23",
+      "addr": 190370,
+      "new": "4eb9000b4d124e71"
+    },
+    {
+      "which": "F23",
+      "addr": 186288,
+      "new": "4eb9000b4d1e4e71"
+    },
+    {
+      "which": "F23",
+      "addr": 188280,
+      "new": "4eb9000b4d1e4e71"
+    },
+    {
+      "which": "F23",
+      "addr": 189518,
+      "new": "4eb9000b4d2a"
+    },
+    {
+      "which": "F23",
+      "addr": 190088,
+      "new": "4eb9000b4d344e71"
+    },
+    {
+      "which": "F23",
+      "addr": 197636,
+      "new": "4eb9000b4d404e71"
+    },
+    {
+      "which": "F23",
+      "addr": 200948,
+      "new": "4eb9000b4d4c4e71"
+    },
+    {
+      "which": "F23",
+      "addr": 201406,
+      "new": "4eb9000b4d584e71"
+    },
+    {
+      "which": "F23",
+      "addr": 295868,
+      "new": "4eb9000b4d644e71"
+    },
+    {
+      "which": "F23",
+      "addr": 295896,
+      "new": "4eb9000b4d70"
+    },
+    {
+      "which": "F23",
+      "addr": 296118,
+      "new": "4eb9000b4d7a"
+    },
+    {
+      "which": "F23",
+      "addr": 187480,
+      "new": "4eb9000b4da2"
+    },
+    {
+      "which": "F23",
+      "addr": 187502,
+      "new": "4eb9000b4db64e714e71"
+    },
+    {
+      "which": "F23",
+      "addr": 188446,
+      "new": "4eb9000b4dc84e714e71"
+    },
+    {
+      "which": "F23",
+      "addr": 185730,
+      "new": "4eb9000b4d904e714e714e71"
+    },
+    {
+      "which": "F23",
+      "addr": 252640,
+      "new": "4eb9000d9078"
+    }
+  ]
+}

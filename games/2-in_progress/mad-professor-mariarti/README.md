@@ -1,10 +1,18 @@
-# Mad Professor Mariarti — Atari STE Enhancement (v1.0)
+# Mad Professor Mariarti — Atari STE Enhancement (v1.1)
 
 Relocatable GEMDOS enhancement of Krisalis Software's *Mad Professor Mariarti* (1990) targeting the **Atari STE / Mega STE / Falcon 030** (with graceful fallback on plain 512 KB ST / TOS 1.04).
 
-**Credit:** Title screen displays a discreet `enhanced by dad_prg v1.0` credit (with `f9: arc/ami  f10: dma/ym` hint when DMA audio is active).
+**Credit:** Title screen displays a discreet `enhanced by dad_prg v1.1` credit (with `f9: arc/ami  f10: dma/ym` hint when DMA audio is active).
 
 ## Enhancements
+
+### New in v1.1
+- **Live In-Game Lab Map & Pause Overlay (`F1` / JagPad `Pause`)** (`mpm_pause_hook` at `rel 0x998a`, `mpm_pause_key_hook` at `rel 0x97f4`): Renders a framed blueprint panel directly on the displayed scroll buffer using live tilemap data (`$1be(a6)`), solid vs. interactive tile coding, viewport rectangle outline, blinking player marker (16-VBL cadence), 5-lab shutdown indicators (`$08876`), and key legend (`f9: arc/ami  f10: dma/ym`, `f4-f7: lang  f2/pause: go`). Fully restores all 3 scroll buffers on exit.
+- **Persistent High Scores (`MARIARTI.HIS`)** (`mpm_load_hiscores` at boot, `mpm_hiscore_hook` at `rel 0x80f6`): Loads/saves `'MPHS'` + 10×20-byte sorted records (`204` B) with checksum guard; silently ignores write errors on write-protected floppies.
+- **Keyboard, JagPad & Multi-Language Polish**: ST Arrow keys (`$48`/`$50`/`$4b`/`$4d`), keyboard inventory keys (`Q`/`[` = Up `$81`, `A`/`]` = Down `$82`), JagPad `Pause` button (row `$fffe`, `$ff9200.w` bit 0), `F9:ARC/AMI F10:AUDIO` on all 4 language `PRESS FIRE` cards (EN `$7db3`, FR `$7df8`, IT `$7e3d`, DE `$7e82`) plus `$7d29`, and `Dsetpath("..")` fallback when booted from `AUTO\`.
+- **Single-Disk 720 KB Bootable Floppy (`tools/mkfloppy.py`, `patches/mpm_lz4_stub.s`)**: Compresses `MARIARTI.PRG` via a position-independent 68000 in-place LZ4 self-unpacking stub (with 68020/030 cache flush) so the entire game + `PROF1..PROF7` + all 3 MODs fit on one standard `80×2×9` DD floppy (`.st` + uncompressed `.msa` + `WRITING_DISKS.TXT`, validated by `tools/check_floppy.py`).
+
+### Core Enhancements (v1.0)
 
 - **Clean Relocatable GEMDOS Build (`build/game/MARIARTI.PRG`)**: Un-relocates all 1,009 Medway Boys `PROF0` entries from `$10420` into a standard relocatable PRG, trims `PROF2..PROF7` ByteKiller packs, calls `Mshrink()` safely on startup, and caches assets in RAM (all 3 MODs + Door Hub `PROF7` on 1 MB STE; all 7 `PROF1..PROF7` files on 2 MB+ machines) with automatic per-file GEMDOS fallback.
 - **Atari STE Blitter Acceleration** (bus-error-safe probe, non-HOG `$80` shared-bus restart loop for full IKBD & Timer B responsiveness):
@@ -33,14 +41,15 @@ Relocatable GEMDOS enhancement of Krisalis Software's *Mad Professor Mariarti* (
 
 | Action | Keyboard | Joystick (Port 1) | STE / JagPad (Port A) |
 | --- | --- | --- | --- |
-| Left / Right | `Z` / `X` | Left / Right | D-Pad Left / Right |
-| Jump / Up / Enter Door | `P` | Up | D-Pad Up or `Fire B` |
-| Down / Duck | `L` | Down | D-Pad Down |
+| Left / Right | `Z` / `X` or Arrow keys | Left / Right | D-Pad Left / Right |
+| Jump / Up / Enter Door | `P` or Up Arrow | Up | D-Pad Up or `Fire B` |
+| Down / Duck | `L` or Down Arrow | Down | D-Pad Down |
 | Use / Action / Start | `Space` | Fire | `Fire A` (or `B` on Title) |
-| Inventory Down / Up | — | — | `Fire C` / `Option` |
+| Inventory Down / Up | `A`/`]` / `Q`/`[` | — | `Fire C` / `Option` |
 | Toggle Archimedes / Amiga MOD | `F9` | — | — |
 | Cycle Audio (`DMA` / `YM+SFX` / `YM`) | `F10` | — | — |
-| Pause / Resume | `F1` / `F2` | — | — |
+| Language (EN / DE / FR / IT) | `F4` / `F5` / `F6` / `F7` | — | — |
+| Pause (Lab Map) / Resume | `F1` / `F2` | — | `Pause` |
 
 ## Measured VBL & Frame Budget (8 MHz 1 MB STE, TOS 1.62, `--sound 50066`)
 
@@ -65,8 +74,9 @@ bash games/2-in_progress/mad-professor-mariarti/tools/package.sh
 
 Outputs:
 - `build/game/`: `MARIARTI.PRG`, `PROF1..PROF7`, `ARCPROF.MOD`, `PROFY.MOD`, `MPTITLE.MOD`
-- `dist/MadProfessorMariarti_v1.0_HD.zip`
-- `dist/MadProfessorMariarti_v1.0_VHD.zip`
+- `dist/MadProfessorMariarti_v1.1_HD.zip`
+- `dist/MadProfessorMariarti_v1.1_VHD.zip`
+- `dist/MadProfessorMariarti_v1.1_Floppy.zip` (`.st` + uncompressed `.msa` + `WRITING_DISKS.TXT`)
 
 Never modifies anything under `original/` or `alt/`.
 
@@ -81,6 +91,7 @@ All launchers are executable and build automatically if needed (preserve `HATARI
 - `tools/run_falcon.sh` — 14 MB Falcon 030, TOS 4.02
 - `tools/run_orig.sh` — Original `.stx` release on STE TOS 1.62
 - `tools/run_vhd.sh` — Standalone auto-booting `.vhd` image launcher
+- `tools/run_floppy.sh` — Single-disk 720 KB `.st` floppy launcher (`[ste|st|megaste|tt|falcon]`)
 
 ## Verification Summary (v1.0)
 

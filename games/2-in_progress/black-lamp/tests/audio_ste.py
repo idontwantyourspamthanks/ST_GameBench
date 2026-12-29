@@ -28,7 +28,8 @@ from stharness import Hatari, TOS  # noqa: E402
 
 BLST = 0x0BD000
 BLAUD = 0x0CF800
-DMA_RING = 0x0DA800
+BLC64 = 0x0E5400
+DMA_RING = 0x0DA100
 
 
 def hold_key(h: Hatari, key: str, dur: float = 0.35, pause: float = 0.12):
@@ -121,11 +122,13 @@ def main():
         hold_key(h, "space", 0.35, 0.2)
         time.sleep(5.0)
 
-        # Title screen check (12.5 kHz stereo DMA)
+        # Title screen check (12.5 kHz stereo DMA — Fred Gray)
         blst = h.peekl(BLST)
         blau = h.peekl(BLAUD)
+        blc6 = h.peekl(BLC64)
         dma_act_t = h.peekw(BLST + 0x24)
         dma_mode_t = h.peekw(BLST + 0x26)
+        mm_t_fg = h.peekw(BLST + 0x3E)
         hw_ctrl_t = read_byte(h, 0xFF8901)
         hw_mode_t = read_byte(h, 0xFF8921)
         dt0 = h.peekl(BLST + 0x28)
@@ -138,6 +141,8 @@ def main():
         report["ste_title"] = {
             "blst": f"${blst:08x}",
             "blau": f"${blau:08x}",
+            "blc6": f"${blc6:08x}",
+            "music_mode": mm_t_fg,
             "dma_active": dma_act_t,
             "dma_rate_mode": dma_mode_t,
             "hw_8901": f"${hw_ctrl_t:02x}",
@@ -145,6 +150,20 @@ def main():
             "dma_ticks_delta": dt1 - dt0,
             "pcm": title_pcm,
         }
+
+        # Title screen check (12.5 kHz stereo DMA — Tim Follin C64 via [M])
+        hold_key(h, "m", 0.25, 0.2)
+        mm_t_tf = h.peekw(BLST + 0x3E)
+        time.sleep(1.2)
+        title_tf_bin = h.R / "ring_title_tf.bin"
+        h.debug(f"savebin {title_tf_bin} ${DMA_RING:x} 2000", 0.5)
+        title_tf_pcm = analyze_stereo_pcm(title_tf_bin.read_bytes())
+        report["ste_title_follin"] = {
+            "music_mode": mm_t_tf,
+            "pcm": title_tf_pcm,
+        }
+        # Toggle back to Fred Gray before entering gameplay
+        hold_key(h, "m", 0.25, 0.2)
 
         # Enter gameplay (6.25 kHz stereo DMA + automatic music & SFX)
         hold_key(h, "space", 0.35, 0.2)
@@ -169,10 +188,11 @@ def main():
         hold_key(h, "Control_R", 0.25, 0.15)
         sfx1 = h.peekl(BLST + 0x2C)
 
-        # Verify zero YM2149 writes over 50 VBLs of STE DMA gameplay
+        # Verify zero YM2149 writes over 50 VBLs of STE DMA gameplay (Fred Gray)
         ym_hits_ste = count_ym_hits(h, 50)
 
         report["ste_gameplay"] = {
+            "music_mode": h.peekw(BLST + 0x3E),
             "dma_active": dma_act_g,
             "dma_rate_mode": dma_mode_g,
             "hw_8901": f"${hw_ctrl_g:02x}",
@@ -181,6 +201,25 @@ def main():
             "sfx_triggers_delta": sfx1 - sfx0,
             "ym_a874_hits_50vbl": ym_hits_ste,
             "pcm": play_pcm,
+        }
+
+        # Gameplay check (6.25 kHz stereo DMA — Tim Follin C64 via [M])
+        sfx_tf0 = h.peekl(BLST + 0x2C)
+        hold_key(h, "m", 0.25, 0.2)
+        mm_g_tf = h.peekw(BLST + 0x3E)
+        time.sleep(1.5)
+        play_tf_bin = h.R / "ring_play_tf.bin"
+        h.debug(f"savebin {play_tf_bin} ${DMA_RING:x} 1000", 0.5)
+        play_tf_pcm = analyze_stereo_pcm(play_tf_bin.read_bytes())
+        hold_key(h, "Right", 0.4, 0.1)
+        hold_key(h, "Control_R", 0.25, 0.15)
+        sfx_tf1 = h.peekl(BLST + 0x2C)
+        ym_hits_tf = count_ym_hits(h, 50)
+        report["ste_gameplay_follin"] = {
+            "music_mode": mm_g_tf,
+            "sfx_triggers_delta": sfx_tf1 - sfx_tf0,
+            "ym_a874_hits_50vbl": ym_hits_tf,
+            "pcm": play_tf_pcm,
         }
     finally:
         h.close()
@@ -222,6 +261,8 @@ def main():
     st = report["ste_title"]
     assert st["blst"] == "$424c5354", f"Bad BLST magic: {st['blst']}"
     assert st["blau"] == "$424c4155", f"Bad BLAU magic: {st['blau']}"
+    assert st["blc6"] == "$424c4336", f"Bad BLC6 magic: {st['blc6']}"
+    assert st["music_mode"] == 0, st
     assert st["dma_active"] == 1 and st["dma_rate_mode"] == 1, st
     assert (int(st["hw_8901"][1:], 16) & 3) == 3, st
     assert (int(st["hw_8921"][1:], 16) & 3) == 1, st
@@ -231,7 +272,15 @@ def main():
     assert tp["peak_l"] >= 12 and tp["peak_r"] >= 12, tp
     assert tp["stereo_non_mono"], f"Title PCM is mono! {tp}"
 
+    stf = report["ste_title_follin"]
+    assert stf["music_mode"] == 1, stf
+    tfp = stf["pcm"]
+    assert tfp["rms_l"] > 3.0 and tfp["rms_r"] > 3.0, tfp
+    assert tfp["peak_l"] >= 12 and tfp["peak_r"] >= 12, tfp
+    assert tfp["stereo_non_mono"], f"Title Follin PCM is mono! {tfp}"
+
     sg = report["ste_gameplay"]
+    assert sg["music_mode"] == 0, sg
     assert sg["dma_active"] == 1 and sg["dma_rate_mode"] == 0, sg
     assert (int(sg["hw_8901"][1:], 16) & 3) == 3, sg
     assert (int(sg["hw_8921"][1:], 16) & 3) == 0, sg
@@ -242,6 +291,14 @@ def main():
     assert gp["stereo_non_mono"], f"Gameplay PCM is mono! {gp}"
     assert sg["sfx_triggers_delta"] > 0, f"No SFX triggered during movement/fire! {sg}"
     assert sg["ym_a874_hits_50vbl"] == 0, f"YM2149 written during STE DMA gameplay! {sg}"
+
+    sgf = report["ste_gameplay_follin"]
+    assert sgf["music_mode"] == 1, sgf
+    gfp = sgf["pcm"]
+    assert gfp["rms_l"] > 3.0 and gfp["rms_r"] > 3.0, gfp
+    assert gfp["peak_l"] >= 12 and gfp["peak_r"] >= 12, gfp
+    assert gfp["stereo_non_mono"], f"Gameplay Follin PCM is mono! {gfp}"
+    assert sgf["ym_a874_hits_50vbl"] == 0, f"YM2149 written during Follin DMA gameplay! {sgf}"
 
     sf = report["stfm_fallback"]
     assert sf["blst"] == "$424c5354" and sf["ste_present"] == 0 and sf["dma_active"] == 0, sf

@@ -19,6 +19,7 @@ sys.path.insert(0, str(BENCH_DIR / "tools"))
 from stharness import Hatari, TOS  # noqa: E402
 
 BLST_BASE = 0x0BD000
+BLC64_BASE = 0x0E5400
 
 
 def hold_key(h: Hatari, key: str, dur: float = 0.35, pause: float = 0.15):
@@ -126,6 +127,10 @@ def main():
             take_shot(h, OUT_DIR / "title.png")
             magic = h.peekl(BLST_BASE)
             assert magic == 0x424C5354, f"Missing 'BLST' magic at ${BLST_BASE:06x}: {magic:#010x}"
+            ver = h.peekw(BLST_BASE + 0x04)
+            assert ver == 2, f"Expected BLST hdr_version == 2, got {ver}"
+            blc6 = h.peekl(BLC64_BASE)
+            assert blc6 == 0x424C4336, f"Missing 'BLC6' magic at ${BLC64_BASE:06x}: {blc6:#010x}"
             ste = h.peekw(BLST_BASE + 0x08)
             blt = h.peekw(BLST_BASE + 0x0A)
             hsc = h.peekw(BLST_BASE + 0x0C)
@@ -134,12 +139,40 @@ def main():
             assert ste == 1 and blt == 1 and hsc == 1 and dma == 1 and cpu020 == 0, (
                 f"Unexpected probe: ste={ste} blt={blt} hsc={hsc} dma={dma} 020={cpu020}"
             )
-            result["probe"] = dict(ste=ste, blt=blt, hsc=hsc, dma=dma, cpu020=cpu020)
+            # Test [M] soundtrack toggle on title screen: 0 (Fred Gray) -> 1 (Tim Follin) -> 0
+            mm0 = h.peekw(BLST_BASE + 0x3E)
+            hold_key(h, "m", 0.25, 0.35)
+            mm1 = h.peekw(BLST_BASE + 0x3E)
+            take_shot(h, OUT_DIR / "title_follin.png")
+            hold_key(h, "m", 0.25, 0.30)
+            mm2 = h.peekw(BLST_BASE + 0x3E)
+            assert (mm0, mm1, mm2) == (0, 1, 0), f"Title [M] toggle failed: {mm0}->{mm1}->{mm2}"
+            result["probe"] = dict(ver=ver, blc6=f"${blc6:08x}", ste=ste, blt=blt, hsc=hsc, dma=dma, cpu020=cpu020)
+            result["title_music_toggle"] = [mm0, mm1, mm2]
 
         hold_key(h, "space", 0.35, 0.2)
         time.sleep(4.0 + attempt * 0.6)
         if attempt == 0:
             take_shot(h, OUT_DIR / "play_start.png")
+            # Test [V] fps toggle in gameplay: 2 (25 fps) -> 1 (50 fps) -> 2
+            rc0 = h.peekw(BLST_BASE + 0x16)
+            hold_key(h, "v", 0.25, 0.25)
+            rc1 = h.peekw(BLST_BASE + 0x16)
+            hold_key(h, "v", 0.25, 0.25)
+            rc2 = h.peekw(BLST_BASE + 0x16)
+            assert (rc0, rc1, rc2) == (2, 1, 2), f"[V] fps toggle failed: {rc0}->{rc1}->{rc2}"
+            result["fps_toggle"] = [rc0, rc1, rc2]
+
+            # Test [P] Pause Castle Minimap overlay & clean resume
+            hold_key(h, "p", 0.25, 0.45)
+            take_shot(h, OUT_DIR / "pause_minimap.png")
+            hold_key(h, "p", 0.25, 0.35)
+            rf_p0 = h.peekl(BLST_BASE + 0x20)
+            time.sleep(0.5)
+            rf_p1 = h.peekl(BLST_BASE + 0x20)
+            assert rf_p1 > rf_p0, f"Game did not resume after closing pause minimap: {rf_p0}->{rf_p1}"
+            result["pause_resume_drf"] = rf_p1 - rf_p0
+
             pos0 = h.peekw(0x7552)
             hold_key(h, "Right", 0.8, 0.1)
             hold_key(h, "Control_R", 0.25, 0.1)
@@ -160,8 +193,12 @@ def main():
         wt0 = h.peekl(BLST_BASE + 0x1C)
         rf0 = h.peekl(BLST_BASE + 0x20)
         scroll_dir = "Left" if sc0 > 200 else "Right"
-        hold_key(h, scroll_dir, 2.0, 0.2)
-        sc1 = h.peekw(0x80C0)
+        sc1 = sc0
+        for _ in range(3):
+            hold_key(h, scroll_dir, 2.5 if sc0 == 0 else 2.0, 0.15)
+            sc1 = h.peekw(0x80C0)
+            if sc1 != sc0:
+                break
         wt1 = h.peekl(BLST_BASE + 0x1C)
         rf1 = h.peekl(BLST_BASE + 0x20)
         take_shot(h, OUT_DIR / "outdoor_scrolled.png")

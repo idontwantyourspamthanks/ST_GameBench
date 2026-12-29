@@ -1,0 +1,50 @@
+{
+  "mission_tbl": 0,
+  "menu_str": 984,
+  "hotspots": 1096,
+  "desc_offs": 2684,
+  "risk_tbl": 2720,
+  "mult_tbl": 2738,
+  "world_sec_tbl": 2756,
+  "onc_tbl": 2792,
+  "onc_xy_tbl": 2828,
+  "map_sec_tbl": 2864,
+  "cam_data_len": 2884,
+  "desc_item_offs": [
+    1170,
+    1330,
+    1540,
+    1716,
+    1874,
+    2036,
+    2204,
+    2368,
+    2530
+  ],
+  "thumb_sec": 1710,
+  "thumb_cnt": 28,
+  "mstr_sec": 1738,
+  "mstr_cnt": 34,
+  "map_secs": [
+    [
+      1772,
+      23
+    ],
+    [
+      1795,
+      31
+    ],
+    [
+      1826,
+      27
+    ],
+    [
+      1853,
+      18
+    ],
+    [
+      1871,
+      19
+    ]
+  ]
+}

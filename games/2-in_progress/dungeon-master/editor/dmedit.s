@@ -22,6 +22,7 @@ MODE_LAUNCHER   equ     0
 MODE_EDITOR     equ     1
 MODE_QUIT       equ     2
 MODE_LAUNCH_DM  equ     3
+MODE_TITLE      equ     4
 
 ; Entity record layout (32 bytes per slot in ed_ents)
 ENT_USED        equ     0               ; u8: 0=free, 1=used
@@ -203,9 +204,11 @@ dmedit_main:
         clr.b   ed_has_path
         clr.b   ed_cur_path
         clr.b   launched_from_dm
+        clr.b   launched_from_title
         clr.b   start_mode_flag
+        clr.w   title_sel
 
-        ; Parse optional command line from Door loop controller ("-C" or "-E")
+        ; Parse optional command line from Door loop controller ("-C", "-E", or "-M")
         movea.l tramp_bp(pc),a5
         moveq   #0,d0
         move.b  128(a5),d0              ; p_cmdlin length
@@ -225,12 +228,24 @@ dmedit_main:
         move.b  #1,start_mode_flag
         bra.s   .no_args
 .arg_e: cmpi.b  #'E',d1
-        bne.s   .no_args
+        bne.s   .arg_m
         move.b  #1,launched_from_dm
         move.b  #2,start_mode_flag
+        bra.s   .no_args
+.arg_m: cmpi.b  #'M',d1
+        bne.s   .no_args
+        move.b  #1,launched_from_dm
+        move.b  #1,launched_from_title
+        move.b  #3,start_mode_flag
 .no_args:
         bsr     dun_new_template
 
+        ; -M Title Selector boots immediately with ZERO A:\ or HD scan!
+        cmpi.b  #3,start_mode_flag
+        bne.s   .init_lnch
+        move.w  #MODE_TITLE,app_mode
+        bra.s   main_loop
+.init_lnch:
         ; Initial fast HD-only scan; defer A:\ scan until after first Launcher draw
         bsr     lnch_scan_hd
         move.b  #1,lnch_need_a_scan
@@ -238,6 +253,11 @@ dmedit_main:
 
 main_loop:
         move.w  app_mode,d0
+        cmpi.w  #MODE_TITLE,d0
+        bne.s   .chk_lnch
+        bsr     title_menu_run
+        bra.s   main_loop
+.chk_lnch:
         cmpi.w  #MODE_LAUNCHER,d0
         bne.s   .chk_ed
         bsr     launcher_run
@@ -260,6 +280,8 @@ main_loop:
         bra.w   pexec_trampoline
 .do_quit:
         bsr     restore_system
+        tst.b   title_want_quit
+        bne.s   .dq_standalone          ; Esc/Q on Title Selector -> Pterm(0) to Desktop!
         tst.b   launched_from_dm
         beq.s   .dq_standalone
         move.w  #42,-(sp)
@@ -482,6 +504,8 @@ fmt_u32_dec:
         section text
         include "launcher.s"
         section text
+        include "title_menu.s"
+        section text
         include "ed_tools.s"
         section text
         include "ed_ui.s"
@@ -533,6 +557,7 @@ import_flag:    ds.b    1
 keep_gear:      ds.b    1
 ed_has_path:    ds.b    1
 launched_from_dm: ds.b  1
+launched_from_title: ds.b 1
 start_mode_flag: ds.b   1
         even
 imp_n_ch:       ds.w    1

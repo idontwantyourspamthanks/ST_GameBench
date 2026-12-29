@@ -1272,13 +1272,36 @@ hook_level_built:
         tst.b   scroll
         beq.s   .flat
         move.b  has_clean_ring,clean
-        bsr     scroll_level_init
+        beq.s   .sinit
+        bsr.s   clean_allowed           ; Z=1 if level has rope or copy-restored crusher
+        bne.s   .sinit
+        sf      clean
+.sinit: bsr     scroll_level_init
         bra.s   .draw_init
 .flat:  bsr.s   clean_setup
 .draw_init:
         tst.b   two_player
         bne.w   hook_2p_draw
         jmp     ORIG+$170e              ; its rts returns to the level loader
+
+; Out: Z=1 if any enemy is a rope ($18) or uses restore mode routine 0 (copy, e.g. crushers).
+; Such objects modify the live screen directly, so clean_bg restores break them.
+clean_allowed:
+        move.w  ORIG+$a64,d0
+        beq.s   .ok
+        lea     OBJS+$1fc6+$40+$28,a0   ; slot 1 type
+        subq.w  #1,d0
+.chk:   cmpi.b  #$18,(a0)               ; rope: EOR line drawn between restore and draw
+        beq.s   .bad
+        moveq   #$f,d1
+        and.b   -$9(a0),d1              ; restore mode (+$1f) routine 0 = copy (crushers)
+        beq.s   .bad
+        lea     64(a0),a0
+        dbra    d0,.chk
+.ok:    moveq   #1,d0                   ; Z=0: clean restores allowed
+        rts
+.bad:   moveq   #0,d0                   ; Z=1: keep live save/restore
+        rts
 
 clean_setup:
         movem.l d0-d7/a0-a6,-(sp)
@@ -1288,14 +1311,8 @@ clean_setup:
         beq.s   .out
         cmpi.l  #$100000,PHYSTOP.w      ; clean_bg lives at RING0 (unused on flat levels)
         bcs.s   .out
-        move.w  ORIG+$a64,d0            ; any rope?
-        beq.s   .copy
-        lea     OBJS+$1fc6+$40+$28,a0   ; slot 1 type
-        subq.w  #1,d0
-.rope:  cmpi.b  #$18,(a0)
+        bsr.s   clean_allowed
         beq.s   .out
-        lea     64(a0),a0
-        dbra    d0,.rope
 .copy:  moveq   #-1,d0
         move.w  d0,BLT_ENDMASK1.w
         move.w  d0,BLT_ENDMASK2.w
@@ -2581,11 +2598,13 @@ hook_clear_scr:
         sf      scroll
         sf      has_clean_ring
         sf      pack_custom
-        sf      menu_drawn
-        sf      menu_drawn+1
         move.l  #$03ff04bd,ORIG+$4dd2
         move.l  #$04000500,ORIG+$4dd6
 .in_ld: sf      in_level_load
+        sf      menu_drawn
+        sf      menu_drawn+1
+        sf      cur_drawn
+        sf      cur_drawn+1
         move.w  #$1f3f,d0
         movea.l #$78000,a0
         movea.l #$70000,a1

@@ -220,4 +220,42 @@ Record sizes (verified against `-$1c72(a4)` & `DRD[0:0x82A2]`): `[4, 6, 4, 8, 16
   - `tools/verify_door_menu.py`: **5/5 PASS** (`st` `$0326aa`, `ste` 6/6 full round-trip + live `CRYPT.DUN` `(0,2,2)`, `megaste` `$03272e`, `tt` `$0326aa`, `falcon` `$0326b6`; all PNGs visually inspected).
   - `tools/verify_phase2.py --machines st,ste,tt,falcon`: **4/4 PASS** (zero regressions, lit L1 Blitter 5/5 `diffs=0`).
   - `tools/verify_phase5.py`: Tests A, A3, B1, B2, and C1 (`SIGKILL` + `fsck.fat` + `mdir`) **PASS**; refreshed `build/DungeonMaster_v1.0.vhd` (`8,389,632 B`, verified via `mdir`: `DMEDIT.PRG` `41,056 B`, `RUNME.TOS` `13,068 B`, `DMMAP.BIN` `17,256 B`, `FILES/CUSTOM/CRYPT.DUN` `1,903 B`).
-  - *Note:* `verify_phase5.py` C3 `RESUME`, `verify_phase_c1.py`, and `verify_phase_c2.py` hit intermittent SDL3/Xvfb `xdotool mousedown` drops (`-$572e == 0`) on `ENTER`/`RESUME` during this session; `verify_door_menu.py` uses native Hatari FIFO events (`hatari-event doubleclick`, `hatari-event keypress 0x01`/`q`) and passed 5/5.
+---
+
+## 8. v2.0 Enhancements (Audio, CSB, Multi-Slot, WASD+R, Blitter 3D Speedup)
+
+- **Artifacts:** `DMMAP.BIN` = **`22,552 B` / `24,576 B`** (`2,024 B` free), `DMEDIT.PRG` = `41,056 B`, `FILES/DMSFX.BIN` = `53,652 B` (21 Amiga DM v3.6 6,258 Hz PCM samples), `FILES/CSBPARTY.IMP` = `3,296 B`, `FILES/CUSTOM/CSBPRIS.DUN` = `2,622 B`, `FILES/CUSTOM/CSB.DUN` = `29,199 B`, `DM_Campaign_Disk.st` = `737,280 B`.
+- **Memory Map Additions (clean zero gap, untouched `<$0B1D44..$0BDCAC>`):**
+  - `$000BDFD8.w` `BLT_3D_SAVE` (`blt_3d_en`: `1` on STE/Falcon, `0` on STfm/TT/Mega STE via `$FFFF8E21.w` probe)
+  - `$000BDFE0.w` `SAVE_SLOT_SAVE` (`0..3`), `$000BDFE2.w` `AUDIO_MODE_SAVE` (`0`/`1`/`2`), `$000BDFE4..$000BDFE7` DMA telemetry (`last_snd_id`, `last_gain_l`, `last_gain_r`, `dma_play_cnt`), `$000BDFEE.w` `IS_FALCON_SAVE`
+  - `$000C8600..$000C86B3` `SFX_1M_HDR` (180 B), `$000C8700..$000C88FF` `BLT_MASK_BUF` (512 B 1-plane transparent blit mask), `$000C9800..$000CD450` `SFX_1M_DMA_BUF`, `$000CD500..$000CF320` `SFX_1M_CACHE`
+  - `$00100000+` (2 MB+): resident `DMSFX.BIN` + `$00110000` stereo DMA buffer
+- **New Hooks (all relative to live `a2 == DM_TEXT_BASE`):**
+  - `OFF_HOOK_CAST` (`A5+$1C5C0`, `$027012`, 8 B): records per-champion queued runes for `R` quick-cast replay.
+  - `OFF_HOOK_SVDLG_P` (`A5+$1DAEC`, `$02853e`, 6 B) & `OFF_HOOK_SVDLG_C` (`A5+$1DB2C`, `$02857e`, 12 B): SaveDialog button 3 `"SAVE SLOT N"` cycle & redraw.
+  - Audio hooks: `A5+$02292` (`$00cce4`, 14 B), `A5+$022D6` (`$00cd28`, 10 B), `A5+$0231A` (`$00cd6c`, 14 B).
+  - `OFF_HOOK_VCOPY` (`A5+$0DAC`, `$00b7fe`, 12 B sig `$206CD462 $226CD336 $D2FC14A0`, cont `+$34`): 17 × 8-row HOG (`$C0`) bursts (`<= 0.45 ms`/burst), guarded by `blt_busy` wrapped around Trap #1 `'MN'` `.t1_sup`.
+  - `OFF_HOOK_BITBLT` (`A5+$86CC`, `$01311e`, 8 B sig `$4E56FFFA $48E70F3C`, cont `+$08`): opaque (`d0 < 0`, 4 passes/strip) + transparent (`0..15`, 12 passes/strip via `BLT_MASK_BUF`, `OP=1/7` for bit=0, `OP=13/1` for bit=1, zero `tmp_buf`, `XCOUNT >= 2`, `max_rows = 256 / XCOUNT`).
+- **Phase 5A/5C 1 MB STE Profile (125 VBLs = 2.5 s, `tools/profile_blitter.py`):**
+  - Baseline `BitBlt` breakdown in Corridor-idle: `74.0%` of total CPU (`11.30M / 15.28M` cyc), **100% of trans_col hits = `d0 == 10`** (`shifted_load = 3.91M` cyc).
+  - CPU vs Chunked-HOG Blitter (`physbase` diff = **`0 / 32,000 B`** on both HoC and Corridor!):
+    - HoC-idle `BitBlt+DMMAP`: `7,483,864 -> 5,814,908` cyc (**`-22.3%`**)
+    - Corridor-idle `BitBlt+DMMAP`: `11,845,996 -> 8,755,152` cyc (**`-26.1%`**, `-3.09M` cyc / `-24,727` cyc per VBL)
+- **v2.0 Verification Matrix (`sound=True`):**
+  - `tools/verify_v2_features.py`: **ALL PASS** (Tests 1–4: `WASD+Q/E`, `R` quick-cast, 1 MB STE DMA, Entrance Door `SLOT` pill + SaveDialog `SLOT 2` + cold-boot `RESUME`, STfm `audio_mode=0`, 4 MB STE pan proof `LEFT 6074/911` `RIGHT 911/6074` `FRONT 4210/4210`, `CSBPRIS.DUN` & `CSB.DUN` 11 levels + 4-champ starter party + automap, `megaste` `audio=2 b3d=0`, `tt` `audio=2 b3d=0`, `falcon` `audio=2 b3d=1 crossbar $ff8930=$0001/$ff8937=$03`).
+  - `tools/verify_door_menu.py`: **5/5 PASS** (`st`, `ste`, `megaste`, `tt`, `falcon`).
+  - `tools/verify_phase2.py`: **6/6 PASS** (`st`, `ste` + 5/5 lit L1 Blitter `diffs=0`, `ste4`, `megaste`, `tt`, `falcon`).
+  - `tools/verify_phase5.py`: **ALL PASS** — Tests A, A3, B1, B2 + Test C (`DungeonMaster_v2.0.vhd`, `8,389,632 B`, 4 MB STE TOS 1.62 under `HDDRIVER.SYS`, `SIGKILL` 2 s post-Save, `fsck.fat -n` 0 FAT/dir/cluster errors, `mdir` confirms `DMSFX.BIN` `53,652 B`, `DMMAP.BIN` `22,552 B`, `CSBPARTY.IMP` `3,296 B`, `DMGAME.DAT` `47,916 B`, `DMMAP.DAT` `17,936 B`, cold-boot `RESUME` `pos=(0,7,9) v(1,3)=True v(7,9)=True p(7,9)=2`, plus `ste1` `$0327aa` & `megaste2` `$03272e` VHD smoke boots).
+  - `tools/run*.sh`: 8/8 pass `bash -n` and `HATARI=echo` dry-runs.
+
+---
+
+## 9. Pre-Door Title Selector & Authentic CSB Entrance Door
+
+- **Artifacts:** `DMMAP.BIN` = **`21,590 B` / `24,576 B`** (`2,986 B` free), `DMEDIT.PRG` = **`43,070 B`**, `FILES/TITLE.PI1` = `32,034 B`, `FILES/CSBDOOR.PI1` = `32,034 B`, `RUNME.TOS` stub = `+1,430 B` (kept region `<= 1,280 B`).
+- **Loop Controller (`RUNME #1`, `tools/build_hd.py`):** Boots directly into `DMEDIT.PRG -M` (Pre-Door Title Selector); handles `rc=10` (`-E`), `11` (`-C`), `12` (`-M`), `42` (relaunch `RUNME.TOS -GO`), and `0` (`Pterm0` to TOS Desktop).
+- **Config Flag (`FILES\DMACTIVE.CFG`, `cfg_buf+152` -> `$000BDF68.w` `CUST_CFG_CSB`):** `1` selects authentic CSB Entrance Door (`FILES\CSBDOOR.PI1` loaded into `MAP_FB`, palette copied to `-$168(a4)`, bitmap copied to `OFF_SCREEN_PTR(a4)`).
+- **New Hook — `OFF_HOOK_DOORESC` (`A5+$1F0DC`, 6 B exact `$0C6C0063 $D45E`):** Hooks DM's Door wait loop (`Vsync -> ProcessMouseClicks -> cmpi.w #$0063,-$2ba2(a4) -> beq.s`) directly, since the Door screen never calls `OFF_HOOK_KEY`. Pressing `Esc` sets `door_exit_rc = 12` and returns to `DMEDIT.PRG -M`.
+- **Door Hitboxes (`door_hitbox_tbl` / `csb_door_hitbox_tbl`):**
+  - DM Door: `$00C8` `ENTER`, `$00C9` `RESUME`, `$00CA` `CREDITS`, `$00CD` `SLOT 1..4` (`242..310, 168..183`), `$00CE` `MENU` (`176..211, 190..199`). Original lush emerald ivy restored.
+  - CSB Door: `$00CF` `PRISON` (`242..312, 44..60`, switches `CUST_CFG_*` to `CUSTOM\CSBPRIS.*` & sets `-$2BA2=1`), `$00C9` `RESUME` (`242..312, 76..93`), `$00C8` `CHAOS` (`242..312, 108..126`), `$00CA` `CREDITS` (`226..280, 187..199`), `$00CD` `SLOT 1..4`, `$00CE` `MENU`.

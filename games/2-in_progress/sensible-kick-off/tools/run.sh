@@ -41,7 +41,7 @@ else
                 [[ -f "$SRC/$f" ]] && cp "$SRC/$f" "$PLAY/$f"
             done
             mkdir -p "$PLAY/FILES"
-            for f in K2LA D15RF.FIC D15RH.FIC SKOSTE.STE SKOSND.SND SKOSPR.SPR SKOPIT0.STE SKOPIT1.STE SKOPIT2.STE SKOPIT3.STE; do
+            for f in K2LA D15RF.FIC D15RH.FIC SKOSTE.STE SKOSND.SND SKOSPR.SPR SKOMUS.SMU SKOPIT0.STE SKOPIT1.STE SKOPIT2.STE SKOPIT3.STE; do
                 [[ -f "$SRC/FILES/$f" ]] && cp "$SRC/FILES/$f" "$PLAY/FILES/$f"
             done
         fi

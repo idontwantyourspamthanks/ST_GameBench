@@ -570,6 +570,11 @@ launcher_run:
         bra.w   .l_lp
 
 .do_quit:
+        tst.b   launched_from_title
+        beq.s   .dq_exit
+        move.w  #MODE_TITLE,app_mode    ; return straight to pixel-art Title Selector!
+        rts
+.dq_exit:
         move.w  #MODE_QUIT,app_mode
         rts
 
@@ -584,36 +589,41 @@ lnch_get_sel:
 
 ; ---- Write 176-byte FILES\DMACTIVE.CFG from selected dungeon entry ----
 ; write_dmactive_cfg(a0=dun_path, a1=sav_path, a2=map_path, d0.b=imp, d1.b=gear) -> d0.l
+; (sets csb_door_mode = 0; call write_dmactive_cfg_ex with d2.w=1 for CSB Door!)
 write_dmactive_cfg:
+        moveq   #0,d2
+write_dmactive_cfg_ex:
         movem.l d1-d7/a0-a3,-(sp)
         lea     cfg_buf,a3
         move.l  a3,-(sp)
-        moveq   #43,d2
+        moveq   #43,d3
 .wc_z:  clr.l   (a3)+
-        dbf     d2,.wc_z
+        dbf     d3,.wc_z
         movea.l (sp)+,a3
         move.l  #'DMCC',(a3)
-        movem.l d0-d1/a1-a2,-(sp)
+        movem.l d0-d2/a1-a2,-(sp)
         lea     4(a3),a1
         moveq   #47,d0
         bsr     copy_cstr_max
-        movem.l (sp)+,d0-d1/a1-a2
-        movem.l d0-d1/a2,-(sp)
+        movem.l (sp)+,d0-d2/a1-a2
+        movem.l d0-d2/a2,-(sp)
         movea.l a1,a0
         lea     52(a3),a1
         moveq   #47,d0
         bsr     copy_cstr_max
-        movem.l (sp)+,d0-d1/a2
-        movem.l d0-d1,-(sp)
+        movem.l (sp)+,d0-d2/a2
+        movem.l d0-d2,-(sp)
         movea.l a2,a0
         lea     100(a3),a1
         moveq   #47,d0
         bsr     copy_cstr_max
-        movem.l (sp)+,d0-d1
+        movem.l (sp)+,d0-d2
         andi.w  #1,d0
         move.w  d0,148(a3)
         andi.w  #1,d1
         move.w  d1,150(a3)
+        andi.w  #1,d2
+        move.w  d2,152(a3)              ; CUST_CFG_CSB (1 = authentic CSB Entrance Door)
 
         clr.w   -(sp)
         pea     s_cfg_path(pc)
@@ -917,8 +927,10 @@ lnch_draw_all:
         bsr     gfx_fill_rect
         lea     s_lnch_title(pc),a0
         cmpi.b  #1,start_mode_flag
+        beq.s   .ld_ct
+        cmpi.b  #3,start_mode_flag
         bne.s   .ld_ttl
-        lea     s_lnch_camp_title(pc),a0
+.ld_ct: lea     s_lnch_camp_title(pc),a0
 .ld_ttl:
         moveq   #8,d0
         moveq   #4,d1
@@ -1013,7 +1025,11 @@ lnch_draw_all:
         bra.s   .lb_dr
 .lb_tb: cmpi.w  #7,d7
         bne.s   .lb_tb2
-        tst.b   launched_from_dm
+        tst.b   launched_from_title
+        beq.s   .lb_bd
+        lea     s_btn_back_menu(pc),a0
+        bra.s   .lb_dr
+.lb_bd: tst.b   launched_from_dm
         beq.s   .lb_tb2
         lea     s_btn_back_door(pc),a0
         bra.s   .lb_dr
@@ -1071,6 +1087,7 @@ s_btn_copy:     dc.b "[C] COPY HD<>A:",0
 s_btn_scan:     dc.b "[R] RESCAN A:",0
 s_btn_quit:     dc.b "[Q] QUIT",0
 s_btn_back_door: dc.b "[Q] BACK DOOR",0
+s_btn_back_menu: dc.b "[Q] BACK MENU",0
 s_lnch_ready:   dc.b "UP/DN:SELECT  ENTER/P:PLAY  E:EDIT",0
 s_scan_a:       dc.b "SCANNING A:...",0
 s_imp_off:      dc.b "PARTY IMPORT: OFF",0

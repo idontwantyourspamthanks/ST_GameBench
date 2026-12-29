@@ -15,6 +15,8 @@
 ;   $0a2028: ext_rs232_suspend- Mask MFP USART IRQs & restore TOS vectors for tos_in
 ;   $0a202c: ext_rs232_resume - Restore MFP USART ISRs & drain for tos_out
 ;   $0a2030: ext_modem_ui     - WiFi232 / Zimodem AT command terminal modal
+;   $0a2034: ext_shift_men_p7 - Shift+Click +-10 men delta for Panel 7 ($016b64 hook)
+;   $0a2038: ext_patch_shift  - Install both Shift+Click hooks ($016bea & $016b64)
 
 V              equ $0d5000
 SPL_BASE       equ V+40
@@ -39,6 +41,7 @@ ADP_DATA       equ $090180      ; 73,344 B arena ($090180..$0a1fff)
 ADP_ARENA_SZ   equ 73344
 ADP_SLOTS      equ 16
 
+EXT_ADDR       equ $0a2000
 HD_DISP        equ $0d0008
 DRAW_STR_C     equ $0d00f8
 SND_START_INT  equ $0ce810
@@ -63,6 +66,8 @@ WARINTRO_BUF   equ $033320
         bra.w   ext_rs232_suspend   ; $0a2028
         bra.w   ext_rs232_resume    ; $0a202c
         bra.w   ext_modem_ui        ; $0a2030
+        bra.w   ext_shift_men_p7    ; $0a2034
+        bra.w   ext_patch_shift     ; $0a2038
 
 ; ============================================================================
 ; 1. STE Blitter >16 px masked 4-plane sprite ($004e6a replacement)
@@ -181,6 +186,47 @@ ext_shift_men:
         beq.s   .sm_r
         moveq   #6,d0
 .sm_r:  rts
+
+; Panel 7 Army Deploy ($016b64 inside $016b32)
+ext_shift_men_p7:
+        tst.b   $40a6.w                 ; fresh click?
+        bne.s   .p7_act
+        tst.b   $4095.w                 ; held > 72 VBLs?
+        bne.s   .p7_act
+        tst.b   $4094.w                 ; held > 16 VBLs?
+        bne.s   .p7_act
+        moveq   #0,d0                   ; initial hold pause -> return 0
+        rts
+.p7_act:
+        tst.b   $40dc.w                 ; live Left/Right Shift flag from IKBD
+        beq.s   .p7_norm
+        moveq   #10,d0
+        rts
+.p7_norm:
+        tst.b   $40a6.w
+        bne.s   .p7_one
+        tst.b   $4095.w
+        beq.s   .p7_one
+        moveq   #6,d0
+        rts
+.p7_one:
+        moveq   #1,d0
+        rts
+
+; Install both Shift+Click hooks into d1_MLM
+ext_patch_shift:
+        ; $016bea inside $016bb8 (State 2 + Panels 1..5 via $016c2c)
+        move.w  #$4eb9,$016bea.l
+        move.l  #EXT_ADDR+$04,$016bec.l
+        move.l  #$60084e71,$016bf0.l    ; bra.s $016bfa; nop
+        move.l  #$4e714e71,$016bf4.l
+        move.w  #$4e71,$016bf8.l
+        ; $016b64 inside $016b32 (Panel 7 Army Deploy via $0154da)
+        move.w  #$4eb9,$016b64.l
+        move.l  #EXT_ADDR+$34,$016b66.l
+        move.l  #$4a406744,$016b6a.l    ; tst.w d0; beq.s $016bb2
+        move.w  #$6018,$016b6e.l        ; bra.s $016b88
+        rts
 
 ; ============================================================================
 ; 3. RTS Hotkeys ($0a2008): d0.w = decoded key -> Z=1 handled, Z=0 pass through

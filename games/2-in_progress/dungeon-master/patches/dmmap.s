@@ -32,15 +32,30 @@ CUST_CFG_SAV    equ     $000BDF04       ; 48 B NUL-term path
 CUST_CFG_MAP    equ     $000BDF34       ; 48 B NUL-term path
 CUST_CFG_IMP    equ     $000BDF64       ; u16 import_flag (0/1)
 CUST_CFG_GEAR   equ     $000BDF66       ; u16 import_keep_gear (0/1)
+CUST_CFG_CSB    equ     $000BDF68       ; u16 csb_door_mode (1=authentic CSB Entrance Door)
 LOOP_MAGIC      equ     $000C9700       ; 'DMLO' when launched via loop controller
-LOOP_EXIT_RC    equ     $000C9704       ; u16: 0=quit, 10=EDITOR(-E), 11=CAMPAIGN(-C)
+LOOP_EXIT_RC    equ     $000C9704       ; u16: 0=quit, 10=EDITOR(-E), 11=CAMPAIGN(-C), 12=TITLE(-M)
 LOOP_PTERM_ENTRY equ    $000C9710       ; Supervisor Pterm trampoline in loop_ctrl_pterm
 CUST_IO_BUF     equ     $000B1D44       ; DMLA DMGAME.DAT staging buffer (49,000 B)
 CUST_IO_MAX     equ     49000
 DMLA_TRAP1_PRE  equ     $002C0E         ; cmpi.w #$3d,(a0); beq.w $2c44 (8 B exact)
+BLT_3D_SAVE     equ     $000BDFD8       ; u16 1 if 3D Blitter accel enabled (0 on STfm/TT/MSTE)
+SAVE_SLOT_SAVE  equ     $000BDFE0       ; u16 active_save_slot (0..3 -> SLOT 1..4)
+AUDIO_MODE_SAVE equ     $000BDFE2       ; u16 audio_mode (0=YM, 1=1MB DMA, 2=2MB+ Res DMA)
+LAST_SND_ID     equ     $000BDFE4       ; u8 last_snd_id
+LAST_GAIN_L     equ     $000BDFE5       ; u8 last_gain_l (0..16)
+LAST_GAIN_R     equ     $000BDFE6       ; u8 last_gain_r (0..16)
+DMA_PLAY_CNT    equ     $000BDFE7       ; u8 dma_play_cnt
 CAM_PX_SAVE     equ     $000BDFE8
 CAM_PY_SAVE     equ     $000BDFEA
 BLITTER_SAVE    equ     $000BDFEC
+IS_FALCON_SAVE  equ     $000BDFEE       ; u16 1 if _VDO == $00030000
+SFX_RES_BASE    equ     $00100000       ; 2MB+ resident DMSFX.BIN (54 KB)
+SFX_RES_DMA_BUF equ     $00110000       ; 2MB+ stereo DMA playback buffer (32 KB)
+SFX_1M_DMA_BUF  equ     $000C9800       ; 1MB STE stereo DMA playback buffer (15,488 B)
+SFX_1M_CACHE    equ     $000CD500       ; 1MB STE on-demand mono SFX cache (7,712 B)
+SFX_1M_HDR      equ     $000C8600       ; 1MB STE resident 180 B DMSFX.BIN header (clean gap)
+BLT_MASK_BUF    equ     $000C8700       ; 512 B 1-plane scratch mask buffer (clean gap)
 FTR_PTR_SAVE    equ     $000BDFF4
 MAGIC_ADDR      equ     $000BDFF8
 DM_BASE_SAVE    equ     $000BDFFC
@@ -85,6 +100,12 @@ OFF_SCREEN_PTR  equ     -$2CCA
 OFF_HITBOX_PTR  equ     -$3FDE          ; active mouse hitbox table pointer
 OFF_Q_HEAD      equ     -$3FCC
 OFF_Q_TAIL      equ     -$3FCE
+OFF_SPELLCASTER  equ     -$4CF0          ; active spellcaster index (0..3 or $FFFF)
+OFF_CHAMP_BASE  equ     -$3E5C          ; champion structs (4 * $320 B)
+OFF_N_CHAMPS    equ     -$2BB0
+OFF_INV_OPEN    equ     -$2BA4          ; non-zero ONLY when mirror Resurrect/Reincarnate open (candidate+1)
+OFF_INV_CHAMP   equ     -$3EE0          ; non-zero when champion inventory open (1..4)
+OFF_MOVE_KEYS   equ     -$3FEA          ; non-NULL only during active dungeon play
 OFF_MOUSE_BTN   equ     -$572E          ; bit 1 = Left, bit 0 = Right
 OFF_MOUSE_X     equ     -$5730
 OFF_MOUSE_Y     equ     -$5732
@@ -95,14 +116,23 @@ OFF_HOOK_KEY    equ     $07B4           ; move.l d0,-(sp); jsr $558(a5); addq.l 
 OFF_HOOK_EVT    equ     $07E8           ; jsr $516(a5); move.w -$2bd4(a4),d0
 OFF_HOOK_VBL    equ     $0C26           ; tst.w -$2bda(a4); beq.b +6
 OFF_VBL_CONT    equ     $0C32           ; tst.w -$2bd6(a4)
+OFF_HOOK_VCOPY  equ     $0DAC           ; movea.l -$2b9e(a4),a0 (12 B sig; ends +$34)
 OFF_VBL_TAIL    equ     $0E38           ; tst.w -$579a(a4)
+OFF_HOOK_BITBLT equ     $86CC           ; link.w a6,#-6; movem.l d4-d7/a2-a5,-(sp) (8 B sig)
 OFF_HOOK_MOVE   equ     $11EA4          ; clr.w d6; move.b (a0),d6; move.w d6,d0; asr.w #5,d0
 OFF_HOOK_WCLICK equ     $130C6          ; move.w #1,-$8(a6) (wall actuator triggered)
+OFF_ADD_RUNE    equ     $1B724          ; AddRune(rune_0_to_5) ($026176 on STE)
+OFF_WAIT_VBL_C  equ     $19560          ; $023fb2 on STE (wait pending flip inside CastSpell)
+OFF_CAST_SPELL  equ     $1C5A6          ; CastSpell() ($026ff8 on STE)
+OFF_HOOK_CAST   equ     $1C5C0          ; jsr $24(a5); jsr $23fb2(pc) (8 B inside CastSpell)
 OFF_HOOK_SAVE   equ     $1DF20          ; move.w #1,-$5608(a4) (DMGAME.DAT save succeeded)
 OFF_HOOK_NEWGM  equ     $1E752          ; jsr $354(a5); jsr $2be(a5) (new game start)
 OFF_HOOK_LOADGM equ     $1E7A6          ; move.w #1,-$5608(a4) (DMGAME.DAT load succeeded)
 OFF_SET_PALETTE equ     $1E858          ; DM palette fade/set routine ($0292aa on STE)
 OFF_HOOK_DOORCLK equ    $1A8E4          ; cmpi.w #$ca,d6; bne.b +6; jsr $59a(a5); bra.b $25366
+OFF_HOOK_DOORESC equ    $1F0DC          ; cmpi.w #$0063,-$2ba2(a4) (6 B exact in Door wait loop)
+OFF_HOOK_SVDLG_P equ    $1DAEC          ; clr.w -(sp); clr.w -(sp); clr.w -(sp) (6 B)
+OFF_HOOK_SVDLG_C equ    $1DB2C          ; jsr $28336(pc)..bra.b $285cc (12 B)
 OFF_HOOK_TITLE  equ     $1EEF8          ; pea -$168(a4); jsr $292aa(pc); addq.l #4,sp
 HAGA_EXIT_LEA   equ     $192A           ; lea $193e(pc),a2 ($45FA0012)
 
@@ -151,13 +181,52 @@ dmmap_boot_install:
         movea.l a3,sp
         move.l  a1,$0008.w
 
+        ; Enable 3D Blitter accel on STE/Falcon; disable on Mega STE (16 KB cache flush penalty!)
+        move.b  has_blitter,blt_3d_en
+        tst.b   has_blitter
+        beq.s   .b3d_done
+        tst.b   cpu_is_020
+        bne.s   .b3d_done
+        move.l  $0008.w,a1
+        movea.l sp,a3
+        move.l  #.mste_berr,$0008.w
+        nop
+        tst.b   $FFFF8E21.w             ; Mega STE cache/CPU reg (bus errors on plain STE)
+        nop
+        clr.b   blt_3d_en               ; Mega STE: keep 16 KB cache warm at 16 MHz
+.mste_berr:
+        movea.l a3,sp
+        move.l  a1,$0008.w
+.b3d_done:
+        moveq   #0,d0
+        move.b  blt_3d_en,d0
+        move.w  d0,BLT_3D_SAVE
+        clr.b   blt_busy
+
         lea     OFF_VBL_CONT(a2),a0
         move.l  a0,dm_vbl_cont
         lea     OFF_VBL_TAIL(a2),a0
         move.l  a0,dm_vbl_tail
+        lea     OFF_HOOK_VCOPY+$34(a2),a0
+        move.l  a0,dm_vcopy_cont
+        movea.l a2,a0
+        adda.l  #OFF_HOOK_BITBLT+8,a0
+        move.l  a0,dm_bitblt_cont
         movea.l a2,a0
         adda.l  #OFF_SET_PALETTE,a0
         move.l  a0,dm_set_palette
+        movea.l a2,a0
+        adda.l  #OFF_WAIT_VBL_C,a0
+        move.l  a0,dm_wait_vbl_c
+        movea.l a2,a0
+        adda.l  #OFF_ADD_RUNE,a0
+        move.l  a0,dm_add_rune
+        movea.l a2,a0
+        adda.l  #OFF_CAST_SPELL,a0
+        move.l  a0,dm_cast_spell
+        movea.l a2,a0
+        adda.l  #$01CD4,a0              ; DM PlaySample ($00c726 on STE)
+        move.l  a0,dm_play_sample
 
         move.l  HAGA_BASE_PTR.w,d0
         beq.w   .fail
@@ -205,6 +274,13 @@ dmmap_boot_install:
         bne.w   .fail
 
         movea.l a2,a0
+        adda.l  #OFF_HOOK_CAST,a0
+        cmpi.l  #$4EAD0024,(a0)
+        bne.w   .fail
+        cmpi.l  #$4EBACF9A,4(a0)
+        bne.w   .fail
+
+        movea.l a2,a0
         adda.l  #OFF_HOOK_SAVE,a0
         cmpi.l  #$397C0001,(a0)
         bne.w   .fail
@@ -241,6 +317,63 @@ dmmap_boot_install:
         cmpi.l  #$66064EAD,4(a0)
         bne.w   .fail
         cmpi.l  #$059A6024,8(a0)
+        bne.w   .fail
+
+        movea.l a2,a0
+        adda.l  #OFF_HOOK_DOORESC,a0
+        cmpi.l  #$0C6C0063,(a0)
+        bne.w   .fail
+        cmpi.w  #$D45E,4(a0)
+        bne.w   .fail
+
+        movea.l a2,a0
+        adda.l  #OFF_HOOK_SVDLG_P,a0
+        cmpi.l  #$42674267,(a0)
+        bne.w   .fail
+        cmpi.w  #$4267,4(a0)
+        bne.w   .fail
+
+        movea.l a2,a0
+        adda.l  #OFF_HOOK_SVDLG_C,a0
+        cmpi.l  #$4EBAFDB6,(a0)
+        bne.w   .fail
+        cmpi.l  #$4A406604,4(a0)
+        bne.w   .fail
+
+        movea.l a2,a0
+        adda.l  #$02292,a0              ; QueueSound immediate play ($00cce4)
+        cmpi.l  #$4EAD0612,(a0)
+        bne.w   .fail
+        cmpi.l  #$548F2F00,4(a0)
+        bne.w   .fail
+
+        movea.l a2,a0
+        adda.l  #$022D6,a0              ; QueueSound store ($00cd28)
+        cmpi.l  #$396E0008,(a0)
+        bne.w   .fail
+        cmpi.l  #$A91E3947,4(a0)
+        bne.w   .fail
+
+        movea.l a2,a0
+        adda.l  #$0231A,a0              ; FlushSound play ($00cd6c)
+        cmpi.l  #$4EAD0612,(a0)
+        bne.w   .fail
+        cmpi.l  #$548F2F00,4(a0)
+        bne.w   .fail
+
+        lea     OFF_HOOK_VCOPY(a2),a0   ; VBL 224x136 viewport copy ($00b7fe, 12 B)
+        cmpi.l  #$206CD462,(a0)
+        bne.w   .fail
+        cmpi.l  #$226CD336,4(a0)
+        bne.w   .fail
+        cmpi.l  #$D2FC14A0,8(a0)
+        bne.w   .fail
+
+        movea.l a2,a0
+        adda.l  #OFF_HOOK_BITBLT,a0     ; BitBlt ($01311e, 8 B)
+        cmpi.l  #$4E56FFFA,(a0)
+        bne.w   .fail
+        cmpi.l  #$48E70F3C,4(a0)
         bne.w   .fail
 
         cmpi.w  #$4EF9,DMLA_TRAP1_JMP.w
@@ -294,6 +427,12 @@ dmmap_boot_install:
         move.l  #map_wall_click_hook,(a0)
 
         movea.l a2,a0
+        adda.l  #OFF_HOOK_CAST,a0
+        move.w  #$4EB9,(a0)+            ; jsr map_castspell_hook.l; nop (8 B exact)
+        move.l  #map_castspell_hook,(a0)+
+        move.w  #$4E71,(a0)
+
+        movea.l a2,a0
         adda.l  #OFF_HOOK_SAVE,a0
         move.w  #$4EB9,(a0)+            ; jsr map_savegame_hook.l (6 B exact)
         move.l  #map_savegame_hook,(a0)
@@ -323,6 +462,56 @@ dmmap_boot_install:
         move.w  #$4A40,(a0)+            ; tst.w d0 (2 B)
         move.w  #$6626,(a0)+            ; bne.s +$26 -> $025366 (2 B)
         move.w  #$4E71,(a0)             ; nop (2 B)
+
+        movea.l a2,a0
+        adda.l  #OFF_HOOK_DOORESC,a0
+        move.w  #$4EB9,(a0)+            ; jsr map_door_esc_hook.l (6 B exact)
+        move.l  #map_door_esc_hook,(a0)
+
+        movea.l a2,a0
+        adda.l  #OFF_HOOK_SVDLG_P,a0
+        move.w  #$4EB9,(a0)+            ; jsr map_savedlg_pre_hook.l (6 B exact)
+        move.l  #map_savedlg_pre_hook,(a0)
+
+        movea.l a2,a0
+        adda.l  #OFF_HOOK_SVDLG_C,a0
+        move.w  #$4EB9,(a0)+            ; jsr map_savedlg_slot_cycle.l (6 B)
+        move.l  #map_savedlg_slot_cycle,(a0)+
+        move.l  #$6000FFB8,(a0)+        ; bra.w $02853e (4 B)
+        move.w  #$4E71,(a0)             ; nop (2 B)
+
+        ; Audio hooks (QueueSound immediate, QueueSound store, FlushSound)
+        movea.l a2,a0
+        adda.l  #$02292,a0              ; $00cce4 (14 B exact)
+        move.w  #$4EB9,(a0)+
+        move.l  #map_qsnd_imm_hook,(a0)+
+        move.w  #$5C8F,(a0)+            ; addq.l #6,sp
+        move.l  #$4E714E71,(a0)+
+        move.w  #$4E71,(a0)
+
+        movea.l a2,a0
+        adda.l  #$022D6,a0              ; $00cd28 (10 B exact)
+        move.w  #$4EB9,(a0)+
+        move.l  #map_qsnd_store_hook,(a0)+
+        move.l  #$4E714E71,(a0)
+
+        movea.l a2,a0
+        adda.l  #$0231A,a0              ; $00cd6c (14 B exact)
+        move.w  #$4EB9,(a0)+
+        move.l  #map_qsnd_flush_hook,(a0)+
+        move.w  #$5C8F,(a0)+            ; addq.l #6,sp
+        move.l  #$4E714E71,(a0)+
+        move.w  #$4E71,(a0)
+
+        lea     OFF_HOOK_VCOPY(a2),a0   ; VBL 224x136 viewport copy ($00b7fe)
+        move.w  #$4EF9,(a0)+            ; jmp map_vbl_copy_hook.l (6 B)
+        move.l  #map_vbl_copy_hook,(a0)
+
+        movea.l a2,a0
+        adda.l  #OFF_HOOK_BITBLT,a0     ; BitBlt ($01311e)
+        move.w  #$4EF9,(a0)+            ; jmp map_bitblt_hook.l; nop (8 B exact)
+        move.l  #map_bitblt_hook,(a0)+
+        move.w  #$4E71,(a0)
 
         ; Hook DMLA Trap #1 pre-filter ($2c08) and fallback ($2c3e)
         move.w  #$4EF9,DMLA_TRAP1_PRE.w
@@ -369,7 +558,14 @@ dmmap_boot_install:
         clr.b   live_refresh_cnt
         clr.b   cust_in_haga
         clr.b   imp_ui_pending
+        clr.l   last_spell_len
+        clr.w   active_save_slot
+        clr.w   SAVE_SLOT_SAVE
+        clr.l   LAST_SND_ID
+        move.w  #$FFFF,cached_sfx_id
         clr.l   lvl_visited_mask
+        bsr     init_stereo_audio_hw
+        bsr     apply_save_slot_paths
         move.l  #$FFFFFFFF,prev_state_id
         move.l  #$FFFFFFFF,prev_hover_xy
         move.l  #$FFFFFFFF,prev_mouse_xy
@@ -452,7 +648,7 @@ map_tick_hook:
         bra.s   .tk_imp_lp
 .tk_imp_hud:
         ; 3. Draw Spellcaster Rune Box ($52E) + Weapon Action Panel ($54C)
-        move.w  d7,-$2BA4(a4)
+        clr.w   -$2BA4(a4)              ; clear mirror candidate+1 (NOT n_champions!)
         move.w  #1,-$4CE0(a4)
         move.w  #$FFFF,-$4CF0(a4)
         clr.w   -(sp)
@@ -622,6 +818,100 @@ map_wall_click_hook:
         rts
 
 ; ============================================================================
+; Hook 12: map_castspell_hook (A5+$1C5C0) — record last cast spell per champion
+; Replaces: jsr $24(a5); jsr $23fb2(pc) (8 bytes)
+; ============================================================================
+map_castspell_hook:
+        movem.l d0-d3/a0-a3,-(sp)
+        move.w  OFF_SPELLCASTER(a4),d0
+        bmi.s   .mcs_done
+        cmpi.w  #4,d0
+        bhs.s   .mcs_done
+        move.w  d0,d1
+        mulu.w  #$320,d1
+        lea     OFF_CHAMP_BASE(a4),a3
+        adda.w  d1,a3
+        lea     $22(a3),a0              ; queued runes (NUL-terminated)
+        tst.b   (a0)
+        beq.s   .mcs_done
+        lea     last_spell_buf,a1
+        move.w  d0,d2
+        lsl.w   #2,d2
+        adda.w  d2,a1                   ; &last_spell_buf[champ*4]
+        moveq   #0,d2                   ; tier / count (0..3)
+        moveq   #$60,d3                 ; tier base ($60, $66, $6C, $72)
+.mcs_lp:
+        move.b  (a0)+,d1
+        beq.s   .mcs_save
+        sub.b   d3,d1
+        cmpi.b  #6,d1
+        bhs.s   .mcs_save
+        move.b  d1,(a1)+
+        addq.w  #6,d3
+        addq.w  #1,d2
+        cmpi.w  #4,d2
+        blt.s   .mcs_lp
+.mcs_save:
+        tst.w   d2
+        beq.s   .mcs_done
+        lea     last_spell_len,a2
+        move.b  d2,(a2,d0.w)
+.mcs_done:
+        movem.l (sp)+,d0-d3/a0-a3
+        jsr     $0024(a5)               ; displaced jsr $24(a5)
+        movea.l dm_wait_vbl_c(pc),a0
+        jmp     (a0)                    ; displaced jsr $23fb2(pc) (tail call)
+
+; Replay active spellcaster's last cast spell on 'R' (or cast already-queued runes)
+quick_cast_last_spell:
+        tst.w   OFF_INV_OPEN(a4)        ; mirror open?
+        bne.s   .qcs_out
+        tst.w   OFF_INV_CHAMP(a4)       ; champion inventory open?
+        bne.s   .qcs_out
+        move.w  OFF_SPELLCASTER(a4),d0
+        bmi.s   .qcs_out
+        cmp.w   OFF_N_CHAMPS(a4),d0
+        bhs.s   .qcs_out
+        cmpi.w  #4,d0
+        bhs.s   .qcs_out
+        move.w  d0,d4                   ; champ index
+        move.w  d4,d1
+        mulu.w  #$320,d1
+        lea     OFF_CHAMP_BASE(a4),a3
+        adda.w  d1,a3
+        tst.b   $22(a3)                 ; runes already queued? Cast immediately!
+        bne.s   .qcs_cast
+        lea     last_spell_len,a0
+        moveq   #0,d5
+        move.b  (a0,d4.w),d5
+        beq.s   .qcs_out
+        lea     last_spell_buf,a2
+        move.w  d4,d1
+        lsl.w   #2,d1
+        adda.w  d1,a2
+        moveq   #0,d6                   ; tier index 0..d5-1
+.qcs_add:
+        moveq   #0,d0
+        move.b  (a2,d6.w),d0
+        move.w  d0,-(sp)
+        movea.l dm_add_rune(pc),a0
+        jsr     (a0)
+        addq.l  #2,sp
+        tst.b   $22(a3,d6.w)            ; verify rune queued (mana sufficient)
+        beq.s   .qcs_out
+        addq.w  #1,d6
+        cmp.w   d5,d6
+        blt.s   .qcs_add
+.qcs_cast:
+        clr.w   -(sp)
+        movea.l dm_cast_spell(pc),a0
+        jsr     (a0)
+        addq.l  #2,sp
+        move.w  d0,OFF_TICK_DUE(a4)
+.qcs_out:
+        rts
+
+; ============================================================================
 ; Hook 2: map_key_hook (A5+$07b4) — open/close/pan/center/floor switching
 ; ============================================================================
 map_key_hook:
@@ -639,15 +929,57 @@ map_key_hook:
 
 .state_closed:
         cmpi.b  #$32,d5
-        beq.s   .try_open
+        beq.w   .try_open
         cmpi.b  #'m',d6
-        beq.s   .try_open
+        beq.w   .try_open
         cmpi.b  #'M',d6
-        beq.s   .try_open
+        beq.w   .try_open
         cmpi.b  #$0F,d5
-        beq.s   .try_open
+        beq.w   .try_open
         cmpi.b  #$09,d6
-        beq.s   .try_open
+        beq.w   .try_open
+
+        ; WASD + Q/E movement & R last-spell quick-cast (only during active dungeon play)
+        tst.w   OFF_GAME_END(a4)
+        bne.s   .pass_through
+        tst.l   OFF_MOVE_KEYS(a4)
+        beq.s   .pass_through
+        move.b  d6,d0
+        cmpi.b  #'A',d0
+        blo.s   .chk_wasd
+        cmpi.b  #'Z',d0
+        bhi.s   .chk_wasd
+        ori.b   #$20,d0                 ; lowercase ASCII
+.chk_wasd:
+        cmpi.b  #'w',d0
+        bne.s   .cw_s
+        move.l  #$00480000,d7           ; Up arrow (Move Forward)
+        bra.s   .pass_through
+.cw_s:  cmpi.b  #'s',d0
+        bne.s   .cw_a
+        move.l  #$00500000,d7           ; Down arrow (Move Back)
+        bra.s   .pass_through
+.cw_a:  cmpi.b  #'a',d0
+        bne.s   .cw_d
+        move.l  #$004B0000,d7           ; Left arrow (Strafe Left)
+        bra.s   .pass_through
+.cw_d:  cmpi.b  #'d',d0
+        bne.s   .cw_q
+        move.l  #$004D0000,d7           ; Right arrow (Strafe Right)
+        bra.s   .pass_through
+.cw_q:  cmpi.b  #'q',d0
+        bne.s   .cw_e
+        move.l  #$00520000,d7           ; Insert (Turn Left)
+        bra.s   .pass_through
+.cw_e:  cmpi.b  #'e',d0
+        bne.s   .cw_r
+        move.l  #$00470000,d7           ; Clr/Home (Turn Right)
+        bra.s   .pass_through
+.cw_r:  cmpi.b  #'r',d0
+        bne.s   .pass_through
+        bsr     quick_cast_last_spell
+        bra.w   .consumed
+
 .pass_through:
         move.l  d7,d0
         movem.l (sp)+,d1-d7/a0-a3
@@ -3482,7 +3814,7 @@ set_haga_ovr_path:
         rts
 
 set_map_ovr_sup:
-        lea     CUST_CFG_MAP,a0
+        lea     slot_map_path,a0
         bsr.s   set_haga_ovr_path
         rts
 
@@ -3536,8 +3868,10 @@ dmmap_trap1_pre:
         tst.b   cust_in_haga
         bne.s   .pre_pass
         cmpi.l  #'DMCC',CUST_CFG_ADDR
-        bne.s   .pre_pass
-
+        beq.s   .pre_chk
+        tst.w   active_save_slot
+        beq.s   .pre_pass
+.pre_chk:
         cmpi.w  #$3D,(a0)               ; Fopen
         beq.w   .pre_fopen
         cmpi.w  #$3C,(a0)               ; Fcreate
@@ -3600,6 +3934,11 @@ dmmap_trap1_pre:
         movem.l (sp)+,d1-d7/a0-a6
         rte
 .pf_dun:
+        cmpi.l  #'DMCC',CUST_CFG_ADDR
+        beq.s   .pf_dun_go
+        movem.l (sp)+,d1-d7/a0-a6
+        bra.w   .pre_pass
+.pf_dun_go:
         lea     CUST_CFG_DUN,a0
         bsr     set_haga_ovr_path
         lea     cust_pblk,a0
@@ -3620,7 +3959,7 @@ dmmap_trap1_pre:
         movem.l (sp)+,d1-d7/a0-a6
         rte
 .pf_sav:
-        lea     CUST_CFG_SAV,a0
+        lea     slot_sav_path,a0
         bsr     set_haga_ovr_path
         lea     cust_pblk,a0
         move.l  #CUST_IO_BUF,(a0)
@@ -3781,7 +4120,7 @@ dmmap_trap1_pre:
         cmpi.w  #8,d0
         bne.w   .pre_pass
         movem.l d1-d7/a0-a6,-(sp)
-        lea     CUST_CFG_SAV,a0
+        lea     slot_sav_path,a0
         bsr     set_haga_ovr_path
         lea     cust_pblk,a0
         move.l  #CUST_IO_BUF,(a0)
@@ -3824,8 +4163,10 @@ dmmap_trap1_hook:
 .t1_sup:
         movem.l d1-d7/a0-a6,-(sp)
         movea.l 2(a0),a1
+        move.b  #1,blt_busy
         move.w  #$2300,sr               ; keep Timer A sound & IKBD live during Blitter work
         jsr     (a1)
+        clr.b   blt_busy
         tst.b   cpu_is_020
         beq.s   .t1_no_fl
         move.l  d0,-(sp)
@@ -3880,9 +4221,10 @@ map_savegame_hook:
         move.l  (a0)+,(a1)+
         dbf     d0,.ms_cp
         cmpi.l  #'DMCC',CUST_CFG_ADDR
-        bne.s   .ms_std
-        tst.b   CUST_CFG_MAP
+        beq.s   .ms_ovr
+        tst.w   active_save_slot
         beq.s   .ms_std
+.ms_ovr:
         pea     set_map_ovr_sup(pc)
         move.w  #$4D4E,-(sp)
         trap    #1
@@ -3902,21 +4244,28 @@ map_newgame_hook:
         jsr     $0354(a5)               ; displaced instructions FIRST
         jsr     $02BE(a5)
         movem.l d0-d7/a0-a6,-(sp)
+        clr.l   last_spell_len
         bsr     clear_map_arrays
         cmpi.l  #'DMCC',CUST_CFG_ADDR
         bne.w   .ng_done
         tst.w   CUST_CFG_IMP
+        bne.s   .ng_imp_go
+        ; Auto-provision CSB starter party when launching CSB.DUN without custom import
+        bsr     is_csb_main_active
         beq.w   .ng_done
+        lea     csbparty_fname(pc),a2
+        bra.s   .ng_imp_read
+.ng_imp_go:
         clr.w   CUST_CFG_IMP            ; one-shot on NewGame
-
-        ; Read FILES\DMIMPORT.TMP into MAP_FB ($0B2000, idle during NewGame)
+        lea     dmimport_fname(pc),a2
+.ng_imp_read:
+        ; Read FILES\DMIMPORT.TMP (or CSBPARTY.IMP) into MAP_FB ($0B2000, idle during NewGame)
         lea     haga_pblk,a0
         move.l  #MAP_FB,(a0)
         clr.l   4(a0)
         move.l  #8192,8(a0)
         clr.w   $0C(a0)                 ; read
         lea     $0E(a0),a1
-        lea     dmimport_fname(pc),a2
         moveq   #13,d1
 .ng_fn:
         move.b  (a2)+,(a1)+
@@ -4048,15 +4397,17 @@ map_newgame_hook:
 map_loadgame_hook:
         move.w  #1,-$5608(a4)           ; displaced instruction
         movem.l d0-d7/a0-a6,-(sp)
+        clr.l   last_spell_len
         lea     MAP_FB,a1
         clr.l   (a1)
         clr.l   4(a1)
         clr.l   8(a1)
         clr.l   12(a1)
         cmpi.l  #'DMCC',CUST_CFG_ADDR
-        bne.s   .lg_std
-        tst.b   CUST_CFG_MAP
+        beq.s   .lg_ovr
+        tst.w   active_save_slot
         beq.s   .lg_std
+.lg_ovr:
         pea     set_map_ovr_sup(pc)
         move.w  #$4D4E,-(sp)
         trap    #1
@@ -4093,11 +4444,35 @@ map_loadgame_hook:
         movem.l (sp)+,d0-d7/a0-a6
         rts
 
-; Hook 10: map_title_credit_hook (A5+$1EEF8) — discreet recessed credit plaque on Entrance screen
+; Hook 10: map_title_credit_hook (A5+$1EEF8) — CSB Door art / clean DM Door + MENU + SLOT pill
 map_title_credit_hook:
         movem.l d0-d7/a0-a3,-(sp)
         movea.l OFF_SCREEN_PTR(a4),a3
-        ; Clear subtle black recessed box x=42..169, y=191..198 on lower stone threshold
+
+        ; Authentic Chaos Strikes Back Entrance Door?
+        cmpi.l  #'DMCC',CUST_CFG_ADDR
+        bne.s   .mt_dm_door
+        tst.w   CUST_CFG_CSB
+        beq.s   .mt_dm_door
+        bsr     load_csb_door_pi1
+        tst.l   d0
+        bne.s   .mt_dm_door
+        move.l  #csb_door_hitbox_tbl,OFF_HITBOX_PTR(a4)
+        bra.s   .mt_overlay
+
+.mt_dm_door:
+        ; Leave FTL's original DM Entrance Door & emerald ivy 100% untouched!
+        cmpi.l  #'DMCC',CUST_CFG_ADDR
+        bne.s   .mt_dm_hb
+        tst.b   CUST_CFG_DUN
+        beq.s   .mt_dm_hb
+        bsr     door_draw_badge
+.mt_dm_hb:
+        move.l  #door_hitbox_tbl,OFF_HITBOX_PTR(a4)
+
+.mt_overlay:
+        ; Clear discreet black recessed credit plaque x=42..169, y=191..198 on lower stone threshold
+        movea.l OFF_SCREEN_PTR(a4),a3
         lea     191*160(a3),a2
         moveq   #7,d0
 .cr_bg:
@@ -4164,40 +4539,26 @@ map_title_credit_hook:
         addq.w  #5,d4
         bra.s   .cr_ch
 .cr_done:
-        ; Draw native FTL-style carved stone CAMPAIGN and EDITOR options on right pillar
+        ; Discreet recessed "MENU" link x=176..211, y=191..198 (returns to Title Selector)
         movea.l OFF_SCREEN_PTR(a4),a3
-        bsr     door_clear_stone_bricks
+        move.w  #191,d1
+.mn_y:  move.w  #176,d0
+.mn_x:  moveq   #0,d4
+        bsr     door_put_px
+        addq.w  #1,d0
+        cmpi.w  #211,d0
+        ble.s   .mn_x
+        addq.w  #1,d1
+        cmpi.w  #198,d1
+        ble.s   .mn_y
+        lea     s_door_menu(pc),a0
+        move.w  #182,d0
+        move.w  #192,d1
+        moveq   #2,d4                   ; soft grey ($444) matching credit plaque
+        bsr     door_draw_str
 
-        ; CAMPAIGN (Brick 3: y=102..139)
-        move.w  #244,d0
-        move.w  #111,d1
-        lea     gem_pal_amber(pc),a0
-        bsr     door_draw_gem_ftl
-        move.w  #260,d0
-        move.w  #114,d1
-        lea     s_door_campaign(pc),a0
-        bsr     door_draw_runic_str
-
-        ; EDITOR (Brick 4: y=140..165)
-        move.w  #244,d0
-        move.w  #144,d1
-        lea     gem_pal_silver(pc),a0
-        bsr     door_draw_gem_ftl
-        move.w  #260,d0
-        move.w  #147,d1
-        lea     s_door_editor(pc),a0
-        bsr     door_draw_runic_str
-
-        ; Draw active custom campaign badge if CUST_CFG_ADDR == 'DMCC'
-        cmpi.l  #'DMCC',CUST_CFG_ADDR
-        bne.s   .cr_no_badge
-        tst.b   CUST_CFG_DUN
-        beq.s   .cr_no_badge
-        bsr     door_draw_badge
-.cr_no_badge:
-
-        ; Activate extended hitbox table (adds $CB CAMPAIGN and $CC EDITOR)
-        move.l  #door_hitbox_tbl,OFF_HITBOX_PTR(a4)
+        ; Draw SLOT 1..4 pill on right pillar
+        bsr     door_draw_slot_pill
 
         movem.l (sp)+,d0-d7/a0-a3
         pea     -$168(a4)               ; displaced Entrance palette fade
@@ -4206,42 +4567,137 @@ map_title_credit_hook:
         addq.l  #4,sp
         rts
 
+; load_csb_door_pi1: loads FILES\CSBDOOR.PI1 (32,034 B) -> MAP_FB, copies palette & bitmap
+; Returns d0.l = 0 on success, -1 on failure
+load_csb_door_pi1:
+        movem.l d1-d7/a0-a3,-(sp)
+        lea     haga_pblk,a0
+        move.l  #MAP_FB,(a0)
+        clr.l   4(a0)
+        move.l  #32034,8(a0)
+        clr.w   $0C(a0)                 ; read
+        lea     s_csbdoor_fn(pc),a1
+        lea     $0E(a0),a2
+.lcp_fn:
+        move.b  (a1)+,(a2)+
+        bne.s   .lcp_fn
+        pea     haga_pblk(pc)
+        move.w  #$4D4D,-(sp)
+        trap    #1
+        addq.l  #6,sp
+        cmpi.l  #32034,d0
+        bne.s   .lcp_err
+        ; Copy 16-word ST palette from MAP_FB+2 -> -$168(a4)
+        lea     MAP_FB+2,a0
+        lea     -$168(a4),a1
+        moveq   #7,d1
+.lcp_p: move.l  (a0)+,(a1)+
+        dbf     d1,.lcp_p
+        ; Copy 32,000 B bitmap from MAP_FB+34 -> OFF_SCREEN_PTR(a4)
+        lea     MAP_FB+34,a0
+        movea.l OFF_SCREEN_PTR(a4),a1
+        move.w  #7999,d1
+.lcp_b: move.l  (a0)+,(a1)+
+        dbf     d1,.lcp_b
+        moveq   #0,d0
+        movem.l (sp)+,d1-d7/a0-a3
+        rts
+.lcp_err:
+        moveq   #-1,d0
+        movem.l (sp)+,d1-d7/a0-a3
+        rts
+
 ; ============================================================================
-; Hook 11: map_door_click_hook (A5+$1A8E4) — handle $CA/$CB/$CC on Door screen
+; Hook 11: map_door_click_hook (A5+$1A8E4) — handle $CA/$CD/$CE/$CF on Door screens
 ; Returns d0.w = 1 if handled (jumps to click dispatcher exit), 0 otherwise
 ; ============================================================================
 map_door_click_hook:
         cmpi.w  #$00CA,d6               ; CREDITS (original)
-        bne.s   .mdc_cb
+        bne.s   .mdc_cd
         jsr     $059A(a5)
         moveq   #1,d0
         rts
-.mdc_cb:
-        cmpi.w  #$00CB,d6               ; CAMPAIGN -> DMEDIT.PRG -C
-        bne.s   .mdc_cc
-        move.w  #11,door_exit_rc
+.mdc_cd:
+        cmpi.w  #$00CD,d6               ; SLOT 1..4 cycle
+        bne.s   .mdc_ce
+        bsr     cycle_save_slot
+        jsr     $0024(a5)               ; hide cursor
+        movem.l d1-d7/a0-a3,-(sp)
+        movea.l OFF_SCREEN_PTR(a4),a3
+        bsr     door_draw_slot_pill
+        movem.l (sp)+,d1-d7/a0-a3
+        jsr     $00AE(a5)               ; show cursor
+        moveq   #1,d0
+        rts
+.mdc_ce:
+        cmpi.w  #$00CE,d6               ; MENU -> Pre-Door Title Selector (-M)
+        bne.s   .mdc_cf
+        move.w  #12,door_exit_rc
         pea     door_exit_sup(pc)
         move.w  #$4D4E,-(sp)
         trap    #1
         addq.l  #6,sp
         moveq   #1,d0
         rts
-.mdc_cc:
-        cmpi.w  #$00CC,d6               ; EDITOR -> DMEDIT.PRG -E
+.mdc_cf:
+        cmpi.w  #$00CF,d6               ; PRISON (CSB Door) -> CUSTOM\CSBPRIS.DUN + NewGame
         bne.s   .mdc_no
-        move.w  #10,door_exit_rc
-        pea     door_exit_sup(pc)
-        move.w  #$4D4E,-(sp)
-        trap    #1
-        addq.l  #6,sp
+        lea     s_csbpris_dun(pc),a0
+        lea     CUST_CFG_DUN,a1
+.cp_d:  move.b  (a0)+,(a1)+
+        bne.s   .cp_d
+        lea     s_csbpris_sav(pc),a0
+        lea     CUST_CFG_SAV,a1
+.cp_s:  move.b  (a0)+,(a1)+
+        bne.s   .cp_s
+        lea     s_csbpris_map(pc),a0
+        lea     CUST_CFG_MAP,a1
+.cp_m:  move.b  (a0)+,(a1)+
+        bne.s   .cp_m
+        clr.w   CUST_CFG_IMP
+        move.w  #1,-$2BA2(a4)           ; trigger DM native ENTER action (NewGame)
         moveq   #1,d0
         rts
 .mdc_no:
         moveq   #0,d0
         rts
 
+; Hook 12: map_door_esc_hook (A5+$1F0DC) — Esc on Door screen -> Title Selector (-M)
+map_door_esc_hook:
+        cmpi.w  #$0063,-$2BA2(a4)
+        bne.s   .mde_ret
+        movem.l d0-d2/a0-a2,-(sp)
+        move.w  #$0B,-(sp)              ; Cconis
+        trap    #1
+        addq.l  #2,sp
+        tst.w   d0
+        beq.s   .mde_keep
+        move.w  #$07,-(sp)              ; Crawcin
+        trap    #1
+        addq.l  #2,sp
+        cmpi.b  #$1B,d0                 ; Esc (ASCII)
+        beq.s   .mde_esc
+        swap    d0
+        cmpi.b  #$01,d0                 ; Esc (scancode)
+        bne.s   .mde_keep
+.mde_esc:
+        move.w  #12,door_exit_rc
+        pea     door_exit_sup(pc)
+        move.w  #$4D4E,-(sp)
+        trap    #1
+        addq.l  #6,sp
+.mde_keep:
+        movem.l (sp)+,d0-d2/a0-a2
+        cmpi.w  #$0063,-$2BA2(a4)       ; restore Z flag for beq.s A5+$1F0CE
+.mde_ret:
+        rts
+
 ; Supervisor clean exit via HAGA entry[5] (+$1806) -> haga_exit_tramp -> loop_ctrl_pterm
 door_exit_sup:
+        tst.w   AUDIO_MODE_SAVE
+        beq.s   .des_nodma
+        clr.b   $FFFF8901.w             ; stop STE DMA audio cleanly before exit
+.des_nodma:
         cmpi.l  #'DMLO',LOOP_MAGIC.l
         bne.s   .des_go
         move.w  door_exit_rc(pc),LOOP_EXIT_RC.l
@@ -4290,269 +4746,6 @@ door_put_px:
         or.w    d2,6(a2)
 .dpp_r: rts
 
-; door_get_px: a3=screen, d0.w=x, d1.w=y -> d4.w=color (0..15)
-; (clobbers d2,d3,d6,d7,a2)
-door_get_px:
-        moveq   #0,d4
-        cmpi.w  #320,d0
-        bhs.s   .dgp_r
-        cmpi.w  #200,d1
-        bhs.s   .dgp_r
-        move.w  d1,d6
-        mulu.w  #160,d6
-        move.w  d0,d7
-        lsr.w   #4,d7
-        lsl.w   #3,d7
-        add.w   d7,d6
-        lea     (a3,d6.w),a2
-        move.w  d0,d7
-        andi.w  #15,d7
-        move.w  #$8000,d2
-        lsr.w   d7,d2
-        move.w  (a2),d3
-        and.w   d2,d3
-        beq.s   .dgp1
-        bset    #0,d4
-.dgp1:  move.w  2(a2),d3
-        and.w   d2,d3
-        beq.s   .dgp2
-        bset    #1,d4
-.dgp2:  move.w  4(a2),d3
-        and.w   d2,d3
-        beq.s   .dgp3
-        bset    #2,d4
-.dgp3:  move.w  6(a2),d3
-        and.w   d2,d3
-        beq.s   .dgp_r
-        bset    #3,d4
-.dgp_r: rts
-
-; door_is_stone: tests d4.w in {4, 8, 10, 11}; returns Z=0 if stone, Z=1 if not
-door_is_stone:
-        cmpi.w  #4,d4
-        beq.s   .dis_y
-        cmpi.w  #8,d4
-        beq.s   .dis_y
-        cmpi.w  #10,d4
-        beq.s   .dis_y
-        cmpi.w  #11,d4
-        beq.s   .dis_y
-        moveq   #0,d2
-        rts
-.dis_y: moveq   #1,d2
-        rts
-
-; door_clear_stone_bricks: a3=screen
-; Restores weathered sandstone on Bricks 3 (y=102..139) and 4 (y=140..165)
-; by sampling FTL's own clean Brick 2 sandstone (x=242..301, y=67..101).
-door_clear_stone_bricks:
-        movem.l d0-d7/a0-a2,-(sp)
-
-        ; ---- Brick 3: y=102..139, x=240..319 (preserve ivy on x>=315) ----
-        move.w  #102,d1                 ; dst_y
-.b3_y:
-        move.w  #240,d0                 ; dst_x
-.b3_x:
-        movem.w d0-d1,-(sp)
-        cmpi.w  #315,d0
-        blt.s   .b3_not_vine
-        bsr     door_get_px
-        cmpi.w  #5,d4
-        beq.w   .b3_skip
-        cmpi.w  #6,d4
-        beq.w   .b3_skip
-        cmpi.w  #7,d4
-        beq.w   .b3_skip
-        movem.w (sp),d0-d1
-.b3_not_vine:
-        cmpi.w  #103,d1
-        bgt.s   .b3_body
-        ; Top bright sandstone bevel y=102..103: only replace ivy (5,6,7)
-        bsr     door_get_px
-        cmpi.w  #5,d4
-        beq.s   .b3_top_rep
-        cmpi.w  #6,d4
-        beq.s   .b3_top_rep
-        cmpi.w  #7,d4
-        bne.w   .b3_skip
-.b3_top_rep:
-        move.w  (sp),d0
-        subi.w  #240,d0
-        ext.l   d0
-        divu.w  #60,d0
-        swap    d0
-        addi.w  #242,d0
-        move.w  2(sp),d1
-        subi.w  #102,d1
-        addi.w  #67,d1
-        bsr     door_get_px
-        bsr     door_is_stone
-        bne.s   .b3_wr
-        moveq   #4,d4
-        bra.s   .b3_wr
-
-.b3_body:
-        cmpi.w  #136,d1
-        bgt.s   .b3_mortar
-        ; Weathered sandstone body y=104..136
-        move.w  2(sp),d5
-        subi.w  #104,d5
-        ext.l   d5
-        divu.w  #9,d5                   ; low=q, high=r
-        move.w  d5,d3                   ; q = (y-104)/9
-        swap    d5                      ; r = (y-104)%9
-        addi.w  #69,d5                  ; src_y
-        mulu.w  #17,d3
-        move.w  (sp),d0
-        subi.w  #240,d0
-        add.w   d3,d0
-        ext.l   d0
-        divu.w  #60,d0
-        swap    d0
-        addi.w  #242,d0                 ; src_x
-        move.w  d5,d1                   ; src_y
-        bsr     door_get_px
-        bsr     door_is_stone
-        bne.s   .b3_wr
-        moveq   #10,d4
-        bra.s   .b3_wr
-
-.b3_mortar:
-        ; Mortar 3-4: y=137..139 sampled from y=99..101
-        move.w  (sp),d0
-        subi.w  #240,d0
-        ext.l   d0
-        divu.w  #60,d0
-        swap    d0
-        addi.w  #242,d0
-        move.w  2(sp),d1
-        subi.w  #137,d1
-        addi.w  #99,d1
-        bsr     door_get_px
-        bsr     door_is_stone
-        bne.s   .b3_wr
-        moveq   #8,d4
-        cmpi.w  #139,2(sp)
-        bne.s   .b3_wr
-        moveq   #11,d4
-
-.b3_wr:
-        movem.w (sp),d0-d1
-        bsr     door_put_px
-.b3_skip:
-        movem.w (sp)+,d0-d1
-        addq.w  #1,d0
-        cmpi.w  #319,d0
-        ble.w   .b3_x
-        addq.w  #1,d1
-        cmpi.w  #139,d1
-        ble.w   .b3_y
-
-        ; ---- Brick 4: y=140..165, organic ivy & rock fringe (preserve vine/rock on x>=306) ----
-        lea     brick4_bot_y(pc),a0
-        move.w  #140,d1                 ; dst_y
-.b4_y:
-        move.w  #319,d5                 ; x_max (vine/rock mask handles organic right edge)
-        move.w  #240,d0                 ; dst_x
-.b4_x:
-        cmp.w   d5,d0
-        bgt.w   .b4_ny
-        ; Look up organic bottom contour y for (x-240)>>2 (clamped 0..15)
-        move.w  d0,d7
-        subi.w  #240,d7
-        lsr.w   #2,d7
-        cmpi.w  #15,d7
-        ble.s   .b4_ci
-        moveq   #15,d7
-.b4_ci: moveq   #0,d6
-        move.b  (a0,d7.w),d6
-        cmp.w   d6,d1
-        bgt.w   .b4_nx                  ; preserve lower ivy bush
-
-        movem.w d0-d1/d5,-(sp)
-        move.l  a0,-(sp)
-        cmpi.w  #306,d0
-        blt.s   .b4_not_edge
-        bsr     door_get_px
-        cmpi.w  #5,d4
-        beq.w   .b4_skip
-        cmpi.w  #6,d4
-        beq.w   .b4_skip
-        cmpi.w  #7,d4
-        beq.w   .b4_skip
-        cmpi.w  #0,d4
-        beq.w   .b4_skip
-        cmpi.w  #1,d4
-        beq.w   .b4_skip
-        cmpi.w  #2,d4
-        beq.w   .b4_skip
-        cmpi.w  #12,d4
-        beq.w   .b4_skip
-        cmpi.w  #13,d4
-        beq.w   .b4_skip
-        movem.w 4(sp),d0-d1
-.b4_not_edge:
-        cmpi.w  #141,d1
-        bgt.s   .b4_body
-        ; Top bright sandstone bevel y=140..141
-        subi.w  #240,d0
-        ext.l   d0
-        divu.w  #60,d0
-        swap    d0
-        addi.w  #242,d0
-        subi.w  #140,d1
-        addi.w  #67,d1
-        bsr     door_get_px
-        bsr     door_is_stone
-        bne.s   .b4_wr
-        moveq   #4,d4
-        bra.s   .b4_wr
-
-.b4_body:
-        ; src_y = 69 + ((y - 142 + 4) % 9)
-        ; src_x = 242 + ((x - 240 + ((y - 142)/9)*23 + 11) % 60)
-        move.w  d1,d5
-        subi.w  #142,d5
-        move.w  d5,d3
-        ext.l   d3
-        divu.w  #9,d3                   ; q = (y-142)/9
-        addq.w  #4,d5
-        ext.l   d5
-        divu.w  #9,d5
-        swap    d5
-        addi.w  #69,d5                  ; src_y
-        mulu.w  #23,d3
-        subi.w  #240,d0
-        add.w   d3,d0
-        addi.w  #11,d0
-        ext.l   d0
-        divu.w  #60,d0
-        swap    d0
-        addi.w  #242,d0                 ; src_x
-        move.w  d5,d1
-        bsr     door_get_px
-        bsr     door_is_stone
-        bne.s   .b4_wr
-        moveq   #10,d4
-
-.b4_wr:
-        movea.l (sp),a0
-        movem.w 4(sp),d0-d1
-        bsr     door_put_px
-.b4_skip:
-        movea.l (sp)+,a0
-        movem.w (sp)+,d0-d1/d5
-.b4_nx:
-        addq.w  #1,d0
-        bra.w   .b4_x
-.b4_ny:
-        addq.w  #1,d1
-        cmpi.w  #165,d1
-        ble.w   .b4_y
-
-        movem.l (sp)+,d0-d7/a0-a2
-        rts
-
 ; door_draw_str: a3=screen, a0=NUL-term ASCII, d0.w=x, d1.w=y, d4.w=color
 door_draw_str:
         movem.l d0-d7/a0-a2,-(sp)
@@ -4600,137 +4793,6 @@ door_draw_str:
         movem.l (sp)+,d0-d7/a0-a2
         rts
 
-; door_draw_gem_ftl: a3=screen, d0.w=x0, d1.w=y0, a0=pal2 (body, dark)
-; Draws exact FTL 14x14 recessed stone-socket diamond gem (matching ENTER/RESUME)
-door_draw_gem_ftl:
-        movem.l d0-d7/a0-a2,-(sp)
-        move.w  d0,-(sp)                ; x0 at 2(sp)
-        move.w  d1,-(sp)                ; y0 at 0(sp)
-        lea     ftl_gem_14x14(pc),a1
-        moveq   #0,d5                   ; row 0..13
-.dgf_y:
-        moveq   #0,d6                   ; col 0..13
-.dgf_x:
-        moveq   #0,d4
-        move.b  (a1)+,d4
-        beq.s   .dgf_nx                 ; 0 = transparent
-        cmpi.w  #1,d4
-        bne.s   .dgf_c2
-        moveq   #11,d4                  ; 1 = stone dark (11)
-        bra.s   .dgf_pl
-.dgf_c2: cmpi.w #2,d4
-        bne.s   .dgf_c3
-        moveq   #8,d4                   ; 2 = stone mid (8)
-        bra.s   .dgf_pl
-.dgf_c3: cmpi.w #3,d4
-        bne.s   .dgf_c4
-        moveq   #4,d4                   ; 3 = stone light (4)
-        bra.s   .dgf_pl
-.dgf_c4: cmpi.w #4,d4
-        bne.s   .dgf_c5
-        moveq   #0,d4                   ; 4 = black outline (0)
-        bra.s   .dgf_pl
-.dgf_c5: cmpi.w #5,d4
-        bne.s   .dgf_c6
-        moveq   #15,d4                  ; 5 = white specular glint (15)
-        bra.s   .dgf_pl
-.dgf_c6: cmpi.w #6,d4
-        bne.s   .dgf_c7
-        moveq   #0,d4
-        move.b  (a0),d4                 ; 6 = gem body
-        bra.s   .dgf_pl
-.dgf_c7:
-        moveq   #0,d4
-        move.b  1(a0),d4                ; 7 = gem dark facet
-.dgf_pl:
-        move.w  2(sp),d0
-        add.w   d6,d0
-        move.w  (sp),d1
-        add.w   d5,d1
-        movem.w d5-d6,-(sp)
-        movem.l a0-a1,-(sp)
-        bsr     door_put_px
-        movem.l (sp)+,a0-a1
-        movem.w (sp)+,d5-d6
-.dgf_nx:
-        addq.w  #1,d6
-        cmpi.w  #14,d6
-        blt.s   .dgf_x
-        addq.w  #1,d5
-        cmpi.w  #14,d5
-        blt.s   .dgf_y
-        addq.l  #4,sp
-        movem.l (sp)+,d0-d7/a0-a2
-        rts
-
-; door_draw_runic_str: a3=screen, a0=NUL-term ASCII, d0.w=x, d1.w=y
-; Draws 8px-tall 2bpp FTL chiselled runic text transparently onto sandstone
-door_draw_runic_str:
-        movem.l d0-d7/a0-a2,-(sp)
-        move.w  d0,d5                   ; cur_x
-        move.w  d1,d6                   ; base_y
-.drs_ch:
-        moveq   #0,d0
-        move.b  (a0)+,d0
-        beq.w   .drs_done
-        lea     runic_font_tbl(pc),a1
-.drs_find:
-        move.b  (a1),d1
-        beq.s   .drs_sp                 ; end of table -> advance
-        cmp.b   d1,d0
-        beq.s   .drs_got
-        lea     18(a1),a1               ; 2B header + 8*2B rows
-        bra.s   .drs_find
-.drs_sp:
-        addq.w  #4,d5
-        bra.s   .drs_ch
-.drs_got:
-        moveq   #0,d7
-        move.b  1(a1),d7                ; glyph width
-        addq.l  #2,a1                   ; -> 8 row words
-        moveq   #0,d2                   ; row 0..7
-.drs_row:
-        move.w  (a1)+,d3                ; 16 bits = 8 x 2bpp MSB-first
-        moveq   #0,d4                   ; col 0..width-1 (temp)
-        movem.w d4-d7,-(sp)
-        move.w  d7,-(sp)                ; save width at (sp)
-        moveq   #0,d7                   ; col idx
-.drs_col:
-        cmp.w   (sp),d7
-        bge.s   .drs_col_done
-        rol.w   #2,d3
-        move.w  d3,d4
-        andi.w  #3,d4
-        beq.s   .drs_np
-        cmpi.w  #3,d4
-        bne.s   .drs_pal_ok
-        moveq   #15,d4                  ; 3 -> color 15 ($777 lit lip)
-.drs_pal_ok:
-        move.w  d5,d0
-        add.w   d7,d0
-        move.w  d6,d1
-        add.w   d2,d1
-        movem.w d2-d3/d5-d7,-(sp)
-        movem.l a0-a1,-(sp)
-        bsr     door_put_px
-        movem.l (sp)+,a0-a1
-        movem.w (sp)+,d2-d3/d5-d7
-.drs_np:
-        addq.w  #1,d7
-        bra.s   .drs_col
-.drs_col_done:
-        addq.l  #2,sp                   ; pop width
-        movem.w (sp)+,d4-d7
-        addq.w  #1,d2
-        cmpi.w  #8,d2
-        blt.s   .drs_row
-        add.w   d7,d5
-        addq.w  #1,d5                   ; +1 px inter-letter gap
-        bra.w   .drs_ch
-.drs_done:
-        movem.l (sp)+,d0-d7/a0-a2
-        rts
-
 ; door_draw_badge: draws box-free chiselled active campaign filename on Brick 3 (y=126)
 door_draw_badge:
         movem.l d0-d7/a0-a2,-(sp)
@@ -4769,22 +4831,563 @@ door_draw_badge:
         tst.w   d7
         beq.s   .ddb_done
 
-        ; Center basename across Brick 3 (x = 242 + (72 - d7*6) / 2, y = 127)
+        ; Center basename cleanly above SLOT 1 (x = 242 + (69 - d7*6)/2, y = 156)
+        move.w  d7,-(sp)                ; door_put_px clobbers d7!
+        move.w  #242,d0
+        move.w  #154,d1
+.ddb_by:
+        move.w  #242,d0
+.ddb_bx:
+        moveq   #0,d4
+        bsr     door_put_px
+        addq.w  #1,d0
+        cmpi.w  #310,d0
+        ble.s   .ddb_bx
+        addq.w  #1,d1
+        cmpi.w  #164,d1
+        ble.s   .ddb_by
+        move.w  (sp)+,d7
         mulu.w  #6,d7
-        move.w  #72,d0
+        move.w  #69,d0
         sub.w   d7,d0
         asr.w   #1,d0
         addi.w  #242,d0
-        move.w  #127,d1
+        move.w  #156,d1
         lea     door_badge_buf,a0
-        moveq   #1,d4                   ; dark carved groove ($333)
-        bsr     door_draw_str
-        addq.w  #1,d0
-        addq.w  #1,d1
-        moveq   #15,d4                  ; bright lit lip ($777)
+        moveq   #15,d4                  ; crisp white label inside recessed bar
         bsr     door_draw_str
 .ddb_done:
         movem.l (sp)+,d0-d7/a0-a2
+        rts
+
+; build_slot_path: a0=src NUL-term, d0.w=slot (0..3), a1=dst_buf (64 B)
+; Preserves A4/A5. slot 0: copy verbatim. slot 1..3: insert '1'+slot before '.', stem<=7.
+build_slot_path:
+        movem.l d0-d3/a0-a3,-(sp)
+        tst.w   d0
+        beq.s   .bsp_raw
+        move.w  d0,d3                   ; slot 1..3
+        movea.l a0,a2                   ; stem start
+        suba.l  a3,a3                   ; dot ptr (0 if none)
+        move.l  a0,-(sp)                ; save src base on stack
+.bsp_sc:
+        move.b  (a0),d1
+        beq.s   .bsp_got
+        cmpi.b  #'\',d1
+        beq.s   .bsp_sep
+        cmpi.b  #':',d1
+        beq.s   .bsp_sep
+        cmpi.b  #'.',d1
+        bne.s   .bsp_nx
+        movea.l a0,a3
+        bra.s   .bsp_nx
+.bsp_sep:
+        lea     1(a0),a2
+        suba.l  a3,a3
+.bsp_nx:
+        addq.l  #1,a0
+        bra.s   .bsp_sc
+.bsp_got:
+        movea.l (sp)+,a0                ; restore src start
+        ; Copy directory prefix [a0 .. a2)
+.bsp_dir:
+        cmpa.l  a2,a0
+        bhs.s   .bsp_stem
+        move.b  (a0)+,(a1)+
+        bra.s   .bsp_dir
+.bsp_stem:
+        ; Copy up to 7 chars of stem [a2 .. a3 or NUL)
+        moveq   #0,d2
+.bsp_st:
+        cmpa.l  a3,a0
+        beq.s   .bsp_dig
+        move.b  (a0),d1
+        beq.s   .bsp_dig
+        cmpi.w  #7,d2
+        bge.s   .bsp_sk
+        move.b  d1,(a1)+
+        addq.w  #1,d2
+.bsp_sk:
+        addq.l  #1,a0
+        bra.s   .bsp_st
+.bsp_dig:
+        addi.b  #'1',d3                 ; '2'..'4'
+        move.b  d3,(a1)+
+        ; Copy extension starting from a3 (if present)
+        move.l  a3,d0
+        beq.s   .bsp_end
+.bsp_ext:
+        move.b  (a3)+,(a1)+
+        bne.s   .bsp_ext
+        bra.s   .bsp_out
+.bsp_raw:
+        move.b  (a0)+,(a1)+
+        bne.s   .bsp_raw
+        bra.s   .bsp_out
+.bsp_end:
+        clr.b   (a1)
+.bsp_out:
+        movem.l (sp)+,d0-d3/a0-a3
+        rts
+
+apply_save_slot_paths:
+        movem.l d0/a0-a1,-(sp)
+        move.w  active_save_slot,d0
+        andi.w  #3,d0
+        move.w  d0,active_save_slot
+        move.w  d0,SAVE_SLOT_SAVE
+        move.b  d0,d1
+        addi.b  #'1',d1
+        lea     s_slot_pill,a0
+        move.b  d1,5(a0)                ; "SLOT N"
+        lea     s_save_slot,a0
+        move.b  d1,10(a0)               ; "SAVE SLOT N"
+        cmpi.l  #'DMCC',CUST_CFG_ADDR
+        bne.s   .ass_van
+        lea     CUST_CFG_SAV,a0
+        lea     slot_sav_path,a1
+        bsr     build_slot_path
+        lea     CUST_CFG_MAP,a0
+        lea     slot_map_path,a1
+        bsr     build_slot_path
+        bra.s   .ass_done
+.ass_van:
+        lea     dmgame_fname(pc),a0
+        lea     slot_sav_path,a1
+        bsr     build_slot_path
+        lea     dmmap_fname(pc),a0
+        lea     slot_map_path,a1
+        bsr     build_slot_path
+.ass_done:
+        movem.l (sp)+,d0/a0-a1
+        rts
+
+cycle_save_slot:
+        move.w  active_save_slot,d0
+        addq.w  #1,d0
+        andi.w  #3,d0
+        move.w  d0,active_save_slot
+        bsr     apply_save_slot_paths
+        rts
+
+; Hook at $02853e (A5+$1DAEC, 6 B: clr.w -(sp); clr.w -(sp); clr.w -(sp))
+map_savedlg_pre_hook:
+        bsr     apply_save_slot_paths
+        move.l  #s_save_slot,-$5694(a4) ; replace "FORMAT FLOPPY" with "SAVE SLOT N"
+        movea.l (sp)+,a0                ; preserve return address
+        clr.w   -(sp)
+        clr.w   -(sp)
+        clr.w   -(sp)
+        jmp     (a0)
+
+; Hook at $02857e (A5+$1DB2C, 12 B) — button 3 cycles save slot & redraws dialog
+map_savedlg_slot_cycle:
+        movem.l d0-d1/a0-a1,-(sp)
+        bsr.s   cycle_save_slot
+        movem.l (sp)+,d0-d1/a0-a1
+        rts
+
+; Draw carved-stone SLOT N pill at x=242..310, y=168..183 (a3 = OFF_SCREEN_PTR)
+door_draw_slot_pill:
+        movem.l d0-d7/a0-a2,-(sp)
+        move.w  #168,d1
+.dsp_y:
+        move.w  #242,d0
+.dsp_x:
+        moveq   #0,d4                   ; dark recessed interior
+        cmpi.w  #168,d1
+        beq.s   .dsp_tl
+        cmpi.w  #242,d0
+        beq.s   .dsp_tl
+        cmpi.w  #183,d1
+        beq.s   .dsp_br
+        cmpi.w  #310,d0
+        beq.s   .dsp_br
+        bra.s   .dsp_px
+.dsp_tl:
+        moveq   #11,d4                  ; dark top/left recess edge
+        bra.s   .dsp_px
+.dsp_br:
+        moveq   #4,d4                   ; light bottom/right lip
+.dsp_px:
+        bsr     door_put_px
+        addq.w  #1,d0
+        cmpi.w  #310,d0
+        ble.s   .dsp_x
+        addq.w  #1,d1
+        cmpi.w  #183,d1
+        ble.s   .dsp_y
+        ; Centered "SLOT N" (6 chars * 6 px = 36 px -> x = 258, y = 172)
+        lea     s_slot_pill,a0
+        move.w  #258,d0
+        move.w  #172,d1
+        moveq   #3,d4                   ; warm gold/amber text
+        bsr     door_draw_str
+        movem.l (sp)+,d0-d7/a0-a2
+        rts
+
+; Check if CUST_CFG_DUN basename is "CSB.DUN" (case-insensitive); returns d0.w=1 if match
+is_csb_main_active:
+        movem.l a0-a1,-(sp)
+        lea     CUST_CFG_DUN,a0
+        movea.l a0,a1
+.ic_sc:
+        move.b  (a0)+,d0
+        beq.s   .ic_cmp
+        cmpi.b  #'\',d0
+        beq.s   .ic_mk
+        cmpi.b  #':',d0
+        bne.s   .ic_sc
+.ic_mk:
+        movea.l a0,a1
+        bra.s   .ic_sc
+.ic_cmp:
+        lea     .s_csb_dun(pc),a0
+.ic_lp:
+        move.b  (a0)+,d0
+        move.b  (a1)+,d1
+        cmpi.b  #'a',d1
+        blo.s   .ic_c
+        cmpi.b  #'z',d1
+        bhi.s   .ic_c
+        subi.b  #$20,d1
+.ic_c:
+        cmp.b   d0,d1
+        bne.s   .ic_no
+        tst.b   d0
+        bne.s   .ic_lp
+        movem.l (sp)+,a0-a1
+        moveq   #1,d0
+        rts
+.ic_no:
+        movem.l (sp)+,a0-a1
+        moveq   #0,d0
+        rts
+.s_csb_dun: dc.b "CSB.DUN",0
+        even
+
+; ============================================================================
+; Phase 3: Directional Stereo DMA Audio (Amiga DM v3.6 PCM, 6,258 Hz Stereo)
+; ============================================================================
+
+; Bus-error-guarded audio init (Supervisor SR=$2700 at boot)
+init_stereo_audio_hw:
+        tst.w   AUDIO_MODE_SAVE
+        beq.s   .iah_done
+        movem.l d0-d1/a0-a3,-(sp)
+        move.l  $0008.w,a1
+        movea.l sp,a3
+        move.l  #.iah_berr,$0008.w
+        nop
+        clr.b   $FFFF8901.w             ; ensure DMA stopped
+        tst.w   IS_FALCON_SAVE
+        beq.s   .iah_ste
+        ; Falcon 030 crossbar: DMA Play -> Matrix -> DAC, internal 25 MHz, STE compat rate
+        tst.w   $FFFF8930.w
+        move.w  #$0001,$FFFF8930.w
+        clr.w   $FFFF8932.w
+        clr.w   $FFFF8934.w
+        clr.b   $FFFF8936.w
+        move.b  #$03,$FFFF8937.w
+        clr.w   $FFFF893A.w
+        clr.b   $FFFF8920.w
+        bra.s   .iah_ok
+.iah_ste:
+        ; STE / Mega STE LMC1992 Microwire unmute + mix DMA with YM2149
+        move.w  #$07FF,$FFFF8924.w      ; mask
+        move.w  #$04C0+40,d0            ; master volume 0 dB
+        bsr.s   .mw_send
+        move.w  #$0540+20,d0            ; left volume 0 dB
+        bsr.s   .mw_send
+        move.w  #$0500+20,d0            ; right volume 0 dB
+        bsr.s   .mw_send
+        move.w  #$0401,d0               ; mix GI/YM2149 + STE DMA
+        bsr.s   .mw_send
+.iah_ok:
+.iah_berr:
+        movea.l a3,sp
+        move.l  a1,$0008.w
+        movem.l (sp)+,d0-d1/a0-a3
+.iah_done:
+        rts
+.mw_send:
+        move.w  d0,$FFFF8922.w
+.mw_wt:
+        cmpi.w  #$07FF,$FFFF8924.w
+        bne.s   .mw_wt
+        rts
+
+; Hook at $00cd28 (A5+$022D6, 10 B): record queued sound coords when priority wins
+map_qsnd_store_hook:
+        move.w  8(a6),-$56E2(a4)        ; displaced
+        move.w  d7,-$56E4(a4)           ; displaced
+        move.w  $0A(a6),queued_snd_x
+        move.w  $0C(a6),queued_snd_y
+        rts
+
+; Hook at $00cce4 (A5+$02292, 14 B): immediate sound play (args on stack at 4(sp): gfx,period,loud)
+map_qsnd_imm_hook:
+        movem.l d0-d7/a0-a3,-(sp)
+        tst.w   AUDIO_MODE_SAVE
+        beq.s   qsi_ym_fallback
+        move.w  8(a6),d3                ; snd_id
+        move.w  $0A(a6),d0              ; mapX
+        move.w  $0C(a6),d1              ; mapY
+        bsr.s   try_play_pos_dma
+        movem.l (sp)+,d0-d7/a0-a3
+        rts
+qsi_ym_fallback:
+        ; Stack frame: 12 regs = 48 B, ret = 4 B -> gfx|8000 at 52(sp), period at 54(sp), loud at 56(sp)
+        move.w  56(sp),-(sp)
+        move.w  56(sp),-(sp)
+        move.w  56(sp),-(sp)
+        jsr     $0612(a5)
+        addq.l  #2,sp
+        move.l  d0,-(sp)
+        movea.l dm_play_sample(pc),a0
+        jsr     (a0)
+        addq.l  #8,sp
+        movem.l (sp)+,d0-d7/a0-a3
+        rts
+
+; Hook at $00cd6c (A5+$0231A, 14 B): queued sound flush
+map_qsnd_flush_hook:
+        movem.l d0-d7/a0-a3,-(sp)
+        tst.w   AUDIO_MODE_SAVE
+        beq.s   qsi_ym_fallback
+        move.w  -$56E2(a4),d3           ; queued snd_id
+        move.w  queued_snd_x,d0
+        move.w  queued_snd_y,d1
+        bsr.s   try_play_pos_dma
+        movem.l (sp)+,d0-d7/a0-a3
+        rts
+
+; try_play_pos_dma: d3.w=snd_id (0..21), d0.w=mapX, d1.w=mapY
+try_play_pos_dma:
+        cmpi.w  #22,d3
+        bhs.w   .tpp_out
+        move.w  d3,dma_snd_id
+        ; Compute dx, dy relative to party position
+        sub.w   OFF_PARTY_X(a4),d0      ; dx
+        sub.w   OFF_PARTY_Y(a4),d1      ; dy
+        ; Rotate into (right=d4, fwd=d5) using party_facing (0=N,1=E,2=S,3=W)
+        move.w  OFF_PARTY_DIR(a4),d2
+        andi.w  #3,d2
+        beq.s   .rot_n
+        subq.w  #1,d2
+        beq.s   .rot_e
+        subq.w  #1,d2
+        beq.s   .rot_s
+.rot_w: move.w  d1,d4
+        neg.w   d4                      ; right = -dy
+        move.w  d0,d5
+        neg.w   d5                      ; fwd = -dx
+        bra.s   .rot_ok
+.rot_n: move.w  d0,d4                   ; right = dx
+        move.w  d1,d5
+        neg.w   d5                      ; fwd = -dy
+        bra.s   .rot_ok
+.rot_e: move.w  d1,d4                   ; right = dy
+        move.w  d0,d5                   ; fwd = dx
+        bra.s   .rot_ok
+.rot_s: move.w  d0,d4
+        neg.w   d4                      ; right = -dx
+        move.w  d1,d5                   ; fwd = dy
+.rot_ok:
+        ; dist = |right| + |fwd| (clamped 0..7)
+        move.w  d4,d6
+        bpl.s   .ar_ok
+        neg.w   d6
+.ar_ok:
+        move.w  d5,d7
+        bpl.s   .af_ok
+        neg.w   d7
+.af_ok:
+        move.w  d6,d2
+        add.w   d7,d2                   ; dist
+        cmpi.w  #7,d2
+        bls.s   .d_cl
+        moveq   #7,d2
+.d_cl:
+        ; Base pan (pan_L=d0, pan_R=d1)
+        tst.w   d4
+        beq.s   .pan_c
+        bgt.s   .pan_r
+        ; Left
+        cmp.w   d7,d6
+        bgt.s   .pan_hl
+        moveq   #15,d0
+        moveq   #7,d1
+        bra.s   .pan_sc
+.pan_hl:
+        moveq   #16,d0
+        moveq   #3,d1
+        bra.s   .pan_sc
+.pan_r:
+        cmp.w   d7,d6
+        bgt.s   .pan_hr
+        moveq   #7,d0
+        moveq   #15,d1
+        bra.s   .pan_sc
+.pan_hr:
+        moveq   #3,d0
+        moveq   #16,d1
+        bra.s   .pan_sc
+.pan_c:
+        moveq   #12,d0
+        moveq   #12,d1
+.pan_sc:
+        lea     sfx_dist_tbl(pc),a0
+        moveq   #0,d6
+        move.b  (a0,d2.w),d6            ; scale (3..16)
+        tst.w   d5                      ; behind party?
+        bge.s   .sc_ok
+        mulu.w  #3,d6
+        lsr.w   #2,d6
+.sc_ok:
+        mulu.w  d6,d0
+        lsr.w   #4,d0
+        bne.s   .gl_ok
+        moveq   #1,d0
+.gl_ok:
+        mulu.w  d6,d1
+        lsr.w   #4,d1
+        bne.s   .gr_ok
+        moveq   #1,d1
+.gr_ok:
+        move.w  d0,dma_gain_l
+        move.w  d1,dma_gain_r
+        bsr.s   play_stereo_dma
+.tpp_out:
+        rts
+
+sfx_dist_tbl:   dc.b 16,15,13,11,9,7,5,3
+        even
+
+; play_stereo_dma: reads dma_snd_id, dma_gain_l, dma_gain_r -> renders & triggers STE DMA
+play_stereo_dma:
+        move.w  dma_snd_id,d3
+        cmpi.w  #22,d3
+        bhs.w   .psd_out
+        cmpi.w  #2,AUDIO_MODE_SAVE
+        beq.s   .psd_res
+        ; 1 MB STE on-demand cache via Trap #1 'MM'
+        lea     SFX_1M_HDR.l,a0
+        move.w  d3,d0
+        lsl.w   #3,d0
+        move.l  4(a0,d0.w),d1           ; offset
+        move.l  8(a0,d0.w),d2           ; length
+        beq.w   .psd_out
+        cmpi.l  #8192,d2
+        bls.s   .psd_1l
+        move.l  #8192,d2
+.psd_1l:
+        cmp.w   cached_sfx_id,d3
+        beq.s   .psd_1hit
+        lea     haga_pblk,a0
+        move.l  #SFX_1M_CACHE,(a0)
+        move.l  d1,4(a0)
+        move.l  d2,8(a0)
+        clr.w   $0C(a0)                 ; read
+        lea     $0E(a0),a1
+        lea     dmsfx_fname(pc),a2
+        moveq   #13,d0
+.psd_fn:
+        move.b  (a2)+,(a1)+
+        dbf     d0,.psd_fn
+        movem.l d2-d3,-(sp)
+        pea     haga_pblk(pc)
+        move.w  #$4D4D,-(sp)
+        trap    #1
+        addq.l  #6,sp
+        movem.l (sp)+,d2-d3
+        tst.l   d0
+        ble.w   .psd_out
+        move.w  d3,cached_sfx_id
+.psd_1hit:
+        lea     SFX_1M_CACHE.l,a0       ; mono src
+        lea     SFX_1M_DMA_BUF.l,a1     ; stereo dst
+        bra.s   .psd_lut
+.psd_res:
+        lea     SFX_RES_BASE.l,a0
+        move.w  d3,d0
+        lsl.w   #3,d0
+        move.l  4(a0,d0.w),d1           ; offset
+        move.l  8(a0,d0.w),d2           ; length
+        beq.w   .psd_out
+        cmpi.l  #16384,d2
+        bls.s   .psd_2l
+        move.l  #16384,d2
+.psd_2l:
+        adda.l  d1,a0                   ; mono src
+        lea     SFX_RES_DMA_BUF.l,a1    ; stereo dst
+.psd_lut:
+        move.l  a1,dma_play_src
+        move.l  d2,d4
+        add.l   d4,d4
+        move.l  d4,dma_play_len
+        ; Build 256-byte signed gain LUTs (index = unsigned byte 0..255 -> signed * gain / 16)
+        lea     sfx_lut_l,a2
+        lea     sfx_lut_r,a3
+        move.w  dma_gain_l,d5
+        move.w  dma_gain_r,d6
+        moveq   #0,d0
+.lut_lp:
+        move.b  d0,d1
+        ext.w   d1
+        move.w  d1,d7
+        muls.w  d5,d7
+        asr.w   #4,d7
+        move.b  d7,(a2,d0.w)
+        muls.w  d6,d1
+        asr.w   #4,d1
+        move.b  d1,(a3,d0.w)
+        addq.w  #1,d0
+        cmpi.w  #256,d0
+        blt.s   .lut_lp
+        ; Render mono -> interleaved stereo (L, R)
+        clr.w   d0
+        subq.w  #1,d2
+.ren_lp:
+        move.b  (a0)+,d0
+        move.b  (a2,d0.w),(a1)+
+        move.b  (a3,d0.w),(a1)+
+        dbf     d2,.ren_lp
+        ; Trigger STE DMA in Supervisor mode (+ 68030 D-cache flush before DMA start)
+        pea     dma_trigger_sup(pc)
+        move.w  #$4D4E,-(sp)
+        trap    #1
+        addq.l  #6,sp
+.psd_out:
+        rts
+
+dma_trigger_sup:
+        tst.b   cpu_is_020
+        beq.s   .dts_nc
+        dc.w    $4E7A,$0002             ; movec cacr,d0
+        ori.w   #$0800,d0               ; flush D-cache so DMA reads fresh PCM
+        dc.w    $4E7B,$0002             ; movec d0,cacr
+.dts_nc:
+        clr.b   $FFFF8901.w             ; stop previous playback
+        move.l  dma_play_src,d0
+        move.l  d0,d1
+        add.l   dma_play_len,d1
+        move.b  d0,$FFFF8907.w
+        lsr.l   #8,d0
+        move.b  d0,$FFFF8905.w
+        lsr.l   #8,d0
+        move.b  d0,$FFFF8903.w
+        move.b  d1,$FFFF8913.w
+        lsr.l   #8,d1
+        move.b  d1,$FFFF8911.w
+        lsr.l   #8,d1
+        move.b  d1,$FFFF890F.w
+        move.b  #$00,$FFFF8921.w        ; 6,258 Hz STEREO 8-bit signed
+        move.b  #$01,$FFFF8901.w        ; play once
+        move.b  dma_snd_id+1,LAST_SND_ID
+        move.b  dma_gain_l+1,LAST_GAIN_L
+        move.b  dma_gain_r+1,LAST_GAIN_R
+        addq.b  #1,DMA_PLAY_CNT
         rts
 
 ; ============================================================================
@@ -4803,14 +5406,21 @@ dir_dy: dc.b    -1,0,1,0
 hdr_tmpl:      dc.b "DUNGEON MAP  L00  X:00 Y:00        M:EXIT",0
 ftr_default:   dc.b "DRAG/ARROWS:PAN  RCLICK:PIN  [ ]:FLR  M:EXIT",0
 dmmap_fname:   dc.b "DMMAP.DAT",0,0,0,0,0
+dmgame_fname:  dc.b "DMGAME.DAT",0
+dmsfx_fname:   dc.b "DMSFX.BIN",0,0,0,0,0
+csbparty_fname: dc.b "CSBPARTY.IMP",0,0
 dmimport_fname: dc.b "DMIMPORT.TMP",0,0
-credit_text:   dc.b "v1.0 enhanced by dad_prg",0
-credit_chars:  dc.b " .01_abcdeghnprvy",0
+s_slot_pill:   dc.b "SLOT 1",0
+s_save_slot:   dc.b "SAVE SLOT 1",0
+        even
+credit_text:   dc.b "v2.0 enhanced by dad_prg",0
+credit_chars:  dc.b " .012_abcdeghnprvy",0
 credit_font:
         dc.b    %0000,%0000,%0000,%0000,%0000,%0000    ; ' '
         dc.b    %0000,%0000,%0000,%0000,%1000,%0000    ; '.'
         dc.b    %0110,%1001,%1001,%1001,%0110,%0000    ; '0'
         dc.b    %0100,%1100,%0100,%0100,%1110,%0000    ; '1'
+        dc.b    %0110,%1001,%0010,%0100,%1111,%0000    ; '2'
         dc.b    %0000,%0000,%0000,%0000,%0000,%1111    ; '_'
         dc.b    %0000,%0110,%0001,%0111,%1011,%0000    ; 'a'
         dc.b    %1000,%1110,%1001,%1001,%1110,%0000    ; 'b'
@@ -4824,62 +5434,26 @@ credit_font:
         dc.b    %0000,%1011,%1100,%1000,%1000,%0000    ; 'r'
         dc.b    %0000,%1001,%1001,%1001,%0110,%0000    ; 'v'
         dc.b    %0000,%1001,%1001,%0111,%0001,%0110    ; 'y'
-s_door_campaign: dc.b "CAMPAIGN",0
-s_door_editor:   dc.b "EDITOR",0
-gem_pal_amber:   dc.b 3,14
-gem_pal_silver:  dc.b 13,1
-brick4_bot_y:
-        dc.b    164,165,164,162,164,166,165,163
-        dc.b    162,164,165,163,161,162,160,159
-ftl_gem_14x14:
-        dc.b    0,0,0,0,0,0,1,1,0,0,0,2,0,0
-        dc.b    0,0,0,0,0,1,4,4,2,0,0,2,3,0
-        dc.b    0,0,0,0,1,4,5,6,4,2,2,3,0,0
-        dc.b    0,0,1,1,4,5,5,6,6,4,2,3,0,0
-        dc.b    0,1,1,4,5,5,5,6,6,6,4,2,0,0
-        dc.b    0,1,4,5,5,5,6,6,6,6,6,4,2,0
-        dc.b    1,4,5,5,5,6,6,6,6,6,6,6,4,3
-        dc.b    1,4,6,6,6,6,6,6,6,7,7,7,4,3
-        dc.b    0,2,4,6,6,6,6,6,7,7,7,4,3,0
-        dc.b    0,0,2,4,6,6,6,7,7,7,4,3,3,3
-        dc.b    0,0,0,2,4,6,6,7,7,4,3,3,0,0
-        dc.b    0,0,0,0,2,4,6,7,4,3,0,0,0,0
-        dc.b    0,0,0,0,0,2,4,4,3,0,0,0,0,0
-        dc.b    0,0,0,0,0,0,3,3,0,0,0,0,0,0
-        even
-runic_font_tbl:
-        dc.b    'E',7
-        dc.w    $009C,$097C,$97C0,$555C,$D7FC,$3D40,$03DC,$003C
-        dc.b    'R',7
-        dc.w    $5800,$7580,$7F5C,$75F0,$5F00,$7580,$7F5C,$F0FC
-        dc.b    'T',7
-        dc.w    $555C,$F7FC,$0700,$0700,$0700,$0700,$0700,$0F00
-        dc.b    'N',7
-        dc.w    $701C,$5C1C,$771C,$7DDC,$735C,$70DC,$701C,$F03C
-        dc.b    'M',7
-        dc.w    $709C,$5E5C,$75DC,$7F1C,$701C,$701C,$701C,$F03C
-        dc.b    'C',6
-        dc.w    $0270,$25F0,$97C0,$5F00,$D700,$3D40,$0F70,$00F0
-        dc.b    'A',6
-        dc.w    $09C0,$1770,$7070,$5570,$7FF0,$7070,$7070,$F0F0
-        dc.b    'P',6
-        dc.w    $5800,$7580,$7F70,$75F0,$5F00,$7000,$7000,$F000
-        dc.b    'I',4
-        dc.w    $5700,$DF00,$1C00,$1C00,$1C00,$1C00,$5700,$FF00
-        dc.b    'G',6
-        dc.w    $0270,$25F0,$97C0,$5D70,$DF70,$3C70,$3570,$0FF0
-        dc.b    'D',6
-        dc.w    $5600,$7D40,$7070,$7070,$7070,$7170,$57C0,$FF00
-        dc.b    'O',7
-        dc.w    $0970,$17DC,$701C,$701C,$701C,$701C,$3570,$0FF0
-        dc.b    0,0
+s_door_menu:    dc.b "MENU",0
+s_csbdoor_fn:   dc.b "CSBDOOR.PI1",0
+s_csbpris_dun:  dc.b "CUSTOM\CSBPRIS.DUN",0
+s_csbpris_sav:  dc.b "CUSTOM\CSBPRIS.SAV",0
+s_csbpris_map:  dc.b "CUSTOM\CSBPRIS.MAP",0
         even
 door_hitbox_tbl:
         dc.w    $00C8,244,298, 45, 58,2 ; ENTER
         dc.w    $00C9,244,298, 76, 93,2 ; RESUME
         dc.w    $00CA,248,293,187,199,2 ; CREDITS
-        dc.w    $00CB,242,315,108,134,2 ; CAMPAIGN
-        dc.w    $00CC,242,310,142,162,2 ; EDITOR
+        dc.w    $00CD,242,310,168,183,2 ; SLOT 1..4
+        dc.w    $00CE,176,211,190,199,2 ; MENU -> Title Selector
+        dc.w    0,0,0,0,0,0
+csb_door_hitbox_tbl:
+        dc.w    $00CF,242,312, 44, 60,2 ; PRISON -> CSBPRIS.DUN
+        dc.w    $00C9,242,312, 76, 93,2 ; RESUME -> CSB[2..4].SAV
+        dc.w    $00C8,242,312,108,126,2 ; CHAOS  -> CSB.DUN (veteran party)
+        dc.w    $00CA,226,280,187,199,2 ; CREDITS
+        dc.w    $00CD,242,310,168,183,2 ; SLOT 1..4
+        dc.w    $00CE,176,211,190,199,2 ; MENU -> Title Selector
         dc.w    0,0,0,0,0,0
 door_exit_rc:     dc.w  0
 s_floor:       dc.b "FLOOR",0
@@ -4908,12 +5482,405 @@ pin_lbl_ptrs:
         include "dmmap_assets.inc"
 
 ; ============================================================================
+; Phase 5: Chunked-HOG (<=0.45 ms/burst) STE Blitter 3D Viewport & BitBlt
+; ============================================================================
+; Hook at A5+$0DAC ($00b7fe on STE): 224x136 viewport copy inside VBL (IPL 4)
+map_vbl_copy_hook:
+        movea.l -$2B9E(a4),a0           ; src: 224x136 packed (112 B/row = 56 words)
+        movea.l -$2CCA(a4),a1           ; dst: screen base
+        adda.w  #$14A0,a1               ; y=33*160
+        tst.w   BLT_3D_SAVE
+        beq.w   .vc_cpu
+        tst.b   blt_busy
+        bne.w   .vc_cpu
+        btst    #7,$FFFF8A3C.w
+        bne.s   .vc_cpu
+        move.l  a6,-(sp)
+        lea     BLT_BASE,a6
+        move.w  #2,$20(a6)              ; SRC_XINC
+        move.w  #2,$22(a6)              ; SRC_YINC (55*2+2 = 112 B)
+        move.l  a0,$24(a6)              ; SRC_ADDR
+        move.w  #$FFFF,$28(a6)
+        move.w  #$FFFF,$2A(a6)
+        move.w  #$FFFF,$2C(a6)
+        move.w  #2,$2E(a6)              ; DST_XINC
+        move.w  #50,$30(a6)             ; DST_YINC (55*2+50 = 160 B)
+        move.l  a1,$32(a6)              ; DST_ADDR
+        move.w  #56,$36(a6)             ; XCOUNT
+        move.b  #2,$3A(a6)              ; HOP = source
+        move.b  #3,$3B(a6)              ; OP  = source
+        clr.b   $3D(a6)                 ; SKEW = 0
+        moveq   #16,d0                  ; 17 bursts * 8 rows = 136 rows (<=0.45 ms each)
+.vc_chunk:
+        move.w  #8,$38(a6)              ; YCOUNT = 8
+        move.b  #$C0,$3C(a6)            ; HOG burst (auto-advances SRC/DST)
+        dbf     d0,.vc_chunk
+        movea.l (sp)+,a6
+        tst.b   cpu_is_020
+        beq.s   .vc_done
+        dc.w    $4E7A,$0002             ; movec cacr,d0
+        ori.w   #$0800,d0               ; clear 68030 D-cache after Blitter writes
+        dc.w    $4E7B,$0002             ; movec d0,cacr
+.vc_done:
+        movea.l dm_vcopy_cont(pc),a0
+        jmp     (a0)
+.vc_cpu:
+        move.w  #135,d0
+.vc_row:
+        movem.l (a0)+,d1-d7/a2-a4
+        movem.l d1-d7/a2-a4,(a1)
+        movem.l (a0)+,d1-d7/a2-a4
+        movem.l d1-d7/a2-a4,$28(a1)
+        movem.l (a0)+,d1-d7/a2
+        movem.l d1-d7/a2,$50(a1)
+        lea     $A0(a1),a1
+        dbf     d0,.vc_row
+        movea.l dm_vcopy_cont(pc),a0
+        jmp     (a0)
+
+; Hook at A5+$86CC ($01311e on STE): BitBlt(src,dst,rect,sx,sy,sstr,dstr,trans)
+map_bitblt_hook:
+        link.w  a6,#-6
+        movem.l d4-d7/a2-a5,-(sp)
+        tst.w   BLT_3D_SAVE
+        beq.w   .bb_fb
+        move.l  12(a6),d0               ; dst_ptr == 0 -> Physbase fallback
+        beq.w   .bb_fb
+        movea.l d0,a1
+        movea.l 8(a6),a0                ; src_ptr
+        move.w  28(a6),d0               ; trans_col (<0 opaque, 0..15 trans)
+        cmpi.w  #15,d0
+        bgt.w   .bb_fb
+        move.w  d0,bb_trans
+
+        ; Decode rect (x1, y1, x2, y2) — bytes if -$56D6(a4) != 0, else words
+        movea.l 16(a6),a2
+        moveq   #0,d4                   ; x1
+        moveq   #0,d5                   ; x2
+        moveq   #0,d6                   ; y1
+        moveq   #0,d7                   ; y2
+        tst.w   -$56D6(a4)
+        beq.s   .bb_rw
+        move.b  (a2)+,d4
+        move.b  (a2)+,d5
+        move.b  (a2)+,d6
+        move.b  (a2),d7
+        bra.s   .bb_rgot
+.bb_rw:
+        move.w  (a2)+,d4
+        move.w  (a2)+,d5
+        move.w  (a2)+,d6
+        move.w  (a2),d7
+.bb_rgot:
+        sub.w   d4,d5
+        addq.w  #1,d5                   ; d5 = w
+        ble.w   .bb_fb
+        sub.w   d6,d7
+        addq.w  #1,d7                   ; d7 = h
+        ble.w   .bb_fb
+        move.w  d7,bb_h
+
+        ; dst_sx = x1 & 15, XCOUNT = (dst_sx + w + 15) >> 4
+        moveq   #15,d2
+        and.w   d4,d2                   ; d2 = dst_sx
+        move.w  d2,d3
+        add.w   d5,d3
+        addi.w  #15,d3
+        lsr.w   #4,d3                   ; d3 = XCOUNT
+        cmpi.w  #2,d3                   ; avoid XCOUNT==1 && NFSR silicon quirk
+        blo.w   .bb_fb
+        move.w  d3,bb_xcount
+
+        ; src_sx = src_x & 15, skew = (dst_sx - src_sx) & 15
+        move.w  20(a6),d0               ; src_x
+        moveq   #15,d1
+        and.w   d0,d1                   ; d1 = src_sx
+        move.w  d2,d7
+        sub.w   d1,d7
+        andi.w  #15,d7                  ; d7 = raw skew (0..15)
+
+        ; Speed gate: opaque XCOUNT*h>=8; transparent skew!=0 && XCOUNT*h>=12
+        move.w  d3,a3
+        mulu.w  bb_h,d3                 ; area = XCOUNT * h
+        tst.w   bb_trans
+        bmi.s   .bb_gop
+        tst.w   d7
+        beq.w   .bb_fb                  ; unshifted trans stays on fast CPU movem.w
+        cmpi.l  #12,d3
+        blo.w   .bb_fb
+        bra.s   .bb_gok
+.bb_gop:
+        cmpi.l  #8,d3
+        blo.w   .bb_fb
+.bb_gok:
+        move.w  a3,d3                   ; restore d3 = XCOUNT
+
+        ; Precompute EM1, EM3
+        add.w   d2,d2
+        lea     blt_em1_tbl(pc),a2
+        move.w  (a2,d2.w),bb_em1
+        lsr.w   #1,d2                   ; restore d2 = dst_sx
+        move.w  d2,d0
+        add.w   d5,d0
+        andi.w  #15,d0                  ; end_bit = (dst_sx + w) & 15
+        beq.s   .bb_em3f
+        neg.w   d0
+        addi.w  #16,d0                  ; 16 - end_bit (1..15)
+        move.l  d7,-(sp)
+        moveq   #-1,d7
+        lsl.w   d0,d7
+        move.w  d7,bb_em3
+        move.l  (sp)+,d7
+        bra.s   .bb_em3d
+.bb_em3f:
+        move.w  #$FFFF,bb_em3
+.bb_em3d:
+
+        ; FXSR if dst_sx < src_sx, NFSR if n_src_words < XCOUNT + fxsr
+        move.w  d1,d0
+        add.w   d5,d0
+        subq.w  #1,d0
+        lsr.w   #4,d0
+        addq.w  #1,d0                   ; d0 = n_src_words
+        suba.l  a3,a3                   ; fxsr = 0
+        cmp.w   d1,d2
+        bhs.s   .bb_nofx
+        ori.w   #$80,d7                 ; FXSR
+        addq.w  #1,a3
+.bb_nofx:
+        move.w  d3,d5                   ; XCOUNT
+        add.w   a3,d5                   ; XCOUNT + fxsr
+        cmp.w   d5,d0
+        bhs.s   .bb_nonf
+        ori.w   #$40,d7                 ; NFSR
+.bb_nonf:
+        move.b  d7,bb_skew
+
+        ; SRC_YINC = src_stride - (n_src_words - 1) * 8, DST_YINC = dst_stride - (XCOUNT - 1) * 8
+        move.w  24(a6),d5               ; src_stride
+        move.w  d5,bb_src_stride
+        subq.w  #1,d0
+        lsl.w   #3,d0
+        sub.w   d0,d5
+        move.w  d5,bb_src_yinc
+
+        move.w  26(a6),d5               ; dst_stride
+        move.w  d5,bb_dst_stride
+        move.w  d3,d0
+        subq.w  #1,d0
+        lsl.w   #3,d0
+        sub.w   d0,d5
+        move.w  d5,bb_dst_yinc
+
+        ; src_addr = src_ptr + src_y * src_stride + ((src_x & ~15) >> 1)
+        move.w  22(a6),d0               ; src_y
+        mulu.w  bb_src_stride,d0
+        adda.l  d0,a0
+        move.w  20(a6),d0               ; src_x
+        andi.w  #$FFF0,d0
+        lsr.w   #1,d0
+        adda.w  d0,a0
+        ; dst_addr = dst_ptr + y1 * dst_stride + ((x1 & ~15) >> 1)
+        move.w  d6,d0                   ; y1
+        mulu.w  bb_dst_stride,d0
+        adda.l  d0,a1
+        andi.w  #$FFF0,d4
+        lsr.w   #1,d4
+        adda.w  d4,a1
+
+        ; Overlap check: fallback if src_addr < dst_end && dst_addr < src_end
+        move.l  a0,d0                   ; src_addr
+        move.w  bb_h,d2
+        mulu.w  bb_src_stride,d2
+        add.l   d0,d2                   ; src_end
+        move.l  a1,d1                   ; dst_addr
+        move.w  bb_h,d3
+        mulu.w  bb_dst_stride,d3
+        add.l   d1,d3                   ; dst_end
+        cmp.l   d3,d0
+        bhs.s   .bb_noov
+        cmp.l   d2,d1
+        blo.w   .bb_fb
+.bb_noov:
+        move.l  a0,bb_src
+        move.l  a1,bb_dst
+
+        pea     bitblt_blt_worker(pc)
+        move.w  #$4D4E,-(sp)
+        trap    #1
+        addq.l  #6,sp
+        movem.l (sp)+,d4-d7/a2-a5
+        unlk    a6
+        rts
+.bb_fb:
+        movea.l dm_bitblt_cont(pc),a0
+        jmp     (a0)
+
+; Supervisor chunked-HOG BitBlt worker (SR=$2300, blt_busy=1, <=0.38 ms/burst)
+bitblt_blt_worker:
+        lea     BLT_BASE,a6
+        movea.l bb_src,a2
+        movea.l bb_dst,a3
+        move.w  bb_h,d6                 ; remaining rows
+        move.w  #256,d5
+        divu.w  bb_xcount,d5            ; max_rows = 256 / XCOUNT (<=512 B mask_buf, <=0.38 ms)
+        tst.w   d5
+        bne.s   .bw_mr
+        moveq   #1,d5
+.bw_mr:
+        move.w  bb_xcount,$36(a6)       ; XCOUNT constant across all passes
+        move.b  #2,$3A(a6)              ; HOP = source
+        move.w  bb_trans,d4
+        bmi.w   .bw_op_lp
+
+; --- Transparent 0..15 (12 passes/strip: 4 mask + 8 merge, zero tmp_buf) ---
+.bw_tr_lp:
+        move.w  d6,d7
+        cmp.w   d5,d7
+        ble.s   .bw_tr_sh
+        move.w  d5,d7
+.bw_tr_sh:
+        ; Step 1: Build 1-plane transparent mask T (1=trans, 0=opaque) at BLT_MASK_BUF
+        move.w  #8,$20(a6)              ; SRC_XINC
+        move.w  bb_src_yinc,$22(a6)     ; SRC_YINC
+        move.w  #2,$2E(a6)              ; DST_XINC
+        move.w  #2,$30(a6)              ; DST_YINC
+        move.w  #$FFFF,$28(a6)          ; EM1=EM2=EM3=$FFFF
+        move.w  #$FFFF,$2A(a6)
+        move.w  #$FFFF,$2C(a6)
+        move.b  bb_skew,$3D(a6)
+        movea.l a2,a0
+        moveq   #0,d2                   ; plane index 0..3
+.bw_mk_pl:
+        move.b  #12,d0                  ; plane 0, bit==0 -> ~S
+        tst.w   d2
+        beq.s   .bw_mk_p0
+        move.b  #4,d0                   ; plane 1..3, bit==0 -> ~S & D
+        btst    d2,d4
+        beq.s   .bw_mk_op
+        move.b  #1,d0                   ; plane 1..3, bit==1 -> S & D
+        bra.s   .bw_mk_op
+.bw_mk_p0:
+        btst    #0,d4
+        beq.s   .bw_mk_op
+        move.b  #3,d0                   ; plane 0, bit==1 -> S
+.bw_mk_op:
+        move.b  d0,$3B(a6)
+        move.l  a0,$24(a6)              ; SRC = cur_src + 2*p
+        move.l  #BLT_MASK_BUF,$32(a6)   ; DST = mask_buf
+        move.w  d7,$38(a6)              ; YCOUNT = sh
+        move.b  #$C0,$3C(a6)            ; HOG burst
+        addq.l  #2,a0
+        addq.w  #1,d2
+        cmpi.w  #4,d2
+        blo.s   .bw_mk_pl
+
+        ; Step 2: Apply mask + merge source onto each plane 0..3
+        move.w  bb_em1,$28(a6)
+        move.w  #$FFFF,$2A(a6)
+        move.w  bb_em3,$2C(a6)
+        move.w  #8,$2E(a6)              ; DST_XINC
+        move.w  bb_dst_yinc,$30(a6)     ; DST_YINC
+        movea.l a2,a0                   ; cur_src
+        movea.l a3,a1                   ; cur_dst
+        moveq   #0,d2                   ; plane index 0..3
+.bw_mg_pl:
+        ; Pass A: mask dst[p]
+        move.w  #2,$20(a6)              ; SRC_XINC = mask
+        move.w  #2,$22(a6)              ; SRC_YINC = mask
+        clr.b   $3D(a6)                 ; SKEW = 0
+        move.b  #1,d0                   ; bit==0 -> T & D
+        move.b  #7,d1                   ; bit==0 -> S | D
+        btst    d2,d4
+        beq.s   .bw_mg_a
+        move.b  #13,d0                  ; bit==1 -> ~T | D
+        move.b  #1,d1                   ; bit==1 -> S & D
+.bw_mg_a:
+        move.b  d0,$3B(a6)
+        move.l  #BLT_MASK_BUF,$24(a6)
+        move.l  a1,$32(a6)
+        move.w  d7,$38(a6)
+        move.b  #$C0,$3C(a6)
+        ; Pass B: merge src[p]
+        move.w  #8,$20(a6)              ; SRC_XINC = src
+        move.w  bb_src_yinc,$22(a6)     ; SRC_YINC = src
+        move.b  bb_skew,$3D(a6)
+        move.b  d1,$3B(a6)
+        move.l  a0,$24(a6)
+        move.l  a1,$32(a6)
+        move.w  d7,$38(a6)
+        move.b  #$C0,$3C(a6)
+        addq.l  #2,a0
+        addq.l  #2,a1
+        addq.w  #1,d2
+        cmpi.w  #4,d2
+        blo.s   .bw_mg_pl
+
+        move.w  d7,d0
+        mulu.w  bb_src_stride,d0
+        adda.l  d0,a2
+        move.w  d7,d0
+        mulu.w  bb_dst_stride,d0
+        adda.l  d0,a3
+        sub.w   d7,d6
+        bgt.w   .bw_tr_lp
+        rts
+
+; --- Opaque (d0 < 0): 4 plane passes/strip ---
+.bw_op_lp:
+        move.w  d6,d7
+        cmp.w   d5,d7
+        ble.s   .bw_op_sh
+        move.w  d5,d7
+.bw_op_sh:
+        move.w  #8,$20(a6)
+        move.w  bb_src_yinc,$22(a6)
+        move.w  #8,$2E(a6)
+        move.w  bb_dst_yinc,$30(a6)
+        move.w  bb_em1,$28(a6)
+        move.w  #$FFFF,$2A(a6)
+        move.w  bb_em3,$2C(a6)
+        move.b  #3,$3B(a6)              ; OP = source
+        move.b  bb_skew,$3D(a6)
+        movea.l a2,a0
+        movea.l a3,a1
+        moveq   #3,d2
+.bw_op_pl:
+        move.l  a0,$24(a6)
+        move.l  a1,$32(a6)
+        move.w  d7,$38(a6)
+        move.b  #$C0,$3C(a6)
+        addq.l  #2,a0
+        addq.l  #2,a1
+        dbf     d2,.bw_op_pl
+        move.w  d7,d0
+        mulu.w  bb_src_stride,d0
+        adda.l  d0,a2
+        move.w  d7,d0
+        mulu.w  bb_dst_stride,d0
+        adda.l  d0,a3
+        sub.w   d7,d6
+        bgt.s   .bw_op_lp
+        rts
+
+        even
+blt_em1_tbl:
+        dc.w    $FFFF,$7FFF,$3FFF,$1FFF,$0FFF,$07FF,$03FF,$01FF
+        dc.w    $00FF,$007F,$003F,$001F,$000F,$0007,$0003,$0001
+
+; ============================================================================
 ; Runtime Variables
 ; ============================================================================
         even
 dm_vbl_cont:      dc.l  0
 dm_vbl_tail:      dc.l  0
+dm_vcopy_cont:    dc.l  0
+dm_bitblt_cont:   dc.l  0
 dm_set_palette:   dc.l  0
+dm_wait_vbl_c:    dc.l  0
+dm_add_rune:      dc.l  0
+dm_cast_spell:    dc.l  0
+dm_play_sample:   dc.l  0
 haga_base:        dc.l  0
 orig_trap1:       dc.l  0
 lvl_visited_mask: dc.l  0
@@ -4955,6 +5922,8 @@ dt_nl_count:      dc.w  0
 cur_tile_flags:   dc.b  0
 cpu_is_020:       dc.b  0
 has_blitter:      dc.b  0
+blt_3d_en:        dc.b  0
+blt_busy:         dc.b  0
 vbl_scroll_flag:  dc.b  0
 live_refresh_cnt: dc.b  0
 cust_in_haga:     dc.b  0
@@ -4969,6 +5938,34 @@ cust_sav_pos:     dc.l  0
 haga_pblk:        ds.b  28
 cust_pblk:        ds.b  28
 door_badge_buf:   ds.b  16
+last_spell_len:   ds.b  4               ; per-champion queued rune count (0..4)
+last_spell_buf:   ds.b  16              ; 4 champs * 4 rune indices (0..5)
+active_save_slot: dc.w  0
+cached_sfx_id:    dc.w  $FFFF
+queued_snd_x:     dc.w  0
+queued_snd_y:     dc.w  0
+dma_snd_id:       dc.w  0
+dma_gain_l:       dc.w  0
+dma_gain_r:       dc.w  0
+dma_play_len:     dc.l  0
+dma_play_src:     dc.l  0
+slot_sav_path:    ds.b  64
+slot_map_path:    ds.b  64
+sfx_lut_l:        ds.b  256
+sfx_lut_r:        ds.b  256
 cursor_bg:        ds.b  256
+        even
+bb_src:           dc.l  0
+bb_dst:           dc.l  0
+bb_xcount:        dc.w  0
+bb_h:             dc.w  0
+bb_src_stride:    dc.w  0
+bb_dst_stride:    dc.w  0
+bb_src_yinc:      dc.w  0
+bb_dst_yinc:      dc.w  0
+bb_em1:           dc.w  0
+bb_em3:           dc.w  0
+bb_trans:         dc.w  0
+bb_skew:          dc.b  0
         even
 dmmap_end:

@@ -169,19 +169,28 @@ def build_crypt_of_ashes() -> bytes:
 
 
 def build_campaign_floppy(crypt_bytes: bytes) -> None:
+    import csb_convert  # noqa: E402
+    extra: dict[str, bytes] = {}
+    if csb_convert.CSB_ST_D1.is_file() and csb_convert.CSB_ST_D2.is_file():
+        extra["CSBPRIS.DUN"] = csb_convert.build_csb_prison_bytes()
+        extra["CSB.DUN"] = csb_convert.build_csb_main_bytes()
+
     readme = (
         "DUNGEON MASTER ENHANCED - CAMPAIGN DISK\r\n"
         "=======================================\r\n\r\n"
         "Pure Atari ST v1.2 .DUN dungeons live in the root of A:\\.\r\n"
         "Drop any custom dungeon built in DMEDIT.PRG (or CSBuild/DMute\r\n"
         "DUNGEON.DAT renamed to 8.3 *.DUN) onto this disk to play.\r\n\r\n"
-        "Included starter quest:\r\n"
-        "  CRYPT.DUN  -  The Crypt of Ashes (3 floors)\r\n"
-        "                4 custom champions, secret switch, Gold & Turquoise\r\n"
-        "                keys, Screamer/Mummy/Skeleton/Scorpion encounters,\r\n"
-        "                fountain, chest, and return portal.\r\n\r\n"
+        "Included campaigns:\r\n"
+        "  CRYPT.DUN    - The Crypt of Ashes (3 floors)\r\n"
+        "                 4 custom champions, secret switch, Gold & Turquoise\r\n"
+        "                 keys, Screamer/Mummy/Skeleton/Scorpion encounters,\r\n"
+        "                 fountain, chest, and return portal.\r\n"
+        "  CSBPRIS.DUN  - Chaos Strikes Back Prison (2 floors, 24 champions)\r\n"
+        "  CSB.DUN      - Chaos Strikes Back main quest (11 floors)\r\n"
+        "                 Auto-provisions starter party or import your own!\r\n\r\n"
         "Saves & automaps are stored per dungeon as <NAME>.SAV / <NAME>.MAP\r\n"
-        "and never overwrite your main DMGAME.DAT or DMMAP.DAT.\r\n"
+        "(with SLOT 1..4 support) and never overwrite DMGAME.DAT/DMMAP.DAT.\r\n"
     ).encode("ascii")
 
     if CAMPAIGN_DISK.exists():
@@ -198,6 +207,9 @@ def build_campaign_floppy(crypt_bytes: bytes) -> None:
         (td_p / "CRYPT.DUN").write_bytes(crypt_bytes)
         (td_p / "README.TXT").write_bytes(readme)
         subprocess.run(["mcopy", "-i", str(CAMPAIGN_DISK), str(td_p / "CRYPT.DUN"), "::CRYPT.DUN"], check=True, env=env)
+        for fn, blob in extra.items():
+            (td_p / fn).write_bytes(blob)
+            subprocess.run(["mcopy", "-i", str(CAMPAIGN_DISK), str(td_p / fn), f"::{fn}"], check=True, env=env)
         subprocess.run(["mcopy", "-i", str(CAMPAIGN_DISK), str(td_p / "README.TXT"), "::README.TXT"], check=True, env=env)
     listing = subprocess.run(["mdir", "-i", str(CAMPAIGN_DISK), "::"], check=True, capture_output=True, text=True, env=env).stdout
     print(f"[OK] Built {CAMPAIGN_DISK} ({CAMPAIGN_DISK.stat().st_size:,} B):\n{listing}")

@@ -42,7 +42,10 @@ BLSTE_LOAD_ADDR = 0x0BD000
 BLSTE_MAX_SIZE = 0x003000  # $0bd000..$0bffff (12,288 B)
 
 BLAUD_LOAD_ADDR = 0x0CF800
-BLAUD_MAX_SIZE = 0x00B000  # $0cf800..$0da7ff (44 KB; 2 KB DMA ring at $0da800..$0dafff)
+BLAUD_MAX_SIZE = 0x00A900  # $0cf800..$0da0ff (43,264 B; 2 KB DMA ring at $0da100..$0da8ff)
+
+BLC64_LOAD_ADDR = 0x0E5400
+BLC64_MAX_SIZE = 0x002E00  # $0e5400..$0e81ff (11,776 B; Tim Follin C64 soundtrack)
 
 # Jump table inside BLSTE.BIN
 JT_INIT         = BLSTE_LOAD_ADDR + 0x40
@@ -59,12 +62,19 @@ JT_SFX_TRIG     = BLSTE_LOAD_ADDR + 0x68
 JT_AUDIO_YM     = BLSTE_LOAD_ADDR + 0x6C
 JT_PLAY_STOP    = BLSTE_LOAD_ADDR + 0x70
 JT_VBL_TAIL     = BLSTE_LOAD_ADDR + 0x74
+JT_TILE_BLIT    = BLSTE_LOAD_ADDR + 0x78
+JT_PALETTE      = BLSTE_LOAD_ADDR + 0x7C
+JT_PAUSE        = BLSTE_LOAD_ADDR + 0x80
+JT_TITLE_POLL   = BLSTE_LOAD_ADDR + 0x84
 
 # Verified original bytes in unpacked BLAL.FIC
 EXPECTED_ORIG = {
     0x000412: bytes.fromhex("610000a8"),            # bsr.w $4bc (boot init)
     0x000416: bytes.fromhex("083900000000751067f6"), # btst #0,$7510; beq $416
+    0x0004B0: bytes.fromhex("0c390026000074f866f64e75"), # pause loop
     0x000848: bytes.fromhex("610016e2"),            # bsr.w $1f2c (title draw)
+    0x000AD4: bytes.fromhex("43f900ff8240700722d851c8fffc4e75"), # palette copy
+    0x000AE4: bytes.fromhex("6100491a"),            # title wait loop body start
     0x0018CC: bytes.fromhex("23cf0000040048e7fffe"), # VBL ISR entry
     0x001A14: bytes.fromhex("4eb90000a1ec"),         # VBL tail jsr $a1ec
     0x001A22: bytes.fromhex("4df900001aa01dbc000170004e75"), # SFX trigger
@@ -75,6 +85,7 @@ EXPECTED_ORIG = {
     0x003CBA: bytes.fromhex("083900000000751067f6"), # room load VBL spin
     0x00472A: bytes.fromhex("41f9000680082248"),     # indoor $68008 -> $62608 copy
     0x00A82A: bytes.fromhex("42841a2e0001"),         # YM2149 register write entry
+    0x00B43A: bytes.fromhex("48e7ffc02f00"),         # room tile stamp entry
 }
 
 # Verified RUNME.TOS text offsets (after pp_depack)
@@ -118,12 +129,48 @@ def assemble_blste(out_bin: Path) -> bytes:
     return data
 
 
-def build_runme_loader_stub(stub_off: int, has_audio: bool) -> bytes:
-    """Assemble tiny PC-relative GEMDOS loader stub via vasmm68k_mot."""
+def build_runme_loader_stub(stub_off: int, has_audio: bool, has_c64: bool) -> bytes:
+    """Assemble tiny PC-relative GEMDOS loader stub (+ Falcon VIDEL ST-Low init) via vasmm68k_mot."""
     asm = f"""
         org     ${stub_off:x}
 stub_start:
-        movem.l d0-d2/d7/a0-a2, -(a7)
+        movem.l d0-d3/d7/a0-a2, -(a7)
+
+        ; Falcon 030 VIDEL ST-Low compatibility mode (RUNME.TOS is already in supervisor mode!)
+        move.l  $5a0.w, d0
+        beq.s   .no_falc
+        movea.l d0, a0
+.vdo_lp:
+        move.l  (a0)+, d0
+        beq.s   .no_falc
+        move.l  (a0)+, d1
+        cmp.l   #'_VDO', d0
+        bne.s   .vdo_lp
+        swap    d1
+        cmp.w   #3, d1                  ; 3 = Falcon 030 VIDEL
+        bne.s   .no_falc
+        ; VsetMode(-1) -> XBIOS 88
+        move.w  #-1, -(a7)
+        move.w  #88, -(a7)
+        trap    #14
+        addq.l  #4, a7
+        ; Compute ST-Low compat mode: (mode & $0030) | $0082 | (VGA ? $0100 : 0)
+        move.w  d0, d1
+        and.w   #$0030, d0
+        or.w    #$0082, d0
+        btst    #4, d1                  ; VGA monitor?
+        beq.s   .not_vga
+        or.w    #$0100, d0
+.not_vga:
+        ; VsetScreen(-1, -1, 3, d0) -> XBIOS 5
+        move.w  d0, -(a7)
+        move.w  #3, -(a7)
+        move.l  #-1, -(a7)
+        move.l  #-1, -(a7)
+        move.w  #5, -(a7)
+        trap    #14
+        lea     14(a7), a7
+.no_falc:
 
         ; Load FILES\\BLSTE.BIN -> ${BLSTE_LOAD_ADDR:08x}
         clr.w   -(a7)
@@ -143,6 +190,39 @@ stub_start:
         move.w  #$3e, -(a7)         ; Fclose
         trap    #1
         addq.l  #4, a7
+        ; Save _MCH machine ID into BLST hdr_flags ($0bd006) BEFORE BLAL.FIC overwrites $5a0.w!
+        ; 0=ST/unknown, 1=STE, 2=Mega STE, 3=Falcon 030, 4=TT030
+        moveq   #0, d2
+        move.l  $5a0.w, d0
+        beq.s   .mch_wr
+        movea.l d0, a0
+.mch_lp:
+        move.l  (a0)+, d0
+        beq.s   .mch_wr
+        move.l  (a0)+, d1
+        cmp.l   #'_MCH', d0
+        bne.s   .mch_lp
+        move.l  d1, d0
+        swap    d1
+        cmp.w   #3, d1
+        beq.s   .mch_falc
+        cmp.w   #2, d1
+        beq.s   .mch_tt
+        cmp.w   #1, d1
+        bne.s   .mch_wr
+        moveq   #1, d2
+        cmp.w   #$0010, d0
+        bne.s   .mch_wr
+        moveq   #2, d2
+        bra.s   .mch_wr
+.mch_falc:
+        moveq   #3, d2
+        bra.s   .mch_wr
+.mch_tt:
+        moveq   #4, d2
+.mch_wr:
+        move.w  d2, ${BLSTE_LOAD_ADDR + 6:08x}.l
+        move.l  $42e.w, $0bc5fc.l       ; save _phystop before BLAL.FIC wipes it
 .skip_ste:
 """
     if has_audio:
@@ -167,13 +247,36 @@ stub_start:
         addq.l  #4, a7
 .skip_aud:
 """
+    if has_c64:
+        asm += f"""
+        ; Load FILES\\BLC64.BIN -> ${BLC64_LOAD_ADDR:08x}
+        clr.w   -(a7)
+        pea     fn_blc64(pc)
+        move.w  #$3d, -(a7)         ; Fopen
+        trap    #1
+        addq.l  #8, a7
+        move.w  d0, d7
+        bmi.s   .skip_c64
+        pea     ${BLC64_LOAD_ADDR:08x}
+        pea     ${BLC64_MAX_SIZE:x}
+        move.w  d7, -(a7)
+        move.w  #$3f, -(a7)         ; Fread
+        trap    #1
+        lea     12(a7), a7
+        move.w  d7, -(a7)
+        move.w  #$3e, -(a7)         ; Fclose
+        trap    #1
+        addq.l  #4, a7
+.skip_c64:
+"""
     asm += f"""
-        movem.l (a7)+, d0-d2/d7/a0-a2
+        movem.l (a7)+, d0-d3/d7/a0-a2
         ; Displaced instruction from text+${RUNME_HOOK_OFF:x}: movea.l $422(pc), a1
         movea.l ${RUNME_PTR_422:x}(pc), a1
         rts
 fn_blste: dc.b 'BLSTE.BIN', 0
 fn_blaud: dc.b 'BLAUD.BIN', 0
+fn_blc64: dc.b 'BLC64.BIN', 0
         even
 """
     tmp_s = WORK_DIR / "_runme_stub.s"
@@ -189,7 +292,7 @@ fn_blaud: dc.b 'BLAUD.BIN', 0
     return stub
 
 
-def patch_runme(orig_runme: bytes, blal_packed_len: int, has_audio: bool) -> bytes:
+def patch_runme(orig_runme: bytes, blal_packed_len: int, has_audio: bool, has_c64: bool) -> bytes:
     unp = bytearray(pp_depack.depack(orig_runme))
     text_sz = struct.unpack(">I", unp[2:6])[0]
     assert text_sz == 0x756E, f"Unexpected RUNME text size: {text_sz:#x}"
@@ -208,7 +311,7 @@ def patch_runme(orig_runme: bytes, blal_packed_len: int, has_audio: bool) -> byt
     assert orig_end == 0x3AEEC, f"Unexpected orig BLAL end off: {orig_end:#x}"
 
     # Inject stub & replace 0x2e4 with bsr.w stub (4 bytes)
-    stub = build_runme_loader_stub(RUNME_STUB_OFF, has_audio=has_audio)
+    stub = build_runme_loader_stub(RUNME_STUB_OFF, has_audio=has_audio, has_c64=has_c64)
     unp[base + RUNME_STUB_OFF : base + RUNME_STUB_OFF + len(stub)] = stub
     disp = RUNME_STUB_OFF - (RUNME_HOOK_OFF + 2)
     assert -32768 <= disp <= 32767
@@ -278,6 +381,14 @@ def patch_blal(orig_blal: bytes) -> tuple[bytes, bytes]:
     write_bytes(unp, 0x001A22, jmp_l_nop(JT_SFX_TRIG, 14))
     write_bytes(unp, 0x00A82A, jmp_l(JT_AUDIO_YM))
 
+    # v2.0 hooks: Blitter room tile-stamp, 12-bit Amiga palette, Pause castle minimap, Title key poll
+    write_bytes(unp, 0x00B43A, jmp_l(JT_TILE_BLIT))
+    write_bytes(unp, 0x000AD4, jmp_l_nop(JT_PALETTE, 16))
+    write_bytes(unp, 0x0004B0, jmp_l_nop(JT_PAUSE, 12))
+    tramp_tpoll = 0x001486  # right after tramp_title ($1476..$1485, inside dead FDC $1465..$14ad)
+    write_bytes(unp, tramp_tpoll, jsr_l(0x005400) + jsr_l(JT_TITLE_POLL) + b"\x4e\x75")
+    write_bytes(unp, 0x000AE4, struct.pack(">Hh", 0x6100, tramp_tpoll - 0x000AE6))
+
     packed = ddpatch.pack_c3(bytes(unp), hdr)
     check = haga_68030._c3_unpack(packed)
     assert check == bytes(unp), "BLAL.FIC C3 round-trip verification FAILED!"
@@ -309,6 +420,18 @@ def build(out_dir: Path, dump_work: bool = False) -> dict:
         has_audio = True
         audio_len = len(aud_bytes)
 
+    # 2b. Optional Tim Follin C64 soundtrack bank (FILES/BLC64.BIN @ $0e3800)
+    has_c64 = False
+    c64_len = 0
+    c64_script = GAME_DIR / "tools" / "build_c64_audio.py"
+    c64_d64 = GAME_DIR / "alt" / "c64" / "black lamp.d64"
+    if c64_script.exists() and c64_d64.exists():
+        sys.path.insert(0, str(GAME_DIR / "tools"))
+        import build_c64_audio  # type: ignore
+        c64_bytes = build_c64_audio.build(out_dir / "FILES" / "BLC64.BIN")
+        has_c64 = True
+        c64_len = len(c64_bytes)
+
     # 3. Patch & repack BLAL.FIC
     orig_blal = (ORIG_DIR / "FILES" / "BLAL.FIC").read_bytes()
     unp_blal, packed_blal = patch_blal(orig_blal)
@@ -316,7 +439,7 @@ def build(out_dir: Path, dump_work: bool = False) -> dict:
 
     # 4. Unpack & patch RUNME.TOS
     orig_runme = (ORIG_DIR / "RUNME.TOS").read_bytes()
-    patched_runme = patch_runme(orig_runme, len(packed_blal), has_audio=has_audio)
+    patched_runme = patch_runme(orig_runme, len(packed_blal), has_audio=has_audio, has_c64=has_c64)
     (out_dir / "RUNME.TOS").write_bytes(patched_runme)
 
     if dump_work:
@@ -327,6 +450,7 @@ def build(out_dir: Path, dump_work: bool = False) -> dict:
     return {
         "blste_bytes": len(blste),
         "blaud_bytes": audio_len,
+        "blc64_bytes": c64_len,
         "blal_orig_packed": len(orig_blal),
         "blal_new_packed": len(packed_blal),
         "blal_unpacked": len(unp_blal),
@@ -334,6 +458,7 @@ def build(out_dir: Path, dump_work: bool = False) -> dict:
         "runme_patched": len(patched_runme),
         "c3_roundtrip_ok": True,
         "has_audio": has_audio,
+        "has_c64": has_c64,
     }
 
 

@@ -1,5 +1,5 @@
 {
-  "mission": "1 MB 8 MHz STE Black Lamp enhancement (v1.0): 320x160 widescreen, decoupled 300 Hz world simulation with locked 25 fps rendering, STE corkscrew hardware HScroll & non-HOG Blitter dirty-rect/cached sprites, and 4-ch stereo STE DMA audio.",
+  "mission": "1 MB 8 MHz STE Black Lamp enhancement (v2.0): Blitter room tile-stamp speeding doorway transitions, 320x160 widescreen, decoupled 300 Hz world simulation (locked 25 fps on 8 MHz STE, auto 50 fps mode on fast CPUs/Mega STE/Falcon + [V] toggle), 12-bit Amiga palette + Timer B outdoor sky copper gradient, dual stereo STE/Falcon DMA soundtracks (Fred Gray + Tim Follin C64, [M] toggle), JagPad support, and Pause Castle Minimap ([P]/[Help]).",
   "checks": [
     {
       "id": "sources",
@@ -9,12 +9,14 @@
     },
     {
       "id": "build",
-      "goal": "Assemble bl_ste.s, patch RUNME.TOS & BLAL.FIC, and verify exact C3 round-trip",
+      "goal": "Assemble bl_ste.s, build BLAUD.BIN & BLC64.BIN, patch RUNME.TOS & BLAL.FIC, and verify exact C3 round-trip",
       "needs": ["sources"],
       "inputs": [
         "tests/build.py",
         "tools/blpatch.py",
         "tools/build_audio.py",
+        "tools/build_c64_audio.py",
+        "alt/c64",
         "patches/bl_ste.s",
         "//tools/pp_depack.py",
         "//tools/haga_68030.py",
@@ -26,7 +28,7 @@
     },
     {
       "id": "baseline-play",
-      "goal": "Cold-boot build/game on 1 MB STE (TOS 1.62, sound ON), verify BLST marker, STE probe, title credit, live gameplay movement/fire, and outdoor room scroll",
+      "goal": "Cold-boot build/game on 1 MB STE (TOS 1.62, sound ON), verify v2.0 BLST/BLC6 markers, STE probe, [M] soundtrack toggle, [V] fps toggle, [P] Pause Castle Minimap, live gameplay movement/fire, and outdoor room scroll",
       "needs": ["build"],
       "inputs": [
         "tests/baseline.py",
@@ -39,21 +41,23 @@
     },
     {
       "id": "perf-ste",
-      "goal": "Verify 1 MB 8 MHz STE >= 23.5 fps (target 25 fps) indoors & outdoors, 0 midline/late video_ste splits, 8 vs 16 MHz world-rate parity < 10%, 1 MB STfm fallback, and 4 MB STE",
+      "goal": "Verify 1 MB 8 MHz STE >= 23.5 fps indoors & outdoors, room_load_vbls, 0 midline/late video_ste splits (including sky copper gradient), 8 vs 16 MHz world-rate parity < 10%, Mega STE 16 MHz (TOS 2.06), Falcon 030 (14 MB TOS 4.02, 50 fps + crossbar), 1 MB STfm fallback, and 4 MB STE",
       "needs": ["build"],
       "inputs": [
         "tests/perf_ste.py",
         "//tools/stharness.py",
         "//tos/TOS_1_62.img",
-        "//tos/TOS_1_04.img"
+        "//tos/TOS_1_04.img",
+        "//tos/TOS_2_06.img",
+        "//tos/TOS_4_02.img"
       ],
       "tools": ["hatari", "Xvfb", "xdotool"],
       "command": ["{python}", "tests/perf_ste.py"],
-      "timeout": 480
+      "timeout": 600
     },
     {
       "id": "audio-ste",
-      "goal": "Verify 4-ch stereo STE DMA audio (12.5 kHz title, 6.25 kHz gameplay, stereo separation, SFX triggers, 0 YM2149 writes on STE) and STfm YM2149 fallback",
+      "goal": "Verify dual 4-ch stereo STE DMA soundtracks — Fred Gray (music_mode=0) & Tim Follin C64 (music_mode=1, BLC6) — on title (12.5 kHz) and gameplay (6.25 kHz), stereo separation, SFX triggers, 0 YM2149 writes on STE, and STfm YM2149 fallback",
       "needs": ["build"],
       "inputs": [
         "tests/audio_ste.py",
@@ -63,7 +67,7 @@
       ],
       "tools": ["hatari", "Xvfb", "xdotool"],
       "command": ["{python}", "tests/audio_ste.py"],
-      "timeout": 240
+      "timeout": 300
     },
     {
       "id": "acceptance",

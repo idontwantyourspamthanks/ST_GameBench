@@ -216,6 +216,12 @@ def unpack_pplz(blob: bytes) -> bytes:
     return bytes(out)
 
 
+def pack_pprw(raw_planar: bytes, pal32: bytes) -> bytes:
+    """Pack 1:1 raw planar sprite sheet as 'PPRW' + 32-byte palette + u32 len + PPLZ stream."""
+    assert len(pal32) == 32, f"Expected 32-byte palette, got {len(pal32)}"
+    return b"PPRW" + pal32 + pack_pplz(raw_planar)[4:]
+
+
 def pack_pplz(raw: bytes, chain: int = 128) -> bytes:
     """Lazy-matching hash-chained LZSS encoder matching dd_cru_depack ('PPLZ' magic)."""
     n = len(raw)
@@ -520,7 +526,55 @@ def jsr_to(target: int, total_len: int) -> bytes:
     return b"\x4e\xb9" + struct.pack(">I", target) + b"\x4e\x71" * ((total_len - 6) // 2)
 
 
-def patch_ddm(ddm_orig: bytes, ste_bin: bytes) -> bytes:
+def _build_big12_loader() -> bytes:
+    """Build 96-byte split BIG1 ($04e000) / BIG2 ($0e4a00) loader replacing $012132..$012191."""
+    base = 0x12132
+    load_cru = 0x11ECE
+    cut_sprites = 0x12236
+    flip_sprites = 0x14A8C
+    out = bytearray()
+
+    def pc() -> int:
+        return base + len(out)
+
+    def lea_pc(reg: int, target: int) -> None:
+        # lea disp(pc), a_reg -> 0x41fa | (reg << 9)
+        disp = target - (pc() + 2)
+        assert -32768 <= disp <= 32767, f"PC-rel disp out of range: {disp}"
+        out.extend(struct.pack(">Hh", 0x41FA | (reg << 9), disp))
+
+    def bsr_w(target: int) -> None:
+        disp = target - (pc() + 2)
+        assert -32768 <= disp <= 32767, f"bsr.w disp out of range: {disp}"
+        out.extend(struct.pack(">Hh", 0x6100, disp))
+
+    def emit_sheet(str_addr: int, pool_addr: int, cut_addr: int) -> None:
+        lea_pc(6, str_addr)                                 # lea str(pc), a6
+        bsr_w(load_cru)                                     # bsr.w load_cru
+        out.extend(struct.pack(">HI", 0x2079, 0x00022004))  # movea.l $022004.l, a0
+        out.extend(struct.pack(">HI", 0x43F9, pool_addr))   # lea pool_addr.l, a1
+        out.extend(struct.pack(">H", 0x2F09))               # move.l a1, -(a7)
+        lea_pc(2, cut_addr)                                 # lea cut_addr(pc), a2
+        bsr_w(cut_sprites)                                  # bsr.w cut_sprites
+        out.extend(struct.pack(">H", 0x205F))               # movea.l (a7)+, a0
+        lea_pc(2, cut_addr)                                 # lea cut_addr(pc), a2
+        bsr_w(flip_sprites)                                 # bsr.w flip_sprites
+
+    emit_sheet(0x0121E2, 0x04E000, 0x0124BC)                # BIG1 -> $04e000
+    emit_sheet(0x0121EE, 0x0E4A00, 0x012501)                # BIG2 -> $0e4a00
+    out.extend(struct.pack(">HI", 0x23C9, 0x000125C2))      # move.l a1, $0125c2.l
+    out.extend(struct.pack(">H", 0x4E75))                   # rts
+    assert len(out) <= 96, f"BIG1/BIG2 loader too big: {len(out)} > 96"
+    while len(out) < 96:
+        out.extend(b"\x4e\x71")                             # NOP pad
+    return bytes(out)
+
+
+def patch_ddm(
+    ddm_orig: bytes,
+    ste_bin: bytes,
+    sheet_meta: dict[str, list[dict]] | None = None,
+) -> bytes:
     ddm = bytearray(ddm_orig)
     boot = build_bootstrap(len(ste_bin))
 
@@ -557,6 +611,12 @@ def patch_ddm(ddm_orig: bytes, ste_bin: bytes) -> bytes:
             "vbl wait -> dd_vbl_wait",
         ),
         (
+            0x0118F4,
+            "13c000011e2b0c0000fd6466",
+            jmp_to(jt(26), 12),
+            "ikbd key -> dd_ikbd_key",
+        ),
+        (
             0x011C52,
             "13fc00be00fffa2113fc000800fffa1b08b9000000fffa0f4e73",
             jmp_to(jt(5), 26),
@@ -570,6 +630,8 @@ def patch_ddm(ddm_orig: bytes, ste_bin: bytes) -> bytes:
         ),
         (0x0125CE, "287900021de0", jmp_to(jt(6), 6), "restore bg -> dd_restore_bg"),
         (0x01266E, "287900021de0", jmp_to(jt(7), 6), "draw sprite -> dd_draw_sprite"),
+        (0x012236, "700022002401", jmp_to(jt(27), 6), "cut sprites -> dd_cut_sprites"),
+        (0x01FFE4, "41f900030c32", jmp_to(jt(28), 6), "hud portraits -> dd_hud_portraits"),
         (0x01554C, "103900011e2c", jmp_to(jt(17), 6), "p2 input -> dd_p2_input"),
         (0x015580, "103900011e2d", jmp_to(jt(16), 6), "p1 input -> dd_p1_input"),
         (0x015E42, "12280014b23c0036", jmp_to(jt(18), 8), "midair -> dd_midair_hook"),
@@ -592,6 +654,92 @@ def patch_ddm(ddm_orig: bytes, ste_bin: bytes) -> bytes:
     ]
     for addr, orig_hex, new_bytes, label in hooks:
         apply_patch(ddm, addr, orig_hex, new_bytes, label)
+
+    if sheet_meta:
+        # 1. Patch CUT_TABLES dimensions (keep x_g, y, and high-bit flags intact)
+        cut_addrs = {
+            "WALK1": 0x122E4,
+            "WALK2": 0x12381,
+            "LINDA": 0x12487,
+            "BIG1":  0x124BC,
+            "BIG2":  0x12501,
+        }
+        # Descriptor ranges in $019e9e (14 B/entry): (norm_start, flip_start)
+        desc_ranges = {
+            "WALK1": (0,   59),
+            "WALK2": (39,  98),
+            "LINDA": (118, 131),
+            "BIG1":  (144, 166),
+            "BIG2":  (161, 183),
+        }
+        desc_base = 0x19E9E - DDM_BASE
+        sizes_1x: dict[str, int] = {}
+        for name, meta in sheet_meta.items():
+            p = cut_addrs[name] - DDM_BASE
+            n_start, f_start = desc_ranges[name]
+            tot_1x = 0
+            for idx, rec in enumerate(meta):
+                nh = rec["new_h"]
+                nw = rec["new_ww"]
+                nxo = rec["new_x_off"]
+                nyo = rec["new_y_off"]
+                assert ddm[p] < 0x80, f"{name} cut[{idx}] terminator mismatch"
+                ddm[p + 2] = (ddm[p + 2] & 0x80) | nh
+                ddm[p + 3] = nw
+                p += 4
+                tot_1x += nw * nh * 8
+                # Unflipped descriptor
+                doff_n = desc_base + (n_start + idx) * 14
+                struct.pack_into(">HHhh", ddm, doff_n + 4, nh, nw, nxo, nyo)
+                # Flipped descriptor (matches $019d1c: -(w*16 - 16) - x_off)
+                fxo = -(nw * 16 - 16) - nxo
+                doff_f = desc_base + (f_start + idx) * 14
+                struct.pack_into(">HHhh", ddm, doff_f + 4, nh, nw, fxo, nyo)
+            assert ddm[p] >= 0x80, f"{name} missing cut terminator"
+            sizes_1x[name] = tot_1x
+
+        # 2. Verify exact 1 MB STE sprite pool capacities
+        w12_2x = (sizes_1x["WALK1"] + sizes_1x["WALK2"]) * 2
+        big1_2x = sizes_1x["BIG1"] * 2
+        linda_2x = sizes_1x["LINDA"] * 2
+        big2_2x = sizes_1x["BIG2"] * 2
+        assert w12_2x <= 0x04E000 - 0x030C32, f"WALK1+2 overflow: {w12_2x} > {0x04E000 - 0x030C32}"
+        assert big1_2x <= 0x05B1B2 - 0x04E000, f"BIG1 overflow: {big1_2x} > {0x05B1B2 - 0x04E000}"
+        assert linda_2x <= 0x0DA000 - 0x0D3800, f"LINDA overflow: {linda_2x} > {0x0DA000 - 0x0D3800}"
+        assert big2_2x <= 0x0E8000 - 0x0E4A00, f"BIG2 overflow: {big2_2x} > {0x0E8000 - 0x0E4A00}"
+        print(
+            f"1:1 Sprite pools (2x flip): WALK1+2={w12_2x}/{0x04E000-0x030C32} B, "
+            f"BIG1={big1_2x}/{0x05B1B2-0x04E000} B, LINDA={linda_2x}/{0x0DA000-0x0D3800} B, "
+            f"BIG2={big2_2x}/{0x0E8000-0x0E4A00} B"
+        )
+
+        # 3. Relocate WEAPONS ($052aa2 -> $0ce800), LINDA ($057942 -> $0d3800), BIG1 ($045e02 -> $04e000)
+        def patch_long_refs(addrs: list[int], old_val: int, new_val: int, label: str) -> None:
+            for a in addrs:
+                off = a - DDM_BASE
+                got = struct.unpack_from(">I", ddm, off)[0]
+                assert got == old_val, f"{label} @ {a:#x}: expected {old_val:#x}, got {got:#x}"
+                struct.pack_into(">I", ddm, off, new_val)
+
+        patch_long_refs([0x121A4, 0x121B4, 0x19CAC, 0x1A8E6], 0x052AA2, 0x0CE800, "WEAPONS")
+        patch_long_refs(
+            [0x1201E, 0x1202E, 0x1210C, 0x1211C, 0x19C9C, 0x19CD4, 0x1A512, 0x1AD2A],
+            0x057942,
+            0x0D3800,
+            "LINDA",
+        )
+        patch_long_refs([0x19CA4, 0x1A67E], 0x045E02, 0x04E000, "BIG1")
+
+        # Pre-fill non-zero start pointers respected by $019ce0..$019d0a
+        struct.pack_into(">I", ddm, desc_base + 161 * 14, 0x0E4A00)                       # BIG2 unflipped
+        struct.pack_into(">I", ddm, desc_base + 166 * 14, 0x04E000 + sizes_1x["BIG1"])    # BIG1 flipped
+        struct.pack_into(">I", ddm, desc_base + 183 * 14, 0x0E4A00 + sizes_1x["BIG2"])    # BIG2 flipped
+
+        # 4. Patch split BIG1/BIG2 loader at $012132..$012191 (96 B)
+        l_off = 0x12132 - DDM_BASE
+        assert ddm[l_off : l_off + 6] == bytes.fromhex("4df9000121e2"), "BIG1 loader header mismatch"
+        assert ddm[l_off + 90 : l_off + 96] == bytes.fromhex("000125c24e75"), "BIG1 loader tail mismatch"
+        ddm[l_off : l_off + 96] = _build_big12_loader()
 
     return bytes(ddm) + ste_bin
 
@@ -620,15 +768,7 @@ def build(out_dir: Path, dump_work: bool = False, use_arcade_gfx: bool = True) -
     orig_hdr, ddm_orig = unpack_c3(ddm_fic_orig)
     assert len(ddm_orig) == DDM_UNPACKED_SIZE, f"Unexpected DDM size: {len(ddm_orig):#x}"
 
-    # 4. Patch DDM.bin and append dd_ste.bin
-    ddm_bytes = patch_ddm(ddm_orig, ste_bin)
-
-    # 5. Repack FILES/DDM.FIC and self-verify round-trip
-    ddm_fic_new = pack_c3(ddm_bytes, orig_hdr)
-
-    # 6. Rebuild FILES/DDD replacing dead .DD tracks with STE DMA engine + arcade music/SFX,
-    #    upgrading sprites & level graphics from MAME ddragon.zip (when enabled),
-    #    and packing .CRU assets via 'PPLZ' LZSS for maximum HAGA cache headroom!
+    # 4. Build arcade assets first (needed for 1:1 raw sprite metadata in patch_ddm)
     ddd_orig = (ORIG_DIR / "FILES" / "DDD").read_bytes()
     orig_entries = {name: ddd_orig[off : off + size] for name, off, size in parse_ddd_table(bytes(runme))}
     replacements: dict[str, bytes] = {
@@ -639,6 +779,8 @@ def build(out_dir: Path, dump_work: bool = False, use_arcade_gfx: bool = True) -
     }
     orig_pi1s = {name: unpack_cru(raw) for name, raw in orig_entries.items() if name.endswith(".CRU")}
     upgraded_pi1s: dict[str, bytes] = {}
+    raw_1to1_sheets: dict[str, tuple[bytes, bytes]] = {}
+    sheet_meta: dict[str, list[dict]] | None = None
     if use_arcade_gfx:
         nw_maps = {
             n: extract_arcade_gfx.read_nw_map(
@@ -648,12 +790,30 @@ def build(out_dir: Path, dump_work: bool = False, use_arcade_gfx: bool = True) -
             for n in (1, 2, 3, 4, 5)
         }
         upgraded_pi1s, gfx_stats = extract_arcade_gfx.build_all_arcade_cru(ddm_orig, orig_pi1s, nw_maps)
-        print(f"Arcade GFX: {len(upgraded_pi1s)} .CRU sheets ready | level tiles={gfx_stats}")
+        raw_1to1_sheets, sheet_meta = extract_arcade_gfx.build_1to1_raw_sheets(ddm_orig, orig_pi1s)
+        print(
+            f"Arcade GFX: {len(upgraded_pi1s)} .CRU sheets + {len(raw_1to1_sheets)} 1:1 raw sheets ready "
+            f"| level tiles={gfx_stats}"
+        )
 
+    # 5. Patch DDM.bin and append dd_ste.bin
+    ddm_bytes = patch_ddm(ddm_orig, ste_bin, sheet_meta=sheet_meta)
+
+    # 6. Repack FILES/DDM.FIC and self-verify round-trip
+    ddm_fic_new = pack_c3(ddm_bytes, orig_hdr)
+
+    # 7. Rebuild FILES/DDD replacing dead .DD tracks with STE DMA engine + arcade music/SFX,
+    #    upgrading sprites (1:1 PPRW raw planar for core cast) & level graphics from MAME ddragon.zip,
+    #    and packing remaining .CRU assets via PPLZ/PPC3 for maximum HAGA cache headroom!
     cru_saved = 0
     for name, raw_orig in orig_entries.items():
         if name.endswith(".CRU"):
-            if name in upgraded_pi1s:
+            if name in raw_1to1_sheets:
+                raw_planar, pal32 = raw_1to1_sheets[name]
+                packed = pack_pprw(raw_planar, pal32)
+                replacements[name] = packed
+                cru_saved += len(raw_orig) - len(packed)
+            elif name in upgraded_pi1s:
                 pi1 = upgraded_pi1s[name]
                 lz = pack_pplz(pi1)
                 c3 = pack_ppc3(pi1)

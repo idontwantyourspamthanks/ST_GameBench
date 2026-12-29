@@ -5,14 +5,18 @@
 ; Assembled with: vasmm68k_mot -Fbin -m68000 -spaces -o work/dd_ste.bin patches/dd_ste.s
 ; Loaded into $0b4000 (strictly above HAGA cache end $0b1d40, below $0e8000).
 ;
-; Memory Map ($0b4000..$0d9fff = 152 KB free ST RAM on 1 MB STE):
+; Memory Map ($0b1e00..$0e7fff on 1 MB STE, strictly above HAGA cache $0b1d40):
+;   $0b1e00..$0b2dff ( 4 KB): MASK_LUT (1024 x 4 B lazy sprite mask table)
 ;   $0b4000..$0b6fff (12 KB): dd_ste.bin code + vars + stacks + prev + dyn_mask
-;   $0b7000..$0c17ff (42 KB): BUF0 (176 B/line x 240 lines = $a500)
-;   $0c1800..$0cbfff (42 KB): BUF1 (176 B/line x 240 lines = $a500)
-;   $0cc000..$0cefff (12 KB): SAVE_BUF0 (Blitter dirty-rect save pool)
-;   $0cf000..$0d1fff (12 KB): SAVE_BUF1 (Blitter dirty-rect save pool)
-;   $0d2000..$0d2fff ( 4 KB): MASK_LUT (1024 x 4 B lazy sprite mask table)
-;   $0d3000..$0d9fff (28 KB): MASK_POOL (1-plane sprite masks)
+;   $0b7000..$0bf3ff (33 KB): BUF0 (176 B/line x 192 lines = $8400)
+;   $0bf400..$0c77ff (33 KB): BUF1 (176 B/line x 192 lines = $8400)
+;   $0c7800..$0c9bff ( 9 KB): SAVE_BUF0 (Blitter dirty-rect save pool)
+;   $0c9c00..$0cbfff ( 9 KB): SAVE_BUF1 (Blitter dirty-rect save pool)
+;   $0cc000..$0ce7ff (10 KB): MASK_POOL (1-plane sprite masks)
+;   $0ce800..$0d369f (20 KB): WEAPONS sprite pool (unflipped + flipped)
+;   $0d3800..$0d9fff (26 KB): LINDA 1:1 native sprite pool (unflipped + flipped)
+;   $0da000..$0e49ff (42 KB): dd_audio.bin + VOL_TBL + DMA_RING + ARC_MUS
+;   $0e4a00..$0e7fff (13.5KB): BIG2 1:1 native sprite pool (unflipped + flipped)
 ; ============================================================================
 
         org     $0b4000
@@ -38,20 +42,23 @@ BLT_SKEW        equ     $ffff8a3d
 
 ; --- RAM Layout Constants ---
 HW_STRIDE       equ     176             ; 22 words/plane = 352 px
-HW_LINES        equ     240             ; 32 slack top + 160 vis + 48 slack bot
-HW_TOP_SLACK    equ     32
-HW_TOP_OFF      equ     HW_TOP_SLACK*HW_STRIDE ; 5632 ($1600)
-HW_BUF_BYTES    equ     HW_STRIDE*HW_LINES     ; 42240 ($a500)
+HW_LINES        equ     192             ; 8 slack top + 160 vis + 24 slack bot
+HW_TOP_SLACK    equ     8
+HW_TOP_OFF      equ     HW_TOP_SLACK*HW_STRIDE ; 1408 ($0580)
+HW_BUF_BYTES    equ     HW_STRIDE*HW_LINES     ; 33792 ($8400)
 
 BUF0_BASE       equ     $0b7000
-BUF1_BASE       equ     $0c1800
-SAVE0_BASE      equ     $0cc000
-SAVE1_BASE      equ     $0cf000
-SAVE_SIZE       equ     $3000           ; 12 KB per buffer
-MASK_LUT_BASE   equ     $0d2000
+BUF1_BASE       equ     $0bf400
+SAVE0_BASE      equ     $0c7800
+SAVE1_BASE      equ     $0c9c00
+SAVE_SIZE       equ     $2400           ; 9 KB per buffer
+MASK_LUT_BASE   equ     $0b1e00
 MASK_LUT_CNT    equ     1024            ; 1024 * 4 = 4 KB
-MASK_POOL_BASE  equ     $0d3000
-MASK_POOL_END   equ     $0d9f00
+REMAP_CACHE_BASE equ    $0b2e00         ; 4 x $480 = 4,608 B ($0b2e00..$0b3fff)
+REMAP_SLOT_SZ   equ     $0480           ; 12 B hdr + 1,140 B (max 142 words)
+REMAP_MAX_WORDS equ     142
+MASK_POOL_BASE  equ     $0cc000
+MASK_POOL_END   equ     $0ce700
 
 DIRTY_MAX       equ     48              ; max saved sprites per buffer
 PLAY_W          equ     320
@@ -148,6 +155,9 @@ jt_sfx_play:        bra.w   dd_sfx_play_hook    ; +88
 jt_spawn_hook:      bra.w   dd_spawn_hook       ; +92
 jt_cru_depack:      bra.w   dd_cru_depack       ; +96
 jt_ste_pal_flush:   bra.w   dd_ste_pal_flush    ; +100
+jt_ikbd_key:        bra.w   dd_ikbd_key         ; +104
+jt_cut_sprites:     bra.w   dd_cut_sprites      ; +108
+jt_hud_portraits:   bra.w   dd_hud_portraits    ; +112
 
 ; ============================================================================
 ; Non-HOG Blitter Launch (blocks <= 16 lines so IKBD ACIA never overruns)
@@ -180,6 +190,11 @@ dd_ste_init:
         move.w  #DYN_MASK_WORDS-1,d2
 .bz2:   clr.w   (a0)+
         dbra    d2,.bz2
+        lea     REMAP_CACHE_BASE,a0
+        moveq   #3,d2
+.rc_i:  clr.l   (a0)
+        lea     REMAP_SLOT_SZ(a0),a0
+        dbra    d2,.rc_i
 
         ; Detect machine via TOS _p_cookies ($5a0.l) -> _MCH ($5f4d4348)
         ; (dd_ste_init runs at $010000 right after RUNME.TOS, before DDM overwrites low RAM)
@@ -284,6 +299,9 @@ clear_stale_inputs:
         clr.b   DDM_KEY_CHR.l
         clr.b   jag_p1_latch
         clr.b   jag_p2_latch
+        clr.b   kbd_p1_dir
+        clr.b   kbd_p1_held
+        clr.b   kbd_p1_latch
         clr.b   cur_arcade_btn
         clr.b   cur_arcade_held
         move.w  (a7)+,sr
@@ -337,6 +355,9 @@ reset_state_all:
         clr.w   hud_valid+2
         clr.b   jag_p1_latch
         clr.b   jag_p2_latch
+        clr.b   kbd_p1_dir
+        clr.b   kbd_p1_held
+        clr.b   kbd_p1_latch
         clr.b   cur_arcade_btn
         clr.b   cur_arcade_held
         st.b    DDM_P1_DEB.l
@@ -353,6 +374,11 @@ reset_state_all:
 .ml:    clr.l   (a0)+
         dbra    d0,.ml
         move.l  #MASK_POOL_BASE,spr_pool_ptr
+        lea     REMAP_CACHE_BASE,a0
+        moveq   #3,d0
+.rc_cl: clr.l   (a0)
+        lea     REMAP_SLOT_SZ(a0),a0
+        dbra    d0,.rc_cl
         movem.l (a7)+,d0/a0
         rts
 
@@ -884,15 +910,15 @@ ste_update_playfield:
         move.w  d3,d7
         sub.w   d6,d7                   ; view_y - org_y
         bmi.w   .recenter
-        cmpi.w  #32,d7
+        cmpi.w  #15,d7
         bgt.w   .recenter
         lea     buf_org_tx(pc),a0
         move.w  (a0,d1.w),d7            ; org_tx
         move.w  d4,d6
-        sub.w   d7,d6                   ; view_tx - org_tx (keep within [-200, +200])
-        cmpi.w  #200,d6
+        sub.w   d7,d6                   ; view_tx - org_tx (keep within [-128, +128])
+        cmpi.w  #128,d6
         bgt.w   .recenter
-        cmpi.w  #-200,d6
+        cmpi.w  #-128,d6
         blt.w   .recenter
         ; Large jump check vs previous view_tx/view_ty
         lea     buf_tx(pc),a0
@@ -999,10 +1025,9 @@ ste_update_playfield:
         lea     buf_org_tx(pc),a0
         move.w  d4,(a0,d1.w)
         move.w  d4,a4_org_tx
-        ; org_y = (cur_view_y & $fff0) - 16 (keeps 16..31 lines slack top & 48+ bottom)
-        move.w  cur_view_y(pc),d6
-        andi.w  #$fff0,d6
-        subi.w  #16,d6
+        ; org_y = view_ty << 4 (keeps ty*16 - org_y >= 0 inside 192-line buffer)
+        move.w  d5,d6
+        lsl.w   #4,d6
         lea     buf_org_y(pc),a0
         move.w  d6,(a0,d1.w)
         move.w  d6,a4_org_y
@@ -1075,17 +1100,7 @@ ste_draw_sprite:
         tst.w   d3
         ble.w   .done
 
-        ; Optional color remap into DDM_REMAP_BUF (full sprite BEFORE vertical clip!)
-        moveq   #0,d6                   ; d6=1 if remapped (use dyn mask)
-        move.l  a1,d4
-        beq.s   .no_remap
-        moveq   #1,d6
-        movem.w d0-d3/d6,-(a7)
-        jsr     (a1)                    ; uses a0, d2, d3 -> writes $023810
-        movem.w (a7)+,d0-d3/d6
-        lea     DDM_REMAP_BUF,a0
-.no_remap:
-        ; Vertical clip to [0, 160)
+        ; Vertical clip to [0, 160) BEFORE mask lookup or software color remap
         tst.w   d1
         bpl.s   .y_top_ok
         add.w   d1,d3                   ; h_rem = h + sy
@@ -1137,18 +1152,67 @@ ste_draw_sprite:
         sub.w   spr_clip_l(pc),d4
         ble.w   .done                   ; completely off-screen horizontally
 
-        ; Save d0=buf_x, d1=sy, d2=w_words, d3=h_lines, d6=remapped, a0=src
+        ; Save d0=buf_x, d1=sy, d2=w_words, d3=h_lines, a0=unremapped src
         move.w  d0,spr_buf_x
         move.w  d1,spr_sy
         move.w  d2,spr_w_words
         move.w  d3,spr_h
         move.l  a0,spr_src_ptr
 
-        ; Build/fetch 1-plane mask (w_words * h_lines words)
+        ; Build/fetch 1-plane mask from unremapped src (remappers preserve 0 <-> non-zero!)
         bsr.w   get_sprite_mask         ; returns a4 = mask_ptr (0 if oversized)
         move.l  a4,d4
         beq.w   .done
         move.l  a4,spr_mask_ptr
+
+        ; Optional color remap with 4-slot cache ($0b2e00..$0b3fff)
+        ; Slot hash = (remap_fn >> 5) & 3 (Billy=0, BlkGry=1, WhtGry=2, Dark=3)
+        move.l  a1,d4
+        beq.w   .no_remap
+        move.w  spr_w_words(pc),d5
+        mulu.w  spr_h(pc),d5            ; total_words = w_words * h_lines
+        cmpi.w  #REMAP_MAX_WORDS,d5
+        bhi.s   .rm_uncached
+        lsr.w   #5,d4
+        andi.w  #3,d4
+        mulu.w  #REMAP_SLOT_SZ,d4
+        lea     REMAP_CACHE_BASE,a2
+        adda.w  d4,a2
+        move.l  spr_src_ptr(pc),d0
+        cmp.l   (a2),d0                 ; tag: unremapped src_ptr
+        bne.s   .rm_miss
+        cmp.l   4(a2),a1                ; tag: remap_fn_ptr
+        bne.s   .rm_miss
+        cmp.w   8(a2),d5                ; tag: total_words
+        bne.s   .rm_miss
+        lea     12(a2),a2               ; CACHE HIT (~35 cycles vs ~25,000!)
+        move.l  a2,spr_src_ptr
+        bra.s   .no_remap
+.rm_miss:
+        move.l  d0,(a2)                 ; write tags before jsr (a1)
+        move.l  a1,4(a2)
+        move.w  d5,8(a2)
+        movem.l d5/a2,-(a7)
+        movea.l d0,a0
+        move.w  spr_w_words(pc),d2
+        move.w  spr_h(pc),d3
+        jsr     (a1)                    ; writes DDM_REMAP_BUF ($023810)
+        movem.l (a7)+,d5/a2
+        lea     DDM_REMAP_BUF,a0
+        lea     12(a2),a3
+        move.l  a3,spr_src_ptr
+        add.w   d5,d5                   ; total_words * 2 = total longs
+        subq.w  #1,d5
+.rm_cp: move.l  (a0)+,(a3)+
+        dbra    d5,.rm_cp
+        bra.s   .no_remap
+.rm_uncached:
+        movea.l spr_src_ptr(pc),a0
+        move.w  spr_w_words(pc),d2
+        move.w  spr_h(pc),d3
+        jsr     (a1)
+        move.l  #DDM_REMAP_BUF,spr_src_ptr
+.no_remap:
 
         ; Compute destination word span [d_first .. d_last]
         move.w  spr_clip_l(pc),d4
@@ -1382,9 +1446,6 @@ get_sprite_mask:
         bra.s   .ret
 .sz_ok:
 
-        ; Remapped sprites always use spr_dyn_mask (content changes per palette)
-        tst.w   d6
-        bne.s   .dyn
         ; Mutable ANIMATE.CRU sprites ($05b1b2..$05d8b1) shift pixels in place
         ; (e.g. Level 1 sliding double doors & wall breaks) -> never cache mask!
         cmpa.l  #$05b1b2,a0
@@ -1991,7 +2052,7 @@ dd_p2_input:
         lea     DDM_P2_DEB.l,a1
         moveq   #1,d2
 
-; Shared IKBD + JagPad merge -> jmp $0154de.l
+; Shared IKBD + JagPad + 3-button Keyboard merge -> jmp $0154de.l
 merge_player_input:
         btst    #7,d0
         beq.s   .mpi_clr
@@ -2002,33 +2063,41 @@ merge_player_input:
 .mpi_clr:
         sf.b    (a1)
 .mpi_jag:
+        moveq   #0,d1                   ; d1 = latched combat buttons
+        moveq   #0,d3                   ; d3 = held combat buttons
         tst.w   jag_enabled
-        beq.s   .mpi_nojag
+        beq.s   .mpi_kbd
         move.w  sr,-(a7)
         move.w  #$2700,sr
         lea     jag_p1_latch(pc),a1
         move.b  (a1,d2.w),d1
         clr.b   (a1,d2.w)
         move.w  (a7)+,sr
-        move.b  d1,cur_arcade_btn
         lea     jag_p1_held(pc),a1
-        move.b  (a1,d2.w),cur_arcade_held
+        move.b  (a1,d2.w),d3
         lea     jag_p1_dir(pc),a1
         or.b    (a1,d2.w),d0
+.mpi_kbd:
+        tst.w   d2                      ; Player 1 also gets 3-button keyboard (Arrows + Z/X/C)
+        bne.s   .mpi_fin
+        move.w  sr,-(a7)
+        move.w  #$2700,sr
+        or.b    kbd_p1_latch(pc),d1
+        clr.b   kbd_p1_latch
+        move.w  (a7)+,sr
+        or.b    kbd_p1_held(pc),d3
+        or.b    kbd_p1_dir(pc),d0
+.mpi_fin:
+        move.b  d1,cur_arcade_btn
+        move.b  d3,cur_arcade_held
         tst.b   d1
         beq.s   .mpi_go
-        bset    #7,d0                   ; fresh JagPad button edge always triggers
+        bset    #7,d0                   ; fresh arcade button edge always triggers
 .mpi_go:
-        jmp     $0154de.l
-.mpi_nojag:
-        clr.b   cur_arcade_btn
-        clr.b   cur_arcade_held
         jmp     $0154de.l
 
 ; +72: replaces move.b $14(a0),d1; cmp.b #$36,d1 at $015e42 (mid-air Jump Kick)
 dd_midair_hook:
-        tst.w   jag_enabled
-        beq.s   .ma_done
         cmpa.l  #DDM_ENT_BASE,a0
         beq.s   .ma_plr
         cmpa.l  #DDM_ENT_BASE+DDM_ENT_STRIDE,a0
@@ -2064,8 +2133,6 @@ dd_midair_hook:
 
 ; +76: replaces move.w $16(a0),d7; subi.w #$3b,d7 at $016730 (3-button dispatch)
 dd_arcade_attack:
-        tst.w   jag_enabled
-        beq.w   .aa_orig
         cmpa.l  #DDM_ENT_BASE,a0
         beq.s   .aa_plr
         cmpa.l  #DDM_ENT_BASE+DDM_ENT_STRIDE,a0
@@ -2342,6 +2409,8 @@ dd_sfx_play_hook:
 ; ============================================================================
 dd_cru_depack:
         move.l  (a6),d7
+        cmpi.l  #$50505257,d7           ; 'PPRW'? (1:1 raw planar sprite sheet)
+        beq.s   .pprw
         cmpi.l  #$50504333,d7           ; 'PPC3'? (DP-optimal C3 byte-aligned LZSS)
         beq.s   .ppc3
         cmpi.l  #$50504c5a,d7           ; 'PPLZ'?
@@ -2351,6 +2420,19 @@ dd_cru_depack:
         addq.l  #4,a6
 .orig_nv:
         jmp     $00011e40.l
+
+.pprw:
+        movem.l d0/a0-a1,-(a7)
+        lea     4(a6),a0                ; 32-byte palette after 'PPRW'
+        lea     2(a3),a1                ; PI1 palette slot at ($022004)-32
+        moveq   #7,d0
+.rw_pal:
+        move.l  (a0)+,(a1)+
+        dbra    d0,.rw_pal
+        move.l  #$52415731,(a1)+        ; 'RAW1' marker at ($022004)
+        move.l  a0,(a1)                 ; ptr to u32 len + PPLZ LZSS stream
+        movem.l (a7)+,d0/a0-a1
+        rts
 
 .ppc3:
         movem.l d0-d7/a0-a6,-(a7)
@@ -2391,6 +2473,12 @@ dd_cru_depack:
 .pplz:
         movem.l d0-d7/a0-a6,-(a7)
         addq.l  #4,a6                   ; skip magic
+        bsr.s   pplz_stream
+        movem.l (a7)+,d0-d7/a0-a6
+        rts
+
+; Decode PPLZ stream (u32 len + LZSS tokens) from a6 -> a3
+pplz_stream:
         move.l  (a6)+,d3                ; uncompressed length
         lea     (a3,d3.l),a0            ; end pointer
 .lz_blk:
@@ -2426,8 +2514,56 @@ dd_cru_depack:
         dbra    d2,.lz_bit
         bra.s   .lz_blk
 .lz_done:
-        movem.l (a7)+,d0-d7/a0-a6
         rts
+
+; ============================================================================
+; +108: 1:1 Raw Planar Sprite Loader Hook at $012236 (6 B)
+; If (a0) == 'RAW1', stream LZSS-packed 1:1 planar cuts directly to a1
+; and return updated end pointer in a1; otherwise run original cut_sprites.
+; ============================================================================
+dd_cut_sprites:
+        cmpi.l  #$52415731,(a0)         ; 'RAW1'?
+        beq.s   .cs_raw
+        moveq   #0,d0
+        move.l  d0,d1
+        move.l  d1,d2
+        jmp     $0001223c.l
+.cs_raw:
+        movem.l d0-d7/a0/a2-a6,-(a7)
+        movea.l 4(a0),a6                ; ptr to u32 len + PPLZ LZSS stream
+        move.l  (a6),-(a7)              ; save uncompressed length
+        movea.l a1,a3                   ; dst = sprite pool pointer
+        bsr.s   pplz_stream
+        move.l  (a7)+,d0
+        adda.l  d0,a1                   ; advance end pointer past raw sheet
+        movem.l (a7)+,d0-d7/a0/a2-a6
+        rts
+
+; ============================================================================
+; +112: Bottom HUD Portrait Blit Hook at $01ffe4 (6 B -> resumes $020024)
+; Copies word 0 of 2-word-wide 1:1 WALK1#00 ($030c32) for Billy & Jimmy.
+; ============================================================================
+dd_hud_portraits:
+        lea     $00030c32.l,a0
+        moveq   #2,d2                   ; WALK1#00 is 2 words (32px) wide
+        move.w  #16,d3                  ; top 16 rows (head)
+        jsr     $00015194.l             ; remap Billy -> $023810
+        moveq   #15,d3
+        lea     $00030c32.l,a0          ; Jimmy unremapped
+        lea     $00023810.l,a1          ; Billy remapped
+        movea.l $0002200c.l,a2
+        lea     $7310(a2),a2
+.hp_lp:
+        move.l  (a1)+,(a2)+             ; Billy word 0 (4 planes)
+        move.l  (a1)+,(a2)+
+        addq.l  #8,a1                   ; skip Billy word 1
+        lea     $50(a2),a2
+        move.l  (a0)+,(a2)+             ; Jimmy word 0 (4 planes)
+        move.l  (a0)+,(a2)+
+        addq.l  #8,a0                   ; skip Jimmy word 1
+        lea     $40(a2),a2
+        dbra    d3,.hp_lp
+        jmp     $00020024.l
 
 ; ============================================================================
 ; +100: Fade-Safe STE 12-bit Palette Flush Hook at $01ddc8..$01ddeb (36 B)
@@ -2449,7 +2585,17 @@ dd_ste_pal_flush:
         bne.s   .pf_norm
         dbra    d0,.pf_chk
         movea.l (a7)+,a1
-        lea     ste_game_pal(pc),a0
+        ; Index per-level 12-bit STE palette (DDM_LEVEL 1..5 -> offset 0,32,64,96,128)
+        move.w  DDM_LEVEL.l,d0
+        subq.w  #1,d0
+        bpl.s   .pl_lo
+        moveq   #0,d0
+.pl_lo: cmpi.w  #4,d0
+        ble.s   .pl_hi
+        moveq   #4,d0
+.pl_hi: lsl.w   #5,d0
+        lea     ste_level_pals(pc),a0
+        adda.w  d0,a0
         bra.s   .pf_copy
 .pf_norm:
         movea.l (a7)+,a1
@@ -2465,12 +2611,94 @@ dd_ste_pal_flush:
         dbra    d0,.pf_l2
         jmp     $0001ddec.l
 
-; Default 12-bit STE gameplay palette (overwritten/patched by ddpatch.py from
-; extract_arcade_gfx.py; initial values match original 9-bit ST palette).
+; Per-level 12-bit STE gameplay palettes (matches extract_arcade_gfx.STE_LEVEL_PAL_WORDS 1..5)
         align   2
-ste_game_pal:
+ste_level_pals:
+        ; Mission 1 — Slums
         dc.w    $0000,$0531,$0ddd,$0fd4,$0642,$0718,$0831,$0333
         dc.w    $0fd0,$09d2,$0888,$0fff,$0428,$093e,$0518,$0e98
+        ; Mission 2 — Industrial Factory
+        dc.w    $0000,$0c39,$05d6,$0fd4,$0642,$0718,$0039,$0a3b
+        dc.w    $0f60,$016a,$0888,$0fff,$0b21,$093e,$0518,$0e98
+        ; Mission 3 — Forest / Woods
+        dc.w    $0000,$0ca1,$0dd5,$0fd4,$0649,$0718,$08a8,$0a3a
+        dc.w    $0fd0,$0951,$0888,$0fff,$0398,$093e,$0518,$0e98
+        ; Mission 4 — Cliff / Military Base
+        dc.w    $0000,$0ca9,$05d6,$0fd4,$0d42,$0e10,$0832,$0a34
+        dc.w    $0fd0,$09db,$0888,$0fff,$0399,$093e,$0518,$0e98
+        ; Mission 5 — Temple / Hideout
+        dc.w    $0000,$0d31,$06dc,$0fd4,$0ec2,$0788,$0831,$0b3a
+        dc.w    $0f60,$09d2,$0888,$0fff,$0b98,$093e,$0588,$0e98
+
+; ============================================================================
+; +104: IKBD 3-Button Keyboard Hook at $0118f4..$0118ff (12 B)
+; Preserves d0/d1/a0 cleanly before jumping back to $011900 (or $011966).
+; Maps Arrows -> kbd_p1_dir (U=0, D=1, L=2, R=3) and Z/X/C -> Punch/Jump/Kick
+; for full 3-button arcade controls on ST / Mega STE / no-JagPad STE!
+; ============================================================================
+dd_ikbd_key:
+        move.b  d0,DDM_IKBD_LAST.l
+        cmpi.b  #$fd,d0
+        bcc.w   .ik_joy
+        move.b  d0,d1
+        andi.b  #$7f,d1                 ; d1 = base make scancode
+        ; Check Arrow keys ($48=Up, $50=Down, $4b=Left, $4d=Right)
+        lea     kbd_p1_dir(pc),a0
+        cmpi.b  #$48,d1
+        bne.s   .ik_d
+        moveq   #0,d1
+        bra.s   .ik_upd
+.ik_d:  cmpi.b  #$50,d1
+        bne.s   .ik_l
+        moveq   #1,d1
+        bra.s   .ik_upd
+.ik_l:  cmpi.b  #$4b,d1
+        bne.s   .ik_r
+        moveq   #2,d1
+        bra.s   .ik_upd
+.ik_r:  cmpi.b  #$4d,d1
+        bne.s   .ik_btn
+        moveq   #3,d1
+.ik_upd:
+        tst.b   d0
+        bmi.s   .ik_clr
+        bset    d1,(a0)
+        bra.s   .ik_ret
+.ik_clr:
+        bclr    d1,(a0)
+        bra.s   .ik_ret
+.ik_btn:
+        ; Check 3-button combat keys ($2c=Z Punch, $2d=X Jump, $2e=C Kick)
+        cmpi.b  #$2c,d1
+        bne.s   .ik_x
+        moveq   #JBTN_PUNCH,d1
+        bra.s   .ik_bupd
+.ik_x:  cmpi.b  #$2d,d1
+        bne.s   .ik_c
+        moveq   #JBTN_JUMP,d1
+        bra.s   .ik_bupd
+.ik_c:  cmpi.b  #$2e,d1
+        bne.s   .ik_ret
+        moveq   #JBTN_KICK,d1
+.ik_bupd:
+        lea     kbd_p1_held(pc),a0
+        tst.b   d0
+        bmi.s   .ik_bclr
+        btst    d1,(a0)                 ; already held (autorepeat)? no new edge
+        bne.s   .ik_ret
+        bset    d1,(a0)
+        tst.w   dd_play_active
+        beq.s   .ik_ret
+        lea     kbd_p1_latch(pc),a0
+        bset    d1,(a0)
+        bra.s   .ik_ret
+.ik_bclr:
+        bclr    d1,(a0)
+.ik_ret:
+        moveq   #0,d1
+        jmp     $00011900.l
+.ik_joy:
+        jmp     $00011966.l
 
 ; ============================================================================
 ; Read-only Pointer Tables
@@ -2569,6 +2797,10 @@ jag_p1_prev:    dc.b    0
 jag_p2_prev:    dc.b    0
 jag_p1_latch:   dc.b    0
 jag_p2_latch:   dc.b    0
+kbd_p1_dir:     dc.b    0
+kbd_p1_held:    dc.b    0
+kbd_p1_latch:   dc.b    0
+                dc.b    0
 cur_arcade_btn: dc.b    0
 cur_arcade_held: dc.b   0
 has_dma:        dc.w    0

@@ -205,6 +205,23 @@ def patch_haga_pmmu_bypass(haga: bytearray, *, force_81k: bool) -> list[tuple[in
     return edits
 
 
+def patch_haga_nofade() -> list[tuple[int, str, str]]:
+    """Return Midwinter pp_nofade HAGA edits skipping the grey palette fade on file I/O.
+
+    Preserves the grey fade when HB+$1f8a != 0 (HAGA's own savestate / exit-to-desktop path).
+    """
+    return [
+        (0x0FFC, "61000168", "6100027a"),  # file service calls HB+$1278 (swap-in) directly
+        (0x16D8, "6100fa8c", "6100fb9e"),  # Fsfirst/Fsnext service calls HB+$1278 directly
+        (
+            0x1460,
+            "43fa004622b8007045fafe3821ca007046fc2300323a003643fa003e30015240eb48d2c0",
+            "103a0b2867402f38007045fafe3621ca0070323a00383001eb4843fb005c46fc23004e71",
+        ),  # return at once when HB+$1f8a == 0, else save $70.w on stack & fade back
+        (0x149C, "46fc270021fa000600704e75", "46fc270021df00704e714e75"),  # restore $70.w & rts
+    ]
+
+
 _FALCON_STLOW_SRC = """
 falcon_stlow:
         movem.l d0-d2/a0-a2,-(a7)

@@ -195,9 +195,14 @@ stub_start:
         addq.l  #8,sp
         lea     lc_cwd_buf(pc),a0
         tst.b   (a0)
-        bne.s   .lc_run_dm
+        bne.s   .lc_run_menu
         move.b  #'\',(a0)+
         clr.b   (a0)
+
+.lc_run_menu:
+        bsr.s   .lc_restore_cwd
+        lea     lc_cmd_menu(pc),a0
+        bra.s   .lc_run_ed
 
 .lc_run_dm:
         bsr.s   .lc_restore_cwd
@@ -216,8 +221,13 @@ stub_start:
         bra.s   .lc_run_ed
 .lc_chk_camp:
         cmpi.l  #11,d0                  ; CAMPAIGN (-C)
-        bne.s   .lc_quit
+        bne.s   .lc_chk_menu
         lea     lc_cmd_camp(pc),a0
+        bra.s   .lc_run_ed
+.lc_chk_menu:
+        cmpi.l  #12,d0                  ; TITLE SELECTOR (-M)
+        bne.s   .lc_quit
+        lea     lc_cmd_menu(pc),a0
 
 .lc_run_ed:
         pea     lc_env(pc)
@@ -270,6 +280,7 @@ lc_prog_ed:     dc.b    "DMEDIT.PRG",0
 lc_cmd_go:      dc.b    3,"-GO",0
 lc_cmd_ed:      dc.b    2,"-E",0
 lc_cmd_camp:    dc.b    2,"-C",0
+lc_cmd_menu:    dc.b    2,"-M",0
 lc_env:         dc.b    0,0
         even
 lc_cwd_buf:     ds.b    128
@@ -382,6 +393,74 @@ load_dmmap:
         addq.l  #4,sp
 .ld_no_cfg:
 
+        ; Detect _SND (bit 1 = DMA sound) & _VDO ($00030000 = Falcon 030) via cookie jar
+        clr.w   $000BDFE2.l             ; AUDIO_MODE_SAVE = 0 (YM2149)
+        clr.w   $000BDFEE.l             ; IS_FALCON_SAVE = 0
+        moveq   #0,d5                   ; _SND flags
+        moveq   #0,d6                   ; _VDO value
+        move.l  $05A0.w,d0
+        beq.w   .ld_snd_done
+        movea.l d0,a0
+.ld_ck:
+        move.l  (a0)+,d1
+        beq.s   .ld_ck_end
+        move.l  (a0)+,d2
+        cmpi.l  #'_SND',d1
+        bne.s   .ld_ck_v
+        move.l  d2,d5
+        bra.s   .ld_ck
+.ld_ck_v:
+        cmpi.l  #'_VDO',d1
+        bne.s   .ld_ck
+        move.l  d2,d6
+        bra.s   .ld_ck
+.ld_ck_end:
+        cmpi.l  #$00030000,d6
+        bne.s   .ld_no_falc
+        move.w  #1,$000BDFEE.l          ; IS_FALCON_SAVE = 1
+.ld_no_falc:
+        btst    #1,d5                   ; STE/TT/Falcon DMA sound bit?
+        beq.w   .ld_snd_done
+        clr.w   -(sp)
+        pea     ld_sfx_name(pc)
+        move.w  #$3D,-(sp)              ; Fopen("DMSFX.BIN", 0)
+        trap    #1
+        addq.l  #8,sp
+        move.w  d0,d7
+        bmi.s   .ld_snd_done
+        cmpi.l  #$00200000,$042E.w      ; phystop >= 2 MB?
+        blo.s   .ld_sfx_1m
+        pea     $00100000.l             ; 2 MB+: preload full DMSFX.BIN (<= 60 KB)
+        move.l  #61440,-(sp)
+        move.w  d7,-(sp)
+        move.w  #$3F,-(sp)
+        trap    #1
+        lea     12(sp),sp
+        cmpi.l  #180,d0
+        blt.s   .ld_sfx_cl
+        cmpi.l  #'DMS1',$00100000.l
+        bne.s   .ld_sfx_cl
+        move.w  #2,$000BDFE2.l          ; AUDIO_MODE_SAVE = 2 (resident DMA)
+        bra.s   .ld_sfx_cl
+.ld_sfx_1m:
+        pea     $000C8600.l             ; 1 MB STE: preload 180 B header into clean gap
+        move.l  #180,-(sp)
+        move.w  d7,-(sp)
+        move.w  #$3F,-(sp)
+        trap    #1
+        lea     12(sp),sp
+        cmpi.l  #180,d0
+        bne.s   .ld_sfx_cl
+        cmpi.l  #'DMS1',$000C8600.l
+        bne.s   .ld_sfx_cl
+        move.w  #1,$000BDFE2.l          ; AUDIO_MODE_SAVE = 1 (on-demand DMA)
+.ld_sfx_cl:
+        move.w  d7,-(sp)
+        move.w  #$3E,-(sp)
+        trap    #1
+        addq.l  #4,sp
+.ld_snd_done:
+
         ; Back up RUNME #1 (1,536 B -> $000C9000), RUNME #2 (256 B -> $000C9600),
         ; and copy loop_ctrl_pterm -> $000C9710 (header at $000C9700)
         move.l  runme2_bp_slot(pc),d0
@@ -442,6 +521,8 @@ ld_dmmap_name:
         dc.b    "DMMAP.BIN",0
 ld_cfg_name:
         dc.b    "DMACTIVE.CFG",0
+ld_sfx_name:
+        dc.b    "DMSFX.BIN",0
         even
 stub_end:
 """
@@ -535,6 +616,7 @@ def main() -> None:
     haga_path = BUILD_HD / "HAGA"
     hb = bytearray(haga_path.read_bytes())
     edits = haga_68030.patch_haga_pmmu_bypass(hb, force_81k=True)
+    edits.extend(haga_68030.patch_haga_nofade())
     for off, orig_hex, new_hex in edits:
         ob = bytes.fromhex(orig_hex)
         nb = bytes.fromhex(new_hex)
@@ -543,7 +625,7 @@ def main() -> None:
         )
         hb[off : off + len(nb)] = nb
     haga_path.write_bytes(bytes(hb))
-    print(f"Patched {haga_path} ({len(edits)} edits: PMMU bypass + force_81k)")
+    print(f"Patched {haga_path} ({len(edits)} edits: PMMU bypass + force_81k + nofade)")
 
     # 4. Patch RUNME.TOS (unpacked + Falcon ST-Low + DMMAP.BIN loader)
     patch_runme(BUILD_HD / "RUNME.TOS")
@@ -568,13 +650,35 @@ def main() -> None:
         print(f"Assembled {dmedit_out}: {dmedit_out.stat().st_size:,} B")
     custom_dir = BUILD_HD / "FILES" / "CUSTOM"
     custom_dir.mkdir(parents=True, exist_ok=True)
-    # 7. Auto-populate starter campaign CRYPT.DUN so Campaigns works out of the box
+    # 7. Auto-populate starter campaigns (CRYPT.DUN, CSBPRIS.DUN, CSB.DUN, CSBPARTY.IMP) & DMSFX.BIN
     sys.path.insert(0, str(GAME_DIR / "tools"))
     import build_campaign_disk  # noqa: E402
+    import build_sfx  # noqa: E402
+    import csb_convert  # noqa: E402
+
     crypt_bytes = build_campaign_disk.build_crypt_of_ashes()
     crypt_out = custom_dir / "CRYPT.DUN"
     crypt_out.write_bytes(crypt_bytes)
     print(f"Populated {crypt_out}: {len(crypt_bytes):,} B")
+
+    if csb_convert.CSB_ST_D1.is_file() and csb_convert.CSB_ST_D2.is_file():
+        pris_b = csb_convert.build_csb_prison_bytes()
+        (custom_dir / "CSBPRIS.DUN").write_bytes(pris_b)
+        csb_b = csb_convert.build_csb_main_bytes()
+        (custom_dir / "CSB.DUN").write_bytes(csb_b)
+        party_b = csb_convert.build_csb_starter_party_bytes()
+        (BUILD_HD / "FILES" / "CSBPARTY.IMP").write_bytes(party_b)
+        print(f"Populated CSB pack: CSBPRIS.DUN ({len(pris_b):,} B), CSB.DUN ({len(csb_b):,} B), CSBPARTY.IMP ({len(party_b):,} B)")
+
+    if build_sfx.AMIGA_ADF.is_file():
+        sfx_b = build_sfx.build_dmsfx_bytes()
+        sfx_out = BUILD_HD / "FILES" / "DMSFX.BIN"
+        sfx_out.write_bytes(sfx_b)
+        print(f"Populated {sfx_out}: {len(sfx_b):,} B (21 Amiga DM v3.6 stereo-ready PCM samples)")
+
+    # 8. Build pre-door TITLE.PI1 & authentic CSBDOOR.PI1
+    import build_title_art  # noqa: E402
+    build_title_art.build_all()
     print("[OK] Built build/hd/")
 
 

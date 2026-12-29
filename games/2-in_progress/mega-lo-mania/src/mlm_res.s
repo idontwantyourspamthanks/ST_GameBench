@@ -214,12 +214,8 @@ res_launch:
         move.w  #$4ef9,$01a6fa.l
         move.l  #EXT_ADDR+$10,$01a6fc.l
 
-        ;    Shift+Click +-10 men allocation ($016bea)
-        move.w  #$4eb9,$016bea.l
-        move.l  #EXT_ADDR+$04,$016bec.l
-        move.l  #$60084e71,$016bf0.l    ; bra.s $016bfa; nop
-        move.l  #$4e714e71,$016bf4.l
-        move.w  #$4e71,$016bf8.l
+        ;    Shift+Click +-10 men allocation ($016bea + Panel 7 $016b64)
+        jsr     EXT_ADDR+$38            ; ext_patch_shift
 
         ;    Bypass YM2149 music fade-out ($009bce) which spins on bypassed VBL $9bc8
         move.w  #$4e75,$009bce.l        ; rts

@@ -30,6 +30,7 @@ sys.path.insert(0, str(BENCH_DIR / "tools"))
 from stharness import Hatari, TOS  # noqa: E402
 
 BLST = 0x0BD000
+BSS_ROOM_LOAD_VBLS = 0x0BC8BC
 
 
 def hold_key(h: Hatari, key: str, dur: float = 0.35, pause: float = 0.12):
@@ -172,8 +173,8 @@ def analyze_video_ste(log_text: str) -> dict:
         if not mh:
             continue
         nhbl = int(mh.group(1))
-        if nhbl < 50:
-            # Top-of-frame VBL reset (top border, safe)
+        if nhbl < 40:
+            # Top-of-frame VBL reset (top border, safe; 60 Hz split1 is nHBL=49)
             continue
         total += 1
         hbls[str(nhbl)] += 1
@@ -248,8 +249,10 @@ def navigate_to_outdoor(h: Hatari) -> int:
     return read_byte(h, 0x7514)
 
 
-def boot_hatari(build_dir: Path, machine: str, mem_kb: int, tos_key: str, clock: int = 8, trace_video: bool = False, extra_wait: float = 0.0) -> Hatari:
+def boot_hatari(build_dir: Path, machine: str, mem_kb: int, tos_key: str, clock: int = 8, trace_video: bool = False, extra_wait: float = 0.0, extra_args: list[str] | None = None) -> Hatari:
     extra = ["--joy1", "keys", "--cpuclock", str(clock)]
+    if extra_args:
+        extra += extra_args
     if trace_video:
         extra += ["--trace", "video_ste"]
     h = Hatari(
@@ -263,7 +266,7 @@ def boot_hatari(build_dir: Path, machine: str, mem_kb: int, tos_key: str, clock:
         extra=extra,
         sound=True,
     )
-    time.sleep(8.0)
+    time.sleep(10.0 if machine == "falcon" else 8.0)
     hold_key(h, "h", 0.25, 0.2)
     hold_key(h, "space", 0.35, 0.2)
     time.sleep(5.0)
@@ -316,10 +319,11 @@ def main():
     try:
         assert h.peekl(BLST) == 0x424C5354
         assert h.peekw(BLST + 0x08) == 1
+        rl_vbls = h.peekw(BSS_ROOM_LOAD_VBLS)
         sc0 = h.peekw(0x80C0)
         scroll_dir = "Left" if sc0 > 200 else "Right"
-        # Start away from the absolute edge before measuring
-        hold_key(h, scroll_dir, 0.3, 0.05)
+        # Start away from the absolute edge / left camera deadzone before measuring
+        hold_key(h, scroll_dir, 2.2 if sc0 == 0 else 0.3, 0.05)
         take_shot(h, OUT_DIR / "ste_outdoor_before.png")
         n_trace = len(h._logtext())
 
@@ -345,20 +349,23 @@ def main():
         report["ste_1mb_8mhz"] = {
             "indoor_active": ind_stats,
             "outdoor_scroll": out_stats,
+            "room_load_vbls": rl_vbls,
             "video_ste": vid,
             "parity_8mhz": p8,
         }
     finally:
         h.close()
 
-    # 2. 16 MHz STE world-rate parity
+    # 2. 16 MHz STE auto 50 fps mode + world-rate parity
     h16, _ = boot_to_outdoor(build_dir, clock=16, trace_video=False)
     try:
+        rc16 = h16.peekw(BLST + 0x16)
         sc16 = h16.peekw(0x80C0)
         pdir16 = "Left" if sc16 > 300 else "Right"
         def parity16_act():
             h16._xdo("keydown", pdir16); time.sleep(2.1); h16._xdo("keyup", pdir16)
         p16, _ = measure_window(h16, 100, action_fn=parity16_act)
+        p16["render_cap"] = rc16
         report["ste_1mb_16mhz_parity"] = p16
     finally:
         h16.close()
@@ -384,6 +391,55 @@ def main():
     finally:
         h4.close()
 
+    # 5. Mega STE 16 MHz (4 MB, TOS 2.06, video_ste trace)
+    hm = boot_hatari(build_dir, "megaste", 4096, "2.06", clock=16, trace_video=True)
+    try:
+        hdr_m = hm.peekw(BLST + 0x06)
+        ste_m = hm.peekw(BLST + 0x08)
+        rc_m = hm.peekw(BLST + 0x16)
+        dma_m = hm.peekw(BLST + 0x24)
+        hz_m = 60.0 if hm.peekw(BLST + 0x12) else 50.0
+        n_m = len(hm._logtext())
+        sm, _ = measure_window(hm, 150, action_fn=lambda: hold_key(hm, "Right", 1.2, 0.1))
+        vid_m = analyze_video_ste(hm._logtext()[n_m:])
+        take_shot(hm, OUT_DIR / "megaste_play.png")
+        sm["hdr_flags"] = hdr_m
+        sm["ste_present"] = ste_m
+        sm["render_cap"] = rc_m
+        sm["dma_active"] = dma_m
+        sm["sync_hz"] = hz_m
+        sm["real_fps"] = round(sm["drender"] * hz_m / max(sm["vbls"], 1), 2)
+        sm["video_ste"] = vid_m
+        report["megaste_4mb_16mhz"] = sm
+    finally:
+        hm.close()
+
+    # 6. Falcon 030 (14 MB, TOS 4.02, 16 MHz 68030)
+    hf = boot_hatari(build_dir, "falcon", 14336, "4.02", clock=16, trace_video=False, extra_args=["--cpulevel", "3"])
+    try:
+        for _ in range(3):
+            if hf.peekw(BLST + 0x14) == 1:
+                break
+            hold_key(hf, "space", 0.35, 0.2)
+            time.sleep(3.5)
+        hdr_f = hf.peekw(BLST + 0x06)
+        ste_f = hf.peekw(BLST + 0x08)
+        cpu_f = hf.peekw(BLST + 0x10)
+        rc_f = hf.peekw(BLST + 0x16)
+        dma_f = hf.peekw(BLST + 0x24)
+        xb_f = hf.peekw(0xFF8930)
+        sf, _ = measure_window(hf, 150, action_fn=lambda: hold_key(hf, "Right", 1.2, 0.1))
+        take_shot(hf, OUT_DIR / "falcon_play.png")
+        sf["hdr_flags"] = hdr_f
+        sf["ste_present"] = ste_f
+        sf["cpu_020"] = cpu_f
+        sf["render_cap"] = rc_f
+        sf["dma_active"] = dma_f
+        sf["xbar_8930"] = f"${xb_f:04x}"
+        report["falcon_14mb_16mhz"] = sf
+    finally:
+        hf.close()
+
     # Compute world-rate relative delta (8 vs 16 MHz)
     whz8 = report["ste_1mb_8mhz"]["parity_8mhz"]["world_hz"]
     whz16 = report["ste_1mb_16mhz_parity"]["world_hz"]
@@ -397,14 +453,27 @@ def main():
     ind = report["ste_1mb_8mhz"]["indoor_active"]
     out = report["ste_1mb_8mhz"]["outdoor_scroll"]
     vid = report["ste_1mb_8mhz"]["video_ste"]
+    rl_v = report["ste_1mb_8mhz"]["room_load_vbls"]
     assert ind["render_fps"] >= 23.5, f"Indoor FPS too low: {ind['render_fps']}"
     assert out["render_fps"] >= 23.5, f"Outdoor FPS too low: {out['render_fps']}"
+    assert 0 < rl_v <= 50, f"Unexpected room_load_vbls: {rl_v}"
     assert out["cache_hits"] > out["cache_misses"], f"Cache ineffective: {out['cache_hits']} vs {out['cache_misses']}"
     assert vid["writes"] > 100, f"Too few video_ste writes captured: {vid['writes']}"
     assert vid["midline"] == 0, f"Midline writes found: {vid['midline']} {vid['bad_samples']}"
     assert vid["late"] == 0, f"Late writes found: {vid['late']} {vid['bad_samples']}"
+    p16_r = report["ste_1mb_16mhz_parity"]
+    assert p16_r["render_cap"] == 1, f"16 MHz STE did not auto-enable 50 fps mode: {p16_r}"
+    assert p16_r["render_fps"] >= 33.0, f"16 MHz STE FPS too low: {p16_r['render_fps']}"
     assert rel_diff < 10.0, f"8 vs 16 MHz world_hz drift too high: {rel_diff:.2f}% ({whz8} vs {whz16})"
     assert report["ste_4mb_8mhz"]["render_fps"] >= 23.5, f"4 MB STE FPS too low: {report['ste_4mb_8mhz']}"
+    mr = report["megaste_4mb_16mhz"]
+    assert mr["hdr_flags"] == 2 and mr["ste_present"] == 1 and mr["render_cap"] == 1 and mr["dma_active"] == 1, mr
+    assert mr["real_fps"] >= 30.0, f"Mega STE FPS too low: {mr}"
+    assert mr["video_ste"]["midline"] == 0 and mr["video_ste"]["late"] == 0, mr["video_ste"]
+    fr = report["falcon_14mb_16mhz"]
+    assert fr["hdr_flags"] == 3 and fr["ste_present"] == 0 and fr["cpu_020"] == 1 and fr["render_cap"] == 1 and fr["dma_active"] == 1, fr
+    assert (int(fr["xbar_8930"][1:], 16) & 1) == 1, f"Falcon crossbar not enabled: {fr}"
+    assert fr["render_fps"] >= 45.0, f"Falcon 030 FPS too low: {fr}"
     print("PERF_STE OK")
 
 

@@ -1,95 +1,87 @@
-# Black Lamp — 1 MB 8 MHz STE Enhancement Report (`v1.0`)
+# Black Lamp — STE / Mega STE / Falcon Enhancement Report (`v2.0`)
 
-Verified via `./gb autopilot black-lamp` (all **5/5** automated checks green):
-- `sources-5702817c8ef1` — **pass**
-- `build-b48b8b4494c5` — **pass** (`BLSTE.BIN` `9,168 B` w/ BSS / `8,452 B` disk, `BLAUD.BIN` `43,220 B`, exact `C3` round-trip)
-- `baseline-play-3630f7ab81d5` — **pass** (STE probe `ste=1 blt=1 hsc=1 dma=1 cpu020=0`, `enhanced by dad_prg v1.0` title credit, live indoor move `$00f7 -> $00f9`, outdoor scroll `$06`: `sc0=400 -> sc1=364`, `world_ticks_delta=47`, `render_frames_delta=131`)
-- `perf-ste-9a2c9c3041d1` — **pass** (with full 4-ch stereo STE DMA audio running!)
-- `audio-ste-a0f4aef0bb8e` — **pass**
+Verified via `./gb autopilot black-lamp` (**5/5** automated checks passing):
+- `sources-aa3bb85a98d7` — **pass**
+- `build-849809a76f4b` — **pass** (`BLSTE.BIN` `12,220 / 12,288 B`, `BLAUD.BIN` `43,220 / 43,264 B`, `BLC64.BIN` `11,636 / 11,776 B`, `RUNME.TOS` `30,344 B` w/ `354 B` loader+VIDEL stub, exact `C3` round-trip to `404,480 B`)
+- `baseline-play-65e52e5715f8` — **pass** (`hdr_version=2`, `BLC6` @ `$0e5400`, STE probe `ste=1 blt=1 hsc=1 dma=1 cpu020=0`, `[M]` toggle `[0,1,0]`, `[V]` toggle `[2,1,2]`, `[P]` Pause Castle Minimap + resume `drf=11`, outdoor scroll `$02`: `1200 -> 1188`, `world_ticks_delta=47`, `render_frames_delta=130`)
+- `perf-ste-e3307170381d` — **pass**
+- `audio-ste-3c3bc5496964` — **pass**
 
-> Note: Automated checks do not constitute release approval. Hardware testing, standalone `.vhd` packaging, and multi-room acceptance remain open in `gamebench.json`.
+> Note: Passing automated checks does **not** authorize promotion or release. Manual multi-room review, standalone `.vhd` packaging/cold-boot verification, and real-hardware testing (STE, Mega STE, Falcon 030, JagPad) remain open under `acceptance` in `gamebench.json`.
 
 ---
 
-## 1. Stock vs. `v1.0` Performance (with 4-ch Stereo DMA Audio Active)
+## 1. Stock vs. `v2.0` Performance Across Machines
 
-Measured in headless Hatari (`TOS 1.62` PAL 50 Hz = `160,256` cyc/VBL, sound ON). Stock baseline numbers come from [`VBL_BUDGET.md`](VBL_BUDGET.md).
+Measured in headless Hatari with **4-channel stereo DMA audio active** (sound ON; `50 Hz` PAL unless noted):
 
-| Scenario | Stock (`1 MB 8 MHz STE`) | **`v1.0` (`1 MB 8 MHz STE` + DMA)** | Speedup / Notes |
+| Machine / Scenario | Stock | **`v2.0` Result** | Key Metrics |
 |---|---:|---:|---|
-| Indoor active combat | `8.96 fps` (`5.58` VBL/fr, `$1a`) | **`24.83 fps`** (`75` fr / `151` VBL, `$1d`) | **`2.77×`**, `world_hz = 9.27`, cache `550` hits / `48` misses |
-| Outdoor active scrolling | `11.01 fps` (`4.54` VBL/fr, `$05`) | **`24.83 fps`** (`75` fr / `151` VBL, `$05`) | **`2.26×`**, `world_hz = 8.94`, cache `296` hits / `33` misses |
-| Outdoor unaligned peak | `537,268` main cyc/fr (`3.353` VBL) | **Zero software scroll shift** | Corkscrew HScroll (`$ff8265` + `$ff820f`) |
-| 8 MHz STE steady scroll (`101` VBL) | Coupled to FPS | **`8.91 Hz` world / `24.75 fps`** (`$05`) | `dhits=101, dmisses=1`, `dcam=48` |
-| 16 MHz STE steady scroll (`101` VBL) | Runs ~2× faster | **`8.91 Hz` world / `25.25 fps`** (`$0f`) | **`0.0%` world-rate drift** (target `< 10%`) |
-| 4 MB 8 MHz STE (`121` VBL) | `8.96 fps` | **`24.79 fps`** (`60` fr / `121` VBL, `$1d`) | `world_hz = 9.09`, `dhits=348, dmisses=17` |
-| 1 MB STfm fallback (`TOS 1.04`, `101` VBL) | `~9 fps` | **`21.78 fps` render / `8.91 Hz` world** (`$27`) | `ste_present=0`, `dma_active=0`, `341` YM `$a874` hits / 30 VBL |
+| 1 MB 8 MHz STE — indoor active (`$63`) | `8.96 fps` | **`24.83 fps`** (`75/151`) | `world_hz=8.94`, `dhits=642 / dmisses=74` |
+| 1 MB 8 MHz STE — outdoor scroll (`$02`) | `11.01 fps` | **`25.17 fps`** (`76/151`) | `cam_x 0 -> 40`, `dhits=257 / dmisses=10` |
+| 1 MB 8 MHz STE — outdoor steady (`$02`) | — | **`25.25 fps`** (`51/101`) | `cam_x 40 -> 108`, `dhits=128 / dmisses=0`, `world_hz=8.91` |
+| 1 MB 16 MHz STE — auto 50 fps (`$0f`) | ~2× speed | **`50.00 fps`** (`101/101`) | `render_cap=1`, `world_hz=8.91` (**`0.0%` parity drift**) |
+| 4 MB 8 MHz STE — indoor (`$20`) | `8.96 fps` | **`24.79 fps`** (`60/121`) | `world_hz=9.09`, `dhits=471 / dmisses=94` |
+| **4 MB 16 MHz Mega STE** (`TOS 2.06`, `60 Hz`, `$51`) | — | **`58.81 fps`** (`148/151`) | `hdr_flags=2`, `ste=1`, `rcap=1`, `dma=1`, `dhits=811 / dmisses=44` |
+| **14 MB Falcon 030** (`TOS 4.02`, `16 MHz 030`, `$27`) | — | **`50.00 fps`** (`151/151`) | `hdr_flags=3`, `ste=0`, `cpu020=1`, `rcap=1`, `xbar_8930=$0001` |
+| 1 MB STfm fallback (`TOS 1.04`, `$7e`) | `~9 fps` | **`18.81 fps`** (`38/101`) | `ste_present=0`, `dma_active=0`, `world_hz=9.41`, `363` YM hits / 30 VBL |
 
-Playfield dimensions upgraded from **`288×160`** (boxed with dark red side borders) to full **`320×160` widescreen** indoors (seamless tiled Gothic stone cols `0` and `19`) and outdoors (corkscrew hardware HScroll).
-
----
-
-## 2. Timer B Split Timing (`--trace video_ste`)
-
-Captured across `151` VBLs of active outdoor scrolling in `perf-ste-9a2c9c3041d1` with 4-channel stereo STE DMA audio running at IPL 4 preemption:
-
-| Metric | Value | Threshold |
-|---|---:|---:|
-| Logged split writes (`$ff8205/$07/$09/$0f/$65`) | `1,590` | `> 100` |
-| Midline writes (`offset != 0`) | **`0`** | `0` |
-| Late writes (`line_cyc_w > 508`) | **`0`** | `0` |
-| Scanline histogram (`nHBL`) | `{78: 742, 79: 53, 238: 795}` | Locked to `st_y=15` / `st_y=175` boundaries |
-
-Key raster-safety mechanisms in [`patches/bl_ste.s`](../../patches/bl_ste.s):
-- 1-line-early Timer B splits (`TBDR=15`, `TBDR=159`) with double-`bclr #7, BLT_CTRL.w` non-HOG Blitter pause/resume, `movep.w` HBlank counter lock, and `VAH/VAM` written before `VAL`.
-- Flip-queue commit (`bl_main_loop`) and SFX arming (`bl_sfx_trig`) use **`sr = #$2500`** (IPL 5) so VBL (IPL 4) stays masked without ever blocking Timer B (IPL 6).
-- `dma_vbl_service` runs in `bl_vbl_tail` at **`sr = #$2400`** (IPL 4) so Timer B preempts cleanly.
+**Room-Load Hitch (`bl_tile_blit` @ `$00b43a`, non-HOG `$80` Blitter 9-blit pass):**
+- Stock `$b43a`: `34.15` VBLs (`5.47M` cycles ≈ `0.68 s`) on single-screen indoor `$3d` transition (`VBL_BUDGET.md`).
+- `v2.0` `bl_tile_blit`: **`16` VBLs (`0.32 s`)** measured on outdoor `$4a -> $06` (`688 px` wide, `>2×` faster) and **`43` VBLs** on triple-wide outdoor `$20 -> $02` (`1,488 px` wide, `3×` width).
 
 ---
 
-## 3. 4-Channel Stereo STE DMA Audio (`audio-ste-a0f4aef0bb8e`)
+## 2. Raster Timing Audit (`--trace video_ste`, `nHBL >= 40`)
 
-Pre-scaled wavetables (`3 × 16 × 256 B`, max `|s| <= 36` -> 3-voice sum `L/R <= 90`) and pre-scaled PCM SFX (`|s3| <= 37` -> mathematically clip-free `90 + 37 = 127`) in `FILES/BLAUD.BIN`.
+With the 6-band outdoor sky copper gradient (`ste_tb_sky` on `$ffff8244.w`) and MFP Timer B `IPRA` (`$fffffa0b`) DE-falling-edge lock + preloaded Shifter registers:
 
-| Mode | Rate / Ring | `hw_8901` / `hw_8921` | `dma_ticks_delta` | RMS L / R | Peak L / R | Stereo Diff Samples | YM2149 Writes |
-|---|---|---|---:|---:|---:|---:|---:|
-| STE Title | `12,517 Hz` (`4 × 500 B`) | `$03` / `$01` | `119` | `20.49` / `17.67` | `65` / `56` | `956 / 1000` | — |
-| STE Gameplay | `6,258.5 Hz` (`4 × 250 B`) | `$03` / `$00` | `200` | `27.50` / `28.84` | `79` / `76` | `487 / 500` | **`0` / 50 VBL** |
-| STfm Fallback | Stock YM2149 | N/A | `0` | — | — | — | **`341` / 30 VBL** |
+| Target | Logged Writes | Midline (`offset != 0`) | Late (`line_cyc_w > 508`) | `nHBL` Histogram |
+|---|---:|---:|---:|---|
+| 1 MB 8 MHz STE outdoor (`50 Hz`) | `1,600` | **`0`** | **`0`** | `{78: 780, 79: 20, 238: 710, 239: 90}` |
+| 4 MB 16 MHz Mega STE (`60 Hz`) | `1,605` | **`0`** | **`0`** | `{49: 805, 209: 800}` |
 
-- Live gameplay SFX triggers recorded: **`16`** (`sfx_triggers_delta`, mapped to observed `$1a22` IDs; footsteps `$03/$04`, dagger `$05`).
-- Channel panning: Ch 0 Harpsichord/Lute (L-weighted), Ch 1 Woodwind/Strings (R-weighted), Ch 2 Bass Lute/Organ (center), Ch 3 Sampled PCM SFX (center).
-- Simultaneous in-game music + SFX enabled automatically on STE (`$7503=$7f`, `$7505=$7f`, `$b166=$0e` when not muted via `K`).
-- YM2149 silenced once at init with reg `7 = $ff` (preserving Port A/B direction bits 6–7 for floppy drive safety).
+*(16 MHz STE `50 Hz` smoke run also verified `3,470` writes, `0` midline, `0` late, `{78: 1735, 238: 1735}`.)*
 
 ---
 
-## 4. Final 1 MB STE Memory Map & Build Footprint
+## 3. Dual 4-Channel Stereo STE DMA Audio (`audio-ste-3c3bc5496964`)
 
-All resident allocations sit strictly inside the untouched zero-RAM gap `$0bc550..$0e86df` verified in [`VBL_BUDGET.md`](VBL_BUDGET.md):
+| Mode / Soundtrack | Rate / Ring | `hw_8901` / `hw_8921` | `music_mode` | RMS L / R | Peak L / R | Stereo Diff | SFX | YM2149 Writes |
+|---|---|---|---:|---:|---:|---:|---:|---:|
+| Title — **Fred Gray** | `12,517 Hz` (`4×500 B`) | `$03` / `$01` | `0` | `20.26` / `19.65` | `43` / `46` | `963 / 1000` | — | — |
+| Title — **Tim Follin (C64)** | `12,517 Hz` (`4×500 B`) | `$03` / `$01` | `1` | `15.89` / `8.46` | `39` / `27` | `995 / 1000` | — | — |
+| Gameplay — **Fred Gray** | `6,258.5 Hz` (`4×250 B`) | `$03` / `$00` | `0` | `18.87` / `25.35` | `56` / `62` | `490 / 500` | `10` | **`0` / 50 VBL** |
+| Gameplay — **Tim Follin (C64)** | `6,258.5 Hz` (`4×250 B`) | `$03` / `$00` | `1` | `12.02` / `10.68` | `44` / `42` | `489 / 500` | `13` | **`0` / 50 VBL** |
+| STfm Fallback | Stock YM2149 | N/A | — | — | — | — | — | **`363` / 30 VBL** |
+
+- Tim Follin C64 source: `alt/c64/black lamp.d64` (Title `sec=25`, active 3-voice In-Game `sec=5`; `850` frames / `17.0 s` each, `vd=2`, `11,636 / 11,776 B`).
+- `BLC64.BIN` stores a single 4 KB band-limited 25% SID pulse wave bank; triangle voices reuse `BLAUD.BIN`'s smooth wave 1 (`aud_waves + $1000`).
+
+---
+
+## 4. `v2.0` 1 MB STE Memory Map (all inside `$0bc550..$0e86df`)
 
 | Address Range | Size | Purpose |
 |---|---:|---|
-| `$0bd000..$0bffff` | `12,288 B` cap (`9,168 B` used w/ BSS) | `FILES/BLSTE.BIN` resident code + BSS (`8,452 B` on disk) |
+| `$0bc600..$0bc965` | `870 B` | Fixed runtime BSS (zeroed in `bl_ste_init`; `room_load_vbls=$0bc8bc`) |
+| `$0bcc00..$0bcfff` | `1,024 B` | `TILE_MASK` Blitter room tile-stamp scratch |
+| `$0bd000..$0bffff` | `12,288 B` cap (`12,220 B` used) | `FILES/BLSTE.BIN` code + RODATA (`BLST` v2 header, `hdr_flags` machine ID) |
 | `$0c0000..$0c7aff` | `31,488 B` | `PF0` corkscrew `320×160` playfield (`192 B/row × 160 + 768 B` tail) |
 | `$0c7c00..$0cf6ff` | `31,488 B` | `PF1` corkscrew `320×160` playfield (`192 B/row × 160 + 768 B` tail) |
-| `$0cf800..$0da7ff` | `45,056 B` cap (`43,220 B` used) | `FILES/BLAUD.BIN` pre-scaled medieval waves, noise, LUT, SFX |
-| `$0da800..$0dafff` | `2,048 B` | Stereo DMA ring (`1,000 B` gameplay / `2,000 B` title) |
-| `$0db000..$0dbfff` | `4,096 B` | Sprite cache hash table (`256 × 16 B`, 32-step linear probing) |
-| `$0dc000..$0e7dff` | `48,640 B` (`47.5 KB`) | Sprite precomputed mask + flip arena (padded w/ guard words) |
-| `$0e7e00..$0e81ff` | `1,024 B` | `dirty_list[0]` (`128 × 8 B`) |
-| `$0e8200..$0e85ff` | `1,024 B` | `dirty_list[1]` (`128 × 8 B`) |
-
-**Build artifact sizes (`build-b48b8b4494c5`):**
-- `RUNME.TOS`: `4,946 B` (PP-packed orig) → `30,344 B` (unpacked, `134 B` GEMDOS loader stub at `text+$7200`, dynamic `BLAL.FIC` sizes updated)
-- `FILES/BLAL.FIC`: `241,387 B` (orig C3) → `237,628 B` (patched C3, exact round-trip to `404,480 B`)
-- `FILES/BLSTE.BIN`: `8,452 B` on disk (`9,168 B` w/ BSS)
-- `FILES/BLAUD.BIN`: `43,220 B` on disk
+| `$0cf800..$0da0ff` | `43,264 B` cap (`43,220 B` used) | `FILES/BLAUD.BIN` pre-scaled Fred Gray waves, noise, LUT, SFX |
+| `$0da100..$0da8ff` | `2,048 B` | Stereo DMA ring (`1,000 B` gameplay / `2,000 B` title) |
+| `$0da900..$0db0ff` | `2,048 B` | Sprite cache hash table (`128 × 16 B`, open-addressing) |
+| `$0db100..$0e53ff` | `41,728 B` (`40.75 KB`) | Sprite precomputed mask/flip arena |
+| `$0e5400..$0e81ff` | `11,776 B` cap (`11,636 B` used) | `FILES/BLC64.BIN` Tim Follin C64 soundtrack + 4 KB SID pulse wave |
+| `$0e8200..$0e83ff` | `512 B` | `dirty_list[0]` (`64 × 8 B`) |
+| `$0e8400..$0e85ff` | `512 B` | `dirty_list[1]` (`64 × 8 B`) |
 
 ---
 
-## 5. Key Debugging Wins Recorded During Development
-1. **Outdoor scroll-left corruption**: `out_restore_dirty_list` clobbered `d0` (returning `dst_yinc=184` instead of the signed scroll delta), causing `.rf_loop` to fill columns `37..92` and corkscrew-wrap empty sky/grass over `PF0`/`PF1`. Fixed by saving/restoring `d0` across `out_restore_dirty_list`.
-2. **Indoor sprite cache thrashing**: Direct-mapped `128`-slot `CACHE_TBL` caused `4` arena flushes / `415` misses inside a single room (`$20`). Expanding to `256`-slot open-addressing linear probing + `47.5 KB` arena cut misses by `3×–10×`.
-3. **Timer B midline jitter (`6` writes / `1,600`)**: `move.w #$2700, sr` in `bl_main_loop` flip commit and `bl_sfx_trig` blocked IPL 6 Timer B. Lowering both to `#$2500` (IPL 5) eliminated all midline/late writes (`0 / 1,590`).
-4. **Heavy-room DMA CPU load (`20.7 fps` in `$3d`)**: `dma_vbl_service` spent `42,128` cyc/VBL with 2-lookup wavetables + per-sample SFX lookup/clamp. Pre-baking 16-volume wavetables + clip-free pre-scaled SFX + inlining `BLT_WAIT` brought even room `$1d` to `24.83 fps` (`1 MB`) / `24.79 fps` (`4 MB`).
+## 5. Key `v2.0` Debugging Wins
+1. **Vertical-stripe tile corruption in `bl_tile_blit`**: `bsr .tb_do3_same` clobbered `d0` before `BLT_EM1/EM2/EM3` writes; replaced the clear pass with pure-copy `OP=3` for plane 0 + non-HOG `$80`, eliminating both corruption and Timer B contention.
+2. **Falcon 030 & Mega STE `_MCH` detection**: `BLAL.FIC` loads at `$000400..$062fff`, wiping `$5a0.w` before `bl_ste_init`. Saved `_MCH` into `hdr_flags` (`$0bd006`) inside `RUNME.TOS` and moved `probe_fast_cpu` into `bl_play_start` (after `$70.w` is installed).
+3. **16 MHz Mega STE 64-px right-edge clip**: Polling `$ff8209` at 16 MHz with 16 KB cache exited mid-active-display (`line_cyc_w=190..236`), causing `SHF_LINEWID=$10` to trigger on line 15. Switched both splits to exact MFP Timer B `IPRA` (`$fffffa0b`) DE-falling-edge lock with preloaded Shifter registers -> `0` midline / `0` late writes across 8 MHz STE, 16 MHz STE, and 16 MHz Mega STE (60 Hz).
+4. **Silent Tim Follin in-game track**: `sec=1` in the C64 driver was an 85% silent intro; switched to `sec=5` (`99.7%` active 3-voice prog-rock), verified stereo PCM (`rms=12.02/10.68`).
+5. **Heavy-sprite indoor cache thrashing**: Reused `BLAUD.BIN` wave 1 for Tim Follin triangle voices to reclaim 4 KB and expanded `CACHE_ARENA` from `30 KB` -> `40.75 KB` (`24.83 fps` indoors, `25.17 fps` outdoors, `24.79 fps` 4 MB STE).

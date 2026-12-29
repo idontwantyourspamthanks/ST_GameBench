@@ -17,8 +17,10 @@ if str(REPO_TOOLS) not in sys.path:
     sys.path.insert(0, str(REPO_TOOLS))
 from haga_68030 import patch_d15_fic, patch_haga_pmmu_bypass, patch_runme_falcon_stlow
 
+import build_gssh_music
 import build_hybrid_pitch
 import build_hybrid_sfx
+import build_loading_screen
 import build_sensi_sprites
 
 
@@ -87,7 +89,7 @@ HB      equ     0
     print(f"Patched {haga_path.name}")
 
 
-def patch_loader(tree: Path, engine_size: int, sound_size: int, spr_size: int) -> None:
+def patch_loader(tree: Path, engine_size: int, sound_size: int, spr_size: int, mus_size: int) -> None:
     stager_src = WORK / "sko_stager.s"
     stager_src.write_text(f"""
         org     $d00a
@@ -242,10 +244,12 @@ haga_base:
 file_tbl:
         dc.l    $16a000,{engine_size}
         dc.b    "SKOSTE.STE",0,0,0,0,0,0
-        dc.l    $192000,{sound_size}
-        dc.b    "SKOSND.SND",0,0,0,0,0,0
         dc.l    $18a000,{spr_size}
         dc.b    "SKOSPR.SPR",0,0,0,0,0,0
+        dc.l    $194800,{sound_size}
+        dc.b    "SKOSND.SND",0,0,0,0,0,0
+        dc.l    $082000,{mus_size}
+        dc.b    "SKOMUS.SMU",0,0,0,0,0,0
         dc.l    0
         even
 stager_end:
@@ -271,12 +275,14 @@ def build() -> None:
         shutil.rmtree(BUILD)
     shutil.copytree(KO2_ORIG, BUILD)
 
-    # Build hybrid assets
+    # Build hybrid assets + GSSH menu music + PhotoChrome loading screen
     build_hybrid_pitch.main()
     build_sensi_sprites.main()
     build_hybrid_sfx.main()
+    build_gssh_music.main()
+    build_loading_screen.main()
 
-    # Assemble SKOSTE.STE (includes sko_sensi.s)
+    # Assemble SKOSTE.STE (includes sko_music.s + sko_sensi.s)
     sko_bin = assemble(
         ROOT / "patches" / "sko_ste.s",
         WORK / "sko_ste.bin",
@@ -289,11 +295,12 @@ def build() -> None:
 
     snd_size = (BUILD / "FILES" / "SKOSND.SND").stat().st_size
     spr_size = (BUILD / "FILES" / "SKOSPR.SPR").stat().st_size
+    mus_size = (BUILD / "FILES" / "SKOMUS.SMU").stat().st_size
 
     patch_haga(BUILD / "HAGA")
     patch_d15_fic(BUILD / "FILES")
     patch_runme_falcon_stlow(BUILD / "RUNME.TOS")
-    patch_loader(BUILD, len(sko_bin), snd_size, spr_size)
+    patch_loader(BUILD, len(sko_bin), snd_size, spr_size, mus_size)
     print("Sensible Kick Off build complete -> build/game/")
 
 

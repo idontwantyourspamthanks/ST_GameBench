@@ -111,8 +111,9 @@ def test_ste_4m() -> None:
         # Verify >16px Blitter hook installed at $004e6a
         assert h.peekw(0x004E6A) == 0x4EF9 and h.peekl(0x004E6C) == 0x000A2000, "blit_4e6a hook missing!"
 
-        # Verify Shift+Click hook installed at $016bea
+        # Verify Shift+Click hooks installed at $016bea (State 2 / Panels 1-5) and $016b64 (Panel 7)
         assert h.peekw(0x016BEA) == 0x4EB9 and h.peekl(0x016BEC) == 0x000A2004, "ext_shift_men hook missing!"
+        assert h.peekw(0x016B64) == 0x4EB9 and h.peekl(0x016B66) == 0x000A2034, "ext_shift_men_p7 hook missing!"
 
         # Advance past intro to SELECT MODE (title screen)
         for _ in range(25):
@@ -141,6 +142,29 @@ def test_ste_4m() -> None:
             click_at(h, 47, 155)
         assert wait_for(h, lambda x: x.peekw(0x17A74) == 2, 12.0), "Did not enter State 2"
         time.sleep(0.5)
+        # Live Shift+Click check in State 2 (disable fast-forward so click isn't held into auto-repeat)
+        h.cmd("hatari-option --fast-forward off")
+        time.sleep(0.1)
+        h.home()
+        h.rel(34 * 2, 152 * 2, steps=6)
+        time.sleep(0.15)
+        m0 = h.peekw(0x17ACA)
+        h._xdo("keydown", "Shift_L")
+        time.sleep(0.1)
+        h._xdo("mousedown", "3")
+        time.sleep(0.06)
+        h._xdo("mouseup", "3")
+        time.sleep(0.15)
+        m1 = h.peekw(0x17ACA)
+        h._xdo("mousedown", "1")
+        time.sleep(0.06)
+        h._xdo("mouseup", "1")
+        time.sleep(0.15)
+        m2 = h.peekw(0x17ACA)
+        h._xdo("keyup", "Shift_L")
+        h.cmd("hatari-option --fast-forward on")
+        print(f"  State 2 Shift+R/L: {m0} -> {m1} ({m1 - m0:+d}) -> {m2} ({m2 - m1:+d})")
+        assert m1 - m0 == 10 and m2 - m1 == -10, f"State 2 Shift+Click failed: {m0} -> {m1} -> {m2}"
         pokew(h, 0x17ACA, 100)
 
         land_secs = []
@@ -195,6 +219,36 @@ def test_ste_4m() -> None:
         sh_up = peekb(h, 0x40DC)
         print(f"  Shift_L live $40dc: down=${sh_dn:02x}, up=${sh_up:02x}")
         assert sh_dn != 0 and sh_up == 0, f"Shift_L did not toggle $40dc (down={sh_dn:02x}, up={sh_up:02x})"
+
+        # Test Panel 7 Army Deploy live Shift+Click (+1 normal, +10 with Shift_L) on soldier icon (10, 99)
+        h.key("e", hold=0.08)
+        assert wait_for(h, lambda x: x.peekw(0x12744) == 7, 5.0), "Hotkey E failed for Panel 7 Shift+Click"
+        time.sleep(0.4)
+        pokew(h, ptr0 + 0x406, 50)
+        h.cmd("hatari-option --fast-forward off")
+        time.sleep(0.1)
+        h.home()
+        h.rel(10 * 2, 99 * 2, steps=6)
+        time.sleep(0.15)
+        n0 = h.peekw(0x1274E)
+        h._xdo("mousedown", "3")
+        time.sleep(0.06)
+        h._xdo("mouseup", "3")
+        time.sleep(0.15)
+        n1 = h.peekw(0x1274E)
+        h._xdo("keydown", "Shift_L")
+        time.sleep(0.1)
+        h._xdo("mousedown", "3")
+        time.sleep(0.06)
+        h._xdo("mouseup", "3")
+        time.sleep(0.15)
+        n2 = h.peekw(0x1274E)
+        h._xdo("keyup", "Shift_L")
+        h.cmd("hatari-option --fast-forward on")
+        print(f"  Panel 7 Army Deploy click/Shift+Click: {n0} -> {n1} ({n1 - n0:+d}) -> {n2} ({n2 - n1:+d})")
+        assert n1 - n0 == 1 and n2 - n1 == 10, f"Panel 7 Shift+Click failed: {n0} -> {n1} -> {n2}"
+        h.key("q", hold=0.08)
+        wait_for(h, lambda x: x.peekw(0x12744) == 0, 5.0)
 
         # Test Sector-X panning directly by feeding cannon2 sample to sfx_voices[0] ($0cea90)
         # with pan=0 (col 0, far L) vs pan=4 (col 3, far R), music/speech muted.

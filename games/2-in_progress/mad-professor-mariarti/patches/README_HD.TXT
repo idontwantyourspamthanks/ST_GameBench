@@ -1,5 +1,5 @@
-Mad Professor Mariarti Enhanced v1.0
-enhanced by dad_prg v1.0
+Mad Professor Mariarti Enhanced v1.1
+enhanced by dad_prg v1.1
 ------------------------------------
 
 Relocatable GEMDOS enhancement of Krisalis Software's Mad Professor Mariarti
@@ -8,11 +8,23 @@ plain 512 KB Atari ST (TOS 1.04).
 
 Requirements:
   - Recommended: 1 MB+ Atari STE, Mega STE, or Falcon 030 (TOS 1.62+)
-  - Supported:   512 KB Atari ST / STfm (TOS 1.04, YM2149 + GEMDOS fallback)
-  - Note:        Copy the MARIARTI folder to your hard disk (or boot the
-                 standalone VHD image on ACSI/IDE/MiSTer/Hatari).
+  - Supported:   512 KB Atari ST / STfm (TOS 1.04, YM2149 + disk fallback)
+  - Media:       HD folder (MARIARTI), standalone auto-booting VHD image, or
+                 single-disk 720 KB AUTO\ floppy (.st + .msa).
 
-Enhancements:
+Enhancements (v1.1):
+  - Live In-Game Lab Map & Pause Overlay (F1 or JagPad Pause): renders the
+    current room tilemap blueprint, viewport outline, blinking player marker,
+    5-lab shutdown indicators, and key legend (F9/F10/F4-F7/F2/Pause).
+  - Persistent Top-10 High Scores (MARIARTI.HIS): automatically loaded on boot
+    and saved whenever the sorted table changes (write-protected disks safe).
+  - ST Arrow keys + keyboard inventory controls (Q/[ = Up, A/] = Down) plus
+    JagPad Pause button support.
+  - F9/F10 audio hints on all 4 language title cards (EN/FR/IT/DE).
+  - Single-disk 720 KB AUTO\ floppy release (LZ4 self-unpacking stub with
+    Dsetpath("..") asset lookup; fits game + all 3 MODs on one DD disk!).
+
+Core Enhancements (v1.0):
   - Clean relocatable GEMDOS PRG (MARIARTI.PRG) with safe Mshrink() and RAM
     caching (all 3 MODs + Door Hub PROF7 on 1 MB STE; all 7 PROF files on
     2 MB+ systems) with automatic per-file GEMDOS fallback.
@@ -37,16 +49,17 @@ Enhancements:
   - Falcon 030 VIDEL ST-Low compatibility mode & DMA crossbar init.
 
 Controls:
-  Action                 Keyboard     Joystick 1    STE/JagPad (Port A)
-  ---------------------  -----------  ------------  --------------------
-  Left / Right           Z / X        Left / Right  D-Pad Left / Right
-  Jump / Up / Enter Door P            Up            D-Pad Up or Fire B
-  Down / Duck            L            Down          D-Pad Down
-  Use / Action / Start   Space        Fire          Fire A (or B on Title)
-  Inventory Down / Up    (auto)       (auto)        Fire C / Option
-  Toggle ARC/AMI Music   F9           --            --
-  Cycle DMA/YM+SFX/YM    F10          --            --
-  Pause / Resume         F1 / F2      --            --
+  Action                 Keyboard        Joystick 1    STE/JagPad (Port A)
+  ---------------------  --------------  ------------  --------------------
+  Left / Right           Z / X or Arrows Left / Right  D-Pad Left / Right
+  Jump / Up / Enter Door P or Up Arrow   Up            D-Pad Up or Fire B
+  Down / Duck            L or Down Arrow Down          D-Pad Down
+  Use / Action / Start   Space           Fire          Fire A (or B on Title)
+  Inventory Down / Up    A/]  /  Q/[     (auto)        Fire C / Option
+  Toggle ARC/AMI Music   F9              --            --
+  Cycle DMA/YM+SFX/YM    F10             --            --
+  Language EN/DE/FR/IT   F4/F5/F6/F7     --            --
+  Pause (Lab Map)/Resume F1 / F2         --            Pause
 
 Audio Modes:
   - F9 toggles live between Archimedes ARCPROF.MOD (default) and Amiga
@@ -54,4 +67,4 @@ Audio Modes:
   - F10 cycles: 0 = DMA MOD + DMA SFX, 1 = YM2149 + DMA SFX, 2 = Original YM.
 
 Original game (c) 1990 Krisalis Software.
-Enhancement patch by dad_prg (v1.0).
+Enhancement patch by dad_prg (v1.1).

@@ -55,26 +55,37 @@ SECTOR = 512
 LOGICAL_SECTOR = 1024
 FIRST_LBA = 2                                           # as HDDRIVER's own formatter and gamebench/games/done/hunter/tools/hunter.py
 MAX_PART_KB = 65535                                     # TOS < 2.06 BPB: 16-bit logical sector count (1024B sectors -> 64 MB BGM)
-DEFAULT_SIZE_KB = 48000                                 # one 48 MB BGM partition (bps=1024, spc=2 -> 2 KB clusters, spf < 128)
+DEFAULT_SIZE_KB = 56000                                 # one 56 MB BGM partition (bps=1024, spc=2 -> 2 KB clusters, spf < 128)
 VOLUME = "GAMES"
 
 # folder on C: -> game; versions/requirements for README.TXT are taken from the builds where possible (see readme_text)
 FOLDERS = ("MIDWINTR", "MW1ORIG", "MIDWINT2", "MW2ORIG", "MOONSHR", "MOONORIG", "HUNTER", "HUNTORIG", "NEBULUS", "NEBORIG", "POWERMON", "PMWW1",
-           "POPULOUS", "POPORIG", "POPS2", "POP2ORIG", "PLAYERME", "PMORIG", "FLOOD", "OVERLAND",
-           "ENTOMBED", "KICKOFF2", "MOUSETRP", "SECONDS", "MERCEN1", "DAMOCLES", "MERCEN3", "OPSTEAL", "DUNGEON", "AUTO")
+           "POPULOUS", "POPORIG", "POPS2", "POP2ORIG", "PLAYERME", "PMORIG", "SENSPM", "FLOOD", "OVERLAND",
+           "ENTOMBED", "KICKOFF2", "BRUTALKO", "SENSKO", "MOUSETRP", "SECONDS", "MERCEN1", "DAMOCLES", "MERCEN3",
+           "OPSTEAL", "DUNGEON", "F19SF", "GODS", "MLM", "POWERDRM", "AWK", "SHO", "SHO2MB", "CELICA", "MARIARTI", "AUTO")
 
 ZIP_SPECS: dict[str, tuple[str, str, str]] = {
-    "FLOOD":    ("flood",             "Flood_hd_v*.zip",                 "FLOOD"),
-    "OVERLAND": ("overlander",        "Overlander_hd_v*.zip",            "OVERLAND"),
-    "PLAYERME": ("player-manager",    "PlayerManager_v*_patched_hd_*.zip", "PLAYERME"),
-    "ENTOMBED": ("entombed",          "Entombed_Enhanced_v*_HD.zip",     "ENTOMBED"),
-    "KICKOFF2": ("kick-off-2",        "KickOff2_Enhanced_v*_HD.zip",     "KICKOFF2"),
-    "MOUSETRP": ("mouse-trap",        "MouseTrap_Enhanced_v*_HD.zip",    "MOUSETRP"),
-    "SECONDS":  ("seconds-out",       "SecondsOut_Enhanced_v*_HD.zip",   "SECONDS"),
-    "MERCEN1":  ("mercenary",         "Mercenary_v*_patched_hd_*.zip",   "MERCEN1"),
-    "DAMOCLES": ("damocles",          "Damocles_v*_patched_hd_*.zip",    "DAMOCLES"),
-    "MERCEN3":  ("mercenary-3",       "Mercenary3_v*_patched_hd_*.zip",  "MERCEN3"),
-    "OPSTEAL":  ("operation-stealth", "OperationStealth_*_HD.zip",       "OPSTEAL"),
+    "FLOOD":    ("flood",                   "Flood_hd_v*.zip",                        "FLOOD"),
+    "OVERLAND": ("overlander",              "Overlander_hd_v*.zip",                   "OVERLAND"),
+    "PLAYERME": ("player-manager",          "PlayerManager_v*_patched_hd_*.zip",      "PLAYERME"),
+    "SENSPM":   ("sensible-player-manager", "SensiblePlayerManager_v*_patched_hd_*.zip", "SENSPM"),
+    "ENTOMBED": ("entombed",                "Entombed_Enhanced_v*_HD.zip",            "ENTOMBED"),
+    "KICKOFF2": ("kick-off-2",              "KickOff2_Enhanced_v*_HD.zip",            "KICKOFF2"),
+    "BRUTALKO": ("brutal-kick-off",         "BrutalKickOff_v*_HD.zip",                "BRUTALKO"),
+    "SENSKO":   ("sensible-kick-off",       "SensibleKickOff_v*_HD.zip",              "SENSKO"),
+    "MOUSETRP": ("mouse-trap",              "MouseTrap_Enhanced_v*_HD.zip",           "MOUSETRP"),
+    "SECONDS":  ("seconds-out",             "SecondsOut_Enhanced_v*_HD.zip",          "SECONDS"),
+    "MERCEN1":  ("mercenary",               "Mercenary_v*_patched_hd_*.zip",          "MERCEN1"),
+    "DAMOCLES": ("damocles",                "Damocles_v*_patched_hd_*.zip",           "DAMOCLES"),
+    "MERCEN3":  ("mercenary-3",             "Mercenary3_v*_patched_hd_*.zip",         "MERCEN3"),
+    "OPSTEAL":  ("operation-stealth",       "OperationStealth_STe_v*_HD.zip",         "OPSTEAL"),
+    "F19SF":    ("f19-stealth-fighter",     "F19StealthFighter_Enhanced_v*_HD.zip",   "F19SF"),
+    "GODS":     ("gods",                    "Gods_Enhanced_v*_HD.zip",                "GODS"),
+    "MLM":      ("mega-lo-mania",           "MegaLoMania_Enhanced_v*_HD.zip",         "MLM"),
+    "SHO":      ("super-hang-on",           "SuperHangOn_Enhanced_v*_HD.zip",         "SHO"),
+    "SHO2MB":   ("super-hang-on",           "SuperHangOn_Arcade2MB_v*_HD.zip",        "SHO2MB"),
+    "CELICA":   ("toyota-celica-gt-rally",  "ToyotaCelicaGTRally_Enhanced_v*_HD.zip", "CELICA"),
+    "MARIARTI": ("mad-professor-mariarti",  "MadProfessorMariarti_v*_HD.zip",         "MARIARTI"),
 }
 
 
@@ -89,7 +100,13 @@ def zip_version_key(path: Path) -> tuple:
 
 
 def latest_hd_zip(game: str, pattern: str) -> tuple[Path, str]:
-    zips = sorted((GAMES / game / "dist").glob(pattern), key=zip_version_key)
+    zips = sorted(
+        (z for z in (GAMES / game / "dist").glob(pattern)
+         if "floppy" not in z.name.lower()
+         and "vhd" not in z.name.lower()
+         and not re.search(r"_(?:es|fr|it)_hd\.zip$", z.name, re.I)),
+        key=zip_version_key,
+    )
     if not zips:
         sys.exit(f"no {pattern} in {game}/dist")
     latest = zips[-1]
@@ -353,6 +370,33 @@ def build_dungeon_master() -> Path:
     return dst
 
 
+def build_powerdrome() -> Path:
+    r"""Powerdrome HD: extract ACTARUS.PRG + README.TXT into POWERDRM\ (its data folder AWK\ goes to C:\AWK\ via build_powerdrome_awk)."""
+    latest, _ = latest_hd_zip("powerdrome", "Powerdrome_v*_patched_*.zip")
+    tmp = stage_zip_folder(latest, "POWERDROME", "_powerdrm_tmp")
+    dst = STAGE / "POWERDRM"
+    shutil.rmtree(dst, ignore_errors=True)
+    dst.mkdir(parents=True)
+    shutil.move(tmp / "AUTO" / "ACTARUS.PRG", dst / "ACTARUS.PRG")
+    note = ("NOTE (all-games hard disk): ACTARUS.PRG lives in C:\\POWERDRM\\ and its data folder lives at C:\\AWK\\\n"
+            "(ACTARUS.PRG opens \\AWK\\... relative to the root of the current drive).\n\n")
+    body = (tmp / "README.TXT").read_bytes().decode("latin-1")
+    (dst / "README.TXT").write_bytes(note.replace("\n", "\r\n").encode("latin-1") + body.encode("latin-1"))
+    shutil.rmtree(tmp)
+    return dst
+
+
+def build_powerdrome_awk() -> Path:
+    r"""Powerdrome's AWK\ data folder at C:\AWK\ (hardcoded \AWK\ paths inside ACTARUS.PRG)."""
+    latest, _ = latest_hd_zip("powerdrome", "Powerdrome_v*_patched_*.zip")
+    tmp = stage_zip_folder(latest, "POWERDROME", "_powerdrm_awk_tmp")
+    dst = STAGE / "AWK"
+    shutil.rmtree(dst, ignore_errors=True)
+    shutil.move(tmp / "AWK", dst)
+    shutil.rmtree(tmp)
+    return dst
+
+
 def stage_latest_hd_zip(name: str) -> Path:
     game, pattern, member_dir = ZIP_SPECS[name]
     latest, _ = latest_hd_zip(game, pattern)
@@ -370,6 +414,8 @@ BUILDERS = {"MIDWINTR": build_midwinter, "MOONSHR": build_moonshine,
             "PMORIG": lambda: build_orig(GAMES / "player-manager" / "originals" / "PLAYERME", "PMORIG"),
             "PMWW1": build_pmww1,
             "DUNGEON": build_dungeon_master,
+            "POWERDRM": build_powerdrome,
+            "AWK": build_powerdrome_awk,
             **{k: (lambda k=k: stage_latest_hd_zip(k)) for k in ZIP_SPECS},
             "AUTO": build_auto}
 
@@ -409,14 +455,17 @@ def desktop_inf_files() -> dict[str, bytes]:
     return {"DESKTOP.INF": crlf(_INF_1X) + b"\x1a", "NEWDESK.INF": crlf(_INF_2X)}
 
 
-def readme_text(vers: dict[str, str], date: str) -> str:
+def readme_text(vers: dict[str, str], date: str, size_kb: int = DEFAULT_SIZE_KB) -> str:
+    n_orig = sum(1 for f in FOLDERS if f.endswith("ORIG"))
+    n_games = sum(1 for f in FOLDERS if f not in ("AUTO", "AWK") and not f.endswith("ORIG"))
+    size_mb = size_kb // 1000
     t = rf"""ATARI ST ENHANCED GAMES - HARD DISK  ({date})
 ==========================================================================
 
-Eight games with dad_prg's patches (speed, sound, fixes) on one bootable
-hard disk image, plus PP's unpatched releases of seven of them (the *ORIG
+{n_games} games with dad_prg's patches (speed, sound, fixes) on one bootable
+hard disk image, plus PP's unpatched releases of {n_orig} of them (the *ORIG
 folders) for side-by-side comparison:
-HDDRIVER, one 31 MB partition = drive C:.  Nothing starts by itself except
+HDDRIVER, one {size_mb} MB partition = drive C:.  Nothing starts by itself except
 a 3-second question about Powermonger at boot.
 
   FOLDER       GAME                   START                      VERSION
@@ -439,10 +488,13 @@ a 3-second question about Powermonger at boot.
   C:\POP2ORIG  Populous 2 (original)  double-click RUNME.TOS     PP's release, unpatched
   C:\PLAYERME  Player Manager         double-click RUNME.TOS     {vers['PLAYERME']}
   C:\PMORIG    Player Manager (orig)  double-click RUNME.TOS     PP's release, unpatched
+  C:\SENSPM    Sensible Player Mgr    double-click RUNME.TOS     {vers['SENSPM']}
   C:\FLOOD     Flood                  double-click FLO.PRG       {vers['FLOOD']}
   C:\OVERLAND  Overlander             double-click OVERLAND.PRG  {vers['OVERLAND']}
   C:\ENTOMBED  Entombed               double-click ENTOMBED.PRG  {vers['ENTOMBED']}
   C:\KICKOFF2  Kick Off 2             double-click RUNME.TOS     {vers['KICKOFF2']}
+  C:\BRUTALKO  Brutal Kick Off        double-click RUNME.TOS     {vers['BRUTALKO']}
+  C:\SENSKO    Sensible Kick Off      double-click RUNME.TOS     {vers['SENSKO']}
   C:\MOUSETRP  Mouse Trap             double-click MOUSETRP.PRG  {vers['MOUSETRP']}
   C:\SECONDS   Seconds Out            double-click SECONDS.PRG   {vers['SECONDS']}
   C:\MERCEN1   Mercenary I            double-click MERC.PRG      {vers['MERCEN1']}
@@ -450,6 +502,14 @@ a 3-second question about Powermonger at boot.
   C:\MERCEN3   Mercenary III          double-click START.TOS     {vers['MERCEN3']}
   C:\OPSTEAL   Operation Stealth      double-click OPSTEAL.PRG   {vers['OPSTEAL']}
   C:\DUNGEON   Dungeon Master         double-click RUNME.TOS     {vers['DUNGEON']}
+  C:\F19SF     F-19 Stealth Fighter   double-click RUNME.TOS     {vers['F19SF']}
+  C:\GODS      Gods                   double-click START.TOS     {vers['GODS']}
+  C:\MLM       Mega Lo Mania          double-click MLM.PRG       {vers['MLM']}
+  C:\POWERDRM  Powerdrome             double-click ACTARUS.PRG   {vers['POWERDRM']}
+  C:\SHO       Super Hang-On          double-click RUNME.TOS     {vers['SHO']}
+  C:\SHO2MB    Super Hang-On (2MB)    double-click RUNME.TOS     {vers['SHO2MB']}
+  C:\CELICA    Toyota Celica GT Rally double-click RUNME.TOS     {vers['CELICA']}
+  C:\MARIARTI  Mad Prof. Mariarti     double-click MARIARTI.PRG  {vers['MARIARTI']}
 
 Boot: HDDRIVER banner, then "P Powermonger, W WW1, else desktop". Press
 P within 3 seconds for Powermonger, W for Powermonger: World War 1
@@ -517,8 +577,9 @@ Saving
    into DUNGEON\FILES\ with Dfree() FAT flush.
 
 The disk is a raw image: write it to a real disk / SD card (dd, Win32 Disk
-Imager) or use it as is in an HD emulator. Formatted as a 48 MB Atari BGM
+Imager) or use it as is in an HD emulator. Formatted as a {size_mb} MB Atari BGM
 partition (1024-byte logical sectors, 2 KB clusters) for TOS 1.04 - 3.06.
+Note: C:\AWK holds Powerdrome's data files (ACTARUS.PRG opens \AWK\ from root).
 """
     return t.replace("\n", "\r\n")
 
@@ -580,7 +641,7 @@ def build_image(img: Path, folders: dict[str, Path], size_kb: int, date: str, fi
     shutil.rmtree(tmp, ignore_errors=True)
     tmp.mkdir(parents=True)
     run(["mcopy", "-i", tgt, "-m", HD / "HDDRIVER.SYS", "::HDDRIVER.SYS"], env=env)   # first, so it is early in the root directory
-    allfiles = {"README.TXT": readme_text(VERSIONS, date).encode("ascii"), **(files or {})}
+    allfiles = {"README.TXT": readme_text(VERSIONS, date, size_kb).encode("ascii"), **(files or {})}
     for name, data in allfiles.items():
         (tmp / name).write_bytes(data)
     check_83(tmp)
@@ -619,6 +680,7 @@ def versions() -> dict[str, str]:
     except OSError:
         v["DUNGEON"] = "v1.0"
     _, v["PMWW1"] = latest_hd_zip("powermonger-ww1", "PowermongerWW1_v*_patched_hd_*.zip")
+    _, v["POWERDRM"] = latest_hd_zip("powerdrome", "Powerdrome_v*_patched_*.zip")
     for key, (game, pattern, _) in ZIP_SPECS.items():
         _, v[key] = latest_hd_zip(game, pattern)
     return v
@@ -666,6 +728,18 @@ def layout_text(img: Path, tgt: str, total: int, psz: int, folders: dict[str, Pa
            "MERCEN3": "Mercenary III: The Dion Crisis (6-tab HUD, bus/taxi route highlight, STE/Mega STE/TT/Falcon)",
            "OPSTEAL": "Operation Stealth (STE enhanced, shipped HD release)",
            "DUNGEON": "Dungeon Master (HAGA by PP, real-time smooth-scrolling parchment automap + DMMAP.DAT sidecar)",
+           "SENSPM": "Sensible Player Manager (shipped HD release, Kick Off 2 match engine)",
+           "BRUTALKO": "Brutal Kick Off (shipped HD release)",
+           "SENSKO": "Sensible Kick Off (shipped HD release)",
+           "F19SF": "F-19 Stealth Fighter (shipped HD release, enhanced)",
+           "GODS": "Gods (shipped HD release, enhanced)",
+           "MLM": "Mega Lo Mania (shipped HD release, enhanced)",
+           "POWERDRM": "Powerdrome (ACTARUS.PRG moved up from AUTO\\; data lives at C:\\AWK\\)",
+           "AWK": "Powerdrome data directory (ACTARUS.PRG opens \\AWK\\ from the root of drive C:)",
+           "SHO": "Super Hang-On (shipped HD release, enhanced)",
+           "SHO2MB": "Super Hang-On 2MB Arcade Edition (shipped HD release, enhanced)",
+           "CELICA": "Toyota Celica GT Rally (shipped HD release, enhanced)",
+           "MARIARTI": "Mad Professor Mariarti (shipped HD release, enhanced)",
            "AUTO": "boot prompt PMBOOT.PRG (tools/hd_pmboot.s): P = Powermonger, W = Powermonger WW1, any other key / 3 s = desktop"}
     for name, src in folders.items():
         n = sum(1 for p in src.rglob("*") if p.is_file())

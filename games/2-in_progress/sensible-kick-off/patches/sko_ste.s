@@ -10,7 +10,7 @@ KO2_A4          equ     $0284aa
         ifd COMPACT
         fail    "SKOSTE requires 2MB+ non-compact mode"
         else
-STE_SND_PRELOAD equ     $192000         ; 96 KB unified KO2 + Sensi DMA bank ($192000..$1a9fff)
+STE_SND_PRELOAD equ     $194800         ; 106 KB unified KO2 + Sensi 12.5 kHz DMA bank ($194800..$1aefff)
 SKO_PIT_BUF     equ     $17a000         ; 64,544B active hybrid SKOPITx.STE ($17a000..$189c1f)
 SKO_KO2_TILES   equ     $17dc20         ; +15392: 256 KO2 3bpp tiles
 SKO_SENSI_TILES equ     $183c20         ; +39968: 256 Sensi 3bpp tiles
@@ -300,6 +300,7 @@ ste_install_hooks:
         bne.s   .ih_at_done
         move.l  d0,$014956.l            ; Trap #4: $01493e checksum -> bne.w $0178bc
 .ih_at_done:
+        bsr.w   sko_mus_init_flag
         bsr.w   sko_install_extra_hooks
         ; Flush 68020/030/040/060 I+D caches after patching KO2 code
         pea     ste_cflush(pc)
@@ -449,7 +450,7 @@ ste_key_hook:
         move.w  d0,d1
         andi.w  #$df,d1
         cmpi.w  #'H',d1                 ; 'h' or 'H' = toggle 50 Hz <-> 60 Hz!
-        bne.s   .kh_pass
+        bne.s   .kh_chk_f
         movem.l d0-d2/a0-a3,-(sp)
         ifnd COMPACT
         pea     ste_toggle_hz(pc)
@@ -467,6 +468,21 @@ ste_key_hook:
         clr.w   STE_HUD_TICK            ; trigger immediate HUD dirty check next frame!
         moveq   #-1,d0
         move.l  d0,STE_HUD_HASH
+        movem.l (sp)+,d0-d2/a0-a3
+        jmp     $01b556.l
+.kh_chk_f:
+        cmpi.w  #'F',d1                 ; 'f' or 'F' = cycle Sensi formation 4-4-2/4-3-3/5-3-2!
+        bne.s   .kh_pass
+        movem.l d0-d2/a0-a3,-(sp)
+        bsr.w   sko_cycle_formation     ; returns a3 = HUD string ptr (or 0 if no Sensi team)
+        move.l  a3,d0
+        beq.s   .kh_f_skip
+        move.l  a3,-$11d8(a4)
+        move.w  #90,-$11d4(a4)
+        clr.w   STE_HUD_TICK
+        moveq   #-1,d0
+        move.l  d0,STE_HUD_HASH
+.kh_f_skip:
         movem.l (sp)+,d0-d2/a0-a3
         jmp     $01b556.l
 .kh_pass:
@@ -590,6 +606,16 @@ ste_inst_trap8:
         move.l  #ste_trap8_handler,$a0.w
         move.l  $70.w,STE_ORIG_VBL
         move.l  #ste_vbl_irq,$70.w
+        ; Install K2LA 4 KiB KRD-cache clamp so $082000..$0b6fff is safely free!
+        cmpi.l  #$28680008,$6b92.w
+        bne.s   .no_krd_clamp
+        cmpi.l  #$081000,$6c6a.w
+        bne.s   .no_krd_clamp
+        move.w  #$4ef9,$6b92.w
+        move.l  #sko_compact_read,$6b94.w
+        move.l  #$1000,$6c6e.w
+        move.l  #-1,$6c72.w
+.no_krd_clamp:
         ifnd COMPACT
         lea     DB_A(pc),a0
         move.l  #$0d0000,DB_RING(a0)    ; DB_A = $0d0000..$0e27ff (74 KB)
@@ -614,6 +640,7 @@ ste_inst_trap8:
 ; ste_cleanup: Called in Supervisor mode (SR=$2700) when exiting KO2 back to PM
 ; ---------------------------------------------------------------------------
 ste_cleanup:
+        bsr.w   sko_mus_stop
         clr.b   $ffff8901.w             ; stop STE DMA audio
         clr.b   $fffffa1b.w             ; stop Timer B
         tst.l   STE_ORIG_TB
@@ -642,9 +669,9 @@ ste_cleanup:
 ; ---------------------------------------------------------------------------
 ste_load_pitch:
         tst.w   STE_BIG_RAM
-        beq.s   .lp_fail
+        beq.w   .lp_fail
         cmpi.l  #64544,d0
-        bne.s   .lp_fail
+        bne.w   .lp_fail
         clr.w   STE_SHOW_IDX
         clr.w   STE_DISP_IDX
         clr.w   STE_PEND_IDX
@@ -661,6 +688,11 @@ ste_load_pitch:
         clr.w   STE_STATS_DIRTY
         clr.l   STE_CORNER_PTR
         clr.w   STE_CORNER_DIRTY
+        move.w  #1,SKO_MUS_MUTE         ; prevent menu music blip during pre-bake
+        pea     sko_mus_stop(pc)
+        move.w  #$26,-(sp)              ; Supexec (ste_load_pitch runs in User mode!)
+        trap    #14
+        addq.l  #6,sp
         bsr.s   ste_reset_bufs
         moveq   #4,d0                   ; cmd 4 = clear the linear rings
         trap    #8
@@ -737,7 +769,7 @@ ste_vbl_skip:
 
 ste_vbl_irq:
         tst.w   STE_PITCH_OK
-        beq.s   .vt_chain_fast
+        beq.s   .vt_menu_chk
         tst.l   $0231c8.l               ; KO2 -$52e2(a4): KO2 VBL active?
         beq.s   .vt_stats_mark
         tst.w   $02356a.l               ; KO2 -$4f40(a4): Half-Time/Full-Time/Stats on $078000?
@@ -746,19 +778,23 @@ ste_vbl_irq:
         move.l  STE_ORIG_VBL(pc),-(sp)
         rts
 
+.vt_menu_chk:
+        tst.l   $0231c8.l               ; in KO2 menus (not loading match)?
+        bne.s   .vt_stop_mus
+        bsr.w   sko_mus_vbl
+        bra.w   .vt_chain_fast
+.vt_stop_mus:
+        bsr.w   sko_mus_stop
+        bra.w   .vt_chain_fast
+
 .vt_stats_mark:
         clr.w   STE_SHOW_IDX
         clr.w   STE_DISP_IDX
         clr.w   STE_PEND_IDX
         clr.w   STE_PEND_HSCR
         move.w  #1,STE_STATS_DIRTY
-        tst.l   $0231c8.l               ; back in menus (not just Half-Time/Stats)?
-        bne.s   .vt_no_mute
-        clr.b   $ffff8901.w             ; silence STE DMA audio in menus
-        clr.l   STE_SCRIPT_PTR
-        clr.b   STE_SND_PEND
-        clr.b   STE_SND_STOP
-.vt_no_mute:
+        ; Reset Shifter video registers IMMEDIATELY in VBlank (BEFORE sko_mus_vbl!),
+        ; so $ff8205/$07/$09 is never written during active display.
         clr.b   $fffffa1b.w
         move.b  #$07,$ffff8201.w
         move.b  #$80,$ffff8203.w
@@ -768,7 +804,17 @@ ste_vbl_irq:
         clr.b   $ffff8209.w
         clr.b   $ffff820f.w
         clr.b   $ffff8265.w
-        bra.s   .vt_chain_fast
+        tst.l   $0231c8.l               ; back in menus (not just Half-Time/Stats)?
+        bne.s   .vt_no_mute
+        clr.l   STE_SCRIPT_PTR
+        clr.b   STE_SND_PEND
+        clr.b   STE_SND_STOP
+        clr.w   SKO_MUS_MUTE            ; back in menus -> allow GSSH resume
+        bsr.w   sko_mus_vbl             ; Goal Scoring Superstar Hero in menus!
+        bra.w   .vt_chain_fast
+.vt_no_mute:
+        bsr.w   sko_mus_stop            ; silent during Half-Time/Stats
+        bra.w   .vt_chain_fast
 
 ste_vbl_end:
         tst.w   STE_PITCH_OK
@@ -776,6 +822,7 @@ ste_vbl_end:
         tst.w   $02356a.l               ; Half-Time/Full-Time/Stats active?
         bne.w   .ve_novid
         movem.l d0-d1/a0-a1,-(sp)
+        bsr.w   sko_mus_stop            ; guarantee menu music stops on first match VBL!
         clr.b   $fffffa1b.w             ; stop Timer B
         tst.l   STE_ORIG_TB
         bne.s   .ve_pal
@@ -912,7 +959,7 @@ ste_vbl_end:
         move.b  d0,STE_SND_PITCH
         bra.s   .next_cmd
 .cmd_sample:
-        cmpi.w  #26,d0
+        cmpi.w  #32,d0
         bcc.s   .next_cmd
         mulu.w  #12,d0
         lea     0(a1,d0.w),a0
@@ -964,19 +1011,36 @@ ste_draw2_clip:
         jmp     $01a3b4.l
 
 ste_draw_id:
-        ; Intercept Team B (Sensible Soccer FC) entities -> authentic Sensi sprite bank!
-        move.l  (KO2_A4-$4fbc).l,d2     ; Team B player 0 base addr
-        beq.s   .di_ko2
+        ; Intercept Team A / Team B Sensible Soccer FC entities -> Bank A / Bank B!
         lea     -$b8(a3),a1             ; player struct ptr = a3 - $b8
+        move.l  SKO_SENSI_B(pc),d2      ; Team B Sensi player 0 base (0 if KO2)
+        beq.s   .di_chk_a
+        cmp.l   d2,a1
+        bcs.s   .di_chk_a
+        addi.l  #(11*$186),d2
+        cmp.l   d2,a1
+        bcc.s   .di_chk_a
+        movem.l a5-a6,-(sp)
+        movea.l a1,a5
+        lea     SKO_ST_B(pc),a6
+        moveq   #0,d2                   ; Bank B offset (+0)
+        bsr.w   sko_pick_sensi_spr      ; -> a1 = 256B Sensible sprite slot in SKOSPR.SPR!
+        movem.l (sp)+,a5-a6
+        bra.s   ste_draw_spr_core
+.di_chk_a:
+        move.l  SKO_SENSI_A(pc),d2      ; Team A Sensi player 0 base (0 if KO2)
+        beq.s   .di_ko2
         cmp.l   d2,a1
         bcs.s   .di_ko2
         addi.l  #(11*$186),d2
         cmp.l   d2,a1
         bcc.s   .di_ko2
-        move.l  a5,-(sp)
+        movem.l a5-a6,-(sp)
         movea.l a1,a5
-        bsr.w   sko_pick_sensi_spr      ; -> a1 = 256B Sensible sprite slot in SKOSPR.BIN!
-        movea.l (sp)+,a5
+        lea     SKO_ST_A(pc),a6
+        move.w  #SKO_SPR_BANK_A,d2      ; Bank A offset (+$6000)
+        bsr.w   sko_pick_sensi_spr      ; -> a1 = 256B Sensible sprite slot in SKOSPR.SPR!
+        movem.l (sp)+,a5-a6
         bra.s   ste_draw_spr_core
 .di_ko2:
         cmpi.w  #640,d3
@@ -3227,7 +3291,7 @@ ste_title_credit:
         trap    #14
         addq.l  #2,sp
         movea.l d0,a3
-        adda.l  #(2*160+88),a3          ; y=2, x=176 (33*4=132px -> ends at x=308 < 320)
+        adda.l  #(2*160+64),a3          ; y=2, x=128 (44*4=176px -> ends at x=304 < 320)
         lea     str_credit(pc),a0
         moveq   #0,d6                   ; pixel x offset within current 16px word (0,4,8,12)
 .tc_ch:
@@ -3277,7 +3341,7 @@ ste_title_credit:
 .tf_ok: rts
 
 str_credit:
-        dc.b    "sensible kick off v1.0 by dad_prg",0
+        dc.b    "sensible kick off - enhanced by dad_prg v1.0",0
         even
 
 ; Tiny 3x6 glyphs in high nibble (bits 7..4)
@@ -3312,6 +3376,7 @@ tc_font:
         dc.b    '8',$e0,$a0,$e0,$a0,$a0,$e0
         dc.b    '9',$e0,$a0,$e0,$20,$20,$e0
         dc.b    '.',$00,$00,$00,$00,$00,$40
+        dc.b    '-',$00,$00,$00,$e0,$00,$00
         dc.b    '0',$40,$a0,$a0,$a0,$a0,$40
         dc.b    0
         even
@@ -3334,6 +3399,7 @@ sko_tb_split:
         bclr    #0,$fffffa0f.w
         rte
 
+        include "sko_music.s"
         include "sko_sensi.s"
 
 ; ---------------------------------------------------------------------------
@@ -3569,9 +3635,9 @@ ste_bk_draw_corner:
         rts
 
 
-        ifd COMPACT
 ; K2LA's direct KRD path assumes a single read per member. Honour Fseek and
 ; split Freads just like its cached path ($6a5c), including the EOF clamp.
+sko_compact_read:
 compact_read:
         movea.l 8(a0),a4
         move.l  4(a0),d1
@@ -3582,4 +3648,3 @@ compact_read:
         move.l  d3,d1
 .size_ok:
         jmp     $6b9a.w
-        endif

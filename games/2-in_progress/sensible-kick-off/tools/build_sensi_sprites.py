@@ -17,16 +17,18 @@ Color mapping into KO2's 8-color sprite palette (P3 = 1 -> hardware indices 8..1
  13 -> Team B primary / shirt (dynamic KO2 kit color -$4eca(a4)!)
  15 -> Dark drop shadow ($0030)
 
-Slot table (total 96 slots x 256B = 24,576 bytes @ $0A8000..$0ADFFF):
-  0..23  : Outfield run/stand (8 dirs x 3 frames)
-  24..31 : Outfield slide tackle (8 dirs)
-  32..39 : Outfield diving header / kick (8 dirs)
-  40..47 : Outfield throw-in (8 dirs)
-  48..49 : Outfield celebrate / fallen (2 frames)
-  50..73 : Goalkeeper run/stand (8 dirs x 3 frames)
-  74..81 : Goalkeeper dive poses (8 frames)
-  82..85 : North Sensi 3D Goal crossbar/top-net overlay (4 x 16px wide tiles, 64x16)
-  86..95 : Reserved / padding
+Slot table (contiguous 168 slots x 256B = 43,008 bytes @ $18A000..$1947FF):
+  Bank B (slots 0..85, Team B primary=13 / secondary=10):
+    0..23  : Outfield run/stand (8 dirs x 3 frames)
+    24..31 : Outfield slide tackle (8 dirs)
+    32..39 : Outfield diving header / kick (8 dirs)
+    40..47 : Outfield throw-in (8 dirs)
+    48..49 : Outfield celebrate / fallen (2 frames)
+    50..73 : Goalkeeper run/stand (8 dirs x 3 frames)
+    74..81 : Goalkeeper dive poses (8 frames)
+    82..85 : North Sensi 3D Goal crossbar/top-net overlay (4 x 16px wide tiles, 64x16)
+  Bank A (slots 86..167, Team A primary=14 / secondary=12):
+    86..167 : Team A mirror of slots 0..81
 """
 from __future__ import annotations
 
@@ -141,7 +143,7 @@ def decode_ilbm_pixels(buf: bytes):
     return w, h, cmap, pix
 
 
-def remap_pixel(v: int, is_gk: bool) -> int:
+def remap_pixel(v: int, is_gk: bool, team_a: bool = False) -> int:
     """Map Sensi CJC color index (0..15) -> KO2 3bpp sprite index (0..7, representing 8..15), or -1 for transparent."""
     if v == 0:
         return -1
@@ -153,31 +155,33 @@ def remap_pixel(v: int, is_gk: bool) -> int:
         return 3               # hardware index 11 ($0766)
     if v == 8:                 # drop shadow
         return 7               # hardware index 15 ($0030)
+    pri = 6 if team_a else 5   # Team A hw 14 / Team B hw 13
+    sec = 4 if team_a else 2   # Team A hw 12 / Team B hw 10
     if is_gk:
-        if v == 14:            # GK jersey green -> Team B secondary (contrasts with outfield!)
-            return 2           # hardware index 10
+        if v == 14:            # GK jersey green -> team secondary (contrasts with outfield!)
+            return sec
         return 3               # GK yellow/trim -> white
     # Outfield player: shirt stripes a/b (10/11), shorts e (14), socks f (15)
     if v == 10:                # shirt primary
-        return 5               # hardware index 13 (Team B primary!)
-    if v == 11:                # shirt stripe / trim -> Team B secondary (shorts color!)
-        return 2               # hardware index 10
+        return pri
+    if v == 11:                # shirt stripe / trim -> team secondary (shorts color!)
+        return sec
     if v == 14:                # shorts
-        return 2               # hardware index 10 (Team B secondary!)
+        return sec
     if v == 15:                # socks
         return 3               # hardware index 11 (white socks!)
     return 1
 
 
-def extract_cell(pix: list[list[int]], row: int, col: int, is_gk: bool) -> list[list[int]]:
+def extract_cell(pix: list[list[int]], row: int, col: int, is_gk: bool, team_a: bool = False) -> list[list[int]]:
     out = []
     for py in range(16):
         src_r = pix[row * 16 + py]
-        out.append([remap_pixel(src_r[col * 16 + px], is_gk) for px in range(16)])
+        out.append([remap_pixel(src_r[col * 16 + px], is_gk, team_a) for px in range(16)])
     return out
 
 
-def extract_band_centered(pix: list[list[int]], y0: int, y1: int, col: int, is_gk: bool) -> list[list[int]]:
+def extract_band_centered(pix: list[list[int]], y0: int, y1: int, col: int, is_gk: bool, team_a: bool = False) -> list[list[int]]:
     """Extract a 16x16 sprite by finding the active vertical blob inside rows [y0, y1) of column col."""
     h = len(pix)
     y0 = max(0, y0)
@@ -200,7 +204,7 @@ def extract_band_centered(pix: list[list[int]], y0: int, y1: int, col: int, is_g
     out = []
     for py in range(16):
         src_r = pix[sy + py]
-        out.append([remap_pixel(src_r[col * 16 + px], is_gk) for px in range(16)])
+        out.append([remap_pixel(src_r[col * 16 + px], is_gk, team_a) for px in range(16)])
     return out
 
 
@@ -292,26 +296,21 @@ def make_goal_overlay_tiles() -> list[list[list[int]]]:
     return tiles
 
 
-def main() -> None:
-    OUT_FILES.mkdir(parents=True, exist_ok=True)
-    WORK.mkdir(parents=True, exist_ok=True)
-    _, _, _, out_pix = decode_ilbm_pixels((SENSI_D2 / "TEAM1MK2.CJC").read_bytes())
-    _, _, _, gk_pix = decode_ilbm_pixels((SENSI_D2 / "TEAMG2.CJC").read_bytes())
-
+def build_team_grids(out_pix: list[list[int]], gk_pix: list[list[int]], team_a: bool) -> list[tuple[str, list[list[int]]]]:
     grids: list[tuple[str, list[list[int]]]] = []
     # 0..23: outfield run (8 dirs x 3 frames)
     for d in range(8):
         for f in range(3):
             r, c = DIR_CELLS[d][f]
-            grids.append((f"R{d}.{f}", extract_cell(out_pix, r, c, False)))
+            grids.append((f"R{d}.{f}", extract_cell(out_pix, r, c, False, team_a)))
     # 24..31: outfield slide
     for d in range(8):
         r, c = SLIDE_CELLS[d]
-        grids.append((f"SL{d}", extract_cell(out_pix, r, c, False)))
+        grids.append((f"SL{d}", extract_cell(out_pix, r, c, False, team_a)))
     # 32..39: outfield diving header (strictly crop stray bottom pixel from HD2)
     for d in range(8):
         r, c = HEADER_CELLS[d]
-        g = extract_cell(out_pix, r, c, False)
+        g = extract_cell(out_pix, r, c, False, team_a)
         if d == 2:
             g[15] = [-1] * 16
             g[14] = [-1] * 16
@@ -319,33 +318,50 @@ def main() -> None:
     # 40..47: outfield throw-in (auto-centered across multi-row band!)
     for d in range(8):
         r, c = THROW_CELLS[d]
-        grids.append((f"TH{d}", extract_band_centered(out_pix, r * 16 - 4, (r + 2) * 16, c, False)))
+        grids.append((f"TH{d}", extract_band_centered(out_pix, r * 16 - 4, (r + 2) * 16, c, False, team_a)))
     # 48..49: celebrate / fallen
     for i, (r, c) in enumerate(CELEB_CELLS):
-        grids.append((f"CE{i}", extract_cell(out_pix, r, c, False)))
+        grids.append((f"CE{i}", extract_cell(out_pix, r, c, False, team_a)))
     # 50..73: GK run (8 dirs x 3 frames)
     for d in range(8):
         for f in range(3):
             r, c = DIR_CELLS[d][f]
-            grids.append((f"G{d}.{f}", extract_cell(gk_pix, r, c, True)))
+            grids.append((f"G{d}.{f}", extract_cell(gk_pix, r, c, True, team_a)))
     # 74..81: GK dives (auto-centered across 2-row band!)
     for i, (r, c) in enumerate(GK_DIVE_CELLS):
-        grids.append((f"GD{i}", extract_band_centered(gk_pix, r * 16 - 2, (r + 2) * 16, c, True)))
-    # 82..85: Goal crossbar/top-net overlay (4 tiles)
-    for i, g in enumerate(make_goal_overlay_tiles()):
-        grids.append((f"GL{i}", g))
+        grids.append((f"GD{i}", extract_band_centered(gk_pix, r * 16 - 2, (r + 2) * 16, c, True, team_a)))
+    assert len(grids) == 82
+    return grids
 
-    assert len(grids) == 86
+
+def main() -> None:
+    OUT_FILES.mkdir(parents=True, exist_ok=True)
+    WORK.mkdir(parents=True, exist_ok=True)
+    _, _, _, out_pix = decode_ilbm_pixels((SENSI_D2 / "TEAM1MK2.CJC").read_bytes())
+    _, _, _, gk_pix = decode_ilbm_pixels((SENSI_D2 / "TEAMG2.CJC").read_bytes())
+
+    # Bank B (slots 0..85): Team B palette (hw 13/10) + North Goal crossbar overlay (82..85)
+    grids_b = build_team_grids(out_pix, gk_pix, team_a=False)
+    for i, g in enumerate(make_goal_overlay_tiles()):
+        grids_b.append((f"GL{i}", g))
+    assert len(grids_b) == 86
+
+    # Bank A (slots 86..167): Team A palette (hw 14/12), contiguous!
+    grids_a = build_team_grids(out_pix, gk_pix, team_a=True)
+    assert len(grids_a) == 82
+
     blob = bytearray()
-    for _lbl, g in grids:
+    for _lbl, g in grids_b:
         slot, _ = bake_sprite(g)
         blob.extend(slot)
-    # Pad to 96 slots (24,576 bytes)
-    while len(blob) < 96 * 256:
-        blob.extend(b"\x00" * 256)
+    for _lbl, g in grids_a:
+        slot, _ = bake_sprite(g)
+        blob.extend(slot)
+    assert len(blob) == 168 * 256
     (OUT_FILES / "SKOSPR.SPR").write_bytes(blob)
 
     # Render preview sheet using live KO2 palette (yellow/black Team B + warm peach skin #ee9955!)
+    grids = grids_b
     preview_pal = {
         0: (0xEE, 0x99, 0x55),  # hw 8: Sensible warm skin
         1: (0x00, 0x00, 0x00),  # hw 9: black hair/boots/eyes
@@ -371,7 +387,7 @@ def main() -> None:
                     dr.rectangle([gx + x * 3, gy + y * 3, gx + x * 3 + 2, gy + y * 3 + 2], fill=preview_pal[c])
         dr.text((gx + 2, gy - 11), lbl, fill=(255, 255, 0))
     img.save(WORK / "preview_sensi_sprites.png")
-    print(f"Built SKOSPR.SPR: {len(blob)} bytes ({len(grids)} active sprites) + work/preview_sensi_sprites.png")
+    print(f"Built SKOSPR.SPR: {len(blob)} bytes (Bank B {len(grids_b)} + Bank A {len(grids_a)} contiguous sprites @ $18A000)")
 
 
 if __name__ == "__main__":

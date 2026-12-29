@@ -468,6 +468,10 @@ hook_after_game:
         move.w  d1,ed_test_lvl
         st      pack_custom
         st      lvl_dirty
+        sf      menu_drawn
+        sf      menu_drawn+1
+        sf      cur_drawn
+        sf      cur_drawn+1
         bsr.w   mouse_disable
         bra.s   .play
 .ed_done:
@@ -576,9 +580,9 @@ hook_attract_menu:
         move.b  d2,menu_sel
         st      menu_rebuild
 .act:   move.b  menu_sel,d0
-        beq.s   .start_main
+        beq.w   .start_main
         cmpi.b  #1,d0
-        beq.s   .start_lost
+        beq.w   .start_lost
         cmpi.b  #2,d0
         beq.w   .do_pack
         ; Selection 3: Level Editor (MTEDIT.BIN)
@@ -594,6 +598,10 @@ hook_attract_menu:
         st      pack_custom
         st      lvl_dirty
         sf      menu_active
+        sf      menu_drawn
+        sf      menu_drawn+1
+        sf      cur_drawn
+        sf      cur_drawn+1
         bsr     mouse_disable
         movem.l (sp)+,d1-d7/a0-a6
         moveq   #0,d0                   ; Z=1 -> launch [TEST] level
@@ -842,7 +850,7 @@ str_m3: dc.b    "LEVEL EDITOR   ",0
 str_arrow:
         dc.b    ">",0
 str_credit:
-        dc.b    "ENHANCED BY DAD_PRG V1.0",0
+        dc.b    "ENHANCED BY DAD_PRG V1.0.1",0
         even
 
 ; Wait: fix menu_strs indexing in .txt above: use add.w d1,d1 not lsl.w #2!

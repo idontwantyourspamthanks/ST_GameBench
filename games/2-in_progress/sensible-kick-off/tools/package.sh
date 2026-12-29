@@ -23,4 +23,4 @@ find build/dist_stage -exec touch -d "$STAMP" {} +
 echo "Built $HDZIP"
 python3 "$ROOT/../../../tools/make_game_vhds.py" sensible-kick-off --date "$DATE"
 VHDZIP="dist/SensibleKickOff_v${VER}_VHD.zip"
-md5sum build/game/FILES/SKOSTE.STE build/game/FILES/SKOSND.SND build/game/FILES/SKOSPR.SPR build/game/FILES/SKOPIT0.STE "$HDZIP" "$VHDZIP"
+md5sum build/game/FILES/SKOSTE.STE build/game/FILES/SKOSND.SND build/game/FILES/SKOSPR.SPR build/game/FILES/SKOPIT0.STE build/game/FILES/SKOMUS.SMU build/game/KICKOFF2.PCH "$HDZIP" "$VHDZIP"

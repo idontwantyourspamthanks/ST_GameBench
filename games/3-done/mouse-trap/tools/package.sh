@@ -1,14 +1,14 @@
 #!/usr/bin/env bash
-# Package Mouse Trap Enhanced v1.0 for distribution:
-#   - MouseTrap_Enhanced_v1.0_HD.zip     (C:\MOUSETRP\ folder)
-#   - MouseTrap_Enhanced_v1.0_Floppy.zip (auto-booting 720 KB .st + .msa + WRITING_DISKS.TXT)
-#   - MouseTrap_Enhanced_v1.0_VHD.zip    (auto-booting 8 MB HDDRIVER .vhd + README.TXT)
+# Package Mouse Trap Enhanced v1.0.1 for distribution:
+#   - MouseTrap_Enhanced_v1.0.1_HD.zip     (C:\MOUSETRP\ folder)
+#   - MouseTrap_Enhanced_v1.0.1_Floppy.zip (auto-booting 720 KB .st + .msa + WRITING_DISKS.TXT)
+#   - MouseTrap_Enhanced_v1.0.1_VHD.zip    (auto-booting 8 MB HDDRIVER .vhd + README.TXT)
 set -euo pipefail
 
 SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 GAME_DIR="$(cd "$SCRIPT_DIR/.." && pwd)"
 BENCH_DIR="$(cd "$GAME_DIR/../../.." && pwd)"
-VERSION="1.0"
+VERSION="1.0.1"
 
 python3 "$SCRIPT_DIR/build_mousetrap.py" --stock
 python3 "$SCRIPT_DIR/build_mousetrap.py"
@@ -81,33 +81,33 @@ for o in range(0, len(st), track_len):
 open(msa_p, "wb").write(out)
 ' "$FLOPPY_ST" "$FLOPPY_MSA"
 
-cat > "$STAGE/floppy/WRITING_DISKS.TXT" << 'EOF'
-Mouse Trap Enhanced v1.0 - Floppy Disk Writing Guide
-====================================================
+cat > "$STAGE/floppy/WRITING_DISKS.TXT" << EOF
+Mouse Trap Enhanced v${VERSION} - Floppy Disk Writing Guide
+======================================================
 
 Files Included:
-  MouseTrap_Enhanced_v1.0.st    Standard 720 KB Atari ST floppy image (80 tracks x 2 sides x 9 sectors/track, 512 B/sector)
-  MouseTrap_Enhanced_v1.0.msa   Paired uncompressed .msa image of the same 80 x 2 x 9 disk
+  MouseTrap_Enhanced_v${VERSION}.st    Standard 720 KB Atari ST floppy image (80 tracks x 2 sides x 9 sectors/track, 512 B/sector)
+  MouseTrap_Enhanced_v${VERSION}.msa   Paired uncompressed .msa image of the same 80 x 2 x 9 disk
 
 Media Requirement:
   Use standard Double-Density (DD, 720 KB) 3.5" floppy disks (NOT 1.44 MB HD disks).
-  Auto-boots via \AUTO\MOUSE.PRG on Atari ST, STE, Mega STE, TT, and Falcon.
+  Auto-boots via \\AUTO\\MOUSE.PRG on Atari ST, STE, Mega STE, TT, and Falcon.
 
 Writing on PC / Linux / macOS:
   * Greaseweazle:
-      gw write --format=atarist.720 MouseTrap_Enhanced_v1.0.st
+      gw write --format=atarist.720 MouseTrap_Enhanced_v${VERSION}.st
   * DOS Makedisk / FloImg:
-      Write MouseTrap_Enhanced_v1.0.st directly as a standard 720 KB (80x2x9) image.
+      Write MouseTrap_Enhanced_v${VERSION}.st directly as a standard 720 KB (80x2x9) image.
   * Gotek / FlashFloppy / HxC:
-      Copy either MouseTrap_Enhanced_v1.0.st or MouseTrap_Enhanced_v1.0.msa to USB/SD.
+      Copy either MouseTrap_Enhanced_v${VERSION}.st or MouseTrap_Enhanced_v${VERSION}.msa to USB/SD.
 
 Writing on a Real Atari ST:
   * JayMSA / MSA Converter:
-      Write MouseTrap_Enhanced_v1.0.msa directly to a formatted 720 KB DD disk.
+      Write MouseTrap_Enhanced_v${VERSION}.msa directly to a formatted 720 KB DD disk.
 
 Notes:
-  * Standard GEMDOS FAT12 disk with distinct Atari ST TOS serial "MT1" ($08..$0A).
-  * Includes the 7-level Lost Levels pack in \AUTO\PACKS\LOSTLVLS.MTL.
+  * Standard GEMDOS FAT12 disk with distinct Atari ST TOS serial "MT1" (\$08..\$0A).
+  * Includes the 7-level Lost Levels pack in \\AUTO\\PACKS\\LOSTLVLS.MTL.
 EOF
 
 cp -p "$PATCHES_TXT" "$STAGE/floppy/PATCHES.TXT"

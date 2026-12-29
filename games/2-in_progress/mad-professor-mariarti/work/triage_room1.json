@@ -1,0 +1,301 @@
+{
+  "slug": "mad-professor-mariarti",
+  "mode": "floppy",
+  "target": "mad_professor_mariarti_krisalis.stx",
+  "memsize_kb": 1024,
+  "flips": {
+    "vbls": 200,
+    "flips": 0,
+    "fps": 0.0,
+    "vbls_per_frame": null,
+    "delta_hist": {}
+  },
+  "profile": {
+    "total_cycles": 23234440,
+    "eff_vbls": 144.98,
+    "rom_pct": 0.0,
+    "idle_pct": 0.0,
+    "busy_vbls_total": 144.98,
+    "total_cycles_per_frame": null,
+    "busy_cycles_per_frame": null,
+    "busy_vbls_per_frame": null,
+    "idle_loops": [],
+    "top_hotspots": [
+      {
+        "start": "$00b56c",
+        "end": "$00b5ce",
+        "start_int": 46444,
+        "end_int": 46542,
+        "cycles": 10234388,
+        "pct": 44.05,
+        "cycles_per_vbl": 70590.0,
+        "insns": 28,
+        "is_spin": false,
+        "sample_insns": [
+          "$00b5be: move.w $1a6(a6),d1",
+          "$00b5c4: bcs.b $b5be",
+          "$00b5c2: cmp.w d0,d1",
+          "$00b5aa: bne.b $b5a6"
+        ]
+      },
+      {
+        "start": "$000a7c",
+        "end": "$000b9a",
+        "start_int": 2684,
+        "end_int": 2970,
+        "cycles": 5827160,
+        "pct": 25.08,
+        "cycles_per_vbl": 40192.0,
+        "insns": 116,
+        "is_spin": false,
+        "sample_insns": [
+          "$000adc: movem.l (a1)+,d1-d5",
+          "$000af4: lsr.l d0,d5",
+          "$000aee: lsr.l d0,d2",
+          "$000af0: lsr.l d0,d3"
+        ]
+      },
+      {
+        "start": "$00224a",
+        "end": "$00230a",
+        "start_int": 8778,
+        "end_int": 8970,
+        "cycles": 1353968,
+        "pct": 5.83,
+        "cycles_per_vbl": 9339.0,
+        "insns": 56,
+        "is_spin": false,
+        "sample_insns": [
+          "$002282: movem.l (a0)+,d0-d5",
+          "$0022e2: movem.l (a1)+,d0-d5",
+          "$002286: movem.l d0-d5,(a1)",
+          "$0022e6: movem.l d0-d5,(a0)"
+        ]
+      },
+      {
+        "start": "$002998",
+        "end": "$0029fa",
+        "start_int": 10648,
+        "end_int": 10746,
+        "cycles": 1349660,
+        "pct": 5.81,
+        "cycles_per_vbl": 9309.0,
+        "insns": 24,
+        "is_spin": false,
+        "sample_insns": [
+          "$0029b4: movem.l (a0),d0-d5",
+          "$0029ea: movem.l (a1)+,d0-d5",
+          "$0029b8: movem.l d0-d5,(a1)",
+          "$0029ee: movem.l d0-d5,(a0)"
+        ]
+      },
+      {
+        "start": "$00b6ec",
+        "end": "$00b820",
+        "start_int": 46828,
+        "end_int": 47136,
+        "cycles": 966740,
+        "pct": 4.16,
+        "cycles_per_vbl": 6668.0,
+        "insns": 107,
+        "is_spin": false,
+        "sample_insns": [
+          "$00b736: dbra d2,$b742",
+          "$00b742: move.b $4(a1),d1",
+          "$00b748: beq.b $b732",
+          "$00b746: and.l d4,d1"
+        ]
+      },
+      {
+        "start": "$000c48",
+        "end": "$000d7e",
+        "start_int": 3144,
+        "end_int": 3454,
+        "cycles": 859268,
+        "pct": 3.7,
+        "cycles_per_vbl": 5927.0,
+        "insns": 115,
+        "is_spin": false,
+        "sample_insns": [
+          "$000d42: movem.l (a7)+,d0-d7/a0-a6",
+          "$000d36: movem.l d0-d7/a0-a6,-(a7)",
+          "$000c5c: movem.l (a1)+,d1-d5",
+          "$000c62: lsr.l d0,d1"
+        ]
+      },
+      {
+        "start": "$00b494",
+        "end": "$00b544",
+        "start_int": 46228,
+        "end_int": 46404,
+        "cycles": 226152,
+        "pct": 0.97,
+        "cycles_per_vbl": 1560.0,
+        "insns": 52,
+        "is_spin": false,
+        "sample_insns": [
+          "$00b4f8: movem.l (a0)+,d0-d1",
+          "$00b4fc: movem.l (a1)+,d2-d3",
+          "$00b500: movem.l (a2)+,d4-d5",
+          "$00b51c: movem.l (a0)+,d0-d1"
+        ]
+      },
+      {
+        "start": "$007532",
+        "end": "$007680",
+        "start_int": 30002,
+        "end_int": 30336,
+        "cycles": 186660,
+        "pct": 0.8,
+        "cycles_per_vbl": 1287.0,
+        "insns": 88,
+        "is_spin": false,
+        "sample_insns": [
+          "$007672: move.b $6(a6),d0",
+          "$007676: beq.w $76e4",
+          "$00757e: move.b $5(a6),$2(a5)",
+          "$007588: move.b $b(a6),$2(a5)"
+        ]
+      },
+      {
+        "start": "$000db8",
+        "end": "$000e5c",
+        "start_int": 3512,
+        "end_int": 3676,
+        "cycles": 182496,
+        "pct": 0.79,
+        "cycles_per_vbl": 1259.0,
+        "insns": 50,
+        "is_spin": false,
+        "sample_insns": [
+          "$000de6: movem.l d2-d4/d7/a0-a3,-(a7)",
+          "$000e0c: movem.l (a7)+,d2-d4/d7/a0-a3",
+          "$000db8: rts ",
+          "$000df8: movem.l (a7)+,d2-d4/d7/a0-a3"
+        ]
+      },
+      {
+        "start": "$00137a",
+        "end": "$0013d6",
+        "start_int": 4986,
+        "end_int": 5078,
+        "cycles": 156224,
+        "pct": 0.67,
+        "cycles_per_vbl": 1078.0,
+        "insns": 29,
+        "is_spin": false,
+        "sample_insns": [
+          "$0013ce: movem.l d0-d4,-(a7)",
+          "$0013d2: tst.w $0(a3)",
+          "$0013d6: beq.b $1448",
+          "$0013bc: bsr.b $13ce"
+        ]
+      },
+      {
+        "start": "$0023c8",
+        "end": "$002548",
+        "start_int": 9160,
+        "end_int": 9544,
+        "cycles": 143572,
+        "pct": 0.62,
+        "cycles_per_vbl": 990.0,
+        "insns": 83,
+        "is_spin": false,
+        "sample_insns": [
+          "$00244e: movem.l (a7)+,d0-d7/a0-a6",
+          "$0024e4: mulu.w #$280,d2",
+          "$0023e0: bset.b #$0,$fa07.w",
+          "$0023e6: bset.b #$0,$fa13.w"
+        ]
+      },
+      {
+        "start": "$002d04",
+        "end": "$002da8",
+        "start_int": 11524,
+        "end_int": 11688,
+        "cycles": 141564,
+        "pct": 0.61,
+        "cycles_per_vbl": 976.0,
+        "insns": 40,
+        "is_spin": false,
+        "sample_insns": [
+          "$002da4: movem.l (a7)+,d0-d7/a0-a6",
+          "$002d74: movem.l d0-d7/a0-a6,-(a7)",
+          "$002d04: tst.w $2354.l",
+          "$002d40: bclr.b #$0,$fa07.w"
+        ]
+      },
+      {
+        "start": "$002ef4",
+        "end": "$002f1c",
+        "start_int": 12020,
+        "end_int": 12060,
+        "cycles": 110644,
+        "pct": 0.48,
+        "cycles_per_vbl": 763.0,
+        "insns": 12,
+        "is_spin": false,
+        "sample_insns": [
+          "$002f18: dbra d7,$2f16",
+          "$002f16: move.b (a0)+,(a1)+",
+          "$002ef4: movem.l (a7)+,d7/a0",
+          "$002efc: dbra d7,$2eb4"
+        ]
+      },
+      {
+        "start": "$00775e",
+        "end": "$0077de",
+        "start_int": 30558,
+        "end_int": 30686,
+        "cycles": 107268,
+        "pct": 0.46,
+        "cycles_per_vbl": 740.0,
+        "insns": 31,
+        "is_spin": false,
+        "sample_insns": [
+          "$007792: bsr.w $7828",
+          "$007772: btst.b #$0,$0(a6)",
+          "$00777c: movea.l $1c(a6),a2",
+          "$007786: cmpi.w #$ffff,$16(a6)"
+        ]
+      },
+      {
+        "start": "$00b354",
+        "end": "$00b44e",
+        "start_int": 45908,
+        "end_int": 46158,
+        "cycles": 94192,
+        "pct": 0.41,
+        "cycles_per_vbl": 650.0,
+        "insns": 77,
+        "is_spin": false,
+        "sample_insns": [
+          "$00b360: divu.w d0,d2",
+          "$00b376: rts ",
+          "$00b35a: move.w $114(a6),d2",
+          "$00b366: bne.w $b376"
+        ]
+      }
+    ],
+    "pc_range": [
+      "$900",
+      "$c900"
+    ]
+  },
+  "hw_state": {
+    "screen_base": "$059200",
+    "sync_ff820a": "$02",
+    "res_ff8260": "$00",
+    "ste_linewidth_ff820f": "$00",
+    "ste_hscroll_ff8265": "$00",
+    "ste_dma_ctrl_ff8901": "$00",
+    "blitter_ctrl_ff8a3c": "$00",
+    "vec_hbl_68": "$e007ec",
+    "vec_vbl_70": "$002356",
+    "vec_timer_c_114": "$e04406",
+    "vec_ikbd_118": "$000550",
+    "vec_timer_b_120": "$002d04",
+    "vec_timer_a_134": "$000000"
+  },
+  "hwscan": "hwscan ram.bin  range $900-$c900  code: 1389 instrs reached (H) + 5566 unreached-run (L), 24382 of 49152 bytes (50%)\n\n   addr c rw  lvl   instruction                        register(s)                    via            risk\n0023b2  H W   warn  clr.b $fa1b.w                      MFP_TBCR                                      MFP timers: C = TOS 200 Hz tick, D = RS-232, B = HBL; changing them skews TOS timing\n0023b6  H RW  warn  bclr.b #$0, $fa07.w                MFP_IERA                                      MFP interrupt enable/pending/mask: leave TOS's bits alone and restore them on exit\n0023bc  H RW  warn  bclr.b #$0, $fa13.w                MFP_IMRA                                      MFP interrupt enable/pending/mask: leave TOS's bits alone and restore them on exit\n0023cc  H W   warn  move.l a0, $120.w                  VECTOR $120                                   writes the MFP timer B (HBL counter) vector: replaces TOS's handler; restore it on exit\n0023d0  H W   warn  clr.b $fa1b.w                      MFP_TBCR                                      MFP timers: C = TOS 200 Hz tick, D = RS-232, B = HBL; changing them skews TOS timing\n0023d4  H W   warn  move.b #$96, $fa21.w               MFP_TBDR                                      MFP timers: C = TOS 200 Hz tick, D = RS-232, B = HBL; changing them skews TOS timing\n0023da  H W   warn  move.b #$8, $fa1b.w                MFP_TBCR                                      MFP timers: C = TOS 200 Hz tick, D = RS-232, B = HBL; changing them skews TOS timing\n0023e0  H RW  warn  bset.b #$0, $fa07.w                MFP_IERA                                      MFP interrupt enable/pending/mask: leave TOS's bits alone and restore them on exit\n0023e6  H RW  warn  bset.b #$0, $fa13.w                MFP_IMRA                                      MFP interrupt enable/pending/mask: leave TOS's bits alone and restore them on exit\n002d3c  H W   warn  clr.b $fa1b.w                      MFP_TBCR                                      MFP timers: C = TOS 200 Hz tick, D = RS-232, B = HBL; changing them skews TOS timing\n002d40  H RW  warn  bclr.b #$0, $fa07.w                MFP_IERA                                      MFP interrupt enable/pending/mask: leave TOS's bits alone and restore them on exit\n002d46  H RW  warn  bclr.b #$0, $fa13.w                MFP_IMRA                                      MFP interrupt enable/pending/mask: leave TOS's bits alone and restore them on exit\n002d58  H W   warn  clr.b $fa1b.w                      MFP_TBCR                                      MFP timers: C = TOS 200 Hz tick, D = RS-232, B = HBL; changing them skews TOS timing\n002d5c  H W   warn  move.b #$18, $fa21.w               MFP_TBDR                                      MFP timers: C = TOS 200 Hz tick, D = RS-232, B = HBL; changing them skews TOS timing\n002d62  H W   warn  move.b #$8, $fa1b.w                MFP_TBCR                                      MFP timers: C = TOS 200 Hz tick, D = RS-232, B = HBL; changing them skews TOS timing\n002d68  H RW  warn  bset.b #$0, $fa07.w                MFP_IERA                                      MFP interrupt enable/pending/mask: leave TOS's bits alone and restore them on exit\n002d6e  H RW  warn  bset.b #$0, $fa13.w                MFP_IMRA                                      MFP interrupt enable/pending/mask: leave TOS's bits alone and restore them on exit\n\nsummary (level, group, machines: findings, first address):\n  warn  MFP_IRQ            all                                     8                  first $23b6\n  warn  MFP_TIMER          all                                     8                  first $23b2\n  warn  VECTOR             all                                     1                  first $23cc\n\ntotal 17 lines: 17 accesses/vector writes (0 low-confidence), 0 pointer loads; 0 crit"
+}

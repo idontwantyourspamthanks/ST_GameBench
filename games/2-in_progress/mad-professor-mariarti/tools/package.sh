@@ -1,10 +1,10 @@
 #!/usr/bin/env bash
-# Build Mad Professor Mariarti v1.0 and package deterministic HD + VHD zips into dist/.
+# Build Mad Professor Mariarti v1.1 and package deterministic HD + VHD + Floppy zips into dist/.
 set -euo pipefail
 ROOT="$(cd "$(dirname "$(readlink -f "${BASH_SOURCE[0]}")")/.." && pwd -P)"
 cd "$ROOT"
 
-VER="1.0"
+VER="1.1"
 DATE="${DATE:-$(date +%F)}"
 STAMP="2026-01-01 00:00:00 UTC"
 
@@ -23,4 +23,8 @@ find build/dist_stage -exec touch -d "$STAMP" {} +
 echo "Built $HDZIP"
 python3 "$ROOT/../../../tools/make_game_vhds.py" mad-professor-mariarti --date "$DATE"
 VHDZIP="dist/MadProfessorMariarti_v${VER}_VHD.zip"
-md5sum build/game/MARIARTI.PRG build/game/ARCPROF.MOD build/game/PROFY.MOD build/game/MPTITLE.MOD "$HDZIP" "$VHDZIP"
+
+python3 tools/mkfloppy.py
+FLOPPYZIP="dist/MadProfessorMariarti_v${VER}_Floppy.zip"
+
+md5sum build/game/MARIARTI.PRG build/game/ARCPROF.MOD build/game/PROFY.MOD build/game/MPTITLE.MOD "$HDZIP" "$VHDZIP" "$FLOPPYZIP"

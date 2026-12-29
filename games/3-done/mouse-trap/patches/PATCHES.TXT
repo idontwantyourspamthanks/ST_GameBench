@@ -1,6 +1,17 @@
-Mouse Trap Enhanced v1.0 (enhanced by dad_prg)
-=============================================
+Mouse Trap Enhanced v1.0.1 (enhanced by dad_prg)
+===============================================
 Original game: Micro Value (Tynesoft), 1987 - Atari ST
+
+What's New in v1.0.1
+--------------------
+* Fixed squasher pipe trails and gaps on level 1 (and all other levels with
+  copy-restored crushers or ropes) by disabling clean-background sprite
+  restores whenever a level uses routine-0 copy-restored objects.
+* Fixed a 1-frame flicker on scrolling levels launched from the Level Editor
+  [TEST] button where a stale 32x10 menu cursor save could be stamped onto
+  one ring buffer (e.g. a floating crusher piece or TEST button fragment).
+  menu_drawn and cur_drawn are now cleared on every screen clear / level load
+  and when entering [TEST] from the editor.
 
 What's New in v1.0
 ------------------
