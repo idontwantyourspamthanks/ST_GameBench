@@ -137,14 +137,18 @@ wave_update:
         bsr.w   enemy_spawn
         rts
 
-.sp_w2: ; WAVE 2 — Swing open the FULL green double doorway and walk Linda straight out!
+.sp_w2: ; WAVE 2 — Swing open the FULL green double doorway, THEN walk Linda straight south out of it!
         bsr.w   render_open_door
         move.w  #1,door_anim_timer
         move.w  #ETYPE_LINDA,d0
         move.w  #568,d1
-        move.w  #180,d2
+        move.w  #176,d2
         moveq   #0,d3
         bsr.w   enemy_spawn
+        ; Put Linda (slot 0) in EST_DOOR_EXIT: wait inside while door swings HALF -> OPEN,
+        ; then walk straight south (x=568 locked) until cleanly out on the street (y=196)!
+        move.w  #EST_DOOR_EXIT,enemies+EN_STATE
+        clr.w   enemies+EN_TIMER
         move.w  #ETYPE_WILLIAMS,d0
         move.w  cam_x(pc),d1
         addi.w  #368,d1
@@ -249,6 +253,21 @@ eu_lp:  tst.w   EN_ACTIVE(a0)
         beq.w   eu_lying
         cmpi.w  #EST_GETUP,d0
         beq.w   eu_getup
+        cmpi.w  #EST_DOOR_EXIT,d0
+        beq.w   eu_door_exit
+        bra.w   eu_nxt
+
+; Emerging straight south out of Screen 4 doorway (obeys physical door Z-order & jambs!)
+eu_door_exit:
+        addq.w  #1,EN_TIMER(a0)
+        cmpi.w  #11,EN_TIMER(a0)        ; wait inside dark doorway while doors swing HALF -> OPEN!
+        blo.w   eu_nxt
+        addq.w  #1,EN_ANIM(a0)
+        addq.w  #1,EN_Y(a0)             ; walk straight south (x=568 locked, never clips wall/door!)
+        cmpi.w  #196,EN_Y(a0)
+        blt.w   eu_nxt
+        move.w  #EST_WALK,EN_STATE(a0)  ; cleanly on the cobblestone street -> enter combat!
+        clr.w   EN_TIMER(a0)
         bra.w   eu_nxt
 
 eu_walk:
@@ -337,11 +356,17 @@ eu_attack:
         addq.w  #1,EN_TIMER(a0)
         cmpi.w  #4,EN_TIMER(a0)
         bne.w   .ea_end
-        ; Check hit on Billy
+        ; Check hit on Billy (immune during KNOCKBACK..GETUP, or at peak jump p1_z > 28)
         tst.w   p1_invuln
         bne.w   .ea_end
-        cmpi.w  #PST_KNOCKBACK,p1_state
-        bge.w   .ea_end
+        move.w  p1_state(pc),d0
+        cmpi.w  #PST_KNOCKBACK,d0
+        blt.s   .ea_st_ok
+        cmpi.w  #PST_GETUP,d0
+        ble.w   .ea_end
+.ea_st_ok:
+        cmpi.w  #28,p1_z
+        bgt.w   .ea_end
         move.w  EN_X(a0),d0
         sub.w   p1_x(pc),d0
         bpl.s   .ea_ax
@@ -376,6 +401,23 @@ eu_attack:
         bne.s   .ea_ss
 .ea_sh: moveq   #SFX_HIT_HEAVY,d0
 .ea_ss: bsr.w   audio_play_sfx_idx
+        ; If hit while climbing ladder, drop cleanly to street level via knockback!
+        cmpi.w  #PST_CLIMB,p1_state
+        bne.s   .ea_ncl
+        clr.w   p1_on_ledge
+        move.w  #LEDGE_EXIT_Y,d0
+        sub.w   p1_y(pc),d0
+        bpl.s   .ea_clz
+        moveq   #0,d0
+.ea_clz:
+        move.w  d0,p1_z
+        move.w  #LEDGE_EXIT_Y,p1_y
+        bra.s   .ea_kb_air
+.ea_ncl:
+        ; If hit while airborne (PST_JUMP / PST_JUMPKICK / p1_z > 0), ALWAYS knock down with gravity
+        ; so Billy arcs smoothly back to p1_z = 0 (never freezes floating in PST_HURT!)
+        tst.w   p1_z
+        bgt.s   .ea_kb_air
         tst.w   p1_hp
         beq.s   .ea_kb
         cmpi.w  #ETYPE_ABOBO,EN_TYPE(a0)
@@ -383,9 +425,15 @@ eu_attack:
         move.w  #PST_HURT,p1_state
         clr.w   p1_timer
         bra.w   .ea_end
+.ea_kb_air:
+        move.w  #PST_KNOCKBACK,p1_state
+        clr.w   p1_timer
+        move.w  #4,p1_vz                ; modest air pop so gravity lands Billy cleanly at p1_z = 0
+        bra.s   .ea_kb_vx
 .ea_kb: move.w  #PST_KNOCKBACK,p1_state
         clr.w   p1_timer
         move.w  #7,p1_vz
+.ea_kb_vx:
         move.w  #2,p1_vx
         tst.w   EN_FACING(a0)
         beq.w   .ea_end
@@ -497,8 +545,13 @@ ed_lp:  tst.w   EN_ACTIVE(a0)
         btst    #1,EN_TIMER+1(a0)
         bne.w   ed_nxt
 .ed_vis:
-        move.w  EN_TYPE(a0),d4
+        ; While waiting inside the half-open doorway (EST_DOOR_EXIT, timer < 11), keep hidden behind doors!
         move.w  EN_STATE(a0),d5
+        cmpi.w  #EST_DOOR_EXIT,d5
+        bne.s   .ed_t
+        cmpi.w  #11,EN_TIMER(a0)
+        blo.w   ed_nxt
+.ed_t:  move.w  EN_TYPE(a0),d4
         cmpi.w  #ETYPE_WILLIAMS,d4
         beq.s   .ed_will
         cmpi.w  #ETYPE_ROPER,d4
@@ -599,8 +652,10 @@ ed_lp:  tst.w   EN_ACTIVE(a0)
         ; Disarmed bare-handed Linda!
         move.w  #SPR_LINDA_IDLE_R,d0
         cmpi.w  #EST_WALK,d5
+        beq.s   .lb_wk
+        cmpi.w  #EST_DOOR_EXIT,d5
         bne.s   .l1
-        move.w  EN_ANIM(a0),d0
+.lb_wk: move.w  EN_ANIM(a0),d0
         lsr.w   #3,d0
         andi.w  #3,d0
         add.w   d0,d0
@@ -609,8 +664,10 @@ ed_lp:  tst.w   EN_ACTIVE(a0)
 .lw_has:
         move.w  #SPR_LINDA_WHIP_WALK0_R,d0
         cmpi.w  #EST_WALK,d5
+        beq.s   .lw_wk
+        cmpi.w  #EST_DOOR_EXIT,d5
         bne.s   .l1
-        move.w  EN_ANIM(a0),d0
+.lw_wk: move.w  EN_ANIM(a0),d0
         lsr.w   #3,d0
         andi.w  #3,d0
         add.w   d0,d0

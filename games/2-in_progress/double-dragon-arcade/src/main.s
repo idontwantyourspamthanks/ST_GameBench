@@ -323,7 +323,13 @@ audio_ok:       dc.w 0
 split_active:   dc.w 0
 split_latched:  dc.w 0
 vbl_tick_cnt:   dc.w 0
+sim_ticks:      dc.w 1
 flip_pend:      dc.w 0
+flip_req:       dc.w 0
+flip_armed:     dc.w 0
+flip_win_closed: dc.w 0
+wall_dirty_mask: dc.w 0
+door_dirty_mask: dc.w 0
 back_buf_idx:   dc.w 0
 back_disp_addr: dc.l 0
 front_disp_addr: dc.l 0

@@ -661,9 +661,9 @@ mix_mono_replace:
         cmp.w   d5,d6
         bhs.w   .mmr_sl
 
-        ; Adaptive sample rate: low/mid notes (step_int < 2, f < 260 Hz -> 12+ harmonics < Nyquist)
-        ; use fast 2x paired stepping (saves ~5,500 cyc/VBL!); high screaming leads use full 12.5 kHz 1x!
-        cmpi.w  #2,d3
+        ; Adaptive sample rate: notes below C5 (step_int < 4, f < 523 Hz -> 6..12+ harmonics < Nyquist)
+        ; use fast 2x paired stepping (saves ~4,500 cyc/VBL!); screaming high leads use full 12.5 kHz 1x!
+        cmpi.w  #4,d3
         bge.w   .mmr_1x
         add.w   d1,d1                   ; d1 = 2 * step_frac
         addx.w  d3,d3                   ; d3 = 2 * step_int
@@ -860,7 +860,10 @@ mix_mono_add:
 .mma_rt:
         rts
 .mma_sl:
-        moveq   #124,d7
+        ; Fast 2x paired loop-wrap path (62 pairs + 1 = 125 samples -> 2x faster on loop boundaries!)
+        add.w   d1,d1                   ; d1 = 2 * step_frac
+        addx.w  d3,d3                   ; d3 = 2 * step_int
+        moveq   #61,d7                  ; 62 pairs (124 samples)
 .mma_sp:
         cmp.w   d5,d2
         blo.s   .mma_ok
@@ -878,9 +881,31 @@ mix_mono_add:
         move.b  (a0,d2.w),d4
         move.b  (a2,d4.w),d6
         add.b   d6,(a3)+
+        add.b   d6,(a3)+
         add.w   d1,d0
         addx.w  d3,d2
         dbra    d7,.mma_sp
+        ; 125th sample (single step)
+        cmp.w   d5,d2
+        blo.s   .mma_l1
+        move.l  CH_LOOP_LEN(a1),d6
+        beq.s   .mma_end
+        sub.w   d5,d2
+        movea.l CH_LOOP_PTR(a1),a0
+        move.l  a0,CH_SAMP_PTR(a1)
+        move.l  d6,d5
+        move.l  d6,CH_SAMP_LEN(a1)
+        cmp.w   d5,d2
+        blo.s   .mma_l1
+        moveq   #0,d2
+.mma_l1:
+        move.b  (a0,d2.w),d4
+        move.b  (a2,d4.w),d6
+        add.b   d6,(a3)+
+        move.w  CH_STEP_FRAC(a1),d1
+        move.w  CH_STEP_INT(a1),d3
+        add.w   d1,d0
+        addx.w  d3,d2
         move.w  d0,CH_POS_FRAC(a1)
         move.w  d2,CH_POS_INT(a1)
         rts

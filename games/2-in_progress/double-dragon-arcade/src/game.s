@@ -34,6 +34,7 @@ game_start_mission1:
         bsr.w   update_debug_block
         move.w  #1,split_active
         bsr.w   ste_request_flip
+        move.w  #1,sim_ticks            ; start Mission 1 on a clean single tick
         tst.w   audio_ok
         beq.s   .gs_ret
         moveq   #1,d0                   ; Song 1 = cmd $09 (Mission 1 - City Slums, exact arcade $835e[0]!)
@@ -93,12 +94,14 @@ game_run_loop:
         bsr.w   ste_wait_vbl
         bra.w   .main_lp
 .not_paused:
-
+        ; Fixed-timestep 50 Hz VBL simulation loop (runs 1..3 ticks to match elapsed VBLs!)
+        ; Guarantees 100% constant walk speed, enemy speed, jump arc, and timer regardless of render FPS!
+.sim_lp:
         ; Brief hitstop freeze for juicy arcade impact!
         tst.w   hitstop_frames
         beq.s   .no_hs
         subq.w  #1,hitstop_frames
-        bra.w   .do_render
+        bra.w   .sim_nxt
 .no_hs:
         ; Mission timer tick (1s = 50 VBLs)
         subq.w  #1,time_tick
@@ -112,6 +115,16 @@ game_run_loop:
         bsr.w   player_update
         bsr.w   wave_update
         bsr.w   enemies_update
+
+        ; Advance Screen 4 double-door sequence at locked 50 Hz: CLOSED -> HALF -> OPEN -> HALF -> CLOSED!
+        tst.w   door_anim_timer
+        beq.s   .no_dat
+        addq.w  #1,door_anim_timer
+        cmpi.w  #67,door_anim_timer
+        blo.s   .no_dat
+        clr.w   door_anim_timer
+        bsr.w   render_close_door
+.no_dat:
 
         ; Smooth vertical camera tracking on ground p1_y ONLY (never bounces on jump!)
         move.w  p1_y(pc),d0
@@ -143,7 +156,7 @@ game_run_loop:
         ; Never teleports when finishing a wave (standing still or moving left keeps cam_x rock-solid,
         ; and moving right glides smoothly at max +3 px/frame without overshooting the next wave lock!).
         tst.w   wave_active
-        bne.w   .do_render
+        bne.w   .sim_nxt
         btst    #DIR_RIGHT,p1_dir
         bne.s   .cam_chk
         move.w  p1_state(pc),d0
@@ -152,13 +165,13 @@ game_run_loop:
         cmpi.w  #PST_JUMPKICK,d0
         beq.s   .cam_jv
         cmpi.w  #PST_HEADBUTT,d0
-        bne.w   .do_render
+        bne.w   .sim_nxt
         tst.w   p1_facing
-        bne.w   .do_render
+        bne.w   .sim_nxt
         bra.s   .cam_chk
 .cam_jv:
         tst.w   p1_vx
-        ble.w   .do_render
+        ble.w   .sim_nxt
 .cam_chk:
         move.w  p1_x(pc),d0
         subi.w  #130,d0                 ; desired camera X (Billy around left-third of screen)
@@ -178,29 +191,25 @@ game_run_loop:
         move.w  d1,d0
 .cam_diff:
         sub.w   cam_x(pc),d0            ; diff = target - cam_x
-        ble.w   .do_render
-        cmpi.w  #3,d0                   ; cap smooth catch-up glide to +3 px/frame (ZERO teleport!)
+        ble.s   .sim_nxt
+        cmpi.w  #3,d0                   ; cap smooth catch-up glide to +3 px/tick (ZERO teleport!)
         ble.s   .cam_add
         moveq   #3,d0
 .cam_add:
         add.w   d0,cam_x
+
+.sim_nxt:
+        clr.b   p1_btn_edge             ; edge presses fire once per rendered frame (never double-trigger!)
+        cmpi.w  #MODE_PLAY,game_mode
+        bne.s   .do_render
+        subq.w  #1,sim_ticks
+        bgt.w   .sim_lp
 
 .do_render:
         ; 1. Restore previous sprites on back buffer (keeps cached HUD intact if unchanged!)
         bsr.w   render_restore_dirty
         bsr.w   hud_refresh
 
-        ; Advance Screen 4 double-door sequence: CLOSED -> HALF -> OPEN -> HALF -> CLOSED!
-        tst.w   door_anim_timer
-        beq.s   .no_dat
-        tst.w   hitstop_frames
-        bne.s   .no_dat
-        addq.w  #1,door_anim_timer
-        cmpi.w  #67,door_anim_timer
-        blo.s   .no_dat
-        clr.w   door_anim_timer
-        bsr.w   render_close_door
-.no_dat:
         ; 2. Queue all sprites for this frame BEFORE deciding whether HUD needs redraw
         tst.w   door_opened
         beq.s   .no_door
@@ -213,8 +222,8 @@ game_run_loop:
         bhs.s   .dr_q
         move.w  #SPR_DOOR_OPEN,d0
 .dr_q:  move.w  #568,d1
-        move.w  #176,d2
-        move.w  #-8,d3                  ; draw_y = 176 - (-8) = 184
+        move.w  #182,d2                 ; door threshold sort_y=182: hides Linda while inside (y<=182), behind street (y>182)!
+        move.w  #-2,d3                  ; draw_y = 182 - (-2) = 184 (exact 112..192 doorway span)
         bsr.w   render_queue_sprite
 .no_door:
         bsr.w   weapons_draw

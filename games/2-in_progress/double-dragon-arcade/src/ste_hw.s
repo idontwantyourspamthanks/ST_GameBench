@@ -18,7 +18,7 @@ blt_go_fast:
         move.b  #$c0,BLT_CTRL.w
         rts
 
-; Chunked HOG Blitter launch in <=16-line slices (each <=256 words = <=0.256 ms << 0.50 ms IKBD ACIA!)
+; Chunked HOG Blitter launch in <=16-line slices (each <=320 words = <=0.320 ms << 0.50 ms IKBD ACIA!)
 ; Blitter auto-advances BLT_SADDR/BLT_DADDR between slices, so IKBD IRQs service cleanly between bursts!
 ; In: d5.w = total y_lines (>0)
 blt_go_safe_y:
@@ -99,7 +99,7 @@ ste_install_hw:
         ; Install vectors & MFP masks (enable Timer B + IKBD only)
         clr.b   MFP_TBCR.w
         move.l  #vbl_handler,$70.w
-        move.l  #tb_hud_split,$120.w
+        move.l  #tb_end_active,$120.w
         move.l  #ikbd_handler,$118.w
         move.b  #$01,MFP_IERA.w         ; Timer B enable
         move.b  #$01,MFP_IMRA.w
@@ -139,34 +139,61 @@ ste_restore_hw:
         rts
 
 ; ============================================================================
-; VBL Handler (50 Hz)
+; VBL Handler (50 Hz) + Scanline-296 Safe HW_SCR Flip Latch
+;   On real Atari STE / cycle-exact Hatari, the Shifter reloads HW_SCR_HI/MID/LO
+;   at HBL 310 cycle 48 (3 scanlines before VBL!). Writing HW_SCR_MID auto-zeroes
+;   HW_SCR_LO, so writing HW_SCR from main-loop code near line 310 races the
+;   Shifter reload and corrupts the low byte (wrapping the screen!).
+;   Fix: HW_SCR is ONLY ever written inside tb_flip_latch (Scanline ~296, 14 lines
+;   before line 310) or vbl_handler (Scanline 0, 310 lines before line 310)!
 ; ============================================================================
 vbl_handler:
         movem.l d0-d2/a0-a1,-(a7)
+        clr.b   MFP_TBCR.w
+        clr.w   flip_win_closed         ; Scanline 0..304 safe window open!
         addq.l  #1,dbg_vbl_cnt
         addq.w  #1,vbl_tick_cnt
 
-        ; Latch pending double-buffer flip
-        ; Note: HW_SCR_HI/MID/LO was already written atomically in ste_request_flip BEFORE this VBL,
-        ; so the STE Shifter has JUST reloaded the new front buffer at the start of this VBL!
-        ; Now write matching HW_HSCROLL/HW_LINEWID during top border and release the old front buffer.
-        tst.w   flip_pend
-        beq.s   .vh_noflip
-        clr.w   flip_pend
+        ; 1. If HW_SCR was safely armed before Scanline 305 (or at previous VBL), the Shifter
+        ;    has JUST reloaded back_disp_addr at Scanline 310! Complete the flip now.
+        tst.w   flip_armed
+        beq.s   .vh_chk_late
+        clr.w   flip_armed
         move.l  back_disp_addr(pc),front_disp_addr
         move.b  back_fine_x(pc),front_fine_x
         move.b  back_linewid(pc),front_linewid
         eori.w  #1,back_buf_idx
-.vh_noflip:
+        clr.w   flip_pend
+        bra.s   .vh_disp
 
-        ; Set display params for top of frame (zero Timer B splits -> full 320x200!)
-        clr.b   MFP_TBCR.w
+.vh_chk_late:
+        ; 2. If a flip request arrived in the Scanline 305..312 danger zone, write
+        ;    HW_SCR safely right here at Scanline 0 (310 lines before next reload!).
+        tst.w   flip_req
+        beq.s   .vh_disp
+        clr.w   flip_req
+        move.l  back_disp_addr(pc),d0
+        move.l  d0,d1
+        swap    d1
+        move.b  d1,HW_SCR_HI.w
+        move.l  d0,d1
+        lsr.w   #8,d1
+        move.b  d1,HW_SCR_MID.w
+        move.b  d0,HW_SCR_LO.w
+        move.w  #1,flip_armed
+
+.vh_disp:
         tst.w   split_active
         beq.s   .vh_title
 
         ; Active playfield: apply matching STE HSCROLL/LINEWID + palette during VBL top border
         move.b  front_fine_x(pc),HW_HSCROLL.w
         move.b  front_linewid(pc),HW_LINEWID.w
+
+        ; Arm Timer B Event Count mode to fire at end of display line 199 (Scanline 262)
+        move.l  #tb_end_active,$120.w
+        move.b  #199,MFP_TBDR.w
+        move.b  #8,MFP_TBCR.w
 
         lea     m1_pal(pc),a0
         lea     HW_PAL.w,a1
@@ -212,9 +239,21 @@ vbl_handler:
         movem.l (a7)+,d0-d2/a0-a1
         rte
 
-; Stub Timer B handler (Timer B is off; full 320x200 playfield has zero raster splits!)
-tb_hud_split:
+; Timer B stage 1 (Scanline 262 = end of active display line 199):
+; Chain a 2.75 ms (/50 * 135 = 42.9 scanlines) delay to close the safe HW_SCR write window
+; at Scanline ~305 (5 full scanlines = 2,560 cycles BEFORE Scanline 310 cycle 48 reload!).
+tb_end_active:
         clr.b   MFP_TBCR.w
+        move.l  #tb_close_window,$120.w
+        move.b  #140,MFP_TBDR.w
+        move.b  #4,MFP_TBCR.w           ; Delay mode /50 -> ~2.848 ms (~Scanline 306.5, 3.5 lines before 310!)
+        bclr.b  #0,MFP_ISRA.w
+        rte
+
+; Timer B stage 2 (Scanline ~305): close safe HW_SCR window so main loop can NEVER race Scanline 310!
+tb_close_window:
+        clr.b   MFP_TBCR.w
+        move.w  #1,flip_win_closed
         bclr.b  #0,MFP_ISRA.w
         rte
 
@@ -223,14 +262,18 @@ ste_wait_vbl:
 .wv:    tst.w   vbl_tick_cnt
         beq.s   .wv
         clr.w   vbl_tick_cnt
+        move.w  #1,sim_ticks
         rts
 
-; Atomically program HW_SCR_HI/MID/LO for the next VBL and wait until VBL latches it!
-; Because HW_SCR_HI/MID/LO takes effect at the NEXT VBL reload, when ste_wait_flip returns,
-; the STE Shifter is 100% scanning the new front buffer and the old front buffer is off-screen!
+; Request tear-free, race-free VBL double-buffer flip!
+; If Scanline < 305 (flip_win_closed == 0), writes HW_SCR immediately (full 305-line 1-VBL budget!).
+; If Scanline >= 305 (danger zone), defers HW_SCR write to vbl_handler (Scanline 0) -> 0% race!
 ste_request_flip:
         move.w  sr,-(a7)
         move.w  #$2700,sr
+        move.w  #1,flip_pend
+        tst.w   flip_win_closed
+        bne.s   .srf_defer
         move.l  back_disp_addr(pc),d0
         move.l  d0,d1
         swap    d1
@@ -239,12 +282,27 @@ ste_request_flip:
         lsr.w   #8,d1
         move.b  d1,HW_SCR_MID.w
         move.b  d0,HW_SCR_LO.w
-        move.w  #1,flip_pend
+        move.w  #1,flip_armed
+        bra.s   .srf_go
+.srf_defer:
+        move.w  #1,flip_req
+.srf_go:
         move.w  (a7)+,sr
 ste_wait_flip:
 .wf:    tst.w   flip_pend
         bne.s   .wf
+        move.w  sr,-(a7)
+        move.w  #$2700,sr
+        move.w  vbl_tick_cnt(pc),d0
         clr.w   vbl_tick_cnt
+        move.w  (a7)+,sr
+        tst.w   d0
+        bgt.s   .wf_ok
+        moveq   #1,d0
+.wf_ok: cmpi.w  #3,d0
+        ble.s   .wf_st
+        moveq   #3,d0
+.wf_st: move.w  d0,sim_ticks
         rts
 
 ; Silence YM2149 safely (single-byte writes to $ff8800/$ff8802)

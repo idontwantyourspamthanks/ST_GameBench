@@ -270,6 +270,8 @@ def main() -> None:
     wave_act_sym = syms.get("wave_active")
     p1_x_sym = syms.get("p1_x")
     p1_y_sym = syms.get("p1_y")
+    p1_z_sym = syms.get("p1_z")
+    p1_vz_sym = syms.get("p1_vz")
     p1_hp_sym = syms.get("p1_hp")
     p1_state_sym = syms.get("p1_state")
     p1_invuln_sym = syms.get("p1_invuln")
@@ -342,13 +344,35 @@ def main() -> None:
         assert hud_info["hud_nonblack_ratio"] > 0.50, f"Top band has black bar instead of overlaid HUD: {hud_info}"
         assert hud_info["bot_hud_nonblack_ratio"] > 0.50, f"Bottom band has black bar instead of overlaid HUD: {hud_info}"
 
-        # 3. Scroll FPS test (hold Right) + Vertical Scroll test (Up vs Down)
-        fps_scroll, d_s0, d_s1 = measure_fps(h, dbg_addr, seconds=1.8, hold_key="Right")
+        # 3. Scroll FPS + Constant Walk Speed test (hold Right across 50/25 fps transitions!)
+        # Verify fixed-timestep 50 Hz VBL accumulator keeps dx/VBL locked at ~2.00 px/VBL!
+        ws_samples = []
+        key_down(h, "Right")
+        try:
+            time.sleep(0.15)  # let IKBD register keydown before sampling steady-state walk
+            ws_samples.append(read_dbg(h, dbg_addr))
+            for _ in range(3):
+                time.sleep(0.32)
+                ws_samples.append(read_dbg(h, dbg_addr))
+        finally:
+            key_up(h, "Right")
+        d_s0 = ws_samples[0]
+        d_s1 = ws_samples[-1]
+        fps_scroll = round(50.0 * (d_s1["frame_cnt"] - d_s0["frame_cnt"]) / max(1, d_s1["vbl_cnt"] - d_s0["vbl_cnt"]), 2)
         scroll_dx = d_s1["cam_x"] - d_s0["cam_x"]
+        # Measure px/VBL across each 0.32s steady-state slice before hitting Wave 1 lock (cam_x < 155)
+        ws_rates = []
+        for sa, sb in zip(ws_samples, ws_samples[1:]):
+            dv = sb["vbl_cnt"] - sa["vbl_cnt"]
+            if dv >= 6 and sb["cam_x"] < 155 and sb["enemy_cnt"] == 0:
+                ws_rates.append(round((sb["p1_x"] - sa["p1_x"]) / dv, 2))
         metrics["fps_scroll"] = fps_scroll
         metrics["scroll_cam_dx"] = scroll_dx
-        print(f"SCROLL: cam_x {d_s0['cam_x']} -> {d_s1['cam_x']} (dx={scroll_dx}) fps_scroll={fps_scroll}")
+        metrics["walk_speed_px_per_vbl"] = ws_rates
+        print(f"SCROLL: cam_x {d_s0['cam_x']} -> {d_s1['cam_x']} (dx={scroll_dx}) fps_scroll={fps_scroll} px/vbl={ws_rates}")
         assert scroll_dx > 20, f"Expected camera to scroll right, dx={scroll_dx}"
+        assert len(ws_rates) >= 2, f"Expected >=2 pre-wave walk speed slices, got {ws_rates}"
+        assert min(ws_rates) >= 1.65 and max(ws_rates) <= 2.35, f"Walk speed unstable across FPS changes! px/vbl={ws_rates}"
 
         # Vertical scroll: walk Billy Up then Down and verify cam_y tracks smoothly!
         key_down(h, "Up")
@@ -672,6 +696,56 @@ def main() -> None:
         # 7. Wave 2 (VW Beetle / Linda) & Wave 3 (Abobo wall break)
         if base_delta is not None and all(v is not None for v in (enemies_sym, cam_x_sym, cam_lock_sym, wave_idx_sym, wave_act_sym, p1_x_sym, p1_y_sym)):
             e_addr = base_delta + enemies_sym
+            # 6a. Mid-air hit landing check: getting punched while jumping MUST knock Billy down
+            #     cleanly to p1_z == 0 at his proper ground p1_y (never stuck floating in PST_HURT!).
+            if all(v is not None for v in (p1_z_sym, p1_vz_sym, p1_state_sym, p1_invuln_sym)):
+                if game_paused_sym is not None:
+                    write_w(h, base_delta + game_paused_sym, 1)
+                for i in range(1, 4):
+                    write_w(h, e_addr + i * 48, 0)
+                write_w(h, base_delta + wave_act_sym, 1)
+                write_w(h, base_delta + cam_x_sym, 160)
+                write_w(h, base_delta + p1_x_sym, 280)
+                write_w(h, base_delta + p1_y_sym, 218)
+                write_w(h, base_delta + p1_z_sym, 20)     # mid-jump!
+                write_w(h, base_delta + p1_vz_sym, 2)
+                write_w(h, base_delta + p1_state_sym, PST_JUMP)
+                write_w(h, base_delta + p1_invuln_sym, 0)
+                if p1_hp_sym is not None:
+                    write_w(h, base_delta + p1_hp_sym, 100)
+                # Place Williams (slot 0) right next to Billy on his exact hit frame (EST_ATTACK=3, timer=3)
+                write_w(h, e_addr + 0, 1)      # EN_ACTIVE
+                write_w(h, e_addr + 2, 0)      # ETYPE_WILLIAMS
+                write_w(h, e_addr + 4, 304)    # EN_X (24 px away)
+                write_w(h, e_addr + 6, 218)    # EN_Y
+                write_w(h, e_addr + 8, 0)      # EN_Z
+                write_w(h, e_addr + 18, 3)     # EST_ATTACK
+                write_w(h, e_addr + 20, 1)     # facing left
+                write_w(h, e_addr + 22, 3)     # EN_TIMER = 3 -> hits on next tick (timer == 4)!
+                write_w(h, e_addr + 28, 200)
+                if game_paused_sym is not None:
+                    write_w(h, base_delta + game_paused_sym, 0)
+                saw_kb = False
+                t_air = time.monotonic() + 2.5
+                d_land = None
+                while time.monotonic() < t_air:
+                    d_land = read_dbg(h, dbg_addr, wait=0.04)
+                    if d_land["p1_st"] in (11, 12, 13):  # PST_KNOCKBACK / LYING / GETUP
+                        saw_kb = True
+                    if saw_kb and d_land["p1_st"] == PST_IDLE and d_land["p1_z"] == 0:
+                        break
+                    time.sleep(0.03)
+                metrics["air_hit_land"] = {
+                    "saw_kb": saw_kb,
+                    "final_st": d_land["p1_st"] if d_land else -1,
+                    "final_z": d_land["p1_z"] if d_land else -1,
+                    "final_y": d_land["p1_y"] if d_land else -1,
+                }
+                print(f"AIR HIT LAND: {metrics['air_hit_land']}")
+                assert saw_kb, f"Mid-air hit did not trigger knockback! {metrics['air_hit_land']}"
+                assert d_land is not None and d_land["p1_z"] == 0, f"Billy stuck floating after mid-air hit! {metrics['air_hit_land']}"
+                assert d_land["p1_y"] == 218, f"Billy landed at wrong Y after mid-air hit! {metrics['air_hit_land']}"
+
             # 6b. Post-wave anti-teleport check: finish Wave 1 with Billy far right (cam_x + 240)
             #     and walk Left -> cam_x MUST NOT teleport (dx == 0), then walk Right -> smooth glide!
             if game_paused_sym is not None:
@@ -718,7 +792,9 @@ def main() -> None:
             assert d_pw1["p1_x"] < 395, f"Billy failed to walk left smoothly after wave clear! {metrics['post_wave_scroll']}"
             assert 2 <= pw_right_cam_dx <= 60, f"Camera teleported or stalled on right walk! {metrics['post_wave_scroll']}"
 
-            # Advance to Wave 2 (cam=440)
+            # Advance to Wave 2 (cam=440) atomically under game_paused so door_anim_timer starts cleanly!
+            if game_paused_sym is not None:
+                write_w(h, base_delta + game_paused_sym, 1)
             for i in range(4):
                 write_w(h, e_addr + i * 48, 0)
             write_w(h, base_delta + wave_act_sym, 0)
@@ -733,7 +809,9 @@ def main() -> None:
                 write_w(h, base_delta + p1_state_sym, 0)
             if p1_invuln_sym is not None:
                 write_w(h, base_delta + p1_invuln_sym, 150)
-            time.sleep(0.55)
+            if game_paused_sym is not None:
+                write_w(h, base_delta + game_paused_sym, 0)
+            time.sleep(0.42)
             w2 = read_dbg(h, dbg_addr)
             door_val = (
                 struct.unpack(">H", dump_bytes(h, base_delta + door_opened_sym, 2, wait=0.15))[0]

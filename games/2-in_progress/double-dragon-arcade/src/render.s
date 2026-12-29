@@ -43,6 +43,10 @@ render_init_map:
         move.l  hud_save1_ptr(pc),hud_save_ptr+4
         clr.w   back_buf_idx
         clr.w   flip_pend
+        clr.w   flip_req
+        clr.w   flip_armed
+        clr.w   wall_dirty_mask
+        clr.w   door_dirty_mask
         clr.w   wall_broken
         clr.w   door_opened
         move.b  #$ff,hud_dirty_flag
@@ -130,9 +134,8 @@ render_break_wall:
         move.w  d7,(a4,d0.l)            ; patch live map!
         dbra    d4,.rbw_lp
 
-        ; Force clean recenter of both BUF0 & BUF1 next frame (instant visible hole!)
-        clr.w   buf_valid
-        clr.w   buf_valid+2
+        ; Incremental patch on both BUF0 & BUF1 next render (12 tiles vs 336 -> ZERO hitch!)
+        move.w  #3,wall_dirty_mask
 .rbw_done:
         movem.l (a7)+,d0-d7/a0-a6
         rts
@@ -162,8 +165,7 @@ render_open_door:
         move.w  d7,(a4,d0.l)            ; patch live map!
         dbra    d4,.rod_lp
 
-        clr.w   buf_valid
-        clr.w   buf_valid+2
+        move.w  #3,door_dirty_mask
 .rod_done:
         movem.l (a7)+,d0-d7/a0-a6
         rts
@@ -192,8 +194,7 @@ render_close_door:
         move.w  (a2)+,(a4,d0.l)         ; restore closed-door tile!
         dbra    d4,.rcd_lp
 
-        clr.w   buf_valid
-        clr.w   buf_valid+2
+        move.w  #3,door_dirty_mask
 .rcd_done:
         movem.l (a7)+,d0-d7/a0-a6
         rts
@@ -296,13 +297,20 @@ render_update_scroll:
         movem.w (a7)+,d0/d3-d7
         addq.w  #1,d6
         dbra    d3,.il_r
-        bra.s   .fin
+        bra.w   .fin
 .inc_r: move.w  d4,d7
         addi.w  #20,d7                  ; rightmost entering column
         bra.s   .il_c
 
 .rc:    lea     buf_valid(pc),a0
         move.w  #1,(a0,d1.w)
+        move.w  back_buf_idx(pc),d7
+        move.w  wall_dirty_mask(pc),d6
+        bclr    d7,d6
+        move.w  d6,wall_dirty_mask
+        move.w  door_dirty_mask(pc),d6
+        bclr    d7,d6
+        move.w  d6,door_dirty_mask
         lea     buf_hud_drawn(pc),a0
         clr.w   (a0,d1.w)
         lea     hud_dirty_cnt(pc),a0
@@ -330,7 +338,57 @@ render_update_scroll:
         addq.w  #1,d6
         dbra    d3,.rc_r
 
-.fin:   move.w  back_buf_idx(pc),d1
+.fin:   ; Apply any pending incremental door/wall tile patches on back_buf_idx (12..15 tiles -> 0 hitch!)
+        move.w  back_buf_idx(pc),d0
+        move.w  door_dirty_mask(pc),d1
+        btst    d0,d1
+        beq.s   .fin_w
+        bclr    d0,d1
+        move.w  d1,door_dirty_mask
+        move.w  door_patch_cnt(pc),d3
+        beq.s   .fin_w
+        subq.w  #1,d3
+        movea.l door_patch_ptr(pc),a3
+.fin_dl:
+        move.w  (a3)+,d5                ; tx
+        move.w  (a3)+,d6                ; ty
+        addq.l  #2,a3                   ; skip tile_id (read live from map_data_ptr!)
+        move.w  d5,d7
+        sub.w   d4,d7
+        bmi.s   .fin_dn
+        cmpi.w  #20,d7
+        bgt.s   .fin_dn
+        movem.w d0/d3-d4,-(a7)
+        bsr.w   blit_tile_xy
+        movem.w (a7)+,d0/d3-d4
+.fin_dn:
+        dbra    d3,.fin_dl
+.fin_w:
+        move.w  wall_dirty_mask(pc),d1
+        btst    d0,d1
+        beq.s   .fin_st
+        bclr    d0,d1
+        move.w  d1,wall_dirty_mask
+        move.w  wall_patch_cnt(pc),d3
+        beq.s   .fin_st
+        subq.w  #1,d3
+        movea.l wall_patch_ptr(pc),a3
+.fin_wl:
+        move.w  (a3)+,d5                ; tx
+        move.w  (a3)+,d6                ; ty
+        addq.l  #2,a3
+        move.w  d5,d7
+        sub.w   d4,d7
+        bmi.s   .fin_wn
+        cmpi.w  #20,d7
+        bgt.s   .fin_wn
+        movem.w d0/d3-d4,-(a7)
+        bsr.w   blit_tile_xy
+        movem.w (a7)+,d0/d3-d4
+.fin_wn:
+        dbra    d3,.fin_wl
+.fin_st:
+        move.w  back_buf_idx(pc),d1
         add.w   d1,d1
         lea     buf_tx(pc),a0
         move.w  d4,(a0,d1.w)
@@ -509,7 +567,11 @@ draw_sprite_1to1:
         move.w  d2,d1
         move.w  d5,d2                   ; d0=sx, d1=sy, d2=w_words, d3=h_lines
         move.w  d5,spr_stride_w
-        move.w  #$000f,spr_plane_mask
+        moveq   #$000f,d5
+        cmpi.w  #SPR_GO_ARROW*16,d0
+        bne.s   .ds_pm
+        moveq   #$0009,d5               ; GO arrow uses only colors 1 & 8 (planes 0 & 3 -> 2x faster!)
+.ds_pm: move.w  d5,spr_plane_mask
         bra.s   draw_raw_masked_inner
 .ds_oob:
         movem.l (a7)+,d0-d7/a0-a6
@@ -644,10 +706,13 @@ draw_raw_masked_inner:
         move.w  d0,spr_s_start
         move.w  d5,spr_n_reads
 
-        ; dst_addr = back_disp_addr + sy * HW_STRIDE + d_first * 8
+        ; dst_addr = back_disp_addr + sy * HW_STRIDE + d_first * 8 (zero-mulu LUT!)
         movea.l back_disp_addr(pc),a3
+        moveq   #0,d0
         move.w  spr_sy(pc),d0
-        mulu.w  #HW_STRIDE,d0
+        add.w   d0,d0
+        lea     y_mul_176(pc),a1
+        move.w  (a1,d0.w),d0
         adda.l  d0,a3
         move.w  d4,d0
         lsl.w   #3,d0
@@ -928,6 +993,20 @@ render_sync_hud_before:
         movem.l d6-d7/a4-a6,-(a7)
         lea     buf_hud_x(pc),a1
         move.w  (a1,d1.w),d6            ; old_cam_x
+        ; Check if fast horizontal-scroll HP cleanse applies (same cam_y and 0 <= cam_x - old_cam_x <= 16):
+        ; Both HP bars are 100% opaque 64x10 boxes, so the new bar completely overwrites cols +1..+3!
+        clr.w   cln_hp_fast
+        move.w  cam_x(pc),d7
+        sub.w   d6,d7
+        bmi.s   .cl_hpd
+        cmpi.w  #16,d7
+        bgt.s   .cl_hpd
+        lea     buf_hud_y(pc),a1
+        move.w  cam_y(pc),d7
+        cmp.w   (a1,d1.w),d7
+        bne.s   .cl_hpd
+        move.w  #1,cln_hp_fast
+.cl_hpd:
         move.w  d6,d7
         andi.w  #15,d7
         sne     d7
@@ -972,32 +1051,43 @@ render_sync_hud_before:
         moveq   #0,d1
         moveq   #5,d2
         moveq   #8,d3
-        bsr.w   cleanse_hud_rect        ; Top-Left ("1P 000000")
+        bsr.w   cleanse_hud_rect        ; Top-Left ("1P  000000")
         moveq   #7,d0
         moveq   #0,d1
         moveq   #4,d2
         moveq   #16,d3
-        bsr.s   cleanse_hud_rect        ; Top-Mid ("HI 20000" + "TIME 99")
+        bsr.w   cleanse_hud_rect        ; Top-Mid ("HI 20000" + "TIME 99")
         moveq   #13,d0
         moveq   #0,d1
         moveq   #1,d2
         moveq   #8,d3
-        bsr.s   cleanse_hud_rect        ; Top-Right Row 0 ("2P")
+        bsr.w   cleanse_hud_rect        ; Top-Right Row 0 ("2P")
         moveq   #18,d0
         moveq   #0,d1
         moveq   #1,d2
         moveq   #8,d3
-        bsr.s   cleanse_hud_rect        ; Top-Right Row 0 ("0")
+        bsr.w   cleanse_hud_rect        ; Top-Right Row 0 ("0")
         moveq   #13,d0
         moveq   #8,d1
         moveq   #6,d2
         moveq   #8,d3
-        bsr.s   cleanse_hud_rect        ; Top-Right Row 1 ("INSERT COIN")
+        bsr.w   cleanse_hud_rect        ; Top-Right Row 1 ("INSERT COIN")
         moveq   #0,d0
         move.w  #184,d1
         moveq   #2,d2
         moveq   #16,d3
-        bsr.s   cleanse_hud_rect        ; Bot-Left Face+Lives
+        bsr.w   cleanse_hud_rect        ; Bot-Left Face+Lives (also covers col 2 when cln_xadd=1!)
+        tst.w   cln_hp_fast
+        beq.s   .cl_bl_f
+        tst.w   cln_xadd
+        bne.s   .cl_bm                  ; col 2 already cleansed by Face+xadd, cols 3..5 overwritten by opaque HP bar!
+        moveq   #2,d0
+        move.w  #188,d1
+        moveq   #1,d2
+        moveq   #10,d3
+        bsr.w   cleanse_hud_rect        ; Only uncovered left col 2!
+        bra.s   .cl_bm
+.cl_bl_f:
         moveq   #2,d0
         move.w  #188,d1
         moveq   #4,d2
@@ -1007,17 +1097,28 @@ render_sync_hud_before:
         addq.w  #1,d0                   ; col 2 already cleansed by Face+xadd!
         subq.w  #1,d2
 .cl_blh:
-        bsr.s   cleanse_hud_rect        ; Bot-Left HP
-        moveq   #7,d0
+        bsr.w   cleanse_hud_rect        ; Bot-Left HP
+.cl_bm: moveq   #7,d0
         move.w  #190,d1
         moveq   #4,d2
         moveq   #8,d3
-        bsr.s   cleanse_hud_rect        ; Bot-Mid ("CREDIT 1")
+        bsr.w   cleanse_hud_rect        ; Bot-Mid ("CREDIT 1")
         moveq   #13,d0
         move.w  #184,d1
         moveq   #2,d2
         moveq   #16,d3
-        bsr.s   cleanse_hud_rect        ; Bot-Right Face+Lives
+        bsr.w   cleanse_hud_rect        ; Bot-Right Face+Lives (also covers col 15 when cln_xadd=1!)
+        tst.w   cln_hp_fast
+        beq.s   .cl_br_f
+        tst.w   cln_xadd
+        bne.s   .cl_end                 ; col 15 already cleansed by Face+xadd, cols 16..18 overwritten by opaque HP bar!
+        moveq   #15,d0
+        move.w  #188,d1
+        moveq   #1,d2
+        moveq   #10,d3
+        bsr.w   cleanse_hud_rect        ; Only uncovered left col 15!
+        bra.s   .cl_end
+.cl_br_f:
         moveq   #15,d0
         move.w  #188,d1
         moveq   #4,d2
@@ -1027,7 +1128,8 @@ render_sync_hud_before:
         addq.w  #1,d0                   ; col 15 already cleansed by Face+xadd!
         subq.w  #1,d2
 .cl_brh:
-        bsr.s   cleanse_hud_rect        ; Bot-Right HP
+        bsr.w   cleanse_hud_rect        ; Bot-Right HP
+.cl_end:
 
         movem.l (a7)+,d6-d7/a4-a6
 .rsh_ret:
@@ -1125,6 +1227,7 @@ y_mul_176:
 cln_old_tx: dc.w 0
 cln_old_y:  dc.w 0
 cln_xadd:   dc.w 0
+cln_hp_fast: dc.w 0
 
 ; Composite transparent Top (0..15) & Bottom (184..199) arcade HUD directly over playfield!
 ; Skips completely (0 cycles!) if back_buf_idx already has the exact up-to-date HUD stamped.
@@ -1370,14 +1473,25 @@ hud_blit_chunk:
         move.b  #4,BLT_OP.w
         move.w  d7,BLT_XCNT.w           ; preserved across all 4 planes!
         movea.l a3,a1
-        moveq   #3,d6
-.hbc_mp:
         move.l  a4,BLT_SADDR.w
         move.l  a1,BLT_DADDR.w
         move.w  d3,BLT_YCNT.w
-        move.b  #$c0,BLT_CTRL.w         ; inline fast HOG (<=96 words = <=0.096 ms!)
+        move.b  #$c0,BLT_CTRL.w
         addq.l  #2,a1
-        dbra    d6,.hbc_mp
+        move.l  a4,BLT_SADDR.w
+        move.l  a1,BLT_DADDR.w
+        move.w  d3,BLT_YCNT.w
+        move.b  #$c0,BLT_CTRL.w
+        addq.l  #2,a1
+        move.l  a4,BLT_SADDR.w
+        move.l  a1,BLT_DADDR.w
+        move.w  d3,BLT_YCNT.w
+        move.b  #$c0,BLT_CTRL.w
+        addq.l  #2,a1
+        move.l  a4,BLT_SADDR.w
+        move.l  a1,BLT_DADDR.w
+        move.w  d3,BLT_YCNT.w
+        move.b  #$c0,BLT_CTRL.w
         move.b  #7,BLT_OP.w
         bra.s   .hbc_col
 

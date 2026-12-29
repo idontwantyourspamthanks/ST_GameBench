@@ -147,6 +147,7 @@ EST_KNOCKBACK   equ     8
 EST_LYING       equ     9
 EST_GETUP       equ     10
 EST_DEAD        equ     11
+EST_DOOR_EXIT   equ     12              ; Stepping straight out of open Screen 4 doorway!
 
 ; --- Enemy Struct (48 bytes x 4 slots) ---
 EN_ACTIVE       equ     0               ; .w (0=free, 1=active)

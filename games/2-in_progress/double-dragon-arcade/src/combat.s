@@ -724,9 +724,17 @@ pu_throw:
 
 ; --- HURT / KNOCKBACK / LYING / GETUP ---
 pu_hurt:
-        addq.w  #1,p1_timer
+        ; Belt-and-suspenders gravity: Billy can never remain floating in PST_HURT
+        tst.w   p1_z
+        ble.s   .ph_z0
+        subq.w  #2,p1_z
+        bpl.s   .ph_z0
+        clr.w   p1_z
+.ph_z0: addq.w  #1,p1_timer
         cmpi.w  #14,p1_timer
         blo.w   pu_done
+        clr.w   p1_z
+        clr.w   p1_vz
         move.w  #PST_IDLE,p1_state
         clr.w   p1_timer
         bra.w   pu_done
@@ -746,6 +754,22 @@ pu_knockback:
         bgt.w   pu_done
         clr.w   p1_z
         clr.w   p1_vz
+        ; If knocked off the side of the upper roof ledge, continue falling cleanly to street!
+        tst.w   p1_on_ledge
+        beq.s   .kb_lnd
+        cmpi.w  #LEDGE_MIN_X,p1_x
+        blt.s   .kb_drp
+        cmpi.w  #LEDGE_MAX_X,p1_x
+        ble.s   .kb_lnd
+.kb_drp:
+        clr.w   p1_on_ledge
+        move.w  #LEDGE_EXIT_Y,d0
+        sub.w   p1_y(pc),d0
+        move.w  d0,p1_z
+        move.w  #LEDGE_EXIT_Y,p1_y
+        clr.w   p1_vz
+        bra.w   pu_done
+.kb_lnd:
         ; Drop held weapon when knocked down!
         tst.w   p1_weapon
         beq.s   .pl_nwp
@@ -833,10 +857,17 @@ player_check_hit:
 .ch_lp: tst.w   EN_ACTIVE(a0)
         beq.w   .ch_nxt
         move.w  EN_STATE(a0),d0
-        cmpi.w  #EST_LYING,d0
+        cmpi.w  #EST_DOOR_EXIT,d0       ; don't allow punching Linda through the half-open door!
+        bne.s   .ch_st1
+        cmpi.w  #184,EN_Y(a0)
+        blt.w   .ch_nxt
+        bra.s   .ch_st_ok
+.ch_st1:
+        cmpi.w  #EST_KNOCKBACK,d0       ; never interrupt airborne KNOCKBACK/LYING/GETUP (prevents floating enemies!)
         bge.w   .ch_nxt
         cmpi.w  #EST_THROWN,d0
         beq.w   .ch_nxt
+.ch_st_ok:
         move.w  p1_swing_id(pc),d0
         cmp.w   EN_HIT_ID(a0),d0
         beq.w   .ch_nxt
