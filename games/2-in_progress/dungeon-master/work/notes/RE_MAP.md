@@ -252,10 +252,18 @@ Record sizes (verified against `-$1c72(a4)` & `DRD[0:0x82A2]`): `[4, 6, 4, 8, 16
 
 ## 9. Pre-Door Title Selector & Authentic CSB Entrance Door
 
-- **Artifacts:** `DMMAP.BIN` = **`21,590 B` / `24,576 B`** (`2,986 B` free), `DMEDIT.PRG` = **`43,070 B`**, `FILES/TITLE.PI1` = `32,034 B`, `FILES/CSBDOOR.PI1` = `32,034 B`, `RUNME.TOS` stub = `+1,430 B` (kept region `<= 1,280 B`).
+- **Artifacts:** `DMMAP.BIN` = **`21,596 B` / `24,576 B`** (`2,980 B` free), `DMEDIT.PRG` = **`43,070 B`**, `FILES/TITLE.PI1` = `32,034 B`, `FILES/CSBDOOR.PI1` = `32,034 B`, `RUNME.TOS` stub = `+1,430 B` (kept region `<= 1,280 B`).
 - **Loop Controller (`RUNME #1`, `tools/build_hd.py`):** Boots directly into `DMEDIT.PRG -M` (Pre-Door Title Selector); handles `rc=10` (`-E`), `11` (`-C`), `12` (`-M`), `42` (relaunch `RUNME.TOS -GO`), and `0` (`Pterm0` to TOS Desktop).
 - **Config Flag (`FILES\DMACTIVE.CFG`, `cfg_buf+152` -> `$000BDF68.w` `CUST_CFG_CSB`):** `1` selects authentic CSB Entrance Door (`FILES\CSBDOOR.PI1` loaded into `MAP_FB`, palette copied to `-$168(a4)`, bitmap copied to `OFF_SCREEN_PTR(a4)`).
 - **New Hook — `OFF_HOOK_DOORESC` (`A5+$1F0DC`, 6 B exact `$0C6C0063 $D45E`):** Hooks DM's Door wait loop (`Vsync -> ProcessMouseClicks -> cmpi.w #$0063,-$2ba2(a4) -> beq.s`) directly, since the Door screen never calls `OFF_HOOK_KEY`. Pressing `Esc` sets `door_exit_rc = 12` and returns to `DMEDIT.PRG -M`.
 - **Door Hitboxes (`door_hitbox_tbl` / `csb_door_hitbox_tbl`):**
   - DM Door: `$00C8` `ENTER`, `$00C9` `RESUME`, `$00CA` `CREDITS`, `$00CD` `SLOT 1..4` (`242..310, 168..183`), `$00CE` `MENU` (`176..211, 190..199`). Original lush emerald ivy restored.
   - CSB Door: `$00CF` `PRISON` (`242..312, 44..60`, switches `CUST_CFG_*` to `CUSTOM\CSBPRIS.*` & sets `-$2BA2=1`), `$00C9` `RESUME` (`242..312, 76..93`), `$00C8` `CHAOS` (`242..312, 108..126`), `$00CA` `CREDITS` (`226..280, 187..199`), `$00CD` `SLOT 1..4`, `$00CE` `MENU`.
+
+---
+
+## 10. HAGA `pp_nofade` & CSB Chest Right-Click Fix
+
+- **HAGA grey load fade-out (`tools/haga_68030.py: patch_haga_nofade()`, enabled in `tools/build_hd.py`):** `originals/DMHAGA/HAGA` (`13,448 B`, MD5 `b34607ed9baecc5982a5a01ecaf5a3dd`) matches Midwinter 1 & 2 verbatim. Applied the 4 `pp_nofade` edits (`$0FFC -> bsr.w $1278`, `$16D8 -> bsr.w $1278`, `$1460` early `rts` when `HB+$1F8A == 0`, `$149C` stack `$70.w` restore). Preserves grey fade for HAGA's own savestate/exit-to-desktop path (`HB+$1F8A != 0`). Verified in Hatari on 1 MB STE during `CHAOS` load: `HB+$1166` = 0 hits, `HB+$1468` = 0 hits, `HB+$1278` = 4 hits.
+- **CSB chest right-click crash (`patches/dmmap.s` `.tk_imp_hud`):** `-$2BA4(a4)` is **`g_mirror_candidate_plus_1`** (non-zero only while viewing a champion mirror for Resurrect/Reincarnate), NOT `n_champions` and NOT general inventory-open (`-$3EE0(a4)`). Writing `d7` (`n_champions = 4`) to `-$2BA4(a4)` caused `sub_0231d0` to enter the mirror panel (`sub_0231a4`, `GRAPHICS.DAT` entry `#$28`, `NULL` in `CSB.DUN`), crashing with Bus Error at `PC=$02C84A` -> double bus/address error halt. Replaced with `clr.w -$2BA4(a4)`, added `OFF_INV_CHAMP equ -$3EE0`, and guarded `quick_cast_last_spell` with both `OFF_INV_OPEN` and `OFF_INV_CHAMP`.
+- **Verification:** `Chest DB9[13]` (8 items) & `DB9[11]` (scroll + misc) open cleanly on STE 1 MB (Blitter) and STfm 1 MB (CPU fallback); `verify_door_menu.py` 5/5 PASS; `verify_v2_features.py` ALL PASS; `verify_phase2.py --machines st,ste,tt,falcon` 4/4 PASS (STE lit L1 Blitter 5/5 `diffs=0`); `verify_phase5.py` ALL PASS (`build/DungeonMaster_v2.0.vhd` `8,389,632 B`, `SIGKILL` + `fsck.fat -n`).
