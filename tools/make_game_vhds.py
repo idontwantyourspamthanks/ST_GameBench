@@ -509,6 +509,18 @@ SPECS: tuple[GameSpec, ...] = (
         autorun="C:\\CELICA\\RUNME.TOS",
         notes="v1.1: Full 12-round 1990 WRC Season (20-15-12-10-8-6-4-3-2-1 pts, custom palettes, dynamic terrain switch, super-rally scoring), 6 Group A 1990 cars, 1990 Gremlin parody driver roster, visual ST-Low Track & Campaign Editor (EDITOR.TOS), CRG1 Campaign Disk loader/exporter, Gremlin MENUBACK Boot Menu, double-buffered gearbox fix, Jaguar Joypad & 2-button joystick dedicated Gear UP/DOWN. Clean GEMDOS port (no Empire cracktro, no raw FDC checks, no manual prompt). Whole-game RAM cache on 1 MB+ ST/STE. STE Blitter span accel + 12.5 kHz mono DMA audio + 4 KB 3D reciprocal-Z LUT. Plain ST, Mega STE, TT 030 & Falcon 030 compatible (note: Falcon has no ACSI port - copy CELICA from HD zip to IDE/SCSI/CF).",
     ),
+    GameSpec(
+        slug="mad-professor-mariarti",
+        title="Mad Professor Mariarti",
+        version="1.0",
+        hd_zip="MadProfessorMariarti_v1.0_HD.zip",
+        zip_root="MARIARTI",
+        vhd_name="MadProfessorMariarti_v1.0.vhd",
+        out_zip_tmpl="MadProfessorMariarti_v1.0_VHD.zip",
+        volume="MARIARTI",
+        autorun="C:\\MARIARTI\\MARIARTI.PRG",
+        notes="1 MB+ Atari STE / Mega STE / Falcon 030 (falls back cleanly to 512 KB STfm YM/GEMDOS). Features STE Blitter masked sprites & animated tiles, Amiga-matched smooth hardware horizontal scrolling with rock-steady Timer B line-144 HUD split, 12.5 kHz 4-ch Mono DMA audio defaulting to Archimedes ARCPROF.MOD + 15 Amiga SFX (F9 toggles Archimedes/Amiga soundtrack live with HUD banner toast; F10 cycles DMA/YM+SFX/YM), and STE Enhanced Joypad / JagPad Port A support (A=Use, B=Jump, C=Inv Down, Option=Inv Up). Note: Falcon 030 has no ACSI port - copy MARIARTI from the HD zip to Falcon IDE/SCSI/CF instead.",
+    ),
 )
 
 

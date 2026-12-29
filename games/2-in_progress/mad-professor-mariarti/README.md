@@ -1,0 +1,90 @@
+# Mad Professor Mariarti — Atari STE Enhancement (v1.0)
+
+Relocatable GEMDOS enhancement of Krisalis Software's *Mad Professor Mariarti* (1990) targeting the **Atari STE / Mega STE / Falcon 030** (with graceful fallback on plain 512 KB ST / TOS 1.04).
+
+**Credit:** Title screen displays a discreet `enhanced by dad_prg v1.0` credit (with `f9: arc/ami  f10: dma/ym` hint when DMA audio is active).
+
+## Enhancements
+
+- **Clean Relocatable GEMDOS Build (`build/game/MARIARTI.PRG`)**: Un-relocates all 1,009 Medway Boys `PROF0` entries from `$10420` into a standard relocatable PRG, trims `PROF2..PROF7` ByteKiller packs, calls `Mshrink()` safely on startup, and caches assets in RAM (all 3 MODs + Door Hub `PROF7` on 1 MB STE; all 7 `PROF1..PROF7` files on 2 MB+ machines) with automatic per-file GEMDOS fallback.
+- **Atari STE Blitter Acceleration** (bus-error-safe probe, non-HOG `$80` shared-bus restart loop for full IKBD & Timer B responsiveness):
+  - 32 px masked sprite draw (`rel 0x062c`) and 16 px coin/projectile draw (`rel 0x2ec2`).
+  - Enemy background save/restore (`rel 0x1e2a` / `0x1e80`).
+  - 16×16 background/scroll-column/animated tile blitters using `row_off_tbl`, hoisted Blitter setup, and a fast early-out when animation timer slots `0..15` are idle.
+- **Atari STE Hardware Horizontal Scrolling + Stationary HUD Split**:
+  - Amiga-matched smooth horizontal camera follow (`[-8, +8]` px @ 25 Hz) using 22-column dual-mirror `704×145` buffers (3 buffers = `153,120` B, row `144` solid black separator).
+  - Double-buffered dirty-rect erase from clean background mirror (`mpm_scroll_bg`) via Blitter.
+  - Locked **25.00 Hz (`dt = 2` VBL)** frame pacing (`mpm_flip_wait_hook` at `rel 0xb180`), flip-VBL phase-locked player sprite position (`mpm_snap_pl_x/y/frame`), and duplicate band-fill elimination for fast vertical transitions.
+  - Atomic VBL `VID_BASE` + `VID_CNT` (`HI→MID→LO`) updates and rock-steady HBLANK Timer B HUD split at scanline `144` (pauses active non-HOG Blitter across HBLANK, masks `IMRB` bit 5 across lines `0..144`, re-enables immediately on line `145`).
+  - Clean non-scroll reset & camera snap (`mpm_snap_cam_nonscroll`) on title screen, attract demo, and `60×9` Door Hub.
+- **Atari STE 12,517 Hz 4-Channel Mono DMA Audio** (`MPTITLE.MOD` + `ARCPROF.MOD` + `PROFY.MOD` + 15 Amiga SFX):
+  - 4-channel cursor-tracked Mono DMA ring (`4 × 250` B = `1,000` B) mirroring identically to both Left & Right outputs, with `16×256` signed volume table (`4,096` B), bus-error-safe Microwire/LMC1992 and Falcon 030 crossbar initialization, and IPL 4 mixing so Timer B (IPL 6) always preempts cleanly.
+  - Title screen plays **`MPTITLE.MOD`** (4-ch ProTracker, 43 patterns).
+  - In-game defaults to **`ARCPROF.MOD`** (`84,248` B deduplicated music-only Archimedes full-PCM remix, 34 patterns, `2xx` portamento down supported) and toggles live via **`F9`** to **`PROFY.MOD`** (Amiga original, 32 patterns).
+  - Permanent `dma_sfx_sinfo_tbl` populated once from `PROFY.MOD` at boot keeps all **15 digitized Amiga SFX (`S13..S27`)** identical on channel 3 regardless of which soundtrack is active.
+  - **`F9` / `F10` UI**: Surfaced on the Title splash (`f9: arc/ami  f10: dma/ym`), animated title cards (`F9:ARC/AMI F10:AUDIO`), and a 2-second native yellow HUD banner toast on toggle (`AUDIO: ARCHIMEDES MOD`, `AUDIO: AMIGA MOD`, `AUDIO: YM + DMA SFX`, `AUDIO: ORIGINAL ST YM`) that auto-restores the room name after 100 VBLs.
+- **STE Enhanced Joypad / Atari Jaguar Joypad (Port A)** (`mpm_input_hook` at `rel 0x20d4`):
+  - Bus-error-safe word-only `$ff9200`/`$ff9202` probe; OR'd cleanly with IKBD Joystick 1.
+  - `D-Pad`: Move, `Fire A`: Use/Action/Start, `Fire B`: Dedicated **Jump** (Start on Title/menus), `Fire C`: **Inventory Down**, `Option`: **Inventory Up**.
+- **Falcon 030 Support**:
+  - Automatic VIDEL ST-Low compatibility mode (`VsetMode`/`VsetScreen`) on RGB/VGA and bus-error-safe DMA sound crossbar init (`$ff8930`/`$ff8937`).
+
+## Controls
+
+| Action | Keyboard | Joystick (Port 1) | STE / JagPad (Port A) |
+| --- | --- | --- | --- |
+| Left / Right | `Z` / `X` | Left / Right | D-Pad Left / Right |
+| Jump / Up / Enter Door | `P` | Up | D-Pad Up or `Fire B` |
+| Down / Duck | `L` | Down | D-Pad Down |
+| Use / Action / Start | `Space` | Fire | `Fire A` (or `B` on Title) |
+| Inventory Down / Up | — | — | `Fire C` / `Option` |
+| Toggle Archimedes / Amiga MOD | `F9` | — | — |
+| Cycle Audio (`DMA` / `YM+SFX` / `YM`) | `F10` | — | — |
+| Pause / Resume | `F1` / `F2` | — | — |
+
+## Measured VBL & Frame Budget (8 MHz 1 MB STE, TOS 1.62, `--sound 50066`)
+
+Measured in Spacerocket Development (`1 VBL = 160,256 cyc = 313 lines`, `2 VBLs / 25 Hz = 320,512 cyc = 626 lines`):
+
+| Phase | Avg | % of Budget | Scanlines | Max |
+| --- | ---: | ---: | ---: | ---: |
+| VBL ISR total (`PROFY.MOD`) | `26,712` cyc | `16.7%` of 1 VBL | `52.2` | `29,044` (`18.1%`) |
+| VBL ISR total (`ARCPROF.MOD`) | `30,222` cyc | `18.9%` of 1 VBL | `59.0` | `47,884` (`29.9%`) |
+| Main loop render (Blitter tiles, v1.0) | `139,590` cyc | `43.6%` of 2 VBLs | `272.6` | `204,244` (`63.7%`) |
+
+> Before the Blitter tile optimization, main-loop render averaged `155,227` cyc (`48.4%` of 2 VBLs).
+
+## Building & Packaging
+
+Requires `python3`, `vasmm68k_mot`, `zip`, and `mtools`/`mkfs.fat` (for VHD):
+
+```bash
+python3 games/2-in_progress/mad-professor-mariarti/tools/build.py
+bash games/2-in_progress/mad-professor-mariarti/tools/package.sh
+```
+
+Outputs:
+- `build/game/`: `MARIARTI.PRG`, `PROF1..PROF7`, `ARCPROF.MOD`, `PROFY.MOD`, `MPTITLE.MOD`
+- `dist/MadProfessorMariarti_v1.0_HD.zip`
+- `dist/MadProfessorMariarti_v1.0_VHD.zip`
+
+Never modifies anything under `original/` or `alt/`.
+
+## Hatari Launchers (`tools/run*.sh`)
+
+All launchers are executable and build automatically if needed (preserve `HATARI=echo` for dry runs):
+
+- `tools/run_ste.sh` — 1 MB Atari STE, TOS 1.62 *(default target)*
+- `tools/run_st.sh` — 512 KB Atari ST, TOS 1.04 *(graceful YM/GEMDOS fallback)*
+- `tools/run_megaste.sh` — 4 MB Mega STE, 16 MHz, TOS 2.06
+- `tools/run_tt.sh` — 4 MB Atari TT, 32 MHz, TOS 3.06
+- `tools/run_falcon.sh` — 14 MB Falcon 030, TOS 4.02
+- `tools/run_orig.sh` — Original `.stx` release on STE TOS 1.62
+- `tools/run_vhd.sh` — Standalone auto-booting `.vhd` image launcher
+
+## Verification Summary (v1.0)
+
+- **1 MB STE TOS 1.62 (`--sound 50066`)**: Default `ARCPROF.MOD` (`mpm_use_arc=1`), all 3 MODs + `PROF7` cached in RAM, `F9` live switch to/from `PROFY.MOD` with native yellow HUD toast & 2s auto-restore, `F10` cycle `[1, 2, 0]`, locked `dt=2` VBL cadence, phase-locked player (`+2/+2` at left edge, constant `128` while scrolling), `804/804` exact `nHBL=207` Timer B HUD splits, Door Hub clean after attract demo, Jump SFX verified on `ch3` from permanent `PROFY.MOD` table.
+- **4 MB STE TOS 1.62 standalone ACSI VHD cold boot**: Verified via `package.sh` + `--gemdos-drive skip --acsi 0=<vhd> --fast-boot no` (see release check output).
+- **512 KB ST TOS 1.04**: Clean boot with `blt=0 hscr=0 dma=0 1mb=0 jp=0` (zero bus errors).
+- **4 MB Mega STE TOS 2.06 & 14 MB Falcon 030 TOS 4.02**: Verified clean boot to title (Falcon ST-Low VIDEL + crossbar init).
