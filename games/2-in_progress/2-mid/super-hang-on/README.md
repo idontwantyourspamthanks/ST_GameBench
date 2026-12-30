@@ -121,7 +121,7 @@ Baseline pristine floppy on 1 MB 8 MHz STE ran at **~16.1–16.5 fps** (`3.01–
 
 ## Packaging, Release Artifacts (`dist/`, git-ignored) & Hardware Verification
 
-Built via `games/2-in_progress/super-hang-on/tools/package.sh`:
+Built via `games/2-in_progress/2-mid/super-hang-on/tools/package.sh`:
 
 | Artifact | Size | Contents |
 |---|---:|---|
@@ -134,22 +134,22 @@ Pre-release hardware matrix verified **8/8 PASS** against packaged v1.1 `dist/` 
 ## Building, Benchmarking & Running
 
 ```sh
-python3 games/2-in_progress/super-hang-on/tools/shopatch.py      # Build build/game/RUNME.TOS + EDITOR.TOS + FILES/ + COURSES/
-python3 games/2-in_progress/super-hang-on/tools/shocourse.py info games/2-in_progress/super-hang-on/build/game/COURSES/WORLDTR.SHC
-games/2-in_progress/super-hang-on/tools/package.sh               # Build HD zip, 8 MB VHD zip & 800 KB floppy zip
-python3 games/2-in_progress/super-hang-on/tools/verify_editor.py # Suites A-D (modals, save, biome switch, VHD Test Drive/resume)
-python3 games/2-in_progress/super-hang-on/tools/bench_sho.py     # Multi-machine atomic FPS & parity benchmark
+python3 games/2-in_progress/2-mid/super-hang-on/tools/shopatch.py      # Build build/game/RUNME.TOS + EDITOR.TOS + FILES/ + COURSES/
+python3 games/2-in_progress/2-mid/super-hang-on/tools/shocourse.py info games/2-in_progress/2-mid/super-hang-on/build/game/COURSES/WORLDTR.SHC
+games/2-in_progress/2-mid/super-hang-on/tools/package.sh               # Build HD zip, 8 MB VHD zip & 800 KB floppy zip
+python3 games/2-in_progress/2-mid/super-hang-on/tools/verify_editor.py # Suites A-D (modals, save, biome switch, VHD Test Drive/resume)
+python3 games/2-in_progress/2-mid/super-hang-on/tools/bench_sho.py     # Multi-machine atomic FPS & parity benchmark
 
-games/2-in_progress/super-hang-on/tools/run_ste.sh               # STE 1 MB, TOS 1.62 (default)
-games/2-in_progress/super-hang-on/tools/run_st.sh                # STfm 1 MB, TOS 1.04
-games/2-in_progress/super-hang-on/tools/run_megaste.sh           # Mega STE 2 MB, 16 MHz, TOS 2.06
-games/2-in_progress/super-hang-on/tools/run_tt.sh                # TT030 4 MB, 32 MHz, TOS 3.06, VGA, --mmu true
-games/2-in_progress/super-hang-on/tools/run_falcon.sh            # Falcon 030 14 MB, 16 MHz, TOS 4.02
-games/2-in_progress/super-hang-on/tools/run_vhd.sh [ste|ste4|st|megaste|tt|falcon]    # Standalone 8 MB VHD
-games/2-in_progress/super-hang-on/tools/run_floppy.sh [ste|ste4|st|megaste|tt|falcon] # 800 KB .st floppy
-games/2-in_progress/super-hang-on/tools/run_2mb.sh [ste2|ste4|st2|megaste|tt|falcon] # 2 MB+ GEMDOS launcher (fixed flags)
-games/2-in_progress/super-hang-on/tools/run_2mb_vhd.sh [ste2|ste4|megaste|tt|falcon] # 2 MB+ standalone 8 MB VHD
-games/2-in_progress/super-hang-on/tools/run_orig.sh              # Pristine original floppy on STE 1 MB
+games/2-in_progress/2-mid/super-hang-on/tools/run_ste.sh               # STE 1 MB, TOS 1.62 (default)
+games/2-in_progress/2-mid/super-hang-on/tools/run_st.sh                # STfm 1 MB, TOS 1.04
+games/2-in_progress/2-mid/super-hang-on/tools/run_megaste.sh           # Mega STE 2 MB, 16 MHz, TOS 2.06
+games/2-in_progress/2-mid/super-hang-on/tools/run_tt.sh                # TT030 4 MB, 32 MHz, TOS 3.06, VGA, --mmu true
+games/2-in_progress/2-mid/super-hang-on/tools/run_falcon.sh            # Falcon 030 14 MB, 16 MHz, TOS 4.02
+games/2-in_progress/2-mid/super-hang-on/tools/run_vhd.sh [ste|ste4|st|megaste|tt|falcon]    # Standalone 8 MB VHD
+games/2-in_progress/2-mid/super-hang-on/tools/run_floppy.sh [ste|ste4|st|megaste|tt|falcon] # 800 KB .st floppy
+games/2-in_progress/2-mid/super-hang-on/tools/run_2mb.sh [ste2|ste4|st2|megaste|tt|falcon] # 2 MB+ GEMDOS launcher (fixed flags)
+games/2-in_progress/2-mid/super-hang-on/tools/run_2mb_vhd.sh [ste2|ste4|megaste|tt|falcon] # 2 MB+ standalone 8 MB VHD
+games/2-in_progress/2-mid/super-hang-on/tools/run_orig.sh              # Pristine original floppy on STE 1 MB
 ```
 
 All GEMDOS wrappers delegate to `tools/run.sh [ste|st|megaste|tt|falcon|orig] [extra hatari args...]`; `run_vhd.sh` and `run_floppy.sh` extract the latest matching zip from `dist/` and boot with `--gemdos-drive skip`.

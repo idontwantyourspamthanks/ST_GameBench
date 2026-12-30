@@ -1,7 +1,7 @@
 # Chase HQ
 
 - Slug: `chase-hq`
-- Status: **in progress**
+- Status: **abandoned** (`games/0-abandoned/chase-hq/`)
 - VHD source: `Atari3gb.vhd`, partition at offset 1380526080 (letters 0-F), folder ::/C/CHASEHQ
 - Local copy: `originals/CHASEHQ` (git-ignored)
 - Loader: Gamex (START.TOS + .PCH/.FIC)

@@ -1,6 +1,6 @@
 # Castle Master (1990, Domark / Incentive Software)
 
-Status: **In progress** — **10-patch build implemented, gated, and verified**: `+97.5%` to `+138.6%` speedup on 1 MB 8 MHz STE, indoor `GATEHOUSE` move-trail fix verified, Falcon VIDEL/palette fixes applied, and decoupled `dt`-scaled smooth movement/turning (unthrottled up to **34+ fps** on TT 32 MHz with consistent **10 Hz** world speed).
+Status: **In progress — paused** (`games/2-in_progress/0-paused/castle-master/`) — **10-patch build implemented, gated, and verified**: `+97.5%` to `+138.6%` speedup on 1 MB 8 MHz STE, indoor `GATEHOUSE` move-trail fix verified, Falcon VIDEL/palette fixes applied, and decoupled `dt`-scaled smooth movement/turning (unthrottled up to **34+ fps** on TT 32 MHz with consistent **10 Hz** world speed).
 
 ## Launchers (`tools/run*.sh`)
 

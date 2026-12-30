@@ -2,7 +2,7 @@
 
 - **Original game:** Dino Dini / Virgin Interactive (1993)
 - **Slug:** `goal`
-- **Status:** In Progress (Stage 3: Triple-Buffered STE Amiga Pitches & DMA Audio)
+- **Status:** **abandoned** (`games/0-abandoned/goal/`; last worked state: Stage 3: Triple-Buffered STE Amiga Pitches & DMA Audio)
 - **Source:** `original/Goal! (1993)(Virgin)(M6)[cr Vectronix].st` + Amiga ADFs in `alt/amiga/`
 
 ## Stage 1 (Clean GEMDOS Baseline)

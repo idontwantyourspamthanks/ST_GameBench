@@ -49,15 +49,15 @@ Research notes: [`work/notes/RESEARCH.md`](work/notes/RESEARCH.md) (engine map, 
 ## Build & run
 
 ```sh
-python3 games/in_progress/mouse-trap/tools/build_mousetrap.py           # patched build -> work/disk_overlay/AUTO/
-python3 games/in_progress/mouse-trap/tools/build_mousetrap.py --stock   # check: rebuilds the original MOUSE.PRG byte for byte
-python3 games/in_progress/mouse-trap/tools/bench.py --levels 39-0      # frame-rate gate (--machine ste|megaste|tt|falcon|st)
-games/in_progress/mouse-trap/tools/run_ste.sh       # patched, STE 1 MB, TOS 1.62
-games/in_progress/mouse-trap/tools/run_megaste.sh   # patched, Mega STE 2 MB, 16 MHz, TOS 2.06
-games/in_progress/mouse-trap/tools/run_tt.sh        # patched, TT 4 MB, 32 MHz, TOS 3.06, VGA
-games/in_progress/mouse-trap/tools/run_falcon.sh    # patched, Falcon 4 MB, 16 MHz, TOS 4.04, RGB (--monitor vga for VGA)
-games/in_progress/mouse-trap/tools/run_st.sh        # patched, STfm 1 MB, TOS 1.04 (25 fps mode)
-games/in_progress/mouse-trap/tools/run_orig.sh      # original floppy, STfm 1 MB, TOS 1.02
+python3 games/3-done/mouse-trap/tools/build_mousetrap.py           # patched build -> work/disk_overlay/AUTO/
+python3 games/3-done/mouse-trap/tools/build_mousetrap.py --stock   # check: rebuilds the original MOUSE.PRG byte for byte
+python3 games/3-done/mouse-trap/tools/bench.py --levels 39-0      # frame-rate gate (--machine ste|megaste|tt|falcon|st)
+games/3-done/mouse-trap/tools/run_ste.sh       # patched, STE 1 MB, TOS 1.62
+games/3-done/mouse-trap/tools/run_megaste.sh   # patched, Mega STE 2 MB, 16 MHz, TOS 2.06
+games/3-done/mouse-trap/tools/run_tt.sh        # patched, TT 4 MB, 32 MHz, TOS 3.06, VGA
+games/3-done/mouse-trap/tools/run_falcon.sh    # patched, Falcon 4 MB, 16 MHz, TOS 4.04, RGB (--monitor vga for VGA)
+games/3-done/mouse-trap/tools/run_st.sh        # patched, STfm 1 MB, TOS 1.04 (25 fps mode)
+games/3-done/mouse-trap/tools/run_orig.sh      # original floppy, STfm 1 MB, TOS 1.02
 ```
 
 Controls (original): joystick left/right, fire to jump. Wait for the attract mode, then Space to start. Keys during play: `Q` ends the current life, `F` pauses, `G` resumes, `M` toggles a flag at `$5fdc` (probably music).

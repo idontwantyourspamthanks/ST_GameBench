@@ -37,8 +37,8 @@ Place the original Atari ST floppy image under `originals/` (git-ignored):
 ## Build, Run & Package
 
 ```sh
-python3 games/in_progress/italy-1990-codemasters/tools/build_italy.py
-games/in_progress/italy-1990-codemasters/tools/run_ste.sh        # or run_megaste.sh, run_floppy.sh
+python3 games/0-abandoned/italy-1990-codemasters/tools/build_italy.py
+games/0-abandoned/italy-1990-codemasters/tools/run_ste.sh        # or run_megaste.sh, run_floppy.sh
 ```
 
 Current dev outputs in `dist/`: `dist/hd/ITALY.TOS` and `dist/Italy1990_Enhanced.st` (auto-booting 720 KB floppy).

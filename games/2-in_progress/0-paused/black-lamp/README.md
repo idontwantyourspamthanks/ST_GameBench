@@ -1,7 +1,7 @@
 # Black Lamp
 
 - Slug: `black-lamp`
-- Status: **in_progress** (`v2.0` STE/Mega STE/Falcon enhancement complete & all 5/5 automated autopilot checks passing; manual acceptance, standalone `.vhd`, and real-hardware testing remain open)
+- Status: **in progress — paused** (`games/2-in_progress/0-paused/black-lamp/`; `v2.0` STE/Mega STE/Falcon enhancement complete & all 5/5 automated autopilot checks passing; manual acceptance, standalone `.vhd`, and real-hardware testing remain open)
 - VHD source: `Atari3gb.vhd`, partition at offset 1380526080 (letters 0-F), folder ::/B/BLACLAMP
 - Local copy: `originals/BLACLAMP` (git-ignored; untouched)
 - Optional reference media: `alt/c64/black lamp.d64` (Tim Follin C64 soundtrack source; untouched)
@@ -39,7 +39,7 @@
 ## Build & Verify
 
 ```bash
-python3 games/2-in_progress/black-lamp/tests/build.py
+python3 games/2-in_progress/0-paused/black-lamp/tests/build.py
 ./gb autopilot black-lamp
 ```
 

@@ -68,8 +68,8 @@ Measured in Spacerocket Development (`1 VBL = 160,256 cyc = 313 lines`, `2 VBLs 
 Requires `python3`, `vasmm68k_mot`, `zip`, and `mtools`/`mkfs.fat` (for VHD):
 
 ```bash
-python3 games/2-in_progress/mad-professor-mariarti/tools/build.py
-bash games/2-in_progress/mad-professor-mariarti/tools/package.sh
+python3 games/2-in_progress/3-late/mad-professor-mariarti/tools/build.py
+bash games/2-in_progress/3-late/mad-professor-mariarti/tools/package.sh
 ```
 
 Outputs:

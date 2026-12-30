@@ -1,7 +1,7 @@
 # Mega Lo Mania
 
 - Slug: `mega-lo-mania`
-- Status: **queued, not started**
+- Status: **in progress — late** (`games/2-in_progress/3-late/mega-lo-mania/`; v1.1 HD/VHD/floppy builds in `dist/`)
 - VHD source: `Atari3gb.vhd`, partition at offset 1840700928 (letters G-R), folder ::/M/MEGALOMA
 - Local copy: `originals/MEGALOMA` (git-ignored)
 - Loader: PP's HAGA conversion (RUNME.TOS + HAGA)

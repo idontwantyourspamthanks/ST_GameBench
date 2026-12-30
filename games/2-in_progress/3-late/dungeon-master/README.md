@@ -1,7 +1,7 @@
 # Dungeon Master Enhanced (`DMHAGA`)
 
 - **Slug:** `dungeon-master`
-- **Status:** **in progress** (**v2.0** complete: Phases 1–6 automap + Phases A–D `DMEDIT.PRG` editor, party carry-over, `DM_Campaign_Disk.st`, Entrance Door `CAMPAIGN`/`EDITOR` menu, **Directional Stereo DMA Audio**, **CSB Campaign Pack & Converter**, **Multi-Slot Saves `SLOT 1..4`**, **`WASD+Q/E` + `R` Last-Spell Quick-Cast**, and **Chunked-HOG STE Blitter 3D Viewport Speedup**; ready for review/promotion)
+- **Status:** **in progress — late** (`games/2-in_progress/3-late/dungeon-master/`; **v2.0** complete: Phases 1–6 automap + Phases A–D `DMEDIT.PRG` editor, party carry-over, `DM_Campaign_Disk.st`, Entrance Door `CAMPAIGN`/`EDITOR` menu, **Directional Stereo DMA Audio**, **CSB Campaign Pack & Converter**, **Multi-Slot Saves `SLOT 1..4`**, **`WASD+Q/E` + `R` Last-Spell Quick-Cast**, and **Chunked-HOG STE Blitter 3D Viewport Speedup**; ready for review/promotion)
 - **Base:** `originals/DMHAGA` (v1.2 English, PP's HAGA Jan 2013 conversion; `originals/DM_ADMA` untouched)
 - **Mission:** Definitive 16-bit Dungeon Master v1.2 across ST, STE, Mega STE, TT030, and Falcon 030: real-time spoiler-safe parchment automap, standalone `DMEDIT.PRG` Dungeon Architect & Campaign Manager, authentic Amiga DM v3.6 directional stereo DMA SFX, Chaos Strikes Back (`.DUN`) converter & starter pack, 4-slot saves (`SLOT 1..4`), `WASD+Q/E` + `R` last-spell quick-cast, and chunked-HOG (`$C0`, <= 0.45 ms/burst) STE/Falcon Blitter 3D rendering speedup.
 
@@ -26,7 +26,7 @@ See [`PLAN.md`](PLAN.md) for the locked-in design spec and phased roadmap, and [
 - **Chaos Strikes Back (CSB) Converter & Starter Pack (`tools/csb_convert.py`):**
   - Converts Replicants CSB `.st` disks (FTL `0x8104` decompressor + `MINI.DAT` embedded `DUNGEON_HDR` scanner + free-record compactor/OID remapper) into DM v1.2-compatible `.DUN` files: `CSBPRIS.DUN` (`2,622 B`, 2 levels) and `CSB.DUN` (`29,199 B`, 11 levels, 0 broken links).
   - Auto-provisions `FILES/CSBPARTY.IMP` (`3,296 B`, `'DMIP'`, 4 veteran champions `AIRWING`, `AROC`, `TALON`, `LETA` with stylized 32×29 portraits and starter gear) when launching `CSB.DUN` with `CUST_CFG_IMP == 0`.
-  - Generic CLI importer: `python3 games/2-in_progress/dungeon-master/tools/csb_convert.py <in.st|in.dat> -o <out.dun>`.
+  - Generic CLI importer: `python3 games/2-in_progress/3-late/dungeon-master/tools/csb_convert.py <in.st|in.dat> -o <out.dun>`.
 - **Multi-Slot Saves (`SLOT 1..4`):**
   - Carved-stone gold-framed `SLOT 1..4` pill on the Entrance Door (`x=242..310, y=168..183`, hitbox `$00CD`) plus SaveDialog button 3 (`SAVE SLOT 1..4`, replacing `FORMAT FLOPPY`) redirect saves/loads to `DMGAME[2..4].DAT` / `DMMAP[2..4].DAT` (or `<STEM>[2..4].SAV/.MAP` for custom campaigns).
 - **Modern Controls (`WASD+Q/E` + `R` Last-Spell Quick-Cast):**
@@ -41,13 +41,13 @@ See [`PLAN.md`](PLAN.md) for the locked-in design spec and phased roadmap, and [
 ## Running in Hatari
 
 ```sh
-games/2-in_progress/dungeon-master/tools/run_ste.sh      # STE 1 MB, TOS 1.62 (default)
-games/2-in_progress/dungeon-master/tools/run_st.sh       # STfm 1 MB, TOS 1.04
-games/2-in_progress/dungeon-master/tools/run_megaste.sh  # Mega STE 2 MB, 16 MHz, TOS 2.06
-games/2-in_progress/dungeon-master/tools/run_tt.sh       # TT030 4 MB, 32 MHz, TOS 3.06, VGA, --mmu true
-games/2-in_progress/dungeon-master/tools/run_falcon.sh   # Falcon 030 4 MB, 16 MHz, TOS 4.04
-games/2-in_progress/dungeon-master/tools/run_vhd.sh ste4 # Standalone 8 MB ACSI .vhd (ste4|ste|megaste|st)
-games/2-in_progress/dungeon-master/tools/run_orig.sh     # Pristine originals/DMHAGA copy on STE 1 MB
+games/2-in_progress/3-late/dungeon-master/tools/run_ste.sh      # STE 1 MB, TOS 1.62 (default)
+games/2-in_progress/3-late/dungeon-master/tools/run_st.sh       # STfm 1 MB, TOS 1.04
+games/2-in_progress/3-late/dungeon-master/tools/run_megaste.sh  # Mega STE 2 MB, 16 MHz, TOS 2.06
+games/2-in_progress/3-late/dungeon-master/tools/run_tt.sh       # TT030 4 MB, 32 MHz, TOS 3.06, VGA, --mmu true
+games/2-in_progress/3-late/dungeon-master/tools/run_falcon.sh   # Falcon 030 4 MB, 16 MHz, TOS 4.04
+games/2-in_progress/3-late/dungeon-master/tools/run_vhd.sh ste4 # Standalone 8 MB ACSI .vhd (ste4|ste|megaste|st)
+games/2-in_progress/3-late/dungeon-master/tools/run_orig.sh     # Pristine originals/DMHAGA copy on STE 1 MB
 ```
 
 All GEMDOS wrappers delegate to `tools/run.sh [ste|st|megaste|tt|falcon|orig] [extra hatari args...]`. *(Note: TT030 standalone ACSI `.vhd` under stock `HDDRIVER.SYS` currently hits a double bus error after `D15RF.FIC` load; use GEMDOS/folder launch on TT030 and Falcon 030.)*
@@ -80,20 +80,20 @@ Accessible via **`3. CUSTOM CAMPAIGN`** on the Title Selector or standalone via 
 ## Build & Verification Tooling
 
 ```sh
-python3 games/2-in_progress/dungeon-master/tools/build_hd.py            # Assemble DMMAP.BIN (22,552 B) + DMEDIT.PRG (41,056 B) + CRYPT/CSB/DMSFX & patch build/hd/
-python3 games/2-in_progress/dungeon-master/tools/build_sfx.py           # Extract 21 Amiga DM v3.6 PCM samples -> FILES/DMSFX.BIN (53,652 B)
-python3 games/2-in_progress/dungeon-master/tools/csb_convert.py         # Convert CSB .st/.dat -> DM v1.2 .DUN + CSBPARTY.IMP
-python3 games/2-in_progress/dungeon-master/tools/build_campaign_disk.py # Build 720 KB build/DM_Campaign_Disk.st (CRYPT + CSBPRIS + CSB)
-python3 games/2-in_progress/dungeon-master/tools/verify_v2_features.py  # Verify WASD+R, SLOT 1..4, DMA pan, CSB, Mega STE/TT/Falcon HW
-python3 games/2-in_progress/dungeon-master/tools/profile_blitter.py     # Verify Blitter diffs==0 & measure cycle savings vs CPU
-python3 games/2-in_progress/dungeon-master/tools/verify_door_menu.py    # Verify Entrance Door CAMPAIGN/EDITOR/badge/Back Door on 5/5 machines
-python3 games/2-in_progress/dungeon-master/tools/verify_phase2.py       # Verify 6/6 GEMDOS configs + automap/smooth-scroll/Blitter proof
-python3 games/2-in_progress/dungeon-master/tools/verify_phase5.py       # Verify Save/Resume, Hook #6, vanilla fallback & v2.0 .vhd crash-kill
-python3 games/2-in_progress/dungeon-master/tools/verify_phase_ab.py     # Verify A:\CRYPT.DUN isolation & DMIMPORT.TMP party carry-over
-python3 games/2-in_progress/dungeon-master/tools/verify_phase_c1.py     # Verify full carry-over HUD + DMEDIT Launcher/Copy/Import/Pexec
-python3 games/2-in_progress/dungeon-master/tools/verify_phase_c2.py     # Author MYTEST.DUN in DMEDIT, save A:\, live playtest + ST/TT/Falcon boots
-python3 games/2-in_progress/dungeon-master/tools/dm_dungeon_lib.py      # Byte-exact v1.2 DUNGEON.DAT library, compiler, validator & save extractor
-python3 games/2-in_progress/dungeon-master/tools/dm_dump_map.py         # Decode all 14 floors + Hall of Champions mirrors from RAM dump
+python3 games/2-in_progress/3-late/dungeon-master/tools/build_hd.py            # Assemble DMMAP.BIN (22,552 B) + DMEDIT.PRG (41,056 B) + CRYPT/CSB/DMSFX & patch build/hd/
+python3 games/2-in_progress/3-late/dungeon-master/tools/build_sfx.py           # Extract 21 Amiga DM v3.6 PCM samples -> FILES/DMSFX.BIN (53,652 B)
+python3 games/2-in_progress/3-late/dungeon-master/tools/csb_convert.py         # Convert CSB .st/.dat -> DM v1.2 .DUN + CSBPARTY.IMP
+python3 games/2-in_progress/3-late/dungeon-master/tools/build_campaign_disk.py # Build 720 KB build/DM_Campaign_Disk.st (CRYPT + CSBPRIS + CSB)
+python3 games/2-in_progress/3-late/dungeon-master/tools/verify_v2_features.py  # Verify WASD+R, SLOT 1..4, DMA pan, CSB, Mega STE/TT/Falcon HW
+python3 games/2-in_progress/3-late/dungeon-master/tools/profile_blitter.py     # Verify Blitter diffs==0 & measure cycle savings vs CPU
+python3 games/2-in_progress/3-late/dungeon-master/tools/verify_door_menu.py    # Verify Entrance Door CAMPAIGN/EDITOR/badge/Back Door on 5/5 machines
+python3 games/2-in_progress/3-late/dungeon-master/tools/verify_phase2.py       # Verify 6/6 GEMDOS configs + automap/smooth-scroll/Blitter proof
+python3 games/2-in_progress/3-late/dungeon-master/tools/verify_phase5.py       # Verify Save/Resume, Hook #6, vanilla fallback & v2.0 .vhd crash-kill
+python3 games/2-in_progress/3-late/dungeon-master/tools/verify_phase_ab.py     # Verify A:\CRYPT.DUN isolation & DMIMPORT.TMP party carry-over
+python3 games/2-in_progress/3-late/dungeon-master/tools/verify_phase_c1.py     # Verify full carry-over HUD + DMEDIT Launcher/Copy/Import/Pexec
+python3 games/2-in_progress/3-late/dungeon-master/tools/verify_phase_c2.py     # Author MYTEST.DUN in DMEDIT, save A:\, live playtest + ST/TT/Falcon boots
+python3 games/2-in_progress/3-late/dungeon-master/tools/dm_dungeon_lib.py      # Byte-exact v1.2 DUNGEON.DAT library, compiler, validator & save extractor
+python3 games/2-in_progress/3-late/dungeon-master/tools/dm_dump_map.py         # Decode all 14 floors + Hall of Champions mirrors from RAM dump
 ```
 
 ## Source Files (`originals/`, untouched)

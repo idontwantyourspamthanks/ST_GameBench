@@ -135,4 +135,4 @@ No physical TT030 or Falcon 030 hardware is connected; results below are from Ha
 
 - All `v0.7` features (Falcon 030 DSP 56001 49,170 Hz 16-bit stereo mixer with 4,096-word SSI ring + live underwater LPF, 32-step true 18-bit VIDEL / 12-bit TT gradient, native Falcon Jagpad Port A, persistent `FLOOD030.HIS`, scroll-safe surface shimmer, exit-arch pocket fix, and `F7`/`F8`/`F9` on-screen toasts) are verified in Hatari emulation (no physical TT030/Falcon hardware connected).
 - On Falcon 030, audio defaults to the DSP 56001 49,170 Hz 16-bit stereo engine (with automatic 25,033 Hz DMA fallback via `--dsp none` or `F9`). On TT030, audio uses 25,033 Hz / 50,066 Hz (`F9`) linearly interpolated stereo DMA with a 1-pole underwater low-pass filter.
-- Keep `games/2-in_progress/flood-030/` in `2-in_progress/` until promoted.
+- Keep `games/2-in_progress/3-late/flood-030/` in `2-in_progress/` until promoted.

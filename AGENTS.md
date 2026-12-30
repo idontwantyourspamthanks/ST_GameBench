@@ -4,6 +4,14 @@
 
 When working on a game mission, use [the workflow](tools/gamebench/README.md). Discover the existing stage with `./gb list`. For a configured title, read its `gamebench.json` and run `./gb next <slug> --json` before choosing work. Follow the user's current mission if it changes. Use `./gb autopilot <slug>` to resume trusted checks. Investigate failures from the recorded evidence and turn open goals into repeatable checks as you implement them. Keep manual review and hardware limitations explicit. Passing automated checks never authorizes promotion or release.
 
+## Verification & Fidelity Contract
+
+- **Evidence Must Follow the Final Edit:** Never declare a fix "verified", "working", or "spotless" based only on a clean build, exit code `0`, or captures taken before the final code/asset edit.
+- **Audio Must Be Heard (`read_file` on `.wav` + `tools/media_checks.py`):** Never declare SFX, music, DMA mixing, or voice samples verified just because bytes were written to RAM or a script exited `0`. After the final edit, capture live Hatari audio (or render the exact STe DMA output buffer), run `python3 tools/media_checks.py wav <file.wav>` (checking silence, clipping, DC offset, and L/R stereo balance), open the `.wav` with `read_file` to listen directly, and state in one concrete sentence what you actually heard.
+- **Gameplay Visuals Must Check Motion, Stability & User Launcher:** Single title/menu screenshots do not verify gameplay. For rendering, VBL, scrolling, or sprite changes, verify consecutive live gameplay frames using `tools/media_checks.py` (`analyze_frame_sequence` / `check_route_burst`: playfield motion > 0, stable HUD hash, zero single-frame black/brightness flashes) and smoke-test through the user's actual launcher (`tools/run_ste.sh` or `.vhd`). For Amiga/Arcade ports, generate a side-by-side `[reference | STe capture]` contact sheet (`make_comparison_sheet`) and inspect it with `read_file`.
+- **Port, Don't Invent:** When porting from `originals/` or `alt/` (Amiga ADFs, Arcade ROMs, etc.), every sprite index, palette, HUD layout, enemy wave, and audio sample must trace to a real ROM/ADF offset or disassembly address. Never substitute synthetic scenery, guessed HUD layouts, or assumed sample slots — if something cannot be found or reproduced, stop and say so.
+- **Mandatory `Verified:` / `Not verified:` Footer & Review Discipline:** End every implementation summary with a concise `Verified:` / `Not verified:` ledger (honesty about untested aspects is required and preferred over bluffing). In plan-and-execute sessions, include explicit post-edit artifact checks (PNG/WAV paths, launcher smoke test) in the plan; on major visual/audio milestones, use a fresh read-only verifier subagent to inspect the final captures and WAVs before declaring done.
+
 ## Release Artifacts
 
 ### Pre-Release Hardware Check
@@ -40,5 +48,6 @@ Every game project must include a standard Hatari launcher suite in `games/<stag
 ## General Rules
 
 - Never modify anything under `originals/`.
-- Keep games in `games/in_progress/<slug>/` until the user explicitly declares them ready to promote to `games/done/<slug>/`.
+- Keep games in `games/2-in_progress/{0-paused,1-early,2-mid,3-late}/<slug>/` until the user explicitly declares them ready to promote to `games/3-done/<slug>/` (or `games/4-released/<slug>/`).
+- **Keep READMEs & Links Up to Date:** Whenever moving a game between stage or bucket folders (or materially changing its status, version, or headline features), update the root `README.md` and any affected links or relative paths in other docs/scripts (`tools/gamebench/README.md`, cross-referencing game `README.md`s, `gamebench.json`, etc.), and verify that all relative markdown links in `README.md` resolve to existing files or directories.
 - Always include a discreet `enhanced by dad_prg vX.Y` credit on the title screen so patched releases are clearly distinguished from originals.

@@ -18,14 +18,15 @@ Release dates are tracked in [`RELEASE_SCHEDULE.md`](RELEASE_SCHEDULE.md).
 
 Each game folder has its own `README.md` explaining **why** the patch was made, **what** was changed, **how** it works, which original files are required, and how to build and run it.
 
-### Done
+### Released
 
 | Game | Version | Summary |
 |---|---|---|
-| [**Entombed**](games/3-done/entombed/README.md) | v2.7 | Locked 50/60 fps STE spiral rolling buffer, 12.5 kHz DMA SFX, 4096-color lighting, Jaguar pad, speedrun mode & Tomb Architect editor |
+| [**Damocles**](games/4-released/damocles/README.md) | — | Mercenary II: Damocles (Novagen) |
 | [**Flood**](games/4-released/flood/README.md) | v1.1 | STE Blitter 1-px smooth scrolling & sprites, 25 Hz pacing, 12.5 kHz stereo Amiga DMA audio, zero-lag IKBD joystick |
 | [**Hunter**](games/4-released/hunter/README.md) | v1.4 | STE Blitter polygon spans + 3D speed-ups, triple buffering, Amiga sky/dashboard & 12.5 kHz DMA SFX, HD save, Jaguar pad |
 | [**Kick Off 2 + World Cup 90**](games/4-released/kick-off-2/README.md) | v1.1.1 | 50/60 Hz triple-buffered STE hardware-scrolled Amiga pitches, DMA SFX, radar scales, 1 MB 50 Hz floppy edition, TT/Falcon support |
+| [**Mercenary: Escape From Targ**](games/4-released/mercenary/README.md) | — | Mercenary (Novagen, 1986) |
 | [**Mercenary III: The Dion Crisis**](games/4-released/mercenary-3/README.md) | v1.2 | Multi-tab HUD overlay (map, inventory, Benson log, teleports, public transport), 4-slot quick save/load, HD/VHD/720 KB floppy |
 | [**Midwinter**](games/4-released/midwinter/README.md) | v1.3 | 5 Hz real-time world + 25 Hz interpolated view, direct controls, 3D speed-ups & detail modes, static skip, Jaguar pad |
 | [**Midwinter II: Flames of Freedom**](games/4-released/midwinter2/README.md) | v1.7 | 5 Hz world + 25 Hz extrapolation across all 22 vehicles, direct controls, 3D speed-ups & detail modes, Amiga STE DMA audio, Jaguar pad |
@@ -40,16 +41,65 @@ Each game folder has its own `README.md` explaining **why** the patch was made, 
 | [**Seconds Out**](games/4-released/seconds-out/README.md) | v1.4 | STE Blitter 50 fps engine with arcade juice, 5-act Career mode & newspaper, tactical stamina/daze, rebalanced AI, 2P Versus |
 | [**Sensible Player Manager**](games/4-released/sensible-player-manager/README.md) | v1.5.3 | Custom Nation Editor, 4-country 1989–90 leagues, 1–4P hotseat & head-to-head, 50 fps Amiga STE Kick Off 2 engine, fitness & honours |
 
+### Done (staged for release)
+
+| Game | Version | Summary |
+|---|---|---|
+| [**Entombed**](games/3-done/entombed/README.md) | v2.7 | Locked 50/60 fps STE spiral rolling buffer, 12.5 kHz DMA SFX, 4096-color lighting, Jaguar pad, speedrun mode & Tomb Architect editor |
+| [**Mouse Trap**](games/3-done/mouse-trap/README.md) | — | Micro Value / Tynesoft (1987) |
+
 ### In progress
 
-| Game | Status | Summary |
-|---|---|---|
-| [**Gods**](games/2-in_progress/gods/README.md) | WIP | All 4 Copylock traps fixed, 25 fps STE hardware scrolling & Blitter sprites, Amiga Nation 12 & SFX DMA audio |
+#### Active
+
+| Game | Summary |
+|---|---|
+| [**Double Dragon Arcade**](games/2-in_progress/double-dragon-arcade/README.md) | Ground-up native 68000 Atari STE port of the Technos arcade game targeting 1 MB STE (TOS 1.62) at 50 fps |
+
+#### Late (`games/2-in_progress/3-late/`)
+
+| Game | Summary |
+|---|---|
+| [**Dungeon Master**](games/2-in_progress/3-late/dungeon-master/README.md) | v2.0: automap, `DMEDIT.PRG` editor, directional stereo DMA audio, CSB campaign pack, multi-slot saves, `WASD+Q/E` & Blitter 3D speedup |
+| [**Flood 030**](games/2-in_progress/3-late/flood-030/README.md) | v0.7: dedicated 68030 edition targeting Atari TT030 and Falcon 030 |
+| [**Gods**](games/2-in_progress/3-late/gods/README.md) | All 4 Copylock traps fixed, 25 fps STE hardware scrolling & Blitter sprites, Amiga Nation 12 & SFX DMA audio |
+| [**Mad Professor Mariarti**](games/2-in_progress/3-late/mad-professor-mariarti/README.md) | v1.1: relocatable GEMDOS STE/Mega STE/Falcon enhancement with plain ST fallback |
+| [**Mega Lo Mania**](games/2-in_progress/3-late/mega-lo-mania/README.md) | Bullfrog classic (late in-progress, HD/VHD/floppy builds) |
+| [**Operation Stealth**](games/2-in_progress/3-late/operation-stealth/README.md) | Delphine Software adventure (English/FR/ES/IT HD/VHD/floppy builds) |
+
+#### Mid (`games/2-in_progress/2-mid/`)
+
+| Game | Summary |
+|---|---|
+| [**Brutal Kick Off**](games/2-in_progress/2-mid/brutal-kick-off/README.md) | v1.0: STE hybrid fusing Kick Off 2 (`KO2STE`) with live relocated Speedball 2 simulation & PSG SFX |
+| [**Powerdrome**](games/2-in_progress/2-mid/powerdrome/README.md) | v1.5: triple-buffered, AI interpolation, 2-ch turbine mixer, JagPad, MIDI/RS-232 & Track 6 records |
+| [**Sensible Kick Off**](games/2-in_progress/2-mid/sensible-kick-off/README.md) | v1.0: STE hybrid fusing Kick Off 2 (`KO2STE`) with Sensible Soccer v1.1 sprites, physics, music & Amiga SFX |
+| [**Super Hang-On**](games/2-in_progress/2-mid/super-hang-on/README.md) | v1.1: enhanced Sega/Electric Dreams arcade racer |
+| [**Toyota Celica GT Rally**](games/2-in_progress/2-mid/toyota-celica-gt-rally/README.md) | v1.1: GEMDOS HD, standalone 8 MB ACSI `.vhd`, and 720 KB floppy edition of Gremlin's rally game |
+
+#### Early (`games/2-in_progress/1-early/`)
+
+*(None currently.)*
+
+#### Paused (`games/2-in_progress/0-paused/`)
+
+| Game | Summary |
+|---|---|
+| [**3D Construction Kit**](games/2-in_progress/0-paused/3d-construction-kit/README.md) | Freescape II 3D game creation suite (`3DKIT.PRG` + `RUNNER`); reverse engineering & VBL budget profiling |
+| [**Austerlitz**](games/2-in_progress/0-paused/austerlitz/README.md) | MirrorSoft (1990) |
+| [**Black Lamp**](games/2-in_progress/0-paused/black-lamp/README.md) | v2.0: STE/Mega STE/Falcon enhancement with 5/5 automated autopilot checks passing |
+| [**Castle Master**](games/2-in_progress/0-paused/castle-master/README.md) | 10-patch Freescape build (+97.5% to +138.6% speedup on 1 MB STE, Falcon VIDEL/palette fixes, `dt`-scaled movement) |
+| [**Fire and Ice**](games/2-in_progress/0-paused/fire-and-ice/README.md) | Graftgold platformer; intake & 1 MB STE VBL budget analysis |
+| [**Speedball 2: Brutal Deluxe**](games/2-in_progress/0-paused/speedball-2/README.md) | Working STE enhancement build (DMA audio + Blitter sprite/arena hooks, plain ST fallback) |
 
 ### Abandoned
 
 | Game | Status | Summary |
 |---|---|---|
+| [**Chase HQ**](games/0-abandoned/chase-hq/README.md) | Abandoned | Taito arcade racer (parked) |
+| [**Double Dragon**](games/0-abandoned/double-dragon/README.md) | Abandoned | Original ST port patch (superseded by [`double-dragon-arcade`](games/2-in_progress/double-dragon-arcade/README.md)) |
+| [**F-19 Stealth Fighter**](games/0-abandoned/f19-stealth-fighter/README.md) | Abandoned | Unified 1 MB ST/STE 9-Theater Architecture (parked) |
+| [**Goal!**](games/0-abandoned/goal/README.md) | Abandoned | Dino Dini / Virgin Interactive (1993, parked) |
 | [**Italy 1990**](games/0-abandoned/italy-1990-codemasters/README.md) | Abandoned | Locked 25 fps full-width 320×168 STE scrolling, pitch radar, and Kick Off 2–inspired AI, slide tackles & gameplay overhaul |
 | [**Little Computer People**](games/0-abandoned/little-computer-people/) | Abandoned | VBL timer-mirror optimization, 2nd Little Computer Person via cooperative coroutines, HD/VHD & 720 KB floppy packaging (v0.4) |
 
@@ -82,7 +132,7 @@ The agent "skills" in [`.omp/skills/`](.omp/skills/) capture the method, the emu
 | `.omp/skills/` | Method, harness, PP-conversion internals, floppy packaging and delegation rules. |
 | `games/4-released/` | Released games. Each folder contains `README.md`, `patches/`, `tools/`, `work/notes/`, and (where written) `REPORT.md` and `PLAN.md`. |
 | `games/3-done/` | Games declared ready and staged for release. |
-| `games/2-in_progress/` | Games currently in active development. |
+| `games/2-in_progress/` | Games in development, organized into `0-paused/`, `1-early/`, `2-mid/`, and `3-late/` (plus active unsorted titles). |
 | `games/1-queue/` | Upcoming games: one folder per game with a `README.md` (source, file list, loader type) and early notes; see [`games/1-queue/README.md`](games/1-queue/README.md). |
 | `games/0-abandoned/` | Games and notes for parked work. |
 | `tos/` | Empty: put your TOS images here (see [`tos/README.md`](tos/README.md)). |

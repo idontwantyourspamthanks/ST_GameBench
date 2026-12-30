@@ -32,7 +32,7 @@ Both debugger tracepoints log $430 at the consumption event. Waiting until the e
 
 The local run folder printed by `./gb status gods` contains `out/route.jsonl`, `out/hatari.log`, and five named PNGs. Compare `before.png` with `after.png` for the scrolling check. The two held samples must also match their respective opening captures. In `wrapped.png` the first slot must match the former fourth slot, with the other three matching unselected slots. These checks sample specific frames and cannot exclude all intermittent flicker.
 
-Run the negative controls without game data using `python3 -m unittest discover -s games/2-in_progress/gods/tests`. The shared controls are exercised by `python3 -m unittest discover -s tests`.
+Run the negative controls without game data using `python3 -m unittest discover -s games/2-in_progress/3-late/gods/tests`. The shared controls are exercised by `python3 -m unittest discover -s tests`.
 
 ## Treasure key and upper gallery
 

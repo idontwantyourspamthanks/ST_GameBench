@@ -1,7 +1,7 @@
 # Gods (In Progress)
 
 **Original game:** The Bitmap Brothers / Renegade (1991)  
-**Status:** In progress (working dev build; STE Tier 2 engine, Copylock fixes, and Amiga DMA audio implemented; release packaging & title credit pending)  
+**Status:** In progress — late (`games/2-in_progress/3-late/gods/`; working dev build; STE Tier 2 engine, Copylock fixes, and Amiga DMA audio implemented; release packaging & title credit pending)  
 **Source:** PP's January 2011 Gamex HD conversion (`originals/GODS/`) + Amiga Disk 1 (`alt/amiga/`) for Nation 12 title theme & SFX  
 **Requirements:** 1 MB Atari STE / 2 MB+ Mega STE (plain 1 MB ST auto-falls back to stock renderer + YM audio while keeping Copylock & camera fixes)
 
@@ -49,10 +49,10 @@
 ## Build, Run & Package
 
 ```sh
-python3 games/2-in_progress/gods/tools/godspatch.py              # builds build/game/ + audio banks
-games/2-in_progress/gods/tools/run.sh [ste|st|megaste|tt|falcon|orig]
-games/2-in_progress/gods/tools/run_ste.sh                        # or run_st.sh, run_megaste.sh, run_tt.sh, run_falcon.sh, run_orig.sh
-games/2-in_progress/gods/tools/run_vhd.sh [ste|ste4|st|megaste|tt|falcon]
+python3 games/2-in_progress/3-late/gods/tools/godspatch.py              # builds build/game/ + audio banks
+games/2-in_progress/3-late/gods/tools/run.sh [ste|st|megaste|tt|falcon|orig]
+games/2-in_progress/3-late/gods/tools/run_ste.sh                        # or run_st.sh, run_megaste.sh, run_tt.sh, run_falcon.sh, run_orig.sh
+games/2-in_progress/3-late/gods/tools/run_vhd.sh [ste|ste4|st|megaste|tt|falcon]
 ```
 
 Release packaging (`package.sh` / `.vhd`) is not yet wired up.

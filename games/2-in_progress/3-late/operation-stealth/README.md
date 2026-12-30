@@ -1,7 +1,7 @@
 # Operation Stealth (English)
 
 - Slug: `operation-stealth`
-- Status: **queued, not started**
+- Status: **in progress — late** (`games/2-in_progress/3-late/operation-stealth/`; v1.1 EN/FR/ES/IT HD/VHD/floppy builds in `dist/`)
 - VHD source: `Atari3gb.vhd`, partition at offset 1840700928 (letters G-R), folder ::/O/OPSTEALE
 - Local copy: `originals/OPSTEALE` (git-ignored)
 - Loader: Gamex (START.TOS + .PCH/.FIC)

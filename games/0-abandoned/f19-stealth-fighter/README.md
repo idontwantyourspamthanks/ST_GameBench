@@ -1,7 +1,7 @@
 # F19 Stealth Fighter
 
 - Slug: `f19-stealth-fighter`
-- Status: **in_progress** (Unified 1 MB ST/STE 9-Theater Architecture — Milestones 1–6 v1.0 built & verified)
+- Status: **abandoned** (`games/0-abandoned/f19-stealth-fighter/`; last worked state: Unified 1 MB ST/STE 9-Theater Architecture — Milestones 1–6 v1.0 built & verified)
 - VHD source: `Atari3gb.vhd`, partition at offset 1380526080 (letters 0-F), folder ::/F/F19SF
 - Local copy: `originals/F19SF` (git-ignored)
 - Loader: PP's HAGA conversion (RUNME.TOS + HAGA)
@@ -48,14 +48,14 @@ Verified: `0 B` A/B diff (`exact` & `blt`), `6,379 B` negative control, `0` dire
 ### Building
 
 ```bash
-python3 games/2-in_progress/f19-stealth-fighter/tools/build_f117a_audio.py --verify-audio
-python3 games/2-in_progress/f19-stealth-fighter/tools/build_f117a_models.py --verify --preview
-python3 games/2-in_progress/f19-stealth-fighter/tools/build_f117a_worlds.py --verify --preview
-python3 games/2-in_progress/f19-stealth-fighter/tools/f19patch.py verify
-python3 games/2-in_progress/f19-stealth-fighter/tools/f19patch.py build
+python3 games/0-abandoned/f19-stealth-fighter/tools/build_f117a_audio.py --verify-audio
+python3 games/0-abandoned/f19-stealth-fighter/tools/build_f117a_models.py --verify --preview
+python3 games/0-abandoned/f19-stealth-fighter/tools/build_f117a_worlds.py --verify --preview
+python3 games/0-abandoned/f19-stealth-fighter/tools/f19patch.py verify
+python3 games/0-abandoned/f19-stealth-fighter/tools/f19patch.py build
 # Optional variants:
-python3 games/2-in_progress/f19-stealth-fighter/tools/f19patch.py build --with-lut --out games/2-in_progress/f19-stealth-fighter/build/game_lut
-python3 games/2-in_progress/f19-stealth-fighter/tools/f19patch.py build --with-blt --out games/2-in_progress/f19-stealth-fighter/build/game_blt
+python3 games/0-abandoned/f19-stealth-fighter/tools/f19patch.py build --with-lut --out games/0-abandoned/f19-stealth-fighter/build/game_lut
+python3 games/0-abandoned/f19-stealth-fighter/tools/f19patch.py build --with-blt --out games/0-abandoned/f19-stealth-fighter/build/game_blt
 ```
 
 ### Packaging (HD + Standalone `.vhd` Release)
@@ -63,7 +63,7 @@ python3 games/2-in_progress/f19-stealth-fighter/tools/f19patch.py build --with-b
 `tools/package.sh` builds deterministic HD and 8 MB auto-booting ACSI `.vhd` release zips into `dist/` (via `tools/make_game_vhds.py f19-stealth-fighter`; no floppy zip because `FILES/F23` is `985,088 B` and PP's conversion is hard-disk only):
 
 ```bash
-games/2-in_progress/f19-stealth-fighter/tools/package.sh
+games/0-abandoned/f19-stealth-fighter/tools/package.sh
 ```
 
 - `dist/F19StealthFighter_Enhanced_v1.0_HD.zip` — `F19SF/` folder with `PATCHED.TXT` (`patches/README_HD.TXT`, CRLF) for HD/CF/SD/IDE/SCSI/Hatari (`1,409,555 B`, MD5 `00d95a35a2365144015cd18718d2576a`).

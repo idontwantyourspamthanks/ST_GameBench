@@ -1,6 +1,6 @@
 # Populous 2 patches — format and boot mechanism
 
-Design copied from Midwinter 2 (`games/in_progress/midwinter2/tools/mw2patch.py` and its
+Design copied from Midwinter 2 (`games/4-released/midwinter2/tools/mw2patch.py` and its
 `patches/README.md`); re-derived for PP's Populous 2 HAGA conversion. Evidence for everything below is in
 `work/notes/delivery.md`.
 

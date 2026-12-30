@@ -4,7 +4,7 @@
 
 Clean GEMDOS Hard-Disk, standalone 8 MB ACSI `.vhd`, and standard 720 KB (`80×2×9`) floppy edition (plus paired Campaign Floppy Disk) of Gremlin's 1990 **Toyota Celica GT Rally**.
 
-> **Status:** `games/2-in_progress/toyota-celica-gt-rally/` — kept in `2-in_progress/` until Ryan approves promotion.
+> **Status:** `games/2-in_progress/2-mid/toyota-celica-gt-rally/` — kept in `2-in_progress/` until Ryan approves promotion.
 
 ## New in v1.1
 

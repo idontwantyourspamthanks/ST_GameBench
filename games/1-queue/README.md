@@ -2,7 +2,7 @@
 
 Games copied from the user VHD, not yet started. Each has `<slug>/originals/` (git-ignored, copyrighted game files) and `<slug>/README.md` (tracked: source path, file list with md5s, loader type, notes).
 
-Stages: `games/queue/` (not started) -> `games/in_progress/` (being worked on) -> `games/done/` (declared ready; it can move back to in_progress if new features are needed). Move a game with `git mv`; `originals/` and other game files stay git-ignored at every stage.
+Stages: `games/1-queue/` (not started) -> `games/2-in_progress/{0-paused,1-early,2-mid,3-late}/` (paused or active work) -> `games/3-done/` (declared ready) -> `games/4-released/` (released). Abandoned work moves to `games/0-abandoned/`. Move a game with `git mv`; `originals/` and other game files stay git-ignored at every stage.
 
 | Title | Slug | Loader | Source folder | Notes |
 |---|---|---|---|---|

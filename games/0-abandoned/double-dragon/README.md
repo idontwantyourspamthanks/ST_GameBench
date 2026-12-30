@@ -1,7 +1,7 @@
 # Double Dragon
 
 - Slug: `double-dragon`
-- Status: **in_progress** (Phase 0 round-trip build, recon, launchers & baseline route)
+- Status: **abandoned** (`games/0-abandoned/double-dragon/`; superseded by `games/2-in_progress/double-dragon-arcade/`, last worked state: Phase 0 round-trip build, recon, launchers & baseline route)
 - VHD source: `Atari3gb.vhd`, partition at offset 1380526080 (letters 0-F), folder ::/D/DOUBLEDR
 - Local copy: `originals/DOUBLEDR` (git-ignored, never modified)
 - Loader: PP's HAGA conversion (`RUNME.TOS` + `HAGA`)

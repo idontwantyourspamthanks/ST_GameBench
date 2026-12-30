@@ -1,6 +1,6 @@
 # MW1 patches — format and boot mechanism
 
-Midwinter 1, PP's HAGA hard-disk version. Ported from `games/in_progress/midwinter2` (same HAGA file, md5 b34607ed…).
+Midwinter 1, PP's HAGA hard-disk version. Ported from `games/4-released/midwinter2` (same HAGA file, md5 b34607ed…).
 Evidence for every address below: `work/notes/loading.md`.
 
 ## Patch format (patches/*.s, vasm mot syntax)

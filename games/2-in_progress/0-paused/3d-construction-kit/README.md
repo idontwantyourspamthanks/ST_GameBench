@@ -1,6 +1,6 @@
 # The 3D Construction Kit (1991, Domark / Incentive Software)
 
-Atari ST **Freescape II** 3D game creation suite (`3DKIT.PRG` editor + `RUNNER` standalone player). Currently in `games/2-in_progress/3d-construction-kit/` for initial reverse engineering, hardware audit, and performance/VBL budget profiling.
+Atari ST **Freescape II** 3D game creation suite (`3DKIT.PRG` editor + `RUNNER` standalone player). Currently in `games/2-in_progress/0-paused/3d-construction-kit/` for initial reverse engineering, hardware audit, and performance/VBL budget profiling.
 
 ## Source Images (`originals/`, git-ignored)
 
@@ -12,7 +12,7 @@ Atari ST **Freescape II** 3D game creation suite (`3DKIT.PRG` editor + `RUNNER` 
 ## Extraction
 
 ```bash
-python3 games/2-in_progress/3d-construction-kit/tools/extract_original.py
+python3 games/2-in_progress/0-paused/3d-construction-kit/tools/extract_original.py
 ```
 
 Extracts all 24 files from the v1.20 image into `work/orig/`. Key executables:

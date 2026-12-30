@@ -1,7 +1,7 @@
 # Fire and Ice
 
 - Slug: `fire-and-ice`
-- Status: **in_progress** (intake & 1 MB STE VBL budget analysis)
+- Status: **in progress — paused** (`games/2-in_progress/0-paused/fire-and-ice/`; intake & 1 MB STE VBL budget analysis)
 - VHD source: `Atari3gb.vhd`, partition at offset 1380526080 (letters 0-F), folder ::/F/FIREICE
 - Local copy: `originals/FIREICE` (git-ignored)
 - Loader: PP's HAGA conversion (RUNME.TOS + HAGA)

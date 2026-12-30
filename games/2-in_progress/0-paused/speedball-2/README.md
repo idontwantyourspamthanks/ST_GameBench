@@ -1,7 +1,7 @@
 # Speedball 2: Brutal Deluxe (In Progress)
 
 - **Slug:** `speedball-2`
-- **Status:** **in progress** (working STe enhancement build; DMA audio + Blitter sprite/arena hooks verified live in Hatari on 1 MB STe TOS 1.62; plain ST fallback verified on TOS 1.04)
+- **Status:** **in progress — paused** (`games/2-in_progress/0-paused/speedball-2/`; working STe enhancement build; DMA audio + Blitter sprite/arena hooks verified live in Hatari on 1 MB STe TOS 1.62; plain ST fallback verified on TOS 1.04)
 - **Original source:** `originals/SPEEDB2/` (PP's HAGA conversion: `RUNME.TOS` + `HAGA` + `FILES/{S2B,SBI,SAV}`, git-ignored)
 - **Amiga reference assets:** `alt/amiga/` (CD32 AGA rip + v1.00 ADFs; `amtunenew.bin` & `allfiles` unpacked via `crunchmania` into `work/amiga_cd32/`)
 - **Target hardware:** 1 MB Atari STe (TOS 1.62) primary; plain 1 MB ST (TOS 1.04) auto-falls back cleanly to stock YM2149 audio + CPU renderer
@@ -9,7 +9,7 @@
 ## What Was Done
 
 1. **Promoted & instrumented:**
-   - Moved from `games/1-queue/speedball-2/` → `games/2-in_progress/speedball-2/`.
+   - Moved from `games/2-in_progress/0-paused/speedball-2/` → `games/2-in_progress/0-paused/speedball-2/`.
    - Added full Hatari launcher suite: `tools/run.sh`, `run_ste.sh`, `run_st.sh`, `run_megaste.sh`, `run_tt.sh`, `run_falcon.sh`, `run_orig.sh`, and `run_vhd.sh`.
    - Mapped the complete 1 MB RAM layout (`FILES/S2B` uncompressed @ `$000400–$06d800`, `FILES/SBI` intro occupies `$080000–$0b7fff`, **`$0b8000–$0e7fff` is 192 KB of untouched free RAM**).
 
@@ -39,11 +39,11 @@
 ## Build & Run
 
 ```sh
-python3 games/2-in_progress/speedball-2/tools/sb2patch.py       # build build/SPEEDB2/ + SB2PAT.BIN + SB2SFX.BIN
-python3 games/2-in_progress/speedball-2/tools/verify_ste.py     # headless Hatari verification + screenshots
-games/2-in_progress/speedball-2/tools/run.sh [ste|st|megaste|tt|falcon|orig]
-games/2-in_progress/speedball-2/tools/run_ste.sh                # or run_st.sh, run_megaste.sh, run_tt.sh, run_falcon.sh, run_orig.sh
-games/2-in_progress/speedball-2/tools/run_vhd.sh [ste|ste4|st|megaste|tt|falcon]
+python3 games/2-in_progress/0-paused/speedball-2/tools/sb2patch.py       # build build/SPEEDB2/ + SB2PAT.BIN + SB2SFX.BIN
+python3 games/2-in_progress/0-paused/speedball-2/tools/verify_ste.py     # headless Hatari verification + screenshots
+games/2-in_progress/0-paused/speedball-2/tools/run.sh [ste|st|megaste|tt|falcon|orig]
+games/2-in_progress/0-paused/speedball-2/tools/run_ste.sh                # or run_st.sh, run_megaste.sh, run_tt.sh, run_falcon.sh, run_orig.sh
+games/2-in_progress/0-paused/speedball-2/tools/run_vhd.sh [ste|ste4|st|megaste|tt|falcon]
 ```
 
 ## Remaining Work
