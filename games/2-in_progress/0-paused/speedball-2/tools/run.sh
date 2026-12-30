@@ -1,6 +1,7 @@
 #!/usr/bin/env bash
-# Launch the latest standalone single-game Speedball 2 .vhd image in Hatari.
-# Usage: ./run_vhd.sh [ste|ste4|st|megaste|tt|falcon] [extra hatari args...]
+# Launch Speedball 2: Brutal Deluxe (STe Enhanced) in Hatari.
+# Usage: ./run.sh [ste|st|megaste|tt|falcon|orig] [extra hatari args...]
+# Controls: Space past HAGA splash/intro, Arrow keys + Right Ctrl (Joystick 1), F12 = Hatari menu.
 set -euo pipefail
 
 SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
@@ -13,45 +14,39 @@ if [[ "$HATARI" != "echo" ]] && [[ ! -x "$HATARI" ]]; then
     HATARI="$(command -v hatari)"
 fi
 
-TARGET="ste4"
+TARGET="ste"
 if [[ $# -gt 0 && "$1" != -* ]]; then
     TARGET="$1"
     shift
 fi
 
-ZIP="$(ls -1t "$GAME_DIR"/dist/*_vhd*.zip 2>/dev/null | head -n 1 || true)"
-if [[ -z "$ZIP" ]]; then
-    echo "No dist/*_vhd*.zip found in $GAME_DIR/dist/" >&2
-    exit 1
-fi
-
-TMP_DIR="$(mktemp -d)"
-trap 'rm -rf "$TMP_DIR"' EXIT
-VHD_NAME="$(unzip -Z1 "$ZIP" | grep -i '\.vhd$' | head -n 1)"
-unzip -qo "$ZIP" "$VHD_NAME" -d "$TMP_DIR"
-VHD="$TMP_DIR/$VHD_NAME"
-
-if [[ "$TARGET" == "falcon" ]]; then
-    HD_ARGS=(--ide-master "$VHD")
+MACHINE="$TARGET"
+if [[ "$TARGET" == "orig" ]]; then
+    MACHINE="ste"
+    GAME_SRC="$GAME_DIR/originals/SPEEDB2"
 else
-    HD_ARGS=(--acsi "0=$VHD")
+    if [[ "$HATARI" != "echo" ]] && [[ -f "$SCRIPT_DIR/sb2patch.py" ]]; then
+        python3 "$SCRIPT_DIR/sb2patch.py" >/dev/null
+    fi
+    if [[ -d "$GAME_DIR/build/SPEEDB2" ]]; then
+        GAME_SRC="$GAME_DIR/build/SPEEDB2"
+    else
+        GAME_SRC="$GAME_DIR/originals/SPEEDB2"
+    fi
 fi
 
 COMMON=(
-    --gemdos-drive skip
-    "${HD_ARGS[@]}"
+    --harddrive "$GAME_SRC"
+    --auto "C:\\RUNME.TOS"
+    --debug-except none
     --joy1 keys
     --sound 50066
     --confirm-quit no
 )
 
-case "$TARGET" in
+case "$MACHINE" in
     ste)
         exec "$HATARI" --machine ste --memsize 1024 --cpuclock 8 --tos "$TOS_DIR/TOS_1_62.img" \
-            --monitor rgb --fast-boot yes "${COMMON[@]}" "$@"
-        ;;
-    ste4)
-        exec "$HATARI" --machine ste --memsize 4096 --cpuclock 8 --tos "$TOS_DIR/TOS_1_62.img" \
             --monitor rgb --fast-boot yes "${COMMON[@]}" "$@"
         ;;
     st)
@@ -71,7 +66,7 @@ case "$TARGET" in
             --monitor rgb --fast-boot yes "${COMMON[@]}" "$@"
         ;;
     *)
-        echo "Usage: $0 [ste|ste4|st|megaste|tt|falcon] [extra hatari args...]" >&2
+        echo "Usage: $0 [ste|st|megaste|tt|falcon|orig] [extra hatari args...]" >&2
         exit 1
         ;;
 esac

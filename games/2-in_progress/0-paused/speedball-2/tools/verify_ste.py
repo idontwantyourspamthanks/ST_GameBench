@@ -22,18 +22,38 @@ from stharness import Hatari, TOS
 
 def read_telemetry(h: Hatari, td: Path, label: str) -> dict:
     p = td / "telem.bin"
-    h.dump(str(p), 0xB8000, 0x40)
+    h.dump(str(p), 0xB8000, 0x5E + 4 * 36)
     d = p.read_bytes()
     magic = d[:4]
-    has_dma, has_blt, has_bank, prio = struct.unpack(">HHHH", d[0x10:0x18])
+    has_dma, has_blt, has_bank, last_am = struct.unpack(">HHHH", d[0x10:0x18])
     c_sfx, c_dma, c_blta, c_blts, c_tick = struct.unpack(">IIIII", d[0x18:0x2C])
     hooks = struct.unpack(">H", d[0x2C:0x2E])[0]
+    c_mspr = struct.unpack(">I", d[0x30:0x34])[0]
+    mix_wr_off, crowd_hold = struct.unpack(">HH", d[0x54:0x58])
+    c_ice = struct.unpack(">H", d[0x5C:0x5E])[0]
+    ch3_off = 0x5E + 3 * 36
+    ch3_sc, ch3_smp, ch3_len = struct.unpack(">IIH", d[ch3_off : ch3_off + 10])
+    ch3_pos = struct.unpack(">H", d[ch3_off + 0x0E : ch3_off + 0x10])[0]
+    ch3_vol, ch3_lut, ch3_ts, ch3_dur, ch3_sidx = struct.unpack(">BBBBB", d[ch3_off + 0x16 : ch3_off + 0x1B])
+    fp = td / "flag4ae.bin"
+    h.dump(str(fp), 0x4AE, 2)
+    flag4ae = struct.unpack(">H", fp.read_bytes())[0]
+    rp = td / "ring.bin"
+    h.dump(str(rp), 0xB9000, 0x1000)
+    ring = rp.read_bytes()
+    ring_peak = max((abs(b - 256 if b >= 128 else b) for b in ring), default=0)
     print(f"[{label}] magic={magic!r} has_dma={has_dma} has_blt={has_blt} has_bank={has_bank} "
-          f"hooks=0x{hooks:02x} prio={prio}")
-    print(f"          sfx_calls={c_sfx} dma_plays={c_dma} blt_arena={c_blta} blt_spr={c_blts} tick={c_tick}")
+          f"hooks=0x{hooks:02x} last_am={last_am} ice={c_ice}")
+    print(f"          sfx_calls={c_sfx} dma_plays={c_dma} blt_arena={c_blta} blt_spr={c_blts} "
+          f"mspr={c_mspr} tick={c_tick}")
+    print(f"          $4ae=0x{flag4ae:04x} hold={crowd_hold} ch3_sc=0x{ch3_sc:06x} smp#{ch3_sidx} "
+          f"pos={ch3_pos}/{ch3_len} vol={ch3_vol} wr={mix_wr_off} peak={ring_peak}")
     return dict(magic=magic, has_dma=has_dma, has_blt=has_blt, has_bank=has_bank,
                 hooks=hooks, sfx_calls=c_sfx, dma_plays=c_dma,
-                blt_arena=c_blta, blt_spr=c_blts, tick=c_tick)
+                blt_arena=c_blta, blt_spr=c_blts, mspr=c_mspr, tick=c_tick,
+                flag4ae=flag4ae, crowd_hold=crowd_hold, ch3_sc=ch3_sc,
+                ch3_sidx=ch3_sidx, ch3_vol=ch3_vol, mix_wr_off=mix_wr_off,
+                ring_peak=ring_peak, ice=c_ice)
 
 
 def main() -> None:
@@ -73,7 +93,7 @@ def main() -> None:
             time.sleep(10.0)
 
             h.shot(str(work / "ste_menu.png"))
-            read_telemetry(h, tdp, "at_menu")
+            t_menu = read_telemetry(h, tdp, "at_menu")
 
             # From SELECT GAME -> 1 PLAYER GAME -> SELECT MATCH -> PRACTICE -> live arena
             h.key("Control_R", hold=0.4)
@@ -86,7 +106,7 @@ def main() -> None:
             time.sleep(8.0)
 
             h.shot(str(work / "ste_arena.png"))
-            read_telemetry(h, tdp, "in_arena")
+            t_arena = read_telemetry(h, tdp, "in_arena")
 
             # Move right & press fire for 3s to trigger scrolling + sprite blits + SFX
             h.key("Right", hold=1.5)
@@ -94,12 +114,20 @@ def main() -> None:
             h.key("Down", hold=1.0)
             h.key("Left", hold=1.5)
             h.shot(str(work / "ste_arena_scroll.png"))
-            t = read_telemetry(h, tdp, "after_scroll")
-            # Also verify $0bc000 SFX bank magic
+            t_scroll = read_telemetry(h, tdp, "after_scroll")
+            # Also verify $0ba000 SFX bank magic & $00fa70 stretcher Ice Cream hook
             sp = tdp / "sfx_hdr.bin"
-            h.dump(str(sp), 0xBC000, 0x10)
+            h.dump(str(sp), 0xBA000, 0x10)
             sd = sp.read_bytes()
-            print(f"[sfx_bank] $0bc000 magic={sd[:4]!r} hex={sd[:12].hex()}")
+            ip = tdp / "ice_hook.bin"
+            h.dump(str(ip), 0xFA70, 8)
+            ih = ip.read_bytes()
+            print(f"[sfx_bank] $0ba000 magic={sd[:4]!r} hex={sd[:12].hex()}")
+            print(f"[ice_hook] $00fa70 bytes={ih.hex()} (expect 4ef9...4e71)")
+            ibp = tdp / "ice_bank.bin"
+            h.dump(str(ibp), 0xB5000, 0x10)
+            ib = ibp.read_bytes()
+            print(f"[ice_bank] $0b5000 magic={ib[:4]!r} pcm0={ib[4:12].hex()} (expect 'ICEC' ffecf1ddf8270efb)")
         finally:
             h.close()
 

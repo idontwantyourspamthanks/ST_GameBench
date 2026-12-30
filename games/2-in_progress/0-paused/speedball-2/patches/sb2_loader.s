@@ -1,14 +1,17 @@
 ; =============================================================================
 ; Speedball 2: Brutal Deluxe — STe Enhancement Loader (RUNME.TOS wrapper)
-; Loads FILES\SB2PAT.BIN -> $082000 and FILES\SB2SFX.BIN -> $086000,
-; then chains to SB2ORIG.TOS (PP's original RUNME.TOS + HAGA).
+; Loads FILES\SB2ICE.BIN -> $0b5000, FILES\SB2PAT.BIN -> $0b8000, and
+; FILES\SB2SFX.BIN -> $0ba000 (leaving $0b9000..$0b9fff for the 4 KB 12,517 Hz
+; DMA ring buffer), then chains to SB2ORIG.TOS (PP's original RUNME.TOS + HAGA).
 ; Safely does nothing on <1 MB RAM machines.
 ; =============================================================================
 
+ICE_ADDR    equ     $0b5000
+ICE_MAX     equ     $003000         ; 12 KB ($0b5000..$0b7fff)
 PAT_ADDR    equ     $0b8000
-PAT_MAX     equ     $004000         ; 16 KB
-SFX_ADDR    equ     $0bc000
-SFX_MAX     equ     $01c000         ; 112 KB
+PAT_MAX     equ     $001000         ; 4 KB ($0b8000..$0b8fff)
+SFX_ADDR    equ     $0ba000
+SFX_MAX     equ     $01bc00         ; 113,664 B ($0ba000..$0d5bff)
 
 start:
     ; Standard Mshrink using basepage at 4(sp)
@@ -35,7 +38,7 @@ start:
     trap    #1
     lea     16(sp),sp
     tst.l   d0
-    bmi.s   .exit
+    bmi.w   .exit
     move.l  d0,a6                   ; save child basepage pointer
 
     ; Step 2: Enter supervisor mode, check >= 1 MB RAM ($42e.w), load sidecars
@@ -49,6 +52,13 @@ start:
     cmp.l   #$0fe000,$42e.w
     blo.s   .back_user
 
+    ; Load FILES\SB2ICE.BIN -> $0b5000 (real Amiga v1.00 "Ice Cream!" sample)
+    lea     fn_ice(pc),a0
+    lea     ICE_ADDR,a1
+    move.l  #ICE_MAX,d7
+    bsr.s   load_file
+    move.l  d0,dbg_ice_rc
+
     ; Load FILES\SB2PAT.BIN -> $0b8000
     lea     fn_pat(pc),a0
     lea     PAT_ADDR,a1
@@ -56,7 +66,7 @@ start:
     bsr.s   load_file
     move.l  d0,dbg_pat_rc
 
-    ; Load FILES\SB2SFX.BIN -> $0bc000
+    ; Load FILES\SB2SFX.BIN -> $0ba000
     lea     fn_sfx(pc),a0
     lea     SFX_ADDR,a1
     move.l  #SFX_MAX,d7
@@ -115,6 +125,7 @@ load_file:
     rts
 
     data
+fn_ice:     dc.b    "FILES\SB2ICE.BIN",0
 fn_pat:     dc.b    "FILES\SB2PAT.BIN",0
 fn_sfx:     dc.b    "FILES\SB2SFX.BIN",0
 fn_orig:    dc.b    "SB2ORIG.TOS",0
@@ -125,6 +136,7 @@ null_env:   dc.b    0,0
     bss
 old_ssp:    ds.l    1
 dbg_phys:   ds.l    1
+dbg_ice_rc: ds.l    1
 dbg_pat_rc: ds.l    1
 dbg_sfx_rc: ds.l    1
             ds.b    1024
