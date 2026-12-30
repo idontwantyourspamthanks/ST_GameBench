@@ -1916,6 +1916,7 @@ player_draw:
         add.w   d1,d1
         addi.w  #SPR_BILLY_CLIMB0_R,d1
         move.w  d1,d0
+        or.w    p1_remap(pc),d0
         move.w  p1_x(pc),d1
         move.w  p1_y(pc),d2
         move.w  p1_z(pc),d3
@@ -1930,6 +1931,7 @@ player_draw:
         blo.s   .pd_lf1
         move.w  #SPR_BILLY_LIFT2_R,d0
         add.w   p1_facing(pc),d0
+        or.w    p1_remap(pc),d0
         move.w  p1_x(pc),d1
         move.w  p1_y(pc),d2
         move.w  p1_z(pc),d3
@@ -1944,6 +1946,7 @@ player_draw:
 .pd_lf1:
         move.w  #SPR_BILLY_LIFT_R,d0
         add.w   p1_facing(pc),d0
+        or.w    p1_remap(pc),d0
         move.w  p1_x(pc),d1
         move.w  p1_y(pc),d2
         move.w  p1_z(pc),d3
@@ -2017,6 +2020,7 @@ player_draw:
         blo.w   .pwh_arc
         moveq   #SPR_BILLY_PUNCH2_R,d0
         add.w   p1_facing(pc),d0
+        or.w    p1_remap(pc),d0
         move.w  p1_x(pc),d1
         move.w  p1_y(pc),d2
         move.w  p1_z(pc),d3
@@ -2039,6 +2043,7 @@ player_draw:
 .pwh_wind:
         moveq   #SPR_BILLY_PUNCH1_R,d0
         add.w   p1_facing(pc),d0
+        or.w    p1_remap(pc),d0
         move.w  p1_x(pc),d1
         move.w  p1_y(pc),d2
         move.w  p1_z(pc),d3
@@ -2061,6 +2066,7 @@ player_draw:
 .pwh_arc:
         moveq   #SPR_BILLY_PUNCH1_R,d0
         add.w   p1_facing(pc),d0
+        or.w    p1_remap(pc),d0
         move.w  p1_x(pc),d1
         move.w  p1_y(pc),d2
         move.w  p1_z(pc),d3
@@ -2174,6 +2180,7 @@ player_draw:
 .pd_emit_barrel:
         add.w   p1_facing(pc),d1        ; +1 for _L variant!
         move.w  d1,d0
+        or.w    p1_remap(pc),d0
         move.w  p1_x(pc),d1
         move.w  p1_y(pc),d2
         move.w  p1_z(pc),d3
@@ -2189,6 +2196,7 @@ player_draw:
 .pd_emit:
         add.w   p1_facing(pc),d1        ; +1 for _L variant!
         move.w  d1,d0
+        or.w    p1_remap(pc),d0
         move.w  p1_x(pc),d1
         move.w  p1_y(pc),d2
         move.w  p1_z(pc),d3

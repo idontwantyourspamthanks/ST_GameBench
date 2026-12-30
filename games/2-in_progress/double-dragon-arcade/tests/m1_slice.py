@@ -278,6 +278,7 @@ def main() -> None:
     p1_state_sym = syms.get("p1_state")
     p1_invuln_sym = syms.get("p1_invuln")
     p1_weapon_sym = syms.get("p1_weapon")
+    p1_remap_sym = syms.get("p1_remap")
     p1_facing_sym = syms.get("p1_facing")
     p1_on_ledge_sym = syms.get("p1_on_ledge")
     door_opened_sym = syms.get("door_opened")
@@ -660,6 +661,57 @@ def main() -> None:
         metrics["controls"] = ctrl
         metrics["jump_max_z"] = j_max_z
         print(f"CONTROLS: {ctrl} (states: p={st_p} k={st_k} j={st_j}(z={j_max_z}) jk={st_jk} el={st_el} hb={st_hb} hb_sfx=+{hb_sfx_delta})")
+
+        # 4b. Phase 1A: Verify live 68k bitplane palette remapper (Billy -> Jimmy Lee crimson!)
+        if base_delta is not None and p1_remap_sym is not None:
+            from PIL import Image
+            wait_grounded()
+            sb = read_dbg(h, dbg_addr)
+            bp_png = OUT / "_tmp_billy_base.png"
+            jp_png = OUT / "09_jimmy_remap.png"
+            write_w(h, base_delta + p1_remap_sym, 0)
+            time.sleep(0.18)
+            h.shot(str(bp_png))
+            # Count Billy blue pixels (M1_PAL[12]=(2,5,13)*17 -> (34,85,221)) and crimson (M1_PAL[9/10])
+            def count_outfit(path: Path, px: int, py: int, cx: int, cy: int) -> tuple[int, int]:
+                im = Image.open(path).convert("RGB")
+                sx = px - cx
+                sy = py - cy
+                x0 = max(0, sx - 24)
+                x1 = min(320, sx + 24)
+                y0 = max(0, sy - 64)
+                y1 = min(200, sy + 4)
+                blue = crim = 0
+                for y in range(y0, y1):
+                    for x in range(x0, x1):
+                        r, g, b = im.getpixel((96 + x * 2, 58 + y * 2))
+                        if b > 160 and r < 120:
+                            blue += 1
+                        elif r > 130 and g < 70 and b < 70:
+                            crim += 1
+                return blue, crim
+            b_blue, b_crim = count_outfit(bp_png, sb["p1_x"], sb["p1_y"], sb["cam_x"], sb["cam_y"])
+            write_w(h, base_delta + p1_remap_sym, 0x1000)  # SPR_REMAP_JIMMY
+            f_start = read_dbg(h, dbg_addr)["frame_cnt"]
+            t_jr = time.monotonic() + 2.0
+            while time.monotonic() < t_jr:
+                sj = read_dbg(h, dbg_addr)
+                if sj["frame_cnt"] - f_start >= 6:
+                    break
+                time.sleep(0.03)
+            time.sleep(0.08)
+            h.shot(str(jp_png))
+            j_blue, j_crim = count_outfit(jp_png, sj["p1_x"], sj["p1_y"], sj["cam_x"], sj["cam_y"])
+            write_w(h, base_delta + p1_remap_sym, 0)  # restore Billy
+            bp_png.unlink(missing_ok=True)
+            metrics["jimmy_remap"] = {
+                "billy_blue": b_blue, "billy_crim": b_crim,
+                "jimmy_blue": j_blue, "jimmy_crim": j_crim,
+            }
+            print(f"JIMMY REMAP: billy=(blue={b_blue},crim={b_crim}) -> jimmy=(blue={j_blue},crim={j_crim})")
+            assert b_blue >= 20 and j_crim >= 20 and j_blue < b_blue // 2, (
+                f"Jimmy 68k palette remap failed! billy=({b_blue},{b_crim}) jimmy=({j_blue},{j_crim})"
+            )
 
         # 5. Walk right until Wave 1 spawns
         deadline = time.monotonic() + 10.0

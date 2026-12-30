@@ -676,11 +676,18 @@ render_flush_sprites:
         rts
 
 ; Draw single pre-baked, pre-masked 1:1 sprite via STE Blitter
-; In: d0.w=spr_id, d1.w=world_x, d2.w=draw_y
+; Supports dual sprite banks (bit 15 = 0: CORE_SPR, bit 15 = 1: M1_SPR)
+; and optional lossless 68k bitplane palette remapping (bits 14..12 = SPR_REMAP_*)
+; In: d0.w=spr_id (bank | remap | local_idx), d1.w=world_x, d2.w=draw_y
 draw_sprite_1to1:
         movem.l d0-d7/a0-a6,-(a7)
+        move.w  d0,d4                   ; save raw spr_id (bank + remap + local_idx)
+        movea.l core_spr_ptr(pc),a0
+        tst.w   d4                      ; bit 15 = SPR_BANK_M1?
+        bpl.s   .ds_b0
         movea.l m1_spr_ptr(pc),a0
-        cmp.w   (a0),d0                 ; bounds check vs SPR_COUNT
+.ds_b0: andi.w  #SPR_ID_MASK,d0
+        cmp.w   (a0),d0                 ; bounds check vs bank count
         bhs.s   .ds_oob
         lsl.w   #4,d0                   ; 16 B descriptor
         lea     4(a0,d0.w),a1
@@ -688,10 +695,17 @@ draw_sprite_1to1:
         move.w  (a1)+,d3                ; h_lines
         move.w  (a1)+,d6                ; x_off (signed)
         move.w  (a1)+,d7                ; y_off (signed)
-        move.l  (a1)+,d4                ; mask_off
+        move.l  (a1)+,d0                ; mask_off
+        lea     (a0,d0.l),a4            ; a4 = mask_ptr
         move.l  (a1)+,d0                ; data_off
-        lea     (a0,d4.l),a4            ; a4 = mask_ptr
         lea     (a0,d0.l),a0            ; a0 = data_ptr
+
+        ; Optional 68k bitplane palette remap into spr_remap_ptr (0 overhead when remap=0!)
+        move.w  d4,-(a7)                ; preserve raw spr_id for GO arrow check
+        andi.w  #SPR_REMAP_MASK,d4
+        beq.s   .ds_nr
+        bsr.s   remap_sprite_planes     ; a0=src -> a0=spr_remap_ptr (preserves d1-d3,d5-d7,a4)
+.ds_nr: move.w  (a7)+,d4
 
         ; Screen coords relative to camera
         add.w   d6,d1
@@ -703,13 +717,120 @@ draw_sprite_1to1:
         move.w  d5,d2                   ; d0=sx, d1=sy, d2=w_words, d3=h_lines
         move.w  d5,spr_stride_w
         moveq   #$000f,d5
-        cmpi.w  #SPR_GO_ARROW*16,d0
+        cmpi.w  #SPR_GO_ARROW,d4
         bne.s   .ds_pm
         moveq   #$0009,d5               ; GO arrow uses only colors 1 & 8 (planes 0 & 3 -> 2x faster!)
 .ds_pm: move.w  d5,spr_plane_mask
-        bra.s   draw_raw_masked_inner
+        bra.w   draw_raw_masked_inner
 .ds_oob:
         movem.l (a7)+,d0-d7/a0-a6
+        rts
+
+; Lossless 68000 bitplane palette remapper into spr_remap_ptr (3,072 B scratch buffer)
+; In:  a0=src planar data, d4.w=SPR_REMAP_*, d5.w=w_words, d3.w=h_lines
+; Out: a0=spr_remap_ptr (preserves d1-d3, d5-d7, a4)
+remap_sprite_planes:
+        movem.l d0-d7/a1,-(a7)
+        move.w  d5,d7
+        mulu.w  d3,d7                   ; total 4-plane word-groups (max 300 in M1)
+        beq.w   .rm_done
+        cmpi.w  #384,d7                 ; guard 3,072 B scratch buffer (384 * 8 B)
+        bls.s   .rm_sz
+        move.w  #384,d7
+.rm_sz: subq.w  #1,d7
+        movea.l spr_remap_ptr(pc),a1
+        cmpi.w  #SPR_REMAP_JIMMY,d4
+        beq.s   .rmj_lp
+        cmpi.w  #SPR_REMAP_WROPER,d4
+        beq.s   .rmr_lp
+        bra.w   .rm_done
+
+; REMAP_JIMMY: {8: 7, 12: 10, 13: 9} (exact 16-color bijection verified!)
+.rmj_lp:
+        movem.w (a0)+,d0-d3
+        move.w  d0,d4
+        or.w    d1,d4
+        or.w    d2,d4
+        or.w    d3,d4
+        beq.s   .rmj_z
+        ; d6 = m8 = d3 & ~(d2 | d1 | d0)
+        move.w  d2,d6
+        or.w    d1,d6
+        or.w    d0,d6
+        not.w   d6
+        and.w   d3,d6
+        ; d4 = m12_13 = d3 & d2 & ~d1
+        move.w  d1,d4
+        not.w   d4
+        and.w   d2,d4
+        and.w   d3,d4
+        ; d5 = m12 = m12_13 & ~d0
+        move.w  d0,d5
+        not.w   d5
+        and.w   d4,d5
+        ; Apply disjoint flips: 8->7 (all 4), 12->10 (d2,d1), 13->9 (d2)
+        eor.w   d6,d0
+        eor.w   d6,d1
+        eor.w   d5,d1
+        eor.w   d6,d2
+        eor.w   d4,d2
+        eor.w   d6,d3
+        movem.w d0-d3,(a1)
+        addq.l  #8,a1
+        dbra    d7,.rmj_lp
+        bra.s   .rm_done
+.rmj_z: clr.l   (a1)+
+        clr.l   (a1)+
+        dbra    d7,.rmj_lp
+        bra.s   .rm_done
+
+; REMAP_WROPER: {6: 5, 7: 6, 10: 7, 12: 4, 13: 4} (exact 16-color staged map verified!)
+.rmr_lp:
+        movem.w (a0)+,d0-d3
+        move.w  d0,d4
+        or.w    d1,d4
+        or.w    d2,d4
+        or.w    d3,d4
+        beq.s   .rmr_z
+        ; Step 1: {12,13} -> 4 (no collision with {6,7,10})
+        move.w  d1,d4
+        not.w   d4
+        and.w   d2,d4
+        and.w   d3,d4                   ; d4 = m12_13
+        move.w  d4,d5
+        and.w   d0,d5                   ; d5 = m13
+        eor.w   d4,d3
+        eor.w   d5,d0
+        ; Step 2: 6->5, 7->6 (no collision with 10)
+        move.w  d3,d4
+        not.w   d4
+        and.w   d2,d4
+        and.w   d1,d4                   ; d4 = m6_7
+        move.w  d0,d5
+        not.w   d5
+        and.w   d4,d5                   ; d5 = m6
+        eor.w   d4,d0
+        eor.w   d5,d1
+        ; Step 3: 10 -> 7
+        move.w  d2,d4
+        or.w    d0,d4
+        not.w   d4
+        and.w   d1,d4
+        and.w   d3,d4                   ; d4 = m10
+        eor.w   d4,d0
+        eor.w   d4,d2
+        eor.w   d4,d3
+        movem.w d0-d3,(a1)
+        addq.l  #8,a1
+        dbra    d7,.rmr_lp
+        bra.s   .rm_done
+.rmr_z: clr.l   (a1)+
+        clr.l   (a1)+
+        dbra    d7,.rmr_lp
+
+.rm_done:
+        movea.l spr_remap_ptr(pc),a0
+        movem.l (a7)+,d0-d7/a1
         rts
 
 ; Blit arbitrary pre-masked 4-plane sub-rect onto back buffer with automatic dirty-rect save!
@@ -1097,17 +1218,22 @@ render_sync_hud_before:
         bne.s   .rsh_do
 
         ; Check if any queued sprite actually overlaps Top HUD (y < 16) or Bottom HUD (y >= 184)
-        ; using exact descriptor y_off (+6) and h_lines (+2) from m1_spr_ptr!
+        ; using exact descriptor y_off (+6) and h_lines (+2) from CORE_SPR/M1_SPR bank!
         move.w  sprq_cnt(pc),d3
         beq.w   .rsh_ret
         subq.w  #1,d3
         lea     sprq_buf,a1
-        movea.l m1_spr_ptr(pc),a2
         move.w  cam_y(pc),d4
 .rsh_sp:
-        move.w  2(a1),d5                ; spr_id
+        move.w  2(a1),d5                ; raw spr_id (bank + remap + local idx)
         move.w  6(a1),d2                ; draw_y
         addq.l  #8,a1
+        movea.l core_spr_ptr(pc),a2
+        tst.w   d5                      ; bit 15 = SPR_BANK_M1?
+        bpl.s   .rsh_b0
+        movea.l m1_spr_ptr(pc),a2
+.rsh_b0:
+        andi.w  #SPR_ID_MASK,d5
         cmp.w   (a2),d5
         bhs.s   .rsh_sn
         lsl.w   #4,d5                   ; * 16 B descriptor

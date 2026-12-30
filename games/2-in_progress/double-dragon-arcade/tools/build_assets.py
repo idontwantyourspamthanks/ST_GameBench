@@ -131,10 +131,12 @@ MAP_ROPER = {
 }
 
 # Black Roper in Blue Outfit (char[9] / arcade char[0x23], MAME p0[3]: dark brown skin + BLUE studded vest & jeans!)
+# Stored as the single canonical base sprite in CORE_SPR.BIN; White Roper is produced losslessly at runtime
+# via SPR_REMAP_WROPER ({6: 5, 7: 6, 10: 7, 12: 4, 13: 4}) — saving ~57 KB of duplicate RAM!
 MAP_ROPER_BLK = {
     0: 0,
-    1: 7, 2: 7, 3: 10,         # rich dark chocolate-brown skin
-    4: 12, 5: 12, 6: 13,       # vivid blue studded vest & jeans + sky highlight
+    1: 6, 2: 7, 3: 10,         # 3-tone dark chocolate-brown skin (remaps cleanly to 5/6/7)
+    4: 12, 5: 12, 6: 13,       # vivid blue studded vest & jeans + sky highlight (remaps to 4/4)
     7: 1,                      # black outline
     8: 4, 9: 3, 10: 2,         # silver studs & boots
     11: 9, 12: 6, 13: 10,      # 12=warm brown highlight, 13=dark brown shadow
@@ -543,21 +545,21 @@ SPRITE_SPECS: list[tuple] = [
     ("WILL_KNOCKBACK",  8, 10, False, MAP_WILLIAMS, None,      "center"),
     ("WILL_LYING",      8, 14, False, MAP_WILLIAMS, None,      "center"),
 
-    # --- White Roper (char[9], MAME p0[2]: dark charcoal studded vest & jeans, dark hair) ---
-    ("ROPER_IDLE",      9,  4, False, MAP_ROPER, None,         "foot"),
-    ("ROPER_WALK0",     9,  4, False, MAP_ROPER, None,         "foot"),
-    ("ROPER_WALK1",     9,  5, False, MAP_ROPER, None,         "foot"),
-    ("ROPER_WALK2",     9,  6, False, MAP_ROPER, None,         "foot"),
-    ("ROPER_WALK3",     9,  7, False, MAP_ROPER, None,         "foot"),
-    ("ROPER_PUNCH0",    9, 17, False, MAP_ROPER, None,         "foot"),
-    ("ROPER_PUNCH1",    9, 19, False, MAP_ROPER, None,         "foot"),
-    ("ROPER_KICK",      9, 25, False, MAP_ROPER, None,         "jump"),
-    ("ROPER_HURT",      9,  8, False, MAP_ROPER, None,         "foot"),
-    ("ROPER_STUNNED",   9, 15, False, MAP_ROPER, None,         "foot"),
-    ("ROPER_HELD",      0, 85, False, MAP_ROPER_GRAB, (0, 1, 2), "mcu"),
-    ("ROPER_THROWN",    9, 52, False, MAP_ROPER, None,         "center"),
-    ("ROPER_KNOCKBACK", 9, 10, False, MAP_ROPER, None,         "center"),
-    ("ROPER_LYING",     9, 14, False, MAP_ROPER, None,         "center"),
+    # --- Canonical Roper base (char[9], MAME p0[3] Black Roper; White Roper via runtime SPR_REMAP_WROPER!) ---
+    ("ROPER_IDLE",      9,  4, False, MAP_ROPER_BLK, None,         "foot"),
+    ("ROPER_WALK0",     9,  4, False, MAP_ROPER_BLK, None,         "foot"),
+    ("ROPER_WALK1",     9,  5, False, MAP_ROPER_BLK, None,         "foot"),
+    ("ROPER_WALK2",     9,  6, False, MAP_ROPER_BLK, None,         "foot"),
+    ("ROPER_WALK3",     9,  7, False, MAP_ROPER_BLK, None,         "foot"),
+    ("ROPER_PUNCH0",    9, 17, False, MAP_ROPER_BLK, None,         "foot"),
+    ("ROPER_PUNCH1",    9, 19, False, MAP_ROPER_BLK, None,         "foot"),
+    ("ROPER_KICK",      9, 25, False, MAP_ROPER_BLK, None,         "jump"),
+    ("ROPER_HURT",      9,  8, False, MAP_ROPER_BLK, None,         "foot"),
+    ("ROPER_STUNNED",   9, 15, False, MAP_ROPER_BLK, None,         "foot"),
+    ("ROPER_HELD",      0, 85, False, MAP_ROPER_BLK_GRAB, (0, 1, 2), "mcu"),
+    ("ROPER_THROWN",    9, 52, False, MAP_ROPER_BLK, None,         "center"),
+    ("ROPER_KNOCKBACK", 9, 10, False, MAP_ROPER_BLK, None,         "center"),
+    ("ROPER_LYING",     9, 14, False, MAP_ROPER_BLK, None,         "center"),
 
     # --- Linda (char[10], true MAME pal $f115) ---
     ("LINDA_IDLE",      10,  4, False, MAP_LINDA, None,        "foot"),
@@ -760,11 +762,72 @@ def composite_whip_walk_grid(
     return x0, y0, out
 
 
-def build_sprites(rom: eag.MameRom) -> tuple[bytes, str, list[tuple[str, list[list[int]]]]]:
-    """Build m1_sprites.bin (pre-baked R+L + 1-plane masks) and src/sprite_ids.inc."""
-    records: list[tuple[str, int, int, int, int, bytes, bytes, list[list[int]]]] = []
+def pack_sprite_bank(
+    records: list[tuple[str, int, int, int, int, bytes, bytes, list[list[int]]]]
+) -> tuple[bytes, list[tuple[str, int]], int, int]:
+    """Pack a sprite bank with exact mask-blob and pixel-blob deduplication.
 
-    def add_spr(sym: str, grid: list[list[int]], mode: str, mcu_xy: tuple[int, int] | None = None) -> None:
+    Returns (bank_bytes, [(sym, local_idx), ...], dup_mask_bytes, dup_pix_bytes).
+    """
+    count = len(records)
+    hdr_sz = 4 + count * 16
+    mask_pool = bytearray()
+    data_pool = bytearray()
+    mask_dedup: dict[bytes, int] = {}
+    data_dedup: dict[bytes, int] = {}
+    dup_mask_bytes = 0
+    dup_pix_bytes = 0
+
+    # First pass: deduplicate masks & pixels to compute exact aligned data_base
+    mask_offs: list[int] = []
+    data_offs: list[int] = []
+    for _, _, _, _, _, mask_b, data_b, _ in records:
+        if mask_b in mask_dedup:
+            mask_offs.append(mask_dedup[mask_b])
+            dup_mask_bytes += len(mask_b)
+        else:
+            off = len(mask_pool)
+            mask_dedup[mask_b] = off
+            mask_offs.append(off)
+            mask_pool.extend(mask_b)
+        if data_b in data_dedup:
+            data_offs.append(data_dedup[data_b])
+            dup_pix_bytes += len(data_b)
+        else:
+            off = len(data_pool)
+            data_dedup[data_b] = off
+            data_offs.append(off)
+            data_pool.extend(data_b)
+
+    if len(mask_pool) & 1:
+        mask_pool.append(0)
+    mask_base = hdr_sz
+    data_base = mask_base + len(mask_pool)
+
+    descs = bytearray()
+    syms: list[tuple[str, int]] = []
+    for idx, (sym, ww, mh, x_off, y_off, _, _, _) in enumerate(records):
+        moff = mask_base + mask_offs[idx]
+        doff = data_base + data_offs[idx]
+        descs.extend(struct.pack(">HHhhII", ww, mh, x_off, y_off, moff, doff))
+        syms.append((sym, idx))
+
+    out_bin = struct.pack(">HH", count, 0) + bytes(descs) + bytes(mask_pool) + bytes(data_pool)
+    return out_bin, syms, dup_mask_bytes, dup_pix_bytes
+
+
+def build_sprites(rom: eag.MameRom) -> tuple[bytes, bytes, str, list[tuple[str, list[list[int]]]], dict[str, int]]:
+    """Build CORE_SPR.BIN + M1_SPR.BIN (deduped R+L + 1-plane masks) and src/sprite_ids.inc."""
+    core_records: list[tuple[str, int, int, int, int, bytes, bytes, list[list[int]]]] = []
+    m1_records: list[tuple[str, int, int, int, int, bytes, bytes, list[list[int]]]] = []
+
+    def add_spr(
+        sym: str,
+        grid: list[list[int]],
+        mode: str,
+        mcu_xy: tuple[int, int] | None = None,
+        bank: str = "core",
+    ) -> None:
         mh = len(grid)
         mw = len(grid[0])
         if mw > 64:
@@ -797,22 +860,27 @@ def build_sprites(rom: eag.MameRom) -> tuple[bytes, str, list[tuple[str, list[li
             y_off = -mh if mode == "foot" else -(mh // 2)
         mask_b = encode_mask_1plane(padded, ww, mh)
         data_b = encode_planar_row_groups(padded, ww, mh)
-        records.append((sym, ww, mh, x_off, y_off, mask_b, data_b, grid))
+        rec = (sym, ww, mh, x_off, y_off, mask_b, data_b, grid)
+        if bank == "m1":
+            m1_records.append(rec)
+        else:
+            core_records.append(rec)
 
     for name, ch, fr, base_fl, cmap, parts, mode in SPRITE_SPECS:
+        bank = "m1" if name.startswith("ABOBO_") else "core"
         if mode == "mcu":
             x0_r, y0_r, raw_r = render_mcu_bounds(rom, ch, fr, flip_h=base_fl, part_indices=parts)
             g_r = [[cmap.get(c, 0) for c in row] for row in raw_r]
             g_l = [row[::-1] for row in g_r]
             mw = len(g_r[0])
-            add_spr(f"SPR_{name}_R", g_r, "mcu", mcu_xy=(x0_r, y0_r))
-            add_spr(f"SPR_{name}_L", g_l, "mcu", mcu_xy=(-(x0_r + mw), y0_r))
+            add_spr(f"SPR_{name}_R", g_r, "mcu", mcu_xy=(x0_r, y0_r), bank=bank)
+            add_spr(f"SPR_{name}_L", g_l, "mcu", mcu_xy=(-(x0_r + mw), y0_r), bank=bank)
         else:
             g_r_raw = rom.render_mcu_sprite(ch, fr, flip_h=base_fl, part_indices=parts)
             g_r = [[cmap.get(c, 0) for c in row] for row in g_r_raw]
             g_l = [row[::-1] for row in g_r]
-            add_spr(f"SPR_{name}_R", g_r, mode)
-            add_spr(f"SPR_{name}_L", g_l, mode)
+            add_spr(f"SPR_{name}_R", g_r, mode, bank=bank)
+            add_spr(f"SPR_{name}_L", g_l, mode, bank=bank)
 
     # Pre-baked 4-frame animated Bat Walk & Whip Walk cycles for Billy (zero sliding!)
     for idx, (bf, wf, dx, dy) in enumerate([
@@ -852,28 +920,28 @@ def build_sprites(rom: eag.MameRom) -> tuple[bytes, str, list[tuple[str, list[li
     # Extra FX & prop sprites (single copy)
     add_spr("SPR_HIT_SPARK", _make_hit_spark(), "center")
     add_spr("SPR_GO_ARROW", _make_go_arrow(), "center")
-    for sym, ch, fr, fl, cmap, mode in (
-        ("SPR_WHIP_COIL",  18, 22, False, MAP_WHIP,   "foot"),  # Exact 30x15 ground whip (crimson handle left!)
-        ("SPR_BAT_GROUND", 16,  0, False, MAP_WEAPON, "foot"),
-        ("SPR_DOOR_HALF",  25,  0, False, MAP_DOOR,   "door_s4"),
-        ("SPR_DOOR_OPEN",  25,  1, False, MAP_DOOR,   "door_s4"),
-        ("SPR_DRUM_STAND", 12, 12, False, MAP_DRUM,   "foot"),
-        ("SPR_DRUM_ROLL0", 12,  1, False, MAP_DRUM,   "center"),
-        ("SPR_DRUM_ROLL1", 12,  0, False, MAP_DRUM,   "center"),
-        ("SPR_DRUM_ROLL2", 12,  3, False, MAP_DRUM,   "center"),
+    for sym, ch, fr, fl, cmap, mode, bank in (
+        ("SPR_WHIP_COIL",  18, 22, False, MAP_WHIP,   "foot",    "core"),  # Exact 30x15 ground whip (crimson handle left!)
+        ("SPR_BAT_GROUND", 16,  0, False, MAP_WEAPON, "foot",    "core"),
+        ("SPR_DOOR_HALF",  25,  0, False, MAP_DOOR,   "door_s4", "m1"),
+        ("SPR_DOOR_OPEN",  25,  1, False, MAP_DOOR,   "door_s4", "m1"),
+        ("SPR_DRUM_STAND", 12, 12, False, MAP_DRUM,   "foot",    "core"),
+        ("SPR_DRUM_ROLL0", 12,  1, False, MAP_DRUM,   "center",  "core"),
+        ("SPR_DRUM_ROLL1", 12,  0, False, MAP_DRUM,   "center",  "core"),
+        ("SPR_DRUM_ROLL2", 12,  3, False, MAP_DRUM,   "center",  "core"),
     ):
         raw = rom.render_mcu_sprite(ch, fr, flip_h=fl)
         mapped = [[cmap.get(c, 0) for c in row] for row in raw]
-        add_spr(sym, mapped, mode)
+        add_spr(sym, mapped, mode, bank=bank)
 
-    # Williams (char[8]) & Roper (char[9]) back-view ladder climb frames (contiguous 0..3 per type, single copy!)
-    for prefix, ch_idx, cmap in (("WILL", 8, MAP_WILLIAMS), ("ROPER", 9, MAP_ROPER)):
+    # Williams (char[8]) & unified Roper (char[9], MAP_ROPER_BLK) back-view ladder climb frames (0..3, single copy)
+    for prefix, ch_idx, cmap in (("WILL", 8, MAP_WILLIAMS), ("ROPER", 9, MAP_ROPER_BLK)):
         for idx, fr in enumerate((34, 35, 36, 37)):
             x0_c, y0_c, raw_c = render_mcu_bounds(rom, ch_idx, fr, flip_h=False)
             mapped_c = [[cmap.get(c, 0) for c in row] for row in raw_c]
             add_spr(f"SPR_{prefix}_CLIMB{idx}", mapped_c, "mcu", mcu_xy=(x0_c, y0_c))
 
-    # Wave 3 Wall Break 4-frame burst (char[30] f0..f3, cropped to y_rel in [-72, +23] -> mh<=96)
+    # Wave 3 Wall Break 4-frame burst (Mission 1 bank, char[30] f0..f3, cropped to y_rel in [-72, +23] -> mh<=96)
     for fr in range(4):
         x0_w, y0_w, raw_w = render_mcu_bounds(rom, 30, fr, flip_h=False)
         cropped: list[list[int]] = []
@@ -885,9 +953,9 @@ def build_sprites(rom: eag.MameRom) -> tuple[bytes, str, list[tuple[str, list[li
                     top_y = y_rel
                 cropped.append([MAP_WALL_BRK.get(c, 0) for c in row])
         if cropped and top_y is not None:
-            add_spr(f"SPR_WALL_BRK{fr}", cropped, "mcu", mcu_xy=(x0_w, top_y))
+            add_spr(f"SPR_WALL_BRK{fr}", cropped, "mcu", mcu_xy=(x0_w, top_y), bank="m1")
 
-    # Marian kidnapping cutscene sprites (char[31] f0..f7, single copy)
+    # Marian kidnapping cutscene sprites (Mission 1 bank, char[31] f0..f7, single copy)
     for sym, fr in (
         ("SPR_MARIAN_STAND",  0),
         ("SPR_MARIAN_HIT",    1),
@@ -900,34 +968,9 @@ def build_sprites(rom: eag.MameRom) -> tuple[bytes, str, list[tuple[str, list[li
     ):
         raw_m = rom.render_mcu_sprite(31, fr, flip_h=False)
         mapped_m = [[MAP_MARIAN.get(c, 0) for c in row] for row in raw_m]
-        add_spr(sym, mapped_m, "foot")
+        add_spr(sym, mapped_m, "foot", bank="m1")
 
-    # ========================================================================
-    # Appended Mission 1 Authentic Cast (ALL IDs >= 240 — strictly move.w!)
-    # ========================================================================
-    # --- Black Roper in Blue Outfit (char[9] / arcade char[0x23], MAME p0[3]) ---
-    for name, ch, fr, base_fl, cmap, mode in (
-        ("RBLK_WALK0",     9,  4, False, MAP_ROPER_BLK, "foot"),
-        ("RBLK_WALK1",     9,  5, False, MAP_ROPER_BLK, "foot"),
-        ("RBLK_WALK2",     9,  6, False, MAP_ROPER_BLK, "foot"),
-        ("RBLK_WALK3",     9,  7, False, MAP_ROPER_BLK, "foot"),
-        ("RBLK_PUNCH0",    9, 17, False, MAP_ROPER_BLK, "foot"),
-        ("RBLK_PUNCH1",    9, 19, False, MAP_ROPER_BLK, "foot"),
-        ("RBLK_KICK",      9, 25, False, MAP_ROPER_BLK, "jump"),
-        ("RBLK_THROW1",    9, 50, False, MAP_ROPER_BLK, "foot"),
-        ("RBLK_HURT",      9,  8, False, MAP_ROPER_BLK, "foot"),
-        ("RBLK_STUNNED",   9, 15, False, MAP_ROPER_BLK, "foot"),
-        ("RBLK_THROWN",    9, 52, False, MAP_ROPER_BLK, "center"),
-        ("RBLK_KNOCKBACK", 9, 10, False, MAP_ROPER_BLK, "center"),
-        ("RBLK_LYING",     9, 14, False, MAP_ROPER_BLK, "center"),
-    ):
-        g_r_raw = rom.render_mcu_sprite(ch, fr, flip_h=base_fl)
-        g_r = [[cmap.get(c, 0) for c in row] for row in g_r_raw]
-        g_l = [row[::-1] for row in g_r]
-        add_spr(f"SPR_{name}_R", g_r, mode)
-        add_spr(f"SPR_{name}_L", g_l, mode)
-
-    # --- Black Roper Knife-Carry Walk & Overhead Throw Windup (R+L pairs) ---
+    # --- Unified Roper Knife-Carry Walk (CORE bank, R+L pairs; White Roper via SPR_REMAP_WROPER) ---
     for idx, (rf, wf, dx, dy) in enumerate([
         (4, 0, 10, -28),
         (5, 1, 10, -28),
@@ -936,21 +979,10 @@ def build_sprites(rom: eag.MameRom) -> tuple[bytes, str, list[tuple[str, list[li
     ]):
         _, _, g_r = composite_weapon_grid(rom, 9, rf, MAP_ROPER_BLK, 15, wf, MAP_KNIFE, dx, dy)
         g_l = [row[::-1] for row in g_r]
-        add_spr(f"SPR_RBLK_KNIFE_WALK{idx}_R", g_r, "foot")
-        add_spr(f"SPR_RBLK_KNIFE_WALK{idx}_L", g_l, "foot")
+        add_spr(f"SPR_ROPER_KNIFE_WALK{idx}_R", g_r, "foot")
+        add_spr(f"SPR_ROPER_KNIFE_WALK{idx}_L", g_l, "foot")
 
-    _, _, g_kt_r = composite_weapon_grid(rom, 9, 49, MAP_ROPER_BLK, 15, 6, MAP_KNIFE, 4, -56)
-    g_kt_l = [row[::-1] for row in g_kt_r]
-    add_spr("SPR_RBLK_THROW0_R", g_kt_r, "foot")
-    add_spr("SPR_RBLK_THROW0_L", g_kt_l, "foot")
-
-    # --- Black Roper Ladder Climb (single copy, contiguous 0..3) ---
-    for idx, fr in enumerate((34, 35, 36, 37)):
-        x0_c, y0_c, raw_c = render_mcu_bounds(rom, 9, fr, flip_h=False)
-        mapped_c = [[MAP_ROPER_BLK.get(c, 0) for c in row] for row in raw_c]
-        add_spr(f"SPR_RBLK_CLIMB{idx}", mapped_c, "mcu", mcu_xy=(x0_c, y0_c))
-
-    # --- Black Mohawk Abobo (char[7], MAME p0[3]: Mission 1 Courtyard Boss!) ---
+    # --- Black Mohawk Abobo (Mission 1 bank, char[7], MAME p0[3]: Courtyard Boss!) ---
     for name, ch, fr, base_fl, cmap, mode in (
         ("ABOBO_BLK_WALK0",     7,  4, False, MAP_ABOBO_BLK, "foot"),
         ("ABOBO_BLK_WALK1",     7,  5, False, MAP_ABOBO_BLK, "foot"),
@@ -967,10 +999,10 @@ def build_sprites(rom: eag.MameRom) -> tuple[bytes, str, list[tuple[str, list[li
         g_r_raw = rom.render_mcu_sprite(ch, fr, flip_h=base_fl)
         g_r = [[cmap.get(c, 0) for c in row] for row in g_r_raw]
         g_l = [row[::-1] for row in g_r]
-        add_spr(f"SPR_{name}_R", g_r, mode)
-        add_spr(f"SPR_{name}_L", g_l, mode)
+        add_spr(f"SPR_{name}_R", g_r, mode, bank="m1")
+        add_spr(f"SPR_{name}_L", g_l, mode, bank="m1")
 
-    # --- Knife (char[15]): flying R+L (f17 flipped so _R points blade-right) + ground (f21) ---
+    # --- Knife (CORE bank, char[15]): flying R+L (f17 flipped so _R points blade-right) + ground (f21) ---
     g_kf_r_raw = rom.render_mcu_sprite(15, 17, flip_h=True)
     g_kf_r = [[MAP_KNIFE.get(c, 0) for c in row] for row in g_kf_r_raw]
     g_kf_l = [row[::-1] for row in g_kf_r]
@@ -981,23 +1013,13 @@ def build_sprites(rom: eag.MameRom) -> tuple[bytes, str, list[tuple[str, list[li
     g_kg = [[MAP_KNIFE.get(c, 0) for c in row] for row in g_kg_raw]
     add_spr("SPR_KNIFE_GROUND", g_kg, "foot")
 
-    # --- Black Roper bent-over hair-grabbed metasprite (shared MCU origin, IDs 305..306) ---
-    x0_rb, y0_rb, raw_rb = render_mcu_bounds(rom, 0, 85, flip_h=False, part_indices=(0, 1, 2))
-    g_rb_r = [[MAP_ROPER_BLK_GRAB.get(c, 0) for c in row] for row in raw_rb]
-    g_rb_l = [row[::-1] for row in g_rb_r]
-    mw_rb = len(g_rb_r[0])
-    add_spr("SPR_RBLK_HELD_R", g_rb_r, "mcu", mcu_xy=(x0_rb, y0_rb))
-    add_spr("SPR_RBLK_HELD_L", g_rb_l, "mcu", mcu_xy=(-(x0_rb + mw_rb), y0_rb))
-
-    # --- Enemy Ground Left-Punch / Uppercut & Jump-Rise frames (IDs 307..320, move.w!) ---
+    # --- Enemy Ground Left-Punch / Uppercut & Jump-Rise frames (CORE bank) ---
     for name, ch, fr, base_fl, cmap, mode in (
         ("WILL_PUNCH2",  8, 22, False, MAP_WILLIAMS,  "foot"),
         ("WILL_UPPER",   8, 46, False, MAP_WILLIAMS,  "foot"),
         ("WILL_JUMP",    8, 24, False, MAP_WILLIAMS,  "jump"),
-        ("ROPER_PUNCH2", 9, 22, False, MAP_ROPER,     "foot"),
-        ("ROPER_JUMP",   9, 24, False, MAP_ROPER,     "jump"),
-        ("RBLK_PUNCH2",  9, 22, False, MAP_ROPER_BLK, "foot"),
-        ("RBLK_JUMP",    9, 24, False, MAP_ROPER_BLK, "jump"),
+        ("ROPER_PUNCH2", 9, 22, False, MAP_ROPER_BLK, "foot"),
+        ("ROPER_JUMP",   9, 24, False, MAP_ROPER_BLK, "jump"),
     ):
         g_r_raw = rom.render_mcu_sprite(ch, fr, flip_h=base_fl)
         g_r = [[cmap.get(c, 0) for c in row] for row in g_r_raw]
@@ -1005,87 +1027,80 @@ def build_sprites(rom: eag.MameRom) -> tuple[bytes, str, list[tuple[str, list[li
         add_spr(f"SPR_{name}_R", g_r, mode)
         add_spr(f"SPR_{name}_L", g_l, mode)
 
-    # --- Player Crouch Pickup, 3-Frame Heavy Lift & Enemy Weapon Pickups/Combat (IDs >= 321, move.w!) ---
-    for name, ch, fr, base_fl, cmap, mode in (
+    # --- Player Crouch Pickup, 3-Frame Heavy Lift & Enemy Weapon Pickups/Combat ---
+    for name, ch, fr, base_fl, cmap, mode, bank in (
         # Billy crouch pickup (f16) & heavy lift start/hoist (f71, f73)
-        ("BILLY_CROUCH",     0, 16, False, MAP_BILLY,     "foot"),
-        ("BILLY_LIFT0",      0, 71, False, MAP_BILLY,     "foot"),
-        ("BILLY_LIFT2",      0, 73, False, MAP_BILLY,     "foot"),
+        ("BILLY_CROUCH",     0, 16, False, MAP_BILLY,     "foot", "core"),
+        ("BILLY_LIFT0",      0, 71, False, MAP_BILLY,     "foot", "core"),
+        ("BILLY_LIFT2",      0, 73, False, MAP_BILLY,     "foot", "core"),
         # Enemy kneel crouch pickups (f16)
-        ("WILL_CROUCH",      8, 16, False, MAP_WILLIAMS,  "foot"),
-        ("ROPER_CROUCH",     9, 16, False, MAP_ROPER,     "foot"),
-        ("RBLK_CROUCH",      9, 16, False, MAP_ROPER_BLK, "foot"),
-        ("LINDA_CROUCH",    10, 16, False, MAP_LINDA,     "foot"),
+        ("WILL_CROUCH",      8, 16, False, MAP_WILLIAMS,  "foot", "core"),
+        ("ROPER_CROUCH",     9, 16, False, MAP_ROPER_BLK, "foot", "core"),
+        ("LINDA_CROUCH",    10, 16, False, MAP_LINDA,     "foot", "core"),
         # Enemy Baseball Bat swings (f68 windup, f69 strike)
-        ("WILL_BAT0",        8, 68, False, MAP_WILLIAMS,  "foot"),
-        ("WILL_BAT1",        8, 69, False, MAP_WILLIAMS,  "foot"),
-        ("ROPER_BAT0",       9, 68, False, MAP_ROPER,     "foot"),
-        ("ROPER_BAT1",       9, 69, False, MAP_ROPER,     "foot"),
-        ("RBLK_BAT0",        9, 68, False, MAP_ROPER_BLK, "foot"),
-        ("RBLK_BAT1",        9, 69, False, MAP_ROPER_BLK, "foot"),
-        # Williams & White Roper knife throw release (f50)
-        ("WILL_THROW1",      8, 50, False, MAP_WILLIAMS,  "foot"),
-        ("ROPER_THROW1",     9, 50, False, MAP_ROPER,     "foot"),
-        # Wave 4 Black Roper Oil Drum lift/carry/toss
-        ("RBLK_LIFT0",       9, 71, False, MAP_ROPER_BLK, "foot"),
-        ("RBLK_LIFT1",       9, 72, False, MAP_ROPER_BLK, "foot"),
-        ("RBLK_CARRY0",      9, 74, False, MAP_ROPER_BLK, "foot"),
-        ("RBLK_CARRY1",      9, 75, False, MAP_ROPER_BLK, "foot"),
-        ("RBLK_TOSS",        9, 82, False, MAP_ROPER_BLK, "foot"),
-        # Wave 4 Black Mohawk Abobo Oil Drum lift/carry/toss
-        ("ABOBO_BLK_LIFT0",  7, 71, False, MAP_ABOBO_BLK, "foot"),
-        ("ABOBO_BLK_LIFT1",  7, 72, False, MAP_ABOBO_BLK, "foot"),
-        ("ABOBO_BLK_CARRY0", 7, 74, False, MAP_ABOBO_BLK, "foot"),
-        ("ABOBO_BLK_CARRY1", 7, 75, False, MAP_ABOBO_BLK, "foot"),
-        ("ABOBO_BLK_TOSS",   7, 82, False, MAP_ABOBO_BLK, "foot"),
+        ("WILL_BAT0",        8, 68, False, MAP_WILLIAMS,  "foot", "core"),
+        ("WILL_BAT1",        8, 69, False, MAP_WILLIAMS,  "foot", "core"),
+        ("ROPER_BAT0",       9, 68, False, MAP_ROPER_BLK, "foot", "core"),
+        ("ROPER_BAT1",       9, 69, False, MAP_ROPER_BLK, "foot", "core"),
+        # Williams & unified Roper knife throw release (f50)
+        ("WILL_THROW1",      8, 50, False, MAP_WILLIAMS,  "foot", "core"),
+        ("ROPER_THROW1",     9, 50, False, MAP_ROPER_BLK, "foot", "core"),
+        # Unified Roper Oil Drum lift/carry/toss (CORE bank; White Roper via SPR_REMAP_WROPER)
+        ("ROPER_LIFT0",      9, 71, False, MAP_ROPER_BLK, "foot", "core"),
+        ("ROPER_LIFT1",      9, 72, False, MAP_ROPER_BLK, "foot", "core"),
+        ("ROPER_CARRY0",     9, 74, False, MAP_ROPER_BLK, "foot", "core"),
+        ("ROPER_CARRY1",     9, 75, False, MAP_ROPER_BLK, "foot", "core"),
+        ("ROPER_TOSS",       9, 82, False, MAP_ROPER_BLK, "foot", "core"),
+        # Wave 4 Black Mohawk Abobo Oil Drum lift/carry/toss (Mission 1 bank)
+        ("ABOBO_BLK_LIFT0",  7, 71, False, MAP_ABOBO_BLK, "foot", "m1"),
+        ("ABOBO_BLK_LIFT1",  7, 72, False, MAP_ABOBO_BLK, "foot", "m1"),
+        ("ABOBO_BLK_CARRY0", 7, 74, False, MAP_ABOBO_BLK, "foot", "m1"),
+        ("ABOBO_BLK_CARRY1", 7, 75, False, MAP_ABOBO_BLK, "foot", "m1"),
+        ("ABOBO_BLK_TOSS",   7, 82, False, MAP_ABOBO_BLK, "foot", "m1"),
     ):
         g_r_raw = rom.render_mcu_sprite(ch, fr, flip_h=base_fl)
         g_r = [[cmap.get(c, 0) for c in row] for row in g_r_raw]
         g_l = [row[::-1] for row in g_r]
-        add_spr(f"SPR_{name}_R", g_r, mode)
-        add_spr(f"SPR_{name}_L", g_l, mode)
+        add_spr(f"SPR_{name}_R", g_r, mode, bank=bank)
+        add_spr(f"SPR_{name}_L", g_l, mode, bank=bank)
 
-    # Williams & White Roper overhead knife-throw windup (f49 + knife char[15] f6)
-    for sym, ch, cmap in (("WILL_THROW0", 8, MAP_WILLIAMS), ("ROPER_THROW0", 9, MAP_ROPER)):
+    # Williams & unified Roper overhead knife-throw windup (f49 + knife char[15] f6)
+    for sym, ch, cmap in (("WILL_THROW0", 8, MAP_WILLIAMS), ("ROPER_THROW0", 9, MAP_ROPER_BLK)):
         _, _, g_kt_r = composite_weapon_grid(rom, ch, 49, cmap, 15, 6, MAP_KNIFE, 4, -56)
         g_kt_l = [row[::-1] for row in g_kt_r]
         add_spr(f"SPR_{sym}_R", g_kt_r, "foot")
         add_spr(f"SPR_{sym}_L", g_kt_l, "foot")
 
-    # Pack m1_sprites.bin:
-    #   u16 count, u16 pad
-    #   count * (u16 w_words, u16 h_lines, s16 x_off, s16 y_off, u32 mask_off, u32 data_off) [16 B]
-    #   mask pool + planar data pool
-    count = len(records)
-    hdr_sz = 4 + count * 16
-    mask_pool = bytearray()
-    data_pool = bytearray()
-    descs = bytearray()
-    mask_base = hdr_sz
-    # Compute total mask size first (align data_base even)
-    total_mask = sum(len(r[5]) for r in records)
-    if total_mask & 1:
-        total_mask += 1
-    data_base = mask_base + total_mask
+    core_bin, core_syms, c_dm, c_dp = pack_sprite_bank(core_records)
+    m1_bin, m1_syms, m_dm, m_dp = pack_sprite_bank(m1_records)
 
     inc_lines = [
         "; Auto-generated by tools/build_assets.py — do not edit by hand",
-        f"SPR_COUNT       equ     {count}",
+        "SPR_BANK_M1      equ     $8000",
+        "SPR_ID_MASK      equ     $0fff",
+        "SPR_REMAP_MASK   equ     $7000",
+        "SPR_REMAP_JIMMY  equ     $1000",
+        "SPR_REMAP_WROPER equ     $2000",
+        f"SPR_CORE_COUNT   equ     {len(core_records)}",
+        f"SPR_M1_COUNT     equ     {len(m1_records)}",
+        f"SPR_COUNT        equ     {len(core_records) + len(m1_records)}",
         "",
+        "; --- CORE_SPR.BIN (resident, bit 15 = 0) ---",
     ]
-    for idx, (sym, ww, mh, x_off, y_off, mask_b, data_b, _) in enumerate(records):
-        moff = mask_base + len(mask_pool)
-        doff = data_base + len(data_pool)
-        mask_pool.extend(mask_b)
-        data_pool.extend(data_b)
-        descs.extend(struct.pack(">HHhhII", ww, mh, x_off, y_off, moff, doff))
+    for sym, idx in core_syms:
         inc_lines.append(f"{sym:<22s} equ {idx}")
-    if len(mask_pool) & 1:
-        mask_pool.append(0)
+    inc_lines.extend(["", "; --- M1_SPR.BIN (streamed Mission 1 bank, bit 15 = 1) ---"])
+    for sym, idx in m1_syms:
+        inc_lines.append(f"{sym:<22s} equ ${0x8000 + idx:04x}")
 
-    out_bin = struct.pack(">HH", count, 0) + bytes(descs) + bytes(mask_pool) + bytes(data_pool)
-    previews = [(r[0], r[7]) for r in records]
-    return out_bin, "\n".join(inc_lines) + "\n", previews
+    previews = [(r[0], r[7]) for r in core_records] + [(r[0], r[7]) for r in m1_records]
+    stats = {
+        "core_count": len(core_records),
+        "m1_count": len(m1_records),
+        "dup_mask_bytes": c_dm + m_dm,
+        "dup_pix_bytes": c_dp + m_dp,
+    }
+    return core_bin, m1_bin, "\n".join(inc_lines) + "\n", previews, stats
 
 
 # ============================================================================
@@ -1998,9 +2013,10 @@ def main() -> None:
     (DATA_DIR / "M1_TILES.BIN").write_bytes(tiles_bin)
     (DATA_DIR / "M1_MAP.BIN").write_bytes(map_bin)
 
-    # 2. Pre-baked 1:1 sprites + src/sprite_ids.inc
-    spr_bin, inc_text, spr_previews = build_sprites(rom)
-    (DATA_DIR / "M1_SPR.BIN").write_bytes(spr_bin)
+    # 2. Pre-baked 1:1 split sprite banks (CORE_SPR.BIN + M1_SPR.BIN) + src/sprite_ids.inc
+    core_spr_bin, m1_spr_bin, inc_text, spr_previews, spr_stats = build_sprites(rom)
+    (DATA_DIR / "CORE_SPR.BIN").write_bytes(core_spr_bin)
+    (DATA_DIR / "M1_SPR.BIN").write_bytes(m1_spr_bin)
     (SRC_DIR / "sprite_ids.inc").write_text(inc_text)
 
     # 3. HUD font & palettes
@@ -2021,9 +2037,11 @@ def main() -> None:
     tot = sum(p.stat().st_size for p in DATA_DIR.glob("*.BIN"))
     print(
         f"Built DATA/ ({tot:,} B = {tot/1024:.1f} KB):\n"
+        f"  CORE_SPR.BIN : {len(core_spr_bin):7,d} B ({spr_stats['core_count']} resident sprites)\n"
+        f"  M1_SPR.BIN   : {len(m1_spr_bin):7,d} B ({spr_stats['m1_count']} streamed M1 sprites)\n"
+        f"    (dedup saved: mask={spr_stats['dup_mask_bytes']:,} B, pix={spr_stats['dup_pix_bytes']:,} B)\n"
         f"  M1_TILES.BIN : {len(tiles_bin):7,d} B ({len(tiles_2d)} unique 16x16 tiles)\n"
         f"  M1_MAP.BIN   : {len(map_bin):7,d} B ({map_w}x16 tiles)\n"
-        f"  M1_SPR.BIN   : {len(spr_bin):7,d} B ({len(spr_previews)} sprites R+L pre-masked)\n"
         f"  HUD_FONT.BIN : {len(font_bin):7,d} B\n"
         f"  M1_PAL.BIN   : {len(pal_bin):7,d} B\n"
         f"  TITLE.BIN    : {len(title_bin):7,d} B\n"

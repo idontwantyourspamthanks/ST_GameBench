@@ -1431,7 +1431,7 @@ ed_lp:  tst.w   EN_ACTIVE(a0)
         cmpi.w  #ETYPE_LINDA,d4
         beq.w   .ed_linda
         cmpi.w  #ETYPE_ROPER_BLK,d4
-        beq.w   .ed_rblk
+        beq.w   .ed_roper               ; unified Roper! White Roper applies SPR_REMAP_WROPER on emit
         cmpi.w  #ETYPE_ABOBO_BLK,d4
         beq.w   .ed_abobo_blk
         bra.w   .ed_abobo
@@ -1522,84 +1522,120 @@ ed_lp:  tst.w   EN_ACTIVE(a0)
 
 .ed_roper:
         cmpi.w  #EST_CLIMB,d5
-        bne.s   .r0
+        bne.s   .rb0
         move.w  EN_ANIM(a0),d0
         lsr.w   #3,d0
         andi.w  #3,d0
         addi.w  #SPR_ROPER_CLIMB0,d0
         bra.w   ed_emit_nf
-.r0:    cmpi.w  #EST_PICKUP,d5
-        beq.s   .r0c
-        cmpi.w  #EST_LIFT,d5
-        bne.s   .r0w
-.r0c:   move.w  #SPR_ROPER_CROUCH_R,d0
+.rb0:   cmpi.w  #EST_PICKUP,d5
+        bne.s   .rb0l
+        move.w  #SPR_ROPER_CROUCH_R,d0
         bra.w   ed_emit
-.r0w:   move.w  #SPR_ROPER_IDLE_R,d0
-        cmpi.w  #EST_WALK,d5
-        bne.s   .r1
+.rb0l:  cmpi.w  #EST_LIFT,d5
+        bne.s   .rb0w
+        move.w  EN_TIMER(a0),d0
+        cmpi.w  #4,d0
+        blo.s   .rbl0
+        cmpi.w  #8,d0
+        blo.s   .rbl1
+        move.w  #SPR_ROPER_CARRY0_R,d0
+        moveq   #56,d4
+        bra.w   ed_emit_drum
+.rbl1:  move.w  #SPR_ROPER_LIFT1_R,d0
+        moveq   #24,d4
+        bra.w   ed_emit_drum
+.rbl0:  move.w  #SPR_ROPER_LIFT0_R,d0
+        bra.w   ed_emit
+.rb0w:  cmpi.w  #EST_WALK,d5
+        bne.s   .rb1
+        cmpi.w  #WPN_BARREL,EN_WEAPON(a0)
+        bne.s   .rb_nb
         move.w  EN_ANIM(a0),d0
+        lsr.w   #3,d0
+        andi.w  #1,d0
+        add.w   d0,d0
+        addi.w  #SPR_ROPER_CARRY0_R,d0
+        moveq   #68,d4
+        bra.w   ed_emit_drum
+.rb_nb: move.w  EN_ANIM(a0),d0
         lsr.w   #3,d0
         andi.w  #3,d0
         add.w   d0,d0
-        addi.w  #SPR_ROPER_WALK0_R,d0
+        cmpi.w  #WPN_KNIFE,EN_WEAPON(a0)
+        bne.s   .rb_wk
+        addi.w  #SPR_ROPER_KNIFE_WALK0_R,d0
+        bra.w   ed_emit
+.rb_wk: addi.w  #SPR_ROPER_WALK0_R,d0
         bra.w   ed_emit_ewpn
-.r1:    cmpi.w  #EST_WINDUP,d5
-        bne.s   .r2
+.rb1:   cmpi.w  #EST_WINDUP,d5
+        bne.s   .rb2
         cmpi.w  #EATK_KNIFE,EN_ATK_TYPE(a0)
-        bne.s   .r1b
+        bne.s   .rb1b
         move.w  #SPR_ROPER_THROW0_R,d0
         bra.w   ed_emit
-.r1b:   cmpi.w  #EATK_BAT,EN_ATK_TYPE(a0)
-        bne.s   .r1p
+.rb1b:  cmpi.w  #EATK_BAT,EN_ATK_TYPE(a0)
+        bne.s   .rb1r
         move.w  #SPR_ROPER_BAT0_R,d0
         bra.w   ed_emit
-.r1p:   move.w  #SPR_ROPER_PUNCH0_R,d0
+.rb1r:  cmpi.w  #EATK_BARREL,EN_ATK_TYPE(a0)
+        bne.s   .rb1p
+        move.w  #SPR_ROPER_CARRY0_R,d0
+        moveq   #68,d4
+        bra.w   ed_emit_drum
+.rb1p:  move.w  #SPR_ROPER_PUNCH0_R,d0
         bra.w   ed_emit
-.r2:    cmpi.w  #EST_ATTACK,d5
-        bne.s   .r2j
-        cmpi.w  #EATK_KNIFE,EN_ATK_TYPE(a0)
-        bne.s   .r2b
+.rb2:   cmpi.w  #EST_ATTACK,d5
+        bne.s   .rb2j
         move.w  #SPR_ROPER_THROW1_R,d0
-        bra.w   ed_emit
-.r2b:   cmpi.w  #EATK_BAT,EN_ATK_TYPE(a0)
-        bne.s   .r2p
+        cmpi.w  #EATK_KNIFE,EN_ATK_TYPE(a0)
+        beq.w   ed_emit
         move.w  #SPR_ROPER_BAT1_R,d0
-        bra.w   ed_emit
-.r2p:   move.w  #SPR_ROPER_PUNCH1_R,d0
-        cmpi.w  #EATK_PUNCH2,EN_ATK_TYPE(a0)
-        bne.w   ed_emit
+        cmpi.w  #EATK_BAT,EN_ATK_TYPE(a0)
+        beq.w   ed_emit
+        move.w  #SPR_ROPER_TOSS_R,d0
+        cmpi.w  #EATK_BARREL,EN_ATK_TYPE(a0)
+        beq.w   ed_emit
         move.w  #SPR_ROPER_PUNCH2_R,d0
+        cmpi.w  #EATK_PUNCH2,EN_ATK_TYPE(a0)
+        beq.w   ed_emit
+        move.w  #SPR_ROPER_PUNCH1_R,d0
         bra.w   ed_emit
-.r2j:   cmpi.w  #EST_JUMPKICK,d5
-        bne.s   .r3
+.rb2j:  cmpi.w  #EST_JUMPKICK,d5
+        bne.s   .rb3
         move.w  #SPR_ROPER_JUMP_R,d0
         cmpi.w  #5,EN_TIMER(a0)
         blo.w   ed_emit
         move.w  #SPR_ROPER_KICK_R,d0
         bra.w   ed_emit
-.r3:    cmpi.w  #EST_HURT,d5
-        bne.s   .r4
+.rb3:   cmpi.w  #EST_HURT,d5
+        bne.s   .rb4
         move.w  #SPR_ROPER_HURT_R,d0
         bra.w   ed_emit
-.r4:    cmpi.w  #EST_STUNNED,d5
-        bne.s   .r5
+.rb4:   cmpi.w  #EST_STUNNED,d5
+        bne.s   .rb4h
         move.w  #SPR_ROPER_STUNNED_R,d0
         bra.w   ed_emit
-.r5:    cmpi.w  #EST_HELD,d5
-        bne.s   .r6
+.rb4h:  cmpi.w  #EST_HELD,d5
+        bne.s   .rb5
         move.w  #SPR_ROPER_HELD_R,d0
         bra.w   ed_emit
-.r6:    cmpi.w  #EST_THROWN,d5
-        bne.s   .r7
+.rb5:   cmpi.w  #EST_THROWN,d5
+        bne.s   .rb6
         move.w  #SPR_ROPER_THROWN_R,d0
         bra.w   ed_emit
-.r7:    cmpi.w  #EST_KNOCKBACK,d5
-        bne.s   .r8
+.rb6:   cmpi.w  #EST_KNOCKBACK,d5
+        bne.s   .rb7
         move.w  #SPR_ROPER_KNOCKBACK_R,d0
         bra.w   ed_emit
-.r8:    cmpi.w  #EST_LYING,d5
-        bne.w   ed_emit
+.rb7:   cmpi.w  #EST_LYING,d5
+        bne.s   .rb_id
         move.w  #SPR_ROPER_LYING_R,d0
+        bra.w   ed_emit
+.rb_id: move.w  #SPR_ROPER_IDLE_R,d0
+        cmpi.w  #WPN_KNIFE,EN_WEAPON(a0)
+        bne.w   ed_emit
+        move.w  #SPR_ROPER_KNIFE_WALK0_R,d0
         bra.w   ed_emit
 
 .ed_linda:
@@ -1783,124 +1819,6 @@ ed_lp:  tst.w   EN_ACTIVE(a0)
         move.w  #SPR_ABOBO_LYING_R,d0
         bra.w   ed_emit
 
-.ed_rblk:
-        cmpi.w  #EST_CLIMB,d5
-        bne.s   .rb0
-        move.w  EN_ANIM(a0),d0
-        lsr.w   #3,d0
-        andi.w  #3,d0
-        addi.w  #SPR_RBLK_CLIMB0,d0
-        bra.w   ed_emit_nf
-.rb0:   cmpi.w  #EST_PICKUP,d5
-        bne.s   .rb0l
-        move.w  #SPR_RBLK_CROUCH_R,d0
-        bra.w   ed_emit
-.rb0l:  cmpi.w  #EST_LIFT,d5
-        bne.s   .rb0w
-        move.w  EN_TIMER(a0),d0
-        cmpi.w  #4,d0
-        blo.s   .rbl0
-        cmpi.w  #8,d0
-        blo.s   .rbl1
-        move.w  #SPR_RBLK_CARRY0_R,d0
-        moveq   #56,d4
-        bra.w   ed_emit_drum
-.rbl1:  move.w  #SPR_RBLK_LIFT1_R,d0
-        moveq   #24,d4
-        bra.w   ed_emit_drum
-.rbl0:  move.w  #SPR_RBLK_LIFT0_R,d0
-        bra.w   ed_emit
-.rb0w:  cmpi.w  #EST_WALK,d5
-        bne.s   .rb1
-        cmpi.w  #WPN_BARREL,EN_WEAPON(a0)
-        bne.s   .rb_nb
-        move.w  EN_ANIM(a0),d0
-        lsr.w   #3,d0
-        andi.w  #1,d0
-        add.w   d0,d0
-        addi.w  #SPR_RBLK_CARRY0_R,d0
-        moveq   #68,d4
-        bra.w   ed_emit_drum
-.rb_nb: move.w  EN_ANIM(a0),d0
-        lsr.w   #3,d0
-        andi.w  #3,d0
-        add.w   d0,d0
-        cmpi.w  #WPN_KNIFE,EN_WEAPON(a0)
-        bne.s   .rb_wk
-        addi.w  #SPR_RBLK_KNIFE_WALK0_R,d0
-        bra.w   ed_emit
-.rb_wk: addi.w  #SPR_RBLK_WALK0_R,d0
-        bra.w   ed_emit_ewpn
-.rb1:   cmpi.w  #EST_WINDUP,d5
-        bne.s   .rb2
-        cmpi.w  #EATK_KNIFE,EN_ATK_TYPE(a0)
-        bne.s   .rb1b
-        move.w  #SPR_RBLK_THROW0_R,d0
-        bra.w   ed_emit
-.rb1b:  cmpi.w  #EATK_BAT,EN_ATK_TYPE(a0)
-        bne.s   .rb1r
-        move.w  #SPR_RBLK_BAT0_R,d0
-        bra.w   ed_emit
-.rb1r:  cmpi.w  #EATK_BARREL,EN_ATK_TYPE(a0)
-        bne.s   .rb1p
-        move.w  #SPR_RBLK_CARRY0_R,d0
-        moveq   #68,d4
-        bra.w   ed_emit_drum
-.rb1p:  move.w  #SPR_RBLK_PUNCH0_R,d0
-        bra.w   ed_emit
-.rb2:   cmpi.w  #EST_ATTACK,d5
-        bne.s   .rb2j
-        move.w  #SPR_RBLK_THROW1_R,d0
-        cmpi.w  #EATK_KNIFE,EN_ATK_TYPE(a0)
-        beq.w   ed_emit
-        move.w  #SPR_RBLK_BAT1_R,d0
-        cmpi.w  #EATK_BAT,EN_ATK_TYPE(a0)
-        beq.w   ed_emit
-        move.w  #SPR_RBLK_TOSS_R,d0
-        cmpi.w  #EATK_BARREL,EN_ATK_TYPE(a0)
-        beq.w   ed_emit
-        move.w  #SPR_RBLK_PUNCH2_R,d0
-        cmpi.w  #EATK_PUNCH2,EN_ATK_TYPE(a0)
-        beq.w   ed_emit
-        move.w  #SPR_RBLK_PUNCH1_R,d0
-        bra.w   ed_emit
-.rb2j:  cmpi.w  #EST_JUMPKICK,d5
-        bne.s   .rb3
-        move.w  #SPR_RBLK_JUMP_R,d0
-        cmpi.w  #5,EN_TIMER(a0)
-        blo.w   ed_emit
-        move.w  #SPR_RBLK_KICK_R,d0
-        bra.w   ed_emit
-.rb3:   cmpi.w  #EST_HURT,d5
-        bne.s   .rb4
-        move.w  #SPR_RBLK_HURT_R,d0
-        bra.w   ed_emit
-.rb4:   cmpi.w  #EST_STUNNED,d5
-        bne.s   .rb4h
-        move.w  #SPR_RBLK_STUNNED_R,d0
-        bra.w   ed_emit
-.rb4h:  cmpi.w  #EST_HELD,d5
-        bne.s   .rb5
-        move.w  #SPR_RBLK_HELD_R,d0
-        bra.w   ed_emit
-.rb5:   cmpi.w  #EST_THROWN,d5
-        bne.s   .rb6
-        move.w  #SPR_RBLK_THROWN_R,d0
-        bra.w   ed_emit
-.rb6:   cmpi.w  #EST_KNOCKBACK,d5
-        bne.s   .rb7
-        move.w  #SPR_RBLK_KNOCKBACK_R,d0
-        bra.w   ed_emit
-.rb7:   cmpi.w  #EST_LYING,d5
-        bne.s   .rb_id
-        move.w  #SPR_RBLK_LYING_R,d0
-        bra.w   ed_emit
-.rb_id: move.w  #SPR_RBLK_WALK0_R,d0
-        cmpi.w  #WPN_KNIFE,EN_WEAPON(a0)
-        bne.w   ed_emit
-        move.w  #SPR_RBLK_KNIFE_WALK0_R,d0
-        bra.w   ed_emit
-
 .ed_abobo_blk:
         cmpi.w  #EST_LIFT,d5
         bne.s   .ab0w
@@ -1980,6 +1898,10 @@ ed_lp:  tst.w   EN_ACTIVE(a0)
 ; Emit enemy body (d0.w) + held weapon overlay if carrying Bat/Knife/Barrel while walking!
 ed_emit_ewpn:
         add.w   EN_FACING(a0),d0
+        cmpi.w  #ETYPE_ROPER,EN_TYPE(a0)
+        bne.s   .eew_nr
+        ori.w   #SPR_REMAP_WROPER,d0
+.eew_nr:
         move.w  EN_X(a0),d1
         move.w  EN_Y(a0),d2
         move.w  EN_Z(a0),d3
@@ -2031,6 +1953,10 @@ ed_emit_ewpn:
 ; Emit enemy body (d0.w) + horizontal oil drum overlay at EN_Z + d4.w
 ed_emit_drum:
         add.w   EN_FACING(a0),d0
+        cmpi.w  #ETYPE_ROPER,EN_TYPE(a0)
+        bne.s   .eed_nr
+        ori.w   #SPR_REMAP_WROPER,d0
+.eed_nr:
         move.w  EN_X(a0),d1
         move.w  EN_Y(a0),d2
         move.w  EN_Z(a0),d3
@@ -2046,6 +1972,10 @@ ed_emit_drum:
 ed_emit:
         add.w   EN_FACING(a0),d0
 ed_emit_nf:
+        cmpi.w  #ETYPE_ROPER,EN_TYPE(a0)
+        bne.s   .eem_nr
+        ori.w   #SPR_REMAP_WROPER,d0
+.eem_nr:
         move.w  EN_X(a0),d1
         move.w  EN_Y(a0),d2
         move.w  EN_Z(a0),d3

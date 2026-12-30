@@ -64,6 +64,9 @@ start:
         move.l  #2048,d0                ; 2000 B DMA ring
         bsr.w   alloc_mem
         move.l  d0,aud_ring_ptr
+        move.l  #3072,d0                ; 68k palette-remap scratch buffer (max sprite = 2,400 B)
+        bsr.w   alloc_mem
+        move.l  d0,spr_remap_ptr
 
         ; Store table pointers for render.s
         move.l  buf0_ptr(pc),buf_ptrs
@@ -73,38 +76,16 @@ start:
         move.l  hud_save0_ptr(pc),hud_sbuf_ptrs
         move.l  hud_save1_ptr(pc),hud_sbuf_ptrs+4
 
-        ; Load DATA\*.BIN files from disk into Malloc'd buffers
-        lea     fn_tiles(pc),a0
+        ; Load resident core DATA\*.BIN files from disk into Malloc'd buffers
+        lea     fn_core_spr(pc),a0
         bsr.w   load_file
         beq.w   err_exit
-        move.l  d0,m1_tiles_ptr
-
-        lea     fn_map(pc),a0
-        bsr.w   load_file
-        beq.w   err_exit
-        move.l  d0,m1_map_ptr
-
-        lea     fn_spr(pc),a0
-        bsr.w   load_file
-        beq.w   err_exit
-        move.l  d0,m1_spr_ptr
+        move.l  d0,core_spr_ptr
 
         lea     fn_font(pc),a0
         bsr.w   load_file
         beq.w   err_exit
         move.l  d0,hud_font_ptr
-
-        lea     fn_pal(pc),a0
-        bsr.w   load_file
-        beq.w   err_exit
-        move.l  d0,-(a7)                ; save temp M1_PAL.BIN ptr for Mfree
-        movea.l d0,a0
-        lea     hud_pal(pc),a1
-        moveq   #15,d1
-.cp_p:  move.l  (a0)+,(a1)+             ; copies both hud_pal (32B) & m1_pal (32B)
-        dbra    d1,.cp_p
-        move.l  (a7)+,d0
-        bsr.w   free_mem
 
         lea     fn_title(pc),a0
         bsr.w   load_file
@@ -136,6 +117,11 @@ start:
         bsr.w   load_file
         beq.w   err_exit
         move.l  d0,aud_sfx_ptr
+
+        ; Stream Mission 1 bank (tiles, map, M1 sprites, palette) via mission_load
+        moveq   #0,d0
+        bsr.w   mission_load
+        beq.w   err_exit
 
         ; Enter Supervisor mode
         clr.l   -(a7)
@@ -262,6 +248,67 @@ load_file:
         movem.l (a7)+,d1-d3/a1-a2
         rts
 
+; Free currently loaded mission bank buffers (tiles, map, mission sprites)
+mission_unload:
+        move.l  m1_tiles_ptr(pc),d0
+        bsr.w   free_mem
+        clr.l   m1_tiles_ptr
+        move.l  m1_map_ptr(pc),d0
+        bsr.w   free_mem
+        clr.l   m1_map_ptr
+        move.l  m1_spr_ptr(pc),d0
+        bsr.w   free_mem
+        clr.l   m1_spr_ptr
+        move.w  #-1,cur_mission
+        rts
+
+; Load mission bank d0.w (0 = Mission 1, ...) -> d0.l=1 ok, 0 err (Z set on error)
+mission_load:
+        movem.l d1/a0-a2,-(a7)
+        move.w  d0,d1
+        bsr.s   mission_unload
+        lea     mission_tbl(pc),a2
+        move.w  d1,d0
+        lsl.w   #4,d0                   ; 16 B per mission entry (4 filename ptrs)
+        adda.w  d0,a2
+
+        movea.l (a2)+,a0                ; tiles
+        bsr.w   load_file
+        beq.s   .ml_err
+        move.l  d0,m1_tiles_ptr
+
+        movea.l (a2)+,a0                ; map
+        bsr.w   load_file
+        beq.s   .ml_err
+        move.l  d0,m1_map_ptr
+
+        movea.l (a2)+,a0                ; mission sprites
+        bsr.w   load_file
+        beq.s   .ml_err
+        move.l  d0,m1_spr_ptr
+
+        movea.l (a2)+,a0                ; palette (copied then freed)
+        bsr.w   load_file
+        beq.s   .ml_err
+        move.l  d0,-(a7)
+        movea.l d0,a0
+        lea     hud_pal(pc),a1
+        moveq   #15,d0
+.ml_cp: move.l  (a0)+,(a1)+             ; copies both hud_pal (32B) & m1_pal (32B)
+        dbra    d0,.ml_cp
+        move.l  (a7)+,d0
+        bsr.w   free_mem
+
+        move.w  d1,cur_mission
+        moveq   #1,d0
+        movem.l (a7)+,d1/a0-a2
+        rts
+.ml_err:
+        bsr.w   mission_unload
+        moveq   #0,d0
+        movem.l (a7)+,d1/a0-a2
+        rts
+
 ; ============================================================================
 ; Engine Modules
 ; ============================================================================
@@ -278,15 +325,18 @@ load_file:
 ; ============================================================================
 ; Data stays in same section so (pc) relative loads resolve cleanly across modules
 ; (BSS follows below)
-fn_tiles:   dc.b "DATA\M1_TILES.BIN",0
-fn_map:     dc.b "DATA\M1_MAP.BIN",0
-fn_spr:     dc.b "DATA\M1_SPR.BIN",0
-fn_font:    dc.b "DATA\HUD_FONT.BIN",0
-fn_pal:     dc.b "DATA\M1_PAL.BIN",0
-fn_title:   dc.b "DATA\TITLE.BIN",0
-fn_mus:     dc.b "DATA\ARC_MUS.BIN",0
-fn_sfx:     dc.b "DATA\ARC_SFX.BIN",0
-            even
+fn_core_spr: dc.b "DATA\CORE_SPR.BIN",0
+fn_tiles:    dc.b "DATA\M1_TILES.BIN",0
+fn_map:      dc.b "DATA\M1_MAP.BIN",0
+fn_spr:      dc.b "DATA\M1_SPR.BIN",0
+fn_font:     dc.b "DATA\HUD_FONT.BIN",0
+fn_pal:      dc.b "DATA\M1_PAL.BIN",0
+fn_title:    dc.b "DATA\TITLE.BIN",0
+fn_mus:      dc.b "DATA\ARC_MUS.BIN",0
+fn_sfx:      dc.b "DATA\ARC_SFX.BIN",0
+             even
+mission_tbl:
+        dc.l    fn_tiles,fn_map,fn_spr,fn_pal   ; Mission 0 = Mission 1
 
 ; Fixed debug block (scanned by tests/m1_slice.py via 'DDARDBG0')
 dbg_block:
@@ -385,9 +435,13 @@ save0_ptr:      dc.l 0
 save1_ptr:      dc.l 0
 hud_save0_ptr:  dc.l 0
 hud_save1_ptr:  dc.l 0
+core_spr_ptr:   dc.l 0
+spr_remap_ptr:  dc.l 0
 m1_tiles_ptr:   dc.l 0
 m1_map_ptr:     dc.l 0
 m1_spr_ptr:     dc.l 0
+cur_mission:    dc.w -1
+p1_remap:       dc.w 0                  ; 0=Billy, SPR_REMAP_JIMMY=Jimmy Lee
 hud_font_ptr:   dc.l 0
 title_scr_ptr:  dc.l 0
 

@@ -4,11 +4,15 @@ A ground-up native 68000 Atari STE port of the Technos *Double Dragon* arcade ga
 
 The patched ST port in `games/0-abandoned/double-dragon/` is parked as-is; this project reads its arcade assets read-only (`alt/mame/ddragon.zip`) and builds a standalone `DDARCADE.PRG` + `DATA/*.BIN` package.
 
-## Current Stage: Mission 1 Vertical Slice (Proof of Concept Complete)
+## Current Stage: Mission 1 Vertical Slice + Phase 1A Complete
 
-Automated checks pass on `build` (`build-db928bad5e94`) and `m1-slice` (`m1-slice-d8a93a24684d`) on 1 MB STE (TOS 1.62). Open goals: `missions-2-4` and `acceptance`; no release/promotion approval yet.
+Automated checks pass on `build` (`build-31e3187bd712`) and `m1-slice` (`m1-slice-bb63ea660b1f`) on 1 MB STE (TOS 1.62). Open goals: Phase 1B (2P co-op + friendly fire), Phase 1C (scroll FPS & audio polish), `missions-2-4`, and `acceptance`; no release/promotion approval yet.
 
-- **True 1:1 native arcade graphics**: 530 unique 16×16 Mission 1 tiles (`M1_TILES.BIN`, 67,840 B) across 5 arcade screens (`[1, 2, 4]` with BG preset 0 + `[6, 8]` with BG preset 1 → `80×16` tiles, `1,280×256` px, including the `MATIN` garage, `WANTED` posters, `SCOOP MOTO.` VW Beetle, full 3×5 Screen 4 parted dark-green double door (`char[25]` frames `0/1` restoring closed BG tiles cleanly), brick wall break patch, sleeping cat alley, and seamless grey asphalt oil-barrel courtyard) and **375 pre-baked, pre-masked R+L sprites** (`M1_SPR.BIN`, 502,484 B) covering Billy Lee (including `HEADBUTT0/1`, `HIGHKICK`, 4-frame ladder climb `f34..37`, Bat & Whip walk cycles, 3-frame Bat swing `f68/69/70`, 8-tick crouch pickup `f16`, 3-frame lift `f71/72/73`, and shared-MCU hair-grab/throw), Williams (`char[8]`), White Roper (`char[9]` `sp[2]`), Black Roper (`char[9]` `sp[3]`, Wave 4 knife carrier), **purple-bodysuit Linda (`char[10]`, `$f115`)** bare-handed + whip-holding, Wall-Break Bald Tan Abobo (`char[4]`), Courtyard Boss Black Mohawk Abobo (`char[7]`, Boss Theme Song 3), Opening Garage Shutter + Marian kidnapping cutscene, red oil drums, **exact arcade `char[18]` shaded silver-grey whip** (`f22` ground bullwhip, `f0`/`f1` held, 3-phase crack `WHIP_WIND (f17) → WHIP_ARC (f19) → WHIP_SNAP (f18)`), Baseball Bat, Knife, Screen 4 double doors `DOOR_HALF`/`DOOR_OPEN`, hit spark, and flashing `GO` arrow — all with zero runtime remapping or mask generation.
+- **Split Dual-Bank Sprite Architecture & Lossless 68k Palette Remapping (Phase 1A)**:
+  - Resident **`CORE_SPR.BIN`** (`304,860 B`, 261 sprites, bit 15 = `0`) holds Billy/Jimmy base, Williams (`char[8]`), unified Roper base (`char[9]` `sp[3]`), Purple Linda (`char[10]`, `$f115`), weapons (Bat, Knife, exact `char[18]` whip), oil drums, hit spark, and `GO` arrow.
+  - Streamed **`M1_SPR.BIN`** (`123,764 B`, 70 sprites, bit 15 = `1`) holds Mission 1-only Wall-Break Bald Tan Abobo (`char[4]`), Courtyard Boss Black Mohawk Abobo (`char[7]`), Wall Break burst (`char[30]`), Screen 4 double doors (`char[25]`), and Marian kidnapping cutscene (`char[31]`). Managed via `mission_load` / `mission_unload` (`Mfree` between missions).
+  - Exact mask-blob and pixel-blob deduplication (`17,640 B` saved across banks) + zero-cost optional **68000 bitplane color remapping** into a `3,072 B` scratch buffer (`SPR_REMAP_JIMMY` `{8→7, 12→10, 13→9}` unlocks **Jimmy Lee** & M2 boss **Jeff** for 0 B extra sprite RAM; `SPR_REMAP_WROPER` `{6→5, 7→6, 10→7, 12→4, 13→4}` generates **White Roper** from Black Roper, saving `~57 KB`).
+- **True 1:1 native arcade graphics**: 530 unique 16×16 Mission 1 tiles (`M1_TILES.BIN`, 67,840 B) across 5 arcade screens (`[1, 2, 4]` with BG preset 0 + `[6, 8]` with BG preset 1 → `80×16` tiles, `1,280×256` px, including the `MATIN` garage, `WANTED` posters, `SCOOP MOTO.` VW Beetle, full 3×5 Screen 4 parted dark-green double door restoring closed BG tiles cleanly, brick wall break patch, sleeping cat alley, and seamless grey asphalt oil-barrel courtyard) and **331 unique pre-masked R+L sprites across both banks** (zero runtime mask generation).
 - **Full 320×200 STE Hardware Scrolling & Blitter Engine**: Full 272-line torus-linear offscreen buffers holding the complete 256-px arcade height, pixel-smooth horizontal `HSCROLL`/`LINEWID` (0-px seam across tile boundaries) + smooth vertical camera framing (`cam_y` clamped `[20, 56]` on street, `0` on roof ledge, locked to ground `p1_y` so jumps never bounce the camera), pre-VBL atomic `ste_request_flip` double-buffering (zero flicker or tearing), chunked Blitter HOG (`<= 0.256 ms` per burst — well under the `0.50 ms` IKBD ACIA safety limit), true `sort_y` Y-sorting, and reverse dirty-rect background restore.
 - **Arcade-Accurate Combat, AI & Weapon Pickups** (verified directly from `21j-1.26` / `21j-2-3.25` ROMs):
   - **Street curb & hair-grab/throw**: Screen 1–2 curb `y=192`, Screen 4 curb `y=184`; shared-MCU hair-grab lock & shoulder throw (`c8 f84`, `c0 f85/86/88`).
@@ -54,7 +58,7 @@ Automated checks pass on `build` (`build-db928bad5e94`) and `m1-slice` (`m1-slic
 
 - `src/main.s` — GEMDOS `Mshrink`, aligned `Malloc` buffers, `DATA\*.BIN` loader, `DDARDBG0` debug block
 - `src/defs.inc` — Hardware registers, buffer geometry, gameplay/enemy state enums, SFX indices
-- `src/sprite_ids.inc` — Auto-generated sprite ID table (`SPR_COUNT = 375`)
+- `src/sprite_ids.inc` — Auto-generated dual-bank sprite ID & remap table (`SPR_CORE_COUNT = 261`, `SPR_M1_COUNT = 70`, `SPR_BANK_M1 = $8000`, `SPR_REMAP_JIMMY = $1000`, `SPR_REMAP_WROPER = $2000`)
 - `src/ste_hw.s` — `_MCH` detect, VBL handler (zero Timer B splits), pre-VBL atomic `ste_request_flip`, `blt_go_nh` / chunked `<= 0.256 ms` HOG `blt_go_safe_y`
 - `src/input.s` — IKBD, ST joystick, and STE JagPad polling
 - `src/render.s` — Torus-linear 320×200 tilemap scroll, pre-masked 1:1 sprite Blitter (exact `FXSR`/`NFSR` math), `sort_y` insertion sort, dirty-rect restore, cached zero-black-bar transparent HUD overlay with direct tile-slice cleansing (`cleanse_hud_rect` / `hud_blit_chunk`)
@@ -65,11 +69,13 @@ Automated checks pass on `build` (`build-db928bad5e94`) and `m1-slice` (`m1-slic
 
 ## Memory Budget (1 MB Atari STE)
 
-- `DDARCADE.PRG`: 58,185 B on disk (`text=31,192`, `bss=2,132`, `sym=25,956`)
-- `DATA/` (8 files): 680,113 B (664.2 KB)
-  - `M1_TILES.BIN` (67,840 B), `M1_MAP.BIN` (2,950 B), `M1_SPR.BIN` (502,484 B), `HUD_FONT.BIN` (2,688 B — 8×8 font + 16×16 Billy/Jimmy portraits + 6 symmetrical 64×10 framed 5-block HP bars), `M1_PAL.BIN` (64 B), `TITLE.BIN` (32,032 B — freed via GEMDOS `Mfree` after title copy), `ARC_MUS.BIN` (42,659 B), `ARC_SFX.BIN` (29,396 B)
-- Runtime buffers (`BUF0`/`BUF1` 272-line, `SAVE0`/`SAVE1`, `VOL_TBL`, `DMA_RING` 1,000 B mono, `TITLE_SCR`): ~175 KB
-- **Total estimated footprint**: **892,125 B (~871.2 KB, ~153 KB gross headroom before TOS)**
+- `DDARCADE.PRG`: 57,590 B on disk (`text=31,386`, `data=0`, `bss=2,132`, `sym=25,158`)
+- `DATA/` (9 files): 606,253 B (592.0 KB on disk, **560.7 KB resident** after freeing temp `TITLE.BIN` & `M1_PAL.BIN`)
+  - Resident core: `CORE_SPR.BIN` (304,860 B), `HUD_FONT.BIN` (2,688 B), `ARC_MUS.BIN` (42,659 B), `ARC_SFX.BIN` (29,396 B)
+  - Streamed Mission 1 bank: `M1_SPR.BIN` (123,764 B), `M1_TILES.BIN` (67,840 B), `M1_MAP.BIN` (2,950 B), `M1_PAL.BIN` (64 B — freed after copy)
+  - Temp: `TITLE.BIN` (32,032 B — freed via GEMDOS `Mfree` after title copy)
+- Runtime buffers (`BUF0`/`BUF1` 272-line, `HUD_BUF`/`HUD_BOT` + masks, `BANNER_BUF`, `SAVE0`/`SAVE1` 24 KB ea., `HUD_SAVE0/1`, `VOL_TBL`, `DMA_RING`, `TITLE_SCR`, `SPR_REMAP_BUF` 3 KB): ~208 KB
+- **Total estimated footprint**: **818,619 B (~799.4 KB, ~225 KB gross headroom before TOS)**
 
 ## Building & Running
 
@@ -92,19 +98,16 @@ python3 tools/build.py
 ./tools/run_vhd.sh      # Boot latest dist/*_vhd*.zip via ACSI (once packaged)
 ```
 
-## Verified Metrics (`build-db928bad5e94` / `m1-slice-d8a93a24684d`)
+## Verified Metrics (`build-31e3187bd712` / `m1-slice-bb63ea660b1f`)
 
-- Cold boot on 1 MB STE (`TOS_1_62.img`), `mode=0`, `dma_run=1`, `song=0` (`cmd $01` Main Theme on Title), `tacr=0`; Mission 1 switches to `song=1` (`cmd $09` City Slums), Wave 4 Black Mohawk Abobo triggers Boss Theme `song=3` (`cmd $0e`), Mission Clear triggers `song=2` (`cmd $0c`)
+- Cold boot on 1 MB STE (`TOS_1_62.img`) with dual-bank `CORE_SPR.BIN` + streamed `M1_SPR.BIN` (`mode=0`, `dma_run=1`, `song=0`, `tacr=0`; Mission 1 `song=1`, Boss `song=3`, Clear `song=2`)
 - Full `320×200` Transparent Arcade HUD Overlay verified live (zero black bars, zero Timer B splits)
-- `fps_idle=47.16`, `fps_scroll=36.7`, `HSCROLL spread=0` px
-- Enemy attacks verified live: `ground_atk=6` (alternating punches / Williams uppercut — zero grounded flying kick), `jk_triggered=True`, `jk_max_z=36`, `jk_landed=True`
-- Player & enemy weapon pickups verified live (`21j-2-3.25` `$675F`/`$519C`/`$526C`):
-  - `BAT PICKUP: p1_weapon=1 saw_crouch=True` (8-tick `f16` crouch pickup)
-  - `WHIP DISARM: before=2 after=0`, `WHIP PICKUP: billy_wpn=2 linda_post=0`
-  - `ENEMY BAT PICKUP: linda_claimed=False will_crouched=True will_got_bat=True` (Linda rejects bat per `$526C`, Williams crouches and picks it up)
-  - `ABOBO BARREL PICKUP: saw_lift=True got_barrel=True threw_barrel=True`
-- Stage & mission loop verified live: Opening Garage Shutter + Marian kidnapping cutscene, `BARREL`, `WAVE 3` wall break, `WAVE 4 ROSTER` (knife Black Roper, White Roper, Black Abobo boss), `LADDER/ROOF`, `MISSION CLEAR`, `GAMEOVER RESTART`, and clean `Esc` exit
-- Known polish items: during ticks `0..3` (`f71`) of `PST_LIFT`/`EST_LIFT`, the standing oil drum is not yet drawn in front of the lifter's hands (appears on ticks `4..11`); live `.wav` audio audit is due for re-run after the jump-kick/pickup SFX additions
+- `fps_idle=47.13`, `fps_scroll=36.17`, `HSCROLL spread=0` px
+- Live 68k bitplane palette remapper verified: `JIMMY REMAP: billy=(blue=124,crim=79) -> jimmy=(blue=0,crim=203)` (`09_jimmy_remap.png`), White Roper via `SPR_REMAP_WROPER` (`03c_grab_roper_clean.png`, `07c_wave4_courtyard_grunts.png`), Black Roper base (`03d_grab_rblk_clean.png`), streamed M1 bank Abobos & wall-break (`06_abobo_wall.png`, `07d_wave4_black_abobo.png`)
+- Enemy attacks verified live: `ground_atk=4`, `jk_triggered=True`, `jk_max_z=35`, `jk_landed=True`
+- Player & enemy weapon pickups verified live: `BAT PICKUP: p1_weapon=1 saw_crouch=True`, `WHIP DISARM: before=2 after=0`, `WHIP PICKUP: billy_wpn=2 linda_post=0`, `ENEMY BAT PICKUP: linda_claimed=False will_crouched=True will_got_bat=True`, `ABOBO BARREL PICKUP: saw_lift=True got_barrel=True threw_barrel=True`
+- Stage & mission loop verified live: Opening Garage Shutter + Marian kidnapping cutscene, `BARREL`, `WAVE 3` wall break, `WAVE 4 ROSTER`, `LADDER/ROOF`, `MISSION CLEAR`, `GAMEOVER RESTART`, and clean `Esc` exit
+- Known polish items: `GRAB/THROW` live run had `grabbed=True threw=False` (interrupted by Wave 1 enemy during lock); during ticks `0..3` (`f71`) of `PST_LIFT`/`EST_LIFT`, the standing oil drum is not yet drawn in front of the lifter's hands; live `.wav` audio audit due for re-run in Phase 1C
 
 ## Next Milestones
 
