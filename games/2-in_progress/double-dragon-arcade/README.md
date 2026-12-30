@@ -2,7 +2,7 @@
 
 A ground-up native 68000 Atari STE port of the Technos *Double Dragon* arcade game (`21j-*` parent set), targeting a **1 MB Atari STE (TOS 1.62)** at **50 fps**.
 
-The patched ST port in `games/2-in_progress/double-dragon/` is parked as-is; this project reads its arcade assets read-only (`alt/mame/ddragon.zip`) and builds a standalone `DDARCADE.PRG` + `DATA/*.BIN` package.
+The patched ST port in `games/0-abandoned/double-dragon/` is parked as-is; this project reads its arcade assets read-only (`alt/mame/ddragon.zip`) and builds a standalone `DDARCADE.PRG` + `DATA/*.BIN` package.
 
 ## Current Stage: Mission 1 Vertical Slice
 

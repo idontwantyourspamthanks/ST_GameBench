@@ -20,7 +20,7 @@
         "patches/bl_ste.s",
         "//tools/pp_depack.py",
         "//tools/haga_68030.py",
-        "//games/2-in_progress/double-dragon/tools/ddpatch.py"
+        "//games/0-abandoned/double-dragon/tools/ddpatch.py"
       ],
       "tools": ["vasmm68k_mot"],
       "command": ["{python}", "tests/build.py"],
