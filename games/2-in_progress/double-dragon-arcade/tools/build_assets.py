@@ -2,7 +2,7 @@
 """Deterministic MAME arcade asset builder for Double Dragon Arcade (native 68k Atari STE).
 
 Reads original 1987 Technos Japan Double Dragon arcade ROMs from
-    ../double-dragon/alt/mame/ddragon.zip
+    ../../0-abandoned/double-dragon/alt/mame/ddragon.zip
 and outputs ready-to-stream, zero-runtime-remap Atari STE binary assets under
     build/game/DATA/
 plus auto-generated vasm equates in
@@ -25,8 +25,9 @@ BUILD_DIR = GAME_DIR / "build"
 DATA_DIR = BUILD_DIR / "game" / "DATA"
 SRC_DIR = GAME_DIR / "src"
 
-ORIG_DD_TOOLS = GAME_DIR.parent / "double-dragon" / "tools"
-MAME_ZIP = GAME_DIR.parent / "double-dragon" / "alt" / "mame" / "ddragon.zip"
+ORIG_DD_DIR = GAME_DIR.parents[1] / "0-abandoned" / "double-dragon"
+ORIG_DD_TOOLS = ORIG_DD_DIR / "tools"
+MAME_ZIP = ORIG_DD_DIR / "alt" / "mame" / "ddragon.zip"
 
 sys.path.insert(0, str(ORIG_DD_TOOLS))
 import extract_arcade_gfx as eag  # noqa: E402
@@ -107,25 +108,41 @@ MAP_BILLY = {
     13: 13,                 # blue eyes
 }
 
+# Williams (char[8], MAME p0[2]: fair skin + crisp WHITE sleeveless tank top + dark slate jeans + wavy brown hair)
 MAP_WILLIAMS = {
     0: 0,
-    1: 5, 2: 6, 3: 7,       # 3-tone skin
-    4: 4, 5: 4, 6: 3,       # dark grey vest/pants + light highlight
-    7: 1,                   # black outline
-    8: 4, 9: 3, 10: 2, 12: 3,  # white tank/boots/wraps
-    11: 7, 14: 7, 15: 1,    # dark brown hair
-    13: 12,                 # eyes
+    1: 5, 2: 6, 3: 7,          # 3-tone fair skin
+    4: 1, 5: 4, 6: 4,          # dark slate-charcoal jeans
+    7: 1,                      # black outline
+    8: 4, 9: 3, 10: 2,         # crisp white sleeveless tank top + shading
+    11: 9, 12: 5, 13: 7,       # 12=skin highlight, 13=wavy brown hair
+    14: 3, 15: 10,             # 14=tank grey highlight, 15=hair shadow
 }
 
+# White Roper (char[9], MAME p0[2]: fair skin + dark charcoal studded vest & jeans + dark hair)
 MAP_ROPER = {
     0: 0,
-    1: 5, 2: 6, 3: 7,       # 3-tone skin
-    4: 15, 5: 14, 6: 14,    # green/olive vest/pants
-    7: 1,                   # black outline
-    8: 4, 9: 3, 10: 2, 12: 3,  # white tank/boots/wraps
-    11: 7, 14: 7, 15: 1,    # auburn/brown hair (off purple slot 11!)
-    13: 12,                 # eyes
+    1: 5, 2: 6, 3: 7,          # 3-tone fair skin
+    4: 1, 5: 4, 6: 4,          # dark charcoal studded vest & jeans
+    7: 1,                      # black outline
+    8: 4, 9: 3, 10: 2,         # silver studs & boot highlights
+    11: 9, 12: 5, 13: 7,       # 12=skin hi, 13=brown hair/shadow
+    14: 3, 15: 1,              # dark hair shadow
 }
+
+# Black Roper in Blue Outfit (char[9] / arcade char[0x23], MAME p0[3]: dark brown skin + BLUE studded vest & jeans!)
+MAP_ROPER_BLK = {
+    0: 0,
+    1: 7, 2: 7, 3: 10,         # rich dark chocolate-brown skin
+    4: 12, 5: 12, 6: 13,       # vivid blue studded vest & jeans + sky highlight
+    7: 1,                      # black outline
+    8: 4, 9: 3, 10: 2,         # silver studs & boots
+    11: 9, 12: 6, 13: 10,      # 12=warm brown highlight, 13=dark brown shadow
+    14: 3, 15: 1,              # black hair
+}
+
+MAP_ROPER_GRAB = {**MAP_ROPER, 11: 7, 14: 7}
+MAP_ROPER_BLK_GRAB = {**MAP_ROPER_BLK, 11: 1, 14: 1}
 
 # Linda (char[10], true MAME pal $f115: vivid purple bodysuit + black outline idx 5!)
 MAP_LINDA = {
@@ -139,15 +156,36 @@ MAP_LINDA = {
     14: 8, 15: 8,              # blonde hair
 }
 
-# Abobo (char[6], pal $ef95)
+# Bald Tan Abobo (char[4], MAME p0[2]: Mission 1 Wall-Break giant!)
 MAP_ABOBO = {
     0: 0,
-    1: 5, 2: 6, 3: 7,          # 3-tone muscular bronze/tan skin
-    4: 4, 5: 4, 6: 12,         # dark slate/blue-grey pants
+    1: 5, 2: 6, 3: 7,          # 3-tone fair/tan muscular skin
+    4: 1, 5: 4, 6: 4,          # dark slate pants
     7: 1,                      # black outline
-    8: 7, 9: 6, 10: 2,         # brown boots/bracers + white eyes/teeth (off purple slot 11!)
-    11: 7, 12: 5, 13: 1,       # black mohawk & beard
-    14: 6, 15: 10,             # mouth shadow
+    8: 4, 9: 3, 10: 2,         # metallic silver boots, cuffs, eyes
+    11: 9, 12: 5, 13: 7,       # skin highlight & shadow
+    14: 3, 15: 10,             # mouth/shadow
+}
+
+# Black Mohawk Abobo (char[7], MAME p0[3]: Mission 1 Courtyard Boss!)
+MAP_ABOBO_BLK = {
+    0: 0,
+    1: 7, 2: 7, 3: 10,         # rich dark chocolate-brown muscular skin
+    4: 12, 5: 12, 6: 13,       # vivid blue pants + sky highlight
+    7: 1,                      # black outline
+    8: 4, 9: 3, 10: 2,         # metallic silver boots, cuffs, teeth/eyes
+    11: 9, 12: 6, 13: 10,      # warm brown highlight & dark muscle shadow
+    14: 3, 15: 1,              # black mohawk & beard
+}
+
+# Knife (char[15], steel blade + blue/dark grip matching MAME p0[0]/p0[3])
+MAP_KNIFE = {
+    0: 0,
+    1: 5, 2: 6, 3: 7,
+    4: 12, 5: 12, 6: 13,       # blue/dark grip handle
+    7: 1,                      # crisp black outline
+    8: 4, 9: 3, 10: 2, 12: 3,  # gleaming silver/white steel blade
+    11: 9, 13: 13, 14: 3, 15: 4,
 }
 
 # Screen 4 double door (char[25] — matched to closed Screen 4 dark-green/near-black/grey BG door!)
@@ -180,6 +218,41 @@ MAP_WHIP = {
     11: 3,
     12: 3,                  # shaded silver-grey main whip body (NOT blinding flat white!)
     13: 4, 14: 3, 15: 4,
+}
+
+# Oil Drum (char[12], MAME p0[6]: vivid RED steel drum with bright metallic highlight!)
+MAP_DRUM = {
+    0: 0,
+    1: 1, 2: 9, 3: 10, 4: 9,
+    5: 3, 6: 2,
+    7: 8, 8: 9, 9: 10,
+    10: 4, 11: 3, 12: 3,
+    13: 6, 14: 9, 15: 10,
+}
+
+# Wall Break bricks & rubble (char[30]) — matched to Screen 4 brick wall colors
+MAP_WALL_BRK = {
+    0: 0,
+    1: 1,
+    2: 6, 3: 6, 4: 7, 5: 7, 6: 6,
+    7: 10, 8: 10,
+    9: 4, 10: 4,
+    11: 3, 12: 3,
+}
+
+# Marian & Williams-carrying-Marian (char[31] f0..f7, verified vs MAME m1_spr_pal[1])
+MAP_MARIAN = {
+    0: 0,
+    1: 5, 2: 6, 3: 7,          # 3-tone skin
+    4: 10, 5: 9, 6: 9,         # iconic crimson-red mini-dress + deep red shadow
+    7: 1,                      # black outline
+    8: 4, 9: 3, 10: 2, 12: 3,  # grey/white accents, Williams tank/boots
+    11: 7, 13: 12, 14: 6, 15: 10,  # hair & warm highlights
+}
+
+# Garage roll-up steel shutter (char[20] f1, verified vs MAME m1_spr_pal[6])
+MAP_SHUTTER = {
+    0: 0, 1: 1, 5: 3, 6: 2, 8: 4, 9: 4, 10: 4, 11: 3, 12: 3, 13: 1,
 }
 
 
@@ -304,11 +377,50 @@ def build_m1_map_and_tiles(rom: eag.MameRom) -> tuple[bytes, bytes, list[list[li
             map_idx.append(add_tile(q))
 
     # Build broken-wall patch table for Wave 3 Abobo wall break!
-    # Open a dramatic 3x4 doorway hole at tx=44..46, ty=7..10 (x=704..752, y=112..176)!
+    # Centered on actual Screen 4 brick wall (tx=45..47, ty=7..12 -> x=720..768, y=112..208),
+    # flush between the VW "MOTO." poster border (x=716) and Ladder 2 (x=768)!
+    x0_f3, y0_f3, g_f3 = render_mcu_bounds(rom, 30, 3, flip_h=False)
+    x0_f4, y0_f4, g_f4 = render_mcu_bounds(rom, 30, 4, flip_h=False)
     wall_patches: list[tuple[int, int, int]] = []
-    for ty in range(7, 11):
-        for tx in range(44, 47):
-            tid = rubble_tile if ty == 7 else black_tile
+    for ty in range(7, 13):
+        for tx in range(45, 48):
+            orig_tid = map_idx[ty * map_w + tx]
+            grid = [row[:] for row in tiles_2d[orig_tid]]
+            # Overlay ragged broken-brick arch from char[30] f3 anchored at world (744, 184):
+            # the central Abobo-shaped opening in f3 is transparent (col==0), so clear the
+            # interior wall area (wy in 112..186) to pure black (0) behind f3's brick shards!
+            for py in range(16):
+                wy = ty * 16 + py
+                y_rel = wy - 184
+                if -72 <= y_rel < 2:
+                    ry = y_rel - y0_f3
+                    for px in range(16):
+                        wx = tx * 16 + px
+                        col = 0
+                        if 0 <= ry < len(g_f3):
+                            rx = (wx - 744) - x0_f3
+                            if 0 <= rx < len(g_f3[ry]):
+                                col = g_f3[ry][rx]
+                        if col and not (col == 1 and 724 <= wx <= 764 and 118 <= wy <= 176):
+                            grid[py][px] = MAP_WALL_BRK.get(col, 0)
+                        elif 722 <= wx <= 765 and 116 <= wy <= 185:
+                            grid[py][px] = 0
+            # Overlay brick rubble pile from char[30] f4 anchored at world (744, 184)
+            for py in range(16):
+                wy = ty * 16 + py
+                ry = (wy - 184) - y0_f4
+                if 0 <= ry < len(g_f4):
+                    row_f4 = g_f4[ry]
+                    for px in range(16):
+                        wx = tx * 16 + px
+                        rx = (wx - 744) - x0_f4
+                        if 0 <= rx < len(row_f4):
+                            col = row_f4[rx]
+                            if col:
+                                mc = MAP_WALL_BRK.get(col, 0)
+                                if mc:
+                                    grid[py][px] = mc
+            tid = add_tile(tuple(c for row in grid for c in row))
             wall_patches.append((tx, ty, tid))
 
     # Build open-door patch table for Wave 2 Linda doorway exit (FULL 3x5 Screen 4 green double door: tx=34..36, ty=7..11!)
@@ -317,20 +429,52 @@ def build_m1_map_and_tiles(rom: eag.MameRom) -> tuple[bytes, bytes, list[list[li
         for tx in range(34, 37):
             door_patches.append((tx, ty, black_tile))
 
+    # Build pixel-masked garage shutter patch table (tx=1..6, ty=7..11 = 30 tiles, row-major!)
+    # Strictly masks the corrugated steel shutter inside the true garage opening:
+    #   x = 25..102 (78 px wide between left rail x=16..24 and right rail x=103..111)
+    #   y = 112..183 (72 px tall right down to the cobblestone floor at y=184!)
+    _, _, g_sh = render_mcu_bounds(rom, 20, 1, flip_h=False)
+    garage_patches: list[tuple[int, int, int]] = []
+    for ty in range(7, 12):
+        for tx in range(1, 7):
+            orig_tid = map_idx[ty * map_w + tx]
+            grid = [row[:] for row in tiles_2d[orig_tid]]
+            for py in range(16):
+                wy = ty * 16 + py
+                if not (112 <= wy <= 183):
+                    continue
+                row_s = g_sh[(wy - 112) % len(g_sh)]
+                for px in range(16):
+                    wx = tx * 16 + px
+                    if not (25 <= wx <= 102):
+                        continue
+                    if wy == 183:
+                        grid[py][px] = 1
+                    elif wy == 182:
+                        grid[py][px] = 4
+                    else:
+                        mc = MAP_SHUTTER.get(row_s[(wx - 25) % len(row_s)], 0)
+                        grid[py][px] = mc if mc != 0 else 4
+            tid = add_tile(tuple(c for row in grid for c in row))
+            garage_patches.append((tx, ty, tid))
+
     # Pack m1_map.bin:
-    #   u16 map_w (80), u16 map_h (16), u16 tile_count, u16 wall_patch_count, u16 door_patch_count
+    #   u16 map_w (80), u16 map_h (16), u16 tile_count, u16 wall_patch_count, u16 door_patch_count, u16 garage_patch_count
     #   map_w * map_h * u16 tile indices
     #   wall_patch_count * (u16 tx, u16 ty, u16 tile_id)
     #   door_patch_count * (u16 tx, u16 ty, u16 tile_id)
+    #   garage_patch_count * (u16 tx, u16 ty, u16 tile_id)
     map_bin = bytearray()
     map_bin.extend(
-        struct.pack(">HHHHH", map_w, map_h, len(tiles_2d), len(wall_patches), len(door_patches))
+        struct.pack(">HHHHHH", map_w, map_h, len(tiles_2d), len(wall_patches), len(door_patches), len(garage_patches))
     )
     for tid in map_idx:
         map_bin.extend(struct.pack(">H", tid))
     for tx, ty, tid in wall_patches:
         map_bin.extend(struct.pack(">HHH", tx, ty, tid))
     for tx, ty, tid in door_patches:
+        map_bin.extend(struct.pack(">HHH", tx, ty, tid))
+    for tx, ty, tid in garage_patches:
         map_bin.extend(struct.pack(">HHH", tx, ty, tid))
 
     return bytes(tiles_bin), bytes(map_bin), tiles_2d, map_idx, map_w
@@ -362,9 +506,9 @@ SPRITE_SPECS: list[tuple] = [
     ("BILLY_HURT",      0, 15, False, MAP_BILLY, None,         "foot"),
     ("BILLY_KNOCKBACK", 0, 11, False, MAP_BILLY, None,         "center"),
     ("BILLY_LYING",     0, 14, False, MAP_BILLY, None,         "center"),
-    ("BILLY_GRAB_HOLD", 0, 85, False, MAP_BILLY, (3, 4, 5, 6), "foot"),
-    ("BILLY_GRAB_KNEE", 0, 86, False, MAP_BILLY, (3, 4, 5, 6), "foot"),
-    ("BILLY_THROW0",    0, 88, False, MAP_BILLY, (3, 4, 5, 6, 7), "foot"),
+    ("BILLY_GRAB_HOLD", 0, 85, False, MAP_BILLY, (3, 4, 5, 6), "mcu"),
+    ("BILLY_GRAB_KNEE", 0, 86, False, MAP_BILLY, (3, 4, 5, 6), "mcu"),
+    ("BILLY_THROW0",    0, 88, False, MAP_BILLY, (3, 4, 5, 6, 7), "mcu"),
     ("BILLY_THROW1",    0, 23, False, MAP_BILLY, None,         "foot"),
     ("BILLY_HEADBUTT0", 0, 26, False, MAP_BILLY, None,         "foot"),
     ("BILLY_HEADBUTT1", 0, 27, False, MAP_BILLY, None,         "foot"),
@@ -376,38 +520,44 @@ SPRITE_SPECS: list[tuple] = [
     ("BILLY_BAT_SWING0",0, 68, False, MAP_BILLY, None,         "foot"),
     ("BILLY_BAT_SWING1",0, 69, False, MAP_BILLY, None,         "foot"),
     ("BILLY_BAT_SWING2",0, 70, False, MAP_BILLY, None,         "foot"),
+    ("BILLY_LIFT",      0, 72, False, MAP_BILLY, None,         "foot"),
+    ("BILLY_CARRY0",    0, 74, False, MAP_BILLY, None,         "foot"),
+    ("BILLY_CARRY1",    0, 75, False, MAP_BILLY, None,         "foot"),
+    ("BILLY_CARRY2",    0, 76, False, MAP_BILLY, None,         "foot"),
+    ("BILLY_CARRY3",    0, 77, False, MAP_BILLY, None,         "foot"),
+    ("BILLY_TOSS",      0, 82, False, MAP_BILLY, None,         "foot"),
 
-    # --- Williams (grey vest/pants, brown hair) ---
-    ("WILL_IDLE",       0,  4, False, MAP_WILLIAMS, None,      "foot"),
-    ("WILL_WALK0",      0,  4, False, MAP_WILLIAMS, None,      "foot"),
-    ("WILL_WALK1",      0,  5, False, MAP_WILLIAMS, None,      "foot"),
-    ("WILL_WALK2",      0,  6, False, MAP_WILLIAMS, None,      "foot"),
-    ("WILL_WALK3",      0,  7, False, MAP_WILLIAMS, None,      "foot"),
-    ("WILL_PUNCH0",     0, 17, False, MAP_WILLIAMS, None,      "foot"),
-    ("WILL_PUNCH1",     0, 19, False, MAP_WILLIAMS, None,      "foot"),
-    ("WILL_KICK",       0, 31, False, MAP_WILLIAMS, None,      "foot"),
-    ("WILL_HURT",       0, 15, False, MAP_WILLIAMS, None,      "foot"),
-    ("WILL_STUNNED",    0, 83, True,  MAP_WILLIAMS, (0, 1, 2, 3), "foot"),
-    ("WILL_HELD",       0, 84, True,  MAP_WILLIAMS, (0, 1, 2), "foot"),
-    ("WILL_THROWN",     0, 53, False, MAP_WILLIAMS, None,      "center"),
-    ("WILL_KNOCKBACK",  0, 11, False, MAP_WILLIAMS, None,      "center"),
-    ("WILL_LYING",      0, 14, False, MAP_WILLIAMS, None,      "center"),
+    # --- Williams (char[8], MAME p0[2]: white sleeveless tank top, dark slate jeans, wavy brown hair) ---
+    ("WILL_IDLE",       8,  4, False, MAP_WILLIAMS, None,      "foot"),
+    ("WILL_WALK0",      8,  4, False, MAP_WILLIAMS, None,      "foot"),
+    ("WILL_WALK1",      8,  5, False, MAP_WILLIAMS, None,      "foot"),
+    ("WILL_WALK2",      8,  6, False, MAP_WILLIAMS, None,      "foot"),
+    ("WILL_WALK3",      8,  7, False, MAP_WILLIAMS, None,      "foot"),
+    ("WILL_PUNCH0",     8, 17, False, MAP_WILLIAMS, None,      "foot"),
+    ("WILL_PUNCH1",     8, 19, False, MAP_WILLIAMS, None,      "foot"),
+    ("WILL_KICK",       8, 25, False, MAP_WILLIAMS, None,      "jump"),
+    ("WILL_HURT",       8,  8, False, MAP_WILLIAMS, None,      "foot"),
+    ("WILL_STUNNED",    8, 15, False, MAP_WILLIAMS, None,      "foot"),
+    ("WILL_HELD",       8, 84, False, MAP_WILLIAMS, (4, 5, 6), "mcu"),
+    ("WILL_THROWN",     8, 52, False, MAP_WILLIAMS, None,      "center"),
+    ("WILL_KNOCKBACK",  8, 10, False, MAP_WILLIAMS, None,      "center"),
+    ("WILL_LYING",      8, 14, False, MAP_WILLIAMS, None,      "center"),
 
-    # --- Roper (green/olive vest/pants, auburn hair) ---
-    ("ROPER_IDLE",      0,  4, False, MAP_ROPER, None,         "foot"),
-    ("ROPER_WALK0",     0,  4, False, MAP_ROPER, None,         "foot"),
-    ("ROPER_WALK1",     0,  5, False, MAP_ROPER, None,         "foot"),
-    ("ROPER_WALK2",     0,  6, False, MAP_ROPER, None,         "foot"),
-    ("ROPER_WALK3",     0,  7, False, MAP_ROPER, None,         "foot"),
-    ("ROPER_PUNCH0",    0, 17, False, MAP_ROPER, None,         "foot"),
-    ("ROPER_PUNCH1",    0, 19, False, MAP_ROPER, None,         "foot"),
-    ("ROPER_KICK",      0, 31, False, MAP_ROPER, None,         "foot"),
-    ("ROPER_HURT",      0, 15, False, MAP_ROPER, None,         "foot"),
-    ("ROPER_STUNNED",   0, 83, True,  MAP_ROPER, (0, 1, 2, 3), "foot"),
-    ("ROPER_HELD",      0, 84, True,  MAP_ROPER, (0, 1, 2),    "foot"),
-    ("ROPER_THROWN",    0, 53, False, MAP_ROPER, None,         "center"),
-    ("ROPER_KNOCKBACK", 0, 11, False, MAP_ROPER, None,         "center"),
-    ("ROPER_LYING",     0, 14, False, MAP_ROPER, None,         "center"),
+    # --- White Roper (char[9], MAME p0[2]: dark charcoal studded vest & jeans, dark hair) ---
+    ("ROPER_IDLE",      9,  4, False, MAP_ROPER, None,         "foot"),
+    ("ROPER_WALK0",     9,  4, False, MAP_ROPER, None,         "foot"),
+    ("ROPER_WALK1",     9,  5, False, MAP_ROPER, None,         "foot"),
+    ("ROPER_WALK2",     9,  6, False, MAP_ROPER, None,         "foot"),
+    ("ROPER_WALK3",     9,  7, False, MAP_ROPER, None,         "foot"),
+    ("ROPER_PUNCH0",    9, 17, False, MAP_ROPER, None,         "foot"),
+    ("ROPER_PUNCH1",    9, 19, False, MAP_ROPER, None,         "foot"),
+    ("ROPER_KICK",      9, 25, False, MAP_ROPER, None,         "jump"),
+    ("ROPER_HURT",      9,  8, False, MAP_ROPER, None,         "foot"),
+    ("ROPER_STUNNED",   9, 15, False, MAP_ROPER, None,         "foot"),
+    ("ROPER_HELD",      0, 85, False, MAP_ROPER_GRAB, (0, 1, 2), "mcu"),
+    ("ROPER_THROWN",    9, 52, False, MAP_ROPER, None,         "center"),
+    ("ROPER_KNOCKBACK", 9, 10, False, MAP_ROPER, None,         "center"),
+    ("ROPER_LYING",     9, 14, False, MAP_ROPER, None,         "center"),
 
     # --- Linda (char[10], true MAME pal $f115) ---
     ("LINDA_IDLE",      10,  4, False, MAP_LINDA, None,        "foot"),
@@ -423,19 +573,19 @@ SPRITE_SPECS: list[tuple] = [
     ("LINDA_KNOCKBACK", 10, 11, False, MAP_LINDA, None,        "center"),
     ("LINDA_LYING",     10, 12, False, MAP_LINDA, None,        "center"),
 
-    # --- Abobo (char[6], pal $ef95) ---
-    ("ABOBO_IDLE",      6,  4, False, MAP_ABOBO, None,         "foot"),
-    ("ABOBO_WALK0",     6,  4, False, MAP_ABOBO, None,         "foot"),
-    ("ABOBO_WALK1",     6,  5, False, MAP_ABOBO, None,         "foot"),
-    ("ABOBO_WALK2",     6,  6, False, MAP_ABOBO, None,         "foot"),
-    ("ABOBO_WALK3",     6,  7, False, MAP_ABOBO, None,         "foot"),
-    ("ABOBO_PUNCH0",    6, 17, False, MAP_ABOBO, None,         "foot"),
-    ("ABOBO_PUNCH1",    6, 19, False, MAP_ABOBO, None,         "foot"),
-    ("ABOBO_SHOVE",     6, 46, False, MAP_ABOBO, None,         "foot"),
-    ("ABOBO_KICK",      6, 70, False, MAP_ABOBO, None,         "foot"),
-    ("ABOBO_HURT",      6, 15, False, MAP_ABOBO, None,         "foot"),
-    ("ABOBO_KNOCKBACK", 6, 14, False, MAP_ABOBO, None,         "center"),
-    ("ABOBO_LYING",     6, 14, False, MAP_ABOBO, None,         "center"),
+    # --- Bald Tan Abobo (char[4], MAME p0[2]: Mission 1 Wall-Break giant!) ---
+    ("ABOBO_IDLE",      4,  4, False, MAP_ABOBO, None,         "foot"),
+    ("ABOBO_WALK0",     4,  4, False, MAP_ABOBO, None,         "foot"),
+    ("ABOBO_WALK1",     4,  5, False, MAP_ABOBO, None,         "foot"),
+    ("ABOBO_WALK2",     4,  6, False, MAP_ABOBO, None,         "foot"),
+    ("ABOBO_WALK3",     4,  7, False, MAP_ABOBO, None,         "foot"),
+    ("ABOBO_PUNCH0",    4, 17, False, MAP_ABOBO, None,         "foot"),
+    ("ABOBO_PUNCH1",    4, 19, False, MAP_ABOBO, None,         "foot"),
+    ("ABOBO_SHOVE",     4, 46, False, MAP_ABOBO, None,         "foot"),
+    ("ABOBO_KICK",      4, 70, False, MAP_ABOBO, None,         "foot"),
+    ("ABOBO_HURT",      4, 15, False, MAP_ABOBO, None,         "foot"),
+    ("ABOBO_KNOCKBACK", 4, 10, False, MAP_ABOBO, None,         "center"),
+    ("ABOBO_LYING",     4, 11, False, MAP_ABOBO, None,         "center"),
     # --- Whip crack 3-phase sequence (R+L pairs, shaded silver-grey, MCU hand-locked!) ---
     ("WHIP_WIND",      18, 17, False, MAP_WHIP, None,          "mcu"),
     ("WHIP_ARC",       18, 19, False, MAP_WHIP, None,          "mcu"),
@@ -707,10 +857,200 @@ def build_sprites(rom: eag.MameRom) -> tuple[bytes, str, list[tuple[str, list[li
         ("SPR_BAT_GROUND", 16,  0, False, MAP_WEAPON, "foot"),
         ("SPR_DOOR_HALF",  25,  0, False, MAP_DOOR,   "door_s4"),
         ("SPR_DOOR_OPEN",  25,  1, False, MAP_DOOR,   "door_s4"),
+        ("SPR_DRUM_STAND", 12, 12, False, MAP_DRUM,   "foot"),
+        ("SPR_DRUM_ROLL0", 12,  1, False, MAP_DRUM,   "center"),
+        ("SPR_DRUM_ROLL1", 12,  0, False, MAP_DRUM,   "center"),
+        ("SPR_DRUM_ROLL2", 12,  3, False, MAP_DRUM,   "center"),
     ):
         raw = rom.render_mcu_sprite(ch, fr, flip_h=fl)
         mapped = [[cmap.get(c, 0) for c in row] for row in raw]
         add_spr(sym, mapped, mode)
+
+    # Williams (char[8]) & Roper (char[9]) back-view ladder climb frames (contiguous 0..3 per type, single copy!)
+    for prefix, ch_idx, cmap in (("WILL", 8, MAP_WILLIAMS), ("ROPER", 9, MAP_ROPER)):
+        for idx, fr in enumerate((34, 35, 36, 37)):
+            x0_c, y0_c, raw_c = render_mcu_bounds(rom, ch_idx, fr, flip_h=False)
+            mapped_c = [[cmap.get(c, 0) for c in row] for row in raw_c]
+            add_spr(f"SPR_{prefix}_CLIMB{idx}", mapped_c, "mcu", mcu_xy=(x0_c, y0_c))
+
+    # Wave 3 Wall Break 4-frame burst (char[30] f0..f3, cropped to y_rel in [-72, +23] -> mh<=96)
+    for fr in range(4):
+        x0_w, y0_w, raw_w = render_mcu_bounds(rom, 30, fr, flip_h=False)
+        cropped: list[list[int]] = []
+        top_y: int | None = None
+        for ry, row in enumerate(raw_w):
+            y_rel = y0_w + ry
+            if -72 <= y_rel <= 23:
+                if top_y is None:
+                    top_y = y_rel
+                cropped.append([MAP_WALL_BRK.get(c, 0) for c in row])
+        if cropped and top_y is not None:
+            add_spr(f"SPR_WALL_BRK{fr}", cropped, "mcu", mcu_xy=(x0_w, top_y))
+
+    # Marian kidnapping cutscene sprites (char[31] f0..f7, single copy)
+    for sym, fr in (
+        ("SPR_MARIAN_STAND",  0),
+        ("SPR_MARIAN_HIT",    1),
+        ("SPR_MARIAN_KNEEL",  2),
+        ("SPR_MARIAN_HOIST",  3),
+        ("SPR_MARIAN_CARRY0", 4),
+        ("SPR_MARIAN_CARRY1", 5),
+        ("SPR_MARIAN_CARRY2", 6),
+        ("SPR_MARIAN_CARRY3", 7),
+    ):
+        raw_m = rom.render_mcu_sprite(31, fr, flip_h=False)
+        mapped_m = [[MAP_MARIAN.get(c, 0) for c in row] for row in raw_m]
+        add_spr(sym, mapped_m, "foot")
+
+    # ========================================================================
+    # Appended Mission 1 Authentic Cast (ALL IDs >= 240 — strictly move.w!)
+    # ========================================================================
+    # --- Black Roper in Blue Outfit (char[9] / arcade char[0x23], MAME p0[3]) ---
+    for name, ch, fr, base_fl, cmap, mode in (
+        ("RBLK_WALK0",     9,  4, False, MAP_ROPER_BLK, "foot"),
+        ("RBLK_WALK1",     9,  5, False, MAP_ROPER_BLK, "foot"),
+        ("RBLK_WALK2",     9,  6, False, MAP_ROPER_BLK, "foot"),
+        ("RBLK_WALK3",     9,  7, False, MAP_ROPER_BLK, "foot"),
+        ("RBLK_PUNCH0",    9, 17, False, MAP_ROPER_BLK, "foot"),
+        ("RBLK_PUNCH1",    9, 19, False, MAP_ROPER_BLK, "foot"),
+        ("RBLK_KICK",      9, 25, False, MAP_ROPER_BLK, "jump"),
+        ("RBLK_THROW1",    9, 50, False, MAP_ROPER_BLK, "foot"),
+        ("RBLK_HURT",      9,  8, False, MAP_ROPER_BLK, "foot"),
+        ("RBLK_STUNNED",   9, 15, False, MAP_ROPER_BLK, "foot"),
+        ("RBLK_THROWN",    9, 52, False, MAP_ROPER_BLK, "center"),
+        ("RBLK_KNOCKBACK", 9, 10, False, MAP_ROPER_BLK, "center"),
+        ("RBLK_LYING",     9, 14, False, MAP_ROPER_BLK, "center"),
+    ):
+        g_r_raw = rom.render_mcu_sprite(ch, fr, flip_h=base_fl)
+        g_r = [[cmap.get(c, 0) for c in row] for row in g_r_raw]
+        g_l = [row[::-1] for row in g_r]
+        add_spr(f"SPR_{name}_R", g_r, mode)
+        add_spr(f"SPR_{name}_L", g_l, mode)
+
+    # --- Black Roper Knife-Carry Walk & Overhead Throw Windup (R+L pairs) ---
+    for idx, (rf, wf, dx, dy) in enumerate([
+        (4, 0, 10, -28),
+        (5, 1, 10, -28),
+        (6, 0,  9, -28),
+        (7, 1,  9, -28),
+    ]):
+        _, _, g_r = composite_weapon_grid(rom, 9, rf, MAP_ROPER_BLK, 15, wf, MAP_KNIFE, dx, dy)
+        g_l = [row[::-1] for row in g_r]
+        add_spr(f"SPR_RBLK_KNIFE_WALK{idx}_R", g_r, "foot")
+        add_spr(f"SPR_RBLK_KNIFE_WALK{idx}_L", g_l, "foot")
+
+    _, _, g_kt_r = composite_weapon_grid(rom, 9, 49, MAP_ROPER_BLK, 15, 6, MAP_KNIFE, 4, -56)
+    g_kt_l = [row[::-1] for row in g_kt_r]
+    add_spr("SPR_RBLK_THROW0_R", g_kt_r, "foot")
+    add_spr("SPR_RBLK_THROW0_L", g_kt_l, "foot")
+
+    # --- Black Roper Ladder Climb (single copy, contiguous 0..3) ---
+    for idx, fr in enumerate((34, 35, 36, 37)):
+        x0_c, y0_c, raw_c = render_mcu_bounds(rom, 9, fr, flip_h=False)
+        mapped_c = [[MAP_ROPER_BLK.get(c, 0) for c in row] for row in raw_c]
+        add_spr(f"SPR_RBLK_CLIMB{idx}", mapped_c, "mcu", mcu_xy=(x0_c, y0_c))
+
+    # --- Black Mohawk Abobo (char[7], MAME p0[3]: Mission 1 Courtyard Boss!) ---
+    for name, ch, fr, base_fl, cmap, mode in (
+        ("ABOBO_BLK_WALK0",     7,  4, False, MAP_ABOBO_BLK, "foot"),
+        ("ABOBO_BLK_WALK1",     7,  5, False, MAP_ABOBO_BLK, "foot"),
+        ("ABOBO_BLK_WALK2",     7,  6, False, MAP_ABOBO_BLK, "foot"),
+        ("ABOBO_BLK_WALK3",     7,  7, False, MAP_ABOBO_BLK, "foot"),
+        ("ABOBO_BLK_PUNCH0",    7, 17, False, MAP_ABOBO_BLK, "foot"),
+        ("ABOBO_BLK_PUNCH1",    7, 19, False, MAP_ABOBO_BLK, "foot"),
+        ("ABOBO_BLK_SHOVE",     7, 46, False, MAP_ABOBO_BLK, "foot"),
+        ("ABOBO_BLK_KICK",      7, 70, False, MAP_ABOBO_BLK, "foot"),
+        ("ABOBO_BLK_HURT",      7, 15, False, MAP_ABOBO_BLK, "foot"),
+        ("ABOBO_BLK_KNOCKBACK", 7, 10, False, MAP_ABOBO_BLK, "center"),
+        ("ABOBO_BLK_LYING",     7, 11, False, MAP_ABOBO_BLK, "center"),
+    ):
+        g_r_raw = rom.render_mcu_sprite(ch, fr, flip_h=base_fl)
+        g_r = [[cmap.get(c, 0) for c in row] for row in g_r_raw]
+        g_l = [row[::-1] for row in g_r]
+        add_spr(f"SPR_{name}_R", g_r, mode)
+        add_spr(f"SPR_{name}_L", g_l, mode)
+
+    # --- Knife (char[15]): flying R+L (f17 flipped so _R points blade-right) + ground (f21) ---
+    g_kf_r_raw = rom.render_mcu_sprite(15, 17, flip_h=True)
+    g_kf_r = [[MAP_KNIFE.get(c, 0) for c in row] for row in g_kf_r_raw]
+    g_kf_l = [row[::-1] for row in g_kf_r]
+    add_spr("SPR_KNIFE_FLY_R", g_kf_r, "center")
+    add_spr("SPR_KNIFE_FLY_L", g_kf_l, "center")
+
+    g_kg_raw = rom.render_mcu_sprite(15, 21, flip_h=False)
+    g_kg = [[MAP_KNIFE.get(c, 0) for c in row] for row in g_kg_raw]
+    add_spr("SPR_KNIFE_GROUND", g_kg, "foot")
+
+    # --- Black Roper bent-over hair-grabbed metasprite (shared MCU origin, IDs 305..306) ---
+    x0_rb, y0_rb, raw_rb = render_mcu_bounds(rom, 0, 85, flip_h=False, part_indices=(0, 1, 2))
+    g_rb_r = [[MAP_ROPER_BLK_GRAB.get(c, 0) for c in row] for row in raw_rb]
+    g_rb_l = [row[::-1] for row in g_rb_r]
+    mw_rb = len(g_rb_r[0])
+    add_spr("SPR_RBLK_HELD_R", g_rb_r, "mcu", mcu_xy=(x0_rb, y0_rb))
+    add_spr("SPR_RBLK_HELD_L", g_rb_l, "mcu", mcu_xy=(-(x0_rb + mw_rb), y0_rb))
+
+    # --- Enemy Ground Left-Punch / Uppercut & Jump-Rise frames (IDs 307..320, move.w!) ---
+    for name, ch, fr, base_fl, cmap, mode in (
+        ("WILL_PUNCH2",  8, 22, False, MAP_WILLIAMS,  "foot"),
+        ("WILL_UPPER",   8, 46, False, MAP_WILLIAMS,  "foot"),
+        ("WILL_JUMP",    8, 24, False, MAP_WILLIAMS,  "jump"),
+        ("ROPER_PUNCH2", 9, 22, False, MAP_ROPER,     "foot"),
+        ("ROPER_JUMP",   9, 24, False, MAP_ROPER,     "jump"),
+        ("RBLK_PUNCH2",  9, 22, False, MAP_ROPER_BLK, "foot"),
+        ("RBLK_JUMP",    9, 24, False, MAP_ROPER_BLK, "jump"),
+    ):
+        g_r_raw = rom.render_mcu_sprite(ch, fr, flip_h=base_fl)
+        g_r = [[cmap.get(c, 0) for c in row] for row in g_r_raw]
+        g_l = [row[::-1] for row in g_r]
+        add_spr(f"SPR_{name}_R", g_r, mode)
+        add_spr(f"SPR_{name}_L", g_l, mode)
+
+    # --- Player Crouch Pickup, 3-Frame Heavy Lift & Enemy Weapon Pickups/Combat (IDs >= 321, move.w!) ---
+    for name, ch, fr, base_fl, cmap, mode in (
+        # Billy crouch pickup (f16) & heavy lift start/hoist (f71, f73)
+        ("BILLY_CROUCH",     0, 16, False, MAP_BILLY,     "foot"),
+        ("BILLY_LIFT0",      0, 71, False, MAP_BILLY,     "foot"),
+        ("BILLY_LIFT2",      0, 73, False, MAP_BILLY,     "foot"),
+        # Enemy kneel crouch pickups (f16)
+        ("WILL_CROUCH",      8, 16, False, MAP_WILLIAMS,  "foot"),
+        ("ROPER_CROUCH",     9, 16, False, MAP_ROPER,     "foot"),
+        ("RBLK_CROUCH",      9, 16, False, MAP_ROPER_BLK, "foot"),
+        ("LINDA_CROUCH",    10, 16, False, MAP_LINDA,     "foot"),
+        # Enemy Baseball Bat swings (f68 windup, f69 strike)
+        ("WILL_BAT0",        8, 68, False, MAP_WILLIAMS,  "foot"),
+        ("WILL_BAT1",        8, 69, False, MAP_WILLIAMS,  "foot"),
+        ("ROPER_BAT0",       9, 68, False, MAP_ROPER,     "foot"),
+        ("ROPER_BAT1",       9, 69, False, MAP_ROPER,     "foot"),
+        ("RBLK_BAT0",        9, 68, False, MAP_ROPER_BLK, "foot"),
+        ("RBLK_BAT1",        9, 69, False, MAP_ROPER_BLK, "foot"),
+        # Williams & White Roper knife throw release (f50)
+        ("WILL_THROW1",      8, 50, False, MAP_WILLIAMS,  "foot"),
+        ("ROPER_THROW1",     9, 50, False, MAP_ROPER,     "foot"),
+        # Wave 4 Black Roper Oil Drum lift/carry/toss
+        ("RBLK_LIFT0",       9, 71, False, MAP_ROPER_BLK, "foot"),
+        ("RBLK_LIFT1",       9, 72, False, MAP_ROPER_BLK, "foot"),
+        ("RBLK_CARRY0",      9, 74, False, MAP_ROPER_BLK, "foot"),
+        ("RBLK_CARRY1",      9, 75, False, MAP_ROPER_BLK, "foot"),
+        ("RBLK_TOSS",        9, 82, False, MAP_ROPER_BLK, "foot"),
+        # Wave 4 Black Mohawk Abobo Oil Drum lift/carry/toss
+        ("ABOBO_BLK_LIFT0",  7, 71, False, MAP_ABOBO_BLK, "foot"),
+        ("ABOBO_BLK_LIFT1",  7, 72, False, MAP_ABOBO_BLK, "foot"),
+        ("ABOBO_BLK_CARRY0", 7, 74, False, MAP_ABOBO_BLK, "foot"),
+        ("ABOBO_BLK_CARRY1", 7, 75, False, MAP_ABOBO_BLK, "foot"),
+        ("ABOBO_BLK_TOSS",   7, 82, False, MAP_ABOBO_BLK, "foot"),
+    ):
+        g_r_raw = rom.render_mcu_sprite(ch, fr, flip_h=base_fl)
+        g_r = [[cmap.get(c, 0) for c in row] for row in g_r_raw]
+        g_l = [row[::-1] for row in g_r]
+        add_spr(f"SPR_{name}_R", g_r, mode)
+        add_spr(f"SPR_{name}_L", g_l, mode)
+
+    # Williams & White Roper overhead knife-throw windup (f49 + knife char[15] f6)
+    for sym, ch, cmap in (("WILL_THROW0", 8, MAP_WILLIAMS), ("ROPER_THROW0", 9, MAP_ROPER)):
+        _, _, g_kt_r = composite_weapon_grid(rom, ch, 49, cmap, 15, 6, MAP_KNIFE, 4, -56)
+        g_kt_l = [row[::-1] for row in g_kt_r]
+        add_spr(f"SPR_{sym}_R", g_kt_r, "foot")
+        add_spr(f"SPR_{sym}_L", g_kt_l, "foot")
 
     # Pack m1_sprites.bin:
     #   u16 count, u16 pad
@@ -796,6 +1136,7 @@ _FONT_8X8: dict[str, list[str]] = {
     "X": ["##...##.", ".##.##..", "..###...", "...#....", "..###...", ".##.##..", "##...##.", "........"],
     "Y": ["##...##.", "##...##.", ".##.##..", "..###...", "...##...", "...##...", "...##...", "........"],
     "Z": ["#######.", "....##..", "...##...", "..##....", ".##.....", "##......", "#######.", "........"],
+    "_": ["........", "........", "........", "........", "........", "........", "########", "........"],
 }
 
 
@@ -872,79 +1213,158 @@ def build_hud_font(zip_path: Path = MAME_ZIP) -> bytes:
 
 
 # ============================================================================
-# Arcade Title Screen (320x200 4-plane + 32-byte STE palette)
+# Authentic 1987 Technos Arcade Title Screen (320x200 4-plane + 32B TITLE_PAL)
 # ============================================================================
+TITLE_PAL_RGB15: list[tuple[int, int, int]] = [
+    (0, 0, 0),      #  0: pure black background
+    (2, 1, 0),      #  1: deep outline / shadow
+    (15, 15, 15),   #  2: pure white
+    (15, 15, 10),   #  3: bright cream-gold (DOUBLE DRAGON / Kanji face)
+    (15, 12, 4),    #  4: warm arcade gold
+    (12, 7, 1),     #  5: rich bronze-amber (dragon mid & credit)
+    (7, 3, 0),      #  6: deep umber brown
+    (11, 14, 2),    #  7: bright lime-emerald (green dragon highlight)
+    (5, 11, 1),     #  8: rich emerald green
+    (2, 6, 1),      #  9: deep forest green
+    (11, 14, 15),   # 10: ice cyan-white (dragon ridge/mane)
+    (4, 10, 14),    # 11: vivid cyan-blue
+    (14, 3, 1),     # 12: vivid crimson
+    (9, 1, 0),      # 13: dark crimson
+    (11, 11, 11),   # 14: light silver-grey (controls text)
+    (6, 6, 6),      # 15: dark grey
+]
+
+
 def build_title_screen(rom: eag.MameRom) -> tuple[bytes, "object"]:
-    from PIL import Image, ImageDraw, ImageFont
+    from PIL import Image
+
+    t_rgb8 = pal_to_rgb8(TITLE_PAL_RGB15)
+    t_ste = pal_to_ste_words(TITLE_PAL_RGB15)
+
+    def q_title(rgb: tuple[int, int, int]) -> int:
+        r, g, b = rgb
+        if r <= 12 and g <= 12 and b <= 12:
+            return 0
+        best_i, best_d = 1, 1 << 30
+        for i in range(1, 16):
+            pr, pg, pb = t_rgb8[i]
+            d = 2 * (r - pr) ** 2 + 4 * (g - pg) ** 2 + 3 * (b - pb) ** 2
+            if d < best_d:
+                best_d, best_i = d, i
+        return best_i
+
+    r1 = rom.rom1
+
+    def read_preset_table(base_addr: int, preset_idx: int) -> list[list[tuple[int, int, int]]]:
+        off = base_addr - 0x8000 + preset_idx * 16
+        return [rom.read_pal_rgb(struct.unpack_from(">H", r1, off + p * 2)[0]) for p in range(8)]
+
+    spr_pals = read_preset_table(0xEED5, 4)
+    fg_pals = read_preset_table(0xF7E5, 0)
+    bg_pals = read_preset_table(0xF215, 10)
+
+    with zipfile.ZipFile(MAME_ZIP) as zf:
+        r2 = zf.read("21j-2-3.25")
+        fg_rom = zf.read("21j-5")
 
     im = Image.new("P", (320, 200), 0)
     flat_pal: list[int] = []
-    for r, g, b in M1_PAL_RGB8:
+    for r, g, b in t_rgb8:
         flat_pal.extend([r, g, b])
     im.putpalette(flat_pal)
+    px = im.load()
 
-    dr = ImageDraw.Draw(im)
-    # Horizontal crimson accent bars framing the logo (pure black backdrop so 1:1 sprites pop!)
-    dr.rectangle([16, 20, 304, 23], fill=9)
-    dr.rectangle([16, 98, 304, 101], fill=9)
+    # Center 256px Technos twin-dragon + Kanji title art (y = 8..160 above prompts!)
+    dx_c = 32
+    dy_c = -24
 
-    def draw_bold_text(text: str, y: int, fill_c: int, shadow_c: int, scale: int = 3) -> None:
-        tmp = Image.new("L", (160, 16), 0)
-        tdr = ImageDraw.Draw(tmp)
-        tdr.text((1, 1), text, fill=1)
-        bb = tmp.getbbox()
-        if bb:
-            tmp = tmp.crop(bb)
-        big = tmp.resize((tmp.width * scale, tmp.height * scale), Image.NEAREST)
-        x0 = (320 - big.width) // 2
-        px_b = big.load()
-        px_i = im.load()
-        for sy in range(big.height):
-            for sx in range(big.width):
-                if px_b[sx, sy]:
-                    dx, dy = x0 + sx, y + sy
-                    if 0 <= dx < 318 and 0 <= dy < 198:
-                        px_i[dx + 2, dy + 2] = shadow_c
-        for sy in range(big.height):
-            for sx in range(big.width):
-                if px_b[sx, sy]:
-                    dx, dy = x0 + sx, y + sy
-                    if 0 <= dx < 320 and 0 <= dy < 200:
-                        px_i[dx, dy] = fill_c
+    # 1. BG emerald dragon tail (21j-2-3.25 @ 0x0d16, bg_dy=+32 zero-seam alignment)
+    p = 0x0D16
+    for row in range(9):
+        _vram = struct.unpack_from(">H", r2, p)[0]
+        p += 2
+        for col in range(4):
+            code = r2[p]
+            p += 1
+            if code == 0xFF:
+                continue
+            td = rom.get_bg_tile(0x0700 | code)
+            for ty in range(16):
+                for tx in range(16):
+                    c = td[ty * 16 + tx]
+                    if c:
+                        gx = dx_c + 176 + col * 16 + tx
+                        gy = dy_c + 64 + row * 16 + ty
+                        if 0 <= gx < 320 and 0 <= gy < 164:
+                            px[gx, gy] = q_title(bg_pals[0][c])
 
-    draw_bold_text("DOUBLE", 30, 9, 10, scale=3)
-    draw_bold_text("DRAGON", 64, 8, 7, scale=3)
-    draw_bold_text("ARCADE STE", 108, 13, 12, scale=2)
+    # 2. SPR twin golden/emerald dragons (21j-2-3.25 @ 0x0d4c, 9x9 grid)
+    p = 0x0D4C
+    for ry in range(9):
+        for rx in range(9):
+            code = r2[p]
+            p += 1
+            if code == 0xFF:
+                continue
+            td = rom.get_spr_tile(0x0300 | code)
+            for ty in range(16):
+                for tx in range(16):
+                    c = td[ty * 16 + tx]
+                    if c:
+                        gx = dx_c + 32 + rx * 16 + tx
+                        gy = dy_c + 32 + ry * 16 + ty
+                        if 0 <= gx < 320 and 0 <= gy < 164:
+                            px[gx, gy] = q_title(spr_pals[0][c])
 
-    # Paste crisp 1:1 native Billy (left) & Abobo (right) flanking the title!
-    def paste_mame(ch: int, fr: int, fl: bool, cmap: dict[int, int], cx: int, y_bot: int) -> None:
-        g = rom.render_mcu_sprite(ch, fr, flip_h=fl)
-        h, w = len(g), len(g[0])
-        x0 = cx - w // 2
-        y0 = y_bot - h
-        px_i = im.load()
-        for y in range(h):
-            for x in range(w):
-                c = cmap.get(g[y][x], 0)
-                if c and 0 <= x0 + x < 320 and 0 <= y0 + y < 200:
-                    px_i[x0 + x, y0 + y] = c
+    # 3. FG "DOUBLE DRAGON" + Kanji logo blocks (21j-2-3.25)
+    for boff in (0x0B7A, 0x0BE2, 0x0C53, 0x0CC6):
+        vram = struct.unpack_from(">H", r2, boff)[0]
+        w, h, attr = r2[boff + 2], r2[boff + 3], r2[boff + 4]
+        col0 = ((vram - 0x1800) & 0x3F) // 2
+        row0 = (vram - 0x1800) // 0x40
+        bank = (attr & 3) << 8
+        fpal = fg_pals[(attr >> 5) & 7]
+        p = boff + 5
+        for ry in range(h):
+            for rx in range(w):
+                code = r2[p]
+                p += 1
+                if code == 0xFF:
+                    continue
+                tg = _decode_fg_tile_21j5(fg_rom, bank | code)
+                for py in range(8):
+                    for px_ in range(8):
+                        c = tg[py][px_]
+                        if c:
+                            gx = dx_c + (col0 + rx) * 8 + px_
+                            gy = dy_c + (row0 + ry) * 8 + py - 32
+                            if 0 <= gx < 320 and 0 <= gy < 164:
+                                px[gx, gy] = q_title(fpal[c])
 
-    paste_mame(0, 19, False, MAP_BILLY, 54, 182)
-    paste_mame(6, 17, True, MAP_ABOBO, 266, 182)
+    # Crisp 8x8 arcade font prompts with 1-px shadow (zero claw overlap!)
+    def draw_8x8(text: str, y: int, fill_c: int, shad_c: int = 1) -> None:
+        x0 = (320 - len(text) * 8) // 2
+        for i, ch in enumerate(text):
+            rows = _FONT_8X8.get(ch, _FONT_8X8[" "])
+            for ry, rstr in enumerate(rows):
+                for rx, bit in enumerate(rstr):
+                    if bit == "#":
+                        if 0 <= x0 + i * 8 + rx + 1 < 320 and 0 <= y + ry + 1 < 200:
+                            px[x0 + i * 8 + rx + 1, y + ry + 1] = shad_c
+        for i, ch in enumerate(text):
+            rows = _FONT_8X8.get(ch, _FONT_8X8[" "])
+            for ry, rstr in enumerate(rows):
+                for rx, bit in enumerate(rstr):
+                    if bit == "#":
+                        if 0 <= x0 + i * 8 + rx < 320 and 0 <= y + ry < 200:
+                            px[x0 + i * 8 + rx, y + ry] = fill_c
 
-    # Bottom prompts & discreet credit (true pixel-width centered)
-    def draw_centered_small(text: str, y: int, c: int) -> None:
-        bb = dr.textbbox((0, 0), text)
-        tw = bb[2] - bb[0]
-        dr.text(((320 - tw) // 2 + 1, y + 1), text, fill=1)
-        dr.text(((320 - tw) // 2, y), text, fill=c)
-
-    draw_centered_small("PRESS SPACE OR FIRE", 142, 2)
-    draw_centered_small("Z:PUNCH  X:JUMP  C:KICK", 158, 3)
-    draw_centered_small("NATIVE 68K STE V0.1 - DAD_PRG", 182, 6)
+    draw_8x8("PUSH SPACE OR FIRE", 166, 2)
+    draw_8x8("Z:PUNCH  X:JUMP  C:KICK", 178, 14)
+    draw_8x8("ENHANCED BY DAD_PRG V0.1", 190, 5)
 
     grid = [[im.getpixel((x, y)) for x in range(320)] for y in range(200)]
-    pal_bytes = struct.pack(">16H", *M1_PAL_STE)
+    pal_bytes = struct.pack(">16H", *t_ste)
     scr_bytes = encode_planar_row_groups(grid, 20, 200)
     return pal_bytes + scr_bytes, im.convert("RGB")
 

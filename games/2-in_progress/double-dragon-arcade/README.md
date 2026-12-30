@@ -4,16 +4,19 @@ A ground-up native 68000 Atari STE port of the Technos *Double Dragon* arcade ga
 
 The patched ST port in `games/0-abandoned/double-dragon/` is parked as-is; this project reads its arcade assets read-only (`alt/mame/ddragon.zip`) and builds a standalone `DDARCADE.PRG` + `DATA/*.BIN` package.
 
-## Current Stage: Mission 1 Vertical Slice
+## Current Stage: Mission 1 Vertical Slice (Proof of Concept Complete)
 
-Automated checks pass on `build` and `m1-slice` (open goals: `missions-2-4` and `acceptance`; no release/promotion approval yet).
+Automated checks pass on `build` (`build-db928bad5e94`) and `m1-slice` (`m1-slice-d8a93a24684d`) on 1 MB STE (TOS 1.62). Open goals: `missions-2-4` and `acceptance`; no release/promotion approval yet.
 
-- **True 1:1 native arcade graphics**: 503 unique 16×16 Mission 1 tiles across 5 arcade screens (`[1, 2, 4]` with BG preset 0 + `[6, 8]` with BG preset 1 → `80×16` tiles, `1,280×256` px, including the `MATIN` garage, `WANTED` posters, `SCOOP MOTO.` VW Beetle, full 3×5 Screen 4 parted dark-green double door (`char[25]` frames `0/1` restoring closed BG tiles cleanly), brick wall break patch, sleeping cat alley, and seamless grey asphalt oil-barrel courtyard) and **204 pre-baked, pre-masked R+L sprites** (Billy Lee including `HEADBUTT0/1`, `HIGHKICK`, real 4-frame back-view ladder climb `f34..37`, 4-frame animated Baseball Bat & Whip walk cycles, and 3-frame Bat swing `f68/69/70`; Williams, Roper, **arcade-accurate purple-bodysuit Linda (`$f115`, palette slot 11 `(13, 3, 14)`)** bare-handed + whip-holding, Abobo, **exact arcade `char[18]` shaded silver-grey/black-outlined whip** — `f22` (`30×15` ground bullwhip), `f0`/`f1` held in hand, and 3-phase crack `WHIP_WIND (f17) → WHIP_ARC (f19) → WHIP_SNAP (f18)` — ground bat, Screen 4 double doors `DOOR_HALF`/`DOOR_OPEN`, hit spark, flashing `GO` arrow) with zero runtime remapping or mask generation.
-- **Full 320×200 STE Hardware Scrolling & Blitter Engine**: Full 272-line torus-linear offscreen buffers holding the complete 256-px arcade height, pixel-smooth horizontal `HSCROLL`/`LINEWID` (0-px seam across tile boundaries) + zero-cost smooth vertical scrolling (`cam_y = 0..56`, locked to ground `p1_y` so jumps never bounce the camera), pre-VBL atomic `ste_request_flip` double-buffering (zero flicker or tearing), chunked Blitter HOG (`<= 0.256 ms` per burst — well under the `0.50 ms` IKBD ACIA safety limit), true `sort_y` Y-sorting, and reverse dirty-rect background restore.
-- **Weapons & Interactive Stage Elements**:
-  - **Baseball Bat** pickup near the `WANTED` wall (`x=340, y=216`, 6 uses) with pre-baked 4-frame animated Billy Bat walk cycle (`BILLY_BAT_WALK0..3`), 3-frame swing (`f68/69/70`), dedicated arcade `cmd $8d` Bat impact SFX, and knockdown drop on hit.
-  - **Single-Whip Ownership & Exact `char[18]` Arcade Whip**: Purple-outfit Linda spawns with `EN_WEAPON = WPN_WHIP` only when no whip exists, walks out holding the shaded silver-grey `char[18] f0`/`f1` whip cleanly in her hand (`LINDA_WHIP_WALK0..3`), and cracks it via the 3-phase MCU sequence (`WHIP_WIND (f17) → WHIP_ARC (f19) → WHIP_SNAP (f18)`) with real arcade `cmd $8c` whip crack SFX. On stun, knockback, or KO she drops the exact `char[18] f22` (`30×15`) shaded silver-grey bullwhip and is **permanently disarmed** (`EN_WEAPON = 0`, bare-handed sprites/reach/punch SFX) so only one whip ever exists; Billy picks it up and uses the exact same held & crack sprites.
-  - **Climbable Ladders & Upper Roof Ledge**: Both Screen 4 ladders (`LAD1_X=523`, `LAD2_X=777`) climb smoothly at `1 px/frame` using the real 4-frame arcade back-view climb cycle (`f34..37`) onto the walkable upper concrete roof ledge (`x=512..832`, `y=76..94`) with vertical scrolling up to `cam_y=0` and clean drop-offs back to street level.
+- **True 1:1 native arcade graphics**: 530 unique 16×16 Mission 1 tiles (`M1_TILES.BIN`, 67,840 B) across 5 arcade screens (`[1, 2, 4]` with BG preset 0 + `[6, 8]` with BG preset 1 → `80×16` tiles, `1,280×256` px, including the `MATIN` garage, `WANTED` posters, `SCOOP MOTO.` VW Beetle, full 3×5 Screen 4 parted dark-green double door (`char[25]` frames `0/1` restoring closed BG tiles cleanly), brick wall break patch, sleeping cat alley, and seamless grey asphalt oil-barrel courtyard) and **375 pre-baked, pre-masked R+L sprites** (`M1_SPR.BIN`, 502,484 B) covering Billy Lee (including `HEADBUTT0/1`, `HIGHKICK`, 4-frame ladder climb `f34..37`, Bat & Whip walk cycles, 3-frame Bat swing `f68/69/70`, 8-tick crouch pickup `f16`, 3-frame lift `f71/72/73`, and shared-MCU hair-grab/throw), Williams (`char[8]`), White Roper (`char[9]` `sp[2]`), Black Roper (`char[9]` `sp[3]`, Wave 4 knife carrier), **purple-bodysuit Linda (`char[10]`, `$f115`)** bare-handed + whip-holding, Wall-Break Bald Tan Abobo (`char[4]`), Courtyard Boss Black Mohawk Abobo (`char[7]`, Boss Theme Song 3), Opening Garage Shutter + Marian kidnapping cutscene, red oil drums, **exact arcade `char[18]` shaded silver-grey whip** (`f22` ground bullwhip, `f0`/`f1` held, 3-phase crack `WHIP_WIND (f17) → WHIP_ARC (f19) → WHIP_SNAP (f18)`), Baseball Bat, Knife, Screen 4 double doors `DOOR_HALF`/`DOOR_OPEN`, hit spark, and flashing `GO` arrow — all with zero runtime remapping or mask generation.
+- **Full 320×200 STE Hardware Scrolling & Blitter Engine**: Full 272-line torus-linear offscreen buffers holding the complete 256-px arcade height, pixel-smooth horizontal `HSCROLL`/`LINEWID` (0-px seam across tile boundaries) + smooth vertical camera framing (`cam_y` clamped `[20, 56]` on street, `0` on roof ledge, locked to ground `p1_y` so jumps never bounce the camera), pre-VBL atomic `ste_request_flip` double-buffering (zero flicker or tearing), chunked Blitter HOG (`<= 0.256 ms` per burst — well under the `0.50 ms` IKBD ACIA safety limit), true `sort_y` Y-sorting, and reverse dirty-rect background restore.
+- **Arcade-Accurate Combat, AI & Weapon Pickups** (verified directly from `21j-1.26` / `21j-2-3.25` ROMs):
+  - **Street curb & hair-grab/throw**: Screen 1–2 curb `y=192`, Screen 4 curb `y=184`; shared-MCU hair-grab lock & shoulder throw (`c8 f84`, `c0 f85/86/88`).
+  - **Enemy ground punches & airborne jump kick**: Fixed grounded flying-kick bug (`char[8]`/`char[9]` have no standing kick in ROM — only Abobo `f70` does). Ground melee alternates right punch (`f19`), left punch (`f22`), and Williams uppercut (`f46`); mid-range uses airborne `EST_JUMPKICK` (`f24→f25`, `EN_VZ=6`, `EN_VX=±3`) with anti-air knockdowns.
+  - **Player crouch pickup & oil drum lift** (`21j-2-3.25` Bank 1 `$675F–$67AC` + `$6883`, `21j-1.26 $9DEC`/`$A418`/`$A478`): Light weapons (Bat, Whip, Knife) use an 8-tick one-knee crouch (`PST_PICKUP`, `f16`), attaching at tick 8 only if unclaimed; heavy red oil drums use immediate attach + 12-tick 3-frame lift (`PST_LIFT`, `f71→f72→f73`).
+  - **Enemy 32-tick weapon pickup AI** (`21j-1.26 $B9C0`, `21j-2-3.25` Bank 1 `$519C–$526C`, `$4621–$4679`, `$5DFC`): Exact `$526C` allow-lists — Williams (`Bat`, `Knife`), White/Black Roper (`Oil Drum`, `Bat`, `Knife`), Linda (`Whip` only), Bald/Black Abobo (`Oil Drum` only). AI Mode 3 walks to weapon, kneels 8 ticks (`EST_PICKUP`, `f16`) or lifts 12 ticks (`EST_LIFT`, `f71→f72→f74`), and supports enemy Bat swing (`f68`/`f69`), Knife throw (`f49`/`f50`), and rolling Oil Drum throw (`WP_ACTIVE = 3`).
+  - **Single-Whip Ownership**: Purple-outfit Linda spawns with `EN_WEAPON = WPN_WHIP` only when no whip exists; on stun, knockback, or KO she drops the exact `char[18] f22` (`30×15`) shaded silver-grey bullwhip and is **permanently disarmed** (`EN_WEAPON = 0`).
+  - **Climbable Ladders & Upper Roof Ledge**: Both Screen 4 ladders (`LAD1_X=523`, `LAD2_X=777`) climb smoothly at `1 px/frame` (`f34..37`) onto the walkable upper concrete roof ledge (`x=512..832`, `y=76..94`, `cam_y=0`) with clean drop-offs back to street level.
 - **Zero-Black-Bar Transparent Arcade HUD Overlay** (matched directly to the 1987 arcade screen, zero Timer B raster splits):
   - **Full `320×200` Playfield**: Level art spans the entire screen from scanline `0` to `199` with zero black top or bottom bars.
   - **Top Overlay (`y=0..15`)**: Row 0 `1P 000000   HI 20000   2P        0` (crisp white glyphs with pure-black 1-px drop-shadow over live scrolling level art); Row 1 gold `TIME` + bright cyan countdown centered + white `INSERT COIN` right (or `MISSION 1 CLEAR!` / `GAME OVER`).
@@ -25,8 +28,8 @@ Automated checks pass on `build` and `m1-slice` (open goals: `missions-2-4` and 
 - **4 Mission 1 Waves**:
   - Wave 1 (`cam_x = 160`): 2× Williams + Roper
   - Wave 2 (`cam_x = 440`): Full 3×5 Screen 4 double door (`char[25]`) opens `CLOSED → HALF → OPEN → HALF → CLOSED` (Y-sorted behind Linda, restoring exact BG tiles on close) as **Linda (whip)** walks straight out + Williams + Roper near the VW Beetle
-  - Wave 3 (`cam_x = 560`): Abobo bursts through the brick wall (`wall_brk = 1`) + Williams backup
-  - Wave 4 (`cam_x = 960`): Courtyard showdown (Abobo + Linda + Roper) → Mission 1 Clear
+  - Wave 3 (`cam_x = 560`): Bald Tan Abobo (`char[4]`) bursts through the brick wall (`wall_brk = 1`) + Williams backup
+  - Wave 4 (`cam_x = 960`): Courtyard showdown — knife-carrying Black Roper (`char[9]` `sp[3]`), White Roper, Linda, oil drums, and delayed boss **Black Mohawk Abobo (`char[7]`, Boss Theme Song 3)** → Mission 1 Clear
 - **Title Screen Credit**: `NATIVE 68K STE V0.1 - DAD_PRG`.
 
 ## Controls
@@ -51,7 +54,7 @@ Automated checks pass on `build` and `m1-slice` (open goals: `missions-2-4` and 
 
 - `src/main.s` — GEMDOS `Mshrink`, aligned `Malloc` buffers, `DATA\*.BIN` loader, `DDARDBG0` debug block
 - `src/defs.inc` — Hardware registers, buffer geometry, gameplay/enemy state enums, SFX indices
-- `src/sprite_ids.inc` — Auto-generated sprite ID table (`SPR_COUNT = 204`)
+- `src/sprite_ids.inc` — Auto-generated sprite ID table (`SPR_COUNT = 375`)
 - `src/ste_hw.s` — `_MCH` detect, VBL handler (zero Timer B splits), pre-VBL atomic `ste_request_flip`, `blt_go_nh` / chunked `<= 0.256 ms` HOG `blt_go_safe_y`
 - `src/input.s` — IKBD, ST joystick, and STE JagPad polling
 - `src/render.s` — Torus-linear 320×200 tilemap scroll, pre-masked 1:1 sprite Blitter (exact `FXSR`/`NFSR` math), `sort_y` insertion sort, dirty-rect restore, cached zero-black-bar transparent HUD overlay with direct tile-slice cleansing (`cleanse_hud_rect` / `hud_blit_chunk`)
@@ -62,11 +65,11 @@ Automated checks pass on `build` and `m1-slice` (open goals: `missions-2-4` and 
 
 ## Memory Budget (1 MB Atari STE)
 
-- `DDARCADE.PRG`: 39,563 B on disk (text/data/bss ~22 KB in RAM + 4 KB stack/basepage)
-- `DATA/` (8 files): 439,363 B (429.1 KB)
-  - `M1_TILES.BIN` (64,384 B), `M1_MAP.BIN` (2,732 B), `M1_SPR.BIN` (265,408 B), `HUD_FONT.BIN` (2,688 B — 8×8 font + 16×16 Billy/Jimmy portraits + 6 symmetrical 64×10 framed 5-block HP bars), `M1_PAL.BIN` (64 B), `TITLE.BIN` (32,032 B), `ARC_MUS.BIN` (42,659 B), `ARC_SFX.BIN` (29,396 B)
+- `DDARCADE.PRG`: 58,185 B on disk (`text=31,192`, `bss=2,132`, `sym=25,956`)
+- `DATA/` (8 files): 680,113 B (664.2 KB)
+  - `M1_TILES.BIN` (67,840 B), `M1_MAP.BIN` (2,950 B), `M1_SPR.BIN` (502,484 B), `HUD_FONT.BIN` (2,688 B — 8×8 font + 16×16 Billy/Jimmy portraits + 6 symmetrical 64×10 framed 5-block HP bars), `M1_PAL.BIN` (64 B), `TITLE.BIN` (32,032 B — freed via GEMDOS `Mfree` after title copy), `ARC_MUS.BIN` (42,659 B), `ARC_SFX.BIN` (29,396 B)
 - Runtime buffers (`BUF0`/`BUF1` 272-line, `SAVE0`/`SAVE1`, `VOL_TBL`, `DMA_RING` 1,000 B mono, `TITLE_SCR`): ~175 KB
-- **Total estimated footprint**: **~625.3 KB** (~399 KB gross headroom before TOS)
+- **Total estimated footprint**: **892,125 B (~871.2 KB, ~153 KB gross headroom before TOS)**
 
 ## Building & Running
 
@@ -89,17 +92,19 @@ python3 tools/build.py
 ./tools/run_vhd.sh      # Boot latest dist/*_vhd*.zip via ACSI (once packaged)
 ```
 
-## Verified Metrics (`build-742436fd0a35` / `m1-slice-aa76551ed441`)
+## Verified Metrics (`build-db928bad5e94` / `m1-slice-d8a93a24684d`)
 
-- Cold boot on 1 MB STE (`TOS_1_62.img`), `mode=0`, `dma_run=1`, `song=0` (`cmd $01` Main Theme on Title), `tacr=0`; Mission 1 switches to `song=1` (`cmd $09` City Slums)
-- Full `320×200` Transparent Arcade HUD Overlay verified live (ZERO black bars, zero Timer B splits): Top overlay (`1P 000000  HI 20000  2P 0` + `TIME` + `INSERT COIN`, `hud_nonblack_ratio=0.8105`), Bottom overlay (`Billy 16×16 face + lives + 5 framed blocks`, `CREDIT 1`, `Jimmy 16×16 face + 0 + 5 empty blocks`, `bot_hud_nonblack_ratio=0.9752`), zero flicker and zero trailing bar artifacts
-- `fps_idle=48.86`, `fps_scroll=36.87`, `HSCROLL CHECK spread=0` px (`world_x=257` across all 8 `cam_x = 0, 8, 15, 16, 17, 31, 32, 33`)
-- Vertical camera scroll: `cam_y up=20 -> dn=56 (dy=36)`, roof ledge `cam_y=0`
-- Hit SFX onset verified on `ARC_SFX.BIN` (first 40 ms RMS): `SFX_HIT` (`cmd $82`, `rms40=25.78, pk=76`), `SFX_BAT_HIT` (`cmd $8d`, `rms40=29.75, pk=78`), `SFX_HIT_HEAVY` (`cmd $8f`, `rms40=36.56, pk=78`), `SFX_WHIP` (`cmd $8c`, `rms40=10.58, pk=76`)
-- Controls verified live: Punch (`Z`), Kick (`C`), Jump (`X`, `z=36`, zero camera bounce & ground `p1_y` unchanged), Jump Kick (`X+C`), Back Elbow (`Z+X` chord), Headbutt (double-tap `Right`, `hb_sfx=+1`)
-- Purple Linda, Exact `char[18]` Arcade Whip & Disarm verified live: Linda spawns in vivid purple (`$f115`) holding shaded silver-grey `f0` whip (`EN_WEAPON=2`), drops exact `30×15` `char[18] f22` shaded silver-grey bullwhip & is permanently disarmed (`after=0`, `linda_post=0`), Billy picks it up (`billy_wpn=2`) and cracks `WHIP_WIND (f17) → WHIP_ARC (f19) → WHIP_SNAP (f18)`
-- Weapons, Door & Ladders verified live: ground Baseball Bat pickup (`p1_weapon=1` at `(340, 216)`), animated Bat walk (`dx=54`, `diff_pixels=6660`, zero sliding), Screen 4 double door open & seamless close (`door_t=37->0`), Ladder climb (`PST_CLIMB`, `1 px/frame`, `f34..37`) up onto upper roof ledge (`p1=(523, 78)`, `cam_y=0`)
-- Natural hair-grab lock & shoulder throw (`grabbed=True, threw=True, assist=False`), Wave 3 Abobo wall break (`wall_brk=1`), seamless Screen 6→8 alleyway/courtyard capture, and clean `Esc` exit verified.
+- Cold boot on 1 MB STE (`TOS_1_62.img`), `mode=0`, `dma_run=1`, `song=0` (`cmd $01` Main Theme on Title), `tacr=0`; Mission 1 switches to `song=1` (`cmd $09` City Slums), Wave 4 Black Mohawk Abobo triggers Boss Theme `song=3` (`cmd $0e`), Mission Clear triggers `song=2` (`cmd $0c`)
+- Full `320×200` Transparent Arcade HUD Overlay verified live (zero black bars, zero Timer B splits)
+- `fps_idle=47.16`, `fps_scroll=36.7`, `HSCROLL spread=0` px
+- Enemy attacks verified live: `ground_atk=6` (alternating punches / Williams uppercut — zero grounded flying kick), `jk_triggered=True`, `jk_max_z=36`, `jk_landed=True`
+- Player & enemy weapon pickups verified live (`21j-2-3.25` `$675F`/`$519C`/`$526C`):
+  - `BAT PICKUP: p1_weapon=1 saw_crouch=True` (8-tick `f16` crouch pickup)
+  - `WHIP DISARM: before=2 after=0`, `WHIP PICKUP: billy_wpn=2 linda_post=0`
+  - `ENEMY BAT PICKUP: linda_claimed=False will_crouched=True will_got_bat=True` (Linda rejects bat per `$526C`, Williams crouches and picks it up)
+  - `ABOBO BARREL PICKUP: saw_lift=True got_barrel=True threw_barrel=True`
+- Stage & mission loop verified live: Opening Garage Shutter + Marian kidnapping cutscene, `BARREL`, `WAVE 3` wall break, `WAVE 4 ROSTER` (knife Black Roper, White Roper, Black Abobo boss), `LADDER/ROOF`, `MISSION CLEAR`, `GAMEOVER RESTART`, and clean `Esc` exit
+- Known polish items: during ticks `0..3` (`f71`) of `PST_LIFT`/`EST_LIFT`, the standing oil drum is not yet drawn in front of the lifter's hands (appears on ticks `4..11`); live `.wav` audio audit is due for re-run after the jump-kick/pickup SFX additions
 
 ## Next Milestones
 

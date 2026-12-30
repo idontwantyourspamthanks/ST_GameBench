@@ -219,7 +219,7 @@ vbl_handler:
         lsr.w   #8,d1
         move.b  d1,HW_SCR_MID.w
         clr.b   HW_SCR_LO.w
-        lea     m1_pal(pc),a0
+        lea     title_pal(pc),a0
         lea     HW_PAL.w,a1
         move.l  (a0)+,(a1)+
         move.l  (a0)+,(a1)+

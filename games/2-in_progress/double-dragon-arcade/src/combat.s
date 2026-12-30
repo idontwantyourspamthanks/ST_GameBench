@@ -14,6 +14,8 @@
 player_reset:
         move.w  #88,p1_x
         move.w  #216,p1_y
+        clr.w   p1_sub_x
+        clr.w   p1_sub_y
         clr.w   p1_z
         clr.w   p1_vz
         move.w  #100,p1_hp
@@ -26,6 +28,7 @@ player_reset:
         clr.w   p1_kick_combo
         clr.w   p1_knee_cnt
         move.w  #-1,p1_grab_slot
+        move.w  #-1,p1_pick_slot
         clr.w   p1_invuln
         clr.w   p1_swing_id
         clr.w   p1_turn_grace
@@ -91,6 +94,12 @@ player_update:
         beq.w   pu_headbutt
         cmpi.w  #PST_CLIMB,d0
         beq.w   pu_climb
+        cmpi.w  #PST_LIFT,d0
+        beq.w   pu_lift
+        cmpi.w  #PST_TOSS,d0
+        beq.w   pu_toss
+        cmpi.w  #PST_PICKUP,d0
+        beq.w   pu_pickup
         bra.w   pu_done
 
 ; --- IDLE / WALK ---
@@ -99,6 +108,18 @@ pu_idle_walk:
         move.b  p1_btn_held(pc),d3
         move.b  p1_dir(pc),d2
 
+        ; Carrying heavy oil drum? Punch/Kick throws it, no jump/climb/chord/headbutt!
+        cmpi.w  #WPN_BARREL,p1_weapon
+        bne.s   .iw_norm
+        btst    #BTN_PUNCH,d1
+        bne.s   .start_toss
+        btst    #BTN_KICK,d1
+        beq.w   .iw_mv
+.start_toss:
+        move.w  #PST_TOSS,p1_state
+        clr.w   p1_timer
+        bra.w   pu_done
+.iw_norm:
         ; Arcade Back Elbow chord: Punch (Z) + Jump (X) pressed together!
         btst    #BTN_PUNCH,d3
         beq.s   .iw_no_chord
@@ -164,24 +185,29 @@ pu_idle_walk:
         tst.w   p1_facing
         bne.s   .el_chk_r
         btst    #DIR_LEFT,d2
-        bne.s   .start_elbow
+        bne.w   .start_elbow
         bra.s   .el_chk_grace
 .el_chk_r:
         btst    #DIR_RIGHT,d2
-        bne.s   .start_elbow
+        bne.w   .start_elbow
 .el_chk_grace:
         tst.w   p1_turn_grace
         beq.s   .start_punch
         eori.w  #1,p1_facing            ; restore pre-turn facing so elbow strikes behind!
         clr.w   p1_turn_grace
-        bra.s   .start_elbow
+        bra.w   .start_elbow
 .start_punch:
         ; Try picking up a ground weapon before punching!
         tst.w   p1_weapon
         bne.s   .sp_sw
         bsr.w   weapon_try_pickup
         bne.w   pu_done
-.sp_sw: move.w  #PST_PUNCH,p1_state
+.sp_sw: cmpi.w  #WPN_KNIFE,p1_weapon
+        bne.s   .sp_nk
+        move.w  #PST_TOSS,p1_state      ; clean throw animation (no melee punch hitbox!)
+        clr.w   p1_timer
+        bra.w   pu_done
+.sp_nk: move.w  #PST_PUNCH,p1_state
         clr.w   p1_timer
         addq.w  #1,p1_swing_id
         moveq   #SFX_PUNCH,d0
@@ -213,11 +239,23 @@ pu_idle_walk:
         bsr.w   audio_play_sfx_idx
         bra.w   pu_done
 
-.iw_mv: ; Movement
+.iw_mv: ; Authentic 1987 arcade walk speed: 1.50 px/VBL X (75 px/s), 0.75 px/VBL Y (37.5 px/s)
+        ; (Carrying heavy oil drum slows Billy to 1.00 px/VBL X, 0.50 px/VBL Y!)
+        move.w  #$0180,d4               ; X speed (8.8)
+        move.w  #$00c0,d5               ; Y speed (8.8)
+        cmpi.w  #WPN_BARREL,p1_weapon
+        bne.s   .mv_spok
+        move.w  #$0100,d4
+        move.w  #$0080,d5
+.mv_spok:
         moveq   #0,d3                   ; moved flag
         btst    #DIR_LEFT,d2
         beq.s   .mv_r
-        subq.w  #2,p1_x
+        add.w   d4,p1_sub_x             ; smooth fixed-point accumulator
+        moveq   #0,d0
+        move.b  p1_sub_x(pc),d0
+        clr.b   p1_sub_x
+        sub.w   d0,p1_x
         tst.w   p1_facing
         bne.s   .mv_l_ok
         move.w  #6,p1_turn_grace        ; 6-frame grace for Back Elbow Smash
@@ -227,7 +265,11 @@ pu_idle_walk:
         bra.s   .mv_y
 .mv_r:  btst    #DIR_RIGHT,d2
         beq.s   .mv_y
-        addq.w  #2,p1_x
+        add.w   d4,p1_sub_x
+        moveq   #0,d0
+        move.b  p1_sub_x(pc),d0
+        clr.b   p1_sub_x
+        add.w   d0,p1_x
         tst.w   p1_facing
         beq.s   .mv_r_ok
         move.w  #6,p1_turn_grace        ; 6-frame grace for Back Elbow Smash
@@ -236,7 +278,9 @@ pu_idle_walk:
         moveq   #1,d3
 .mv_y:  btst    #DIR_UP,d2
         beq.s   .mv_d
-        ; Check ladder climb UP from street!
+        ; Check ladder climb UP from street! (not while carrying barrel)
+        cmpi.w  #WPN_BARREL,p1_weapon
+        beq.s   .mv_up_mv
         tst.w   p1_on_ledge
         bne.s   .mv_up_mv
         cmpi.w  #186,p1_y
@@ -248,12 +292,18 @@ pu_idle_walk:
         clr.w   p1_timer
         bra.w   pu_done
 .mv_up_mv:
-        subq.w  #1,p1_y
+        add.w   d5,p1_sub_y             ; 2:1 isometric street ratio
+        moveq   #0,d0
+        move.b  p1_sub_y(pc),d0
+        clr.b   p1_sub_y
+        sub.w   d0,p1_y
         moveq   #1,d3
         bra.s   .mv_done
 .mv_d:  btst    #DIR_DOWN,d2
         beq.s   .mv_done
         ; Check ladder climb DOWN from upper roof ledge!
+        cmpi.w  #WPN_BARREL,p1_weapon
+        beq.s   .mv_dn_mv
         tst.w   p1_on_ledge
         beq.s   .mv_dn_mv
         cmpi.w  #90,p1_y
@@ -266,7 +316,11 @@ pu_idle_walk:
         clr.w   p1_timer
         bra.w   pu_done
 .mv_dn_mv:
-        addq.w  #1,p1_y
+        add.w   d5,p1_sub_y
+        moveq   #0,d0
+        move.b  p1_sub_y(pc),d0
+        clr.b   p1_sub_y
+        add.w   d0,p1_y
         moveq   #1,d3
 .mv_done:
         bsr.w   player_clamp_bounds
@@ -296,11 +350,70 @@ pu_idle_walk:
         move.w  #PST_WALK,p1_state
         addq.w  #1,p1_anim
         ; Check proximity to any STUNNED enemy -> snap into TRUE HAIR-GRAB LOCK!
+        cmpi.w  #WPN_BARREL,p1_weapon
+        beq.w   pu_done
         bsr.w   player_try_grab
         bra.w   pu_done
 .set_idle:
         move.w  #PST_IDLE,p1_state
         clr.w   p1_anim
+        bra.w   pu_done
+
+; --- LIFT HEAVY OIL DRUM OVERHEAD (exact arcade 3-frame 12-tick sequence: f71->f72->f73!) ---
+pu_lift:
+        addq.w  #1,p1_timer
+        cmpi.w  #12,p1_timer
+        blo.w   pu_done
+        move.w  #PST_IDLE,p1_state
+        clr.w   p1_timer
+        bra.w   pu_done
+
+; --- ONE-KNEE CROUCH PICKUP (exact arcade 8-tick f16 state $0d for Bat/Whip/Knife!) ---
+pu_pickup:
+        move.w  p1_pick_slot(pc),d0
+        bmi.s   .pk_abt
+        lsl.w   #4,d0                   ; * WP_SIZE (16)
+        lea     weapons,a0
+        adda.w  d0,a0
+        cmpi.w  #1,WP_ACTIVE(a0)        ; still unclaimed on the ground?
+        bne.s   .pk_abt
+        addq.w  #1,p1_timer
+        cmpi.w  #8,p1_timer
+        blo.w   pu_done
+        ; Tick 8: attach weapon cleanly!
+        clr.w   WP_ACTIVE(a0)
+        move.w  WP_TYPE(a0),p1_weapon
+        move.w  WP_USES(a0),p1_weapon_uses
+        move.w  #-1,p1_pick_slot
+        move.b  #$ff,hud_dirty_flag
+        moveq   #SFX_PICKUP,d0
+        bsr.w   audio_play_sfx_idx
+        move.w  #PST_IDLE,p1_state
+        clr.w   p1_timer
+        bra.w   pu_done
+.pk_abt:
+        move.w  #-1,p1_pick_slot
+        move.w  #PST_IDLE,p1_state
+        clr.w   p1_timer
+        bra.w   pu_done
+
+; --- TOSS HEAVY OIL DRUM OR THROW KNIFE ---
+pu_toss:
+        addq.w  #1,p1_timer
+        move.w  p1_timer(pc),d0
+        cmpi.w  #4,d0
+        bne.s   .pt_end
+        cmpi.w  #WPN_KNIFE,p1_weapon
+        bne.s   .pt_br
+        bsr.w   weapon_player_throw_knife
+        bra.w   pu_done
+.pt_br: bsr.w   weapon_throw_barrel
+        bra.w   pu_done
+.pt_end:
+        cmpi.w  #14,d0
+        blo.w   pu_done
+        move.w  #PST_IDLE,p1_state
+        clr.w   p1_timer
         bra.w   pu_done
 
 ; --- Try to grab nearby STUNNED enemy ---
@@ -309,6 +422,15 @@ player_try_grab:
         moveq   #MAX_ENEMIES-1,d4
         moveq   #0,d5                   ; slot index
 .tg_lp: tst.w   EN_ACTIVE(a0)
+        beq.w   .tg_nxt
+        move.w  EN_ON_LEDGE(a0),d0
+        cmp.w   p1_on_ledge(pc),d0      ; must be on same elevation plane!
+        bne.w   .tg_nxt
+        cmpi.w  #ETYPE_ABOBO,EN_TYPE(a0) ; Abobo / Black Abobo / Linda cannot be hair-grabbed!
+        beq.w   .tg_nxt
+        cmpi.w  #ETYPE_ABOBO_BLK,EN_TYPE(a0)
+        beq.w   .tg_nxt
+        cmpi.w  #ETYPE_LINDA,EN_TYPE(a0)
         beq.w   .tg_nxt
         cmpi.w  #EST_STUNNED,EN_STATE(a0)
         bne.w   .tg_nxt
@@ -333,20 +455,16 @@ player_try_grab:
         move.w  #160,EN_TIMER(a0)
         move.w  p1_y(pc),EN_Y(a0)
         clr.w   EN_Z(a0)
-        ; Face enemy & position held enemy tightly in front of Billy
+        ; Face enemy & lock both fighters on the EXACT shared arcade MCU origin!
         move.w  EN_X(a0),d0
         cmp.w   p1_x(pc),d0
         blt.s   .tg_fl
         clr.w   p1_facing
-        move.w  p1_x(pc),d0
-        addi.w  #18,d0
-        move.w  d0,EN_X(a0)
-        clr.w   EN_FACING(a0)           ; bent-over facing same direction as Billy
+        move.w  p1_x(pc),EN_X(a0)
+        clr.w   EN_FACING(a0)
         bra.s   .tg_sfx
 .tg_fl: move.w  #1,p1_facing
-        move.w  p1_x(pc),d0
-        subi.w  #18,d0
-        move.w  d0,EN_X(a0)
+        move.w  p1_x(pc),EN_X(a0)
         move.w  #1,EN_FACING(a0)
 .tg_sfx:
         moveq   #SFX_HIT,d0
@@ -382,12 +500,12 @@ pu_punch:
         cmpi.w  #WPN_BAT,p1_weapon
         bne.s   .pp_whip
         moveq   #52,d0
-        moveq   #26,d1
+        moveq   #22,d1
         moveq   #1,d2
         bra.s   .pp_wpn_hit
 .pp_whip:
         moveq   #64,d0
-        moveq   #22,d1
+        moveq   #20,d1
         moveq   #1,d2
 .pp_wpn_hit:
         bsr.w   player_check_hit
@@ -398,11 +516,11 @@ pu_punch:
         bra.w   pu_done
 .pp_bare:
         moveq   #36,d0                  ; reach
-        moveq   #12,d1                  ; damage
+        moveq   #10,d1                  ; jab/cross damage
         moveq   #0,d2                   ; knockdown flag
         cmpi.w  #2,p1_combo
         blt.s   .pp_hit
-        moveq   #18,d1                  ; uppercut finisher
+        moveq   #16,d1                  ; uppercut finisher
         moveq   #1,d2                   ; knockdown!
 .pp_hit:
         bsr.w   player_check_hit
@@ -428,10 +546,10 @@ pu_kick:
         moveq   #42,d0                  ; longer reach!
         tst.w   p1_kick_combo
         bne.s   .pk_hi
-        moveq   #12,d1                  ; front kick damage
+        moveq   #10,d1                  ; front kick damage
         moveq   #0,d2                   ; no knockdown on hit 1
         bra.s   .pk_hit
-.pk_hi: moveq   #18,d1                  ; high roundhouse damage
+.pk_hi: moveq   #16,d1                  ; high roundhouse damage
         moveq   #1,d2                   ; knockdown finisher!
 .pk_hit:
         bsr.w   player_check_hit
@@ -460,7 +578,7 @@ pu_headbutt:
 .ph_nl: cmpi.w  #5,d0
         bne.s   .ph_end
         moveq   #36,d0
-        moveq   #20,d1
+        moveq   #16,d1
         moveq   #1,d2
         bsr.w   player_check_hit
         bra.w   pu_done
@@ -480,7 +598,7 @@ pu_elbow:
         ; Elbow strikes behind Billy!
         eori.w  #1,p1_facing
         moveq   #36,d0
-        moveq   #22,d1
+        moveq   #18,d1
         moveq   #1,d2
         bsr.w   player_check_hit
         eori.w  #1,p1_facing
@@ -521,7 +639,7 @@ pu_jump:
         bra.s   jp_phys
 pu_jumpkick:
         moveq   #38,d0
-        moveq   #18,d1
+        moveq   #16,d1
         moveq   #1,d2
         bsr.w   player_check_hit
 jp_phys:
@@ -655,9 +773,17 @@ pu_grab:
         subi.w  #14,EN_HP(a0)
         addi.l  #100,p1_score
         move.b  #$ff,hud_dirty_flag
-        move.w  EN_X(a0),spark_x
+        move.w  p1_x(pc),d0
+        tst.w   p1_facing
+        beq.s   .pg_spxr
+        subi.w  #22,d0
+        bra.s   .pg_spx
+.pg_spxr:
+        addi.w  #22,d0
+.pg_spx:
+        move.w  d0,spark_x
         move.w  EN_Y(a0),d0
-        subi.w  #26,d0
+        subi.w  #32,d0
         move.w  d0,spark_y
         move.w  #6,spark_timer
         move.w  #3,hitstop_frames
@@ -665,6 +791,14 @@ pu_grab:
         ble.s   .pg_ko
         bra.w   pu_done
 .pg_ko:
+        ; Separate from shared MCU origin before knockback launch
+        tst.w   p1_facing
+        beq.s   .pg_kor
+        subi.w  #26,EN_X(a0)
+        bra.s   .pg_kod
+.pg_kor:
+        addi.w  #26,EN_X(a0)
+.pg_kod:
         move.w  #EST_KNOCKBACK,EN_STATE(a0)
         clr.w   EN_TIMER(a0)
         move.w  #7,EN_VZ(a0)
@@ -675,6 +809,7 @@ pu_grab:
 .pg_kof:
         move.w  #PST_IDLE,p1_state
         move.w  #-1,p1_grab_slot
+        move.w  #-1,p1_pick_slot
         moveq   #SFX_DEATH_M,d0
         cmpi.w  #ETYPE_LINDA,EN_TYPE(a0)
         bne.s   .pg_kos
@@ -687,6 +822,15 @@ pu_grab:
         clr.w   p1_timer
         move.w  #EST_THROWN,EN_STATE(a0)
         clr.w   EN_TIMER(a0)
+        ; Launch from grabbed position cleanly up and over Billy's shoulder!
+        tst.w   p1_facing
+        beq.s   .pg_tor
+        subi.w  #16,EN_X(a0)
+        bra.s   .pg_toz
+.pg_tor:
+        addi.w  #16,EN_X(a0)
+.pg_toz:
+        move.w  #24,EN_Z(a0)
         move.w  #10,EN_VZ(a0)
         ; Launch OVER Billy's shoulder (opposite Billy's facing!)
         move.w  #-4,EN_VX(a0)
@@ -695,7 +839,7 @@ pu_grab:
         move.w  #4,EN_VX(a0)
 .pg_ts: moveq   #SFX_HIT_HEAVY,d0
         bsr.w   audio_play_sfx_idx
-        subi.w  #24,EN_HP(a0)
+        subi.w  #20,EN_HP(a0)
         addi.l  #250,p1_score
         move.b  #$ff,hud_dirty_flag
         bra.w   pu_done
@@ -718,6 +862,7 @@ pu_throw:
         cmpi.w  #22,p1_timer
         blo.w   pu_done
         move.w  #-1,p1_grab_slot
+        move.w  #-1,p1_pick_slot
         move.w  #PST_IDLE,p1_state
         clr.w   p1_timer
         bra.w   pu_done
@@ -800,6 +945,8 @@ pu_lying:
         move.b  #$ff,hud_dirty_flag
         bra.s   .pl_up
 .pl_go: move.w  #MODE_GAMEOVER,game_mode
+        move.w  #BANNER_GAMEOVER,banner_type
+        clr.w   end_timer
         move.b  #$ff,hud_dirty_flag
         bra.w   pu_done
 .pl_up: move.w  #PST_GETUP,p1_state
@@ -837,36 +984,63 @@ get_grabbed_enemy:
         rts
 
 release_grabbed:
+        movem.l d0/a0,-(a7)
         bsr.s   get_grabbed_enemy
         beq.s   .rg_clr
         move.w  #EST_WALK,EN_STATE(a0)
         clr.w   EN_TIMER(a0)
+        tst.w   EN_FACING(a0)
+        beq.s   .rg_sr
+        subi.w  #26,EN_X(a0)
+        bra.s   .rg_clr
+.rg_sr: addi.w  #26,EN_X(a0)
 .rg_clr:
         move.w  #-1,p1_grab_slot
+        move.w  #-1,p1_pick_slot
+        movem.l (a7)+,d0/a0
         rts
 
 ; Check Billy attack hitbox against all active enemies
 ; In: d0.w=reach, d1.w=damage, d2.w=knockdown(0/1)
 player_check_hit:
-        movem.l d3-d6/a0,-(a7)
+        movem.l d3-d6/a0/a2,-(a7)
         move.w  d0,d3                   ; reach
         move.w  d1,d4                   ; dmg
         move.w  d2,d5                   ; kd
         lea     enemies,a0
+        lea     en_seek_wpn,a2
         moveq   #MAX_ENEMIES-1,d6
 .ch_lp: tst.w   EN_ACTIVE(a0)
         beq.w   .ch_nxt
         move.w  EN_STATE(a0),d0
         cmpi.w  #EST_DOOR_EXIT,d0       ; don't allow punching Linda through the half-open door!
+        bne.s   .ch_st0
+        cmpi.w  #184,EN_Y(a0)
+        blt.w   .ch_nxt
+        bra.s   .ch_st_elev
+.ch_st0:
+        cmpi.w  #EST_WALL_EXIT,d0       ; don't allow punching Abobo behind the intact/exploding wall!
         bne.s   .ch_st1
         cmpi.w  #184,EN_Y(a0)
         blt.w   .ch_nxt
-        bra.s   .ch_st_ok
+        bra.s   .ch_st_elev
 .ch_st1:
+        cmpi.w  #EST_CLIMB,d0           ; allow knocking climbing enemies off the ladder!
+        beq.s   .ch_st_ok
+        cmpi.w  #EST_JUMPKICK,d0        ; allow anti-air hits on jump-kicking enemies!
+        beq.s   .ch_st_elev
+        cmpi.w  #EST_PICKUP,d0          ; allow interrupting enemy crouch pickup!
+        beq.s   .ch_st_elev
+        cmpi.w  #EST_LIFT,d0            ; allow interrupting enemy barrel lift!
+        beq.s   .ch_st_elev
         cmpi.w  #EST_KNOCKBACK,d0       ; never interrupt airborne KNOCKBACK/LYING/GETUP (prevents floating enemies!)
         bge.w   .ch_nxt
         cmpi.w  #EST_THROWN,d0
         beq.w   .ch_nxt
+.ch_st_elev:
+        move.w  EN_ON_LEDGE(a0),d0
+        cmp.w   p1_on_ledge(pc),d0      ; isolate street vs roof-ledge combat!
+        bne.w   .ch_nxt
 .ch_st_ok:
         move.w  p1_swing_id(pc),d0
         cmp.w   EN_HIT_ID(a0),d0
@@ -892,6 +1066,20 @@ player_check_hit:
 
         ; SOLID HIT!
         move.w  p1_swing_id(pc),EN_HIT_ID(a0)
+        move.w  #-1,(a2)                ; cancel any active AI Mode 3 weapon seek!
+        ; If hit while climbing a ladder, knock enemy cleanly down to street level!
+        cmpi.w  #EST_CLIMB,EN_STATE(a0)
+        bne.s   .ch_ncl
+        clr.w   EN_ON_LEDGE(a0)
+        move.w  #LEDGE_EXIT_Y,d0
+        sub.w   EN_Y(a0),d0
+        bpl.s   .ch_clz
+        moveq   #0,d0
+.ch_clz:
+        move.w  d0,EN_Z(a0)
+        move.w  #LEDGE_EXIT_Y,EN_Y(a0)
+        moveq   #1,d5                   ; force knockdown drop!
+.ch_ncl:
         sub.w   d4,EN_HP(a0)
         addi.l  #50,p1_score
         move.b  #$ff,hud_dirty_flag
@@ -904,15 +1092,22 @@ player_check_hit:
 
         tst.w   EN_HP(a0)
         ble.s   .ch_ko
+        tst.w   EN_Z(a0)                ; anti-air: NEVER leave airborne enemy frozen in EST_HURT/STUNNED!
+        bgt.s   .ch_kb
         tst.w   d5
         bne.s   .ch_kb
         addq.w  #1,EN_HIT_CNT(a0)
         cmpi.w  #2,EN_HIT_CNT(a0)
         blt.s   .ch_hurt
-        ; 2 light hits -> STUNNED (ready to hair-grab!)
+        ; Abobo / Black Abobo resists light-hit stun & hair-grab (must beat down with combos/elbows/weapons!)
+        cmpi.w  #ETYPE_ABOBO,EN_TYPE(a0)
+        beq.s   .ch_hurt
+        cmpi.w  #ETYPE_ABOBO_BLK,EN_TYPE(a0)
+        beq.s   .ch_hurt
+        ; 2 light hits -> STUNNED (65-tick window for arcade hair-grab!)
         clr.w   EN_HIT_CNT(a0)
         move.w  #EST_STUNNED,EN_STATE(a0)
-        move.w  #110,EN_TIMER(a0)
+        move.w  #65,EN_TIMER(a0)
         bsr.w   enemy_drop_weapon
         moveq   #SFX_HIT,d0
         bsr.w   audio_play_sfx_idx
@@ -943,15 +1138,21 @@ player_check_hit:
 .ch_nwp:
         move.w  #EST_KNOCKBACK,EN_STATE(a0)
         clr.w   EN_TIMER(a0)
+        clr.w   EN_FLASH(a0)
         move.w  #7,EN_VZ(a0)
+        tst.w   EN_Z(a0)
+        beq.s   .ch_kvx
+        move.w  #4,EN_VZ(a0)            ; modest anti-air pop so enemy arcs down cleanly
+.ch_kvx:
         move.w  #3,EN_VX(a0)
         tst.w   p1_facing
         beq.w   .ch_nxt
         neg.w   EN_VX(a0)
 .ch_nxt:
         lea     EN_SIZE(a0),a0
+        addq.l  #2,a2
         dbra    d6,.ch_lp
-        movem.l (a7)+,d3-d6/a0
+        movem.l (a7)+,d3-d6/a0/a2
         rts
 
 ; Drop enemy's held weapon onto the ground & permanently disarm EN_WEAPON!
@@ -965,6 +1166,15 @@ enemy_drop_weapon:
         move.w  EN_X(a0),d1
         move.w  EN_Y(a0),d2
         moveq   #6,d3
+        cmpi.w  #WPN_KNIFE,d0
+        bne.s   .edw_br
+        moveq   #1,d3                   ; single-throw knife
+        bra.s   .edw_sp
+.edw_br:
+        cmpi.w  #WPN_BARREL,d0
+        bne.s   .edw_sp
+        moveq   #2,d3                   ; oil drum
+.edw_sp:
         bsr.w   weapon_spawn
         movem.l (a7)+,d0-d3
 .edw_ret:
@@ -989,27 +1199,70 @@ player_clamp_bounds:
         move.w  #LEDGE_MIN_Y,p1_y
         bra.s   .pc_ok
 .pc_u_st:
-        cmpi.w  #WALK_MIN_Y,p1_y
-        bge.s   .pc_d
-        move.w  #WALK_MIN_Y,p1_y
+        move.w  p1_x(pc),d0
+        bsr.s   get_walk_min_y
+        cmp.w   p1_y(pc),d0
+        ble.s   .pc_d
+        move.w  d0,p1_y
 .pc_d:  cmpi.w  #WALK_MAX_Y,p1_y
         ble.s   .pc_ok
         move.w  #WALK_MAX_Y,p1_y
 .pc_ok: rts
 
+; Piecewise-linear Mission 1 walk polygon upper boundary (world X -> min Y).
+; Measured on m1_curb_ruler.png: Screens 1/2 cobblestone curb (192), Screen 4 ladder/door/sidewalk (184),
+; Screen 6 diagonal alley wall & cat/trash can, Screen 8 barrel stack curb, courtyard pocket, ruined wall!
+; In: d0.w = world_x | Out: d0.w = min_y (preserves all other registers)
+get_walk_min_y:
+        cmpi.w  #476,d0
+        bge.s   .wm0
+        move.w  #192,d0
+        rts
+.wm0:   cmpi.w  #864,d0
+        bge.s   .wm1
+        move.w  #184,d0
+        rts
+.wm1:   cmpi.w  #944,d0
+        bge.s   .wm2
+        move.w  #172,d0
+        rts
+.wm2:   cmpi.w  #972,d0
+        bge.s   .wm3
+        subi.w  #944,d0
+        neg.w   d0
+        addi.w  #172,d0                 ; 172 -> 144 along 45 deg brick alley wall
+        rts
+.wm3:   cmpi.w  #1016,d0
+        bge.s   .wm4
+        move.w  #148,d0                 ; clear of Screen 6 cat/trash can
+        rts
+.wm4:   cmpi.w  #1136,d0
+        bge.s   .wm5
+        move.w  #146,d0                 ; clear of Screen 8 left 4-barrel stack
+        rts
+.wm5:   cmpi.w  #1208,d0
+        bge.s   .wm6
+        move.w  #138,d0                 ; open courtyard pocket before storm grate
+        rts
+.wm6:   subi.w  #1208,d0
+        addi.w  #138,d0                 ; far-right diagonal ruined brick wall & lamp post
+        cmpi.w  #180,d0
+        ble.s   .wm7
+        move.w  #180,d0
+.wm7:   rts
+
 ; ============================================================================
-; Ground Weapon Helpers (2 slots: Baseball Bat & Whip!)
+; Ground Weapon & Interactive Prop Helpers (4 slots x 16 B: Bat, Whip, Oil Drum!)
 ; ============================================================================
 weapons_clear_all:
         lea     weapons,a0
-        moveq   #MAX_WEAPONS-1,d0
+        move.w  #(MAX_WEAPONS*WP_SIZE/4)-1,d0
 .wc_lp: clr.l   (a0)+
-        clr.l   (a0)+
-        clr.l   (a0)+
         dbra    d0,.wc_lp
+        clr.w   wp_grav_tick
         rts
 
-; Spawn ground weapon: d0.w=type, d1.w=x, d2.w=y, d3.w=uses
+; Spawn ground weapon/prop: d0.w=type, d1.w=x, d2.w=y, d3.w=uses
 weapon_spawn:
         movem.l d4/a0,-(a7)
         lea     weapons,a0
@@ -1024,17 +1277,537 @@ weapon_spawn:
         move.w  d1,WP_X(a0)
         move.w  d2,WP_Y(a0)
         move.w  d3,WP_USES(a0)
+        clr.w   WP_Z(a0)
+        clr.w   WP_VX(a0)
+        clr.w   WP_VZ(a0)
 .ws_ret:
         movem.l (a7)+,d4/a0
         rts
 
-; Try picking up ground weapon within (|dx|<=24, |dy|<=14); returns d0.w=1 (Z=0) if picked up
+; Hurl Billy's carried oil drum (WP_ACTIVE = 2, parabolic arc + bounce + bowling knockdowns!)
+weapon_throw_barrel:
+        movem.l d0-d4/a0,-(a7)
+        move.w  p1_weapon_uses(pc),d3
+        clr.w   p1_weapon
+        clr.w   p1_weapon_uses
+        move.b  #$ff,hud_dirty_flag
+        moveq   #SFX_ELBOW,d0
+        bsr.w   audio_play_sfx_idx
+        lea     weapons,a0
+        moveq   #MAX_WEAPONS-1,d4
+.wt_lp: tst.w   WP_ACTIVE(a0)
+        beq.s   .wt_ok
+        lea     WP_SIZE(a0),a0
+        dbra    d4,.wt_lp
+        bra.s   .wt_ret
+.wt_ok: move.w  #2,WP_ACTIVE(a0)
+        move.w  #WPN_BARREL,WP_TYPE(a0)
+        move.w  p1_x(pc),d1
+        moveq   #4,d2                   ; WP_VX
+        tst.w   p1_facing
+        beq.s   .wt_r
+        subi.w  #14,d1
+        neg.w   d2
+        bra.s   .wt_st
+.wt_r:  addi.w  #14,d1
+.wt_st: move.w  d1,WP_X(a0)
+        move.w  p1_y(pc),WP_Y(a0)
+        move.w  d3,WP_USES(a0)
+        move.w  #44,WP_Z(a0)
+        move.w  d2,WP_VX(a0)
+        move.w  #3,WP_VZ(a0)
+.wt_ret:
+        movem.l (a7)+,d0-d4/a0
+        rts
+
+; Player throws picked-up knife horizontally (WP_ACTIVE = 2, WP_TYPE = WPN_KNIFE)
+weapon_player_throw_knife:
+        movem.l d0-d4/a0,-(a7)
+        clr.w   p1_weapon
+        clr.w   p1_weapon_uses
+        move.b  #$ff,hud_dirty_flag
+        moveq   #SFX_ELBOW,d0
+        bsr.w   audio_play_sfx_idx
+        lea     weapons,a0
+        moveq   #MAX_WEAPONS-1,d4
+.wpk_l: tst.w   WP_ACTIVE(a0)
+        beq.s   .wpk_o
+        lea     WP_SIZE(a0),a0
+        dbra    d4,.wpk_l
+        bra.s   .wpk_r
+.wpk_o: move.w  #2,WP_ACTIVE(a0)
+        move.w  #WPN_KNIFE,WP_TYPE(a0)
+        move.w  p1_x(pc),d1
+        moveq   #5,d2
+        tst.w   p1_facing
+        beq.s   .wpk_f
+        subi.w  #14,d1
+        neg.w   d2
+        bra.s   .wpk_s
+.wpk_f: addi.w  #14,d1
+.wpk_s: move.w  d1,WP_X(a0)
+        move.w  p1_y(pc),WP_Y(a0)
+        move.w  #1,WP_USES(a0)
+        move.w  #34,WP_Z(a0)
+        move.w  d2,WP_VX(a0)
+        clr.w   WP_VZ(a0)
+.wpk_r: movem.l (a7)+,d0-d4/a0
+        rts
+
+; Enemy (a0) throws knife horizontally at Billy (WP_ACTIVE = 3, WP_TYPE = WPN_KNIFE)
+weapon_enemy_throw_knife:
+        movem.l d0-d4/a1,-(a7)
+        moveq   #SFX_PUNCH,d0
+        bsr.w   audio_play_sfx_idx
+        lea     weapons,a1
+        moveq   #MAX_WEAPONS-1,d4
+.wek_l: tst.w   WP_ACTIVE(a1)
+        beq.s   .wek_o
+        lea     WP_SIZE(a1),a1
+        dbra    d4,.wek_l
+        bra.s   .wek_r
+.wek_o: move.w  #3,WP_ACTIVE(a1)
+        move.w  #WPN_KNIFE,WP_TYPE(a1)
+        move.w  EN_X(a0),d1
+        moveq   #5,d2
+        tst.w   EN_FACING(a0)
+        beq.s   .wek_f
+        subi.w  #14,d1
+        neg.w   d2
+        bra.s   .wek_s
+.wek_f: addi.w  #14,d1
+.wek_s: move.w  d1,WP_X(a1)
+        move.w  EN_Y(a0),WP_Y(a1)
+        move.w  #1,WP_USES(a1)
+        move.w  #34,WP_Z(a1)
+        move.w  d2,WP_VX(a1)
+        clr.w   WP_VZ(a1)
+.wek_r: movem.l (a7)+,d0-d4/a1
+        rts
+
+; Enemy (a0) hurls overhead Oil Drum at Billy (WP_ACTIVE = 3, WP_TYPE = WPN_BARREL)
+weapon_enemy_throw_barrel:
+        movem.l d0-d4/a1,-(a7)
+        moveq   #SFX_ELBOW,d0
+        bsr.w   audio_play_sfx_idx
+        lea     weapons,a1
+        moveq   #MAX_WEAPONS-1,d4
+.web_l: tst.w   WP_ACTIVE(a1)
+        beq.s   .web_o
+        lea     WP_SIZE(a1),a1
+        dbra    d4,.web_l
+        bra.s   .web_r
+.web_o: move.w  #3,WP_ACTIVE(a1)
+        move.w  #WPN_BARREL,WP_TYPE(a1)
+        move.w  EN_X(a0),d1
+        moveq   #4,d2
+        tst.w   EN_FACING(a0)
+        beq.s   .web_f
+        subi.w  #14,d1
+        neg.w   d2
+        bra.s   .web_s
+.web_f: addi.w  #14,d1
+.web_s: move.w  d1,WP_X(a1)
+        move.w  EN_Y(a0),WP_Y(a1)
+        move.w  #1,WP_USES(a1)
+        move.w  #44,WP_Z(a1)
+        move.w  d2,WP_VX(a1)
+        move.w  #3,WP_VZ(a1)
+.web_r: movem.l (a7)+,d0-d4/a1
+        rts
+
+; Update thrown/rolling barrels (WP_ACTIVE=2 player, 3 enemy) & flying knives (2 player, 3 enemy)
+weapons_update:
+        movem.l d0-d6/a0-a2,-(a7)
+        addq.w  #1,wp_grav_tick
+        lea     weapons,a0
+        moveq   #MAX_WEAPONS-1,d6
+.wu_lp: move.w  WP_ACTIVE(a0),d0
+        cmpi.w  #2,d0
+        beq.s   .wu_p2
+        cmpi.w  #3,d0
+        bne.w   .wu_nx
+        cmpi.w  #WPN_BARREL,WP_TYPE(a0)
+        beq.w   .wu_ebr
+        bra.w   .wu_ekn
+.wu_p2: cmpi.w  #WPN_KNIFE,WP_TYPE(a0)
+        beq.w   .wu_pkn
+        ; --- Player-thrown Barrel (parabolic arc + bounce + bowling knockdowns) ---
+        move.w  WP_VX(a0),d0
+        add.w   d0,WP_X(a0)
+        move.w  WP_Z(a0),d0
+        add.w   WP_VZ(a0),d0
+        move.w  d0,WP_Z(a0)
+        tst.w   d0
+        bgt.s   .wu_gr
+        tst.w   WP_VZ(a0)
+        beq.s   .wu_hit
+        bra.s   .wu_gnd
+.wu_gr: btst    #0,wp_grav_tick+1
+        beq.s   .wu_hit
+        subq.w  #1,WP_VZ(a0)
+        bra.s   .wu_hit
+.wu_gnd:
+        clr.w   WP_Z(a0)
+        cmpi.w  #-2,WP_VZ(a0)
+        bge.s   .wu_flt
+        ; Bounce once off cobblestones/dirt!
+        move.w  #3,WP_VZ(a0)
+        tst.w   WP_VX(a0)
+        bmi.s   .wu_bnl
+        move.w  #3,WP_VX(a0)
+        bra.s   .wu_bsfx
+.wu_bnl:
+        move.w  #-3,WP_VX(a0)
+.wu_bsfx:
+        moveq   #SFX_HIT_HEAVY,d0
+        bsr.w   audio_play_sfx_idx
+        bra.s   .wu_hit
+.wu_flt:
+        clr.w   WP_VZ(a0)
+.wu_hit:
+        ; Check barrel vs active street enemies!
+        lea     enemies,a1
+        lea     en_seek_wpn,a2
+        moveq   #MAX_ENEMIES-1,d5
+.wh_lp: tst.w   EN_ACTIVE(a1)
+        beq.w   .wh_nx
+        tst.w   EN_ON_LEDGE(a1)
+        bne.w   .wh_nx
+        move.w  EN_STATE(a1),d0
+        cmpi.w  #EST_WALL_EXIT,d0
+        bne.s   .wh_s1
+        cmpi.w  #184,EN_Y(a1)
+        blt.w   .wh_nx
+        bra.s   .wh_box
+.wh_s1: cmpi.w  #EST_JUMPKICK,d0
+        beq.s   .wh_box
+        cmpi.w  #EST_PICKUP,d0
+        beq.s   .wh_box
+        cmpi.w  #EST_LIFT,d0
+        beq.s   .wh_box
+        cmpi.w  #EST_THROWN,d0
+        beq.w   .wh_nx
+        cmpi.w  #EST_KNOCKBACK,d0
+        bge.w   .wh_nx
+        cmpi.w  #EST_DOOR_EXIT,d0
+        bne.s   .wh_box
+        cmpi.w  #184,EN_Y(a1)
+        blt.w   .wh_nx
+.wh_box:
+        move.w  EN_X(a1),d0
+        sub.w   WP_X(a0),d0
+        bpl.s   .wh_ax
+        neg.w   d0
+.wh_ax: cmpi.w  #24,d0
+        bgt.w   .wh_nx
+        move.w  EN_Y(a1),d1
+        sub.w   WP_Y(a0),d1
+        bpl.s   .wh_ay
+        neg.w   d1
+.wh_ay: cmpi.w  #16,d1
+        bgt.w   .wh_nx
+        ; BOWLING KNOCKDOWN! (32 dmg + 250 pts + pop bounce)
+        move.w  #-1,(a2)
+        subi.w  #32,EN_HP(a1)
+        addi.l  #250,p1_score
+        move.b  #$ff,hud_dirty_flag
+        move.w  EN_X(a1),spark_x
+        move.w  EN_Y(a1),d0
+        subi.w  #32,d0
+        move.w  d0,spark_y
+        move.w  #6,spark_timer
+        move.w  #3,hitstop_frames
+        ; Drop enemy weapon cleanly (swap a0 = enemy ptr)
+        move.l  a0,-(a7)
+        movea.l a1,a0
+        bsr.w   enemy_drop_weapon
+        movea.l (a7)+,a0
+        moveq   #SFX_WALL_BREAK,d0
+        tst.w   EN_HP(a1)
+        bgt.s   .wh_sfx
+        moveq   #SFX_DEATH_M,d0
+        cmpi.w  #ETYPE_LINDA,EN_TYPE(a1)
+        bne.s   .wh_sfx
+        moveq   #SFX_DEATH_F,d0
+.wh_sfx:
+        bsr.w   audio_play_sfx_idx
+        move.w  #EST_KNOCKBACK,EN_STATE(a1)
+        clr.w   EN_TIMER(a1)
+        move.w  #8,EN_VZ(a1)
+        move.w  #3,EN_VX(a1)
+        tst.w   WP_VX(a0)
+        bpl.s   .wh_pop
+        neg.w   EN_VX(a1)
+.wh_pop:
+        tst.w   WP_Z(a0)
+        bne.s   .wh_nx
+        move.w  #3,WP_VZ(a0)
+.wh_nx: lea     EN_SIZE(a1),a1
+        addq.l  #2,a2
+        dbra    d5,.wh_lp
+
+        ; Despawn barrel once it rolls offscreen or reaches world edge
+        move.w  WP_X(a0),d0
+        cmpi.w  #WALK_MIN_X,d0
+        ble.s   .wu_del
+        cmpi.w  #WALK_MAX_X,d0
+        bge.s   .wu_del
+        move.w  cam_x(pc),d1
+        subi.w  #24,d1
+        cmp.w   d1,d0
+        blt.s   .wu_del
+        addi.w  #PLAY_W+48,d1
+        cmp.w   d1,d0
+        ble.w   .wu_nx
+.wu_del:
+        clr.w   WP_ACTIVE(a0)
+        bra.w   .wu_nx
+
+.wu_pkn:
+        ; --- Player-thrown Knife (straight flight -> 28 dmg + knockdown on enemies!) ---
+        move.w  WP_VX(a0),d0
+        add.w   d0,WP_X(a0)
+        lea     enemies,a1
+        lea     en_seek_wpn,a2
+        moveq   #MAX_ENEMIES-1,d5
+.pk_lp: tst.w   EN_ACTIVE(a1)
+        beq.w   .pk_nx
+        tst.w   EN_ON_LEDGE(a1)
+        bne.w   .pk_nx
+        move.w  EN_STATE(a1),d0
+        cmpi.w  #EST_WALL_EXIT,d0
+        bne.s   .pk_s1
+        cmpi.w  #184,EN_Y(a1)
+        blt.w   .pk_nx
+        bra.s   .pk_bx
+.pk_s1: cmpi.w  #EST_JUMPKICK,d0
+        beq.s   .pk_bx
+        cmpi.w  #EST_PICKUP,d0
+        beq.s   .pk_bx
+        cmpi.w  #EST_LIFT,d0
+        beq.s   .pk_bx
+        cmpi.w  #EST_THROWN,d0
+        beq.w   .pk_nx
+        cmpi.w  #EST_KNOCKBACK,d0
+        bge.w   .pk_nx
+        cmpi.w  #EST_DOOR_EXIT,d0
+        bne.s   .pk_bx
+        cmpi.w  #184,EN_Y(a1)
+        blt.w   .pk_nx
+.pk_bx: move.w  EN_X(a1),d0
+        sub.w   WP_X(a0),d0
+        bpl.s   .pk_ax
+        neg.w   d0
+.pk_ax: cmpi.w  #18,d0
+        bgt.w   .pk_nx
+        move.w  EN_Y(a1),d1
+        sub.w   WP_Y(a0),d1
+        bpl.s   .pk_ay
+        neg.w   d1
+.pk_ay: cmpi.w  #14,d1
+        bgt.w   .pk_nx
+        ; HIT ENEMY WITH KNIFE!
+        move.w  #-1,(a2)
+        subi.w  #28,EN_HP(a1)
+        addi.l  #150,p1_score
+        move.b  #$ff,hud_dirty_flag
+        move.w  EN_X(a1),spark_x
+        move.w  EN_Y(a1),d0
+        subi.w  #34,d0
+        move.w  d0,spark_y
+        move.w  #6,spark_timer
+        move.w  #3,hitstop_frames
+        move.l  a0,-(a7)
+        movea.l a1,a0
+        bsr.w   enemy_drop_weapon
+        movea.l (a7)+,a0
+        moveq   #SFX_HIT_HEAVY,d0
+        tst.w   EN_HP(a1)
+        bgt.s   .pk_sf
+        moveq   #SFX_DEATH_M,d0
+        cmpi.w  #ETYPE_LINDA,EN_TYPE(a1)
+        bne.s   .pk_sf
+        moveq   #SFX_DEATH_F,d0
+.pk_sf: bsr.w   audio_play_sfx_idx
+        move.w  #EST_KNOCKBACK,EN_STATE(a1)
+        clr.w   EN_TIMER(a1)
+        move.w  #7,EN_VZ(a1)
+        move.w  #3,EN_VX(a1)
+        tst.w   WP_VX(a0)
+        bpl.s   .pk_cl
+        neg.w   EN_VX(a1)
+.pk_cl: clr.w   WP_ACTIVE(a0)           ; despawn knife on hit!
+        bra.w   .wu_nx
+.pk_nx: lea     EN_SIZE(a1),a1
+        addq.l  #2,a2
+        dbra    d5,.pk_lp
+        bra.w   .wk_bnd
+
+.wu_ebr:
+        ; --- Enemy-thrown Barrel (parabolic arc + 1 bounce + 22 dmg knockdown on Billy!) ---
+        move.w  WP_VX(a0),d0
+        add.w   d0,WP_X(a0)
+        move.w  WP_Z(a0),d0
+        add.w   WP_VZ(a0),d0
+        move.w  d0,WP_Z(a0)
+        tst.w   d0
+        bgt.s   .ebr_gr
+        tst.w   WP_VZ(a0)
+        beq.s   .ebr_ht
+        bra.s   .ebr_gn
+.ebr_gr:
+        btst    #0,wp_grav_tick+1
+        beq.s   .ebr_ht
+        subq.w  #1,WP_VZ(a0)
+        bra.s   .ebr_ht
+.ebr_gn:
+        clr.w   WP_Z(a0)
+        cmpi.w  #-2,WP_VZ(a0)
+        bge.s   .ebr_fl
+        move.w  #3,WP_VZ(a0)
+        tst.w   WP_VX(a0)
+        bmi.s   .ebr_bl
+        move.w  #3,WP_VX(a0)
+        bra.s   .ebr_bs
+.ebr_bl:
+        move.w  #-3,WP_VX(a0)
+.ebr_bs:
+        moveq   #SFX_HIT_HEAVY,d0
+        bsr.w   audio_play_sfx_idx
+        bra.s   .ebr_ht
+.ebr_fl:
+        clr.w   WP_VZ(a0)
+.ebr_ht:
+        tst.w   p1_invuln
+        bne.w   .wk_bnd
+        tst.w   p1_on_ledge
+        bne.w   .wk_bnd
+        cmpi.w  #28,p1_z
+        bgt.w   .wk_bnd
+        move.w  p1_state(pc),d0
+        cmpi.w  #PST_KNOCKBACK,d0
+        blt.s   .ebr_ok
+        cmpi.w  #PST_GETUP,d0
+        ble.w   .wk_bnd
+.ebr_ok:
+        move.w  WP_X(a0),d0
+        sub.w   p1_x(pc),d0
+        bpl.s   .ebr_ax
+        neg.w   d0
+.ebr_ax:
+        cmpi.w  #22,d0
+        bgt.w   .wk_bnd
+        move.w  WP_Y(a0),d1
+        sub.w   p1_y(pc),d1
+        bpl.s   .ebr_ay
+        neg.w   d1
+.ebr_ay:
+        cmpi.w  #15,d1
+        bgt.w   .wk_bnd
+        ; HIT BILLY WITH BARREL!
+        subi.w  #22,p1_hp
+        bpl.s   .ebr_hp
+        clr.w   p1_hp
+.ebr_hp:
+        move.b  #$ff,hud_dirty_flag
+        bsr.w   release_grabbed
+        move.w  #-1,p1_pick_slot
+        move.w  #3,hitstop_frames
+        moveq   #SFX_WALL_BREAK,d0
+        bsr.w   audio_play_sfx_idx
+        move.w  #PST_KNOCKBACK,p1_state
+        clr.w   p1_timer
+        move.w  #7,p1_vz
+        move.w  #3,p1_vx
+        tst.w   WP_VX(a0)
+        bpl.s   .ebr_p
+        neg.w   p1_vx
+.ebr_p: move.w  #3,WP_VZ(a0)
+        bra.w   .wu_nx
+
+.wu_ekn:
+        ; --- Enemy-thrown Knife (straight flight -> 22 dmg + knockback on Billy!) ---
+        move.w  WP_VX(a0),d0
+        add.w   d0,WP_X(a0)
+        tst.w   p1_invuln
+        bne.w   .wk_bnd
+        tst.w   p1_on_ledge
+        bne.w   .wk_bnd
+        cmpi.w  #28,p1_z
+        bgt.w   .wk_bnd
+        move.w  p1_state(pc),d0
+        cmpi.w  #PST_KNOCKBACK,d0
+        blt.s   .ek_ok
+        cmpi.w  #PST_GETUP,d0
+        ble.w   .wk_bnd
+.ek_ok: move.w  WP_X(a0),d0
+        sub.w   p1_x(pc),d0
+        bpl.s   .ek_ax
+        neg.w   d0
+.ek_ax: cmpi.w  #16,d0
+        bgt.w   .wk_bnd
+        move.w  WP_Y(a0),d1
+        sub.w   p1_y(pc),d1
+        bpl.s   .ek_ay
+        neg.w   d1
+.ek_ay: cmpi.w  #13,d1
+        bgt.w   .wk_bnd
+        ; HIT BILLY WITH KNIFE!
+        subi.w  #22,p1_hp
+        bpl.s   .ek_hp
+        clr.w   p1_hp
+.ek_hp: move.b  #$ff,hud_dirty_flag
+        bsr.w   release_grabbed
+        move.w  #-1,p1_pick_slot
+        move.w  #3,hitstop_frames
+        moveq   #SFX_HIT_HEAVY,d0
+        bsr.w   audio_play_sfx_idx
+        move.w  #PST_KNOCKBACK,p1_state
+        clr.w   p1_timer
+        move.w  #6,p1_vz
+        move.w  #2,p1_vx
+        tst.w   WP_VX(a0)
+        bpl.s   .ek_cl
+        neg.w   p1_vx
+.ek_cl: clr.w   WP_ACTIVE(a0)           ; despawn knife on hit!
+        bra.s   .wu_nx
+
+.wk_bnd:
+        move.w  WP_X(a0),d0
+        cmpi.w  #WALK_MIN_X,d0
+        ble.s   .wk_del
+        cmpi.w  #WALK_MAX_X,d0
+        bge.s   .wk_del
+        move.w  cam_x(pc),d1
+        subi.w  #24,d1
+        cmp.w   d1,d0
+        blt.s   .wk_del
+        addi.w  #PLAY_W+48,d1
+        cmp.w   d1,d0
+        ble.w   .wu_nx
+.wk_del:
+        clr.w   WP_ACTIVE(a0)
+.wu_nx: lea     WP_SIZE(a0),a0
+        dbra    d6,.wu_lp
+        movem.l (a7)+,d0-d6/a0-a2
+        rts
+
+; Try picking up ground weapon/prop within (|dx|<=24, |dy|<=14); returns d0.w=1 (Z=0) if picked up
+; Matches 1987 arcade 21j-2-3.25_b1 $675f/$6883:
+;   - Oil Drum: immediate attach + 12-tick 3-frame PST_LIFT (f71->f72->f73)
+;   - Bat/Whip/Knife: 8-tick kneel PST_PICKUP (f16), attaches at tick 8 ONLY if still unclaimed!
 weapon_try_pickup:
-        movem.l d1-d2/a0,-(a7)
+        tst.w   p1_on_ledge
+        beq.s   .wp_st
+        moveq   #0,d0
+        rts
+.wp_st: movem.l d1-d3/a0,-(a7)
         lea     weapons,a0
         moveq   #MAX_WEAPONS-1,d2
-.wp_lp: tst.w   WP_ACTIVE(a0)
-        beq.s   .wp_nx
+        moveq   #0,d3                   ; slot index
+.wp_lp: cmpi.w  #1,WP_ACTIVE(a0)        ; only standing/ground pickups (ignore thrown barrels!)
+        bne.w   .wp_nx
         move.w  WP_X(a0),d0
         sub.w   p1_x(pc),d0
         bpl.s   .wp_ax
@@ -1047,19 +1820,30 @@ weapon_try_pickup:
         neg.w   d1
 .wp_ay: cmpi.w  #14,d1
         bgt.s   .wp_nx
-        ; Pick it up!
+        cmpi.w  #WPN_BARREL,WP_TYPE(a0)
+        bne.s   .wp_lt
+        ; Heavy oil drum: immediate attach + 3-frame PST_LIFT (arcade $a44f!)
         clr.w   WP_ACTIVE(a0)
-        move.w  WP_TYPE(a0),p1_weapon
+        move.w  #WPN_BARREL,p1_weapon
         move.w  WP_USES(a0),p1_weapon_uses
+        move.w  #-1,p1_pick_slot
+        move.w  #PST_LIFT,p1_state
+        clr.w   p1_timer
         move.b  #$ff,hud_dirty_flag
         moveq   #SFX_PICKUP,d0
         bsr.w   audio_play_sfx_idx
-        movem.l (a7)+,d1-d2/a0
+        bra.s   .wp_ok
+.wp_lt: ; Light weapon (Bat/Whip/Knife): kneel crouch PST_PICKUP (8 ticks, arcade $9dec!)
+        move.w  d3,p1_pick_slot
+        move.w  #PST_PICKUP,p1_state
+        clr.w   p1_timer
+.wp_ok: movem.l (a7)+,d1-d3/a0
         moveq   #1,d0
         rts
 .wp_nx: lea     WP_SIZE(a0),a0
+        addq.w  #1,d3
         dbra    d2,.wp_lp
-        movem.l (a7)+,d1-d2/a0
+        movem.l (a7)+,d1-d3/a0
         moveq   #0,d0
         rts
 
@@ -1068,14 +1852,48 @@ weapons_draw:
         lea     weapons,a0
         moveq   #MAX_WEAPONS-1,d4
 .wd_lp: tst.w   WP_ACTIVE(a0)
-        beq.s   .wd_nx
-        move.w  #SPR_BAT_GROUND,d0
+        beq.w   .wd_nx
+        cmpi.w  #WPN_BARREL,WP_TYPE(a0)
+        bne.s   .wd_nb
+        cmpi.w  #2,WP_ACTIVE(a0)
+        bge.s   .wd_br
+        move.w  #SPR_DRUM_STAND,d0
+        moveq   #0,d3
+        bra.s   .wd_xy
+.wd_br: move.w  WP_X(a0),d0
+        lsr.w   #3,d0
+        andi.w  #3,d0
+        cmpi.w  #1,d0
+        bne.s   .wd_r2
+        move.w  #SPR_DRUM_ROLL1,d0
+        bra.s   .wd_rz
+.wd_r2: cmpi.w  #3,d0
+        bne.s   .wd_r0
+        move.w  #SPR_DRUM_ROLL2,d0
+        bra.s   .wd_rz
+.wd_r0: move.w  #SPR_DRUM_ROLL0,d0
+.wd_rz: move.w  WP_Z(a0),d3
+        bra.s   .wd_xy
+.wd_nb: cmpi.w  #WPN_KNIFE,WP_TYPE(a0)
+        bne.s   .wd_nk
+        cmpi.w  #2,WP_ACTIVE(a0)
+        bge.s   .wd_kf
+        move.w  #SPR_KNIFE_GROUND,d0
+        moveq   #0,d3
+        bra.s   .wd_xy
+.wd_kf: move.w  #SPR_KNIFE_FLY_R,d0
+        tst.w   WP_VX(a0)
+        bpl.s   .wd_kz
+        move.w  #SPR_KNIFE_FLY_L,d0
+.wd_kz: move.w  WP_Z(a0),d3
+        bra.s   .wd_xy
+.wd_nk: move.w  #SPR_BAT_GROUND,d0
         cmpi.w  #WPN_WHIP,WP_TYPE(a0)
         bne.s   .wd_q
         move.w  #SPR_WHIP_COIL,d0
-.wd_q:  move.w  WP_X(a0),d1
+.wd_q:  moveq   #0,d3
+.wd_xy: move.w  WP_X(a0),d1
         move.w  WP_Y(a0),d2
-        moveq   #0,d3
         bsr.w   render_queue_sprite
 .wd_nx: lea     WP_SIZE(a0),a0
         dbra    d4,.wd_lp
@@ -1091,7 +1909,7 @@ player_draw:
 .pd_vis:
         move.w  p1_state(pc),d0
         cmpi.w  #PST_CLIMB,d0
-        bne.s   .pd_w
+        bne.s   .pd_lf
         move.w  p1_anim(pc),d1
         lsr.w   #3,d1
         andi.w  #3,d1
@@ -1103,12 +1921,62 @@ player_draw:
         move.w  p1_z(pc),d3
         bsr.w   render_queue_sprite
         bra.w   .pd_ret
+.pd_lf: cmpi.w  #PST_LIFT,d0
+        bne.w   .pd_pk
+        move.w  p1_timer(pc),d1
+        cmpi.w  #4,d1
+        blo.s   .pd_lf0
+        cmpi.w  #8,d1
+        blo.s   .pd_lf1
+        move.w  #SPR_BILLY_LIFT2_R,d0
+        add.w   p1_facing(pc),d0
+        move.w  p1_x(pc),d1
+        move.w  p1_y(pc),d2
+        move.w  p1_z(pc),d3
+        bsr.w   render_queue_sprite
+        move.w  #SPR_DRUM_ROLL0,d0
+        move.w  p1_x(pc),d1
+        move.w  p1_y(pc),d2
+        move.w  p1_z(pc),d3
+        addi.w  #56,d3
+        bsr.w   render_queue_sprite
+        bra.w   .pd_ret
+.pd_lf1:
+        move.w  #SPR_BILLY_LIFT_R,d0
+        add.w   p1_facing(pc),d0
+        move.w  p1_x(pc),d1
+        move.w  p1_y(pc),d2
+        move.w  p1_z(pc),d3
+        bsr.w   render_queue_sprite
+        move.w  #SPR_DRUM_ROLL0,d0
+        move.w  p1_x(pc),d1
+        move.w  p1_y(pc),d2
+        move.w  p1_z(pc),d3
+        addi.w  #24,d3
+        bsr.w   render_queue_sprite
+        bra.w   .pd_ret
+.pd_lf0:
+        move.w  #SPR_BILLY_LIFT0_R,d1
+        bra.w   .pd_emit
+.pd_pk: cmpi.w  #PST_PICKUP,d0
+        bne.s   .pd_ts
+        move.w  #SPR_BILLY_CROUCH_R,d1
+        bra.w   .pd_emit
+.pd_ts: cmpi.w  #PST_TOSS,d0
+        bne.s   .pd_w
+        move.w  #SPR_BILLY_TOSS_R,d1
+        bra.w   .pd_emit
 .pd_w:  cmpi.w  #PST_WALK,d0
         bne.s   .pd_p
         move.w  p1_anim(pc),d1
         lsr.w   #3,d1
         andi.w  #3,d1
         add.w   d1,d1
+        cmpi.w  #WPN_BARREL,p1_weapon
+        bne.s   .pd_wbt
+        addi.w  #SPR_BILLY_CARRY0_R,d1
+        bra.w   .pd_emit_barrel
+.pd_wbt:
         cmpi.w  #WPN_BAT,p1_weapon
         bne.s   .pd_wwh
         addi.w  #SPR_BILLY_BAT_WALK0_R,d1
@@ -1296,14 +2164,52 @@ player_draw:
         bra.s   .pd_emit
 .pd_idw:
         cmpi.w  #WPN_WHIP,p1_weapon
-        bne.s   .pd_emit
+        bne.s   .pd_idb
         move.w  #SPR_BILLY_WHIP_WALK0_R,d1
+        bra.s   .pd_emit
+.pd_idb:
+        cmpi.w  #WPN_BARREL,p1_weapon
+        bne.s   .pd_emit
+        move.w  #SPR_BILLY_CARRY0_R,d1
+.pd_emit_barrel:
+        add.w   p1_facing(pc),d1        ; +1 for _L variant!
+        move.w  d1,d0
+        move.w  p1_x(pc),d1
+        move.w  p1_y(pc),d2
+        move.w  p1_z(pc),d3
+        bsr.w   render_queue_sprite
+        ; Queue horizontal oil drum right on top of Billy's raised hands!
+        move.w  #SPR_DRUM_ROLL0,d0
+        move.w  p1_x(pc),d1
+        move.w  p1_y(pc),d2
+        move.w  p1_z(pc),d3
+        addi.w  #68,d3
+        bsr.w   render_queue_sprite
+        bra.s   .pd_ret
 .pd_emit:
         add.w   p1_facing(pc),d1        ; +1 for _L variant!
         move.w  d1,d0
         move.w  p1_x(pc),d1
         move.w  p1_y(pc),d2
         move.w  p1_z(pc),d3
+        bsr.w   render_queue_sprite
+        ; If Billy holds a knife while walking/idle, render it visibly in his front hand!
+        cmpi.w  #WPN_KNIFE,p1_weapon
+        bne.s   .pd_ret
+        move.w  p1_state(pc),d0
+        cmpi.w  #PST_WALK,d0
+        bgt.s   .pd_ret
+        move.w  #SPR_KNIFE_FLY_R,d0
+        add.w   p1_facing(pc),d0
+        move.w  p1_x(pc),d1
+        tst.w   p1_facing
+        bne.s   .pdk_l
+        addi.w  #12,d1
+        bra.s   .pdk_q
+.pdk_l: subi.w  #12,d1
+.pdk_q: move.w  p1_y(pc),d2
+        move.w  p1_z(pc),d3
+        addi.w  #28,d3
         bsr.w   render_queue_sprite
 .pd_ret:
         rts

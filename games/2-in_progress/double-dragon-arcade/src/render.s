@@ -6,15 +6,15 @@
 ;   - Crisp dirty-checked 16-line arcade top HUD (HUD_BUF)
 ; ============================================================================
 
-; Initialize tilemap pointers & draw full visible grid into BUF0 and BUF1
-render_init_map:
-        movem.l d0-d7/a0-a6,-(a7)
+; Parse m1_map.bin 6-word header & populate map_data_ptr + patch table pointers
+render_parse_map_hdr:
         movea.l m1_map_ptr(pc),a0
         move.w  (a0)+,map_w_tiles
         move.w  (a0)+,map_h_tiles
         move.w  (a0)+,map_tile_cnt
         move.w  (a0)+,wall_patch_cnt
         move.w  (a0)+,door_patch_cnt
+        move.w  (a0)+,garage_patch_cnt
         move.l  a0,map_data_ptr
         move.w  map_w_tiles(pc),d0
         mulu.w  map_h_tiles(pc),d0
@@ -25,6 +25,16 @@ render_init_map:
         mulu.w  #6,d0
         adda.l  d0,a0
         move.l  a0,door_patch_ptr
+        move.w  door_patch_cnt(pc),d0
+        mulu.w  #6,d0
+        adda.l  d0,a0
+        move.l  a0,garage_patch_ptr
+        rts
+
+; Initialize tilemap pointers & draw full visible grid into BUF0 and BUF1
+render_init_map:
+        movem.l d0-d7/a0-a6,-(a7)
+        bsr.s   render_parse_map_hdr
 
         ; Clear dirty stacks & buffer flags
         clr.w   dirty_cnt
@@ -51,14 +61,14 @@ render_init_map:
         clr.w   door_opened
         move.b  #$ff,hud_dirty_flag
 
-        ; Draw initial view (cam_x=0, cam_y=CAM_Y_FIXED) into BUF1 then BUF0
+        ; Draw initial view (cam_x=0, cam_y=cam_y) into BUF1 then BUF0
         ; so back_buf_idx=0 and back_disp_addr points to BUF0 for initial frame!
         move.w  #0,d2
-        move.w  #CAM_Y_FIXED,d3
+        move.w  cam_y(pc),d3
         move.w  #1,back_buf_idx
         bsr.w   render_update_scroll
         move.w  #0,d2
-        move.w  #CAM_Y_FIXED,d3
+        move.w  cam_y(pc),d3
         move.w  #0,back_buf_idx
         bsr.w   render_update_scroll
         move.l  back_disp_addr(pc),front_disp_addr
@@ -78,6 +88,7 @@ blit_tile_xy:
         cmp.w   map_h_tiles(pc),d6
         bge.s   .bt_ret
 
+        moveq   #0,d0                   ; clear upper word BEFORE add.l d0,d0!
         move.w  d6,d0
         add.w   d0,d0
         lea     ty_mul_80(pc),a0
@@ -123,6 +134,7 @@ render_break_wall:
         subq.w  #1,d4
         movea.l wall_patch_ptr(pc),a3
         movea.l map_data_ptr(pc),a4
+        lea     wall_saved_tiles,a2
 .rbw_lp:
         move.w  (a3)+,d5                ; tx
         move.w  (a3)+,d6                ; ty
@@ -131,13 +143,112 @@ render_break_wall:
         mulu.w  map_w_tiles(pc),d0
         add.w   d5,d0
         add.l   d0,d0
+        move.w  (a4,d0.l),(a2)+         ; save original intact-wall tile!
         move.w  d7,(a4,d0.l)            ; patch live map!
         dbra    d4,.rbw_lp
 
-        ; Incremental patch on both BUF0 & BUF1 next render (12 tiles vs 336 -> ZERO hitch!)
+        ; Incremental patch on both BUF0 & BUF1 next render (<=18 tiles -> ZERO hitch!)
         move.w  #3,wall_dirty_mask
 .rbw_done:
         movem.l (a7)+,d0-d7/a0-a6
+        rts
+
+; Restore original intact Screen 4 brick wall tiles on Mission 1 restart
+render_repair_wall:
+        movem.l d0-d7/a0-a6,-(a7)
+        tst.w   wall_broken
+        beq.w   .rrw_done
+        clr.w   wall_broken
+
+        move.w  wall_patch_cnt(pc),d4
+        beq.w   .rrw_done
+        subq.w  #1,d4
+        movea.l wall_patch_ptr(pc),a3
+        movea.l map_data_ptr(pc),a4
+        lea     wall_saved_tiles,a2
+.rrw_lp:
+        move.w  (a3)+,d5                ; tx
+        move.w  (a3)+,d6                ; ty
+        addq.l  #2,a3                   ; skip broken tile_id
+        move.w  d6,d0
+        mulu.w  map_w_tiles(pc),d0
+        add.w   d5,d0
+        add.l   d0,d0
+        move.w  (a2)+,(a4,d0.l)         ; restore intact-wall tile!
+        dbra    d4,.rrw_lp
+
+        move.w  #3,wall_dirty_mask
+.rrw_done:
+        movem.l (a7)+,d0-d7/a0-a6
+        rts
+
+; Close Screen 1 corrugated steel garage shutter (pixel-masked tx=1..6, ty=7..11 = 30 tiles)
+render_close_garage:
+        movem.l d0-d7/a0-a6,-(a7)
+        tst.w   garage_closed_rows
+        bne.w   .rcg_done
+        tst.l   garage_patch_ptr
+        bne.s   .rcg_mp
+        bsr.w   render_parse_map_hdr
+.rcg_mp:
+        move.w  garage_patch_cnt(pc),d4
+        beq.w   .rcg_done
+        subq.w  #1,d4
+        movea.l garage_patch_ptr(pc),a3
+        movea.l map_data_ptr(pc),a4
+        lea     garage_saved_tiles,a2
+.rcg_lp:
+        move.w  (a3)+,d5                ; tx
+        move.w  (a3)+,d6                ; ty
+        move.w  (a3)+,d7                ; pixel-masked shutter tile_id
+        move.w  d6,d0
+        mulu.w  map_w_tiles(pc),d0
+        add.w   d5,d0
+        add.l   d0,d0
+        move.w  (a4,d0.l),(a2)+         ; save original open-garage tile!
+        move.w  d7,(a4,d0.l)
+        dbra    d4,.rcg_lp
+        move.w  #5,garage_closed_rows   ; 5 rows: ty = 7..11
+        move.w  #3,garage_dirty_mask
+.rcg_done:
+        movem.l (a7)+,d0-d7/a0-a6
+        rts
+
+; Roll the Screen 1 garage shutter UP by 1 tile row (ty=11 -> 10 -> 9 -> 8 -> 7)
+render_open_garage_step:
+        movem.l d0-d7/a0-a6,-(a7)
+        move.w  garage_closed_rows(pc),d3
+        beq.s   .ogs_done
+        subq.w  #1,d3
+        move.w  d3,garage_closed_rows
+        move.w  d3,d6
+        addi.w  #7,d6                   ; ty = 7 + row_idx
+        lea     garage_saved_tiles,a2
+        move.w  d3,d0
+        mulu.w  #12,d0                  ; 6 words/row = 12 B/row
+        adda.w  d0,a2
+        movea.l map_data_ptr(pc),a4
+        moveq   #1,d5                   ; tx = 1..6
+        moveq   #5,d4
+.ogs_c: move.w  d6,d0
+        mulu.w  map_w_tiles(pc),d0
+        add.w   d5,d0
+        add.l   d0,d0
+        move.w  (a2)+,(a4,d0.l)
+        addq.w  #1,d5
+        dbra    d4,.ogs_c
+        move.w  #3,garage_dirty_mask
+.ogs_done:
+        movem.l (a7)+,d0-d7/a0-a6
+        rts
+
+; Immediately finish opening the garage shutter (used when skipping intro!)
+render_open_garage_all:
+.oga:   tst.w   garage_closed_rows
+        beq.s   .oga_dn
+        bsr.s   render_open_garage_step
+        bra.s   .oga
+.oga_dn:
         rts
 
 ; Apply open-door tile patches (Wave 2 Linda doorway exit!) into map + both buffers
@@ -311,6 +422,9 @@ render_update_scroll:
         move.w  door_dirty_mask(pc),d6
         bclr    d7,d6
         move.w  d6,door_dirty_mask
+        move.w  garage_dirty_mask(pc),d6
+        bclr    d7,d6
+        move.w  d6,garage_dirty_mask
         lea     buf_hud_drawn(pc),a0
         clr.w   (a0,d1.w)
         lea     hud_dirty_cnt(pc),a0
@@ -366,11 +480,11 @@ render_update_scroll:
 .fin_w:
         move.w  wall_dirty_mask(pc),d1
         btst    d0,d1
-        beq.s   .fin_st
+        beq.s   .fin_g
         bclr    d0,d1
         move.w  d1,wall_dirty_mask
         move.w  wall_patch_cnt(pc),d3
-        beq.s   .fin_st
+        beq.s   .fin_g
         subq.w  #1,d3
         movea.l wall_patch_ptr(pc),a3
 .fin_wl:
@@ -387,6 +501,27 @@ render_update_scroll:
         movem.w (a7)+,d0/d3-d4
 .fin_wn:
         dbra    d3,.fin_wl
+.fin_g:
+        move.w  garage_dirty_mask(pc),d1
+        btst    d0,d1
+        beq.s   .fin_st
+        bclr    d0,d1
+        move.w  d1,garage_dirty_mask
+        cmpi.w  #6,d4                   ; only blit if Screen 1 garage is on screen!
+        bgt.s   .fin_st
+        moveq   #7,d6
+        moveq   #4,d3                   ; 5 rows: ty = 7..11
+.fin_gr:
+        moveq   #1,d5
+        moveq   #5,d7                   ; 6 cols: tx = 1..6
+.fin_gc:
+        movem.w d0/d3-d7,-(a7)
+        bsr.w   blit_tile_xy
+        movem.w (a7)+,d0/d3-d7
+        addq.w  #1,d5
+        dbra    d7,.fin_gc
+        addq.w  #1,d6
+        dbra    d3,.fin_gr
 .fin_st:
         move.w  back_buf_idx(pc),d1
         add.w   d1,d1
@@ -1566,7 +1701,7 @@ hud_draw_char:
         adda.w  d0,a0
 
         movea.l hud_cur_ptr(pc),a1
-        mulu.w  #160,d2
+        mulu.w  hud_row_stride(pc),d2
         adda.w  d2,a1
         move.w  d1,d4
         lsr.w   #1,d4
@@ -1607,7 +1742,7 @@ hud_draw_char:
         btst    #3,d3
         beq.s   .pn
         or.b    d0,6(a1)
-.pn:    lea     160(a1),a1
+.pn:    adda.w  hud_row_stride(pc),a1
         dbra    d4,.hc_lp
 .hc_ret:
         movem.l (a7)+,d0-d6/a0-a2
@@ -1782,6 +1917,7 @@ hud_refresh:
         beq.w   .hr_done
         clr.b   hud_dirty_flag
         movem.l d0-d5/a0-a1,-(a7)
+        move.w  #160,hud_row_stride
 
         ; Keep HI updated live (starts at 20000 like exact 1987 arcade!)
         move.l  p1_score(pc),d0
@@ -1852,23 +1988,9 @@ hud_refresh:
         bsr.w   hud_draw_num
 
         cmpi.w  #MODE_CLEAR,game_mode
-        bne.s   .hr_tgo
-        lea     str_clear(pc),a0
-        moveq   #26,d1
-        moveq   #8,d2
-        moveq   #14,d3
-        bsr.w   hud_draw_str
-        bra.s   .hr_bot
-.hr_tgo:
+        beq.s   .hr_bot                 ; banner displays MISSION 1 CLEAR! cleanly centered
         cmpi.w  #MODE_GAMEOVER,game_mode
-        bne.s   .hr_ins
-        lea     str_over(pc),a0
-        moveq   #26,d1
-        moveq   #8,d2
-        moveq   #9,d3
-        bsr.w   hud_draw_str
-        bra.s   .hr_bot
-.hr_ins:
+        beq.s   .hr_bot                 ; banner displays GAME OVER cleanly centered
         lea     str_insert(pc),a0
         moveq   #26,d1
         moveq   #8,d2
@@ -1976,4 +2098,136 @@ str_insert:  dc.b    "INSERT COIN",0
 str_credit:  dc.b    "CREDIT",0
 str_clear:   dc.b    "MISSION 1 CLEAR!",0
 str_over:    dc.b    "GAME OVER - FIRE",0
+str_bn_m1:   dc.b    "MISSION  1",0
+str_bn_rdy:  dc.b    "GET READY!",0
+str_bn_bon:  dc.b    "BONUS POINT 3000",0
+str_bn_tbon: dc.b    "TIME BONUS",0
+str_bn_go:   dc.b    "GAME  OVER",0
+str_bn_sc:   dc.b    "SCORE",0
+str_bn_prs:  dc.b    "PRESS START/FIRE",0
              even
+
+; Render centered 160x32 opaque framed arcade banner (BANNER_MISSION1 / CLEAR / GAMEOVER)
+; Automatically saves bg onto dstack0/1 so render_restore_dirty restores cleanly next frame!
+render_draw_banner:
+        move.w  banner_type(pc),d0
+        beq.w   .rdb_ret
+        movem.l d0-d5/a0-a1/a4,-(a7)
+
+        ; 1. Clear 2,560 B banner buffer (solid black interior, color 0)
+        movea.l banner_buf_ptr(pc),a0
+        move.w  #(BANNER_BYTES/4)-1,d1
+.rdb_c: clr.l   (a0)+
+        dbra    d1,.rdb_c
+
+        ; 2. Crisp 1-px white border (color 2 -> plane 1 = byte offset +2 in each 8B word group)
+        movea.l banner_buf_ptr(pc),a0
+        moveq   #9,d1
+.rdb_t: move.w  #$ffff,2(a0)            ; top border (y=0)
+        addq.l  #8,a0
+        dbra    d1,.rdb_t
+        movea.l banner_buf_ptr(pc),a0
+        adda.w  #31*80,a0
+        moveq   #9,d1
+.rdb_b: move.w  #$ffff,2(a0)            ; bottom border (y=31)
+        addq.l  #8,a0
+        dbra    d1,.rdb_b
+        movea.l banner_buf_ptr(pc),a0
+        adda.w  #80,a0
+        moveq   #29,d1
+.rdb_s: move.w  #$8000,2(a0)            ; left border
+        move.w  #$0001,74(a0)           ; right border (9*8+2)
+        lea     80(a0),a0
+        dbra    d1,.rdb_s
+
+        ; 3. Draw text using shared 8x8 arcade font with row_stride=80!
+        move.l  banner_buf_ptr(pc),hud_cur_ptr
+        move.w  #80,hud_row_stride
+
+        cmpi.w  #BANNER_MISSION1,d0
+        bne.s   .rdb_cl
+        lea     str_bn_m1(pc),a0
+        moveq   #5,d1
+        moveq   #6,d2
+        moveq   #8,d3                   ; gold
+        bsr.w   hud_draw_str
+        lea     str_bn_rdy(pc),a0
+        moveq   #5,d1
+        moveq   #18,d2
+        moveq   #2,d3                   ; white
+        bsr.w   hud_draw_str
+        bra.w   .rdb_blit
+
+.rdb_cl:
+        cmpi.w  #BANNER_CLEAR,d0
+        bne.s   .rdb_go
+        lea     str_clear(pc),a0
+        moveq   #2,d1
+        moveq   #3,d2
+        moveq   #14,d3                  ; green
+        bsr.w   hud_draw_str
+        lea     str_bn_bon(pc),a0
+        moveq   #2,d1
+        moveq   #12,d2
+        moveq   #8,d3                   ; gold
+        bsr.w   hud_draw_str
+        tst.w   clear_tally_done
+        bne.s   .rdb_cp
+        lea     str_bn_tbon(pc),a0
+        moveq   #3,d1
+        moveq   #21,d2
+        moveq   #2,d3
+        bsr.w   hud_draw_str
+        moveq   #0,d0
+        move.w  mission_time(pc),d0
+        moveq   #14,d1
+        moveq   #21,d2
+        moveq   #13,d3                  ; cyan time remaining
+        moveq   #2,d4
+        bsr.w   hud_draw_num
+        bra.s   .rdb_blit
+.rdb_cp:
+        lea     str_bn_prs(pc),a0
+        moveq   #2,d1
+        moveq   #21,d2
+        moveq   #13,d3
+        bsr.w   hud_draw_str
+        bra.s   .rdb_blit
+
+.rdb_go:
+        lea     str_bn_go(pc),a0
+        moveq   #5,d1
+        moveq   #3,d2
+        moveq   #9,d3                   ; crimson
+        bsr.w   hud_draw_str
+        lea     str_bn_sc(pc),a0
+        moveq   #4,d1
+        moveq   #12,d2
+        moveq   #2,d3
+        bsr.w   hud_draw_str
+        move.l  p1_score(pc),d0
+        moveq   #10,d1
+        moveq   #12,d2
+        moveq   #2,d3
+        moveq   #6,d4
+        bsr.w   hud_draw_num
+        lea     str_bn_prs(pc),a0
+        moveq   #2,d1
+        moveq   #21,d2
+        moveq   #8,d3
+        bsr.w   hud_draw_str
+
+.rdb_blit:
+        move.w  #160,hud_row_stride
+        moveq   #80,d0                  ; centered X on 320px playfield
+        moveq   #76,d1                  ; centered Y on 200px playfield
+        moveq   #BANNER_W_WORDS,d2
+        moveq   #BANNER_H,d3
+        moveq   #BANNER_W_WORDS,d4
+        moveq   #$000f,d5
+        movea.l banner_buf_ptr(pc),a0
+        suba.l  a4,a4                   ; opaque (ZERO mask pass, <=176 words/slice!)
+        bsr.w   draw_raw_masked
+        movem.l (a7)+,d0-d5/a0-a1/a4
+.rdb_ret:
+        rts

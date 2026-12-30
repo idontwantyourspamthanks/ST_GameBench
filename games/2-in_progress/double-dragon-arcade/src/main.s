@@ -43,6 +43,9 @@ start:
         move.l  #HUD_MASK_BYTES,d0
         bsr.w   alloc_mem
         move.l  d0,hud_bot_mask_ptr
+        move.l  #BANNER_BYTES,d0
+        bsr.w   alloc_mem
+        move.l  d0,banner_buf_ptr
         move.l  #SAVE_SIZE,d0
         bsr.w   alloc_mem
         move.l  d0,save0_ptr
@@ -94,17 +97,25 @@ start:
         lea     fn_pal(pc),a0
         bsr.w   load_file
         beq.w   err_exit
+        move.l  d0,-(a7)                ; save temp M1_PAL.BIN ptr for Mfree
         movea.l d0,a0
         lea     hud_pal(pc),a1
         moveq   #15,d1
 .cp_p:  move.l  (a0)+,(a1)+             ; copies both hud_pal (32B) & m1_pal (32B)
         dbra    d1,.cp_p
+        move.l  (a7)+,d0
+        bsr.w   free_mem
 
         lea     fn_title(pc),a0
         bsr.w   load_file
         beq.w   err_exit
-        addi.l  #32,d0                  ; skip 32-byte palette header
-        move.l  d0,-(a7)                ; preserve across GEMDOS Malloc!
+        move.l  d0,-(a7)                ; save temp TITLE.BIN ptr for Mfree
+        movea.l d0,a0
+        lea     title_pal(pc),a1
+        moveq   #7,d1
+.cp_tp: move.l  (a0)+,(a1)+             ; copy dedicated 32-byte Technos TITLE_PAL!
+        dbra    d1,.cp_tp
+        move.l  a0,-(a7)                ; preserve screen data ptr across GEMDOS Malloc!
         move.l  #32000+256,d0
         bsr.w   alloc_256
         move.l  d0,title_scr_ptr
@@ -113,6 +124,8 @@ start:
         move.w  #7999,d1
 .cp_t:  move.l  (a0)+,(a1)+
         dbra    d1,.cp_t
+        move.l  (a7)+,d0                ; reclaim 32,032 B temp TITLE.BIN before loading audio!
+        bsr.w   free_mem
 
         lea     fn_mus(pc),a0
         bsr.w   load_file
@@ -171,6 +184,16 @@ alloc_mem:
         trap    #1
         addq.l  #6,a7
         rts
+
+; Free block d0.l via GEMDOS Mfree (preserves non-scratch regs)
+free_mem:
+        tst.l   d0
+        beq.s   .fm_r
+        move.l  d0,-(a7)
+        move.w  #$49,-(a7)
+        trap    #1
+        addq.l  #6,a7
+.fm_r:  rts
 
 ; Allocate 256-byte aligned buffer (for Atari ST video address!)
 alloc_256:
@@ -293,6 +316,7 @@ dbg_sfx_cnt:   dc.w 0                   ; +56
 
 hud_pal:        dcb.w 16,0
 m1_pal:         dcb.w 16,0
+title_pal:      dcb.w 16,0
 buf_ptrs:       dc.l 0,0
 sbuf_ptrs:      dc.l 0,0
 dstack_ptrs:    dc.l dstack0,dstack1
@@ -330,6 +354,8 @@ flip_armed:     dc.w 0
 flip_win_closed: dc.w 0
 wall_dirty_mask: dc.w 0
 door_dirty_mask: dc.w 0
+garage_dirty_mask: dc.w 0
+garage_closed_rows: dc.w 0
 back_buf_idx:   dc.w 0
 back_disp_addr: dc.l 0
 front_disp_addr: dc.l 0
@@ -352,6 +378,8 @@ hud_buf_ptr:      dc.l 0
 hud_top_mask_ptr: dc.l 0
 hud_bot_ptr:      dc.l 0
 hud_bot_mask_ptr: dc.l 0
+banner_buf_ptr: dc.l 0
+hud_row_stride: dc.w 160
 hud_cur_ptr:      dc.l 0
 save0_ptr:      dc.l 0
 save1_ptr:      dc.l 0
@@ -368,9 +396,11 @@ map_h_tiles:    dc.w 0
 map_tile_cnt:   dc.w 0
 wall_patch_cnt: dc.w 0
 door_patch_cnt: dc.w 0
+garage_patch_cnt: dc.w 0
 map_data_ptr:   dc.l 0
 wall_patch_ptr: dc.l 0
 door_patch_ptr: dc.l 0
+garage_patch_ptr: dc.l 0
 wall_broken:    dc.w 0
 door_opened:    dc.w 0
 cur_view_x:     dc.w 0
@@ -429,12 +459,15 @@ cam_y:          dc.w 0
 cam_lock_x:     dc.w 0
 wave_idx:       dc.w 0
 wave_active:    dc.w 0
+w4_boss_pending: dc.w 0
 mission_time:   dc.w 99
 time_tick:      dc.w 50
 hitstop_frames: dc.w 0
 
 p1_x:           dc.w 0
 p1_y:           dc.w 0
+p1_sub_x:       dc.w 0
+p1_sub_y:       dc.w 0
 p1_z:           dc.w 0
 p1_vx:          dc.w 0
 p1_vz:          dc.w 0
@@ -447,6 +480,7 @@ p1_combo:       dc.w 0
 p1_kick_combo:  dc.w 0
 p1_knee_cnt:    dc.w 0
 p1_grab_slot:   dc.w -1
+p1_pick_slot:   dc.w -1                 ; target weapons[] slot during PST_PICKUP (-1=none)
 p1_invuln:      dc.w 0
 p1_swing_id:    dc.w 0
 p1_turn_grace:  dc.w 0
@@ -458,6 +492,13 @@ p1_on_ledge:    dc.w 0
 p1_weapon:      dc.w 0
 p1_weapon_uses: dc.w 0
 door_anim_timer: dc.w 0
+wall_anim_timer: dc.w 0
+intro_timer:    dc.w 0
+banner_type:    dc.w 0
+banner_timer:   dc.w 0
+end_timer:      dc.w 0
+clear_tally_done: dc.w 0
+wp_grav_tick:   dc.w 0
 p1_score:       dc.l 0
 hi_score:       dc.l 20000
 p1_lives:       dc.w 2
@@ -473,5 +514,8 @@ hud_dstack0:    ds.b 16*12
 hud_dstack1:    ds.b 16*12
 sprq_buf:       ds.b SPRQ_MAX*8
 enemies:        ds.b MAX_ENEMIES*EN_SIZE
+en_seek_wpn:    ds.w MAX_ENEMIES        ; target weapons[] slot during AI Mode 3 (-1=none)
 weapons:        ds.b MAX_WEAPONS*WP_SIZE
 door_saved_tiles: ds.w 16
+wall_saved_tiles: ds.w 24
+garage_saved_tiles: ds.w 30

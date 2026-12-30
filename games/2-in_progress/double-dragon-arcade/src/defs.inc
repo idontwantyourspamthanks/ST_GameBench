@@ -64,6 +64,16 @@ MODE_TITLE      equ     0
 MODE_PLAY       equ     1
 MODE_CLEAR      equ     2
 MODE_GAMEOVER   equ     3
+MODE_INTRO      equ     4
+
+; --- Framed Arcade Center Banner (160x32 opaque, <=352 words skewed = <=0.352 ms!) ---
+BANNER_W_WORDS  equ     10
+BANNER_H        equ     32
+BANNER_BYTES    equ     BANNER_W_WORDS*8*BANNER_H
+BANNER_NONE     equ     0
+BANNER_MISSION1 equ     1
+BANNER_CLEAR    equ     2
+BANNER_GAMEOVER equ     3
 
 ; --- Input Bits ---
 DIR_UP          equ     0
@@ -104,11 +114,16 @@ PST_LYING       equ     12
 PST_GETUP       equ     13
 PST_HEADBUTT    equ     14
 PST_CLIMB       equ     15
+PST_LIFT        equ     16
+PST_TOSS        equ     17
+PST_PICKUP      equ     18              ; 8-tick kneel crouch pickup (f16) for Bat/Whip/Knife
 
 ; --- Weapons ---
 WPN_NONE        equ     0
 WPN_BAT         equ     1
 WPN_WHIP        equ     2
+WPN_BARREL      equ     3
+WPN_KNIFE       equ     4
 
 ; --- Mission 1 Ladders & Upper Concrete Roof Ledge ---
 LAD1_X          equ     523
@@ -119,20 +134,25 @@ LEDGE_MIN_Y     equ     76
 LEDGE_MAX_Y     equ     94
 LEDGE_EXIT_Y    equ     184
 
-; --- Ground Weapon Struct (12 bytes x 2 slots) ---
-WP_ACTIVE       equ     0               ; .w
+; --- Ground Weapon / Prop Struct (16 bytes x 4 slots) ---
+WP_ACTIVE       equ     0               ; .w (0=free, 1=pickup, 2=player-thrown, 3=enemy-thrown)
 WP_TYPE         equ     2               ; .w (WPN_*)
 WP_X            equ     4               ; .w
 WP_Y            equ     6               ; .w
 WP_USES         equ     8               ; .w
-WP_SIZE         equ     12
-MAX_WEAPONS     equ     2
+WP_Z            equ     10              ; .w
+WP_VX           equ     12              ; .w
+WP_VZ           equ     14              ; .w
+WP_SIZE         equ     16
+MAX_WEAPONS     equ     4
 
 ; --- Enemy Types ---
 ETYPE_WILLIAMS  equ     0
 ETYPE_ROPER     equ     1
 ETYPE_LINDA     equ     2
 ETYPE_ABOBO     equ     3
+ETYPE_ROPER_BLK equ     4
+ETYPE_ABOBO_BLK equ     5
 
 ; --- Enemy States ---
 EST_IDLE        equ     0
@@ -148,6 +168,11 @@ EST_LYING       equ     9
 EST_GETUP       equ     10
 EST_DEAD        equ     11
 EST_DOOR_EXIT   equ     12              ; Stepping straight out of open Screen 4 doorway!
+EST_CLIMB       equ     13              ; Climbing Screen 4 ladders to pursue Billy on roof!
+EST_WALL_EXIT   equ     14              ; Bursting straight south out of Wave 3 broken wall!
+EST_JUMPKICK    equ     15              ; Mid-range airborne flying jump kick (Williams/Roper)!
+EST_PICKUP      equ     16              ; 8-tick kneel crouch pickup (f16) for Bat/Knife/Whip
+EST_LIFT        equ     17              ; 12-tick 3-frame heavy lift (f71->f72->f74) for Oil Drum
 
 ; --- Enemy Struct (48 bytes x 4 slots) ---
 EN_ACTIVE       equ     0               ; .w (0=free, 1=active)
@@ -169,8 +194,22 @@ EN_FLASH        equ     30              ; .w (blink timer on lying/death)
 EN_HIT_ID       equ     32              ; .w (prevents multi-hit same swing)
 EN_AI_PHASE     equ     34              ; .w (flanking offset seed)
 EN_WEAPON       equ     36              ; .w (WPN_NONE / WPN_WHIP — cleared on drop!)
+EN_ATK_TYPE     equ     38              ; .w (EATK_PUNCH / EATK_KICK / EATK_SHOVE)
+EN_SUB_X        equ     40              ; .w (8.8 fixed-point X subpixel accumulator)
+EN_SUB_Y        equ     42              ; .w (8.8 fixed-point Y subpixel accumulator)
+EN_AI_TIMER     equ     44              ; .w (flank-switch countdown timer)
+EN_ON_LEDGE     equ     46              ; .w (0=street, 1=upper concrete roof ledge)
 EN_SIZE         equ     48
 MAX_ENEMIES     equ     4
+
+EATK_PUNCH      equ     0
+EATK_KICK       equ     1
+EATK_SHOVE      equ     2
+EATK_KNIFE      equ     3
+EATK_PUNCH2     equ     4
+EATK_UPPER      equ     5
+EATK_BAT        equ     6
+EATK_BARREL     equ     7
 
 ; --- SFX Indices in ARC_SFX.BIN ('DDSX', 0..12 — exact 21j-0-1 $8966 arcade commands!) ---
 SFX_DEATH_M     equ     0               ; cmd $98 (ADP #24): Male death scream ("AARGH!") [prio 1]

@@ -34,6 +34,7 @@ PST_JUMP, PST_JUMPKICK, PST_GRAB, PST_KNEE, PST_THROW = 5, 6, 7, 8, 9
 PST_HEADBUTT = 14
 PST_CLIMB = 15
 EST_STUNNED, EST_HELD, EST_THROWN = 5, 6, 7
+MODE_TITLE, MODE_PLAY, MODE_CLEAR, MODE_GAMEOVER, MODE_INTRO = 0, 1, 2, 3, 4
 
 
 def parse_prg_symbols(prg_path: Path) -> dict[str, int]:
@@ -268,6 +269,7 @@ def main() -> None:
     cam_lock_sym = syms.get("cam_lock_x")
     wave_idx_sym = syms.get("wave_idx")
     wave_act_sym = syms.get("wave_active")
+    w4_boss_pending_sym = syms.get("w4_boss_pending")
     p1_x_sym = syms.get("p1_x")
     p1_y_sym = syms.get("p1_y")
     p1_z_sym = syms.get("p1_z")
@@ -282,6 +284,14 @@ def main() -> None:
     door_anim_sym = syms.get("door_anim_timer")
     weapons_sym = syms.get("weapons")
     game_paused_sym = syms.get("game_paused")
+    garage_closed_sym = syms.get("garage_closed_rows")
+    intro_timer_sym = syms.get("intro_timer")
+    banner_type_sym = syms.get("banner_type")
+    banner_timer_sym = syms.get("banner_timer")
+    mission_time_sym = syms.get("mission_time")
+    game_mode_sym = syms.get("game_mode")
+    end_timer_sym = syms.get("end_timer")
+    hud_dirty_sym = syms.get("hud_dirty_flag")
 
     h = Hatari(
         game_dir=GAME,
@@ -316,19 +326,88 @@ def main() -> None:
         assert t["dma_song"] == 0, f"Expected Title song 0 (cmd $01 Main Theme), got {t['dma_song']}"
         assert tacr == 0, f"Expected Timer A off (tacr==0), got {tacr}"
 
-        # 2. Start Mission 1
+        # 2. Start Opening Garage/Marian Cutscene (MODE_INTRO = 4)!
         tap(h, "space", hold=0.18)
         deadline = time.monotonic() + 8.0
+        d = read_dbg(h, dbg_addr)
         while time.monotonic() < deadline:
             d = read_dbg(h, dbg_addr)
-            if d["mode"] == 1:
+            if d["mode"] in (MODE_INTRO, MODE_PLAY):
                 break
             tap(h, "space", hold=0.15)
             time.sleep(0.2)
-        time.sleep(0.9)
+        if d["mode"] == MODE_INTRO:
+            gc_val = (
+                struct.unpack(">H", dump_bytes(h, base_delta + garage_closed_sym, 2, wait=0.12))[0]
+                if (base_delta is not None and garage_closed_sym is not None)
+                else -1
+            )
+            print(f"INTRO START: mode={d['mode']} garage_closed_rows={gc_val} song={d['dma_song']}")
+            assert gc_val == 5 or gc_val == -1, f"Expected shutter closed (5 rows) in intro, got {gc_val}"
+            assert d["dma_song"] == 0, f"Expected Main Theme song 0 during intro, got {d['dma_song']}"
+            # Wait until ~1.3s into intro (Williams punching/approaching Marian with Roper & closed shutter!)
+            time.sleep(1.30)
+            shot_intro = OUT / "00b_intro_kidnap.png"
+            h.shot(str(shot_intro))
+            from PIL import Image as _Img
+            im_in = _Img.open(shot_intro).convert("RGB")
+            px_lrail_in = im_in.getpixel((96 + 21 * 2, 58 + (120 - 56) * 2))
+            px_rrail_in = im_in.getpixel((96 + 106 * 2, 58 + (120 - 56) * 2))
+            px_bot_in = im_in.getpixel((96 + 64 * 2, 58 + (178 - 56) * 2))
+            print(f"INTRO SHUTTER PIXELS: lrail={px_lrail_in} rrail={px_rrail_in} bot_interior={px_bot_in}")
+            assert px_lrail_in[0] > 100 and px_lrail_in[1] > 100, f"Left rail corrupted in closed shutter! {px_lrail_in}"
+            assert px_rrail_in[1] > 50, f"Right rail corrupted in closed shutter! {px_rrail_in}"
+            assert max(px_bot_in) > 40 and not (px_bot_in[0] > 180 and px_bot_in[2] < 60), f"Shutter bottom does not cover car! {px_bot_in}"
+            metrics["intro"] = {"mode": d["mode"], "garage_closed_rows": gc_val, "song": d["dma_song"]}
+            # Wait for the shutter to actually finish rolling open (intro_timer >= 225 -> garage_closed_rows == 0)
+            if base_delta is not None and garage_closed_sym is not None:
+                t_op = time.monotonic() + 5.5
+                while time.monotonic() < t_op:
+                    gc_now = struct.unpack(">H", dump_bytes(h, base_delta + garage_closed_sym, 2, wait=0.10))[0]
+                    d_now = read_dbg(h, dbg_addr, wait=0.06)
+                    if gc_now == 0 or d_now["mode"] == MODE_PLAY:
+                        break
+                    time.sleep(0.10)
+            # Skip remainder (if still in Billy walk-out) cleanly via Space -> MODE_PLAY!
+            t_pl = time.monotonic() + 6.0
+            while time.monotonic() < t_pl:
+                d = read_dbg(h, dbg_addr)
+                if d["mode"] == MODE_PLAY:
+                    break
+                tap(h, "space", hold=0.14)
+                time.sleep(0.15)
+            assert d["mode"] == MODE_PLAY, f"Expected MODE_PLAY(1) after intro, got {d['mode']}"
+            gc_after = (
+                struct.unpack(">H", dump_bytes(h, base_delta + garage_closed_sym, 2, wait=0.12))[0]
+                if (base_delta is not None and garage_closed_sym is not None)
+                else -1
+            )
+            assert gc_after <= 0, f"Expected shutter open (0 rows) after intro, got {gc_after}"
+            time.sleep(0.20)
+            h.shot(str(OUT / "00c_mission1_banner.png"))
+            # Wait for 1.5s "MISSION 1 / GET READY!" banner to expire before fps_idle & 01_m1_garage!
+            if base_delta is not None and banner_timer_sym is not None:
+                tb = time.monotonic() + 3.0
+                while time.monotonic() < tb:
+                    bt = struct.unpack(">H", dump_bytes(h, base_delta + banner_timer_sym, 2, wait=0.10))[0]
+                    if bt == 0:
+                        break
+                    time.sleep(0.12)
+            else:
+                time.sleep(1.6)
+        else:
+            time.sleep(0.9)
         fps_idle, d_i0, d_i1 = measure_fps(h, dbg_addr, seconds=1.6)
         shot_m1 = OUT / "01_m1_garage.png"
         h.shot(str(shot_m1))
+        # Verify open garage left & right green rails at (tx=1, ty=7) have NO black-box corruption!
+        from PIL import Image as _Img2
+        im_m1 = _Img2.open(shot_m1).convert("RGB")
+        px_lrail_op = im_m1.getpixel((96 + 21 * 2, 58 + (120 - 56) * 2))
+        px_rrail_op = im_m1.getpixel((96 + 106 * 2, 58 + (120 - 56) * 2))
+        print(f"OPEN GARAGE RAILS: lrail={px_lrail_op} rrail={px_rrail_op}")
+        assert px_lrail_op[0] > 100 and px_lrail_op[1] > 100, f"Black box / corrupt left rail after opening garage! {px_lrail_op}"
+        assert px_rrail_op[1] > 50, f"Corrupt right rail after opening garage! {px_rrail_op}"
         hud_info = check_hud_band(shot_m1)
         metrics["m1_start"] = d_i1
         metrics["fps_idle"] = fps_idle
@@ -344,14 +423,14 @@ def main() -> None:
         assert hud_info["hud_nonblack_ratio"] > 0.50, f"Top band has black bar instead of overlaid HUD: {hud_info}"
         assert hud_info["bot_hud_nonblack_ratio"] > 0.50, f"Bottom band has black bar instead of overlaid HUD: {hud_info}"
 
-        # 3. Scroll FPS + Constant Walk Speed test (hold Right across 50/25 fps transitions!)
-        # Verify fixed-timestep 50 Hz VBL accumulator keeps dx/VBL locked at ~2.00 px/VBL!
+        # 3. Scroll FPS + Constant Arcade Walk Speed test (1.50 px/VBL = 75 px/s!)
+        # Verify fixed-timestep 50 Hz VBL accumulator keeps dx/VBL locked at ~1.50 px/VBL!
         ws_samples = []
         key_down(h, "Right")
         try:
             time.sleep(0.15)  # let IKBD register keydown before sampling steady-state walk
             ws_samples.append(read_dbg(h, dbg_addr))
-            for _ in range(3):
+            for _ in range(4):
                 time.sleep(0.32)
                 ws_samples.append(read_dbg(h, dbg_addr))
         finally:
@@ -372,9 +451,10 @@ def main() -> None:
         print(f"SCROLL: cam_x {d_s0['cam_x']} -> {d_s1['cam_x']} (dx={scroll_dx}) fps_scroll={fps_scroll} px/vbl={ws_rates}")
         assert scroll_dx > 20, f"Expected camera to scroll right, dx={scroll_dx}"
         assert len(ws_rates) >= 2, f"Expected >=2 pre-wave walk speed slices, got {ws_rates}"
-        assert min(ws_rates) >= 1.65 and max(ws_rates) <= 2.35, f"Walk speed unstable across FPS changes! px/vbl={ws_rates}"
+        assert min(ws_rates) >= 1.20 and max(ws_rates) <= 1.80, f"Walk speed unstable or off-arcade! px/vbl={ws_rates}"
 
-        # Vertical scroll: walk Billy Up then Down and verify cam_y tracks smoothly!
+        # Street curb clamp: on Screens 1/2 (x<476), holding Up MUST clamp at cobblestone curb (y>=192)
+        # while keeping cam_y rock-solid at 56 so bottom HUD never covers the street or baseball bat!
         key_down(h, "Up")
         time.sleep(1.3)
         key_up(h, "Up")
@@ -383,21 +463,21 @@ def main() -> None:
         time.sleep(1.5)
         key_up(h, "Down")
         d_dn = read_dbg(h, dbg_addr)
-        vscroll_dy = d_dn["cam_y"] - d_up["cam_y"]
-        metrics["vscroll"] = {"cam_y_up": d_up["cam_y"], "cam_y_dn": d_dn["cam_y"], "dy": vscroll_dy}
-        print(f"VSCROLL: cam_y up={d_up['cam_y']} -> dn={d_dn['cam_y']} (dy={vscroll_dy})")
-        assert vscroll_dy >= 10, f"Expected vertical camera scroll >= 10 px, got {vscroll_dy}"
+        metrics["street_curb"] = {"p1_y_up": d_up["p1_y"], "cam_y_up": d_up["cam_y"], "p1_y_dn": d_dn["p1_y"], "cam_y_dn": d_dn["cam_y"]}
+        print(f"STREET CURB: up=(y={d_up['p1_y']},cam_y={d_up['cam_y']}) -> dn=(y={d_dn['p1_y']},cam_y={d_dn['cam_y']})")
+        assert d_up["p1_y"] >= 192, f"Billy walked onto stone wall/door on Screen 1/2! p1_y={d_up['p1_y']}"
+        assert d_up["cam_y"] == 56 and d_dn["cam_y"] == 56, f"Expected cam_y=56 locked on Screen 1/2 street, got up={d_up['cam_y']} dn={d_dn['cam_y']}"
 
         # Horizontal 16-px boundary continuity check (zero 16-px jump!)
         scroll_check: list[dict] = []
         if base_delta is not None and all(v is not None for v in (cam_x_sym, wave_act_sym, p1_x_sym, p1_y_sym)):
             from PIL import Image
             # Check blue skyline left edge across cam_x = [0, 8, 15, 16, 17, 31, 32, 33]
-            # Place Billy at p1_y=180 so cam_y settles at 20 (bright blue sky at ST y=24 -> world Y=44!)
-            write_w(h, base_delta + p1_y_sym, 180)
+            # Place Billy at p1_y=200 so cam_y stays rock-solid at 56 (bright blue sky at ST y=20 -> world Y=76!)
+            write_w(h, base_delta + p1_y_sym, 200)
             t_y = time.monotonic() + 2.0
             while time.monotonic() < t_y:
-                if read_dbg(h, dbg_addr)["cam_y"] == 20:
+                if read_dbg(h, dbg_addr)["cam_y"] == 56:
                     break
                 time.sleep(0.05)
             # Pre-warp once to cam_x=0 and let both 16x21 recenter buffers and SDL settle
@@ -407,7 +487,7 @@ def main() -> None:
             f0 = None
             while time.monotonic() < t_pre:
                 sd = read_dbg(h, dbg_addr)
-                if sd["cam_x"] == 0 and sd["cam_y"] == 20:
+                if sd["cam_x"] == 0 and sd["cam_y"] == 56:
                     if f0 is None:
                         f0 = sd["frame_cnt"]
                     elif sd["frame_cnt"] - f0 >= 10:
@@ -424,7 +504,7 @@ def main() -> None:
                 sd = None
                 while time.monotonic() < t_w:
                     sd = read_dbg(h, dbg_addr)
-                    if sd["cam_x"] == cx and sd["cam_y"] == 20:
+                    if sd["cam_x"] == cx and sd["cam_y"] == 56:
                         if f0 is None:
                             f0 = sd["frame_cnt"]
                         elif sd["frame_cnt"] - f0 >= 6:
@@ -436,11 +516,11 @@ def main() -> None:
                 sp = OUT / "_tmp_hcheck.png"
                 h.shot(str(sp))
                 im = Image.open(sp).convert("RGB")
-                # Locate blue skyline edge on ST y=24 (world Y=44, solid blue sky below top HUD!)
+                # Locate blue skyline edge on ST y=20 (world Y=76, bright blue sky below top HUD!)
                 bxs = [
                     sx for sx in range(200, 320)
-                    if im.getpixel((96 + sx * 2, 58 + 24 * 2))[2] > 160
-                    and im.getpixel((96 + sx * 2, 58 + 24 * 2))[0] < 80
+                    if im.getpixel((96 + sx * 2, 58 + 20 * 2))[2] > 160
+                    and im.getpixel((96 + sx * 2, 58 + 20 * 2))[0] < 80
                 ]
                 wx = (bxs[0] + cx) if bxs else -1
                 if wx != 256:
@@ -643,14 +723,24 @@ def main() -> None:
 
             if not grabbed:
                 # Deterministic fallback ONLY for screenshot verification if bot timing missed
+                if game_paused_sym is not None:
+                    write_w(h, base_delta + game_paused_sym, 1)
                 ens = [e for e in read_enemies(h, e_addr) if e["active"]]
                 if ens:
                     t0 = ens[0]
                     s = read_dbg(h, dbg_addr)
+                    write_w(h, base_delta + p1_state_sym, PST_IDLE)
+                    write_w(h, base_delta + p1_x_sym, s["p1_x"])
+                    write_w(h, base_delta + p1_y_sym, s["p1_y"])
+                    if p1_facing_sym is not None:
+                        write_w(h, base_delta + p1_facing_sym, 0)
                     write_w(h, t0["addr"] + 4, s["p1_x"] + 20)
                     write_w(h, t0["addr"] + 6, s["p1_y"])
+                    write_w(h, t0["addr"] + 8, 0)
                     write_w(h, t0["addr"] + 18, EST_STUNNED)
                     write_w(h, t0["addr"] + 22, 120)
+                    if game_paused_sym is not None:
+                        write_w(h, base_delta + game_paused_sym, 0)
                     key_down(h, "Right")
                     time.sleep(0.28)
                     key_up(h, "Right")
@@ -658,6 +748,7 @@ def main() -> None:
                     if s2["p1_st"] == PST_GRAB:
                         grabbed = True
                         h.shot(str(OUT / "03_hair_grab.png"))
+                        assert s2["p1_y"] >= 192, f"Hair grab occurred above cobblestone street! p1_y={s2['p1_y']}"
                     metrics["grab_assist"] = True
 
             if grabbed:
@@ -692,6 +783,177 @@ def main() -> None:
         metrics["grabbed"] = grabbed
         metrics["threw"] = threw
         print(f"GRAB/THROW: grabbed={grabbed} threw={threw} assist={metrics.get('grab_assist', False)}")
+
+        # Clean 1v1 hair-grab visual captures on cobblestone street (no bystander interrupting!)
+        if base_delta is not None and all(v is not None for v in (enemies_sym, cam_x_sym, wave_act_sym, p1_x_sym, p1_y_sym, p1_state_sym, p1_facing_sym)):
+            e_addr_g = base_delta + enemies_sym
+            p1_grab_sym = syms.get("p1_grab_slot")
+            if p1_grab_sym is not None:
+                for g_type, g_name in ((0, "03b_grab_will_clean.png"), (1, "03c_grab_roper_clean.png"), (4, "03d_grab_rblk_clean.png")):
+                    if game_paused_sym is not None:
+                        write_w(h, base_delta + game_paused_sym, 1)
+                    for i in range(4):
+                        write_w(h, e_addr_g + i * 48, 0)
+                    write_w(h, base_delta + wave_act_sym, 1)
+                    write_w(h, base_delta + cam_x_sym, 160)
+                    write_w(h, base_delta + p1_x_sym, 280)
+                    write_w(h, base_delta + p1_y_sym, 212)
+                    if p1_z_sym is not None:
+                        write_w(h, base_delta + p1_z_sym, 0)
+                    if p1_invuln_sym is not None:
+                        write_w(h, base_delta + p1_invuln_sym, 0)
+                    if p1_hp_sym is not None:
+                        write_w(h, base_delta + p1_hp_sym, 100)
+                    write_w(h, base_delta + p1_facing_sym, 0)
+                    write_w(h, base_delta + p1_state_sym, PST_GRAB)
+                    write_w(h, base_delta + p1_grab_sym, 0)
+                    write_w(h, e_addr_g + 0, 1)          # EN_ACTIVE
+                    write_w(h, e_addr_g + 2, g_type)     # ETYPE
+                    write_w(h, e_addr_g + 4, 280)        # EN_X == p1_x (shared MCU origin!)
+                    write_w(h, e_addr_g + 6, 212)        # EN_Y == p1_y
+                    write_w(h, e_addr_g + 8, 0)          # EN_Z == 0
+                    write_w(h, e_addr_g + 14, 64)        # EN_HP
+                    write_w(h, e_addr_g + 16, 64)        # EN_MAX_HP
+                    write_w(h, e_addr_g + 18, 6)         # EST_HELD
+                    write_w(h, e_addr_g + 20, 0)         # EN_FACING == 0
+                    write_w(h, e_addr_g + 22, 160)       # EN_TIMER
+                    if game_paused_sym is not None:
+                        write_w(h, base_delta + game_paused_sym, 0)
+                    time.sleep(0.12)
+                    h.shot(str(OUT / g_name))
+                # Also capture Billy shoulder-throwing Williams cleanly (PST_THROW + EST_THROWN)!
+                if game_paused_sym is not None:
+                    write_w(h, base_delta + game_paused_sym, 1)
+                write_w(h, base_delta + p1_state_sym, PST_GRAB)
+                write_w(h, base_delta + p1_grab_sym, 0)
+                write_w(h, e_addr_g + 2, 0)
+                write_w(h, e_addr_g + 4, 280)
+                write_w(h, e_addr_g + 6, 212)
+                write_w(h, e_addr_g + 18, 6)
+                write_w(h, e_addr_g + 22, 160)
+                if game_paused_sym is not None:
+                    write_w(h, base_delta + game_paused_sym, 0)
+                time.sleep(0.06)
+                h._xdo("keydown", "Left", "keydown", "z")
+                time.sleep(0.12)
+                h._xdo("keyup", "z", "keyup", "Left")
+                time.sleep(0.06)
+                h.shot(str(OUT / "04b_throw_clean.png"))
+                write_w(h, base_delta + p1_grab_sym, 0xFFFF)
+
+        # 6.5 Enemy Ground Melee (no grounded f25 kick!) & Airborne Flying Jump Kick check
+        if base_delta is not None and all(v is not None for v in (enemies_sym, cam_x_sym, wave_act_sym, p1_x_sym, p1_y_sym, p1_state_sym, p1_facing_sym, p1_z_sym, p1_invuln_sym)):
+            e_addr_jk = base_delta + enemies_sym
+            # Test A: Ground close-range melee (Williams MUST use punch/upper, NEVER EATK_KICK=1 at Z=0!)
+            if game_paused_sym is not None:
+                write_w(h, base_delta + game_paused_sym, 1)
+            for i in range(4):
+                write_w(h, e_addr_jk + i * 48, 0)
+            write_w(h, base_delta + wave_act_sym, 1)
+            write_w(h, base_delta + cam_x_sym, 160)
+            write_w(h, base_delta + p1_x_sym, 280)
+            write_w(h, base_delta + p1_y_sym, 212)
+            write_w(h, base_delta + p1_z_sym, 0)
+            write_w(h, base_delta + p1_state_sym, PST_IDLE)
+            write_w(h, base_delta + p1_facing_sym, 0)
+            write_w(h, base_delta + p1_invuln_sym, 0)
+            if p1_hp_sym is not None:
+                write_w(h, base_delta + p1_hp_sym, 100)
+            write_w(h, e_addr_jk + 0, 1)        # EN_ACTIVE
+            write_w(h, e_addr_jk + 2, 0)        # ETYPE_WILLIAMS
+            write_w(h, e_addr_jk + 4, 314)      # 34 px right of Billy
+            write_w(h, e_addr_jk + 6, 212)
+            write_w(h, e_addr_jk + 8, 0)        # EN_Z = 0
+            write_w(h, e_addr_jk + 14, 64)
+            write_w(h, e_addr_jk + 16, 64)
+            write_w(h, e_addr_jk + 18, 1)       # EST_WALK
+            write_w(h, e_addr_jk + 20, 1)       # facing left
+            write_w(h, e_addr_jk + 24, 4)       # EN_ANIM = 4 -> EATK_PUNCH2 (4)!
+            write_w(h, e_addr_jk + 28, 0)       # EN_COOLDOWN = 0
+            write_w(h, e_addr_jk + 34, 0)       # EN_AI_PHASE = 0
+            if game_paused_sym is not None:
+                write_w(h, base_delta + game_paused_sym, 0)
+            ground_atk = None
+            ground_z = -1
+            t_ga = time.monotonic() + 1.5
+            while time.monotonic() < t_ga:
+                eb = dump_bytes(h, e_addr_jk, 48, wait=0.05)
+                if len(eb) >= 40:
+                    st = struct.unpack(">H", eb[18:20])[0]
+                    if st == 3:  # EST_ATTACK
+                        ground_atk = struct.unpack(">H", eb[38:40])[0]
+                        ground_z = struct.unpack(">h", eb[8:10])[0]
+                        time.sleep(0.05)
+                        h.shot(str(OUT / "04c_enemy_ground_punch.png"))
+                        break
+                time.sleep(0.025)
+            assert ground_atk is not None, "Williams failed to perform close-range ground attack!"
+            assert ground_z == 0, f"Williams ground attack unexpectedly airborne: z={ground_z}"
+            assert ground_atk != 1, f"Williams used EATK_KICK (1) while standing on ground!"
+
+            # Test B: Mid-range airborne flying jump kick (EST_JUMPKICK = 15, Z > 0, lands cleanly!)
+            if game_paused_sym is not None:
+                write_w(h, base_delta + game_paused_sym, 1)
+            for i in range(4):
+                write_w(h, e_addr_jk + i * 48, 0)
+            write_w(h, base_delta + p1_x_sym, 260)
+            write_w(h, base_delta + p1_y_sym, 212)
+            write_w(h, base_delta + p1_z_sym, 0)
+            write_w(h, base_delta + p1_state_sym, PST_IDLE)
+            write_w(h, base_delta + p1_facing_sym, 0)
+            write_w(h, base_delta + p1_invuln_sym, 0)
+            if p1_hp_sym is not None:
+                write_w(h, base_delta + p1_hp_sym, 100)
+            write_w(h, e_addr_jk + 0, 1)        # EN_ACTIVE
+            write_w(h, e_addr_jk + 2, 0)        # ETYPE_WILLIAMS
+            write_w(h, e_addr_jk + 4, 340)      # 80 px right of Billy (mid-range!)
+            write_w(h, e_addr_jk + 6, 212)
+            write_w(h, e_addr_jk + 8, 0)        # EN_Z = 0
+            write_w(h, e_addr_jk + 14, 64)
+            write_w(h, e_addr_jk + 16, 64)
+            write_w(h, e_addr_jk + 18, 1)       # EST_WALK
+            write_w(h, e_addr_jk + 20, 1)       # facing left
+            write_w(h, e_addr_jk + 22, 0)       # EN_TIMER = 0
+            write_w(h, e_addr_jk + 24, 31)      # EN_ANIM = 31 (+1 -> 32, & $1f == 0 on tick 1!)
+            write_w(h, e_addr_jk + 28, 0)       # EN_COOLDOWN = 0
+            write_w(h, e_addr_jk + 34, 0)       # EN_AI_PHASE = 0
+            write_w(h, e_addr_jk + 36, 0)       # EN_WEAPON = 0
+            if game_paused_sym is not None:
+                write_w(h, base_delta + game_paused_sym, 0)
+            jk_triggered = False
+            jk_shot = False
+            jk_max_z = 0
+            jk_landed = False
+            t_jk = time.monotonic() + 2.5
+            while time.monotonic() < t_jk:
+                eb = dump_bytes(h, e_addr_jk, 24, wait=0.04)
+                if len(eb) >= 24:
+                    st = struct.unpack(">H", eb[18:20])[0]
+                    ez = struct.unpack(">h", eb[8:10])[0]
+                    et = struct.unpack(">H", eb[22:24])[0]
+                    if ez < 0:
+                        ez = 0
+                    if st == 15:  # EST_JUMPKICK
+                        jk_triggered = True
+                        if ez > jk_max_z:
+                            jk_max_z = ez
+                        if not jk_shot and et >= 6:
+                            h.shot(str(OUT / "04d_enemy_jumpkick_air.png"))
+                            jk_shot = True
+                    elif jk_triggered and st == 1 and ez == 0:
+                        jk_landed = True
+                        break
+                time.sleep(0.02)
+            print(f"ENEMY ATTACKS: ground_atk={ground_atk} jk_triggered={jk_triggered} jk_max_z={jk_max_z} jk_landed={jk_landed}")
+            assert jk_triggered, "Williams failed to trigger mid-range EST_JUMPKICK!"
+            assert jk_max_z >= 20, f"Williams jump kick arc too low: max_z={jk_max_z}"
+            assert jk_shot, "Did not capture mid-air f25 frame (et >= 6) of Williams jump kick!"
+            assert jk_landed, "Williams did not land cleanly back in EST_WALK at Z=0!"
+            if p1_hp_sym is not None:
+                write_w(h, base_delta + p1_hp_sym, 100)
+            write_w(h, base_delta + p1_invuln_sym, 0)
+            write_w(h, base_delta + p1_state_sym, PST_IDLE)
+            write_w(h, base_delta + p1_z_sym, 0)
 
         # 7. Wave 2 (VW Beetle / Linda) & Wave 3 (Abobo wall break)
         if base_delta is not None and all(v is not None for v in (enemies_sym, cam_x_sym, cam_lock_sym, wave_idx_sym, wave_act_sym, p1_x_sym, p1_y_sym)):
@@ -808,7 +1070,7 @@ def main() -> None:
             if p1_state_sym is not None:
                 write_w(h, base_delta + p1_state_sym, 0)
             if p1_invuln_sym is not None:
-                write_w(h, base_delta + p1_invuln_sym, 150)
+                write_w(h, base_delta + p1_invuln_sym, 0)  # keep Billy visible (not blinking) during climb capture!
             if game_paused_sym is not None:
                 write_w(h, base_delta + game_paused_sym, 0)
             time.sleep(0.42)
@@ -845,15 +1107,19 @@ def main() -> None:
             if p1_weapon_sym is not None and weapons_sym is not None and p1_facing_sym is not None:
                 linda_wpn_before = struct.unpack(">H", dump_bytes(h, e_addr + 36, 2, wait=0.15))[0]
                 assert linda_wpn_before == 2, f"Expected Linda to spawn with WPN_WHIP(2), got {linda_wpn_before}"
-                # Keep only Linda (slot 0) for a clean 1v1 disarm capture
+                # Keep only Linda (slot 0) for a clean 1v1 disarm capture (pause while positioning so she can't walk out of range!)
+                if game_paused_sym is not None:
+                    write_w(h, base_delta + game_paused_sym, 1)
                 for i in range(1, 4):
                     write_w(h, e_addr + i * 48, 0)
                 # Position Linda centered in view and Billy just RIGHT of her facing RIGHT so Back Elbow (Z+X) strikes LEFT into her!
-                write_w(h, e_addr + 4, 576)     # Linda X
+                write_w(h, e_addr + 4, 580)     # Linda X (20 px left of Billy at 600)
                 write_w(h, e_addr + 6, 212)     # Linda Y
                 write_w(h, e_addr + 8, 0)       # Linda Z
                 write_w(h, e_addr + 18, 1)      # EST_WALK
                 write_w(h, e_addr + 28, 200)    # long cooldown so Linda won't interrupt
+                write_w(h, e_addr + 34, 1)      # EN_AI_PHASE = 1 (flank on Billy's LEFT!)
+                write_w(h, e_addr + 44, 120)    # EN_AI_TIMER = 120 (keep flanking LEFT!)
                 write_w(h, base_delta + p1_weapon_sym, 0)
                 write_w(h, base_delta + p1_state_sym, 0)
                 write_w(h, base_delta + p1_facing_sym, 0)
@@ -863,21 +1129,23 @@ def main() -> None:
                     write_w(h, base_delta + p1_hp_sym, 100)
                 write_w(h, base_delta + p1_invuln_sym, 80)
                 h._xdo("keyup", "z", "keyup", "x", "keyup", "c", "keyup", "Left", "keyup", "Right")
-                time.sleep(0.10)
                 sfx_before = read_dbg(h, dbg_addr)["sfx_cnt"]
+                if game_paused_sym is not None:
+                    write_w(h, base_delta + game_paused_sym, 0)
+                time.sleep(0.02)
                 h._xdo("keydown", "z", "keydown", "x")
-                time.sleep(0.14)
+                time.sleep(0.18)
                 h._xdo("keyup", "x", "keyup", "z")
                 time.sleep(0.35)
                 sfx_after = read_dbg(h, dbg_addr)["sfx_cnt"]
                 linda_wpn_after = struct.unpack(">H", dump_bytes(h, e_addr + 36, 2, wait=0.15))[0]
                 sfx_delta = sfx_after - sfx_before
-                # Find dropped whip slot in weapons (2 x 12 B)
-                wraw = dump_bytes(h, base_delta + weapons_sym, 24, wait=0.15)
-                ws = struct.unpack(">12h", wraw) if len(wraw) == 24 else ()
+                # Find dropped whip slot in weapons (4 x 16 B)
+                wraw = dump_bytes(h, base_delta + weapons_sym, 64, wait=0.15)
+                ws = struct.unpack(">32h", wraw) if len(wraw) == 64 else ()
                 whip_xy = None
-                for slot in range(2):
-                    wact, wtyp, wx, wy, _wuses, _wpad = ws[slot * 6 : slot * 6 + 6]
+                for slot in range(4):
+                    wact, wtyp, wx, wy, _wuses, _wz, _wvx, _wvz = ws[slot * 8 : slot * 8 + 8]
                     if wact == 1 and wtyp == 2:
                         whip_xy = (wx, wy)
                         break
@@ -893,7 +1161,7 @@ def main() -> None:
                 write_w(h, base_delta + p1_y_sym, whip_xy[1])
                 time.sleep(0.18)
                 tap(h, "z", hold=0.15)
-                time.sleep(0.25)
+                time.sleep(0.45)
                 billy_wpn = struct.unpack(">H", dump_bytes(h, base_delta + p1_weapon_sym, 2, wait=0.15))[0]
                 linda_wpn_post = struct.unpack(">H", dump_bytes(h, e_addr + 36, 2, wait=0.15))[0]
                 # Stand Billy facing right slightly left of standing bare-handed Linda for clean side-by-side shot
@@ -934,7 +1202,9 @@ def main() -> None:
                 assert billy_wpn == 2, f"Expected Billy to pick up WPN_WHIP(2), got {billy_wpn}"
                 assert linda_wpn_post == 0, f"Linda regained whip after Billy picked it up! {linda_wpn_post}"
 
-            # Advance to Wave 3 (cam=560 -> ABOBO WALL BREAK!)
+            # Advance to Wave 3 (cam=560 -> ABOBO WALL BREAK!) atomically under game_paused
+            if game_paused_sym is not None:
+                write_w(h, base_delta + game_paused_sym, 1)
             for i in range(4):
                 write_w(h, e_addr + i * 48, 0)
             write_w(h, base_delta + wave_act_sym, 0)
@@ -948,16 +1218,25 @@ def main() -> None:
             if p1_state_sym is not None:
                 write_w(h, base_delta + p1_state_sym, 0)
             if p1_invuln_sym is not None:
-                write_w(h, base_delta + p1_invuln_sym, 150)
-            time.sleep(1.0)
-            w3 = read_dbg(h, dbg_addr)
+                write_w(h, base_delta + p1_invuln_sym, 0)  # keep Billy visible (not blinking) during climb capture!
+            if game_paused_sym is not None:
+                write_w(h, base_delta + game_paused_sym, 0)
+            # Capture mid-burst (~0.46s -> frame ~23: wall exploded + Abobo stepping out!)
+            time.sleep(0.46)
             h.shot(str(OUT / "06_abobo_wall.png"))
+            t_wb = time.monotonic() + 2.5
+            w3 = read_dbg(h, dbg_addr)
+            while time.monotonic() < t_wb and w3["wall_brk"] != 1:
+                time.sleep(0.10)
+                w3 = read_dbg(h, dbg_addr)
             metrics["wave3"] = w3
-            print(f"WAVE 3 (WALL BREAK): cam_x={w3['cam_x']} wave={w3['wave']} wall_brk={w3['wall_brk']} enemy_cnt={w3['enemy_cnt']}")
+            print(f"WAVE 3 (WALL BREAK): cam_x={w3['cam_x']} wave={w3['wave']} wall_brk={w3['wall_brk']} enemy_cnt={w3['enemy_cnt']} e0=({w3['e0_x']},{w3['e0_y']},st={w3['e0_st']})")
             assert w3["wall_brk"] == 1, f"Expected wall_brk==1 in Wave 3, got {w3['wall_brk']}"
 
             # Advance to Alleyway -> Courtyard seam (cam=840 straddling Screen 6 cat & Screen 8 oil barrels!)
             # Keep wave_active=0 and wave_idx=3 (locks at 960 > 840) so we stay cleanly in MODE_PLAY!
+            if game_paused_sym is not None:
+                write_w(h, base_delta + game_paused_sym, 1)
             for i in range(4):
                 write_w(h, e_addr + i * 48, 0)
             write_w(h, base_delta + wave_act_sym, 0)
@@ -971,12 +1250,267 @@ def main() -> None:
             if p1_state_sym is not None:
                 write_w(h, base_delta + p1_state_sym, 0)
             if p1_invuln_sym is not None:
-                write_w(h, base_delta + p1_invuln_sym, 150)
-            time.sleep(0.9)
+                write_w(h, base_delta + p1_invuln_sym, 0)  # keep Billy visible (not blinking) during climb capture!
+            if game_paused_sym is not None:
+                write_w(h, base_delta + game_paused_sym, 0)
+            time.sleep(0.85)
             w4 = read_dbg(h, dbg_addr)
             h.shot(str(OUT / "07_alley_courtyard.png"))
             metrics["alley_courtyard"] = w4
             print(f"ALLEY->COURTYARD: cam_x={w4['cam_x']} cam_y={w4['cam_y']} wave={w4['wave']}")
+
+            # Walk Polygon Check: at x=1044 (Screen 8 courtyard), Billy MUST walk above y=180
+            # and stop cleanly at get_walk_min_y(1044) == 146 (in front of background barrels!)
+            if game_paused_sym is not None:
+                write_w(h, base_delta + game_paused_sym, 1)
+            write_w(h, base_delta + cam_x_sym, 880)
+            write_w(h, base_delta + cam_lock_sym, 880)
+            write_w(h, base_delta + p1_x_sym, 1044)
+            write_w(h, base_delta + p1_y_sym, 204)
+            if p1_state_sym is not None:
+                write_w(h, base_delta + p1_state_sym, 0)
+            if p1_on_ledge_sym is not None:
+                write_w(h, base_delta + p1_on_ledge_sym, 0)
+            if p1_weapon_sym is not None:
+                write_w(h, base_delta + p1_weapon_sym, 0)
+            if game_paused_sym is not None:
+                write_w(h, base_delta + game_paused_sym, 0)
+            key_down(h, "Up")
+            time.sleep(2.2)
+            key_up(h, "Up")
+            wp_res = read_dbg(h, dbg_addr)
+            vscroll_dy = 56 - wp_res["cam_y"]
+            metrics["walk_polygon"] = {"x": wp_res["p1_x"], "y": wp_res["p1_y"], "cam_y": wp_res["cam_y"], "expected_min_y": 146}
+            metrics["vscroll"] = {"cam_y_courtyard_up": wp_res["cam_y"], "cam_y_street": 56, "dy": vscroll_dy}
+            print(f"WALK POLYGON: x={wp_res['p1_x']} y={wp_res['p1_y']} cam_y={wp_res['cam_y']} (expected y 144..156, cam_y<=28)")
+            assert 144 <= wp_res["p1_y"] <= 156, f"Walk polygon clamp wrong at courtyard x={wp_res['p1_x']}: y={wp_res['p1_y']}"
+            assert vscroll_dy >= 28, f"Expected vertical camera scroll >= 28 px in courtyard, got {vscroll_dy}"
+
+            # Interactive Oil Drum Pickup, Carry & Throw Check!
+            if p1_weapon_sym is not None and weapons_sym is not None:
+                if game_paused_sym is not None:
+                    write_w(h, base_delta + game_paused_sym, 1)
+                for i in range(4):
+                    write_w(h, e_addr + i * 48, 0)
+                write_w(h, base_delta + wave_act_sym, 1)  # keep camera locked at 880
+                write_w(h, base_delta + wave_idx_sym, 3)
+                write_w(h, base_delta + cam_x_sym, 880)
+                write_w(h, base_delta + cam_lock_sym, 880)
+                write_w(h, base_delta + p1_x_sym, 1044)
+                write_w(h, base_delta + p1_y_sym, 204)
+                write_w(h, base_delta + p1_state_sym, 0)
+                write_w(h, base_delta + p1_facing_sym, 0)
+                write_w(h, base_delta + p1_weapon_sym, 0)
+                # Ensure Drum 1 (weapons[1]) is standing at (1044, 204)
+                w1_addr = base_delta + weapons_sym + 16
+                for off, val in ((0, 1), (2, 3), (4, 1044), (6, 204), (8, 2), (10, 0), (12, 0), (14, 0)):
+                    write_w(h, w1_addr + off, val)
+                # Spawn Williams at (1110, 204) to get bowled down by the thrown drum!
+                write_w(h, e_addr + 0, 1)      # EN_ACTIVE
+                write_w(h, e_addr + 2, 0)      # ETYPE_WILLIAMS
+                write_w(h, e_addr + 4, 1110)   # EN_X
+                write_w(h, e_addr + 6, 204)    # EN_Y
+                write_w(h, e_addr + 8, 0)      # EN_Z
+                write_w(h, e_addr + 14, 64)    # EN_HP
+                write_w(h, e_addr + 16, 64)    # EN_MAX_HP
+                write_w(h, e_addr + 18, 1)     # EST_WALK
+                write_w(h, e_addr + 20, 1)     # facing left
+                write_w(h, e_addr + 28, 240)   # long cooldown
+                write_w(h, e_addr + 46, 0)     # EN_ON_LEDGE
+                if game_paused_sym is not None:
+                    write_w(h, base_delta + game_paused_sym, 0)
+                time.sleep(0.18)
+                tap(h, "z", hold=0.14)
+                time.sleep(0.48)
+                b_wpn = struct.unpack(">H", dump_bytes(h, base_delta + p1_weapon_sym, 2, wait=0.12))[0]
+                h.shot(str(OUT / "07a_barrel_carry.png"))
+                assert b_wpn == 3, f"Expected WPN_BARREL(3) pickup, got {b_wpn}"
+                # Hurl the barrel straight into Williams!
+                tap(h, "z", hold=0.14)
+                saw_thrown = False
+                shot_throw = False
+                e0_hp_min = 64
+                e0_st_hit = -1
+                t_bt = time.monotonic() + 1.5
+                while time.monotonic() < t_bt:
+                    wraw = dump_bytes(h, base_delta + weapons_sym, 64, wait=0.06)
+                    if len(wraw) == 64:
+                        ws = struct.unpack(">32h", wraw)
+                        for slot in range(4):
+                            if ws[slot * 8] == 2 and ws[slot * 8 + 1] == 3:
+                                saw_thrown = True
+                                if not shot_throw and ws[slot * 8 + 2] >= 1072:
+                                    h.shot(str(OUT / "07b_barrel_throw.png"))
+                                    shot_throw = True
+                    sb = read_dbg(h, dbg_addr, wait=0.06)
+                    if sb["e0_hp"] < e0_hp_min:
+                        e0_hp_min = sb["e0_hp"]
+                        e0_st_hit = sb["e0_st"]
+                        if not shot_throw:
+                            h.shot(str(OUT / "07b_barrel_throw.png"))
+                            shot_throw = True
+                        break
+                    time.sleep(0.03)
+                if not shot_throw:
+                    h.shot(str(OUT / "07b_barrel_throw.png"))
+                b_wpn_after = struct.unpack(">H", dump_bytes(h, base_delta + p1_weapon_sym, 2, wait=0.12))[0]
+                metrics["barrel"] = {
+                    "picked_up": b_wpn,
+                    "after_throw": b_wpn_after,
+                    "saw_thrown": saw_thrown,
+                    "e0_hp_min": e0_hp_min,
+                    "e0_st_hit": e0_st_hit,
+                }
+                print(f"BARREL: pickup={b_wpn} after={b_wpn_after} saw_thrown={saw_thrown} e0_hp_min={e0_hp_min} e0_st={e0_st_hit}")
+                assert b_wpn_after == 0, f"Expected barrel cleared after throw, got {b_wpn_after}"
+                assert saw_thrown, "Thrown barrel did not enter WP_ACTIVE==2"
+                assert e0_hp_min < 64, f"Thrown barrel did not hit Williams! hp_min={e0_hp_min}"
+                write_w(h, base_delta + wave_act_sym, 0)
+
+            # 6d. Wave 4 Courtyard Authentic Roster & Knife Throw Test!
+            if w4_boss_pending_sym is not None and weapons_sym is not None:
+                if game_paused_sym is not None:
+                    write_w(h, base_delta + game_paused_sym, 1)
+                for i in range(4):
+                    write_w(h, e_addr + i * 48, 0)
+                for i in range(4):
+                    write_w(h, base_delta + weapons_sym + i * 16, 0)
+                # Respawn 2 red oil drums at Screen 8 courtyard positions for the screenshot
+                write_w(h, base_delta + weapons_sym + 0, 1)
+                write_w(h, base_delta + weapons_sym + 2, 3)     # WPN_BARREL
+                write_w(h, base_delta + weapons_sym + 4, 1044)
+                write_w(h, base_delta + weapons_sym + 6, 204)
+                write_w(h, base_delta + weapons_sym + 16, 1)
+                write_w(h, base_delta + weapons_sym + 18, 3)
+                write_w(h, base_delta + weapons_sym + 20, 1168)
+                write_w(h, base_delta + weapons_sym + 22, 186)
+                write_w(h, base_delta + cam_x_sym, 960)
+                write_w(h, base_delta + cam_lock_sym, 960)
+                write_w(h, base_delta + wave_idx_sym, 3)
+                write_w(h, base_delta + wave_act_sym, 0)
+                write_w(h, base_delta + w4_boss_pending_sym, 0)
+                write_w(h, base_delta + p1_x_sym, 1020)
+                write_w(h, base_delta + p1_y_sym, 216)
+                if p1_invuln_sym is not None:
+                    write_w(h, base_delta + p1_invuln_sym, 60)
+                if p1_state_sym is not None:
+                    write_w(h, base_delta + p1_state_sym, 0)
+                if game_paused_sym is not None:
+                    write_w(h, base_delta + game_paused_sym, 0)
+                time.sleep(0.55)
+                if game_paused_sym is not None:
+                    write_w(h, base_delta + game_paused_sym, 1)
+                e0_type, e0_wpn = struct.unpack(">H", dump_bytes(h, e_addr + 2, 2, wait=0.08))[0], struct.unpack(">H", dump_bytes(h, e_addr + 36, 2, wait=0.08))[0]
+                e1_type, e1_wpn = struct.unpack(">H", dump_bytes(h, e_addr + 48 + 2, 2, wait=0.08))[0], struct.unpack(">H", dump_bytes(h, e_addr + 48 + 36, 2, wait=0.08))[0]
+                w4_pend = struct.unpack(">H", dump_bytes(h, base_delta + w4_boss_pending_sym, 2, wait=0.08))[0]
+                assert e0_type == 4 and e0_wpn == 4, f"Expected Wave 4 slot0=ETYPE_ROPER_BLK(4) w/ WPN_KNIFE(4), got type={e0_type} wpn={e0_wpn}"
+                assert e1_type == 0 and e1_wpn == 0, f"Expected Wave 4 slot1=ETYPE_WILLIAMS(0) bare-handed(0), got type={e1_type} wpn={e1_wpn}"
+                assert w4_pend == 1, f"Expected w4_boss_pending=1 before boss entry, got {w4_pend}"
+                # Pull both grunts clearly into the courtyard next to Billy & the red drums for visual verification!
+                write_w(h, e_addr + 4, 1148)        # Black Roper (blue w/ knife)
+                write_w(h, e_addr + 6, 216)
+                write_w(h, e_addr + 20, 1)          # facing left
+                write_w(h, e_addr + 28, 0)          # cooldown ready to throw knife!
+                write_w(h, e_addr + 48 + 4, 1200)   # White-top Williams (no knife)
+                write_w(h, e_addr + 48 + 6, 200)
+                write_w(h, e_addr + 48 + 20, 1)
+                if p1_invuln_sym is not None:
+                    write_w(h, base_delta + p1_invuln_sym, 0)
+                if p1_hp_sym is not None:
+                    write_w(h, base_delta + p1_hp_sym, 100)
+                if game_paused_sym is not None:
+                    write_w(h, base_delta + game_paused_sym, 0)
+                time.sleep(0.18)
+                h.shot(str(OUT / "07c_wave4_courtyard_grunts.png"))
+                # Verify Black Roper throws his knife (WP_ACTIVE=3, WP_TYPE=4)
+                saw_eknife = False
+                eknife_x0 = -1
+                eknife_x1 = -1
+                t_ek = time.monotonic() + 1.5
+                while time.monotonic() < t_ek:
+                    wraw = dump_bytes(h, base_delta + weapons_sym, 64, wait=0.05)
+                    if len(wraw) == 64:
+                        ws = struct.unpack(">32h", wraw)
+                        for slot in range(4):
+                            if ws[slot * 8] == 3 and ws[slot * 8 + 1] == 4:
+                                saw_eknife = True
+                                wx = ws[slot * 8 + 2]
+                                if eknife_x0 < 0:
+                                    eknife_x0 = wx
+                                eknife_x1 = wx
+                    if saw_eknife and eknife_x1 < eknife_x0:
+                        break
+                    time.sleep(0.03)
+                assert saw_eknife, "Black Roper did not throw knife (WP_ACTIVE=3, WP_TYPE=4)!"
+                # Defeat slot 0 -> verify delayed Black Mohawk Abobo boss spawns + Boss Theme Song 3!
+                write_w(h, e_addr, 0)
+                time.sleep(0.45)
+                if game_paused_sym is not None:
+                    write_w(h, base_delta + game_paused_sym, 1)
+                # Clear any flying knife and restore Billy cleanly so 07d shows the courtyard boss lineup!
+                wraw2 = dump_bytes(h, base_delta + weapons_sym, 64, wait=0.05)
+                if len(wraw2) == 64:
+                    ws2 = struct.unpack(">32h", wraw2)
+                    for slot in range(4):
+                        if ws2[slot * 8] != 0 and ws2[slot * 8 + 1] == 4:
+                            write_w(h, base_delta + weapons_sym + slot * 16, 0)
+                if p1_state_sym is not None:
+                    write_w(h, base_delta + p1_state_sym, 0)
+                if p1_z_sym is not None:
+                    write_w(h, base_delta + p1_z_sym, 0)
+                if p1_invuln_sym is not None:
+                    write_w(h, base_delta + p1_invuln_sym, 0)
+                if p1_hp_sym is not None:
+                    write_w(h, base_delta + p1_hp_sym, 100)
+                write_w(h, base_delta + p1_x_sym, 1020)
+                write_w(h, base_delta + p1_y_sym, 216)
+                w4_pend_after = struct.unpack(">H", dump_bytes(h, base_delta + w4_boss_pending_sym, 2, wait=0.08))[0]
+                boss_slot = -1
+                for i in range(4):
+                    ea = e_addr + i * 48
+                    act = struct.unpack(">H", dump_bytes(h, ea, 2, wait=0.06))[0]
+                    etp = struct.unpack(">H", dump_bytes(h, ea + 2, 2, wait=0.06))[0]
+                    if act and etp == 5:
+                        boss_slot = i
+                        write_w(h, ea + 4, 1140)
+                        write_w(h, ea + 6, 218)
+                        write_w(h, ea + 20, 1)
+                        break
+                assert w4_pend_after == 0, f"Expected w4_boss_pending cleared after 1 grunt defeated, got {w4_pend_after}"
+                assert boss_slot >= 0, "Expected ETYPE_ABOBO_BLK(5) to spawn as delayed Wave 4 boss!"
+                if game_paused_sym is not None:
+                    write_w(h, base_delta + game_paused_sym, 0)
+                time.sleep(0.18)
+                s_w4 = read_dbg(h, dbg_addr, wait=0.08)
+                h.shot(str(OUT / "07d_wave4_black_abobo.png"))
+                crash_sig = dump_bytes(h, 0x380, 4, wait=0.08)
+                assert crash_sig != b"\x12\x34\x56\x78", f"TOS Bus/Address Error detected after Wave 4 knife/boss test! $380={crash_sig.hex()}"
+                assert s_w4["dma_song"] == 3, f"Expected Boss Theme song 3 on Black Abobo entry, got {s_w4['dma_song']}"
+                metrics["wave4_roster"] = {
+                    "e0_type": e0_type,
+                    "e0_wpn": e0_wpn,
+                    "e1_type": e1_type,
+                    "e1_wpn": e1_wpn,
+                    "saw_eknife": saw_eknife,
+                    "eknife_dx": eknife_x1 - eknife_x0,
+                    "boss_slot": boss_slot,
+                    "boss_song": s_w4["dma_song"],
+                }
+                print(
+                    f"WAVE 4 ROSTER: e0=({e0_type},wpn={e0_wpn}) e1=({e1_type},wpn={e1_wpn}) "
+                    f"eknife={saw_eknife}(dx={eknife_x1 - eknife_x0}) boss=slot{boss_slot} song={s_w4['dma_song']}"
+                )
+                # Restore ground Baseball Bat in slot 0 for the subsequent BAT PICKUP test!
+                write_w(h, base_delta + weapons_sym + 0, 1)
+                write_w(h, base_delta + weapons_sym + 2, 1)     # WPN_BAT
+                write_w(h, base_delta + weapons_sym + 4, 340)
+                write_w(h, base_delta + weapons_sym + 6, 216)
+                write_w(h, base_delta + weapons_sym + 8, 6)
+                write_w(h, base_delta + weapons_sym + 10, 0)
+                write_w(h, base_delta + weapons_sym + 12, 0)
+                write_w(h, base_delta + weapons_sym + 14, 0)
+                write_w(h, base_delta + wave_act_sym, 0)
+                write_w(h, base_delta + w4_boss_pending_sym, 0)
 
             # Verify Ground Baseball Bat pickup (spawned at x=340, y=216)
             if p1_weapon_sym is not None:
@@ -1004,14 +1538,33 @@ def main() -> None:
                     write_w(h, w0 + 4, 340)     # x = 340
                     write_w(h, w0 + 6, 216)     # y = 216
                     write_w(h, w0 + 8, 6)       # uses = 6
+                    write_w(h, w0 + 10, 0)      # z = 0
+                    write_w(h, w0 + 12, 0)      # vx = 0
+                    write_w(h, w0 + 14, 0)      # vz = 0
+                if p1_invuln_sym is not None:
+                    write_w(h, base_delta + p1_invuln_sym, 0)
+                if p1_hp_sym is not None:
+                    write_w(h, base_delta + p1_hp_sym, 100)
                 if game_paused_sym is not None:
                     write_w(h, base_delta + game_paused_sym, 0)
-                time.sleep(0.25)
-                tap(h, "z", hold=0.18)
-                time.sleep(0.25)
+                time.sleep(0.18)
+                key_down(h, "z")
+                saw_billy_crouch = False
+                t_bc = time.monotonic() + 0.8
+                while time.monotonic() < t_bc:
+                    sb_c = read_dbg(h, dbg_addr, wait=0.04)
+                    if sb_c["p1_st"] == 18:  # PST_PICKUP (8-tick kneel crouch f16!)
+                        saw_billy_crouch = True
+                        h.shot(str(OUT / "08a_billy_crouch_pickup.png"))
+                        break
+                    time.sleep(0.015)
+                key_up(h, "z")
+                time.sleep(0.42)
                 wpn_val = struct.unpack(">H", dump_bytes(h, base_delta + p1_weapon_sym, 2, wait=0.15))[0]
                 metrics["bat_pickup"] = wpn_val
-                print(f"BAT PICKUP: p1_weapon={wpn_val}")
+                metrics["billy_crouch_pickup"] = saw_billy_crouch
+                print(f"BAT PICKUP: p1_weapon={wpn_val} saw_crouch={saw_billy_crouch}")
+                assert saw_billy_crouch, "Expected Billy to enter PST_PICKUP(18) crouch when picking up Bat!"
                 assert wpn_val == 1, f"Expected WPN_BAT(1) pickup near (340,216), got {wpn_val}"
 
                 # Verify Billy ANIMATES while walking with the Baseball Bat (zero sliding!)
@@ -1021,10 +1574,10 @@ def main() -> None:
                 bw0 = read_dbg(h, dbg_addr)
                 key_down(h, "Right")
                 try:
-                    time.sleep(0.18)
+                    time.sleep(0.22)
                     sbw0 = read_dbg(h, dbg_addr)
                     h.shot(str(bw_shot0))
-                    time.sleep(0.18)
+                    time.sleep(0.22)
                     sbw1 = read_dbg(h, dbg_addr)
                     h.shot(str(bw_shot1))
                 finally:
@@ -1051,6 +1604,173 @@ def main() -> None:
                 assert dx_bat >= 20, f"Expected Billy to walk right with bat, dx={dx_bat}"
                 assert diff_px > 40, f"Billy appears to be sliding with bat! diff_pixels={diff_px}"
 
+            # 6e. Arcade Enemy Weapon Pickup & $526c Permission Tests!
+            en_seek_sym = syms.get("en_seek_wpn")
+            if en_seek_sym is not None and weapons_sym is not None and p1_weapon_sym is not None:
+                # Test A: Ground WPN_BAT(1) with unarmed Linda (slot 0) + Williams (slot 1)
+                # Per 21j-2-3.25_b1 $526c: Linda MUST IGNORE the bat, Williams MUST claim & crouch-pickup it!
+                if game_paused_sym is not None:
+                    write_w(h, base_delta + game_paused_sym, 1)
+                for i in range(4):
+                    write_w(h, e_addr + i * 48, 0)
+                    write_w(h, base_delta + en_seek_sym + i * 2, 0xFFFF)
+                    write_w(h, base_delta + weapons_sym + i * 16, 0)
+                write_w(h, base_delta + wave_act_sym, 1)
+                write_w(h, base_delta + cam_x_sym, 220)
+                write_w(h, base_delta + cam_lock_sym, 220)
+                write_w(h, base_delta + p1_x_sym, 250)
+                write_w(h, base_delta + p1_y_sym, 216)
+                write_w(h, base_delta + p1_state_sym, 0)
+                write_w(h, base_delta + p1_weapon_sym, 0)
+                if p1_invuln_sym is not None:
+                    write_w(h, base_delta + p1_invuln_sym, 0)
+                if p1_hp_sym is not None:
+                    write_w(h, base_delta + p1_hp_sym, 100)
+                # Place Bat at (360, 216)
+                w0 = base_delta + weapons_sym
+                write_w(h, w0 + 0, 1)
+                write_w(h, w0 + 2, 1)    # WPN_BAT
+                write_w(h, w0 + 4, 360)
+                write_w(h, w0 + 6, 216)
+                write_w(h, w0 + 8, 6)
+                # Slot 0: unarmed Linda at (310, 216)
+                for off in (8, 10, 12, 20, 22, 24, 28, 30, 36, 38, 40, 42, 46):
+                    write_w(h, e_addr + off, 0)
+                write_w(h, e_addr + 0, 1)
+                write_w(h, e_addr + 2, 2)    # ETYPE_LINDA
+                write_w(h, e_addr + 4, 310)
+                write_w(h, e_addr + 6, 216)
+                write_w(h, e_addr + 14, 56)
+                write_w(h, e_addr + 16, 56)
+                write_w(h, e_addr + 18, 1)   # EST_WALK
+                # Slot 1: unarmed Williams at (410, 216)
+                e1 = e_addr + 48
+                for off in (8, 10, 12, 22, 24, 28, 30, 36, 38, 40, 42, 46):
+                    write_w(h, e1 + off, 0)
+                write_w(h, e1 + 0, 1)
+                write_w(h, e1 + 2, 0)        # ETYPE_WILLIAMS
+                write_w(h, e1 + 4, 410)
+                write_w(h, e1 + 6, 216)
+                write_w(h, e1 + 14, 64)
+                write_w(h, e1 + 16, 64)
+                write_w(h, e1 + 18, 1)       # EST_WALK
+                write_w(h, e1 + 20, 1)       # facing left
+                if game_paused_sym is not None:
+                    write_w(h, base_delta + game_paused_sym, 0)
+                linda_claimed_bat = False
+                will_saw_pickup = False
+                will_got_bat = False
+                shot_ebat = False
+                t_ew = time.monotonic() + 3.2
+                last_e1_dbg = {}
+                while time.monotonic() < t_ew:
+                    sk = dump_bytes(h, base_delta + en_seek_sym, 4, wait=0.04)
+                    if len(sk) == 4:
+                        sk0, sk1 = struct.unpack(">hh", sk)
+                        if sk0 >= 0:
+                            linda_claimed_bat = True
+                        last_e1_dbg["sk"] = (sk0, sk1)
+                    e0w = struct.unpack(">H", dump_bytes(h, e_addr + 36, 2, wait=0.04))[0]
+                    if e0w != 0:
+                        linda_claimed_bat = True
+                    eb1 = dump_bytes(h, e1, 40, wait=0.04)
+                    if len(eb1) == 40:
+                        e1_x = struct.unpack(">h", eb1[4:6])[0]
+                        e1_y = struct.unpack(">h", eb1[6:8])[0]
+                        e1_z = struct.unpack(">h", eb1[8:10])[0]
+                        e1_st = struct.unpack(">H", eb1[18:20])[0]
+                        e1_wpn = struct.unpack(">H", eb1[36:38])[0]
+                        last_e1_dbg.update({"x": e1_x, "y": e1_y, "z": e1_z, "st": e1_st, "wpn": e1_wpn})
+                        if e1_st == 16:  # EST_PICKUP
+                            will_saw_pickup = True
+                            if not shot_ebat:
+                                h.shot(str(OUT / "08b_enemy_bat_pickup.png"))
+                                shot_ebat = True
+                        if e1_wpn == 1:
+                            will_got_bat = True
+                            if not shot_ebat:
+                                h.shot(str(OUT / "08b_enemy_bat_pickup.png"))
+                                shot_ebat = True
+                            break
+                    time.sleep(0.03)
+                print(f"ENEMY BAT PICKUP: linda_claimed={linda_claimed_bat} will_crouched={will_saw_pickup} will_got_bat={will_got_bat} last={last_e1_dbg}")
+                assert not linda_claimed_bat, "Linda violated arcade $526c table by claiming/taking a Bat!"
+                assert will_got_bat, f"Williams failed to pick up ground Bat! will_crouched={will_saw_pickup} last={last_e1_dbg}"
+
+                # Test B: Ground WPN_BARREL(3) + unarmed Black Mohawk Abobo (ETYPE_ABOBO_BLK=5)
+                # Abobo MUST claim, walk to barrel, enter EST_LIFT(17), carry overhead, and throw WP_ACTIVE=3!
+                if game_paused_sym is not None:
+                    write_w(h, base_delta + game_paused_sym, 1)
+                for i in range(4):
+                    write_w(h, e_addr + i * 48, 0)
+                    write_w(h, base_delta + en_seek_sym + i * 2, 0xFFFF)
+                    write_w(h, base_delta + weapons_sym + i * 16, 0)
+                write_w(h, base_delta + cam_x_sym, 960)
+                write_w(h, base_delta + cam_lock_sym, 960)
+                write_w(h, base_delta + p1_x_sym, 980)
+                write_w(h, base_delta + p1_y_sym, 216)
+                write_w(h, base_delta + p1_state_sym, 0)
+                write_w(h, base_delta + p1_weapon_sym, 0)
+                if p1_invuln_sym is not None:
+                    write_w(h, base_delta + p1_invuln_sym, 0)
+                if p1_hp_sym is not None:
+                    write_w(h, base_delta + p1_hp_sym, 100)
+                # Ground Oil Drum at (1070, 216)
+                write_w(h, w0 + 0, 1)
+                write_w(h, w0 + 2, 3)    # WPN_BARREL
+                write_w(h, w0 + 4, 1070)
+                write_w(h, w0 + 6, 216)
+                write_w(h, w0 + 8, 2)
+                # Slot 0: Black Mohawk Abobo at (1118, 216)
+                for off in (8, 10, 12, 22, 24, 28, 30, 36, 38, 40, 42, 46):
+                    write_w(h, e_addr + off, 0)
+                write_w(h, e_addr + 0, 1)
+                write_w(h, e_addr + 2, 5)    # ETYPE_ABOBO_BLK
+                write_w(h, e_addr + 4, 1118)
+                write_w(h, e_addr + 6, 216)
+                write_w(h, e_addr + 14, 135)
+                write_w(h, e_addr + 16, 135)
+                write_w(h, e_addr + 18, 1)   # EST_WALK
+                write_w(h, e_addr + 20, 1)   # facing left
+                if game_paused_sym is not None:
+                    write_w(h, base_delta + game_paused_sym, 0)
+                ab_saw_lift = False
+                ab_got_barrel = False
+                ab_threw_barrel = False
+                shot_ab_br = False
+                t_ab = time.monotonic() + 4.2
+                while time.monotonic() < t_ab:
+                    eb0 = dump_bytes(h, e_addr, 40, wait=0.04)
+                    if len(eb0) == 40:
+                        e0_st = struct.unpack(">H", eb0[18:20])[0]
+                        e0_wpn = struct.unpack(">H", eb0[36:38])[0]
+                        if e0_st == 17:  # EST_LIFT
+                            ab_saw_lift = True
+                            if not shot_ab_br:
+                                h.shot(str(OUT / "08c_abobo_barrel_pickup.png"))
+                                shot_ab_br = True
+                        if e0_wpn == 3:
+                            ab_got_barrel = True
+                            if not shot_ab_br:
+                                h.shot(str(OUT / "08c_abobo_barrel_pickup.png"))
+                                shot_ab_br = True
+                    wraw_ab = dump_bytes(h, base_delta + weapons_sym, 64, wait=0.04)
+                    if len(wraw_ab) == 64:
+                        ws_ab = struct.unpack(">32h", wraw_ab)
+                        for slot in range(4):
+                            if ws_ab[slot * 8] == 3 and ws_ab[slot * 8 + 1] == 3:
+                                ab_threw_barrel = True
+                                break
+                    if ab_threw_barrel:
+                        break
+                    time.sleep(0.03)
+                print(f"ABOBO BARREL PICKUP: saw_lift={ab_saw_lift} got_barrel={ab_got_barrel} threw_barrel={ab_threw_barrel}")
+                assert ab_got_barrel or ab_threw_barrel, f"Black Abobo failed to lift ground barrel! saw_lift={ab_saw_lift}"
+                assert ab_threw_barrel, "Black Abobo did not throw picked-up barrel (WP_ACTIVE=3, WP_TYPE=3)!"
+                crash_sig = dump_bytes(h, 0x380, 4, wait=0.08)
+                assert crash_sig != b"\x12\x34\x56\x78", f"TOS Bus/Address Error after enemy pickup tests! $380={crash_sig.hex()}"
+                write_w(h, base_delta + wave_act_sym, 0)
+
             # Verify Ladder Climb & Upper Concrete Roof Ledge (LAD1_X=523, y=184 -> y=88, cam_y<=12)
             for i in range(4):
                 write_w(h, e_addr + i * 48, 0)
@@ -1067,7 +1787,7 @@ def main() -> None:
             if p1_hp_sym is not None:
                 write_w(h, base_delta + p1_hp_sym, 100)
             if p1_invuln_sym is not None:
-                write_w(h, base_delta + p1_invuln_sym, 150)
+                write_w(h, base_delta + p1_invuln_sym, 0)  # keep Billy visible (not blinking) during climb capture!
             time.sleep(0.15)
             write_w(h, base_delta + cam_x_sym, 442)
             write_w(h, base_delta + p1_x_sym, 523)
@@ -1092,11 +1812,118 @@ def main() -> None:
                 key_up(h, "Up")
             time.sleep(0.3)
             sl = read_dbg(h, dbg_addr)
-            h.shot(str(OUT / "09_ladder_roof.png"))
             metrics["ladder"] = {"saw_climb": saw_climb, "mid_climb_shot": took_mid_climb, "end": sl}
             print(f"LADDER/ROOF: saw_climb={saw_climb} mid_shot={took_mid_climb} p1=({sl['p1_x']},{sl['p1_y']}) cam_y={sl['cam_y']}")
             assert saw_climb, "Did not enter PST_CLIMB (15) at ladder x=523"
             assert sl["p1_y"] <= 96 and sl["cam_y"] <= 12, f"Did not reach roof ledge: {sl}"
+
+            # Enemy Ladder Climb Check: spawn Williams on street at (560, 205) while Billy stands
+            # on the roof ledge (523, 88) -> Williams MUST steer to LAD1_X=523 and climb up!
+            if game_paused_sym is not None:
+                write_w(h, base_delta + game_paused_sym, 1)
+            write_w(h, base_delta + wave_act_sym, 1)
+            write_w(h, base_delta + p1_x_sym, 558)  # step slightly right of ladder top so both fit cleanly
+            write_w(h, base_delta + p1_y_sym, 88)
+            if p1_invuln_sym is not None:
+                write_w(h, base_delta + p1_invuln_sym, 200)
+            write_w(h, e_addr + 0, 1)       # EN_ACTIVE
+            write_w(h, e_addr + 2, 0)       # ETYPE_WILLIAMS
+            write_w(h, e_addr + 4, 560)     # EN_X
+            write_w(h, e_addr + 6, 205)     # EN_Y
+            write_w(h, e_addr + 8, 0)       # EN_Z
+            write_w(h, e_addr + 14, 64)     # EN_HP
+            write_w(h, e_addr + 16, 64)     # EN_MAX_HP
+            write_w(h, e_addr + 18, 1)      # EST_WALK
+            write_w(h, e_addr + 20, 1)      # facing left
+            write_w(h, e_addr + 28, 200)    # cooldown
+            write_w(h, e_addr + 40, 0)      # EN_SUB_X
+            write_w(h, e_addr + 42, 0)      # EN_SUB_Y
+            write_w(h, e_addr + 46, 0)      # EN_ON_LEDGE
+            if game_paused_sym is not None:
+                write_w(h, base_delta + game_paused_sym, 0)
+            e_saw_climb = False
+            e_min_y = 205
+            e_on_ledge = 0
+            t_ec = time.monotonic() + 4.2
+            while time.monotonic() < t_ec:
+                eraw = dump_bytes(h, e_addr, 48, wait=0.06)
+                if len(eraw) == 48:
+                    ex, ey, _ez = struct.unpack(">hhh", eraw[4:10])
+                    est = struct.unpack(">h", eraw[18:20])[0]
+                    elg = struct.unpack(">h", eraw[46:48])[0]
+                    if ey < e_min_y:
+                        e_min_y = ey
+                    if est == 13:
+                        e_saw_climb = True
+                        if ey <= 140:
+                            h.shot(str(OUT / "09_ladder_roof.png"))
+                            e_on_ledge = elg
+                            break
+                    if elg == 1:
+                        e_on_ledge = 1
+                        h.shot(str(OUT / "09_ladder_roof.png"))
+                        break
+                time.sleep(0.08)
+            if not (OUT / "09_ladder_roof.png").exists():
+                h.shot(str(OUT / "09_ladder_roof.png"))
+            metrics["enemy_climb"] = {"saw_climb": e_saw_climb, "min_y": e_min_y, "on_ledge": e_on_ledge}
+            print(f"ENEMY CLIMB: saw_climb={e_saw_climb} min_y={e_min_y} on_ledge={e_on_ledge}")
+            assert e_saw_climb or e_on_ledge == 1 or e_min_y < 150, f"Williams failed to climb ladder! {metrics['enemy_climb']}"
+
+        # 7b. Mission Clear Bonus Tally & Game Over / Clean Restart Loop checks
+        if base_delta is not None and all(v is not None for v in (enemies_sym, wave_idx_sym, wave_act_sym, mission_time_sym, game_mode_sym, banner_type_sym, end_timer_sym, hud_dirty_sym)):
+            e_addr = base_delta + enemies_sym
+            s_pre_cl = read_dbg(h, dbg_addr)
+            if game_paused_sym is not None:
+                write_w(h, base_delta + game_paused_sym, 1)
+            for i in range(4):
+                write_w(h, e_addr + i * 48, 0)
+            write_w(h, base_delta + wave_idx_sym, 3)
+            write_w(h, base_delta + wave_act_sym, 1)
+            if w4_boss_pending_sym is not None:
+                write_w(h, base_delta + w4_boss_pending_sym, 0)
+            write_w(h, base_delta + mission_time_sym, 10)
+            if game_paused_sym is not None:
+                write_w(h, base_delta + game_paused_sym, 0)
+            # Wait for MODE_CLEAR (2) and full time bonus (10*50 + 3000 = +3500 pts!)
+            t_cl2 = time.monotonic() + 3.0
+            s_cl = s_pre_cl
+            while time.monotonic() < t_cl2:
+                s_cl = read_dbg(h, dbg_addr, wait=0.10)
+                if s_cl["mode"] == MODE_CLEAR and (s_cl["p1_score"] - s_pre_cl["p1_score"]) >= 3500:
+                    break
+                time.sleep(0.10)
+            h.shot(str(OUT / "10_mission_clear.png"))
+            sc_gain = s_cl["p1_score"] - s_pre_cl["p1_score"]
+            metrics["mission_clear"] = {"mode": s_cl["mode"], "song": s_cl["dma_song"], "score_gain": sc_gain}
+            print(f"MISSION CLEAR: mode={s_cl['mode']} song={s_cl['dma_song']} score_gain=+{sc_gain}")
+            assert s_cl["mode"] == MODE_CLEAR, f"Expected MODE_CLEAR(2), got {s_cl['mode']}"
+            assert s_cl["dma_song"] == 2, f"Expected Mission Clear fanfare song 2, got {s_cl['dma_song']}"
+            assert sc_gain >= 3500, f"Expected >=3500 bonus tally, got +{sc_gain}"
+
+            # Game Over banner & clean Space restart
+            if game_paused_sym is not None:
+                write_w(h, base_delta + game_paused_sym, 1)
+            write_w(h, base_delta + game_mode_sym, MODE_GAMEOVER)
+            write_w(h, base_delta + banner_type_sym, 3)
+            write_w(h, base_delta + end_timer_sym, 0)
+            h.debug(f"w {base_delta + hud_dirty_sym:#x} 0xff", wait=0.1)
+            if game_paused_sym is not None:
+                write_w(h, base_delta + game_paused_sym, 0)
+            time.sleep(0.70)
+            h.shot(str(OUT / "11_game_over.png"))
+            tap(h, "space", hold=0.16)
+            t_rs = time.monotonic() + 3.0
+            s_rs = read_dbg(h, dbg_addr)
+            while time.monotonic() < t_rs:
+                s_rs = read_dbg(h, dbg_addr, wait=0.10)
+                if s_rs["mode"] in (MODE_INTRO, MODE_PLAY):
+                    break
+                tap(h, "space", hold=0.14)
+                time.sleep(0.15)
+            metrics["gameover_restart"] = {"mode": s_rs["mode"]}
+            print(f"GAMEOVER RESTART: mode={s_rs['mode']}")
+            assert s_rs["mode"] in (MODE_INTRO, MODE_PLAY), f"Expected clean restart to intro/play, got {s_rs['mode']}"
 
         # 8. Clean Esc exit
         tap(h, "Escape", hold=0.15)
