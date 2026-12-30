@@ -108,5 +108,10 @@ python3 tools/build.py
 
 ## Next Milestones
 
-- `missions-2-4`: Port Missions 2, 3, and 4 arcade tiles, maps, enemy rosters, hazards, and bosses
-- `acceptance`: Full multi-mission playability, standalone `.vhd` packaging (`tools/make_game_vhds.py`), floppy evaluation, and pre-release real-hardware checklist
+See [ROADMAP.md](ROADMAP.md) for the full 5-phase plan to complete the 4-mission arcade port on 1 MB STE:
+
+- **Phase 1 (Strengthen Mission 1 Vertical Slice)**: Sprite palette-remap sharing (freeing `~150+ KB` of duplicate RAM) + `CORE`/`M{1..4}` per-mission streaming, mandatory **2-Player simultaneous co-op (Billy & Jimmy) with arcade friendly fire**, scroll FPS optimization toward `45–50 fps` under 2P load, `f71` drum-lift overlay, and live `.wav` audio audit
+- **Phase 2 (`missions-2-4`)**: Mission 2 (Industrial Factory, hazards, boss Jeff)
+- **Phase 3 (`missions-2-4`)**: Mission 3 (Woods, Bridge & Cave, Green Abobo / cave boss)
+- **Phase 4 (`missions-2-4`)**: Mission 4 (Shadow Boss Hideout, traps, Machine-Gun Willy, Ending, and **2P Final Duel**)
+- **Phase 5 (`acceptance`)**: Full multi-mission audio & playability verification, `enhanced by dad_prg vX.Y` title credit, standalone `.vhd` / floppy packaging, and real-hardware pre-release checklist
