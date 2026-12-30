@@ -10,7 +10,7 @@ import time
 from contextlib import contextmanager
 from pathlib import Path
 
-BENCH = Path(__file__).resolve().parents[4]
+BENCH = Path(__file__).resolve().parents[5]
 sys.path.insert(0, str(BENCH / "tools"))
 from stharness import Hatari  # noqa: E402
 

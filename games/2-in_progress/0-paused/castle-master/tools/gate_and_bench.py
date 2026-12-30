@@ -11,7 +11,7 @@ from collections import defaultdict
 from pathlib import Path
 
 GAME_DIR = Path(__file__).resolve().parent.parent
-BENCH_DIR = GAME_DIR.parent.parent.parent
+BENCH_DIR = GAME_DIR.parent.parent.parent.parent
 sys.path.insert(0, str(GAME_DIR / "tools"))
 from cm_harness import CastleHatari, OFF_PITCH, OFF_YAW  # noqa: E402
 

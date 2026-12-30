@@ -27,7 +27,7 @@ python3 -m unittest discover -s tests
 - `status` and `next` support `--json` for agents. Priorities are active or interrupted work, failures, missing requirements, stale or pending checks, then open goals in plan order. Inspection commands exit zero on successful inspection.
 - Run commands return 0 when the configured automated checks pass, 1 for incomplete or failed automation and 2 for configuration or lock errors. Open goals remain visible even after a successful run. No exit code certifies a game.
 
-Gods builds in scratch space. The STE checks cold boot a temporary ACSI image with sound enabled and use Space, fire and directional input. They require the stage-two success marker and hero X movement in both directions. The inventory routes exercise the first corridor and compare individual slots before and after scrolling. The treasure-key routes operate levers, collect a key, recheck it after scrolling and climb to the upper gallery. The world-key routes continue through the first world exit and verify control in world two. The trapdoor routes replay both key pickups and continue through the first locked trapdoor in world two. The stores routes continue through the vase puzzle and check the World Two completion screen and movement into World Three. See [Gods routes and loader regression](../../games/2-in_progress/gods/tests/README.md).
+Gods builds in scratch space. The STE checks cold boot a temporary ACSI image with sound enabled and use Space, fire and directional input. They require the stage-two success marker and hero X movement in both directions. The inventory routes exercise the first corridor and compare individual slots before and after scrolling. The treasure-key routes operate levers, collect a key, recheck it after scrolling and climb to the upper gallery. The world-key routes continue through the first world exit and verify control in world two. The trapdoor routes replay both key pickups and continue through the first locked trapdoor in world two. The stores routes continue through the vase puzzle and check the World Two completion screen and movement into World Three. See [Gods routes and loader regression](../../games/2-in_progress/3-late/gods/tests/README.md).
 
 ## Add a game
 
@@ -70,7 +70,7 @@ The CLI works with any model or coding harness that can run a process and read J
 | `press(button)`, `release(button)` | Drive the real input path using names meaningful to the game. |
 | `screenshot()` | Return a Pillow image of the complete display for visual checks. |
 
-For Hatari, extend `HatariControls` with an `observe` method, and map button names to X keysyms. Its `read(start, size)` uses one debugger request. The [Gods adapter](../../games/2-in_progress/gods/tests/inventory.py) shows the full pattern. Run scripts can import `gameplay` by adding `Path(os.environ["GB_ROOT"]) / "tools"` to the Python module search path.
+For Hatari, extend `HatariControls` with an `observe` method, and map button names to X keysyms. Its `read(start, size)` uses one debugger request. The [Gods adapter](../../games/2-in_progress/3-late/gods/tests/inventory.py) shows the full pattern. Run scripts can import `gameplay` by adding `Path(os.environ["GB_ROOT"]) / "tools"` to the Python module search path.
 
 A route is executable Python. For example, a driving game could check whether an unchanging HUD survives a moving background.
 
@@ -135,3 +135,14 @@ Each attempt saves a numbered PNG and logs the region digest. The first exact ma
 2. For an open goal, define observable success, add a small game-specific adapter and demonstrate it fails on a known bad case where possible. Keep addresses and controls out of the shared runner.
 3. Make the smallest change that meets the mission. Resume the workflow and inspect the evidence, including anything marked stale or missing. Record remaining uncertainties. Continue with the next independent task.
 4. Stop for a genuine decision or missing input. Respect the existing prerelease, hardware, media and promotion rules. A passing smoke route cannot establish full playability.
+
+## Media and stability checks
+
+`tools/media_checks.py` provides deterministic visual and audio assertions so checks catch frozen screens, HUD judder, single-frame flashes, silence, clipping, DC bias, and dead stereo channels:
+
+- **Python API**: `analyze_frame_sequence`, `check_route_burst` (saves `count` frames from a `Route`, logs `media_burst` in `route.jsonl`, and asserts via `route.require`), `make_comparison_sheet` (vertical `[reference | capture]` PNG sheet using nearest-neighbor scaling), `analyze_wav`, and `extract_wav`.
+- **CLI**:
+  - `python3 tools/media_checks.py frames <png1> <png2> ... [--playfield x,y,w,h] [--hud x,y,w,h]`
+  - `python3 tools/media_checks.py wav <capture.wav> [--mono-ok]`
+  - `python3 tools/media_checks.py compare <ref.png> <cap.png> <out.png> [--label TEXT]`
+- **Hatari recording**: Pass `avi_file=...` (with `sound=True`) to `Hatari(...)` in `tools/stharness.py` and call `start_recording()` / `stop_recording()`, then extract PCM audio with `extract_wav(...)` and inspect with both `analyze_wav(...)` and `read_file`.

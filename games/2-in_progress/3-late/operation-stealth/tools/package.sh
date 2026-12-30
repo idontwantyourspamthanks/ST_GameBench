@@ -3,7 +3,7 @@ set -euo pipefail
 
 HERE="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 GAME_DIR="$(cd "$HERE/.." && pwd)"
-BENCH="$(cd "$GAME_DIR/../../.." && pwd)"
+BENCH="$(cd "$GAME_DIR/../../../.." && pwd)"
 
 REQ_LANG="${1:-all}"
 case "$REQ_LANG" in

@@ -10,7 +10,7 @@ import zipfile
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parent.parent
-BENCH = ROOT.parent.parent.parent
+BENCH = ROOT.parent.parent.parent.parent
 sys.path.insert(0, str(ROOT / "tools"))
 from cine_tools import build_vol_cnf, parse_bundle_raw
 from locales import LOCALES

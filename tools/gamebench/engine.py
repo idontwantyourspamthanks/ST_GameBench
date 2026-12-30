@@ -13,7 +13,15 @@ import time
 import uuid
 
 STAGES = ("queue", "in_progress", "done", "released", "abandoned")
+IN_PROGRESS_BUCKETS = ("0-paused", "1-early", "2-mid", "3-late")
 NAME = re.compile(r"[a-z0-9][a-z0-9_-]*")
+
+
+def stage_name(game_dir):
+    parent = game_dir.parent
+    if parent.name in IN_PROGRESS_BUCKETS:
+        parent = parent.parent
+    return re.sub(r"^\d+-", "", parent.name)
 
 
 def discover(root):
@@ -21,8 +29,17 @@ def discover(root):
     for stage in sorted((root / "games").iterdir()):
         if not stage.is_dir() or re.sub(r"^\d+-", "", stage.name) not in STAGES:
             continue
+        is_in_progress = re.sub(r"^\d+-", "", stage.name) == "in_progress"
         for path in sorted(stage.iterdir()):
             if not path.is_dir() or path.name.startswith("."):
+                continue
+            if is_in_progress and path.name in IN_PROGRESS_BUCKETS:
+                for nested in sorted(path.iterdir()):
+                    if not nested.is_dir() or nested.name.startswith("."):
+                        continue
+                    if nested.name in games:
+                        raise ValueError(f"ambiguous game {nested.name}: {games[nested.name]} and {nested}")
+                    games[nested.name] = nested
                 continue
             if path.name in games:
                 raise ValueError(f"ambiguous game {path.name}: {games[path.name]} and {path}")

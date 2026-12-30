@@ -30,8 +30,8 @@ from pathlib import Path
 from PIL import Image
 
 ROOT = Path(__file__).resolve().parent.parent
-ORIG_FILES = ROOT.parent.parent / "4-released" / "flood" / "originals" / "FLOODGX" / "FILES"
-AMIGA_ADF = ROOT.parent.parent / "4-released" / "flood" / "alt" / "amiga" / "Flood (Bullfrog + Electronic Arts).adf"
+ORIG_FILES = ROOT.parent.parent.parent / "4-released" / "flood" / "originals" / "FLOODGX" / "FILES"
+AMIGA_ADF = ROOT.parent.parent.parent / "4-released" / "flood" / "alt" / "amiga" / "Flood (Bullfrog + Electronic Arts).adf"
 OUT_BIN = ROOT / "work" / "disk_overlay" / "AM_GFX.BIN"
 PREV_DIR = ROOT / "work" / "shots" / "amiga_prev"
 

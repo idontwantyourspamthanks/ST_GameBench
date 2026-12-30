@@ -365,7 +365,7 @@ def main() -> int:
             zf.writestr(zi, p.read_bytes())
     print(f"Built {zip_path} ({zip_path.stat().st_size:,} B)")
 
-    checker = GAME_DIR.parent.parent.parent / "tools" / "check_floppy.py"
+    checker = GAME_DIR.parent.parent.parent.parent / "tools" / "check_floppy.py"
     subprocess.run([sys.executable, str(checker), str(zip_path)], check=True)
     return 0
 

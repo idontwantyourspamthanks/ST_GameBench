@@ -6,7 +6,7 @@ set -euo pipefail
 
 SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 GAME_DIR="$(cd "$SCRIPT_DIR/.." && pwd)"
-BENCH_DIR="$(cd "$GAME_DIR/../../.." && pwd)"
+BENCH_DIR="$(cd "$GAME_DIR/../../../.." && pwd)"
 TOS_DIR="$BENCH_DIR/tos"
 ZIP="$(ls -t "$GAME_DIR"/dist/*_vhd*.zip 2>/dev/null | head -n 1 || true)"
 HATARI="${HATARI:-/home/ryan/Code/AtariST/hattari/build/src/hatari}"

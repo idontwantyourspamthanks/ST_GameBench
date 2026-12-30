@@ -58,7 +58,7 @@ The `world-key` and `world-key-4mb` checks replay the full treasure-key route fr
 
 ## World Two trapdoor
 
-`trapdoor` and `trapdoor-4mb` each start from a fresh ACSI boot and play through World One before calling [world_two.explore](world_two.py). The runner needs no model, prompt or recorded snapshot. It uses the shared [checkpoint helper](../../../../tools/checkpoints.py) to retry the balcony once, including the fight on the lower ledge, if the hero returns to (320,416) with one fewer life and empty hands.
+`trapdoor` and `trapdoor-4mb` each start from a fresh ACSI boot and play through World One before calling [world_two.explore](world_two.py). The runner needs no model, prompt or recorded snapshot. It uses the shared [checkpoint helper](../../../../../tools/checkpoints.py) to retry the balcony once, including the fight on the lower ledge, if the hero returns to (320,416) with one fewer life and empty hands.
 
 1. Climb the ladder at X 352, jump west and clear the balcony. Drop to the lower ledge and approach the silver key near X 60.
 2. Check that the inventory starts empty. Hold Down and press Fire to pick up $7f in the second slot. Select the third slot, verify the silver icon against both empty slots, then close and check the stored ID.

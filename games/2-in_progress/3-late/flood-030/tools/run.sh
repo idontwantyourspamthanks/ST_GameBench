@@ -5,9 +5,9 @@ set -euo pipefail
 
 SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 GAME_DIR="$(cd "$SCRIPT_DIR/.." && pwd)"
-BENCH_DIR="$(cd "$GAME_DIR/../../.." && pwd)"
+BENCH_DIR="$(cd "$GAME_DIR/../../../.." && pwd)"
 TOS_DIR="$BENCH_DIR/tos"
-ORIG_DIR="$GAME_DIR/../../4-released/flood/originals/FLOODGX/FILES"
+ORIG_DIR="$GAME_DIR/../../../4-released/flood/originals/FLOODGX/FILES"
 OVERLAY_DIR="$GAME_DIR/work/disk_overlay"
 HATARI="${HATARI:-/home/ryan/Code/AtariST/hattari/build/src/hatari}"
 if [[ "$HATARI" != "echo" ]] && [[ ! -x "$HATARI" ]]; then

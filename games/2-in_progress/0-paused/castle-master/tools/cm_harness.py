@@ -8,7 +8,7 @@ import time
 from pathlib import Path
 
 GAME_DIR = Path(__file__).resolve().parent.parent
-BENCH_DIR = GAME_DIR.parent.parent.parent
+BENCH_DIR = GAME_DIR.parent.parent.parent.parent
 if str(BENCH_DIR / "tools") not in sys.path:
     sys.path.insert(0, str(BENCH_DIR / "tools"))
 

@@ -24,7 +24,7 @@ from collections import Counter
 from pathlib import Path
 
 GAME_DIR = Path(__file__).resolve().parent.parent
-BENCH_DIR = Path(os.environ.get("GB_ROOT", GAME_DIR.parents[2]))
+BENCH_DIR = Path(os.environ.get("GB_ROOT", GAME_DIR.parents[3]))
 OUT_DIR = Path(os.environ.get("GB_OUT", GAME_DIR / "work" / "perf_ste"))
 sys.path.insert(0, str(BENCH_DIR / "tools"))
 from stharness import Hatari, TOS  # noqa: E402

@@ -9,7 +9,7 @@ import time
 from pathlib import Path
 
 GAME_DIR = Path(__file__).resolve().parent.parent
-BENCH_DIR = GAME_DIR.parent.parent.parent
+BENCH_DIR = GAME_DIR.parent.parent.parent.parent
 FLOOD_ORIG = GAME_DIR.parent.parent / "4-released" / "flood" / "originals" / "FLOODGX" / "FILES"
 OVERLAY = GAME_DIR / "work" / "disk_overlay"
 SHOT_DIR = GAME_DIR / "work" / "shots"

@@ -6,7 +6,7 @@ import zipfile
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parent.parent
-ORIG_FILES = ROOT.parent.parent / "4-released" / "flood" / "originals" / "FLOODGX" / "FILES"
+ORIG_FILES = ROOT.parent.parent.parent / "4-released" / "flood" / "originals" / "FLOODGX" / "FILES"
 OVERLAY = ROOT / "work" / "disk_overlay"
 DIST = ROOT / "dist"
 
@@ -96,7 +96,7 @@ def package(version: str = "v0.7"):
             zf.write(p, f"FLOOD030/{p.name}")
     print(f"Created {hd_zip} ({hd_zip.stat().st_size:,} B)")
 
-    bench_root = ROOT.parent.parent.parent
+    bench_root = ROOT.parent.parent.parent.parent
     subprocess.run(["python3", str(bench_root / "tools" / "make_game_vhds.py"), "flood-030"], check=True)
 
 

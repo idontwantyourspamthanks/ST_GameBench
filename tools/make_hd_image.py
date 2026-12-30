@@ -39,11 +39,18 @@ from pathlib import Path
 ROOT = Path(__file__).resolve().parent.parent          # gamebench/
 class _Games:
     """`GAMES / "midwinter"` finds a game in whichever stage folder it lives."""
+    IN_PROGRESS_BUCKETS = ("0-paused", "1-early", "2-mid", "3-late")
+
     def __truediv__(self, name: str) -> Path:
-        for stage in ("4-released", "3-done", "2-in_progress", "1-queue", "done", "in_progress", "queue"):
+        for stage in ("4-released", "3-done", "2-in_progress", "1-queue", "0-abandoned", "done", "in_progress", "queue"):
             p = ROOT / "games" / stage / name
             if p.is_dir():
                 return p
+            if stage in ("2-in_progress", "in_progress"):
+                for bucket in self.IN_PROGRESS_BUCKETS:
+                    nested = ROOT / "games" / stage / bucket / name
+                    if nested.is_dir():
+                        return nested
         return ROOT / "games" / "2-in_progress" / name
 
 

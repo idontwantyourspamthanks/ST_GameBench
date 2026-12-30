@@ -591,11 +591,20 @@ For the full patch list and controls, see README.TXT / PATCHES.TXT inside the ga
 def build_vhd(spec: GameSpec, date: str, size_kb: int = DEFAULT_SIZE_KB) -> Path:
     folder = spec.dir_slug or spec.slug
     gdir = None
-    for sub in ("3-done", "4-released", "2-in_progress", "done", "in_progress"):
+    in_progress_buckets = ("0-paused", "1-early", "2-mid", "3-late")
+    for sub in ("3-done", "4-released", "2-in_progress", "0-abandoned", "done", "in_progress"):
         cand = ROOT / "games" / sub / folder
         if cand.is_dir():
             gdir = cand
             break
+        if sub in ("2-in_progress", "in_progress"):
+            for bucket in in_progress_buckets:
+                nested = ROOT / "games" / sub / bucket / folder
+                if nested.is_dir():
+                    gdir = nested
+                    break
+            if gdir is not None:
+                break
     if gdir is None:
         gdir = DONE / folder
     src_zip = gdir / "dist" / spec.hd_zip.format(date=date)

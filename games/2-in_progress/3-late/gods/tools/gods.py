@@ -16,7 +16,7 @@ from pathlib import Path
 
 HERE = Path(__file__).resolve().parent
 GAME = HERE.parent
-BENCH = GAME.parent.parent.parent
+BENCH = GAME.parent.parent.parent.parent
 sys.path.insert(0, str(BENCH / "tools"))
 from stharness import Hatari, TOS  # noqa: E402,F401
 

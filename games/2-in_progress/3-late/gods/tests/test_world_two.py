@@ -9,7 +9,7 @@ from unittest.mock import Mock, patch
 
 from PIL import Image
 
-sys.path.insert(0, str(Path(__file__).resolve().parents[4] / "tools"))
+sys.path.insert(0, str(Path(__file__).resolve().parents[5] / "tools"))
 from gameplay import Route
 from inventory import EMPTY, SLOTS
 from world_two import SILVER, collect, descend, reset

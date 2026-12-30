@@ -26,7 +26,7 @@ import sys
 from pathlib import Path
 
 GAME_DIR = Path(__file__).resolve().parent.parent
-BENCH_DIR = GAME_DIR.parents[2]
+BENCH_DIR = GAME_DIR.parents[3]
 ORIG_DIR = GAME_DIR / "originals" / "FIREICE"
 PATCH_ASM = GAME_DIR / "patches" / "fi_ste.s"
 DEFAULT_OUT = GAME_DIR / "build" / "game"

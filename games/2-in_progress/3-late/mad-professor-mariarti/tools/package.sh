@@ -21,7 +21,7 @@ find build/dist_stage -exec touch -d "$STAMP" {} +
 (cd build/dist_stage && find MARIARTI -type f | LC_ALL=C sort | TZ=UTC zip -q -X -@ "$ROOT/$HDZIP")
 
 echo "Built $HDZIP"
-python3 "$ROOT/../../../tools/make_game_vhds.py" mad-professor-mariarti --date "$DATE"
+python3 "$ROOT/../../../../tools/make_game_vhds.py" mad-professor-mariarti --date "$DATE"
 VHDZIP="dist/MadProfessorMariarti_v${VER}_VHD.zip"
 
 python3 tools/mkfloppy.py

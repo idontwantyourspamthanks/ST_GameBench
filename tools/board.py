@@ -8,7 +8,7 @@ from pathlib import Path
 import re
 import tempfile
 
-from tools.gamebench.engine import Workflow, discover
+from tools.gamebench.engine import Workflow, discover, stage_name
 
 ROOT = Path(__file__).resolve().parents[1]
 IDENT = r"[a-z0-9][a-z0-9_-]*"
@@ -58,7 +58,7 @@ def portfolio(root):
     result = []
     for slug, game in games.items():
         card = cards / (slug + ".md")
-        row = dict(slug=slug, stage=re.sub(r"^\d+-", "", game.parent.name),
+        row = dict(slug=slug, stage=stage_name(game),
                    path=str(game.relative_to(root)), title=slug.replace("-", " ").title(),
                    mission="", goal="", tasks=[], history=[], issues=[], checks=[],
                    readme=(game / "README.md").is_file(), card=card.is_file(),

@@ -5,7 +5,7 @@ set -euo pipefail
 
 SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 GAME_DIR="$(cd "$SCRIPT_DIR/.." && pwd)"
-BENCH_DIR="$(cd "$GAME_DIR/../../.." && pwd)"
+BENCH_DIR="$(cd "$GAME_DIR/../../../.." && pwd)"
 DIST_DIR="$GAME_DIR/dist"
 BUILD_GAME="$GAME_DIR/build/game"
 VERSION="1.1"

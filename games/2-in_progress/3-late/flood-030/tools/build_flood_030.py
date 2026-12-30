@@ -15,7 +15,7 @@ import subprocess
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parent.parent
-FLOOD_RELEASED = ROOT.parent.parent / "4-released" / "flood"
+FLOOD_RELEASED = ROOT.parent.parent.parent / "4-released" / "flood"
 ORIG_FLO = FLOOD_RELEASED / "originals" / "FLOODGX" / "FILES" / "FLO.FIC"
 AMIGA_ADF = FLOOD_RELEASED / "alt" / "amiga" / "Flood (Bullfrog + Electronic Arts).adf"
 PATCH_ASM = ROOT / "patches" / "flood_030.s"
