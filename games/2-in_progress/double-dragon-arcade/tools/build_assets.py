@@ -94,6 +94,30 @@ M1_PAL_STE = pal_to_ste_words(M1_PAL_RGB15)
 M1_PAL_RGB8 = pal_to_rgb8(M1_PAL_RGB15)
 HUD_PAL_RGB8 = pal_to_rgb8(HUD_PAL_RGB15)
 
+# Master Mission 2 12-bit STE Playfield Palette (Industrial Factory, preset 3)
+# Keeps all shared CORE_SPR.BIN fighter indices consistent with M1_PAL while tuning
+# greys, hazard yellow, cyan conveyor, and emerald green for fence & Boss Jeff!
+M2_PAL_RGB15: list[tuple[int, int, int]] = [
+    (0, 0, 0),      #  0: transparent / pure black
+    (1, 1, 1),      #  1: near-black outline ($0888)
+    (15, 15, 15),   #  2: pure white
+    (10, 11, 10),   #  3: cool factory light grey-steel
+    (6, 6, 5),      #  4: industrial olive-slate grey
+    (15, 12, 9),    #  5: light skin / pale cardboard highlight
+    (13, 8, 4),     #  6: mid skin / cardboard box
+    (8, 5, 2),      #  7: dark skin / brown hair (Jeff!) / dark wood
+    (14, 13, 1),    #  8: arcade hazard yellow / yellow girder / blonde hair
+    (14, 2, 1),     #  9: vivid crimson (red girders, red ladder, dynamite, Jimmy)
+    (9, 1, 1),      # 10: deep red (girder shadow)
+    (13, 3, 14),    # 11: vivid purple (Linda!)
+    (2, 5, 13),     # 12: Billy blue / conveyor dark blue
+    (4, 10, 15),    # 13: sky cyan-blue (Billy highlight, conveyor top, blue sign)
+    (2, 11, 5),     # 14: vivid teal-emerald green (chain-link fence + Jeff vest highlight!)
+    (1, 6, 3),      # 15: deep factory teal-green (chain-link fence shadow + Jeff vest/pants!)
+]
+M2_PAL_STE = pal_to_ste_words(M2_PAL_RGB15)
+M2_PAL_RGB8 = pal_to_rgb8(M2_PAL_RGB15)
+
 # ============================================================================
 # Per-Character Semantic MAME Index (1..15) -> M1_PAL Index (1..15) Maps
 # ZERO runtime remapping on the 68000! Every fighter gets authentic colors!
@@ -256,6 +280,25 @@ MAP_MARIAN = {
 MAP_SHUTTER = {
     0: 0, 1: 1, 5: 3, 6: 2, 8: 4, 9: 4, 10: 4, 11: 3, 12: 3, 13: 1,
 }
+
+# Mission 2 Crate (char[13], verified vs MAME $f175 -> M2_PAL)
+MAP_CRATE_M2 = {
+    0: 0, 1: 1, 2: 7, 3: 6, 4: 7, 5: 5, 6: 5, 7: 8,
+    8: 11, 9: 4, 10: 4, 11: 4, 12: 15, 13: 1, 14: 10, 15: 7,
+}
+
+# Mission 2 Dynamite & 5-frame Explosion (char[17], verified vs MAME $f135 -> M2_PAL)
+# Keeps vivid red dynamite sticks, bright fiery gold/red burst, and crisp grey/white smoke!
+MAP_DYN_M2 = {
+    0: 0, 1: 1, 2: 9, 3: 10, 4: 10, 5: 3, 6: 2, 7: 8,
+    8: 4, 9: 4, 10: 4, 11: 3, 12: 3, 13: 1, 14: 9, 15: 9,
+}
+
+# Mission 2 Lift Platform (char[20] f0, steel palette $f135 -> M2_PAL)
+MAP_LIFT_M2 = MAP_DYN_M2
+
+# Mission 2 Conveyor Arrows (char[33] f0, verified vs MAME $f135 -> M2_PAL)
+MAP_CONVEYOR_M2 = MAP_DYN_M2
 
 
 # ============================================================================
@@ -480,6 +523,91 @@ def build_m1_map_and_tiles(rom: eag.MameRom) -> tuple[bytes, bytes, list[list[li
         map_bin.extend(struct.pack(">HHH", tx, ty, tid))
 
     return bytes(tiles_bin), bytes(map_bin), tiles_2d, map_idx, map_w
+
+
+# ============================================================================
+# Mission 2 Arcade Map & Tiles (21j-1.26 $ea62 cols 5..8, rows 0..2 -> 64 x 34 tiles)
+# ============================================================================
+def _quantize_tile_m2(tile_rgb: list[list[tuple[int, int, int]]]) -> tuple[int, ...]:
+    pal = M2_PAL_RGB8
+    cache: dict[tuple[int, int, int], int] = {}
+    out: list[int] = []
+    for y in range(16):
+        row = tile_rgb[y]
+        for x in range(16):
+            rgb = row[x]
+            if rgb not in cache:
+                r, g, b = rgb
+                if r <= 8 and g <= 8 and b <= 8:
+                    cache[rgb] = 0
+                elif r >= 120 and g >= 120 and b <= 115 and abs(r - g) <= 45 and (r + g) > 2 * b + 120:
+                    cache[rgb] = 8  # Keep hazard caution stripes & yellow girder crisp yellow!
+                else:
+                    best_i = 0
+                    best_d = 1 << 30
+                    for i, (pr, pg, pb) in enumerate(pal):
+                        dr = r - pr
+                        dg = g - pg
+                        db = b - pb
+                        d = 2 * dr * dr + 4 * dg * dg + 3 * db * db
+                        if d < best_d:
+                            best_d = d
+                            best_i = i
+                    cache[rgb] = best_i
+            out.append(cache[rgb])
+    return tuple(out)
+
+
+def build_m2_map_and_tiles(rom: eag.MameRom) -> tuple[bytes, bytes, list[list[list[int]]], list[int], int, int]:
+    """Extract Mission 2 2D screen grid from 21j-1.26 $ea62 (cols 5..8, rows 0..2, preset 3)."""
+    r1 = rom.rom1
+    m2_lut = r1[0x6C36:0x6C42]
+    full = [[(0, 0, 0)] * 1024 for _ in range(768)]
+    for row in range(3):
+        base = 0x6A62 + row * 28
+        for col in range(4):
+            v = r1[base + 5 + col]
+            sc = m2_lut[v & 0x1F] if (v & 0xE0) == 0x20 else 0
+            if sc == 0:
+                continue
+            c = eag.render_mame_canvas(rom, [sc], preset_idx=3)
+            for y in range(256):
+                full[row * 256 + y][col * 256 : (col + 1) * 256] = c[y]
+
+    # Crop vertically to playable factory region world_y = 224..768 (1024x544 = 64x34 tiles)
+    y_crop = 224
+    map_w = 64
+    map_h = 34
+    tile_dict: dict[tuple[int, ...], int] = {}
+    tiles_2d: list[list[list[int]]] = []
+    tiles_bin = bytearray()
+    map_idx: list[int] = []
+
+    def add_tile(flat_q: tuple[int, ...]) -> int:
+        if flat_q in tile_dict:
+            return tile_dict[flat_q]
+        idx = len(tiles_2d)
+        tile_dict[flat_q] = idx
+        grid = [list(flat_q[y * 16 : (y + 1) * 16]) for y in range(16)]
+        tiles_2d.append(grid)
+        tiles_bin.extend(encode_planar_row_groups(grid, 1, 16))
+        return idx
+
+    add_tile(tuple([0] * 256))  # ensure tile 0 is pure black
+    for ty in range(map_h):
+        for tx in range(map_w):
+            rgb_2d = [
+                full[y_crop + ty * 16 + py][tx * 16 : (tx + 1) * 16]
+                for py in range(16)
+            ]
+            q = _quantize_tile_m2(rgb_2d)
+            map_idx.append(add_tile(q))
+
+    map_bin = bytearray()
+    map_bin.extend(struct.pack(">HHHHHH", map_w, map_h, len(tiles_2d), 0, 0, 0))
+    for tid in map_idx:
+        map_bin.extend(struct.pack(">H", tid))
+    return bytes(tiles_bin), bytes(map_bin), tiles_2d, map_idx, map_w, map_h
 
 
 # ============================================================================
@@ -816,10 +944,11 @@ def pack_sprite_bank(
     return out_bin, syms, dup_mask_bytes, dup_pix_bytes
 
 
-def build_sprites(rom: eag.MameRom) -> tuple[bytes, bytes, str, list[tuple[str, list[list[int]]]], dict[str, int]]:
-    """Build CORE_SPR.BIN + M1_SPR.BIN (deduped R+L + 1-plane masks) and src/sprite_ids.inc."""
+def build_sprites(rom: eag.MameRom) -> tuple[bytes, bytes, bytes, str, list[tuple[str, list[list[int]]]], dict[str, int]]:
+    """Build CORE_SPR.BIN + M1_SPR.BIN + M2_SPR.BIN (deduped R+L + 1-plane masks) and src/sprite_ids.inc."""
     core_records: list[tuple[str, int, int, int, int, bytes, bytes, list[list[int]]]] = []
     m1_records: list[tuple[str, int, int, int, int, bytes, bytes, list[list[int]]]] = []
+    m2_records: list[tuple[str, int, int, int, int, bytes, bytes, list[list[int]]]] = []
 
     def add_spr(
         sym: str,
@@ -863,6 +992,8 @@ def build_sprites(rom: eag.MameRom) -> tuple[bytes, bytes, str, list[tuple[str, 
         rec = (sym, ww, mh, x_off, y_off, mask_b, data_b, grid)
         if bank == "m1":
             m1_records.append(rec)
+        elif bank == "m2":
+            m2_records.append(rec)
         else:
             core_records.append(rec)
 
@@ -1071,8 +1202,31 @@ def build_sprites(rom: eag.MameRom) -> tuple[bytes, bytes, str, list[tuple[str, 
         add_spr(f"SPR_{sym}_R", g_kt_r, "foot")
         add_spr(f"SPR_{sym}_L", g_kt_l, "foot")
 
+    # --- Mission 2 Factory Props, Dynamite, 5-Frame Explosion, Conveyor & Lift (M2_SPR.BIN) ---
+    for sym, ch, fr, fl, cmap, mode in (
+        ("SPR_M2_CRATE_STAND",   13,  0, False, MAP_CRATE_M2,    "foot"),
+        ("SPR_M2_CRATE_CARRY",   13,  1, False, MAP_CRATE_M2,    "center"),
+        ("SPR_M2_CRATE_TUMBLE0", 13,  2, False, MAP_CRATE_M2,    "center"),
+        ("SPR_M2_CRATE_TUMBLE1", 13,  3, False, MAP_CRATE_M2,    "center"),
+        ("SPR_M2_DYN_LIT0",      17,  0, False, MAP_DYN_M2,      "center"),
+        ("SPR_M2_DYN_LIT1",      17,  1, False, MAP_DYN_M2,      "center"),
+        ("SPR_M2_DYN_FLY",       17,  2, False, MAP_DYN_M2,      "center"),
+        ("SPR_M2_DYN_GRND",      17, 18, False, MAP_DYN_M2,      "center"),
+        ("SPR_M2_EXPL0",         17, 26, False, MAP_DYN_M2,      "center"),
+        ("SPR_M2_EXPL1",         17, 27, False, MAP_DYN_M2,      "center"),
+        ("SPR_M2_EXPL2",         17, 28, False, MAP_DYN_M2,      "center"),
+        ("SPR_M2_EXPL3",         17, 29, False, MAP_DYN_M2,      "center"),
+        ("SPR_M2_EXPL4",         17, 30, False, MAP_DYN_M2,      "center"),
+        ("SPR_M2_CONVEYOR",      33,  0, False, MAP_CONVEYOR_M2, "center"),
+        ("SPR_M2_LIFT",          20,  0, False, MAP_LIFT_M2,     "foot"),
+    ):
+        raw_m2 = rom.render_mcu_sprite(ch, fr, flip_h=fl)
+        mapped_m2 = [[cmap.get(c, 0) for c in row] for row in raw_m2]
+        add_spr(sym, mapped_m2, mode, bank="m2")
+
     core_bin, core_syms, c_dm, c_dp = pack_sprite_bank(core_records)
     m1_bin, m1_syms, m_dm, m_dp = pack_sprite_bank(m1_records)
+    m2_bin, m2_syms, m2_dm, m2_dp = pack_sprite_bank(m2_records)
 
     inc_lines = [
         "; Auto-generated by tools/build_assets.py — do not edit by hand",
@@ -1081,8 +1235,10 @@ def build_sprites(rom: eag.MameRom) -> tuple[bytes, bytes, str, list[tuple[str, 
         "SPR_REMAP_MASK   equ     $7000",
         "SPR_REMAP_JIMMY  equ     $1000",
         "SPR_REMAP_WROPER equ     $2000",
+        "SPR_REMAP_JEFF   equ     $3000",
         f"SPR_CORE_COUNT   equ     {len(core_records)}",
         f"SPR_M1_COUNT     equ     {len(m1_records)}",
+        f"SPR_M2_COUNT     equ     {len(m2_records)}",
         f"SPR_COUNT        equ     {len(core_records) + len(m1_records)}",
         "",
         "; --- CORE_SPR.BIN (resident, bit 15 = 0) ---",
@@ -1092,15 +1248,19 @@ def build_sprites(rom: eag.MameRom) -> tuple[bytes, bytes, str, list[tuple[str, 
     inc_lines.extend(["", "; --- M1_SPR.BIN (streamed Mission 1 bank, bit 15 = 1) ---"])
     for sym, idx in m1_syms:
         inc_lines.append(f"{sym:<22s} equ ${0x8000 + idx:04x}")
+    inc_lines.extend(["", "; --- M2_SPR.BIN (streamed Mission 2 bank, bit 15 = 1) ---"])
+    for sym, idx in m2_syms:
+        inc_lines.append(f"{sym:<22s} equ ${0x8000 + idx:04x}")
 
     previews = [(r[0], r[7]) for r in core_records] + [(r[0], r[7]) for r in m1_records]
     stats = {
         "core_count": len(core_records),
         "m1_count": len(m1_records),
-        "dup_mask_bytes": c_dm + m_dm,
-        "dup_pix_bytes": c_dp + m_dp,
+        "m2_count": len(m2_records),
+        "dup_mask_bytes": c_dm + m_dm + m2_dm,
+        "dup_pix_bytes": c_dp + m_dp + m2_dp,
     }
-    return core_bin, m1_bin, "\n".join(inc_lines) + "\n", previews, stats
+    return core_bin, m1_bin, m2_bin, "\n".join(inc_lines) + "\n", previews, stats
 
 
 # ============================================================================
@@ -1477,6 +1637,8 @@ NATIVE_VOICE_TO_INST: dict[int, int] = {
     0xDB93: 7,  # Lead alt
     0xDBB8: 7,  # Lead alt
     0xDC02: 8,  # City Slums Rock Arp Synth!
+    0xDD74: 2,  # M2 Industrial Factory Brass alt
+    0xDAFF: 3,  # M2 Industrial Factory Synth Lead
 }
 
 # Canonical 1987 arcade song slots (verified from 21j-1.26 $80de, $835e, $856b, $86c6, $86d0!)
@@ -1484,7 +1646,8 @@ NATIVE_SONG_DEFS: list[tuple[int, bool, str]] = [
     (0,  True,  "Title / Opening - Double Dragon Main Theme"),   # cmd $01 ($80de)
     (8,  True,  "Mission 1 - City Slums"),                       # cmd $09 ($835e[0] & $86c6)
     (11, False, "Mission Complete Fanfare"),                     # cmd $0c ($856b)
-    (13, True,  "Boss Theme - Abobo"),                           # cmd $0e ($86d0)
+    (13, True,  "Boss Theme - Abobo / Jeff"),                    # cmd $0e ($86d0)
+    (6,  True,  "Mission 2 - Industrial Factory"),               # cmd $07 ($835e[1])
 ]
 
 # 13 Arcade ADPCM SFX slots (exact 21j-0-1 $8966 table indices + 21j-1.26 combat dispatch!)
@@ -1914,6 +2077,14 @@ def build_native_arcade_audio(zip_path: Path = MAME_ZIP) -> tuple[bytes, bytes, 
             ch2_evs, ch2_li = _trk(2)
             ch3_evs, ch3_li = eaa.overlay_events(_trk(1)[0], _trk(0)[0], 0, target_ticks)
             vs_lead, vs_bass, vs_h1, vs_h2 = 1.00, 0.80, 0.78, 0.78
+        elif s_idx == 6:
+            # cmd $07 (Mission 2 - Industrial Factory):
+            #   ch0=Bass, ch1+ch4=Main Melody/High Lead, ch2=Counter, ch3=Harmony, ch5+ch6=Drums!
+            ch0_evs, ch0_li = eaa.overlay_events(_trk(4)[0], _trk(1)[0], song_loop_start, target_ticks)
+            ch1_evs, ch1_li = _trk(0)
+            ch2_evs, ch2_li = _trk(2)
+            ch3_evs, ch3_li = _trk(3)
+            vs_lead, vs_bass, vs_h1, vs_h2 = 1.06, 0.78, 0.76, 0.76
         else:
             # cmd $0e (Boss Theme - Abobo): ch0-2 Brass ($dc27), ch4 Slap Bass ($da6b), ch5 Drums!
             ch0_evs, ch0_li = _trk(0)
@@ -2008,15 +2179,19 @@ def main() -> None:
 
     rom = eag.MameRom(MAME_ZIP)
 
-    # 1. Mission 1 map & tiles
+    # 1. Mission 1 & Mission 2 maps & tiles
     tiles_bin, map_bin, tiles_2d, map_idx, map_w = build_m1_map_and_tiles(rom)
     (DATA_DIR / "M1_TILES.BIN").write_bytes(tiles_bin)
     (DATA_DIR / "M1_MAP.BIN").write_bytes(map_bin)
+    m2_tiles_bin, m2_map_bin, m2_tiles_2d, _m2_map_idx, m2_map_w, m2_map_h = build_m2_map_and_tiles(rom)
+    (DATA_DIR / "M2_TILES.BIN").write_bytes(m2_tiles_bin)
+    (DATA_DIR / "M2_MAP.BIN").write_bytes(m2_map_bin)
 
-    # 2. Pre-baked 1:1 split sprite banks (CORE_SPR.BIN + M1_SPR.BIN) + src/sprite_ids.inc
-    core_spr_bin, m1_spr_bin, inc_text, spr_previews, spr_stats = build_sprites(rom)
+    # 2. Pre-baked 1:1 split sprite banks (CORE_SPR.BIN + M1_SPR.BIN + M2_SPR.BIN) + src/sprite_ids.inc
+    core_spr_bin, m1_spr_bin, m2_spr_bin, inc_text, spr_previews, spr_stats = build_sprites(rom)
     (DATA_DIR / "CORE_SPR.BIN").write_bytes(core_spr_bin)
     (DATA_DIR / "M1_SPR.BIN").write_bytes(m1_spr_bin)
+    (DATA_DIR / "M2_SPR.BIN").write_bytes(m2_spr_bin)
     (SRC_DIR / "sprite_ids.inc").write_text(inc_text)
 
     # 3. HUD font & palettes
@@ -2024,6 +2199,8 @@ def main() -> None:
     (DATA_DIR / "HUD_FONT.BIN").write_bytes(font_bin)
     pal_bin = struct.pack(">16H16H", *HUD_PAL_STE, *M1_PAL_STE)
     (DATA_DIR / "M1_PAL.BIN").write_bytes(pal_bin)
+    m2_pal_bin = struct.pack(">16H16H", *HUD_PAL_STE, *M2_PAL_STE)
+    (DATA_DIR / "M2_PAL.BIN").write_bytes(m2_pal_bin)
 
     # 4. Title screen
     title_bin, title_rgb = build_title_screen(rom)
@@ -2039,11 +2216,15 @@ def main() -> None:
         f"Built DATA/ ({tot:,} B = {tot/1024:.1f} KB):\n"
         f"  CORE_SPR.BIN : {len(core_spr_bin):7,d} B ({spr_stats['core_count']} resident sprites)\n"
         f"  M1_SPR.BIN   : {len(m1_spr_bin):7,d} B ({spr_stats['m1_count']} streamed M1 sprites)\n"
+        f"  M2_SPR.BIN   : {len(m2_spr_bin):7,d} B ({spr_stats['m2_count']} streamed M2 sprites)\n"
         f"    (dedup saved: mask={spr_stats['dup_mask_bytes']:,} B, pix={spr_stats['dup_pix_bytes']:,} B)\n"
         f"  M1_TILES.BIN : {len(tiles_bin):7,d} B ({len(tiles_2d)} unique 16x16 tiles)\n"
         f"  M1_MAP.BIN   : {len(map_bin):7,d} B ({map_w}x16 tiles)\n"
+        f"  M2_TILES.BIN : {len(m2_tiles_bin):7,d} B ({len(m2_tiles_2d)} unique 16x16 tiles)\n"
+        f"  M2_MAP.BIN   : {len(m2_map_bin):7,d} B ({m2_map_w}x{m2_map_h} tiles)\n"
         f"  HUD_FONT.BIN : {len(font_bin):7,d} B\n"
         f"  M1_PAL.BIN   : {len(pal_bin):7,d} B\n"
+        f"  M2_PAL.BIN   : {len(m2_pal_bin):7,d} B\n"
         f"  TITLE.BIN    : {len(title_bin):7,d} B\n"
         f"  ARC_MUS.BIN  : {len(arc_mus):7,d} B ({aud_stats['n_inst']} insts, {aud_stats['n_song']} songs)\n"
         f"  ARC_SFX.BIN  : {len(arc_sfx):7,d} B ({len(aud_stats['sfx_report'])} verified 0ms-onset SFX)"

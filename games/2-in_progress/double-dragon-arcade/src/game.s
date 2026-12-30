@@ -3,6 +3,11 @@
 ; ============================================================================
 
 game_start_intro:
+        tst.w   cur_mission
+        beq.s   .gsi_m1
+        moveq   #0,d0
+        jsr     mission_load            ; reload Mission 1 bank & palette on restart!
+.gsi_m1:
         move.w  #MODE_INTRO,game_mode
         clr.w   split_active            ; keep split off until BOTH buffers & HUD are ready!
         clr.w   cam_x
@@ -23,9 +28,9 @@ game_start_intro:
         clr.w   banner_timer
         clr.w   end_timer
         clr.w   clear_tally_done
-        bsr.w   render_close_door       ; restore closed door if restarting after Wave 2
-        bsr.w   render_repair_wall      ; restore intact Screen 4 brick wall if restarting after Wave 3
-        bsr.w   render_close_garage     ; close corrugated steel garage shutter for opening cutscene!
+        jsr     render_close_door       ; restore closed door if restarting after Wave 2
+        jsr     render_repair_wall      ; restore intact Screen 4 brick wall if restarting after Wave 3
+        jsr     render_close_garage     ; close corrugated steel garage shutter for opening cutscene!
         bsr.w   enemies_clear_all
         bsr.w   weapons_clear_all
         ; Spawn ground Baseball Bat near WANTED wall (M1 pickup!)
@@ -48,7 +53,7 @@ game_start_intro:
         bsr.w   player_reset_all
         move.w  #64,p1_x
         move.w  #178,p1_y
-        bsr.w   render_init_map
+        jsr     render_init_map
         bsr.w   hud_refresh
         bsr.w   intro_queue_sprites
         bsr.w   render_flush_sprites
@@ -68,7 +73,7 @@ game_start_intro:
 
 ; Transition cleanly from Opening Cutscene (or skip) into playable Mission 1!
 game_enter_mission1_play:
-        bsr.w   render_open_garage_all
+        jsr     render_open_garage_all
         move.w  #MODE_PLAY,game_mode
         move.w  #88,p1_x
         move.w  #216,p1_y
@@ -98,6 +103,110 @@ game_enter_mission1_play:
 .gmp_ret:
         rts
 
+; Stream & enter Mission 2: Industrial Factory (frees Mission 1 bank via Mfree!)
+game_start_mission2:
+        clr.w   split_active
+        moveq   #1,d0
+        jsr     mission_load
+        clr.w   cam_x
+        move.w  #344,cam_y              ; frame bottom green-fence street cleanly (544 - 200 = 344)!
+        clr.w   cam_lock_x
+        clr.w   wave_idx
+        clr.w   wave_active
+        clr.w   w4_boss_pending
+        move.w  #99,mission_time
+        move.w  #50,time_tick
+        clr.w   hitstop_frames
+        clr.w   game_paused
+        clr.w   sprq_cnt
+        clr.w   door_anim_timer
+        clr.w   wall_anim_timer
+        clr.w   door_opened
+        clr.w   wall_broken
+        clr.w   garage_closed_rows
+        clr.w   spark_timer
+        clr.w   end_timer
+        clr.w   clear_tally_done
+        move.w  #340,m2_lift_y
+        move.w  #-1,m2_lift_dir
+        bsr.w   enemies_clear_all
+        bsr.w   weapons_clear_all
+        ; Spawn Mission 2 Factory ground props & dynamite!
+        moveq   #WPN_CRATE,d0
+        move.w  #232,d1
+        move.w  #464,d2
+        moveq   #2,d3
+        bsr.w   weapon_spawn
+        moveq   #WPN_DYNAMITE,d0
+        move.w  #576,d1
+        move.w  #326,d2
+        moveq   #55,d3
+        bsr.w   weapon_spawn
+        moveq   #WPN_CRATE,d0
+        move.w  #824,d1
+        move.w  #332,d2
+        moveq   #2,d3
+        bsr.w   weapon_spawn
+        ; Preserve scores, lives, credits & active flags across missions!
+        tst.w   p1_active
+        beq.s   .gm2_p2
+        move.w  #100,p1_hp
+        move.w  #64,p1_x
+        move.w  #508,p1_y
+        clr.w   p1_z
+        clr.w   p1_vx
+        clr.w   p1_vz
+        clr.w   p1_facing
+        clr.w   p1_on_ledge
+        clr.w   p1_weapon
+        clr.w   p1_weapon_uses
+        move.w  #-1,p1_grab_slot
+        move.w  #-1,p1_pick_slot
+        move.w  #PST_IDLE,p1_state
+        clr.w   p1_timer
+        clr.w   p1_anim
+        clr.w   p1_invuln
+.gm2_p2:
+        tst.w   p2_active
+        beq.s   .gm2_init
+        move.w  #100,p2_hp
+        move.w  #96,p2_x
+        move.w  #518,p2_y
+        clr.w   p2_z
+        clr.w   p2_vx
+        clr.w   p2_vz
+        clr.w   p2_facing
+        clr.w   p2_on_ledge
+        clr.w   p2_weapon
+        clr.w   p2_weapon_uses
+        move.w  #-1,p2_grab_slot
+        move.w  #-1,p2_pick_slot
+        move.w  #PST_IDLE,p2_state
+        clr.w   p2_timer
+        clr.w   p2_anim
+        clr.w   p2_invuln
+.gm2_init:
+        move.w  #MODE_PLAY,game_mode
+        move.w  #BANNER_MISSION2,banner_type
+        move.w  #75,banner_timer
+        jsr     render_init_map
+        bsr.w   hud_refresh
+        bsr.w   weapons_draw
+        bsr.w   player_draw_all
+        bsr.w   render_flush_sprites
+        bsr.w   render_draw_banner
+        bsr.w   render_draw_hud_overlay
+        bsr.w   update_debug_block
+        move.w  #1,split_active
+        jsr     ste_request_flip
+        move.w  #1,sim_ticks
+        tst.w   audio_ok
+        beq.s   .gm2_ret
+        moveq   #4,d0                   ; Song 4 = cmd $07 (Mission 2 - Industrial Factory!)
+        bsr.w   audio_play_song
+.gm2_ret:
+        rts
+
 ; Queue opening garage/Marian kidnapping cutscene sprites (50 Hz choreographed!)
 intro_queue_sprites:
         movem.l d0-d4,-(a7)
@@ -112,7 +221,7 @@ intro_queue_sprites:
         move.w  #140,d1
         move.w  #214,d2
         moveq   #0,d3
-        bsr.w   render_queue_sprite
+        jsr     render_queue_sprite
         bra.s   .iq_w1
 .iq_m_hit:
         cmpi.w  #71,d4
@@ -121,16 +230,16 @@ intro_queue_sprites:
         move.w  #140,d1
         move.w  #214,d2
         moveq   #0,d3
-        bsr.w   render_queue_sprite
+        jsr     render_queue_sprite
         bra.s   .iq_w1
 .iq_m_kn:
         cmpi.w  #86,d4
-        bge.s   .iq_w_hoist
+        bge.w   .iq_w_hoist
         move.w  #SPR_MARIAN_KNEEL,d0
         move.w  #140,d1
         move.w  #214,d2
         moveq   #0,d3
-        bsr.w   render_queue_sprite
+        jsr     render_queue_sprite
 .iq_w1:
         ; Williams approaches left from x=250 to 164, punches Marian, then idles
         cmpi.w  #56,d4
@@ -150,7 +259,7 @@ intro_queue_sprites:
         addi.w  #SPR_WILL_WALK0_R+1,d0  ; _L variant!
         move.w  #214,d2
         moveq   #0,d3
-        bsr.w   render_queue_sprite
+        jsr     render_queue_sprite
         bra.s   .iq_r1
 .iq_wp: cmpi.w  #71,d4
         bge.s   .iq_wi
@@ -158,20 +267,20 @@ intro_queue_sprites:
         move.w  #164,d1
         move.w  #214,d2
         moveq   #0,d3
-        bsr.w   render_queue_sprite
+        jsr     render_queue_sprite
         bra.s   .iq_r1
 .iq_wi: move.w  #SPR_WILL_IDLE_L,d0
         move.w  #160,d1
         move.w  #214,d2
         moveq   #0,d3
-        bsr.w   render_queue_sprite
+        jsr     render_queue_sprite
         bra.s   .iq_r1
 .iq_w_hoist:
         move.w  #SPR_MARIAN_HOIST,d0
         move.w  #148,d1
         move.w  #214,d2
         moveq   #0,d3
-        bsr.w   render_queue_sprite
+        jsr     render_queue_sprite
 .iq_r1:
         ; Roper walks left from x=286 to 212 and watches kidnapping
         cmpi.w  #56,d4
@@ -192,14 +301,14 @@ intro_queue_sprites:
         ori.w   #SPR_REMAP_WROPER,d0
         move.w  #226,d2
         moveq   #0,d3
-        bsr.w   render_queue_sprite
+        jsr     render_queue_sprite
         bra.w   .iq_spk
 .iq_ri: move.w  #SPR_ROPER_IDLE_L,d0
         ori.w   #SPR_REMAP_WROPER,d0
         move.w  #212,d1
         move.w  #226,d2
         moveq   #0,d3
-        bsr.w   render_queue_sprite
+        jsr     render_queue_sprite
         bra.w   .iq_spk
 
 .iq_p4: cmpi.w  #196,d4
@@ -217,7 +326,7 @@ intro_queue_sprites:
         addi.w  #SPR_MARIAN_CARRY0,d0
         move.w  #214,d2
         moveq   #0,d3
-        bsr.w   render_queue_sprite
+        jsr     render_queue_sprite
 .iq_r4: move.w  d4,d1
         subi.w  #105,d1
         add.w   d1,d1
@@ -232,7 +341,7 @@ intro_queue_sprites:
         ori.w   #SPR_REMAP_WROPER,d0
         move.w  #226,d2
         moveq   #0,d3
-        bsr.w   render_queue_sprite
+        jsr     render_queue_sprite
         bra.s   .iq_spk
 
 .iq_p6: cmpi.w  #226,d4
@@ -253,7 +362,7 @@ intro_queue_sprites:
         addi.w  #SPR_BILLY_WALK0_R,d0
         moveq   #64,d1
         moveq   #0,d3
-        bsr.w   render_queue_sprite
+        jsr     render_queue_sprite
         tst.w   p2_active
         beq.s   .iq_spk
         move.w  d4,d0
@@ -264,7 +373,7 @@ intro_queue_sprites:
         ori.w   #SPR_REMAP_JIMMY,d0
         moveq   #92,d1
         moveq   #0,d3
-        bsr.w   render_queue_sprite
+        jsr     render_queue_sprite
 
 .iq_spk:
         tst.w   spark_timer
@@ -273,14 +382,14 @@ intro_queue_sprites:
         move.w  spark_x(pc),d1
         move.w  spark_y(pc),d2
         moveq   #0,d3
-        bsr.w   render_queue_sprite
+        jsr     render_queue_sprite
 .iq_ret:
         movem.l (a7)+,d0-d4
         rts
 
 game_run_loop:
 .main_lp:
-        bsr.w   input_update
+        jsr     input_update
         addq.l  #1,dbg_frame_cnt
 
         ; Esc quits cleanly to GEM desktop
@@ -341,12 +450,25 @@ game_run_loop:
         move.b  p1_btn_edge(pc),d1
         or.b    p2_btn_edge(pc),d1
         btst    #BTN_START,d1
-        bne.w   .restart
+        bne.s   .clear_next
         btst    #BTN_PUNCH,d1
-        bne.w   .restart
+        bne.s   .clear_next
+        tst.w   cur_mission
+        bne.s   .cl_m2t
+        cmpi.w  #180,end_timer
+        bge.w   .go_mission2
+        bra.s   .es_nxt
+.cl_m2t:
         cmpi.w  #350,end_timer
         bge.w   .back_to_title
         bra.s   .es_nxt
+.clear_next:
+        tst.w   cur_mission
+        beq.s   .go_mission2
+        bra.w   .restart
+.go_mission2:
+        bsr.w   game_start_mission2
+        bra.w   .main_lp
 .es_go:
         cmpi.w  #25,end_timer
         blo.s   .es_nxt
@@ -364,16 +486,16 @@ game_run_loop:
         subq.w  #1,sim_ticks
         bgt.w   .end_sim
 
-        bsr.w   render_restore_dirty
+        jsr     render_restore_dirty
         bsr.w   hud_refresh
         bsr.w   weapons_draw
         bsr.w   player_draw_all
         bsr.w   enemies_draw
-        bsr.w   render_sync_hud_before
+        jsr     render_sync_hud_before
         move.w  cam_x(pc),d2
         move.w  cam_y(pc),d3
-        bsr.w   render_update_scroll
-        bsr.w   render_flush_sprites
+        jsr     render_update_scroll
+        jsr     render_flush_sprites
         bsr.w   render_draw_banner
         bsr.w   render_draw_hud_overlay
         bsr.w   update_debug_block
@@ -480,7 +602,7 @@ game_run_loop:
         bne.s   .in_e201
         moveq   #SFX_WALL_BREAK,d0
         bsr.w   audio_play_sfx_idx
-        bsr.w   render_open_garage_step
+        jsr     render_open_garage_step
         bra.s   .in_nxt
 .in_e201:
         cmpi.w  #201,d0
@@ -492,7 +614,7 @@ game_run_loop:
         cmpi.w  #222,d0
         bne.s   .in_end
 .in_open:
-        bsr.w   render_open_garage_step
+        jsr     render_open_garage_step
         bra.s   .in_nxt
 .in_end:
         cmpi.w  #256,d0
@@ -508,14 +630,14 @@ game_run_loop:
         bgt.w   .in_sim
 
         ; Render opening cutscene frame at 50 Hz
-        bsr.w   render_restore_dirty
+        jsr     render_restore_dirty
         bsr.w   hud_refresh
         bsr.w   intro_queue_sprites
-        bsr.w   render_sync_hud_before
+        jsr     render_sync_hud_before
         moveq   #0,d2
         move.w  #CAM_Y_MAX,d3
-        bsr.w   render_update_scroll
-        bsr.w   render_flush_sprites
+        jsr     render_update_scroll
+        jsr     render_flush_sprites
         bsr.w   render_draw_hud_overlay
         bsr.w   update_debug_block
         jsr     ste_request_flip
@@ -598,7 +720,7 @@ game_run_loop:
         cmpi.w  #67,door_anim_timer
         blo.s   .no_dat
         clr.w   door_anim_timer
-        bsr.w   render_close_door
+        jsr     render_close_door
 .no_dat:
 
         ; Advance Wave 3 Abobo wall-break sequence at locked 50 Hz (c30 f0..f3 + tile patch @ frame 16!)
@@ -607,7 +729,7 @@ game_run_loop:
         addq.w  #1,wall_anim_timer
         cmpi.w  #16,wall_anim_timer
         bne.s   .wat_end
-        bsr.w   render_break_wall
+        jsr     render_break_wall
 .wat_end:
         cmpi.w  #32,wall_anim_timer
         blo.s   .no_wat
@@ -615,6 +737,27 @@ game_run_loop:
 .no_wat:
 
         ; Smooth vertical camera tracking on ground player Y (never bounces on jump!)
+        ; Mission 2 tracks smoothly across full 0..344 vertical factory range!
+        tst.w   cur_mission
+        beq.s   .vy_m1_cam
+        tst.w   p1_active
+        beq.s   .vy2_p2
+        move.w  p1_y(pc),d0
+        tst.w   p2_active
+        beq.s   .vy2_t
+        add.w   p2_y(pc),d0
+        lsr.w   #1,d0
+        bra.s   .vy2_t
+.vy2_p2:
+        move.w  p2_y(pc),d0
+.vy2_t: subi.w  #124,d0
+        bpl.s   .vy2_p
+        moveq   #0,d0
+.vy2_p: cmp.w   cam_y_max(pc),d0
+        ble.w   .vy_le
+        move.w  cam_y_max(pc),d0
+        bra.w   .vy_le
+.vy_m1_cam:
         ; 2P: if either brother is on roof/climbing, frame the higher one; else average both Ys.
         tst.w   p1_active
         beq.s   .vy_p2o
@@ -671,9 +814,9 @@ game_run_loop:
         bge.s   .vy_ge0
         moveq   #20,d0
 .vy_ge0:
-        cmpi.w  #CAM_Y_MAX,d0
+        cmp.w   cam_y_max(pc),d0
         ble.s   .vy_le
-        move.w  #CAM_Y_MAX,d0
+        move.w  cam_y_max(pc),d0
 .vy_le: move.w  cam_y(pc),d1
         sub.w   d1,d0                   ; diff = target_y - cam_y
         beq.s   .vy_done
@@ -756,9 +899,11 @@ game_run_loop:
         ble.s   .cam_lim_w
         move.w  d1,d0
 .cam_lim_w:
-        cmpi.w  #MAP_W_PX-PLAY_W,d0
+        move.w  map_w_px(pc),d1
+        subi.w  #PLAY_W,d1
+        cmp.w   d1,d0
         ble.s   .cam_lim_lock
-        move.w  #MAP_W_PX-PLAY_W,d0
+        move.w  d1,d0
 .cam_lim_lock:
         ; Never overshoot next wave lock in a single frame
         move.w  wave_idx(pc),d1
@@ -766,6 +911,10 @@ game_run_loop:
         bge.s   .cam_diff
         add.w   d1,d1
         lea     wave_cam_locks(pc),a0
+        tst.w   cur_mission
+        beq.s   .cam_lt
+        lea     m2_wave_cam_locks(pc),a0
+.cam_lt:
         move.w  (a0,d1.w),d1
         cmp.w   d1,d0
         ble.s   .cam_diff
@@ -789,10 +938,28 @@ game_run_loop:
 
 .do_render:
         ; 1. Restore previous sprites on back buffer (keeps cached HUD intact if unchanged!)
-        bsr.w   render_restore_dirty
+        jsr     render_restore_dirty
         bsr.w   hud_refresh
 
         ; 2. Queue all sprites for this frame BEFORE deciding whether HUD needs redraw
+        tst.w   cur_mission
+        beq.s   .dr_m1_props
+        ; Mission 2 animated elevator lift platform on right yellow shaft (x=964, y=176..348)
+        move.w  m2_lift_dir(pc),d0
+        add.w   d0,m2_lift_y
+        cmpi.w  #176,m2_lift_y
+        bgt.s   .m2l_b
+        move.w  #1,m2_lift_dir
+.m2l_b: cmpi.w  #348,m2_lift_y
+        blt.s   .m2l_q
+        move.w  #-1,m2_lift_dir
+.m2l_q: move.w  #SPR_M2_LIFT,d0
+        move.w  #964,d1
+        move.w  m2_lift_y(pc),d2
+        moveq   #0,d3
+        jsr     render_queue_sprite
+        bra.s   .no_wall
+.dr_m1_props:
         tst.w   door_opened
         beq.s   .no_door
         move.w  door_anim_timer(pc),d1
@@ -806,7 +973,7 @@ game_run_loop:
 .dr_q:  move.w  #568,d1
         move.w  #182,d2                 ; door threshold sort_y=182: hides Linda while inside (y<=182), behind street (y>182)!
         move.w  #-2,d3                  ; draw_y = 182 - (-2) = 184 (exact 112..192 doorway span)
-        bsr.w   render_queue_sprite
+        jsr     render_queue_sprite
 .no_door:
         ; Wave 3 Abobo wall-break exploding bricks overlay (c30 f0..f3 @ x=744)
         move.w  wall_anim_timer(pc),d1
@@ -827,7 +994,7 @@ game_run_loop:
         move.w  d2,d3
         subi.w  #184,d3
         neg.w   d3                      ; draw_y = sort_y - z = 184 (exact brick wall anchor!)
-        bsr.w   render_queue_sprite
+        jsr     render_queue_sprite
 .no_wall:
         bsr.w   weapons_draw
         bsr.w   player_draw_all
@@ -838,7 +1005,7 @@ game_run_loop:
         move.w  spark_x(pc),d1
         move.w  spark_y(pc),d2
         moveq   #0,d3
-        bsr.w   render_queue_sprite
+        jsr     render_queue_sprite
 .no_sp:
         tst.w   wave_active
         bne.s   .no_go
@@ -854,16 +1021,16 @@ game_run_loop:
         move.w  cam_y(pc),d2
         addi.w  #42,d2
         moveq   #0,d3
-        bsr.w   render_queue_sprite
+        jsr     render_queue_sprite
 .no_go:
         ; 3. Restore cached HUD ONLY if camera moved, HUD updated, or sprite overlaps HUD!
-        bsr.w   render_sync_hud_before
+        jsr     render_sync_hud_before
         ; 4. Update scrolling tiles on back buffer
         move.w  cam_x(pc),d2
         move.w  cam_y(pc),d3
-        bsr.w   render_update_scroll
+        jsr     render_update_scroll
         ; 5. Draw sprites, optional centered banner & re-stamp transparent HUD!
-        bsr.w   render_flush_sprites
+        jsr     render_flush_sprites
         bsr.w   render_draw_banner
         bsr.w   render_draw_hud_overlay
 

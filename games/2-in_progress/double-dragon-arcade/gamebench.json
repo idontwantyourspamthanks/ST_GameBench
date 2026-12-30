@@ -51,6 +51,29 @@
       "timeout": 180
     },
     {
+      "id": "m2-slice",
+      "goal": "Verify real M1->M2 streaming transition, 2D factory scrolling, crates, dynamite explosion AoE + friendly fire, conveyor/pit hazard, red ladder climb, 2P co-op FF, Boss Jeff (SPR_REMAP_JEFF), Mission 2 Clear, and MAME side-by-side contact sheet",
+      "needs": [
+        "build"
+      ],
+      "inputs": [
+        "tests/m2_slice.py",
+        "//tools/media_checks.py",
+        "//tools/stharness.py",
+        "//tos/TOS_1_62.img"
+      ],
+      "tools": [
+        "hatari",
+        "Xvfb",
+        "xdotool"
+      ],
+      "command": [
+        "{python}",
+        "tests/m2_slice.py"
+      ],
+      "timeout": 180
+    },
+    {
       "id": "missions-2-4",
       "goal": "Port Missions 2, 3, and 4 arcade tiles, maps, enemy rosters, hazards, and bosses"
     },

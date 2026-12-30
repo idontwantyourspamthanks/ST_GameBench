@@ -6,18 +6,44 @@
 ;   - Crisp dirty-checked 16-line arcade top HUD (HUD_BUF)
 ; ============================================================================
 
-; Parse m1_map.bin 6-word header & populate map_data_ptr + patch table pointers
+; Parse m1_map.bin 6-word header & populate map_data_ptr, dynamic dimensions, ty_mul_w & patch pointers
 render_parse_map_hdr:
         movea.l m1_map_ptr(pc),a0
-        move.w  (a0)+,map_w_tiles
-        move.w  (a0)+,map_h_tiles
+        move.w  (a0)+,d0                ; map_w_tiles
+        move.w  d0,map_w_tiles
+        move.w  (a0)+,d1                ; map_h_tiles
+        move.w  d1,map_h_tiles
         move.w  (a0)+,map_tile_cnt
         move.w  (a0)+,wall_patch_cnt
         move.w  (a0)+,door_patch_cnt
         move.w  (a0)+,garage_patch_cnt
         move.l  a0,map_data_ptr
-        move.w  map_w_tiles(pc),d0
-        mulu.w  map_h_tiles(pc),d0
+
+        ; Dynamic pixel dimensions & camera/walk limits
+        move.w  d0,d2
+        lsl.w   #4,d2
+        move.w  d2,map_w_px
+        subi.w  #22,d2
+        move.w  d2,walk_max_x
+        move.w  d1,d2
+        lsl.w   #4,d2
+        move.w  d2,map_h_px
+        subi.w  #PLAY_H,d2
+        bpl.s   .rpm_cy
+        moveq   #0,d2
+.rpm_cy:
+        move.w  d2,cam_y_max
+
+        ; Populate dynamic ty_mul_w[0..39] (zero mulu in blit_tile_xy & cleanse_hud_rect!)
+        lea     ty_mul_w,a1
+        moveq   #0,d2
+        moveq   #39,d3
+.rpm_mw:
+        move.w  d2,(a1)+
+        add.w   d0,d2
+        dbra    d3,.rpm_mw
+
+        mulu.w  d1,d0
         add.l   d0,d0
         adda.l  d0,a0
         move.l  a0,wall_patch_ptr
@@ -34,7 +60,7 @@ render_parse_map_hdr:
 ; Initialize tilemap pointers & draw full visible grid into BUF0 and BUF1
 render_init_map:
         movem.l d0-d7/a0-a6,-(a7)
-        bsr.s   render_parse_map_hdr
+        bsr.w   render_parse_map_hdr
 
         ; Clear dirty stacks & buffer flags
         clr.w   dirty_cnt
@@ -65,13 +91,13 @@ render_init_map:
         clr.w   door_opened
         move.b  #$ff,hud_dirty_flag
 
-        ; Draw initial view (cam_x=0, cam_y=cam_y) into BUF1 then BUF0
+        ; Draw initial view (cam_x, cam_y) into BUF1 then BUF0
         ; so back_buf_idx=0 and back_disp_addr points to BUF0 for initial frame!
-        move.w  #0,d2
+        move.w  cam_x(pc),d2
         move.w  cam_y(pc),d3
         move.w  #1,back_buf_idx
         bsr.w   render_update_scroll
-        move.w  #0,d2
+        move.w  cam_x(pc),d2
         move.w  cam_y(pc),d3
         move.w  #0,back_buf_idx
         bsr.w   render_update_scroll
@@ -95,8 +121,8 @@ blit_tile_xy:
         moveq   #0,d0                   ; clear upper word BEFORE add.l d0,d0!
         move.w  d6,d0
         add.w   d0,d0
-        lea     ty_mul_80(pc),a0
-        move.w  (a0,d0.w),d0            ; ty * 80 (zero mulu!)
+        lea     ty_mul_w(pc),a0
+        move.w  (a0,d0.w),d0            ; ty * map_w_tiles (zero mulu!)
         add.w   d5,d0
         add.l   d0,d0
         movea.l map_data_ptr(pc),a0
@@ -106,15 +132,21 @@ blit_tile_xy:
         movea.l m1_tiles_ptr(pc),a1
         adda.l  d2,a1
 
-        ; dst = a6 + HW_TOP_OFF + (tx - org_tx)*8 + ty*2816 (cur_org_y is always 0!)
+        ; dst = a6 + HW_TOP_OFF + (tx - org_tx)*8 + (ty - org_ty)*2816
+        move.w  cur_org_y(pc),d1
+        asr.w   #4,d1
+        move.w  d6,d2
+        sub.w   d1,d2                   ; rel_ty (0..15)
+        bmi.s   .bt_ret
+        cmpi.w  #16,d2
+        bge.s   .bt_ret
         move.w  d5,d0
         sub.w   cur_org_tx(pc),d0
         ext.l   d0
         asl.l   #3,d0
-        move.w  d6,d1
-        lsl.w   #2,d1
+        lsl.w   #2,d2
         lea     ty_mul_2816(pc),a2
-        add.l   (a2,d1.w),d0
+        add.l   (a2,d2.w),d0
         addi.l  #HW_TOP_OFF,d0
         lea     (a6,d0.l),a2
 
@@ -329,14 +361,14 @@ render_update_scroll:
         ble.s   .vx_ok
         move.w  d4,d2
 .vx_ok:
-        ; Clamp cam_y to [0, CAM_Y_MAX]
+        ; Clamp cam_y to [0, cam_y_max]
         tst.w   d3
         bpl.s   .vy_pos
         moveq   #0,d3
 .vy_pos:
-        cmpi.w  #CAM_Y_MAX,d3
+        cmp.w   cam_y_max(pc),d3
         ble.s   .vy_ok
-        move.w  #CAM_Y_MAX,d3
+        move.w  cam_y_max(pc),d3
 .vy_ok:
         move.w  d2,cur_view_x
         move.w  d3,cur_view_y
@@ -395,9 +427,18 @@ render_update_scroll:
         cmpi.w  #-1,d6
         blt.w   .rc
 
+        ; Vertical slack check for 2D torus-linear buffer (window holds 256 px = 56 px Y slack!)
+        lea     buf_org_y(pc),a0
+        move.w  (a0,d1.w),d6            ; org_y
+        move.w  cur_view_y(pc),d0
+        sub.w   d6,d0                   ; dy = cur_view_y - org_y
+        bmi.w   .rc
+        cmpi.w  #56,d0
+        bgt.w   .rc
+
         ; Incremental column update!
         move.w  d7,cur_org_tx
-        clr.w   cur_org_y
+        move.w  d6,cur_org_y
         lea     buf_tx(pc),a0
         move.w  (a0,d1.w),d7            ; old_tx
         cmp.w   d4,d7
@@ -408,21 +449,26 @@ render_update_scroll:
         bmi.w   .fin
         cmp.w   map_w_tiles(pc),d7
         bge.w   .fin
-        move.w  d7,d0
+        move.w  cur_org_y(pc),d0
+        asr.w   #4,d0                   ; ty_base = org_y >> 4
         add.w   d0,d0
+        lea     ty_mul_w(pc),a0
+        move.w  (a0,d0.w),d0            ; ty_base * map_w_tiles
+        add.w   d7,d0
+        add.l   d0,d0
         movea.l map_data_ptr(pc),a0
-        adda.w  d0,a0                   ; a0 = &map_data[0][d7]
+        adda.l  d0,a0                   ; a0 = &map_data[ty_base][d7]
         move.w  d7,d0
         sub.w   cur_org_tx(pc),d0
         ext.l   d0
         asl.l   #3,d0
         addi.l  #HW_TOP_OFF,d0
-        lea     (a6,d0.l),a2            ; a2 = dst col in BUF_BASE[b] at ty=0
+        lea     (a6,d0.l),a2            ; a2 = dst col in BUF_BASE[b] at rel_ty=0
         movea.l m1_tiles_ptr(pc),a3
         move.w  map_w_tiles(pc),d5
         add.w   d5,d5                   ; row stride in map_data (bytes)
         move.w  #4,BLT_XCNT.w           ; hoist constant XCNT outside loop
-        moveq   #15,d3                  ; full 16 rows (256 px arcade height)
+        moveq   #15,d3                  ; full 16 rows (256 px window)
 .il_r:  moveq   #0,d0
         move.w  (a0),d0
         lsl.l   #7,d0                   ; * 128 B/tile
@@ -437,7 +483,7 @@ render_update_scroll:
         bra.w   .fin
 .inc_r: move.w  d4,d7
         addi.w  #20,d7                  ; rightmost entering column
-        bra.s   .il_c
+        bra.w   .il_c
 
 .rc:    lea     buf_valid(pc),a0
         move.w  #1,(a0,d1.w)
@@ -463,12 +509,26 @@ render_update_scroll:
         lea     buf_org_tx(pc),a0
         move.w  d4,(a0,d1.w)
         move.w  d4,cur_org_tx
+        ; Center 256px window around cur_view_y with ~24px slack above & below!
+        move.w  cur_view_y(pc),d6
+        subi.w  #24,d6
+        bpl.s   .rc_yp
+        moveq   #0,d6
+.rc_yp: asr.w   #4,d6                   ; new_org_ty
+        move.w  map_h_tiles(pc),d0
+        subi.w  #16,d0
+        bpl.s   .rc_ym
+        moveq   #0,d0
+.rc_ym: cmp.w   d0,d6
+        ble.s   .rc_yk
+        move.w  d0,d6
+.rc_yk: move.w  d6,d0
+        lsl.w   #4,d0                   ; new_org_y = new_org_ty * 16
         lea     buf_org_y(pc),a0
-        clr.w   (a0,d1.w)
-        clr.w   cur_org_y
+        move.w  d0,(a0,d1.w)
+        move.w  d0,cur_org_y
 
-        moveq   #0,d6                   ; all 16 tile rows (ty = 0..15)
-        move.w  #15,d3
+        move.w  #15,d3                  ; 16 tile rows: d6 = new_org_ty .. new_org_ty + 15
 .rc_r:  move.w  d4,d7
         move.w  #20,d0                  ; 21 cols (336 px >= 320 + fine_x)
 .rc_c:  movem.w d0/d3-d7,-(a7)
@@ -774,10 +834,10 @@ remap_sprite_planes:
         move.w  d0,remap_jimmy_id
         subq.w  #1,d7
         movea.l spr_remap_ptr(pc),a1
-        bra.s   .rmj_lp
+        bra.w   .rmj_lp
 .rm_chk_r:
         cmpi.w  #SPR_REMAP_WROPER,d4
-        bne.w   .rm_pass
+        bne.s   .rm_chk_f
         cmp.w   remap_wroper_id(pc),d0
         beq.w   .rmr_hit                ; cache hit -> ZERO CPU remap work!
         move.w  d5,d7
@@ -790,7 +850,57 @@ remap_sprite_planes:
         move.w  d0,remap_wroper_id
         subq.w  #1,d7
         movea.l spr_remap2_ptr(pc),a1
-        bra.s   .rmr_lp
+        bra.w   .rmr_lp
+.rm_chk_f:
+        cmpi.w  #SPR_REMAP_JEFF,d4
+        bne.w   .rm_pass
+        cmp.w   remap_wroper_id(pc),d0
+        beq.w   .rmr_hit                ; shares slot 2 cache (tag includes SPR_REMAP_JEFF!)
+        move.w  d5,d7
+        mulu.w  d3,d7
+        beq.w   .rmr_hit
+        cmpi.w  #384,d7
+        bls.s   .rmf_sz
+        move.w  #384,d7
+.rmf_sz:
+        move.w  d0,remap_wroper_id
+        subq.w  #1,d7
+        movea.l spr_remap2_ptr(pc),a1
+
+; REMAP_JEFF: {8: 7, 12: 15, 13: 14} (brown hair, emerald-green vest/pants on Billy base!)
+.rmf_lp:
+        movem.w (a0)+,d0-d3
+        move.w  d0,d4
+        or.w    d1,d4
+        or.w    d2,d4
+        or.w    d3,d4
+        beq.s   .rmf_z
+        ; d6 = m8 = d3 & ~(d2 | d1 | d0)
+        move.w  d2,d6
+        or.w    d1,d6
+        or.w    d0,d6
+        not.w   d6
+        and.w   d3,d6
+        ; d4 = m12_13 = d3 & d2 & ~d1
+        move.w  d1,d4
+        not.w   d4
+        and.w   d2,d4
+        and.w   d3,d4
+        ; Disjoint flips: 8->7 (d3,d2,d1,d0), 12->15 (d1,d0), 13->14 (d1,d0)
+        eor.w   d6,d0
+        eor.w   d4,d0
+        eor.w   d6,d1
+        eor.w   d4,d1
+        eor.w   d6,d2
+        eor.w   d6,d3
+        movem.w d0-d3,(a1)
+        addq.l  #8,a1
+        dbra    d7,.rmf_lp
+        bra.w   .rmr_hit
+.rmf_z: clr.l   (a1)+
+        clr.l   (a1)+
+        dbra    d7,.rmf_lp
+        bra.w   .rmr_hit
 
 ; REMAP_JIMMY: {8: 7, 12: 10, 13: 9} (exact 16-color bijection verified!)
 .rmj_lp:
@@ -1377,11 +1487,13 @@ render_sync_hud_before:
         move.w  (a1,d1.w),d7            ; d7 = old_cam_y
         move.w  d7,cln_old_y
 
-        ; Compute a5 = BUF_BASE[b] + HW_TOP_OFF + (old_tx - buf_org_tx[b])*8 + old_cam_y*HW_STRIDE
+        ; Compute a5 = BUF_BASE[b] + HW_TOP_OFF + (old_tx - buf_org_tx[b])*8 + (old_cam_y - buf_org_y[b])*HW_STRIDE
         lea     buf_org_tx(pc),a1
         sub.w   (a1,d1.w),d6            ; old_tx - org_tx
         ext.l   d6
         asl.l   #3,d6
+        lea     buf_org_y(pc),a1
+        sub.w   (a1,d1.w),d7            ; old_cam_y - org_y
         muls.w  #HW_STRIDE,d7
         add.l   d7,d6
         addi.l  #HW_TOP_OFF,d6
@@ -1560,10 +1672,10 @@ chr_body:
         move.w  d0,d7
         lsl.w   #3,d7
         adda.w  d7,a3
-        ; d7 = ty * 80 + old_tx + col (zero mulu! map_w_tiles == 80)
+        ; d7 = ty * map_w_tiles + old_tx + col (zero mulu!)
         move.w  d5,d7
         add.w   d7,d7
-        move.w  ty_mul_80(pc,d7.w),d7
+        move.w  ty_mul_w(pc,d7.w),d7
         add.w   cln_old_tx(pc),d7
         add.w   d0,d7                   ; first tile index in map_data
         add.l   d7,d7                   ; byte offset into map_data_ptr
@@ -1585,8 +1697,8 @@ chr_body:
 .chr_done:
         rts
 
-ty_mul_80:
-        dc.w 0,80,160,240,320,400,480,560,640,720,800,880,960,1040,1120,1200
+ty_mul_w:
+        dcb.w 40,0                      ; dynamic ty * map_w_tiles (populated in render_parse_map_hdr)
 ty_mul_2816:
         dc.l 0,2816,5632,8448,11264,14080,16896,19712,22528,25344,28160,30976,33792,36608,39424,42240
 y_mul_176:
@@ -2589,8 +2701,10 @@ str_time:    dc.b    "TIME",0
 str_insert:  dc.b    "INSERT COIN",0
 str_credit:  dc.b    "CREDIT",0
 str_clear:   dc.b    "MISSION 1 CLEAR!",0
+str_clear2:  dc.b    "MISSION 2 CLEAR!",0
 str_over:    dc.b    "GAME OVER - FIRE",0
 str_bn_m1:   dc.b    "MISSION  1",0
+str_bn_m2:   dc.b    "MISSION  2",0
 str_bn_rdy:  dc.b    "GET READY!",0
 str_bn_bon:  dc.b    "BONUS POINT 3000",0
 str_bn_tbon: dc.b    "TIME BONUS",0
@@ -2637,8 +2751,14 @@ render_draw_banner:
         move.w  #80,hud_row_stride
 
         cmpi.w  #BANNER_MISSION1,d0
+        beq.s   .rdb_m1
+        cmpi.w  #BANNER_MISSION2,d0
         bne.s   .rdb_cl
+        lea     str_bn_m2(pc),a0
+        bra.s   .rdb_mgo
+.rdb_m1:
         lea     str_bn_m1(pc),a0
+.rdb_mgo:
         moveq   #5,d1
         moveq   #6,d2
         moveq   #8,d3                   ; gold
@@ -2654,6 +2774,10 @@ render_draw_banner:
         cmpi.w  #BANNER_CLEAR,d0
         bne.s   .rdb_go
         lea     str_clear(pc),a0
+        tst.w   cur_mission
+        beq.s   .rdb_ct
+        lea     str_clear2(pc),a0
+.rdb_ct:
         moveq   #2,d1
         moveq   #3,d2
         moveq   #14,d3                  ; green

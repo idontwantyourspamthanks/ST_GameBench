@@ -202,9 +202,12 @@ pu_idle_walk:
         move.b  p1_btn_held(pc),d3
         move.b  p1_dir(pc),d2
 
-        ; Carrying heavy oil drum? Punch/Kick throws it, no jump/climb/chord/headbutt!
+        ; Carrying heavy oil drum or crate? Punch/Kick throws it, no jump/climb/chord/headbutt!
         cmpi.w  #WPN_BARREL,p1_weapon
+        beq.s   .iw_hvy
+        cmpi.w  #WPN_CRATE,p1_weapon
         bne.s   .iw_norm
+.iw_hvy:
         btst    #BTN_PUNCH,d1
         bne.s   .start_toss
         btst    #BTN_KICK,d1
@@ -297,8 +300,10 @@ pu_idle_walk:
         bsr.w   weapon_try_pickup
         bne.w   pu_done
 .sp_sw: cmpi.w  #WPN_KNIFE,p1_weapon
+        beq.s   .sp_tr
+        cmpi.w  #WPN_DYNAMITE,p1_weapon
         bne.s   .sp_nk
-        move.w  #PST_TOSS,p1_state      ; clean throw animation (no melee punch hitbox!)
+.sp_tr: move.w  #PST_TOSS,p1_state      ; clean throw animation (no melee punch hitbox!)
         clr.w   p1_timer
         bra.w   pu_done
 .sp_nk: move.w  #PST_PUNCH,p1_state
@@ -338,7 +343,10 @@ pu_idle_walk:
         move.w  #$0180,d4               ; X speed (8.8)
         move.w  #$00c0,d5               ; Y speed (8.8)
         cmpi.w  #WPN_BARREL,p1_weapon
+        beq.s   .mv_hsp
+        cmpi.w  #WPN_CRATE,p1_weapon
         bne.s   .mv_spok
+.mv_hsp:
         move.w  #$0100,d4
         move.w  #$0080,d5
 .mv_spok:
@@ -372,13 +380,17 @@ pu_idle_walk:
         moveq   #1,d3
 .mv_y:  btst    #DIR_UP,d2
         beq.s   .mv_d
-        ; Check ladder climb UP from street! (not while carrying barrel)
+        ; Check ladder climb UP from street/deck! (not while carrying barrel or crate)
         cmpi.w  #WPN_BARREL,p1_weapon
+        beq.s   .mv_up_mv
+        cmpi.w  #WPN_CRATE,p1_weapon
         beq.s   .mv_up_mv
         tst.w   p1_on_ledge
         bne.s   .mv_up_mv
-        cmpi.w  #186,p1_y
-        bgt.s   .mv_up_mv
+        bsr.w   get_ledge_exit_y
+        addq.w  #2,d0
+        cmp.w   p1_y(pc),d0
+        blt.s   .mv_up_mv
         bsr.w   check_near_ladder
         beq.s   .mv_up_mv
         move.w  d0,p1_x
@@ -398,10 +410,14 @@ pu_idle_walk:
         ; Check ladder climb DOWN from upper roof ledge!
         cmpi.w  #WPN_BARREL,p1_weapon
         beq.s   .mv_dn_mv
+        cmpi.w  #WPN_CRATE,p1_weapon
+        beq.s   .mv_dn_mv
         tst.w   p1_on_ledge
         beq.s   .mv_dn_mv
-        cmpi.w  #90,p1_y
-        blt.s   .mv_dn_mv
+        bsr.w   get_ledge_max_y
+        subq.w  #4,d0
+        cmp.w   p1_y(pc),d0
+        bgt.s   .mv_dn_mv
         bsr.w   check_near_ladder
         beq.s   .mv_dn_mv
         move.w  d0,p1_x
@@ -417,22 +433,51 @@ pu_idle_walk:
         add.w   d0,p1_y
         moveq   #1,d3
 .mv_done:
+        ; Mission 2 conveyor belt push (+1 px right every other tick on the blue belt!)
+        tst.w   cur_mission
+        beq.s   .mv_ncv
+        tst.w   p1_on_ledge
+        bne.s   .mv_ncv
+        btst    #0,wp_grav_tick+1
+        beq.s   .mv_ncv
+        cmpi.w  #M2_CONV_X0,p1_x
+        blt.s   .mv_ncv
+        cmpi.w  #M2_CONV_X1,p1_x
+        bgt.s   .mv_ncv
+        cmpi.w  #M2_CONV_Y0,p1_y
+        blt.s   .mv_ncv
+        cmpi.w  #M2_CONV_Y1,p1_y
+        bgt.s   .mv_ncv
+        addq.w  #1,p1_x
+.mv_ncv:
         bsr.w   player_clamp_bounds
-        ; Walk off the upper concrete roof ledge -> smooth drop back to street!
+        ; Mission 2 pit hazard check (middle deck right drop-off!)
+        tst.w   cur_mission
+        beq.s   .mv_npt
+        tst.w   p1_on_ledge
+        bne.s   .mv_npt
+        cmpi.w  #M2_PIT_X,p1_x
+        blt.s   .mv_npt
+        cmpi.w  #280,p1_y
+        blt.s   .mv_npt
+        bsr.w   player_pit_fall
+        bra.w   pu_done
+.mv_npt:
+        ; Walk off the upper concrete roof ledge -> smooth drop back to street/deck!
         tst.w   p1_on_ledge
         beq.s   .mv_no_drop
-        cmpi.w  #LEDGE_MIN_X,p1_x
-        blt.s   .mv_drop
-        cmpi.w  #LEDGE_MAX_X,p1_x
-        bgt.s   .mv_drop
-        cmpi.w  #LEDGE_MAX_Y,p1_y
-        ble.s   .mv_no_drop
+        bsr.w   check_on_ledge_x
+        beq.s   .mv_drop
+        bsr.w   get_ledge_max_y
+        cmp.w   p1_y(pc),d0
+        bge.s   .mv_no_drop
 .mv_drop:
         clr.w   p1_on_ledge
-        move.w  #LEDGE_EXIT_Y,d0
+        bsr.w   get_ledge_exit_y
+        move.w  d0,d1
         sub.w   p1_y(pc),d0
         move.w  d0,p1_z
-        move.w  #LEDGE_EXIT_Y,p1_y
+        move.w  d1,p1_y
         clr.w   p1_vz
         clr.w   p1_vx
         move.w  #PST_JUMP,p1_state
@@ -445,6 +490,8 @@ pu_idle_walk:
         addq.w  #1,p1_anim
         ; Check proximity to any STUNNED enemy -> snap into TRUE HAIR-GRAB LOCK!
         cmpi.w  #WPN_BARREL,p1_weapon
+        beq.w   pu_done
+        cmpi.w  #WPN_CRATE,p1_weapon
         beq.w   pu_done
         bsr.w   player_try_grab
         bra.w   pu_done
@@ -498,8 +545,12 @@ pu_toss:
         cmpi.w  #4,d0
         bne.s   .pt_end
         cmpi.w  #WPN_KNIFE,p1_weapon
-        bne.s   .pt_br
+        bne.s   .pt_dy
         bsr.w   weapon_player_throw_knife
+        bra.w   pu_done
+.pt_dy: cmpi.w  #WPN_DYNAMITE,p1_weapon
+        bne.s   .pt_br
+        bsr.w   weapon_player_throw_dynamite
         bra.w   pu_done
 .pt_br: bsr.w   weapon_throw_barrel
         bra.w   pu_done
@@ -752,19 +803,18 @@ jp_phys:
         bgt.w   pu_done
         clr.w   p1_z
         clr.w   p1_vz
-        ; If Billy jumped off the sides of the upper ledge, drop cleanly to the street!
+        ; If Billy jumped off the sides of the upper ledge, drop cleanly to the street/deck!
         tst.w   p1_on_ledge
         beq.s   .jp_land
-        cmpi.w  #LEDGE_MIN_X,p1_x
-        blt.s   .jp_drop
-        cmpi.w  #LEDGE_MAX_X,p1_x
-        ble.s   .jp_land
+        bsr.w   check_on_ledge_x
+        bne.s   .jp_land
 .jp_drop:
         clr.w   p1_on_ledge
-        move.w  #LEDGE_EXIT_Y,d0
+        bsr.w   get_ledge_exit_y
+        move.w  d0,d1
         sub.w   p1_y(pc),d0
         move.w  d0,p1_z
-        move.w  #LEDGE_EXIT_Y,p1_y
+        move.w  d1,p1_y
         clr.w   p1_vz
         bra.w   pu_done
 .jp_land:
@@ -772,15 +822,16 @@ jp_phys:
         clr.w   p1_timer
         bra.w   pu_done
 
-; --- LADDER CLIMB (Screen 4 left ladder x=528 & right ladder x=776) ---
+; --- LADDER CLIMB (Mission 1: x=523/777; Mission 2: x=684) ---
 pu_climb:
         move.b  p1_btn_edge(pc),d1
         btst    #BTN_JUMP,d1
         beq.s   .pc_nj
-        move.w  #LEDGE_EXIT_Y,d0
+        bsr.w   get_ledge_exit_y
+        move.w  d0,d1
         sub.w   p1_y(pc),d0
         move.w  d0,p1_z
-        move.w  #LEDGE_EXIT_Y,p1_y
+        move.w  d1,p1_y
         clr.w   p1_vz
         clr.w   p1_vx
         move.w  #PST_JUMP,p1_state
@@ -791,10 +842,13 @@ pu_climb:
         beq.s   .pc_dn
         subq.w  #1,p1_y
         addq.w  #1,p1_anim
-        cmpi.w  #90,p1_y
-        bgt.w   pu_done
+        bsr.w   get_ledge_max_y
+        subq.w  #4,d0
+        cmp.w   p1_y(pc),d0
+        blt.w   pu_done
         move.w  #1,p1_on_ledge
-        move.w  #88,p1_y
+        subq.w  #2,d0
+        move.w  d0,p1_y
         move.w  #PST_IDLE,p1_state
         clr.w   p1_timer
         bra.w   pu_done
@@ -802,16 +856,62 @@ pu_climb:
         beq.w   pu_done
         addq.w  #1,p1_y
         addq.w  #1,p1_anim
-        cmpi.w  #LEDGE_EXIT_Y,p1_y
-        blt.w   pu_done
+        bsr.w   get_ledge_exit_y
+        cmp.w   p1_y(pc),d0
+        bgt.w   pu_done
         clr.w   p1_on_ledge
-        move.w  #LEDGE_EXIT_Y,p1_y
+        move.w  d0,p1_y
         move.w  #PST_IDLE,p1_state
         clr.w   p1_timer
         bra.w   pu_done
 
-; Check if Billy is within 12 px of either M1 ladder -> d0.w=ladder_x, Z=0 if yes
+; Mission-aware ledge helpers (preserve d2-d5/a0-a2)
+get_ledge_exit_y:
+        move.w  #LEDGE_EXIT_Y,d0
+        tst.w   cur_mission
+        beq.s   .gle_r
+        move.w  #M2_LEDGE_EXIT_Y,d0
+.gle_r: rts
+
+get_ledge_max_y:
+        move.w  #LEDGE_MAX_Y,d0
+        tst.w   cur_mission
+        beq.s   .glm_r
+        move.w  #M2_LEDGE_MAX_Y,d0
+.glm_r: rts
+
+get_ledge_min_y:
+        move.w  #LEDGE_MIN_Y,d0
+        tst.w   cur_mission
+        beq.s   .gln_r
+        move.w  #M2_LEDGE_MIN_Y,d0
+.gln_r: rts
+
+; Check if p1_x is within active mission upper ledge X span -> Z=0 if inside
+check_on_ledge_x:
+        tst.w   cur_mission
+        bne.s   .col_m2
+        cmpi.w  #LEDGE_MIN_X,p1_x
+        blt.s   .col_no
+        cmpi.w  #LEDGE_MAX_X,p1_x
+        bgt.s   .col_no
+        moveq   #1,d0
+        rts
+.col_m2:
+        cmpi.w  #M2_LEDGE_MIN_X,p1_x
+        blt.s   .col_no
+        cmpi.w  #M2_LEDGE_MAX_X,p1_x
+        bgt.s   .col_no
+        moveq   #1,d0
+        rts
+.col_no:
+        moveq   #0,d0
+        rts
+
+; Check if p1_x is within 12 px of an active mission ladder -> d0.w=ladder_x, Z=0 if yes
 check_near_ladder:
+        tst.w   cur_mission
+        bne.s   .nl_m2
         move.w  p1_x(pc),d0
         subi.w  #LAD1_X,d0
         bpl.s   .nl1
@@ -828,8 +928,51 @@ check_near_ladder:
         bgt.s   .nl_no
         move.w  #LAD2_X,d0
         rts
+.nl_m2: move.w  p1_x(pc),d0
+        subi.w  #M2_LAD_X,d0
+        bpl.s   .nl3
+        neg.w   d0
+.nl3:   cmpi.w  #14,d0
+        bgt.s   .nl_no
+        move.w  #M2_LAD_X,d0
+        rts
 .nl_no: moveq   #0,d0
         rts
+
+; Instant pit fall hazard for player on Mission 2 middle deck!
+player_pit_fall:
+        bsr.w   release_grabbed
+        move.w  #-1,p1_pick_slot
+        moveq   #SFX_DEATH_M,d0
+        bsr.w   audio_play_sfx_idx
+        tst.w   p1_lives
+        beq.s   .ppf_go
+        subq.w  #1,p1_lives
+        move.w  #100,p1_hp
+        clr.w   p1_weapon
+        clr.w   p1_weapon_uses
+        move.w  #740,p1_x
+        move.w  #320,p1_y
+        clr.w   p1_z
+        clr.w   p1_vx
+        clr.w   p1_vz
+        clr.w   p1_on_ledge
+        move.w  #PST_IDLE,p1_state
+        clr.w   p1_timer
+        move.w  #60,p1_invuln
+        move.b  #$ff,hud_dirty_flag
+        rts
+.ppf_go:
+        clr.w   p1_active
+        clr.w   p1_hp
+        move.w  #PST_IDLE,p1_state
+        move.b  #$ff,hud_dirty_flag
+        tst.w   p2_active
+        bne.s   .ppf_r
+        move.w  #MODE_GAMEOVER,game_mode
+        move.w  #BANNER_GAMEOVER,banner_type
+        clr.w   end_timer
+.ppf_r: rts
 
 ; --- HAIR-GRAB LOCK (hold enemy, Z/C=Knee Bash, Opp+Z/C or 3rd Knee=Throw!) ---
 pu_grab:
@@ -993,19 +1136,30 @@ pu_knockback:
         bgt.w   pu_done
         clr.w   p1_z
         clr.w   p1_vz
-        ; If knocked off the side of the upper roof ledge, continue falling cleanly to street!
+        ; Mission 2 pit hazard if knocked off middle deck right edge!
+        tst.w   cur_mission
+        beq.s   .kb_npt
+        tst.w   p1_on_ledge
+        bne.s   .kb_npt
+        cmpi.w  #M2_PIT_X,p1_x
+        blt.s   .kb_npt
+        cmpi.w  #280,p1_y
+        blt.s   .kb_npt
+        bsr.w   player_pit_fall
+        bra.w   pu_done
+.kb_npt:
+        ; If knocked off the side of the upper roof ledge, continue falling cleanly to street/deck!
         tst.w   p1_on_ledge
         beq.s   .kb_lnd
-        cmpi.w  #LEDGE_MIN_X,p1_x
-        blt.s   .kb_drp
-        cmpi.w  #LEDGE_MAX_X,p1_x
-        ble.s   .kb_lnd
+        bsr.w   check_on_ledge_x
+        bne.s   .kb_lnd
 .kb_drp:
         clr.w   p1_on_ledge
-        move.w  #LEDGE_EXIT_Y,d0
+        bsr.w   get_ledge_exit_y
+        move.w  d0,d1
         sub.w   p1_y(pc),d0
         move.w  d0,p1_z
-        move.w  #LEDGE_EXIT_Y,p1_y
+        move.w  d1,p1_y
         clr.w   p1_vz
         bra.w   pu_done
 .kb_lnd:
@@ -1167,17 +1321,18 @@ player_check_hit:
         ; SOLID HIT!
         move.w  p1_swing_id(pc),EN_HIT_ID(a0)
         move.w  #-1,(a2)                ; cancel any active AI Mode 3 weapon seek!
-        ; If hit while climbing a ladder, knock enemy cleanly down to street level!
+        ; If hit while climbing a ladder, knock enemy cleanly down to street/deck level!
         cmpi.w  #EST_CLIMB,EN_STATE(a0)
         bne.s   .ch_ncl
         clr.w   EN_ON_LEDGE(a0)
-        move.w  #LEDGE_EXIT_Y,d0
+        bsr.w   get_ledge_exit_y
+        move.w  d0,d1
         sub.w   EN_Y(a0),d0
         bpl.s   .ch_clz
         moveq   #0,d0
 .ch_clz:
         move.w  d0,EN_Z(a0)
-        move.w  #LEDGE_EXIT_Y,EN_Y(a0)
+        move.w  d1,EN_Y(a0)
         moveq   #1,d5                   ; force knockdown drop!
 .ch_ncl:
         sub.w   d4,EN_HP(a0)
@@ -1191,7 +1346,7 @@ player_check_hit:
         move.w  #3,hitstop_frames
 
         tst.w   EN_HP(a0)
-        ble.s   .ch_ko
+        ble.w   .ch_ko
         ; Co-op hair-grab assist: light hit on partner-held enemy keeps them locked!
         cmpi.w  #EST_HELD,EN_STATE(a0)
         bne.s   .ch_nh
@@ -1202,17 +1357,22 @@ player_check_hit:
         bra.w   .ch_nxt
 .ch_nh:
         tst.w   EN_Z(a0)                ; anti-air: NEVER leave airborne enemy frozen in EST_HURT/STUNNED!
-        bgt.s   .ch_kb
+        bgt.w   .ch_kb
         tst.w   d5
-        bne.s   .ch_kb
+        bne.w   .ch_kb
         addq.w  #1,EN_HIT_CNT(a0)
         cmpi.w  #2,EN_HIT_CNT(a0)
         blt.s   .ch_hurt
-        ; Abobo / Black Abobo resists light-hit stun & hair-grab (must beat down with combos/elbows/weapons!)
+        ; Abobo / Black Abobo / Jeff (>50% HP) resists light-hit stun & hair-grab!
         cmpi.w  #ETYPE_ABOBO,EN_TYPE(a0)
         beq.s   .ch_hurt
         cmpi.w  #ETYPE_ABOBO_BLK,EN_TYPE(a0)
         beq.s   .ch_hurt
+        cmpi.w  #ETYPE_JEFF,EN_TYPE(a0)
+        bne.s   .ch_jf_ok
+        cmpi.w  #75,EN_HP(a0)
+        bgt.s   .ch_hurt
+.ch_jf_ok:
         ; 2 light hits -> STUNNED (65-tick window for arcade hair-grab!)
         clr.w   EN_HIT_CNT(a0)
         move.w  #EST_STUNNED,EN_STATE(a0)
@@ -1340,17 +1500,18 @@ player_check_friendly_fire:
         bsr.w   release_grabbed
         bsr.w   player_swap_ctx
 .ff_ng: move.w  #-1,p2_pick_slot
-        ; Knock climber off ladder to street level
+        ; Knock climber off ladder to street/deck level
         cmpi.w  #PST_CLIMB,p2_state
         bne.s   .ff_ncl
         clr.w   p2_on_ledge
-        move.w  #LEDGE_EXIT_Y,d0
+        bsr.w   get_ledge_exit_y
+        move.w  d0,d1
         sub.w   p2_y(pc),d0
         bpl.s   .ff_clz
         moveq   #0,d0
 .ff_clz:
         move.w  d0,p2_z
-        move.w  #LEDGE_EXIT_Y,p2_y
+        move.w  d1,p2_y
         moveq   #1,d5
 .ff_ncl:
         tst.w   p2_hp
@@ -1398,13 +1559,20 @@ enemy_drop_weapon:
         move.w  EN_Y(a0),d2
         moveq   #6,d3
         cmpi.w  #WPN_KNIFE,d0
+        beq.s   .edw_k
+        cmpi.w  #WPN_DYNAMITE,d0
         bne.s   .edw_br
-        moveq   #1,d3                   ; single-throw knife
+        moveq   #55,d3                  ; unlit dynamite pickup
+        bra.s   .edw_sp
+.edw_k: moveq   #1,d3                   ; single-throw knife
         bra.s   .edw_sp
 .edw_br:
         cmpi.w  #WPN_BARREL,d0
+        beq.s   .edw_h2
+        cmpi.w  #WPN_CRATE,d0
         bne.s   .edw_sp
-        moveq   #2,d3                   ; oil drum
+.edw_h2:
+        moveq   #2,d3                   ; oil drum / crate
 .edw_sp:
         bsr.w   weapon_spawn
         movem.l (a7)+,d0-d3
@@ -1425,9 +1593,10 @@ player_clamp_bounds:
         move.w  d0,p1_x
 .pc_u:  tst.w   p1_on_ledge
         beq.s   .pc_u_st
-        cmpi.w  #LEDGE_MIN_Y,p1_y
-        bge.s   .pc_ok
-        move.w  #LEDGE_MIN_Y,p1_y
+        bsr.w   get_ledge_min_y
+        cmp.w   p1_y(pc),d0
+        ble.s   .pc_ok
+        move.w  d0,p1_y
         bra.s   .pc_ok
 .pc_u_st:
         move.w  p1_x(pc),d0
@@ -1435,16 +1604,47 @@ player_clamp_bounds:
         cmp.w   p1_y(pc),d0
         ble.s   .pc_d
         move.w  d0,p1_y
-.pc_d:  cmpi.w  #WALK_MAX_Y,p1_y
-        ble.s   .pc_ok
-        move.w  #WALK_MAX_Y,p1_y
+.pc_d:  move.w  p1_x(pc),d0
+        bsr.s   get_walk_max_y
+        cmp.w   p1_y(pc),d0
+        bge.s   .pc_ok
+        move.w  d0,p1_y
 .pc_ok: rts
 
-; Piecewise-linear Mission 1 walk polygon upper boundary (world X -> min Y).
-; Measured on m1_curb_ruler.png: Screens 1/2 cobblestone curb (192), Screen 4 ladder/door/sidewalk (184),
-; Screen 6 diagonal alley wall & cat/trash can, Screen 8 barrel stack curb, courtyard pocket, ruined wall!
+; Piecewise-linear walk polygon lower boundary (world X -> max Y).
+; Mission 1: fixed WALK_MAX_Y (248). Mission 2: follows green fence -> concrete block -> red I-beam ramp -> middle deck!
+get_walk_max_y:
+        tst.w   cur_mission
+        bne.s   .wx_m2
+        move.w  #WALK_MAX_Y,d0
+        rts
+.wx_m2: cmpi.w  #192,d0
+        bge.s   .wx_m2a
+        move.w  #536,d0
+        rts
+.wx_m2a:
+        cmpi.w  #280,d0
+        bge.s   .wx_m2b
+        move.w  #496,d0
+        rts
+.wx_m2b:
+        cmpi.w  #512,d0
+        bge.s   .wx_m2c
+        subi.w  #280,d0
+        mulu.w  #144,d0
+        divu.w  #232,d0
+        neg.w   d0
+        addi.w  #492,d0                 ; 492 -> 348 climbing red I-beam girders!
+        rts
+.wx_m2c:
+        move.w  #348,d0                 ; middle concrete factory deck
+        rts
+
+; Piecewise-linear walk polygon upper boundary (world X -> min Y).
 ; In: d0.w = world_x | Out: d0.w = min_y (preserves all other registers)
 get_walk_min_y:
+        tst.w   cur_mission
+        bne.s   .wm_m2
         cmpi.w  #476,d0
         bge.s   .wm0
         move.w  #192,d0
@@ -1481,6 +1681,25 @@ get_walk_min_y:
         ble.s   .wm7
         move.w  #180,d0
 .wm7:   rts
+; Mission 2 Industrial Factory upper walk edge (green fence -> concrete block -> red I-beam ramp -> middle deck)
+.wm_m2: cmpi.w  #192,d0
+        bge.s   .w2_a
+        move.w  #472,d0
+        rts
+.w2_a:  cmpi.w  #280,d0
+        bge.s   .w2_b
+        move.w  #444,d0
+        rts
+.w2_b:  cmpi.w  #512,d0
+        bge.s   .w2_c
+        subi.w  #280,d0
+        mulu.w  #156,d0
+        divu.w  #232,d0
+        neg.w   d0
+        addi.w  #444,d0                 ; 444 -> 288 along red I-beam girders!
+        rts
+.w2_c:  move.w  #288,d0                 ; middle concrete factory deck
+        rts
 
 ; ============================================================================
 ; Ground Weapon & Interactive Prop Helpers (4 slots x 16 B: Bat, Whip, Oil Drum!)
@@ -1515,9 +1734,10 @@ weapon_spawn:
         movem.l (a7)+,d4/a0
         rts
 
-; Hurl Billy's carried oil drum (WP_ACTIVE = 2, parabolic arc + bounce + bowling knockdowns!)
+; Hurl Billy's carried oil drum or wooden crate (WP_ACTIVE = 2, parabolic arc + bounce + bowling knockdowns!)
 weapon_throw_barrel:
         movem.l d0-d4/a0,-(a7)
+        move.w  p1_weapon(pc),d4        ; WPN_BARREL or WPN_CRATE
         move.w  p1_weapon_uses(pc),d3
         clr.w   p1_weapon
         clr.w   p1_weapon_uses
@@ -1525,19 +1745,22 @@ weapon_throw_barrel:
         moveq   #SFX_ELBOW,d0
         bsr.w   audio_play_sfx_idx
         lea     weapons,a0
+        move.w  d4,-(a7)
         moveq   #MAX_WEAPONS-1,d4
 .wt_lp: tst.w   WP_ACTIVE(a0)
         beq.s   .wt_ok
         lea     WP_SIZE(a0),a0
         dbra    d4,.wt_lp
+        addq.l  #2,a7
         bra.s   .wt_ret
-.wt_ok: move.w  #2,d0
+.wt_ok: move.w  (a7)+,d4
+        move.w  #2,d0
         tst.w   p1_id
         beq.s   .wt_st0
-        move.w  #4,d0                   ; WP_ACTIVE=4 = Jimmy-thrown barrel!
+        move.w  #4,d0                   ; WP_ACTIVE=4 = Jimmy-thrown heavy prop!
 .wt_st0:
         move.w  d0,WP_ACTIVE(a0)
-        move.w  #WPN_BARREL,WP_TYPE(a0)
+        move.w  d4,WP_TYPE(a0)
         move.w  p1_x(pc),d1
         moveq   #4,d2                   ; WP_VX
         tst.w   p1_facing
@@ -1554,6 +1777,76 @@ weapon_throw_barrel:
         move.w  #3,WP_VZ(a0)
 .wt_ret:
         movem.l (a7)+,d0-d4/a0
+        rts
+
+; Player throws picked-up dynamite stick (parabolic arc, fuse ticks down to 5-frame explosion!)
+weapon_player_throw_dynamite:
+        movem.l d0-d4/a0,-(a7)
+        clr.w   p1_weapon
+        clr.w   p1_weapon_uses
+        move.b  #$ff,hud_dirty_flag
+        moveq   #SFX_ELBOW,d0
+        bsr.w   audio_play_sfx_idx
+        lea     weapons,a0
+        moveq   #MAX_WEAPONS-1,d4
+.wpd_l: tst.w   WP_ACTIVE(a0)
+        beq.s   .wpd_o
+        lea     WP_SIZE(a0),a0
+        dbra    d4,.wpd_l
+        bra.s   .wpd_r
+.wpd_o: move.w  #2,d0
+        tst.w   p1_id
+        beq.s   .wpd_s0
+        move.w  #4,d0
+.wpd_s0:
+        move.w  d0,WP_ACTIVE(a0)
+        move.w  #WPN_DYNAMITE,WP_TYPE(a0)
+        move.w  p1_x(pc),d1
+        moveq   #3,d2
+        tst.w   p1_facing
+        beq.s   .wpd_f
+        subi.w  #12,d1
+        neg.w   d2
+        bra.s   .wpd_s
+.wpd_f: addi.w  #12,d1
+.wpd_s: move.w  d1,WP_X(a0)
+        move.w  p1_y(pc),WP_Y(a0)
+        move.w  #55,WP_USES(a0)         ; ~1.1s fuse!
+        move.w  #24,WP_Z(a0)
+        move.w  d2,WP_VX(a0)
+        move.w  #3,WP_VZ(a0)
+.wpd_r: movem.l (a7)+,d0-d4/a0
+        rts
+
+; Enemy (a0) throws lit dynamite stick!
+weapon_enemy_throw_dynamite:
+        movem.l d0-d4/a1,-(a7)
+        moveq   #SFX_ELBOW,d0
+        bsr.w   audio_play_sfx_idx
+        lea     weapons,a1
+        moveq   #MAX_WEAPONS-1,d4
+.wed_l: tst.w   WP_ACTIVE(a1)
+        beq.s   .wed_o
+        lea     WP_SIZE(a1),a1
+        dbra    d4,.wed_l
+        bra.s   .wed_r
+.wed_o: move.w  #3,WP_ACTIVE(a1)
+        move.w  #WPN_DYNAMITE,WP_TYPE(a1)
+        move.w  EN_X(a0),d1
+        moveq   #3,d2
+        tst.w   EN_FACING(a0)
+        beq.s   .wed_f
+        subi.w  #12,d1
+        neg.w   d2
+        bra.s   .wed_s
+.wed_f: addi.w  #12,d1
+.wed_s: move.w  d1,WP_X(a1)
+        move.w  EN_Y(a0),WP_Y(a1)
+        move.w  #55,WP_USES(a1)         ; ~1.1s fuse!
+        move.w  #24,WP_Z(a1)
+        move.w  d2,WP_VX(a1)
+        move.w  #3,WP_VZ(a1)
+.wed_r: movem.l (a7)+,d0-d4/a1
         rts
 
 ; Player throws picked-up knife horizontally (WP_ACTIVE = 2, WP_TYPE = WPN_KNIFE)
@@ -1640,6 +1933,10 @@ weapon_enemy_throw_barrel:
         bra.s   .web_r
 .web_o: move.w  #3,WP_ACTIVE(a1)
         move.w  #WPN_BARREL,WP_TYPE(a1)
+        cmpi.w  #EATK_CRATE,EN_ATK_TYPE(a0)
+        bne.s   .web_t0
+        move.w  #WPN_CRATE,WP_TYPE(a1)
+.web_t0:
         move.w  EN_X(a0),d1
         moveq   #4,d2
         tst.w   EN_FACING(a0)
@@ -1665,6 +1962,8 @@ weapons_update:
         moveq   #MAX_WEAPONS-1,d6
         clr.w   eu_swapped
 .wu_lp: move.w  WP_ACTIVE(a0),d0
+        cmpi.w  #5,d0
+        beq.w   .wu_expl                ; active 5-frame dynamite explosion animation!
         cmpi.w  #2,d0
         beq.s   .wu_p2
         cmpi.w  #4,d0
@@ -1674,10 +1973,16 @@ weapons_update:
         bra.s   .wu_p2
 .wu_c3: cmpi.w  #3,d0
         bne.w   .wu_nx
+        cmpi.w  #WPN_DYNAMITE,WP_TYPE(a0)
+        beq.w   .wu_dyn
         cmpi.w  #WPN_BARREL,WP_TYPE(a0)
         beq.w   .wu_ebr
+        cmpi.w  #WPN_CRATE,WP_TYPE(a0)
+        beq.w   .wu_ebr
         bra.w   .wu_ekn
-.wu_p2: cmpi.w  #WPN_KNIFE,WP_TYPE(a0)
+.wu_p2: cmpi.w  #WPN_DYNAMITE,WP_TYPE(a0)
+        beq.w   .wu_dyn
+        cmpi.w  #WPN_KNIFE,WP_TYPE(a0)
         beq.w   .wu_pkn
         ; --- Player-thrown Barrel (parabolic arc + bounce + bowling knockdowns) ---
         move.w  WP_VX(a0),d0
@@ -1797,11 +2102,11 @@ weapons_update:
         ; Friendly fire: player-thrown barrel bowls down the OTHER brother (p2_*)!
         bsr.w   weapon_barrel_hit_p2
 
-        ; Despawn barrel once it rolls offscreen or reaches world edge
+        ; Despawn barrel/crate once it rolls offscreen or reaches world edge
         move.w  WP_X(a0),d0
         cmpi.w  #WALK_MIN_X,d0
         ble.s   .wu_del
-        cmpi.w  #WALK_MAX_X,d0
+        cmp.w   walk_max_x(pc),d0
         bge.s   .wu_del
         move.w  cam_x(pc),d1
         subi.w  #24,d1
@@ -2036,20 +2341,102 @@ weapons_update:
         bpl.s   .ek_cl
         neg.w   p1_vx
 .ek_cl: clr.w   WP_ACTIVE(a0)           ; despawn knife on hit!
-        bra.s   .wu_nx
+        bra.w   .wu_nx
 .ek_p2: tst.w   eu_swapped
-        bne.s   .wk_bnd
+        bne.w   .wk_bnd
         tst.w   p2_active
-        beq.s   .wk_bnd
+        beq.w   .wk_bnd
         bsr.w   player_swap_ctx
         move.w  #1,eu_swapped
         bra.w   .ek_ht
+
+.wu_expl:
+        ; Active 5-frame dynamite explosion (25 ticks total, 5 ticks/frame -> despawn!)
+        subq.w  #1,WP_USES(a0)
+        bgt.w   .wu_nx
+        clr.w   WP_ACTIVE(a0)
+        bra.w   .wu_nx
+
+.wu_dyn:
+        ; --- Lit Dynamite Stick (arc -> ground fuse -> AoE BLAST w/ friendly fire!) ---
+        move.w  WP_VX(a0),d0
+        add.w   d0,WP_X(a0)
+        tst.w   WP_Z(a0)
+        bgt.s   .dy_air
+        tst.w   WP_VZ(a0)
+        bgt.s   .dy_air
+        clr.w   WP_VX(a0)               ; landed -> stop rolling & burn fuse!
+        clr.w   WP_Z(a0)
+        clr.w   WP_VZ(a0)
+        bra.s   .dy_fuse
+.dy_air:
+        move.w  WP_Z(a0),d0
+        add.w   WP_VZ(a0),d0
+        move.w  d0,WP_Z(a0)
+        btst    #0,wp_grav_tick+1
+        beq.s   .dy_fuse
+        subq.w  #1,WP_VZ(a0)
+.dy_fuse:
+        subq.w  #1,WP_USES(a0)
+        bgt.w   .wu_nx
+        ; KABOOM!! Trigger 5-frame explosion + SFX_EXPLODE + 36 dmg AoE (enemies AND both players!)
+        move.w  #5,WP_ACTIVE(a0)
+        move.w  #25,WP_USES(a0)
+        clr.w   WP_Z(a0)
+        move.w  #3,hitstop_frames
+        moveq   #SFX_EXPLODE,d0
+        bsr.w   audio_play_sfx_idx
+        ; Hit all enemies within |dx|<=48, |dy|<=26
+        lea     enemies,a1
+        lea     en_seek_wpn,a2
+        moveq   #MAX_ENEMIES-1,d5
+.de_lp: tst.w   EN_ACTIVE(a1)
+        beq.s   .de_nx
+        move.w  EN_X(a1),d0
+        sub.w   WP_X(a0),d0
+        bpl.s   .de_ax
+        neg.w   d0
+.de_ax: cmpi.w  #48,d0
+        bgt.s   .de_nx
+        move.w  EN_Y(a1),d1
+        sub.w   WP_Y(a0),d1
+        bpl.s   .de_ay
+        neg.w   d1
+.de_ay: cmpi.w  #26,d1
+        bgt.s   .de_nx
+        move.w  #-1,(a2)
+        subi.w  #36,EN_HP(a1)
+        addi.l  #250,p1_score
+        bset.b  #0,hud_dirty_flag
+        move.l  a0,-(a7)
+        movea.l a1,a0
+        bsr.w   enemy_drop_weapon
+        movea.l (a7)+,a0
+        move.w  #EST_KNOCKBACK,EN_STATE(a1)
+        clr.w   EN_TIMER(a1)
+        move.w  #8,EN_VZ(a1)
+        move.w  #3,EN_VX(a1)
+        move.w  EN_X(a1),d0
+        cmp.w   WP_X(a0),d0
+        bge.s   .de_nx
+        neg.w   EN_VX(a1)
+.de_nx: lea     EN_SIZE(a1),a1
+        addq.l  #2,a2
+        dbra    d5,.de_lp
+        ; Blast friendly-fire on P1 (and P2 via weapon_blast_p1)
+        bsr.w   weapon_blast_p1
+        tst.w   p2_active
+        beq.w   .wu_nx
+        bsr.w   player_swap_ctx
+        bsr.w   weapon_blast_p1
+        bsr.w   player_swap_ctx
+        bra.w   .wu_nx
 
 .wk_bnd:
         move.w  WP_X(a0),d0
         cmpi.w  #WALK_MIN_X,d0
         ble.s   .wk_del
-        cmpi.w  #WALK_MAX_X,d0
+        cmp.w   walk_max_x(pc),d0
         bge.s   .wk_del
         move.w  cam_x(pc),d1
         subi.w  #24,d1
@@ -2068,6 +2455,45 @@ weapons_update:
         dbra    d6,.wu_lp
         movem.l (a7)+,d0-d6/a0-a2
         rts
+
+; Dynamite AoE blast helper (a0 = exploding weapon) vs active p1_*
+weapon_blast_p1:
+        tst.w   p1_active
+        beq.w   .wb1_r
+        tst.w   p1_invuln
+        bne.w   .wb1_r
+        move.w  p1_state(pc),d0
+        cmpi.w  #PST_KNOCKBACK,d0
+        blt.s   .wb1_b
+        cmpi.w  #PST_GETUP,d0
+        ble.w   .wb1_r
+.wb1_b: move.w  WP_X(a0),d0
+        sub.w   p1_x(pc),d0
+        bpl.s   .wb1_x
+        neg.w   d0
+.wb1_x: cmpi.w  #48,d0
+        bgt.w   .wb1_r
+        move.w  WP_Y(a0),d1
+        sub.w   p1_y(pc),d1
+        bpl.s   .wb1_y
+        neg.w   d1
+.wb1_y: cmpi.w  #26,d1
+        bgt.w   .wb1_r
+        subi.w  #28,p1_hp
+        bpl.s   .wb1_h
+        clr.w   p1_hp
+.wb1_h: bset.b  #1,hud_dirty_flag
+        bsr.w   release_grabbed
+        move.w  #-1,p1_pick_slot
+        move.w  #PST_KNOCKBACK,p1_state
+        clr.w   p1_timer
+        move.w  #7,p1_vz
+        move.w  #3,p1_vx
+        move.w  p1_x(pc),d0
+        cmp.w   WP_X(a0),d0
+        bge.s   .wb1_r
+        neg.w   p1_vx
+.wb1_r: rts
 
 ; Friendly-fire helper: player-thrown barrel (a0) vs other brother (p2_*)
 weapon_barrel_hit_p2:
@@ -2211,10 +2637,12 @@ weapon_try_pickup:
 .wp_ay: cmpi.w  #14,d1
         bgt.s   .wp_nx
         cmpi.w  #WPN_BARREL,WP_TYPE(a0)
+        beq.s   .wp_hv
+        cmpi.w  #WPN_CRATE,WP_TYPE(a0)
         bne.s   .wp_lt
-        ; Heavy oil drum: immediate attach + 3-frame PST_LIFT (arcade $a44f!)
+.wp_hv: ; Heavy oil drum / wooden crate: immediate attach + 3-frame PST_LIFT (arcade $a44f!)
         clr.w   WP_ACTIVE(a0)
-        move.w  #WPN_BARREL,p1_weapon
+        move.w  WP_TYPE(a0),p1_weapon
         move.w  WP_USES(a0),p1_weapon_uses
         move.w  #-1,p1_pick_slot
         move.w  #PST_LIFT,p1_state
@@ -2243,6 +2671,58 @@ weapons_draw:
         moveq   #MAX_WEAPONS-1,d4
 .wd_lp: tst.w   WP_ACTIVE(a0)
         beq.w   .wd_nx
+        cmpi.w  #5,WP_ACTIVE(a0)
+        bne.s   .wd_nexp
+        ; 5-frame dynamite explosion (WP_USES = 25..1 -> frame 0..4)
+        moveq   #25,d0
+        sub.w   WP_USES(a0),d0
+        divu.w  #5,d0
+        andi.w  #7,d0
+        cmpi.w  #4,d0
+        ble.s   .wd_exok
+        moveq   #4,d0
+.wd_exok:
+        addi.w  #SPR_M2_EXPL0,d0
+        moveq   #0,d3
+        bra.w   .wd_xy
+.wd_nexp:
+        cmpi.w  #WPN_CRATE,WP_TYPE(a0)
+        bne.s   .wd_ncr
+        cmpi.w  #2,WP_ACTIVE(a0)
+        bge.s   .wd_crt
+        move.w  #SPR_M2_CRATE_STAND,d0
+        moveq   #0,d3
+        bra.w   .wd_xy
+.wd_crt:
+        move.w  #SPR_M2_CRATE_TUMBLE0,d0
+        btst    #3,WP_X+1(a0)
+        beq.s   .wd_crz
+        move.w  #SPR_M2_CRATE_TUMBLE1,d0
+.wd_crz:
+        move.w  WP_Z(a0),d3
+        bra.w   .wd_xy
+.wd_ncr:
+        cmpi.w  #WPN_DYNAMITE,WP_TYPE(a0)
+        bne.s   .wd_ndy
+        cmpi.w  #2,WP_ACTIVE(a0)
+        bge.s   .wd_dyf
+        move.w  #SPR_M2_DYN_GRND,d0
+        moveq   #0,d3
+        bra.w   .wd_xy
+.wd_dyf:
+        move.w  #SPR_M2_DYN_LIT0,d0
+        tst.w   WP_Z(a0)
+        beq.s   .wd_dyb
+        move.w  #SPR_M2_DYN_FLY,d0
+        bra.s   .wd_dyz
+.wd_dyb:
+        btst    #2,WP_USES+1(a0)
+        beq.s   .wd_dyz
+        move.w  #SPR_M2_DYN_LIT1,d0
+.wd_dyz:
+        move.w  WP_Z(a0),d3
+        bra.w   .wd_xy
+.wd_ndy:
         cmpi.w  #WPN_BARREL,WP_TYPE(a0)
         bne.s   .wd_nb
         cmpi.w  #2,WP_ACTIVE(a0)
@@ -2316,7 +2796,7 @@ player_draw:
         bne.w   .pd_pk
         move.w  p1_timer(pc),d1
         cmpi.w  #4,d1
-        blo.s   .pd_lf0
+        blo.w   .pd_lf0
         cmpi.w  #8,d1
         blo.s   .pd_lf1
         move.w  #SPR_BILLY_LIFT2_R,d0
@@ -2327,7 +2807,10 @@ player_draw:
         move.w  p1_z(pc),d3
         bsr.w   render_queue_sprite
         move.w  #SPR_DRUM_ROLL0,d0
-        move.w  p1_x(pc),d1
+        cmpi.w  #WPN_CRATE,p1_weapon
+        bne.s   .pl_c1
+        move.w  #SPR_M2_CRATE_CARRY,d0
+.pl_c1: move.w  p1_x(pc),d1
         move.w  p1_y(pc),d2
         move.w  p1_z(pc),d3
         addi.w  #56,d3
@@ -2342,7 +2825,10 @@ player_draw:
         move.w  p1_z(pc),d3
         bsr.w   render_queue_sprite
         move.w  #SPR_DRUM_ROLL0,d0
-        move.w  p1_x(pc),d1
+        cmpi.w  #WPN_CRATE,p1_weapon
+        bne.s   .pl_c2
+        move.w  #SPR_M2_CRATE_CARRY,d0
+.pl_c2: move.w  p1_x(pc),d1
         move.w  p1_y(pc),d2
         move.w  p1_z(pc),d3
         addi.w  #24,d3
@@ -2357,7 +2843,10 @@ player_draw:
         move.w  p1_z(pc),d3
         bsr.w   render_queue_sprite
         move.w  #SPR_DRUM_STAND,d0
-        move.w  p1_x(pc),d1
+        cmpi.w  #WPN_CRATE,p1_weapon
+        bne.s   .pl_c3
+        move.w  #SPR_M2_CRATE_STAND,d0
+.pl_c3: move.w  p1_x(pc),d1
         tst.w   p1_facing
         bne.s   .pd_lf0l
         addi.w  #20,d1
@@ -2386,7 +2875,10 @@ player_draw:
         andi.w  #3,d1
         add.w   d1,d1
         cmpi.w  #WPN_BARREL,p1_weapon
+        beq.s   .pd_wcr
+        cmpi.w  #WPN_CRATE,p1_weapon
         bne.s   .pd_wbt
+.pd_wcr:
         addi.w  #SPR_BILLY_CARRY0_R,d1
         bra.w   .pd_emit_barrel
 .pd_wbt:
@@ -2585,7 +3077,10 @@ player_draw:
         bra.s   .pd_emit
 .pd_idb:
         cmpi.w  #WPN_BARREL,p1_weapon
+        beq.s   .pd_icr
+        cmpi.w  #WPN_CRATE,p1_weapon
         bne.s   .pd_emit
+.pd_icr:
         move.w  #SPR_BILLY_CARRY0_R,d1
 .pd_emit_barrel:
         add.w   p1_facing(pc),d1        ; +1 for _L variant!
@@ -2595,9 +3090,12 @@ player_draw:
         move.w  p1_y(pc),d2
         move.w  p1_z(pc),d3
         bsr.w   render_queue_sprite
-        ; Queue horizontal oil drum right on top of Billy's raised hands!
+        ; Queue horizontal oil drum / wooden crate right on top of Billy's raised hands!
         move.w  #SPR_DRUM_ROLL0,d0
-        move.w  p1_x(pc),d1
+        cmpi.w  #WPN_CRATE,p1_weapon
+        bne.s   .peb_d
+        move.w  #SPR_M2_CRATE_CARRY,d0
+.peb_d: move.w  p1_x(pc),d1
         move.w  p1_y(pc),d2
         move.w  p1_z(pc),d3
         addi.w  #68,d3
@@ -2611,15 +3109,22 @@ player_draw:
         move.w  p1_y(pc),d2
         move.w  p1_z(pc),d3
         bsr.w   render_queue_sprite
-        ; If Billy holds a knife while walking/idle, render it visibly in his front hand!
+        ; If Billy holds a knife or dynamite while walking/idle, render it visibly in his front hand!
         cmpi.w  #WPN_KNIFE,p1_weapon
+        beq.s   .pdk_ok
+        cmpi.w  #WPN_DYNAMITE,p1_weapon
         bne.s   .pd_ret
+.pdk_ok:
         move.w  p1_state(pc),d0
         cmpi.w  #PST_WALK,d0
         bgt.s   .pd_ret
         move.w  #SPR_KNIFE_FLY_R,d0
-        add.w   p1_facing(pc),d0
-        move.w  p1_x(pc),d1
+        cmpi.w  #WPN_DYNAMITE,p1_weapon
+        bne.s   .pdk_d
+        move.w  #SPR_M2_DYN_LIT0,d0
+        bra.s   .pdk_x
+.pdk_d: add.w   p1_facing(pc),d0
+.pdk_x: move.w  p1_x(pc),d1
         tst.w   p1_facing
         bne.s   .pdk_l
         addi.w  #12,d1

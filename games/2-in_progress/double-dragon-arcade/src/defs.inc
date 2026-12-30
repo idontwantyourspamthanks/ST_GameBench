@@ -74,6 +74,7 @@ BANNER_NONE     equ     0
 BANNER_MISSION1 equ     1
 BANNER_CLEAR    equ     2
 BANNER_GAMEOVER equ     3
+BANNER_MISSION2 equ     4
 
 ; --- Input Bits ---
 DIR_UP          equ     0
@@ -127,6 +128,8 @@ WPN_BAT         equ     1
 WPN_WHIP        equ     2
 WPN_BARREL      equ     3
 WPN_KNIFE       equ     4
+WPN_CRATE       equ     5
+WPN_DYNAMITE    equ     6
 
 ; --- Mission 1 Ladders & Upper Concrete Roof Ledge ---
 LAD1_X          equ     523
@@ -136,6 +139,21 @@ LEDGE_MAX_X     equ     832
 LEDGE_MIN_Y     equ     76
 LEDGE_MAX_Y     equ     94
 LEDGE_EXIT_Y    equ     184
+
+; --- Mission 2 Factory Ladders, Upper Roof, Conveyor Belt & Pit (64x34 cropped space) ---
+M2_LAD_X        equ     684
+M2_LEDGE_MIN_X  equ     616
+M2_LEDGE_MAX_X  equ     864
+M2_LEDGE_MIN_Y  equ     152
+M2_LEDGE_MAX_Y  equ     178
+M2_LEDGE_EXIT_Y equ     292
+M2_CONV_X0      equ     792
+M2_CONV_X1      equ     912
+M2_CONV_Y0      equ     284
+M2_CONV_Y1      equ     324
+M2_PIT_X        equ     956
+M2_DOOR_X       equ     740
+M2_DOOR_Y       equ     288
 
 ; --- Ground Weapon / Prop Struct (16 bytes x 4 slots) ---
 WP_ACTIVE       equ     0               ; .w (0=free, 1=pickup, 2=player-thrown, 3=enemy-thrown)
@@ -156,6 +174,7 @@ ETYPE_LINDA     equ     2
 ETYPE_ABOBO     equ     3
 ETYPE_ROPER_BLK equ     4
 ETYPE_ABOBO_BLK equ     5
+ETYPE_JEFF      equ     6
 
 ; --- Enemy States ---
 EST_IDLE        equ     0
@@ -213,6 +232,10 @@ EATK_PUNCH2     equ     4
 EATK_UPPER      equ     5
 EATK_BAT        equ     6
 EATK_BARREL     equ     7
+EATK_DYNAMITE   equ     8
+EATK_CRATE      equ     9
+EATK_ELBOW      equ     10
+EATK_HEADBUTT   equ     11
 
 ; --- SFX Indices in ARC_SFX.BIN ('DDSX', 0..12 — exact 21j-0-1 $8966 arcade commands!) ---
 SFX_DEATH_M     equ     0               ; cmd $98 (ADP #24): Male death scream ("AARGH!") [prio 1]

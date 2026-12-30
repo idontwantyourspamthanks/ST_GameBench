@@ -4,8 +4,10 @@ SPR_ID_MASK      equ     $0fff
 SPR_REMAP_MASK   equ     $7000
 SPR_REMAP_JIMMY  equ     $1000
 SPR_REMAP_WROPER equ     $2000
+SPR_REMAP_JEFF   equ     $3000
 SPR_CORE_COUNT   equ     261
 SPR_M1_COUNT     equ     70
+SPR_M2_COUNT     equ     15
 SPR_COUNT        equ     331
 
 ; --- CORE_SPR.BIN (resident, bit 15 = 0) ---
@@ -342,3 +344,20 @@ SPR_ABOBO_BLK_CARRY1_R equ $8042
 SPR_ABOBO_BLK_CARRY1_L equ $8043
 SPR_ABOBO_BLK_TOSS_R   equ $8044
 SPR_ABOBO_BLK_TOSS_L   equ $8045
+
+; --- M2_SPR.BIN (streamed Mission 2 bank, bit 15 = 1) ---
+SPR_M2_CRATE_STAND     equ $8000
+SPR_M2_CRATE_CARRY     equ $8001
+SPR_M2_CRATE_TUMBLE0   equ $8002
+SPR_M2_CRATE_TUMBLE1   equ $8003
+SPR_M2_DYN_LIT0        equ $8004
+SPR_M2_DYN_LIT1        equ $8005
+SPR_M2_DYN_FLY         equ $8006
+SPR_M2_DYN_GRND        equ $8007
+SPR_M2_EXPL0           equ $8008
+SPR_M2_EXPL1           equ $8009
+SPR_M2_EXPL2           equ $800a
+SPR_M2_EXPL3           equ $800b
+SPR_M2_EXPL4           equ $800c
+SPR_M2_CONVEYOR        equ $800d
+SPR_M2_LIFT            equ $800e

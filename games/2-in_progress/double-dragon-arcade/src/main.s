@@ -336,12 +336,17 @@ fn_map:      dc.b "DATA\M1_MAP.BIN",0
 fn_spr:      dc.b "DATA\M1_SPR.BIN",0
 fn_font:     dc.b "DATA\HUD_FONT.BIN",0
 fn_pal:      dc.b "DATA\M1_PAL.BIN",0
+fn_m2_tiles: dc.b "DATA\M2_TILES.BIN",0
+fn_m2_map:   dc.b "DATA\M2_MAP.BIN",0
+fn_m2_spr:   dc.b "DATA\M2_SPR.BIN",0
+fn_m2_pal:   dc.b "DATA\M2_PAL.BIN",0
 fn_title:    dc.b "DATA\TITLE.BIN",0
 fn_mus:      dc.b "DATA\ARC_MUS.BIN",0
 fn_sfx:      dc.b "DATA\ARC_SFX.BIN",0
              even
 mission_tbl:
-        dc.l    fn_tiles,fn_map,fn_spr,fn_pal   ; Mission 0 = Mission 1
+        dc.l    fn_tiles,fn_map,fn_spr,fn_pal               ; Mission 0 = Mission 1
+        dc.l    fn_m2_tiles,fn_m2_map,fn_m2_spr,fn_m2_pal   ; Mission 1 = Mission 2
 
 ; Fixed debug block (scanned by tests/m1_slice.py via 'DDARDBG0')
 dbg_block:
@@ -454,6 +459,12 @@ title_scr_ptr:  dc.l 0
 
 map_w_tiles:    dc.w 0
 map_h_tiles:    dc.w 0
+map_w_px:       dc.w 1280
+map_h_px:       dc.w 256
+cam_y_max:      dc.w 56
+walk_max_x:     dc.w 1258
+m2_lift_y:      dc.w 340
+m2_lift_dir:    dc.w -1
 map_tile_cnt:   dc.w 0
 wall_patch_cnt: dc.w 0
 door_patch_cnt: dc.w 0
