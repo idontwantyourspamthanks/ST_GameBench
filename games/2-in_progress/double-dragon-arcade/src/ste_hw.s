@@ -107,12 +107,23 @@ ste_install_hw:
         move.b  #$40,MFP_IMRB.w
         clr.b   MFP_ISRA.w
         clr.b   MFP_ISRB.w
+        moveq   #$14,d0                 ; IKBD joystick event mode (Port 0 + Port 1!)
+        bsr.s   ikbd_send_byte
         move.w  #$2300,sr
+        rts
+
+; Send command byte d0.b to IKBD ACIA ($fffffc00/$fffffc02)
+ikbd_send_byte:
+.isb_w: btst.b  #1,$fffffc00.w          ; ACIA TDRE?
+        beq.s   .isb_w
+        move.b  d0,$fffffc02.w
         rts
 
 ; Restore original TOS state cleanly on exit
 ste_restore_hw:
         move.w  #$2700,sr
+        moveq   #$08,d0                 ; restore IKBD relative mouse reporting (Port 0)
+        bsr.s   ikbd_send_byte
         clr.b   MFP_TBCR.w
         clr.b   HW_HSCROLL.w
         clr.b   HW_LINEWID.w

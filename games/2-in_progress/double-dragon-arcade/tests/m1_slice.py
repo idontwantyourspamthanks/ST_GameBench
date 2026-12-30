@@ -279,6 +279,22 @@ def main() -> None:
     p1_invuln_sym = syms.get("p1_invuln")
     p1_weapon_sym = syms.get("p1_weapon")
     p1_remap_sym = syms.get("p1_remap")
+    p1_active_sym = syms.get("p1_active")
+    p1_lives_sym = syms.get("p1_lives")
+    p1_timer_sym = syms.get("p1_timer")
+    p1_score_sym = syms.get("p1_score")
+    p2_active_sym = syms.get("p2_active")
+    p2_x_sym = syms.get("p2_x")
+    p2_y_sym = syms.get("p2_y")
+    p2_hp_sym = syms.get("p2_hp")
+    p2_lives_sym = syms.get("p2_lives")
+    p2_state_sym = syms.get("p2_state")
+    p2_facing_sym = syms.get("p2_facing")
+    p2_invuln_sym = syms.get("p2_invuln")
+    p2_score_sym = syms.get("p2_score")
+    p2_remap_sym = syms.get("p2_remap")
+    p2_on_ledge_sym = syms.get("p2_on_ledge")
+    credits_sym = syms.get("credits")
     p1_facing_sym = syms.get("p1_facing")
     p1_on_ledge_sym = syms.get("p1_on_ledge")
     door_opened_sym = syms.get("door_opened")
@@ -1921,6 +1937,239 @@ def main() -> None:
             metrics["enemy_climb"] = {"saw_climb": e_saw_climb, "min_y": e_min_y, "on_ledge": e_on_ledge}
             print(f"ENEMY CLIMB: saw_climb={e_saw_climb} min_y={e_min_y} on_ledge={e_on_ledge}")
             assert e_saw_climb or e_on_ledge == 1 or e_min_y < 150, f"Williams failed to climb ladder! {metrics['enemy_climb']}"
+
+        # 7a. Phase 1B: 2-Player Simultaneous Co-Op Drop-In, Camera Tether, Friendly Fire & Survival
+        if base_delta is not None and all(v is not None for v in (
+            p1_active_sym, p1_lives_sym, p1_timer_sym, p1_score_sym,
+            p2_active_sym, p2_x_sym, p2_y_sym, p2_hp_sym, p2_lives_sym,
+            p2_state_sym, p2_facing_sym, p2_invuln_sym, p2_score_sym,
+            p2_remap_sym, p2_on_ledge_sym, credits_sym,
+            enemies_sym, wave_idx_sym, wave_act_sym, cam_x_sym,
+            p1_x_sym, p1_y_sym, p1_hp_sym, p1_state_sym, p1_facing_sym,
+            p1_invuln_sym, p1_on_ledge_sym,
+        )):
+            def read_w_val(sym_addr: int) -> int:
+                raw = dump_bytes(h, base_delta + sym_addr, 2, wait=0.05)
+                return struct.unpack(">h", raw)[0] if len(raw) == 2 else -1
+
+            def read_l_val(sym_addr: int) -> int:
+                raw = dump_bytes(h, base_delta + sym_addr, 4, wait=0.05)
+                return struct.unpack(">I", raw)[0] if len(raw) == 4 else 0
+
+            # Reset to clean unlocked street scene at cam_x=120 with no enemies
+            if game_paused_sym is not None:
+                write_w(h, base_delta + game_paused_sym, 1)
+            e_addr = base_delta + enemies_sym
+            for i in range(4):
+                write_w(h, e_addr + i * 48, 0)
+            if w4_boss_pending_sym is not None:
+                write_w(h, base_delta + w4_boss_pending_sym, 0)
+            write_w(h, base_delta + wave_idx_sym, 1)
+            write_w(h, base_delta + wave_act_sym, 0)
+            write_w(h, base_delta + cam_x_sym, 120)
+            write_w(h, base_delta + p1_active_sym, 1)
+            write_w(h, base_delta + p1_on_ledge_sym, 0)
+            write_w(h, base_delta + p1_x_sym, 280)
+            write_w(h, base_delta + p1_y_sym, 216)
+            write_w(h, base_delta + p1_hp_sym, 100)
+            write_w(h, base_delta + p1_lives_sym, 2)
+            write_w(h, base_delta + p1_state_sym, 0)
+            write_w(h, base_delta + p1_facing_sym, 0)
+            write_w(h, base_delta + p1_invuln_sym, 0)
+            write_w(h, base_delta + p2_active_sym, 0)
+            write_w(h, base_delta + credits_sym, 2)
+            if game_paused_sym is not None:
+                write_w(h, base_delta + game_paused_sym, 0)
+            time.sleep(0.20)
+
+            # Live drop-in via '2' key!
+            cred_before = read_w_val(credits_sym)
+            tap(h, "2", hold=0.18)
+            t_2p = time.monotonic() + 2.5
+            p2_act = 0
+            while time.monotonic() < t_2p:
+                p2_act = read_w_val(p2_active_sym)
+                if p2_act == 1:
+                    break
+                tap(h, "2", hold=0.14)
+                time.sleep(0.10)
+            p2_hp0 = read_w_val(p2_hp_sym)
+            p2_lv0 = read_w_val(p2_lives_sym)
+            p2_rm0 = read_w_val(p2_remap_sym)
+            cred_after = read_w_val(credits_sym)
+            # Clear blink i-frames briefly so both brothers are solidly visible in 12a_2p_coop_dropin.png
+            write_w(h, base_delta + p2_invuln_sym, 0)
+            time.sleep(0.18)
+            h.shot(str(OUT / "12a_2p_coop_dropin.png"))
+            print(f"2P DROP-IN: active={p2_act} hp={p2_hp0} lives={p2_lv0} remap={p2_rm0:#x} cred={cred_before}->{cred_after}")
+            assert p2_act == 1 and p2_hp0 == 100 and p2_lv0 == 2 and p2_rm0 == 0x1000 and cred_after == cred_before - 1, (
+                f"2P drop-in failed! act={p2_act} hp={p2_hp0} lv={p2_lv0} rm={p2_rm0:#x} cred={cred_before}->{cred_after}"
+            )
+
+            # 2P Camera Tether check: trailing Jimmy at cam_x+16 holds camera back when only Billy pushes Right
+            if game_paused_sym is not None:
+                write_w(h, base_delta + game_paused_sym, 1)
+            write_w(h, base_delta + cam_x_sym, 120)
+            write_w(h, base_delta + p1_x_sym, 300)
+            write_w(h, base_delta + p1_y_sym, 216)
+            write_w(h, base_delta + p2_x_sym, 136)
+            write_w(h, base_delta + p2_y_sym, 224)
+            write_w(h, base_delta + p2_on_ledge_sym, 0)
+            if game_paused_sym is not None:
+                write_w(h, base_delta + game_paused_sym, 0)
+            cx_t0 = read_w_val(cam_x_sym)
+            key_down(h, "Right")
+            time.sleep(0.45)
+            key_up(h, "Right")
+            cx_t1 = read_w_val(cam_x_sym)
+            p2x_t1 = read_w_val(p2_x_sym)
+            key_down(h, "Right")
+            key_down(h, "d")
+            time.sleep(0.65)
+            key_up(h, "d")
+            key_up(h, "Right")
+            cx_t2 = read_w_val(cam_x_sym)
+            print(f"2P TETHER: cam_x {cx_t0} -> solo={cx_t1} (p2_x={p2x_t1}) -> both={cx_t2}")
+            assert p2x_t1 >= cx_t1 + 16 and cx_t1 <= cx_t0 + 2 and cx_t2 > cx_t1, (
+                f"2P camera tether failed! {cx_t0} -> {cx_t1} (p2_x={p2x_t1}) -> {cx_t2}"
+            )
+
+            # Friendly Fire check: Billy -> Jimmy (Punch & Kick knockdown, 0 score!)
+            if game_paused_sym is not None:
+                write_w(h, base_delta + game_paused_sym, 1)
+            write_w(h, base_delta + p1_x_sym, 200)
+            write_w(h, base_delta + p1_y_sym, 216)
+            write_w(h, base_delta + p1_facing_sym, 0)
+            write_w(h, base_delta + p1_state_sym, 0)
+            write_w(h, base_delta + p1_invuln_sym, 0)
+            write_w(h, base_delta + p1_hp_sym, 100)
+            write_w(h, base_delta + p2_x_sym, 224)
+            write_w(h, base_delta + p2_y_sym, 216)
+            write_w(h, base_delta + p2_facing_sym, 1)
+            write_w(h, base_delta + p2_state_sym, 0)
+            write_w(h, base_delta + p2_invuln_sym, 0)
+            write_w(h, base_delta + p2_hp_sym, 100)
+            if game_paused_sym is not None:
+                write_w(h, base_delta + game_paused_sym, 0)
+            p1_sc0 = read_l_val(p1_score_sym)
+            p2_sc0 = read_l_val(p2_score_sym)
+            key_down(h, "z")
+            saw_ff_12 = False
+            t_ff = time.monotonic() + 1.2
+            while time.monotonic() < t_ff:
+                if read_w_val(p2_hp_sym) < 100:
+                    saw_ff_12 = True
+                    h.shot(str(OUT / "12b_2p_friendly_fire.png"))
+                    break
+                time.sleep(0.03)
+            key_up(h, "z")
+            p2_hp_after = read_w_val(p2_hp_sym)
+            p1_sc1 = read_l_val(p1_score_sym)
+            time.sleep(0.55)
+
+            # Friendly Fire reverse: Jimmy -> Billy (Kick 'h', 0 score!)
+            if game_paused_sym is not None:
+                write_w(h, base_delta + game_paused_sym, 1)
+            write_w(h, base_delta + p1_x_sym, 200)
+            write_w(h, base_delta + p1_y_sym, 216)
+            write_w(h, base_delta + p1_state_sym, 0)
+            write_w(h, base_delta + p1_invuln_sym, 0)
+            write_w(h, base_delta + p1_hp_sym, 100)
+            write_w(h, base_delta + p2_x_sym, 224)
+            write_w(h, base_delta + p2_y_sym, 216)
+            write_w(h, base_delta + p2_facing_sym, 1)
+            write_w(h, base_delta + p2_state_sym, 0)
+            write_w(h, base_delta + p2_invuln_sym, 0)
+            if game_paused_sym is not None:
+                write_w(h, base_delta + game_paused_sym, 0)
+            key_down(h, "h")
+            saw_ff_21 = False
+            t_ff2 = time.monotonic() + 1.2
+            while time.monotonic() < t_ff2:
+                if read_w_val(p1_hp_sym) < 100:
+                    saw_ff_21 = True
+                    break
+                time.sleep(0.03)
+            key_up(h, "h")
+            p1_hp_after = read_w_val(p1_hp_sym)
+            p2_sc1 = read_l_val(p2_score_sym)
+            if not (OUT / "12b_2p_friendly_fire.png").exists():
+                h.shot(str(OUT / "12b_2p_friendly_fire.png"))
+            print(f"2P FRIENDLY FIRE: b->j(hit={saw_ff_12},p2_hp={p2_hp_after},ds={p1_sc1-p1_sc0}) j->b(hit={saw_ff_21},p1_hp={p1_hp_after},ds={p2_sc1-p2_sc0})")
+            assert saw_ff_12 and p1_sc1 == p1_sc0, f"Billy->Jimmy friendly fire failed! hp={p2_hp_after} ds={p1_sc1-p1_sc0}"
+            assert saw_ff_21 and p2_sc1 == p2_sc0, f"Jimmy->Billy friendly fire failed! hp={p1_hp_after} ds={p2_sc1-p2_sc0}"
+
+            # 2P Co-Op Brawl capture + 1P KO survival check
+            if game_paused_sym is not None:
+                write_w(h, base_delta + game_paused_sym, 1)
+            write_w(h, base_delta + p1_state_sym, 0)
+            write_w(h, base_delta + p1_invuln_sym, 0)
+            write_w(h, base_delta + p1_hp_sym, 80)
+            write_w(h, base_delta + p2_state_sym, 0)
+            write_w(h, base_delta + p2_invuln_sym, 0)
+            write_w(h, base_delta + p2_hp_sym, 80)
+            write_w(h, base_delta + p1_x_sym, 196)
+            write_w(h, base_delta + p2_x_sym, 280)
+            # Spawn Williams & Black Roper for live 2P brawl frame
+            write_w(h, e_addr + 0, 1)
+            write_w(h, e_addr + 2, 0)   # Williams
+            write_w(h, e_addr + 4, 240)
+            write_w(h, e_addr + 6, 212)
+            write_w(h, e_addr + 14, 64)
+            write_w(h, e_addr + 18, 1)
+            write_w(h, e_addr + 48 + 0, 1)
+            write_w(h, e_addr + 48 + 2, 4)   # Black Roper
+            write_w(h, e_addr + 48 + 4, 316)
+            write_w(h, e_addr + 48 + 6, 224)
+            write_w(h, e_addr + 48 + 14, 72)
+            write_w(h, e_addr + 48 + 18, 1)
+            if game_paused_sym is not None:
+                write_w(h, base_delta + game_paused_sym, 0)
+            time.sleep(0.35)
+            h.shot(str(OUT / "12c_2p_coop_brawl.png"))
+
+            # Surviving-brother check: KO P1 while P2 is active -> NO premature Game Over!
+            if game_paused_sym is not None:
+                write_w(h, base_delta + game_paused_sym, 1)
+            write_w(h, e_addr + 0, 0)
+            write_w(h, e_addr + 48, 0)
+            write_w(h, base_delta + p1_lives_sym, 0)
+            write_w(h, base_delta + p1_hp_sym, 0)
+            write_w(h, base_delta + p1_state_sym, 12)   # PST_LYING
+            write_w(h, base_delta + p1_timer_sym, 35)
+            if game_paused_sym is not None:
+                write_w(h, base_delta + game_paused_sym, 0)
+            t_sv = time.monotonic() + 1.5
+            while time.monotonic() < t_sv:
+                if read_w_val(p1_active_sym) == 0:
+                    break
+                time.sleep(0.05)
+            sv_p1 = read_w_val(p1_active_sym)
+            sv_mode = read_dbg(h, dbg_addr)["mode"]
+            print(f"2P SURVIVAL: p1_active={sv_p1} mode={sv_mode} (expect 0, MODE_PLAY=1)")
+            assert sv_p1 == 0 and sv_mode == MODE_PLAY, f"Expected Jimmy to keep play alive! p1_act={sv_p1} mode={sv_mode}"
+
+            # Cleanly restore 1P state for Mission Clear / Game Over restart checks
+            if game_paused_sym is not None:
+                write_w(h, base_delta + game_paused_sym, 1)
+            write_w(h, base_delta + p1_active_sym, 1)
+            write_w(h, base_delta + p1_hp_sym, 100)
+            write_w(h, base_delta + p1_lives_sym, 2)
+            write_w(h, base_delta + p1_state_sym, 0)
+            write_w(h, base_delta + p1_invuln_sym, 0)
+            write_w(h, base_delta + p2_active_sym, 0)
+            write_w(h, base_delta + p2_hp_sym, 0)
+            write_w(h, base_delta + p2_lives_sym, 0)
+            if game_paused_sym is not None:
+                write_w(h, base_delta + game_paused_sym, 0)
+
+            metrics["coop_2p"] = {
+                "dropin": True,
+                "tether": {"cx0": cx_t0, "cx_solo": cx_t1, "p2_x": p2x_t1, "cx_both": cx_t2},
+                "ff_b2j": saw_ff_12,
+                "ff_j2b": saw_ff_21,
+                "survival_ok": sv_p1 == 0 and sv_mode == MODE_PLAY,
+            }
 
         # 7b. Mission Clear Bonus Tally & Game Over / Clean Restart Loop checks
         if base_delta is not None and all(v is not None for v in (enemies_sym, wave_idx_sym, wave_act_sym, mission_time_sym, game_mode_sym, banner_type_sym, end_timer_sym, hud_dirty_sym)):

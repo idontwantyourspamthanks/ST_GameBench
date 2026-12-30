@@ -143,10 +143,15 @@ start:
         moveq   #0,d0                   ; Song 0 = cmd $01 (Title / Opening Double Dragon Main Theme!)
         bsr.w   audio_play_song
 .no_aud:
+        ; Drain initial IKBD $14 power-on joystick report (Hatari dumps idle USB stick state)
+        jsr     ste_wait_vbl
+        jsr     ste_wait_vbl
+        clr.b   joy0_raw
+        clr.b   joy1_raw
         move.w  #MODE_TITLE,game_mode
         clr.w   split_active
-        bsr.w   update_debug_block
-        bsr.w   game_run_loop
+        jsr     update_debug_block
+        jsr     game_run_loop
 
         ; Clean exit back to TOS
         tst.w   audio_ok
@@ -315,13 +320,10 @@ mission_load:
         include "ste_hw.s"
         include "input.s"
         include "render.s"
-        include "combat.s"
-        include "enemy.s"
-        include "game.s"
         include "audio.s"
-
 ; ============================================================================
 ; Data & Debug State Block ('DDARDBG0' signature for automated tests!)
+; Placed after modules -> wait, moved above combat.s so ALL (pc) stay < 32 KB!
 ; ============================================================================
 ; Data stays in same section so (pc) relative loads resolve cleanly across modules
 ; (BSS follows below)
@@ -441,7 +443,6 @@ m1_tiles_ptr:   dc.l 0
 m1_map_ptr:     dc.l 0
 m1_spr_ptr:     dc.l 0
 cur_mission:    dc.w -1
-p1_remap:       dc.w 0                  ; 0=Billy, SPR_REMAP_JIMMY=Jimmy Lee
 hud_font_ptr:   dc.l 0
 title_scr_ptr:  dc.l 0
 
@@ -471,6 +472,7 @@ save_ptr:       dc.l 0,0
 hud_dirty_cnt:  dc.w 0,0
 hud_save_ptr:   dc.l 0,0
 buf_hud_drawn:  dc.w 0,0
+buf_hud_ic:     dc.w 0,0                ; 1 if "INSERT COIN" was drawn on BUF0/BUF1
 buf_hud_x:      dc.w -1,-1
 buf_hud_y:      dc.w -1,-1
 hud_dirty_mask: dc.w 3
@@ -499,11 +501,16 @@ kbd_btn:        dc.b 0
 jag_dir:        dc.b 0
 jag_btn:        dc.b 0
 joy1_raw:       dc.b 0
+kbd2_dir:       dc.b 0
+kbd2_btn:       dc.b 0
+jag2_dir:       dc.b 0
+jag2_btn:       dc.b 0
+joy0_raw:       dc.b 0
+sys_btn:        dc.b 0
+sys_btn_held:   dc.b 0
+sys_btn_edge:   dc.b 0
 ikbd_rem:       dc.b 0
 ikbd_joy_pkt:   dc.b 0
-p1_dir:         dc.b 0
-p1_btn_held:    dc.b 0
-p1_btn_edge:    dc.b 0
                 even
 
 game_mode:      dc.w 0
@@ -517,34 +524,91 @@ w4_boss_pending: dc.w 0
 mission_time:   dc.w 99
 time_tick:      dc.w 50
 hitstop_frames: dc.w 0
+eu_swapped:     dc.w 0
 
-p1_x:           dc.w 0
-p1_y:           dc.w 0
-p1_sub_x:       dc.w 0
-p1_sub_y:       dc.w 0
-p1_z:           dc.w 0
-p1_vx:          dc.w 0
-p1_vz:          dc.w 0
-p1_hp:          dc.w 100
-p1_state:       dc.w 0
-p1_facing:      dc.w 0
-p1_timer:       dc.w 0
-p1_anim:        dc.w 0
-p1_combo:       dc.w 0
-p1_kick_combo:  dc.w 0
-p1_knee_cnt:    dc.w 0
-p1_grab_slot:   dc.w -1
-p1_pick_slot:   dc.w -1                 ; target weapons[] slot during PST_PICKUP (-1=none)
-p1_invuln:      dc.w 0
-p1_swing_id:    dc.w 0
-p1_turn_grace:  dc.w 0
-p1_tap_timer:   dc.w 0
-p1_tap_dir:     dc.b 0
-p1_prev_dir:    dc.b 0
+; --- Contiguous 68-byte (17-long) Dual-Player Context Blocks (p1_* / p2_*) ---
+; Outside player_update_all/player_draw_all/enemies_update/weapons_update:
+;   p1_* = Billy Lee (P1), p2_* = Jimmy Lee (P2).
+; Swap via player_swap_ctx to run identical combat/render/weapon code on either brother!
                 even
-p1_on_ledge:    dc.w 0
-p1_weapon:      dc.w 0
-p1_weapon_uses: dc.w 0
+p1_block_start:
+p1_dir:         dc.b 0                  ; +0
+p1_btn_held:    dc.b 0                  ; +1
+p1_btn_edge:    dc.b 0                  ; +2
+p1_tap_dir:     dc.b 0                  ; +3
+p1_prev_dir:    dc.b 0                  ; +4
+p1_pad0:        dc.b 0                  ; +5
+p1_active:      dc.w 1                  ; +6
+p1_id:          dc.w 0                  ; +8  (0=Billy, 1=Jimmy)
+p1_remap:       dc.w 0                  ; +10 (0=Billy, SPR_REMAP_JIMMY=Jimmy)
+p1_x:           dc.w 0                  ; +12
+p1_y:           dc.w 0                  ; +14
+p1_sub_x:       dc.w 0                  ; +16
+p1_sub_y:       dc.w 0                  ; +18
+p1_z:           dc.w 0                  ; +20
+p1_vx:          dc.w 0                  ; +22
+p1_vz:          dc.w 0                  ; +24
+p1_hp:          dc.w 100                ; +26
+p1_state:       dc.w 0                  ; +28
+p1_facing:      dc.w 0                  ; +30
+p1_timer:       dc.w 0                  ; +32
+p1_anim:        dc.w 0                  ; +34
+p1_combo:       dc.w 0                  ; +36
+p1_kick_combo:  dc.w 0                  ; +38
+p1_knee_cnt:    dc.w 0                  ; +40
+p1_grab_slot:   dc.w -1                 ; +42
+p1_pick_slot:   dc.w -1                 ; +44
+p1_invuln:      dc.w 0                  ; +46
+p1_swing_id:    dc.w 0                  ; +48
+p1_turn_grace:  dc.w 0                  ; +50
+p1_tap_timer:   dc.w 0                  ; +52
+p1_on_ledge:    dc.w 0                  ; +54
+p1_weapon:      dc.w 0                  ; +56
+p1_weapon_uses: dc.w 0                  ; +58
+p1_lives:       dc.w 2                  ; +60
+p1_hit_id:      dc.w -1                 ; +62
+p1_score:       dc.l 0                  ; +64
+p1_block_end:
+
+p2_block_start:
+p2_dir:         dc.b 0                  ; +0
+p2_btn_held:    dc.b 0                  ; +1
+p2_btn_edge:    dc.b 0                  ; +2
+p2_tap_dir:     dc.b 0                  ; +3
+p2_prev_dir:    dc.b 0                  ; +4
+p2_pad0:        dc.b 0                  ; +5
+p2_active:      dc.w 0                  ; +6
+p2_id:          dc.w 1                  ; +8  (1=Jimmy)
+p2_remap:       dc.w SPR_REMAP_JIMMY    ; +10
+p2_x:           dc.w 0                  ; +12
+p2_y:           dc.w 0                  ; +14
+p2_sub_x:       dc.w 0                  ; +16
+p2_sub_y:       dc.w 0                  ; +18
+p2_z:           dc.w 0                  ; +20
+p2_vx:          dc.w 0                  ; +22
+p2_vz:          dc.w 0                  ; +24
+p2_hp:          dc.w 0                  ; +26
+p2_state:       dc.w 0                  ; +28
+p2_facing:      dc.w 0                  ; +30
+p2_timer:       dc.w 0                  ; +32
+p2_anim:        dc.w 0                  ; +34
+p2_combo:       dc.w 0                  ; +36
+p2_kick_combo:  dc.w 0                  ; +38
+p2_knee_cnt:    dc.w 0                  ; +40
+p2_grab_slot:   dc.w -1                 ; +42
+p2_pick_slot:   dc.w -1                 ; +44
+p2_invuln:      dc.w 0                  ; +46
+p2_swing_id:    dc.w 0                  ; +48
+p2_turn_grace:  dc.w 0                  ; +50
+p2_tap_timer:   dc.w 0                  ; +52
+p2_on_ledge:    dc.w 0                  ; +54
+p2_weapon:      dc.w 0                  ; +56
+p2_weapon_uses: dc.w 0                  ; +58
+p2_lives:       dc.w 0                  ; +60
+p2_hit_id:      dc.w -1                 ; +62
+p2_score:       dc.l 0                  ; +64
+p2_block_end:
+
 door_anim_timer: dc.w 0
 wall_anim_timer: dc.w 0
 intro_timer:    dc.w 0
@@ -553,13 +617,16 @@ banner_timer:   dc.w 0
 end_timer:      dc.w 0
 clear_tally_done: dc.w 0
 wp_grav_tick:   dc.w 0
-p1_score:       dc.l 0
 hi_score:       dc.l 20000
-p1_lives:       dc.w 2
-credits:        dc.w 1
+credits:        dc.w 2                  ; start with 2 credits so P2 can drop in immediately!
 spark_x:        dc.w 0
 spark_y:        dc.w 0
 spark_timer:    dc.w 0
+
+
+        include "combat.s"
+        include "enemy.s"
+        include "game.s"
 
                 bss
 dstack0:        ds.b DIRTY_MAX*12
@@ -569,6 +636,7 @@ hud_dstack1:    ds.b 16*12
 sprq_buf:       ds.b SPRQ_MAX*8
 enemies:        ds.b MAX_ENEMIES*EN_SIZE
 en_seek_wpn:    ds.w MAX_ENEMIES        ; target weapons[] slot during AI Mode 3 (-1=none)
+en_target:      ds.w MAX_ENEMIES        ; target player id (0=Billy, 1=Jimmy)
 weapons:        ds.b MAX_WEAPONS*WP_SIZE
 door_saved_tiles: ds.w 16
 wall_saved_tiles: ds.w 24

@@ -17,6 +17,7 @@ player_reset:
         clr.w   p1_sub_x
         clr.w   p1_sub_y
         clr.w   p1_z
+        clr.w   p1_vx
         clr.w   p1_vz
         move.w  #100,p1_hp
         move.w  #2,p1_lives
@@ -29,6 +30,7 @@ player_reset:
         clr.w   p1_knee_cnt
         move.w  #-1,p1_grab_slot
         move.w  #-1,p1_pick_slot
+        move.w  #-1,p1_hit_id
         clr.w   p1_invuln
         clr.w   p1_swing_id
         clr.w   p1_turn_grace
@@ -42,6 +44,98 @@ player_reset:
         clr.l   p1_score
         clr.w   spark_timer
         rts
+
+; Swap the 68-byte (17-long) p1_* <-> p2_* player context blocks (preserves ALL regs!)
+player_swap_ctx:
+        movem.l d0-d1/a0-a1,-(a7)
+        lea     p1_block_start,a0
+        lea     p2_block_start,a1
+        moveq   #PL_BLOCK_LONGS-1,d1
+.psc_lp:
+        move.l  (a0),d0
+        move.l  (a1),(a0)+
+        move.l  d0,(a1)+
+        dbra    d1,.psc_lp
+        movem.l (a7)+,d0-d1/a0-a1
+        rts
+
+; Reset both players at mission start (P1 active Billy, P2 inactive Jimmy)
+player_reset_all:
+        bsr.w   player_reset
+        move.w  #1,p1_active
+        clr.w   p1_id
+        clr.w   p1_remap
+        bsr.w   player_swap_ctx
+        bsr.w   player_reset
+        clr.w   p1_active               ; Jimmy inactive until Title 2P or mid-game drop-in
+        move.w  #1,p1_id
+        move.w  #SPR_REMAP_JIMMY,p1_remap
+        clr.w   p1_hp
+        clr.w   p1_lives
+        bsr.w   player_swap_ctx
+        clr.w   eu_swapped
+        move.b  #$ff,hud_dirty_flag
+        rts
+
+; Join Player 2 (Jimmy Lee) live on Title 2P start or mid-game drop-in!
+player_join_p2:
+        bsr.w   player_swap_ctx
+        bsr.w   player_reset
+        move.w  #1,p1_active
+        move.w  #1,p1_id
+        move.w  #SPR_REMAP_JIMMY,p1_remap
+        move.w  #100,p1_hp
+        move.w  #2,p1_lives
+        move.w  #75,p1_invuln           ; brief spawn protection
+        move.w  cam_x(pc),d0
+        addi.w  #64,d0
+        move.w  d0,p1_x
+        move.w  #224,p1_y
+        clr.w   p1_on_ledge
+        bsr.w   player_swap_ctx
+        move.b  #$ff,hud_dirty_flag
+        rts
+
+; Rejoin Player 1 (Billy Lee) mid-game if Billy KO'd while Jimmy is fighting!
+player_join_p1:
+        bsr.w   player_reset
+        move.w  #1,p1_active
+        clr.w   p1_id
+        clr.w   p1_remap
+        move.w  #100,p1_hp
+        move.w  #2,p1_lives
+        move.w  #75,p1_invuln
+        move.w  cam_x(pc),d0
+        addi.w  #64,d0
+        move.w  d0,p1_x
+        move.w  #216,p1_y
+        clr.w   p1_on_ledge
+        move.b  #$ff,hud_dirty_flag
+        rts
+
+; Update all active players (keeps p1_* = Billy, p2_* = Jimmy on return)
+player_update_all:
+        tst.w   p1_active
+        beq.s   .pua_2
+        bsr.w   player_update
+.pua_2: tst.w   p2_active
+        beq.s   .pua_r
+        bsr.w   player_swap_ctx
+        bsr.w   player_update
+        bsr.w   player_swap_ctx
+.pua_r: rts
+
+; Queue sprites for all active players (keeps p1_* = Billy, p2_* = Jimmy on return)
+player_draw_all:
+        tst.w   p1_active
+        beq.s   .pda_2
+        bsr.w   player_draw
+.pda_2: tst.w   p2_active
+        beq.s   .pda_r
+        bsr.w   player_swap_ctx
+        bsr.w   player_draw
+        bsr.w   player_swap_ctx
+.pda_r: rts
 
 player_update:
         movem.l d0-d5/a0-a1,-(a7)
@@ -937,17 +1031,23 @@ pu_lying:
         blo.w   pu_done
         tst.w   p1_hp
         bgt.s   .pl_up
-        ; Out of HP: spend a spare life if available, else GAME OVER!
+        ; Out of HP: spend a spare life if available, else deactivate brother (or GAME OVER if both out!)
         tst.w   p1_lives
         beq.s   .pl_go
         subq.w  #1,p1_lives
         move.w  #100,p1_hp
         move.b  #$ff,hud_dirty_flag
         bra.s   .pl_up
-.pl_go: move.w  #MODE_GAMEOVER,game_mode
+.pl_go: bsr.w   release_grabbed
+        clr.w   p1_active
+        clr.w   p1_hp
+        move.w  #PST_IDLE,p1_state
+        move.b  #$ff,hud_dirty_flag
+        tst.w   p2_active               ; surviving brother keeps the mission alive!
+        bne.w   pu_done
+        move.w  #MODE_GAMEOVER,game_mode
         move.w  #BANNER_GAMEOVER,banner_type
         clr.w   end_timer
-        move.b  #$ff,hud_dirty_flag
         bra.w   pu_done
 .pl_up: move.w  #PST_GETUP,p1_state
         clr.w   p1_timer
@@ -1092,6 +1192,15 @@ player_check_hit:
 
         tst.w   EN_HP(a0)
         ble.s   .ch_ko
+        ; Co-op hair-grab assist: light hit on partner-held enemy keeps them locked!
+        cmpi.w  #EST_HELD,EN_STATE(a0)
+        bne.s   .ch_nh
+        tst.w   d5
+        bne.w   .ch_relp2
+        moveq   #SFX_HIT,d0
+        bsr.w   audio_play_sfx_idx
+        bra.w   .ch_nxt
+.ch_nh:
         tst.w   EN_Z(a0)                ; anti-air: NEVER leave airborne enemy frozen in EST_HURT/STUNNED!
         bgt.s   .ch_kb
         tst.w   d5
@@ -1118,7 +1227,9 @@ player_check_hit:
         moveq   #SFX_HIT,d0
         bsr.w   audio_play_sfx_idx
         bra.w   .ch_nxt
-.ch_ko: addi.l  #200,p1_score
+.ch_ko: ; If partner was hair-grabbing this enemy, release partner cleanly!
+        bsr.w   .ch_free_partner
+        addi.l  #200,p1_score
         move.b  #$ff,hud_dirty_flag
         moveq   #SFX_DEATH_M,d0
         cmpi.w  #ETYPE_LINDA,EN_TYPE(a0)
@@ -1127,6 +1238,8 @@ player_check_hit:
 .ch_kds:
         bsr.w   audio_play_sfx_idx
         bra.s   .ch_kb2
+.ch_relp2:
+        bsr.s   .ch_free_partner
 .ch_kb: moveq   #SFX_HIT_HEAVY,d0
         cmpi.w  #WPN_BAT,p1_weapon
         bne.s   .ch_kbs
@@ -1134,6 +1247,7 @@ player_check_hit:
 .ch_kbs:
         bsr.w   audio_play_sfx_idx
 .ch_kb2:
+        bsr.s   .ch_free_partner
         bsr.w   enemy_drop_weapon
 .ch_nwp:
         move.w  #EST_KNOCKBACK,EN_STATE(a0)
@@ -1152,8 +1266,125 @@ player_check_hit:
         lea     EN_SIZE(a0),a0
         addq.l  #2,a2
         dbra    d6,.ch_lp
+        ; Mandatory Arcade Friendly Fire: check active player's swing vs other brother (p2_*)!
+        bsr.s   player_check_friendly_fire
         movem.l (a7)+,d3-d6/a0/a2
         rts
+
+; Helper: release other brother (p2_*) if they were hair-grabbing enemy slot (MAX_ENEMIES-1-d6)
+.ch_free_partner:
+        tst.w   p2_active
+        beq.s   .cfp_r
+        moveq   #MAX_ENEMIES-1,d0
+        sub.w   d6,d0
+        cmp.w   p2_grab_slot(pc),d0
+        bne.s   .cfp_r
+        move.w  #-1,p2_grab_slot
+        move.w  #PST_IDLE,p2_state
+        clr.w   p2_timer
+.cfp_r: rts
+
+; Symmetric Arcade Friendly Fire: attacker = p1_*, victim = p2_*
+; In: d3.w=reach, d4.w=damage, d5.w=knockdown(0/1) — ZERO score awarded!
+player_check_friendly_fire:
+        tst.w   p2_active
+        beq.w   .ff_r
+        tst.w   p2_invuln
+        bne.w   .ff_r
+        move.w  p2_state(pc),d0
+        cmpi.w  #PST_KNOCKBACK,d0
+        blt.s   .ff_st
+        cmpi.w  #PST_GETUP,d0
+        ble.w   .ff_r
+.ff_st: cmpi.w  #PST_CLIMB,d0
+        beq.s   .ff_id
+        move.w  p2_on_ledge(pc),d0
+        cmp.w   p1_on_ledge(pc),d0
+        bne.w   .ff_r
+.ff_id: move.w  p1_swing_id(pc),d0
+        cmp.w   p2_hit_id(pc),d0
+        beq.w   .ff_r
+        ; Hitbox check (attacker facing)
+        move.w  p2_x(pc),d0
+        sub.w   p1_x(pc),d0
+        tst.w   p1_facing
+        beq.s   .ff_rx
+        neg.w   d0
+.ff_rx: cmpi.w  #-6,d0
+        blt.w   .ff_r
+        cmp.w   d3,d0
+        bgt.w   .ff_r
+        move.w  p2_y(pc),d1
+        sub.w   p1_y(pc),d1
+        bpl.s   .ff_ay
+        neg.w   d1
+.ff_ay: cmpi.w  #15,d1
+        bgt.w   .ff_r
+
+        ; FRIENDLY FIRE HIT! (no score awarded, full arcade hurt/knockdown & weapon drop!)
+        move.w  p1_swing_id(pc),p2_hit_id
+        sub.w   d4,p2_hp
+        bpl.s   .ff_hp
+        clr.w   p2_hp
+.ff_hp: move.b  #$ff,hud_dirty_flag
+        move.w  p2_x(pc),spark_x
+        move.w  p2_y(pc),d0
+        subi.w  #38,d0
+        move.w  d0,spark_y
+        move.w  #6,spark_timer
+        move.w  #3,hitstop_frames
+        ; Release partner's grabbed enemy if any
+        tst.w   p2_grab_slot
+        bmi.s   .ff_ng
+        bsr.w   player_swap_ctx
+        bsr.w   release_grabbed
+        bsr.w   player_swap_ctx
+.ff_ng: move.w  #-1,p2_pick_slot
+        ; Knock climber off ladder to street level
+        cmpi.w  #PST_CLIMB,p2_state
+        bne.s   .ff_ncl
+        clr.w   p2_on_ledge
+        move.w  #LEDGE_EXIT_Y,d0
+        sub.w   p2_y(pc),d0
+        bpl.s   .ff_clz
+        moveq   #0,d0
+.ff_clz:
+        move.w  d0,p2_z
+        move.w  #LEDGE_EXIT_Y,p2_y
+        moveq   #1,d5
+.ff_ncl:
+        tst.w   p2_hp
+        ble.s   .ff_kb
+        tst.w   p2_z
+        bgt.s   .ff_kb
+        tst.w   d5
+        bne.s   .ff_kb
+        ; Light friendly hit -> PST_HURT + short i-frames
+        move.w  #PST_HURT,p2_state
+        clr.w   p2_timer
+        move.w  #12,p2_invuln
+        moveq   #SFX_HIT,d0
+        bsr.w   audio_play_sfx_idx
+        rts
+.ff_kb: move.w  #PST_KNOCKBACK,p2_state
+        clr.w   p2_timer
+        move.w  #7,p2_vz
+        tst.w   p2_z
+        beq.s   .ff_kvx
+        move.w  #4,p2_vz
+.ff_kvx:
+        move.w  #3,p2_vx
+        tst.w   p1_facing
+        beq.s   .ff_sfx
+        neg.w   p2_vx
+.ff_sfx:
+        moveq   #SFX_HIT_HEAVY,d0
+        cmpi.w  #WPN_BAT,p1_weapon
+        bne.s   .ff_sf2
+        moveq   #SFX_BAT_HIT,d0
+.ff_sf2:
+        bsr.w   audio_play_sfx_idx
+.ff_r:  rts
 
 ; Drop enemy's held weapon onto the ground & permanently disarm EN_WEAPON!
 ; Guarantees only ONE whip ever exists!
@@ -1300,7 +1531,12 @@ weapon_throw_barrel:
         lea     WP_SIZE(a0),a0
         dbra    d4,.wt_lp
         bra.s   .wt_ret
-.wt_ok: move.w  #2,WP_ACTIVE(a0)
+.wt_ok: move.w  #2,d0
+        tst.w   p1_id
+        beq.s   .wt_st0
+        move.w  #4,d0                   ; WP_ACTIVE=4 = Jimmy-thrown barrel!
+.wt_st0:
+        move.w  d0,WP_ACTIVE(a0)
         move.w  #WPN_BARREL,WP_TYPE(a0)
         move.w  p1_x(pc),d1
         moveq   #4,d2                   ; WP_VX
@@ -1335,7 +1571,12 @@ weapon_player_throw_knife:
         lea     WP_SIZE(a0),a0
         dbra    d4,.wpk_l
         bra.s   .wpk_r
-.wpk_o: move.w  #2,WP_ACTIVE(a0)
+.wpk_o: move.w  #2,d0
+        tst.w   p1_id
+        beq.s   .wpk_s0
+        move.w  #4,d0                   ; WP_ACTIVE=4 = Jimmy-thrown knife!
+.wpk_s0:
+        move.w  d0,WP_ACTIVE(a0)
         move.w  #WPN_KNIFE,WP_TYPE(a0)
         move.w  p1_x(pc),d1
         moveq   #5,d2
@@ -1416,16 +1657,22 @@ weapon_enemy_throw_barrel:
 .web_r: movem.l (a7)+,d0-d4/a1
         rts
 
-; Update thrown/rolling barrels (WP_ACTIVE=2 player, 3 enemy) & flying knives (2 player, 3 enemy)
+; Update thrown/rolling barrels (WP_ACTIVE=2 P1, 4 P2, 3 enemy) & flying knives
 weapons_update:
         movem.l d0-d6/a0-a2,-(a7)
         addq.w  #1,wp_grav_tick
         lea     weapons,a0
         moveq   #MAX_WEAPONS-1,d6
+        clr.w   eu_swapped
 .wu_lp: move.w  WP_ACTIVE(a0),d0
         cmpi.w  #2,d0
         beq.s   .wu_p2
-        cmpi.w  #3,d0
+        cmpi.w  #4,d0
+        bne.s   .wu_c3
+        bsr.w   player_swap_ctx         ; Jimmy's thrown weapon: p1_* = Jimmy, p2_* = Billy!
+        move.w  #1,eu_swapped
+        bra.s   .wu_p2
+.wu_c3: cmpi.w  #3,d0
         bne.w   .wu_nx
         cmpi.w  #WPN_BARREL,WP_TYPE(a0)
         beq.w   .wu_ebr
@@ -1547,6 +1794,9 @@ weapons_update:
         addq.l  #2,a2
         dbra    d5,.wh_lp
 
+        ; Friendly fire: player-thrown barrel bowls down the OTHER brother (p2_*)!
+        bsr.w   weapon_barrel_hit_p2
+
         ; Despawn barrel once it rolls offscreen or reaches world edge
         move.w  WP_X(a0),d0
         cmpi.w  #WALK_MIN_X,d0
@@ -1642,6 +1892,9 @@ weapons_update:
 .pk_nx: lea     EN_SIZE(a1),a1
         addq.l  #2,a2
         dbra    d5,.pk_lp
+        ; Friendly fire: player-thrown knife hits the OTHER brother (p2_*)!
+        bsr.w   weapon_knife_hit_p2
+        beq.w   .wu_nx                  ; Z=1 -> hit partner & despawned knife!
         bra.w   .wk_bnd
 
 .wu_ebr:
@@ -1679,17 +1932,19 @@ weapons_update:
 .ebr_fl:
         clr.w   WP_VZ(a0)
 .ebr_ht:
+        tst.w   p1_active
+        beq.w   .ebr_p2
         tst.w   p1_invuln
-        bne.w   .wk_bnd
+        bne.w   .ebr_p2
         tst.w   p1_on_ledge
-        bne.w   .wk_bnd
+        bne.w   .ebr_p2
         cmpi.w  #28,p1_z
-        bgt.w   .wk_bnd
+        bgt.w   .ebr_p2
         move.w  p1_state(pc),d0
         cmpi.w  #PST_KNOCKBACK,d0
         blt.s   .ebr_ok
         cmpi.w  #PST_GETUP,d0
-        ble.w   .wk_bnd
+        ble.w   .ebr_p2
 .ebr_ok:
         move.w  WP_X(a0),d0
         sub.w   p1_x(pc),d0
@@ -1697,15 +1952,15 @@ weapons_update:
         neg.w   d0
 .ebr_ax:
         cmpi.w  #22,d0
-        bgt.w   .wk_bnd
+        bgt.s   .ebr_p2
         move.w  WP_Y(a0),d1
         sub.w   p1_y(pc),d1
         bpl.s   .ebr_ay
         neg.w   d1
 .ebr_ay:
         cmpi.w  #15,d1
-        bgt.w   .wk_bnd
-        ; HIT BILLY WITH BARREL!
+        bgt.s   .ebr_p2
+        ; HIT ACTIVE PLAYER WITH BARREL!
         subi.w  #22,p1_hp
         bpl.s   .ebr_hp
         clr.w   p1_hp
@@ -1725,35 +1980,45 @@ weapons_update:
         neg.w   p1_vx
 .ebr_p: move.w  #3,WP_VZ(a0)
         bra.w   .wu_nx
+.ebr_p2:
+        tst.w   eu_swapped
+        bne.w   .wk_bnd
+        tst.w   p2_active
+        beq.w   .wk_bnd
+        bsr.w   player_swap_ctx
+        move.w  #1,eu_swapped
+        bra.w   .ebr_ht
 
 .wu_ekn:
-        ; --- Enemy-thrown Knife (straight flight -> 22 dmg + knockback on Billy!) ---
+        ; --- Enemy-thrown Knife (straight flight -> 22 dmg + knockback on Billy/Jimmy!) ---
         move.w  WP_VX(a0),d0
         add.w   d0,WP_X(a0)
+.ek_ht: tst.w   p1_active
+        beq.w   .ek_p2
         tst.w   p1_invuln
-        bne.w   .wk_bnd
+        bne.w   .ek_p2
         tst.w   p1_on_ledge
-        bne.w   .wk_bnd
+        bne.w   .ek_p2
         cmpi.w  #28,p1_z
-        bgt.w   .wk_bnd
+        bgt.w   .ek_p2
         move.w  p1_state(pc),d0
         cmpi.w  #PST_KNOCKBACK,d0
         blt.s   .ek_ok
         cmpi.w  #PST_GETUP,d0
-        ble.w   .wk_bnd
+        ble.w   .ek_p2
 .ek_ok: move.w  WP_X(a0),d0
         sub.w   p1_x(pc),d0
         bpl.s   .ek_ax
         neg.w   d0
 .ek_ax: cmpi.w  #16,d0
-        bgt.w   .wk_bnd
+        bgt.s   .ek_p2
         move.w  WP_Y(a0),d1
         sub.w   p1_y(pc),d1
         bpl.s   .ek_ay
         neg.w   d1
 .ek_ay: cmpi.w  #13,d1
-        bgt.w   .wk_bnd
-        ; HIT BILLY WITH KNIFE!
+        bgt.s   .ek_p2
+        ; HIT ACTIVE PLAYER WITH KNIFE!
         subi.w  #22,p1_hp
         bpl.s   .ek_hp
         clr.w   p1_hp
@@ -1772,6 +2037,13 @@ weapons_update:
         neg.w   p1_vx
 .ek_cl: clr.w   WP_ACTIVE(a0)           ; despawn knife on hit!
         bra.s   .wu_nx
+.ek_p2: tst.w   eu_swapped
+        bne.s   .wk_bnd
+        tst.w   p2_active
+        beq.s   .wk_bnd
+        bsr.w   player_swap_ctx
+        move.w  #1,eu_swapped
+        bra.w   .ek_ht
 
 .wk_bnd:
         move.w  WP_X(a0),d0
@@ -1788,9 +2060,127 @@ weapons_update:
         ble.w   .wu_nx
 .wk_del:
         clr.w   WP_ACTIVE(a0)
-.wu_nx: lea     WP_SIZE(a0),a0
+.wu_nx: tst.w   eu_swapped
+        beq.s   .wu_ns
+        bsr.w   player_swap_ctx
+        clr.w   eu_swapped
+.wu_ns: lea     WP_SIZE(a0),a0
         dbra    d6,.wu_lp
         movem.l (a7)+,d0-d6/a0-a2
+        rts
+
+; Friendly-fire helper: player-thrown barrel (a0) vs other brother (p2_*)
+weapon_barrel_hit_p2:
+        tst.w   p2_active
+        beq.w   .wbp_r
+        tst.w   p2_invuln
+        bne.w   .wbp_r
+        tst.w   p2_on_ledge
+        bne.w   .wbp_r
+        cmpi.w  #28,p2_z
+        bgt.w   .wbp_r
+        move.w  p2_state(pc),d0
+        cmpi.w  #PST_KNOCKBACK,d0
+        blt.s   .wbp_b
+        cmpi.w  #PST_GETUP,d0
+        ble.w   .wbp_r
+.wbp_b: move.w  WP_X(a0),d0
+        sub.w   p2_x(pc),d0
+        bpl.s   .wbp_x
+        neg.w   d0
+.wbp_x: cmpi.w  #20,d0
+        bgt.w   .wbp_r
+        move.w  WP_Y(a0),d1
+        sub.w   p2_y(pc),d1
+        bpl.s   .wbp_y
+        neg.w   d1
+.wbp_y: cmpi.w  #16,d1
+        bgt.w   .wbp_r
+        subi.w  #22,p2_hp
+        bpl.s   .wbp_h
+        clr.w   p2_hp
+.wbp_h: move.b  #$ff,hud_dirty_flag
+        tst.w   p2_grab_slot
+        bmi.s   .wbp_g
+        bsr.w   player_swap_ctx
+        bsr.w   release_grabbed
+        bsr.w   player_swap_ctx
+.wbp_g: move.w  #-1,p2_pick_slot
+        move.w  #3,hitstop_frames
+        move.w  p2_x(pc),spark_x
+        move.w  p2_y(pc),d0
+        subi.w  #34,d0
+        move.w  d0,spark_y
+        move.w  #6,spark_timer
+        moveq   #SFX_WALL_BREAK,d0
+        bsr.w   audio_play_sfx_idx
+        move.w  #PST_KNOCKBACK,p2_state
+        clr.w   p2_timer
+        move.w  #7,p2_vz
+        move.w  #3,p2_vx
+        tst.w   WP_VX(a0)
+        bpl.s   .wbp_p
+        neg.w   p2_vx
+.wbp_p: move.w  #3,WP_VZ(a0)
+.wbp_r: rts
+
+; Friendly-fire helper: player-thrown knife (a0) vs other brother (p2_*)
+; Returns Z=1 if hit (knife despawned), Z=0 if missed
+weapon_knife_hit_p2:
+        tst.w   p2_active
+        beq.w   .wkp_n
+        tst.w   p2_invuln
+        bne.w   .wkp_n
+        tst.w   p2_on_ledge
+        bne.w   .wkp_n
+        cmpi.w  #28,p2_z
+        bgt.w   .wkp_n
+        move.w  p2_state(pc),d0
+        cmpi.w  #PST_KNOCKBACK,d0
+        blt.s   .wkp_b
+        cmpi.w  #PST_GETUP,d0
+        ble.w   .wkp_n
+.wkp_b: move.w  WP_X(a0),d0
+        sub.w   p2_x(pc),d0
+        bpl.s   .wkp_x
+        neg.w   d0
+.wkp_x: cmpi.w  #18,d0
+        bgt.w   .wkp_n
+        move.w  WP_Y(a0),d1
+        sub.w   p2_y(pc),d1
+        bpl.s   .wkp_y
+        neg.w   d1
+.wkp_y: cmpi.w  #14,d1
+        bgt.w   .wkp_n
+        subi.w  #20,p2_hp
+        bpl.s   .wkp_h
+        clr.w   p2_hp
+.wkp_h: move.b  #$ff,hud_dirty_flag
+        tst.w   p2_grab_slot
+        bmi.s   .wkp_g
+        bsr.w   player_swap_ctx
+        bsr.w   release_grabbed
+        bsr.w   player_swap_ctx
+.wkp_g: move.w  #-1,p2_pick_slot
+        move.w  #3,hitstop_frames
+        move.w  p2_x(pc),spark_x
+        move.w  p2_y(pc),d0
+        subi.w  #34,d0
+        move.w  d0,spark_y
+        move.w  #6,spark_timer
+        moveq   #SFX_HIT_HEAVY,d0
+        bsr.w   audio_play_sfx_idx
+        move.w  #PST_KNOCKBACK,p2_state
+        clr.w   p2_timer
+        move.w  #6,p2_vz
+        move.w  #2,p2_vx
+        tst.w   WP_VX(a0)
+        bpl.s   .wkp_c
+        neg.w   p2_vx
+.wkp_c: clr.w   WP_ACTIVE(a0)
+        moveq   #0,d0                   ; Z=1 (hit)
+        rts
+.wkp_n: moveq   #1,d0                   ; Z=0 (miss)
         rts
 
 ; Try picking up ground weapon/prop within (|dx|<=24, |dy|<=14); returns d0.w=1 (Z=0) if picked up

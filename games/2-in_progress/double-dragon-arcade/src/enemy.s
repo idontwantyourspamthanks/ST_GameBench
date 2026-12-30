@@ -17,6 +17,10 @@ enemies_clear_all:
         moveq   #MAX_ENEMIES-1,d0
 .ecs:   move.w  #-1,(a0)+
         dbra    d0,.ecs
+        lea     en_target,a0
+        moveq   #MAX_ENEMIES-1,d0
+.ect:   clr.w   (a0)+
+        dbra    d0,.ect
         rts
 
 ; Spawn enemy: d0.w=type, d1.w=x, d2.w=y, d3.w=ai_phase
@@ -37,6 +41,8 @@ enemy_spawn:
         add.w   d1,d1
         lea     en_seek_wpn,a1
         move.w  #-1,(a1,d1.w)
+        lea     en_target,a1
+        clr.w   (a1,d1.w)
         movem.l (a7)+,d1/a1
         move.w  d0,EN_TYPE(a0)
         move.w  d1,EN_X(a0)
@@ -62,12 +68,19 @@ enemy_spawn:
         addi.w  #90,d4
         move.w  d4,EN_AI_TIMER(a0)
         clr.w   EN_ON_LEDGE(a0)
-        ; Give Linda a whip ONLY if no whip is currently held by Billy or on the ground!
+        ; Give Linda a whip ONLY if no whip is currently held by Billy/Jimmy or on the ground!
         cmpi.w  #ETYPE_LINDA,d0
         bne.s   .es_hp
+        tst.w   p1_active
+        beq.s   .es_w2p
         cmpi.w  #WPN_WHIP,p1_weapon
         beq.s   .es_hp
-        movem.l d1/a1,-(a7)
+.es_w2p:
+        tst.w   p2_active
+        beq.s   .es_wg
+        cmpi.w  #WPN_WHIP,p2_weapon
+        beq.s   .es_hp
+.es_wg: movem.l d1/a1,-(a7)
         lea     weapons,a1
         moveq   #MAX_WEAPONS-1,d1
 .es_wl: tst.w   WP_ACTIVE(a1)
@@ -169,7 +182,17 @@ wave_update:
         move.w  #200,d2
         moveq   #2,d3
         bsr.w   enemy_spawn
-        rts
+        tst.w   p1_active
+        beq.s   .w1_r
+        tst.w   p2_active
+        beq.s   .w1_r
+        move.w  #ETYPE_WILLIAMS,d0
+        move.w  cam_x(pc),d1
+        subi.w  #36,d1
+        move.w  #224,d2
+        moveq   #3,d3
+        bsr.w   enemy_spawn
+.w1_r:  rts
 
 .sp_w2: ; WAVE 2 — Swing open the FULL green double doorway, THEN walk Linda straight south out of it!
         bsr.w   render_open_door
@@ -195,7 +218,17 @@ wave_update:
         move.w  #204,d2
         moveq   #2,d3
         bsr.w   enemy_spawn
-        rts
+        tst.w   p1_active
+        beq.s   .w2_r
+        tst.w   p2_active
+        beq.s   .w2_r
+        move.w  #ETYPE_WILLIAMS,d0
+        move.w  cam_x(pc),d1
+        subi.w  #36,d1
+        move.w  #228,d2
+        moveq   #3,d3
+        bsr.w   enemy_spawn
+.w2_r:  rts
 
 .sp_w3: ; WAVE 3 — ABOBO CRACKS & BURSTS THROUGH THE SCREEN 4 BRICK WALL (x=720..768)!
         move.w  #1,wall_anim_timer
@@ -214,7 +247,17 @@ wave_update:
         move.w  #228,d2
         moveq   #1,d3
         bsr.w   enemy_spawn
-        rts
+        tst.w   p1_active
+        beq.s   .w3_r
+        tst.w   p2_active
+        beq.s   .w3_r
+        move.w  #ETYPE_ROPER,d0
+        move.w  cam_x(pc),d1
+        subi.w  #24,d1
+        move.w  #206,d2
+        moveq   #2,d3
+        bsr.w   enemy_spawn
+.w3_r:  rts
 
 .sp_w4: ; WAVE 4 — Authentic Courtyard ($659C + $6592 + delayed $6488 Black Abobo Boss!)
         move.w  #ETYPE_ROPER_BLK,d0
@@ -230,14 +273,30 @@ wave_update:
         move.w  #196,d2
         moveq   #1,d3
         bsr.w   enemy_spawn
-        move.w  #1,w4_boss_pending      ; spawn Black Mohawk Abobo once 1 grunt is defeated!
+        tst.w   p1_active
+        beq.s   .w4_r
+        tst.w   p2_active
+        beq.s   .w4_r
+        move.w  #ETYPE_ROPER,d0
+        move.w  cam_x(pc),d1
+        subi.w  #24,d1
+        move.w  #228,d2
+        moveq   #2,d3
+        bsr.w   enemy_spawn
+.w4_r:  move.w  #1,w4_boss_pending      ; spawn Black Mohawk Abobo once 1 grunt is defeated!
         rts
 
 .wu_act:
         ; Delayed Courtyard Boss Entry (exact arcade $6488: Black Abobo arrives after 1 grunt falls!)
         tst.w   w4_boss_pending
         beq.s   .wu_chk_clr
-        cmpi.w  #1,d0
+        moveq   #1,d1
+        tst.w   p1_active
+        beq.s   .wu_bt
+        tst.w   p2_active
+        beq.s   .wu_bt
+        moveq   #2,d1                   ; 2P spawns 3 grunts -> trigger boss after 1 falls (d0<=2)
+.wu_bt: cmp.w   d1,d0
         bgt.w   .wu_ret
         clr.w   w4_boss_pending
         moveq   #3,d0                   ; Song 3 = cmd $0e (Boss Theme - Black Abobo!)
@@ -374,8 +433,91 @@ enemies_update:
         lea     enemies,a0
         lea     en_seek_wpn,a2
         moveq   #MAX_ENEMIES-1,d6
+        clr.w   eu_swapped
 eu_lp:  tst.w   EN_ACTIVE(a0)
         beq.w   eu_nxt
+
+        ; --- 2P Target Selection (sets eu_swapped=1 when targeting Jimmy so p1_* == target!) ---
+        movem.l d0-d3/a1,-(a7)
+        moveq   #MAX_ENEMIES-1,d2
+        sub.w   d6,d2                   ; slot i (0..3)
+        move.w  d2,d3
+        add.w   d3,d3                   ; byte offset into en_target[]
+        lea     en_target,a1
+        moveq   #0,d0                   ; default target = Billy (0)
+        tst.w   p2_active
+        beq.w   .et_set
+        tst.w   p1_active
+        bne.s   .et_both
+        moveq   #1,d0                   ; only Jimmy alive
+        bra.w   .et_set
+.et_both:
+        ; Locked in hair-grab? Always point at whichever brother holds this enemy!
+        cmpi.w  #EST_HELD,EN_STATE(a0)
+        bne.s   .et_free
+        cmp.w   p2_grab_slot(pc),d2
+        bne.w   .et_set
+        moveq   #1,d0
+        bra.w   .et_set
+.et_free:
+        ; Re-evaluate every 32 ticks (staggered per slot) or if current target is lying/knockback
+        move.w  (a1,d3.w),d0
+        move.w  wp_grav_tick(pc),d1
+        lsl.w   #3,d2
+        add.w   d2,d1
+        andi.w  #$1f,d1
+        beq.s   .et_pick
+        tst.w   d0
+        bne.s   .et_c2
+        cmpi.w  #PST_KNOCKBACK,p1_state
+        blt.s   .et_set
+        cmpi.w  #PST_GETUP,p1_state
+        ble.s   .et_pick
+        bra.s   .et_set
+.et_c2: cmpi.w  #PST_KNOCKBACK,p2_state
+        blt.s   .et_set
+        cmpi.w  #PST_GETUP,p2_state
+        ble.s   .et_pick
+        bra.s   .et_set
+.et_pick:
+        ; Manhattan dist to Billy (d0) vs Jimmy (d1), biased +/-24 by EN_AI_PHASE&1 to split crowds!
+        move.w  EN_X(a0),d0
+        sub.w   p1_x(pc),d0
+        bpl.s   .et_1x
+        neg.w   d0
+.et_1x: move.w  EN_Y(a0),d1
+        sub.w   p1_y(pc),d1
+        bpl.s   .et_1y
+        neg.w   d1
+.et_1y: add.w   d1,d0                   ; dist1
+        move.w  EN_X(a0),d1
+        sub.w   p2_x(pc),d1
+        bpl.s   .et_2x
+        neg.w   d1
+.et_2x: move.w  EN_Y(a0),d2
+        sub.w   p2_y(pc),d2
+        bpl.s   .et_2y
+        neg.w   d2
+.et_2y: add.w   d2,d1                   ; dist2
+        btst    #0,EN_AI_PHASE+1(a0)
+        beq.s   .et_nb
+        subi.w  #24,d1                  ; odd-phase enemies slightly prefer Jimmy
+        bra.s   .et_cmp
+.et_nb: subi.w  #24,d0                  ; even-phase enemies slightly prefer Billy
+.et_cmp:
+        cmp.w   d0,d1
+        blt.s   .et_p2
+        moveq   #0,d0
+        bra.s   .et_set
+.et_p2: moveq   #1,d0
+.et_set:
+        move.w  d0,(a1,d3.w)
+        tst.w   d0
+        beq.s   .et_done
+        bsr.w   player_swap_ctx
+        move.w  #1,eu_swapped
+.et_done:
+        movem.l (a7)+,d0-d3/a1
 
         tst.w   EN_COOLDOWN(a0)
         beq.s   .eu_ncd
@@ -1391,6 +1533,11 @@ eu_getup:
         clr.w   EN_HIT_CNT(a0)
         move.w  #18,EN_COOLDOWN(a0)
 eu_nxt:
+        tst.w   eu_swapped
+        beq.s   .eun_ns
+        bsr.w   player_swap_ctx
+        clr.w   eu_swapped
+.eun_ns:
         lea     EN_SIZE(a0),a0
         addq.l  #2,a2
         dbra    d6,eu_lp

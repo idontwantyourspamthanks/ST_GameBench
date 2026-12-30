@@ -43,6 +43,8 @@ render_init_map:
         clr.w   hud_dirty_cnt+2
         clr.w   buf_hud_drawn
         clr.w   buf_hud_drawn+2
+        clr.w   buf_hud_ic
+        clr.w   buf_hud_ic+2
         move.w  #3,hud_dirty_mask
         clr.w   cur_use_hud
         clr.w   buf_valid
@@ -374,22 +376,22 @@ render_update_scroll:
         ; Check if recenter needed
         lea     buf_valid(pc),a0
         tst.w   (a0,d1.w)
-        beq.s   .rc
+        beq.w   .rc
         lea     buf_org_tx(pc),a0
         move.w  (a0,d1.w),d7
         move.w  d4,d6
         sub.w   d7,d6
         cmpi.w  #120,d6
-        bgt.s   .rc
+        bgt.w   .rc
         cmpi.w  #-120,d6
-        blt.s   .rc
+        blt.w   .rc
         lea     buf_tx(pc),a0
         move.w  d4,d6
         sub.w   (a0,d1.w),d6
         cmpi.w  #1,d6
-        bgt.s   .rc
+        bgt.w   .rc
         cmpi.w  #-1,d6
-        blt.s   .rc
+        blt.w   .rc
 
         ; Incremental column update!
         move.w  d7,cur_org_tx
@@ -400,13 +402,35 @@ render_update_scroll:
         beq.w   .fin
         blt.s   .inc_r
 .inc_l: move.w  d4,d7
-.il_c:  moveq   #0,d6                   ; full 16 rows (256 px arcade height!)
-        move.w  #15,d3
-.il_r:  movem.w d0/d3-d7,-(a7)
-        move.w  d7,d5
-        bsr.w   blit_tile_xy
-        movem.w (a7)+,d0/d3-d7
-        addq.w  #1,d6
+.il_c:  tst.w   d7
+        bmi.w   .fin
+        cmp.w   map_w_tiles(pc),d7
+        bge.w   .fin
+        move.w  d7,d0
+        add.w   d0,d0
+        movea.l map_data_ptr(pc),a0
+        adda.w  d0,a0                   ; a0 = &map_data[0][d7]
+        move.w  d7,d0
+        sub.w   cur_org_tx(pc),d0
+        ext.l   d0
+        asl.l   #3,d0
+        addi.l  #HW_TOP_OFF,d0
+        lea     (a6,d0.l),a2            ; a2 = dst col in BUF_BASE[b] at ty=0
+        movea.l m1_tiles_ptr(pc),a3
+        move.w  map_w_tiles(pc),d5
+        add.w   d5,d5                   ; row stride in map_data (bytes)
+        move.w  #4,BLT_XCNT.w           ; hoist constant XCNT outside loop
+        moveq   #15,d3                  ; full 16 rows (256 px arcade height)
+.il_r:  moveq   #0,d0
+        move.w  (a0),d0
+        lsl.l   #7,d0                   ; * 128 B/tile
+        lea     (a3,d0.l),a1
+        move.l  a1,BLT_SADDR.w
+        move.l  a2,BLT_DADDR.w
+        move.w  #16,BLT_YCNT.w
+        move.b  #$c0,BLT_CTRL.w         ; inline 64-word HOG (0.064 ms!)
+        adda.w  d5,a0
+        lea     2816(a2),a2
         dbra    d3,.il_r
         bra.w   .fin
 .inc_r: move.w  d4,d7
@@ -426,6 +450,8 @@ render_update_scroll:
         bclr    d7,d6
         move.w  d6,garage_dirty_mask
         lea     buf_hud_drawn(pc),a0
+        clr.w   (a0,d1.w)
+        lea     buf_hud_ic(pc),a0
         clr.w   (a0,d1.w)
         lea     hud_dirty_cnt(pc),a0
         clr.w   (a0,d1.w)
@@ -1077,7 +1103,7 @@ draw_raw_masked_inner:
         move.b  spr_skew_byte(pc),BLT_SKEW.w
         movea.l spr_mask_ptr(pc),a4
         move.l  a4,d0
-        beq.s   .ds_opq
+        beq.w   .ds_opq
         move.w  spr_stride_w(pc),d2
         move.w  d2,d0
         add.w   d0,d0
@@ -1093,13 +1119,26 @@ draw_raw_masked_inner:
         movea.l spr_dst_addr(pc),a3
         move.b  #4,BLT_OP.w
         move.w  d7,BLT_XCNT.w           ; preserved across all 4 planes!
-        moveq   #3,d6
-.dm_pl: move.l  a4,BLT_SADDR.w
+        move.w  spr_h(pc),d6            ; load height ONCE across all 4 planes
+        move.l  a4,BLT_SADDR.w
         move.l  a3,BLT_DADDR.w
-        move.w  spr_h(pc),BLT_YCNT.w
+        move.w  d6,BLT_YCNT.w
         move.b  #$c0,BLT_CTRL.w         ; inline single-plane HOG (<=0.25 ms!)
         addq.l  #2,a3
-        dbra    d6,.dm_pl
+        move.l  a4,BLT_SADDR.w
+        move.l  a3,BLT_DADDR.w
+        move.w  d6,BLT_YCNT.w
+        move.b  #$c0,BLT_CTRL.w
+        addq.l  #2,a3
+        move.l  a4,BLT_SADDR.w
+        move.l  a3,BLT_DADDR.w
+        move.w  d6,BLT_YCNT.w
+        move.b  #$c0,BLT_CTRL.w
+        addq.l  #2,a3
+        move.l  a4,BLT_SADDR.w
+        move.l  a3,BLT_DADDR.w
+        move.w  d6,BLT_YCNT.w
+        move.b  #$c0,BLT_CTRL.w
         move.b  #7,BLT_OP.w             ; OP=7 (S | D) after mask punch
         bra.s   .ds_col
 .ds_opq:
@@ -1129,7 +1168,7 @@ draw_raw_masked_inner:
         move.w  d4,BLT_XCNT.w
         move.w  spr_h(pc),BLT_YCNT.w
         move.b  #$c0,BLT_CTRL.w         ; inline 160-word HOG (0.16 ms!)
-        bra.s   .ds_done
+        bra.w   .ds_done
 .ds_col:
         ; Step 3: Blit active color planes (OP=7 OR or OP=3 replace, skipping empty planes!)
         move.w  spr_stride_w(pc),d2
@@ -1146,17 +1185,44 @@ draw_raw_masked_inner:
         adda.w  d0,a4
         movea.l spr_dst_addr(pc),a3
         move.w  d7,BLT_XCNT.w
+        move.w  spr_h(pc),d6
         move.w  spr_plane_mask(pc),d5
-        moveq   #3,d6
+        cmpi.w  #$000f,d5
+        bne.s   .dc_lp_init
+        move.l  a4,BLT_SADDR.w
+        move.l  a3,BLT_DADDR.w
+        move.w  d6,BLT_YCNT.w
+        move.b  #$c0,BLT_CTRL.w         ; inline single-plane HOG (<=0.25 ms!)
+        addq.l  #2,a4
+        addq.l  #2,a3
+        move.l  a4,BLT_SADDR.w
+        move.l  a3,BLT_DADDR.w
+        move.w  d6,BLT_YCNT.w
+        move.b  #$c0,BLT_CTRL.w
+        addq.l  #2,a4
+        addq.l  #2,a3
+        move.l  a4,BLT_SADDR.w
+        move.l  a3,BLT_DADDR.w
+        move.w  d6,BLT_YCNT.w
+        move.b  #$c0,BLT_CTRL.w
+        addq.l  #2,a4
+        addq.l  #2,a3
+        move.l  a4,BLT_SADDR.w
+        move.l  a3,BLT_DADDR.w
+        move.w  d6,BLT_YCNT.w
+        move.b  #$c0,BLT_CTRL.w
+        bra.s   .ds_done
+.dc_lp_init:
+        moveq   #3,d4
 .dc_pl: lsr.w   #1,d5
         bcc.s   .dc_sk
         move.l  a4,BLT_SADDR.w
         move.l  a3,BLT_DADDR.w
-        move.w  spr_h(pc),BLT_YCNT.w
+        move.w  d6,BLT_YCNT.w
         move.b  #$c0,BLT_CTRL.w         ; inline single-plane HOG (<=0.25 ms!)
 .dc_sk: addq.l  #2,a4
         addq.l  #2,a3
-        dbra    d6,.dc_pl
+        dbra    d4,.dc_pl
 .ds_done:
         movem.l (a7)+,d0-d7/a0-a6
         rts
@@ -1250,6 +1316,8 @@ render_sync_hud_before:
 
 .rsh_do:
         clr.w   (a0,d1.w)               ; mark buf_hud_drawn[b] = 0
+        lea     buf_hud_ic(pc),a1
+        move.w  (a1,d1.w),cln_has_ic
         ; Cleanse old HUD regions directly from M1_MAP + M1_TILES (ZERO save buffer, 2x faster!)
         movem.l d6-d7/a4-a6,-(a7)
         lea     buf_hud_x(pc),a1
@@ -1327,12 +1395,23 @@ render_sync_hud_before:
         moveq   #0,d1
         moveq   #1,d2
         moveq   #8,d3
-        bsr.w   cleanse_hud_rect        ; Top-Right Row 0 ("0")
+        tst.w   p2_active
+        bne.s   .cl_p2w
+        tst.l   p2_score
+        beq.s   .cl_p2d
+.cl_p2w:
+        moveq   #16,d0
+        moveq   #3,d2
+.cl_p2d:
+        bsr.w   cleanse_hud_rect        ; Top-Right Row 0 ("0" in 1P, 6-digit 2P score in 2P!)
+        tst.w   cln_has_ic
+        beq.s   .cl_bl_face
         moveq   #13,d0
         moveq   #8,d1
         moveq   #6,d2
         moveq   #8,d3
         bsr.w   cleanse_hud_rect        ; Top-Right Row 1 ("INSERT COIN")
+.cl_bl_face:
         moveq   #0,d0
         move.w  #184,d1
         moveq   #2,d2
@@ -1409,15 +1488,14 @@ cleanse_hud_rect:
         moveq   #16,d6
         sub.w   d4,d6                   ; avail = 16 - sub_y
         cmp.w   d3,d6
-        ble.s   .chr_h1
-        move.w  d3,d6                   ; h1 = min(h_lines, 16 - sub_y)
-.chr_h1:
-        ; Slice 1: ty=d5, sub_y=d4, h=d6, sy=d1
+        blt.s   .chr_2s                 ; spans 2 tile rows
+        move.w  d3,d6                   ; 1 slice only -> tail fallthrough, zero movem/bsr!
+        bra.s   .chr_slice
+.chr_2s:
         movem.w d0-d3/d5-d6,-(a7)
         bsr.s   .chr_slice
         movem.w (a7)+,d0-d3/d5-d6
         sub.w   d6,d3                   ; h2 = h_lines - h1
-        ble.s   .chr_done
         add.w   d6,d1                   ; sy2 = sy + h1
         addq.w  #1,d5                   ; ty2 = ty + 1
         moveq   #0,d4                   ; sub_y2 = 0
@@ -1489,6 +1567,7 @@ cln_old_tx: dc.w 0
 cln_old_y:  dc.w 0
 cln_xadd:   dc.w 0
 cln_hp_fast: dc.w 0
+cln_has_ic:  dc.w 0
 
 ; Composite transparent Top (0..15) & Bottom (184..199) arcade HUD directly over playfield!
 ; Skips completely (0 cycles!) if back_buf_idx already has the exact up-to-date HUD stamped.
@@ -1526,29 +1605,26 @@ render_draw_hud_overlay:
 .ho_go:
         move.w  #$ffff,BLT_EM2.w
         move.b  #2,BLT_HOP.w
+        move.w  #8,BLT_DXINC.w          ; hoisted invariant across all HUD chunks!
         movea.l back_disp_addr(pc),a6   ; keep back_disp_addr in a6 across all chunks!
 
         ; 1. Top-Left: "1P  000000" (word 0, y=0, 5x8, plane 1 ONLY!)
         moveq   #0,d0
         moveq   #0,d1
         moveq   #5,d2
-        moveq   #8,d3
-        moveq   #$02,d5
         movea.l hud_buf_ptr(pc),a0
         movea.l hud_top_mask_ptr(pc),a4
-        bsr.w   hud_blit_chunk
+        bsr.w   hud_blit_white8
 
         ; 2. Top-Mid0: "HI 20000" (word 7, y=0, 4x8, plane 1 ONLY!)
         moveq   #7,d0
         moveq   #0,d1
         moveq   #4,d2
-        moveq   #8,d3
-        moveq   #$02,d5
         movea.l hud_buf_ptr(pc),a0
         lea     7*8(a0),a0
         movea.l hud_top_mask_ptr(pc),a4
         lea     7*2(a4),a4
-        bsr.w   hud_blit_chunk
+        bsr.w   hud_blit_white8
 
         ; 3. Top-Mid1: "TIME 99" (word 7, y=8, 4x8, planes 0,2,3 only -> gold 8 + cyan 13!)
         moveq   #7,d0
@@ -1566,40 +1642,67 @@ render_draw_hud_overlay:
         moveq   #13,d0
         moveq   #0,d1
         moveq   #1,d2
-        moveq   #8,d3
-        moveq   #$02,d5
         movea.l hud_buf_ptr(pc),a0
         lea     13*8(a0),a0
         movea.l hud_top_mask_ptr(pc),a4
         lea     13*2(a4),a4
-        bsr.w   hud_blit_chunk
+        bsr.w   hud_blit_white8
 
-        ; 4b. Top-Right Row 0b: "0" (word 18, y=0, 1x8, plane 1 ONLY!)
+        ; 4b. Top-Right Row 0b: "0" (word 18, 1x8) in 1P, 6-digit 2P score (word 16, 3x8) in 2P!
         moveq   #18,d0
         moveq   #0,d1
         moveq   #1,d2
-        moveq   #8,d3
-        moveq   #$02,d5
         movea.l hud_buf_ptr(pc),a0
-        lea     18*8(a0),a0
         movea.l hud_top_mask_ptr(pc),a4
+        tst.w   p2_active
+        bne.s   .ho_p2w
+        tst.l   p2_score
+        bne.s   .ho_p2w
+        lea     18*8(a0),a0
         lea     18*2(a4),a4
-        bsr.w   hud_blit_chunk
+        bra.s   .ho_p2b
+.ho_p2w:
+        moveq   #16,d0
+        moveq   #3,d2
+        lea     16*8(a0),a0
+        lea     16*2(a4),a4
+.ho_p2b:
+        bsr.w   hud_blit_white8
 
-        ; 4c. Top-Right Row 1: "INSERT COIN" (word 13, y=8, 6x8, plane 1 ONLY in play!)
+        ; 4c. Top-Right Row 1: "INSERT COIN" (skip during play when 2P is active!)
+        move.w  back_buf_idx(pc),d0
+        add.w   d0,d0
+        lea     buf_hud_ic(pc),a0
+        cmpi.w  #MODE_PLAY,game_mode
+        bne.s   .ho_ic_tr
+        tst.w   p2_active
+        beq.s   .ho_ic_pl
+        clr.w   (a0,d0.w)
+        bra.s   .ho_ic_skip
+.ho_ic_pl:
+        move.w  #1,(a0,d0.w)
+        moveq   #13,d0
+        moveq   #8,d1
+        moveq   #6,d2
+        movea.l hud_buf_ptr(pc),a0
+        lea     8*160+13*8(a0),a0
+        movea.l hud_top_mask_ptr(pc),a4
+        lea     8*40+13*2(a4),a4
+        bsr.w   hud_blit_white8
+        bra.s   .ho_ic_skip
+.ho_ic_tr:
+        move.w  #1,(a0,d0.w)
         moveq   #13,d0
         moveq   #8,d1
         moveq   #6,d2
         moveq   #8,d3
-        moveq   #$02,d5
-        cmpi.w  #MODE_PLAY,game_mode
-        beq.s   .ho_tr
         moveq   #$0f,d5
-.ho_tr: movea.l hud_buf_ptr(pc),a0
+        movea.l hud_buf_ptr(pc),a0
         lea     8*160+13*8(a0),a0
         movea.l hud_top_mask_ptr(pc),a4
         lea     8*40+13*2(a4),a4
         bsr.w   hud_blit_chunk
+.ho_ic_skip:
 
         ; 5. Bot-Left Face+Lives: [Billy 16x16] [Lives] (word 0, y=184, 2x16, 4 planes)
         moveq   #0,d0
@@ -1626,13 +1729,11 @@ render_draw_hud_overlay:
         moveq   #7,d0
         move.w  #190,d1
         moveq   #4,d2
-        moveq   #8,d3
-        moveq   #$02,d5
         movea.l hud_bot_ptr(pc),a0
         lea     6*160+7*8(a0),a0
         movea.l hud_bot_mask_ptr(pc),a4
         lea     6*40+7*2(a4),a4
-        bsr.w   hud_blit_chunk
+        bsr.w   hud_blit_white8
 
         ; 8. Bot-Right Face+Lives: [Jimmy 16x16] [0] (word 13, y=184, 2x16, 4 planes)
         moveq   #13,d0
@@ -1646,13 +1747,17 @@ render_draw_hud_overlay:
         lea     13*2(a4),a4
         bsr.w   hud_blit_chunk
 
-        ; 9. Bot-Right HP Bar: 64x10 100%-opaque empty blocks (word 15, y=188, 4x10, mask=0!)
-        ; Planes 2 & 3 are ALL ZEROS -> d5=$03 uses OP=3 on planes 0..1 + fast OP=0 zero-fill on planes 2..3!
+        ; 9. Bot-Right HP Bar: 64x10 100%-opaque framed blocks (word 15, y=188, 4x10, mask=0!)
+        ; Use all 4 planes ($0f) when 2P is active so blue HP blocks render; $03 when inactive (empty black).
         moveq   #15,d0
         move.w  #188,d1
         moveq   #4,d2
         moveq   #10,d3
         moveq   #$03,d5
+        tst.w   p2_active
+        beq.s   .ho_2p_hp
+        moveq   #$0f,d5
+.ho_2p_hp:
         movea.l hud_bot_ptr(pc),a0
         lea     4*160+15*8(a0),a0
         suba.l  a4,a4
@@ -1674,7 +1779,71 @@ render_draw_hud_overlay:
         movem.l (a7)+,d0-d7/a0-a6
         rts
 
-; Ultra-fast word-aligned HUD sub-rect blitter (ZERO save pass, BLT_EM1/2/3/SKEW/HOP pre-loaded!)
+; Specialized 8-line plane-1-only white HUD text blitter (BLT_EM1/2/3/SKEW/HOP/DXINC=8 pre-loaded!)
+; In: d0.w=word_col, d1.w=sy, d2.w=w_words, a0=src_data, a4=src_mask, a6=back_disp_addr
+hud_blit_white8:
+        movea.l a6,a3
+        tst.w   d1
+        beq.s   .hbw_y0
+        moveq   #0,d4
+        move.w  d1,d4
+        add.w   d4,d4
+        lea     y_mul_176(pc),a1
+        move.w  (a1,d4.w),d4
+        adda.l  d4,a3
+.hbw_y0:
+        lsl.w   #3,d0
+        adda.w  d0,a3
+        move.w  d2,d7
+        add.w   hud_xadd(pc),d7
+        move.w  #HW_STRIDE+8,d0
+        move.w  d7,d1
+        lsl.w   #3,d1
+        sub.w   d1,d0
+        move.w  d0,BLT_DYINC.w
+        move.w  #42,d0                  ; 40B + 2 - w_words*2
+        sub.w   d2,d0
+        sub.w   d2,d0
+        move.w  #2,BLT_SXINC.w
+        move.w  d0,BLT_SYINC.w
+        move.b  #4,BLT_OP.w
+        move.w  d7,BLT_XCNT.w
+        movea.l a3,a1
+        move.l  a4,BLT_SADDR.w
+        move.l  a1,BLT_DADDR.w
+        move.w  #8,BLT_YCNT.w
+        move.b  #$c0,BLT_CTRL.w
+        addq.l  #2,a1
+        move.l  a4,BLT_SADDR.w
+        move.l  a1,BLT_DADDR.w
+        move.w  #8,BLT_YCNT.w
+        move.b  #$c0,BLT_CTRL.w
+        addq.l  #2,a1
+        move.l  a4,BLT_SADDR.w
+        move.l  a1,BLT_DADDR.w
+        move.w  #8,BLT_YCNT.w
+        move.b  #$c0,BLT_CTRL.w
+        addq.l  #2,a1
+        move.l  a4,BLT_SADDR.w
+        move.l  a1,BLT_DADDR.w
+        move.w  #8,BLT_YCNT.w
+        move.b  #$c0,BLT_CTRL.w
+        move.b  #7,BLT_OP.w
+        move.w  #168,d0                 ; 20*8 + 8 - w_words*8
+        move.w  d2,d1
+        lsl.w   #3,d1
+        sub.w   d1,d0
+        move.w  #8,BLT_SXINC.w
+        move.w  d0,BLT_SYINC.w
+        addq.l  #2,a0                   ; Plane 1 ONLY (crisp white + black shadow!)
+        addq.l  #2,a3
+        move.l  a0,BLT_SADDR.w
+        move.l  a3,BLT_DADDR.w
+        move.w  #8,BLT_YCNT.w
+        move.b  #$c0,BLT_CTRL.w
+        rts
+
+; Ultra-fast word-aligned HUD sub-rect blitter (ZERO save pass, BLT_EM1/2/3/SKEW/HOP/DXINC=8 pre-loaded!)
 ; In: d0.w=word_col, d1.w=sy, d2.w=w_words, d3.w=h_lines, d5.w=plane_mask
 ;     a0=src_data, a4=src_mask (0=opaque), a6=back_disp_addr
 hud_blit_chunk:
@@ -1717,10 +1886,10 @@ hud_blit_chunk:
         move.w  d4,BLT_XCNT.w
         move.w  d3,BLT_YCNT.w
         move.b  #$c0,BLT_CTRL.w         ; inline fast HOG
+        move.w  #8,BLT_DXINC.w          ; restore hoisted DXINC=8 invariant!
         rts
 
-.hbc_m: ; Mask pass (4 planes, OP=4: ~S & D)
-        move.w  #8,BLT_DXINC.w
+.hbc_m: ; Mask pass (4 planes, OP=4: ~S & D; BLT_DXINC=8 pre-loaded!)
         move.w  #HW_STRIDE+8,d0
         move.w  d7,d1
         lsl.w   #3,d1
@@ -1757,7 +1926,6 @@ hud_blit_chunk:
         bra.s   .hbc_col
 
 .hbc_col_s:
-        move.w  #8,BLT_DXINC.w
         move.w  #HW_STRIDE+8,d0
         move.w  d7,d1
         lsl.w   #3,d1
@@ -1765,7 +1933,7 @@ hud_blit_chunk:
         move.w  d0,BLT_DYINC.w
         move.w  d7,BLT_XCNT.w
 .hbc_col:
-        ; Color pass (OP=7 OR or OP=3 replace, fast direct exit for plane-1-only white text $02!)
+        ; Color pass (OP=7 OR or OP=3 replace, fast exits for $02, $0f, opaque $03!)
         move.w  #168,d0                 ; 20*8 + 8 - w_words*8
         move.w  d2,d1
         lsl.w   #3,d1
@@ -1782,6 +1950,57 @@ hud_blit_chunk:
         move.b  #$c0,BLT_CTRL.w
         rts
 .hbc_c4:
+        cmpi.w  #$0f,d5
+        bne.s   .hbc_c4_chk3
+        move.l  a0,BLT_SADDR.w
+        move.l  a3,BLT_DADDR.w
+        move.w  d3,BLT_YCNT.w
+        move.b  #$c0,BLT_CTRL.w
+        addq.l  #2,a0
+        addq.l  #2,a3
+        move.l  a0,BLT_SADDR.w
+        move.l  a3,BLT_DADDR.w
+        move.w  d3,BLT_YCNT.w
+        move.b  #$c0,BLT_CTRL.w
+        addq.l  #2,a0
+        addq.l  #2,a3
+        move.l  a0,BLT_SADDR.w
+        move.l  a3,BLT_DADDR.w
+        move.w  d3,BLT_YCNT.w
+        move.b  #$c0,BLT_CTRL.w
+        addq.l  #2,a0
+        addq.l  #2,a3
+        move.l  a0,BLT_SADDR.w
+        move.l  a3,BLT_DADDR.w
+        move.w  d3,BLT_YCNT.w
+        move.b  #$c0,BLT_CTRL.w
+        rts
+.hbc_c4_chk3:
+        cmpi.w  #3,d5
+        bne.s   .hbc_c4_lp
+        move.l  a4,d0
+        bne.s   .hbc_c4_lp
+        move.l  a0,BLT_SADDR.w          ; opaque $03: Planes 0 & 1 OP=3, Planes 2 & 3 OP=0!
+        move.l  a3,BLT_DADDR.w
+        move.w  d3,BLT_YCNT.w
+        move.b  #$c0,BLT_CTRL.w
+        addq.l  #2,a0
+        addq.l  #2,a3
+        move.l  a0,BLT_SADDR.w
+        move.l  a3,BLT_DADDR.w
+        move.w  d3,BLT_YCNT.w
+        move.b  #$c0,BLT_CTRL.w
+        move.b  #0,BLT_OP.w
+        addq.l  #2,a3
+        move.l  a3,BLT_DADDR.w
+        move.w  d3,BLT_YCNT.w
+        move.b  #$c0,BLT_CTRL.w
+        addq.l  #2,a3
+        move.l  a3,BLT_DADDR.w
+        move.w  d3,BLT_YCNT.w
+        move.b  #$c0,BLT_CTRL.w
+        rts
+.hbc_c4_lp:
         moveq   #3,d6
 .hbc_cp:
         lsr.w   #1,d5
@@ -2048,6 +2267,11 @@ hud_refresh:
         ; Keep HI updated live (starts at 20000 like exact 1987 arcade!)
         move.l  p1_score(pc),d0
         cmp.l   hi_score(pc),d0
+        ble.s   .hr_hi1
+        move.l  d0,hi_score
+.hr_hi1:
+        move.l  p2_score(pc),d0
+        cmp.l   hi_score(pc),d0
         ble.s   .hr_hiok
         move.l  d0,hi_score
 .hr_hiok:
@@ -2092,14 +2316,25 @@ hud_refresh:
         moveq   #0,d2
         moveq   #2,d3
         bsr.w   hud_draw_str
-        moveq   #0,d0
+        move.l  p2_score(pc),d0
+        bne.s   .hr_p2s
+        tst.w   p2_active
+        bne.s   .hr_p2s
         moveq   #36,d1
         moveq   #0,d2
         moveq   #2,d3
         moveq   #1,d4
         bsr.w   hud_draw_num
+        bra.s   .hr_r1
+.hr_p2s:
+        moveq   #32,d1                  ; 6-digit symmetric 2P score (words 16..18, x=256..303)
+        moveq   #0,d2
+        moveq   #2,d3
+        moveq   #6,d4
+        bsr.w   hud_draw_num
+.hr_r1:
 
-        ; Row 1: TIME (gold) + 99 (bright cyan) centered + INSERT COIN (white, right!)
+        ; Row 1: TIME (gold) + 99 (bright cyan) centered + INSERT COIN (white, right, only when 2P inactive!)
         lea     str_time(pc),a0
         moveq   #14,d1
         moveq   #8,d2
@@ -2117,6 +2352,8 @@ hud_refresh:
         beq.s   .hr_bot                 ; banner displays MISSION 1 CLEAR! cleanly centered
         cmpi.w  #MODE_GAMEOVER,game_mode
         beq.s   .hr_bot                 ; banner displays GAME OVER cleanly centered
+        tst.w   p2_active
+        bne.s   .hr_bot                 ; hide INSERT COIN once Jimmy joins!
         lea     str_insert(pc),a0
         moveq   #26,d1
         moveq   #8,d2
@@ -2191,15 +2428,39 @@ hud_refresh:
         move.w  #104,d1
         bsr.w   hud_blit_face
 
-        ; 2P tall cyan '0' lives digit (col 28 -> x=224..231)
-        move.b  #'0',d0
+        ; 2P tall cyan lives digit (col 28 -> x=224..231)
+        moveq   #0,d0
+        tst.w   p2_active
+        beq.s   .hr_l2ok
+        move.w  p2_lives(pc),d0
+        cmpi.w  #9,d0
+        ble.s   .hr_l2ok
+        moveq   #9,d0
+.hr_l2ok:
+        addi.b  #'0',d0
         moveq   #28,d1
         moveq   #13,d3
         bsr.w   hud_draw_tall_char
 
-        ; 2P 5-block framed empty black energy bar (x=240..303 -> word 15 = byte offset 120)
+        ; 2P 5-block framed energy bar (x=240..303 -> word 15 = byte offset 120)
+        moveq   #0,d0
+        tst.w   p2_active
+        beq.s   .hr_hp2_ok
+        move.w  p2_hp(pc),d0
+        ble.s   .hr_hp2_0
+        addi.w  #19,d0
+        divu.w  #20,d0
+        cmpi.w  #5,d0
+        ble.s   .hr_hp2_ok
+        moveq   #5,d0
+        bra.s   .hr_hp2_ok
+.hr_hp2_0:
+        moveq   #0,d0
+.hr_hp2_ok:
+        mulu.w  #320,d0
         movea.l hud_font_ptr(pc),a0
-        adda.w  #768,a0                 ; hp0 (0 filled blocks)
+        adda.w  #768,a0
+        adda.w  d0,a0
         move.w  #120,d1
         bsr.w   hud_blit_hpbar
 

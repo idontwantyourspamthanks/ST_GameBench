@@ -87,6 +87,9 @@ BTN_KICK        equ     2               ; C / Jag A
 BTN_START       equ     3               ; Space / 1 / Jag Option
 BTN_PAUSE       equ     4               ; P / Jag Pause
 BTN_QUIT        equ     5               ; Esc
+BTN_COIN        equ     6               ; 5 = Insert Coin
+
+PL_BLOCK_LONGS  equ     17              ; 68 bytes per player context block (p1_* / p2_*)
 
 ; --- Playable Street Bounds (Mission 1 arcade coordinates) ---
 MAP_W_PX        equ     1280            ; 80 tiles x 16

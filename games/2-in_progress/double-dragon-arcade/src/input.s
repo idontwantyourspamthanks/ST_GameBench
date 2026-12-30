@@ -1,9 +1,15 @@
 ; ============================================================================
-; Double Dragon Arcade (Native 68k Atari STE) — IKBD / Joystick / JagPad Input
-; Supports simultaneously:
+; Double Dragon Arcade (Native 68k Atari STE) — Dual 2P IKBD / Joystick / JagPad Input
+; Player 1 (Billy Lee):
 ;   - Keyboard: Arrows move, Z=Punch, X=Jump, C=Kick, Space/1=Start, P=Pause, Esc=Quit
 ;   - ST Joystick Port 1: 4-way + Fire=Punch
 ;   - STE JagPad Port A: D-pad, C=Punch, B=Jump, A=Kick, Option=Start, Pause=Pause
+; Player 2 (Jimmy Lee):
+;   - Keyboard: WASD move, F=Punch, G=Jump, H=Kick, 2=Start/Drop-In
+;   - ST Joystick Port 0: 4-way + Fire=Punch/Drop-In
+;   - STE JagPad Port B: D-pad, C=Punch, B=Jump, A=Kick, Option=Start/Drop-In, Pause=Pause
+; System:
+;   - Key '5': Insert Coin (increments credits up to 9)
 ; ============================================================================
 
 ikbd_handler:
@@ -17,11 +23,17 @@ ikbd_handler:
         ; Multi-byte packet state machine?
         move.b  ikbd_rem(pc),d1
         beq.s   .ik_hdr
+        cmpi.b  #1,d1                   ; joystick data byte (remaining==1)?
+        bne.s   .ik_skip
         cmpi.b  #2,ikbd_joy_pkt
-        bne.s   .ik_skip
-        cmpi.b  #1,d1                   ; joystick 1 data byte
-        bne.s   .ik_skip
+        bne.s   .ik_jp0
         move.b  d0,joy1_raw
+        clr.b   ikbd_joy_pkt
+        bra.s   .ik_skip
+.ik_jp0:
+        cmpi.b  #1,ikbd_joy_pkt
+        bne.s   .ik_skip
+        move.b  d0,joy0_raw
         clr.b   ikbd_joy_pkt
 .ik_skip:
         subq.b  #1,ikbd_rem
@@ -95,8 +107,44 @@ ikbd_handler:
         bset.b  #BTN_PAUSE,kbd_btn
         bra.w   .ik_rd
 .m9:    cmpi.b  #$01,d0                 ; Esc = Quit
-        bne.w   .ik_rd
+        bne.s   .m10
         bset.b  #BTN_QUIT,kbd_btn
+        bra.w   .ik_rd
+.m10:   cmpi.b  #$11,d0                 ; W = P2 Up
+        bne.s   .m11
+        bset.b  #DIR_UP,kbd2_dir
+        bra.w   .ik_rd
+.m11:   cmpi.b  #$1f,d0                 ; S = P2 Down
+        bne.s   .m12
+        bset.b  #DIR_DOWN,kbd2_dir
+        bra.w   .ik_rd
+.m12:   cmpi.b  #$1e,d0                 ; A = P2 Left
+        bne.s   .m13
+        bset.b  #DIR_LEFT,kbd2_dir
+        bra.w   .ik_rd
+.m13:   cmpi.b  #$20,d0                 ; D = P2 Right
+        bne.s   .m14
+        bset.b  #DIR_RIGHT,kbd2_dir
+        bra.w   .ik_rd
+.m14:   cmpi.b  #$21,d0                 ; F = P2 Punch
+        bne.s   .m15
+        bset.b  #BTN_PUNCH,kbd2_btn
+        bra.w   .ik_rd
+.m15:   cmpi.b  #$22,d0                 ; G = P2 Jump
+        bne.s   .m16
+        bset.b  #BTN_JUMP,kbd2_btn
+        bra.w   .ik_rd
+.m16:   cmpi.b  #$23,d0                 ; H = P2 Kick
+        bne.s   .m17
+        bset.b  #BTN_KICK,kbd2_btn
+        bra.w   .ik_rd
+.m17:   cmpi.b  #$03,d0                 ; '2' = P2 Start / Drop-In
+        bne.s   .m18
+        bset.b  #BTN_START,kbd2_btn
+        bra.w   .ik_rd
+.m18:   cmpi.b  #$06,d0                 ; '5' = Insert Coin
+        bne.w   .ik_rd
+        bset.b  #BTN_COIN,sys_btn
         bra.w   .ik_rd
 
 .ik_rel:
@@ -139,8 +187,44 @@ ikbd_handler:
         bclr.b  #BTN_PAUSE,kbd_btn
         bra.w   .ik_rd
 .r9:    cmpi.b  #$01,d0
-        bne.w   .ik_rd
+        bne.s   .r10
         bclr.b  #BTN_QUIT,kbd_btn
+        bra.w   .ik_rd
+.r10:   cmpi.b  #$11,d0                 ; W
+        bne.s   .r11
+        bclr.b  #DIR_UP,kbd2_dir
+        bra.w   .ik_rd
+.r11:   cmpi.b  #$1f,d0                 ; S
+        bne.s   .r12
+        bclr.b  #DIR_DOWN,kbd2_dir
+        bra.w   .ik_rd
+.r12:   cmpi.b  #$1e,d0                 ; A
+        bne.s   .r13
+        bclr.b  #DIR_LEFT,kbd2_dir
+        bra.w   .ik_rd
+.r13:   cmpi.b  #$20,d0                 ; D
+        bne.s   .r14
+        bclr.b  #DIR_RIGHT,kbd2_dir
+        bra.w   .ik_rd
+.r14:   cmpi.b  #$21,d0                 ; F
+        bne.s   .r15
+        bclr.b  #BTN_PUNCH,kbd2_btn
+        bra.w   .ik_rd
+.r15:   cmpi.b  #$22,d0                 ; G
+        bne.s   .r16
+        bclr.b  #BTN_JUMP,kbd2_btn
+        bra.w   .ik_rd
+.r16:   cmpi.b  #$23,d0                 ; H
+        bne.s   .r17
+        bclr.b  #BTN_KICK,kbd2_btn
+        bra.w   .ik_rd
+.r17:   cmpi.b  #$03,d0                 ; '2'
+        bne.s   .r18
+        bclr.b  #BTN_START,kbd2_btn
+        bra.w   .ik_rd
+.r18:   cmpi.b  #$06,d0                 ; '5'
+        bne.w   .ik_rd
+        bclr.b  #BTN_COIN,sys_btn
         bra.w   .ik_rd
 
 .ik_done:
@@ -148,21 +232,24 @@ ikbd_handler:
         movem.l (a7)+,d0-d1
         rte
 
-; Poll JagPad Port A safely on STE (word accesses only!)
+; Poll JagPad Port A (P1) & Port B (P2) safely on STE (word accesses only!)
 input_poll_jagpad:
         clr.b   jag_dir
         clr.b   jag_btn
+        clr.b   jag2_dir
+        clr.b   jag2_btn
         tst.w   is_ste
         beq.w   .jp_done
         tst.w   is_falcon
         bne.w   .jp_done
 
-        ; Row 0: $fffe -> U/D/L/R + Pause + A (active LOW)
-        move.w  #$fffe,HW_JAG_DIR.w
+        ; Row 0: $ffee -> Port A + Port B U/D/L/R + Pause + A (active LOW)
+        move.w  #$ffee,HW_JAG_DIR.w
         nop
         nop
         move.w  HW_JAG_DIR.w,d0
         move.w  HW_JAG_BTN.w,d1
+        ; Port A directions (bits 8..11) & buttons (0=Pause, 1=A/Kick)
         btst    #8,d0
         bne.s   .j1
         bset.b  #DIR_UP,jag_dir
@@ -181,41 +268,69 @@ input_poll_jagpad:
 .j5:    btst    #1,d1
         bne.s   .j6
         bset.b  #BTN_KICK,jag_btn
-.j6:
-        ; Row 1: $fffd -> B
-        move.w  #$fffd,HW_JAG_DIR.w
+.j6:    ; Port B directions (bits 12..15) & buttons (2=Pause, 3=A/Kick)
+        btst    #12,d0
+        bne.s   .jb1
+        bset.b  #DIR_UP,jag2_dir
+.jb1:   btst    #13,d0
+        bne.s   .jb2
+        bset.b  #DIR_DOWN,jag2_dir
+.jb2:   btst    #14,d0
+        bne.s   .jb3
+        bset.b  #DIR_LEFT,jag2_dir
+.jb3:   btst    #15,d0
+        bne.s   .jb4
+        bset.b  #DIR_RIGHT,jag2_dir
+.jb4:   btst    #2,d1
+        bne.s   .jb5
+        bset.b  #BTN_PAUSE,jag2_btn
+.jb5:   btst    #3,d1
+        bne.s   .jb6
+        bset.b  #BTN_KICK,jag2_btn
+.jb6:
+        ; Row 1: $ffdd -> B (Jump) for Port A (bit 1) & Port B (bit 3)
+        move.w  #$ffdd,HW_JAG_DIR.w
         nop
         nop
         move.w  HW_JAG_BTN.w,d1
         btst    #1,d1
         bne.s   .j7
         bset.b  #BTN_JUMP,jag_btn
-.j7:
-        ; Row 2: $fffb -> C
-        move.w  #$fffb,HW_JAG_DIR.w
-        nop
-        nop
-        move.w  HW_JAG_BTN.w,d1
-        btst    #1,d1
+.j7:    btst    #3,d1
         bne.s   .j8
-        bset.b  #BTN_PUNCH,jag_btn
+        bset.b  #BTN_JUMP,jag2_btn
 .j8:
-        ; Row 3: $fff7 -> Option = Start
-        move.w  #$fff7,HW_JAG_DIR.w
+        ; Row 2: $ffbb -> C (Punch) for Port A (bit 1) & Port B (bit 3)
+        move.w  #$ffbb,HW_JAG_DIR.w
         nop
         nop
         move.w  HW_JAG_BTN.w,d1
         btst    #1,d1
-        bne.s   .jp_done
+        bne.s   .j9
+        bset.b  #BTN_PUNCH,jag_btn
+.j9:    btst    #3,d1
+        bne.s   .j10
+        bset.b  #BTN_PUNCH,jag2_btn
+.j10:
+        ; Row 3: $ff77 -> Option (Start) for Port A (bit 1) & Port B (bit 3)
+        move.w  #$ff77,HW_JAG_DIR.w
+        nop
+        nop
+        move.w  HW_JAG_BTN.w,d1
+        btst    #1,d1
+        bne.s   .j11
         bset.b  #BTN_START,jag_btn
+.j11:   btst    #3,d1
+        bne.s   .jp_done
+        bset.b  #BTN_START,jag2_btn
 .jp_done:
         rts
 
-; Call once per game tick to latch merged p1_dir, p1_btn_held, p1_btn_edge
+; Call once per game tick to latch merged p1_*, p2_*, and sys_btn_* (Insert Coin!)
 input_update:
+        ; --- Player 1: kbd + JagPad A + Joy 1 ---
         move.b  kbd_dir(pc),d0
         or.b    jag_dir(pc),d0
-        ; Merge ST joystick port 1 (bits 0..3 = U,D,L,R, bit 7 = Fire)
         move.b  joy1_raw(pc),d1
         or.b    d1,d0
         andi.b  #$0f,d0
@@ -231,4 +346,42 @@ input_update:
         not.b   d1
         and.b   d0,d1
         move.b  d1,p1_btn_edge
-        rts
+
+        ; --- Player 2: kbd2 (WASD/FGH/2) + JagPad B + Joy 0 ---
+        move.b  kbd2_dir(pc),d0
+        or.b    jag2_dir(pc),d0
+        move.b  joy0_raw(pc),d1
+        or.b    d1,d0
+        andi.b  #$0f,d0
+        move.b  d0,p2_dir
+
+        move.b  kbd2_btn(pc),d0
+        or.b    jag2_btn(pc),d0
+        btst    #7,d1
+        beq.s   .iu_nf2
+        bset    #BTN_PUNCH,d0
+.iu_nf2:
+        move.b  p2_btn_held(pc),d1
+        move.b  d0,p2_btn_held
+        not.b   d1
+        and.b   d0,d1
+        move.b  d1,p2_btn_edge
+
+        ; --- System: Insert Coin ('5' key) ---
+        move.b  sys_btn(pc),d0
+        move.b  sys_btn_held(pc),d1
+        move.b  d0,sys_btn_held
+        not.b   d1
+        and.b   d0,d1
+        move.b  d1,sys_btn_edge
+        btst    #BTN_COIN,d1
+        beq.s   .iu_nc
+        cmpi.w  #9,credits
+        bge.s   .iu_nc
+        addq.w  #1,credits
+        move.b  #$ff,hud_dirty_flag
+        tst.w   audio_ok
+        beq.s   .iu_nc
+        moveq   #SFX_PICKUP,d0
+        bsr.w   audio_play_sfx_idx
+.iu_nc: rts

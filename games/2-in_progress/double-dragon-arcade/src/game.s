@@ -45,7 +45,7 @@ game_start_intro:
         move.w  #186,d2
         moveq   #2,d3
         bsr.w   weapon_spawn
-        bsr.w   player_reset
+        bsr.w   player_reset_all
         move.w  #64,p1_x
         move.w  #178,p1_y
         bsr.w   render_init_map
@@ -77,6 +77,16 @@ game_enter_mission1_play:
         move.w  #PST_IDLE,p1_state
         clr.w   p1_timer
         clr.w   p1_anim
+        tst.w   p2_active
+        beq.s   .gmp_n2
+        move.w  #116,p2_x
+        move.w  #224,p2_y
+        clr.w   p2_z
+        clr.w   p2_facing
+        move.w  #PST_IDLE,p2_state
+        clr.w   p2_timer
+        clr.w   p2_anim
+.gmp_n2:
         clr.w   spark_timer
         move.w  #BANNER_MISSION1,banner_type
         move.w  #75,banner_timer        ; 1.5s "MISSION 1 / GET READY!" banner
@@ -179,11 +189,13 @@ intro_queue_sprites:
         andi.w  #3,d0
         add.w   d0,d0
         addi.w  #SPR_ROPER_WALK0_R+1,d0 ; _L variant!
+        ori.w   #SPR_REMAP_WROPER,d0
         move.w  #226,d2
         moveq   #0,d3
         bsr.w   render_queue_sprite
         bra.w   .iq_spk
 .iq_ri: move.w  #SPR_ROPER_IDLE_L,d0
+        ori.w   #SPR_REMAP_WROPER,d0
         move.w  #212,d1
         move.w  #226,d2
         moveq   #0,d3
@@ -217,6 +229,7 @@ intro_queue_sprites:
         andi.w  #3,d0
         add.w   d0,d0
         addi.w  #SPR_ROPER_WALK0_R,d0
+        ori.w   #SPR_REMAP_WROPER,d0
         move.w  #226,d2
         moveq   #0,d3
         bsr.w   render_queue_sprite
@@ -239,6 +252,17 @@ intro_queue_sprites:
         add.w   d0,d0
         addi.w  #SPR_BILLY_WALK0_R,d0
         moveq   #64,d1
+        moveq   #0,d3
+        bsr.w   render_queue_sprite
+        tst.w   p2_active
+        beq.s   .iq_spk
+        move.w  d4,d0
+        lsr.w   #3,d0
+        andi.w  #3,d0
+        add.w   d0,d0
+        addi.w  #SPR_BILLY_WALK0_R,d0
+        ori.w   #SPR_REMAP_JIMMY,d0
+        moveq   #92,d1
         moveq   #0,d3
         bsr.w   render_queue_sprite
 
@@ -278,33 +302,44 @@ game_run_loop:
         cmpi.w  #MODE_CLEAR,d0
         bne.w   .es_go
         tst.w   clear_tally_done
-        bne.s   .es_ctd
-        ; Live arcade time-bonus tally: every 2 ticks decrement TIME, +50 score!
+        bne.w   .es_ctd
+        ; Live arcade time-bonus tally: every 2 ticks decrement TIME, +50 score to active brother(s)!
         tst.w   mission_time
         ble.s   .es_fin_b
         btst    #0,end_timer+1
         bne.w   .es_nxt
         subq.w  #1,mission_time
+        tst.w   p1_active
+        beq.s   .es_t2
         addi.l  #50,p1_score
-        move.b  #$ff,hud_dirty_flag
+.es_t2: tst.w   p2_active
+        beq.s   .es_td
+        addi.l  #50,p2_score
+.es_td: move.b  #$ff,hud_dirty_flag
         move.w  end_timer(pc),d1
         andi.w  #3,d1
         bne.w   .es_nxt
         moveq   #SFX_PICKUP,d0
         bsr.w   audio_play_sfx_idx
-        bra.s   .es_nxt
+        bra.w   .es_nxt
 .es_fin_b:
+        tst.w   p1_active
+        beq.s   .es_b2
         addi.l  #3000,p1_score          ; arcade "BONUS POINT 3000!!"
-        move.w  #1,clear_tally_done
+.es_b2: tst.w   p2_active
+        beq.s   .es_bd
+        addi.l  #3000,p2_score
+.es_bd: move.w  #1,clear_tally_done
         clr.w   end_timer               ; fresh grace delay before restart/auto-title
         move.b  #$ff,hud_dirty_flag
         moveq   #SFX_HIT_HEAVY,d0
         bsr.w   audio_play_sfx_idx
-        bra.s   .es_nxt
+        bra.w   .es_nxt
 .es_ctd:
         cmpi.w  #30,end_timer
         blo.s   .es_nxt
         move.b  p1_btn_edge(pc),d1
+        or.b    p2_btn_edge(pc),d1
         btst    #BTN_START,d1
         bne.w   .restart
         btst    #BTN_PUNCH,d1
@@ -316,6 +351,7 @@ game_run_loop:
         cmpi.w  #25,end_timer
         blo.s   .es_nxt
         move.b  p1_btn_edge(pc),d1
+        or.b    p2_btn_edge(pc),d1
         btst    #BTN_START,d1
         bne.w   .restart
         btst    #BTN_PUNCH,d1
@@ -324,13 +360,14 @@ game_run_loop:
         bge.w   .back_to_title
 .es_nxt:
         clr.b   p1_btn_edge
+        clr.b   p2_btn_edge
         subq.w  #1,sim_ticks
         bgt.w   .end_sim
 
         bsr.w   render_restore_dirty
         bsr.w   hud_refresh
         bsr.w   weapons_draw
-        bsr.w   player_draw
+        bsr.w   player_draw_all
         bsr.w   enemies_draw
         bsr.w   render_sync_hud_before
         move.w  cam_x(pc),d2
@@ -366,14 +403,39 @@ game_run_loop:
         bne.s   .go_play
         btst    #BTN_PUNCH,d1
         bne.s   .go_play
+        move.b  p2_btn_edge(pc),d1
+        btst    #BTN_START,d1
+        bne.s   .go_play2p
+        btst    #BTN_PUNCH,d1
+        bne.s   .go_play2p
         bsr.w   ste_wait_vbl
         bra.w   .main_lp
 .go_play:
         bsr.w   game_start_intro
         bsr.w   ste_wait_vbl
         bra.w   .main_lp
+.go_play2p:
+        bsr.w   game_start_intro
+        tst.w   credits
+        beq.s   .gp2_w
+        subq.w  #1,credits
+        bsr.w   player_join_p2
+.gp2_w: bsr.w   ste_wait_vbl
+        bra.w   .main_lp
 
 .mode_intro:
+        ; Allow P2 Start ('2' / JagB) during intro to drop Jimmy into the garage exit!
+        tst.w   p2_active
+        bne.s   .in_skip_chk
+        btst    #BTN_START,p2_btn_edge
+        beq.s   .in_skip_chk
+        tst.w   credits
+        beq.s   .in_skip_chk
+        subq.w  #1,credits
+        bsr.w   player_join_p2
+        moveq   #SFX_PICKUP,d0
+        bsr.w   audio_play_sfx_idx
+.in_skip_chk:
         ; Allow skipping intro cleanly after 8 ticks via Space / Fire!
         cmpi.w  #8,intro_timer
         blo.s   .in_sim
@@ -384,6 +446,7 @@ game_run_loop:
         beq.s   .in_sim
 .in_skip:
         clr.b   p1_btn_edge
+        clr.b   p2_btn_edge
         bsr.w   game_enter_mission1_play
         bra.w   .do_render
 .in_sim:
@@ -435,10 +498,12 @@ game_run_loop:
         cmpi.w  #256,d0
         blo.s   .in_nxt
         clr.b   p1_btn_edge
+        clr.b   p2_btn_edge
         bsr.w   game_enter_mission1_play
         bra.w   .do_render
 .in_nxt:
         clr.b   p1_btn_edge
+        clr.b   p2_btn_edge
         subq.w  #1,sim_ticks
         bgt.w   .in_sim
 
@@ -457,8 +522,10 @@ game_run_loop:
         bra.w   .main_lp
 
 .mode_play:
-        ; Pause toggle
-        btst    #BTN_PAUSE,p1_btn_edge
+        ; Pause toggle (either P1 or P2 Pause button!)
+        move.b  p1_btn_edge(pc),d0
+        or.b    p2_btn_edge(pc),d0
+        btst    #BTN_PAUSE,d0
         beq.s   .np
         eori.w  #1,game_paused
 .np:    tst.w   game_paused
@@ -466,6 +533,36 @@ game_run_loop:
         bsr.w   ste_wait_vbl
         bra.w   .main_lp
 .not_paused:
+        ; Live mid-game 2P drop-in ('2' / JagB Option / Joy0 Fire) & 1P rejoin!
+        tst.w   p2_active
+        bne.s   .chk_p1_join
+        move.b  p2_btn_edge(pc),d0
+        btst    #BTN_START,d0
+        bne.s   .do_p2_join
+        btst    #BTN_PUNCH,d0
+        beq.s   .chk_p1_join
+.do_p2_join:
+        tst.w   credits
+        beq.s   .chk_p1_join
+        subq.w  #1,credits
+        bsr.w   player_join_p2
+        moveq   #SFX_PICKUP,d0
+        bsr.w   audio_play_sfx_idx
+.chk_p1_join:
+        tst.w   p1_active
+        bne.s   .sim_lp
+        move.b  p1_btn_edge(pc),d0
+        btst    #BTN_START,d0
+        bne.s   .do_p1_join
+        btst    #BTN_PUNCH,d0
+        beq.s   .sim_lp
+.do_p1_join:
+        tst.w   credits
+        beq.s   .sim_lp
+        subq.w  #1,credits
+        bsr.w   player_join_p1
+        moveq   #SFX_PICKUP,d0
+        bsr.w   audio_play_sfx_idx
         ; Fixed-timestep 50 Hz VBL simulation loop (runs 1..3 ticks to match elapsed VBLs!)
         ; Guarantees 100% constant walk speed, enemy speed, jump arc, and timer regardless of render FPS!
 .sim_lp:
@@ -489,7 +586,7 @@ game_run_loop:
         subq.w  #1,mission_time
         move.b  #$ff,hud_dirty_flag
 .t_ok:
-        bsr.w   player_update
+        bsr.w   player_update_all
         bsr.w   wave_update
         bsr.w   enemies_update
         bsr.w   weapons_update
@@ -517,10 +614,47 @@ game_run_loop:
         clr.w   wall_anim_timer
 .no_wat:
 
-        ; Smooth vertical camera tracking on ground p1_y ONLY (never bounces on jump!)
-        ; On roof ledge or climbing ladder: pan all the way up to cam_y=0.
-        ; On street: keep cam_y=56 across Screens 1/2/4 (so bottom HUD never intrudes over street/bat!)
-        ; and pan smoothly 56 -> 20 in the deeper Screen 6/8 courtyard.
+        ; Smooth vertical camera tracking on ground player Y (never bounces on jump!)
+        ; 2P: if either brother is on roof/climbing, frame the higher one; else average both Ys.
+        tst.w   p1_active
+        beq.s   .vy_p2o
+        tst.w   p2_active
+        beq.s   .vy_p1o
+        ; Both active
+        tst.w   p1_on_ledge
+        bne.s   .vy_b_rf
+        cmpi.w  #PST_CLIMB,p1_state
+        beq.s   .vy_b_rf
+        tst.w   p2_on_ledge
+        bne.s   .vy_p2r
+        cmpi.w  #PST_CLIMB,p2_state
+        beq.s   .vy_p2r
+        move.w  p1_y(pc),d0
+        add.w   p2_y(pc),d0
+        lsr.w   #1,d0
+        bra.s   .vy_st_cam
+.vy_b_rf:
+        move.w  p1_y(pc),d0
+        tst.w   p2_on_ledge
+        bne.s   .vy_b_min
+        cmpi.w  #PST_CLIMB,p2_state
+        bne.s   .vy_roof
+.vy_b_min:
+        cmp.w   p2_y(pc),d0
+        ble.s   .vy_roof
+        move.w  p2_y(pc),d0
+        bra.s   .vy_roof
+.vy_p2r:
+        move.w  p2_y(pc),d0
+        bra.s   .vy_roof
+.vy_p2o:
+        move.w  p2_y(pc),d0
+        tst.w   p2_on_ledge
+        bne.s   .vy_roof
+        cmpi.w  #PST_CLIMB,p2_state
+        beq.s   .vy_roof
+        bra.s   .vy_st_cam
+.vy_p1o:
         move.w  p1_y(pc),d0
         tst.w   p1_on_ledge
         bne.s   .vy_roof
@@ -557,33 +691,75 @@ game_run_loop:
 .vy_st: move.w  d1,cam_y
 .vy_done:
 
-        ; Advance camera smoothly right ONLY when unlocked AND player moves right!
-        ; Never teleports when finishing a wave (standing still or moving left keeps cam_x rock-solid,
-        ; and moving right glides smoothly at max +3 px/frame without overshooting the next wave lock!).
+        ; Advance camera smoothly right when unlocked AND an active player moves right!
+        ; 2P tether: clamp target cam_x <= min(p1_x, p2_x) - 16 so trailing brother stays onscreen!
         tst.w   wave_active
         bne.w   .sim_nxt
+        move.w  #-1,d2                  ; lead_x (-1 = nobody pushing right)
+        tst.w   p1_active
+        beq.s   .cr_p2
         btst    #DIR_RIGHT,p1_dir
-        bne.s   .cam_chk
+        bne.s   .cr_1ok
         move.w  p1_state(pc),d0
         cmpi.w  #PST_JUMP,d0
-        beq.s   .cam_jv
+        beq.s   .cr_1jv
         cmpi.w  #PST_JUMPKICK,d0
-        beq.s   .cam_jv
+        beq.s   .cr_1jv
         cmpi.w  #PST_HEADBUTT,d0
-        bne.w   .sim_nxt
+        bne.s   .cr_p2
         tst.w   p1_facing
-        bne.w   .sim_nxt
-        bra.s   .cam_chk
-.cam_jv:
+        bne.s   .cr_p2
+        bra.s   .cr_1ok
+.cr_1jv:
         tst.w   p1_vx
-        ble.w   .sim_nxt
-.cam_chk:
-        move.w  p1_x(pc),d0
-        subi.w  #130,d0                 ; desired camera X (Billy around left-third of screen)
-        cmpi.w  #MAP_W_PX-PLAY_W,d0
+        ble.s   .cr_p2
+.cr_1ok:
+        move.w  p1_x(pc),d2
+.cr_p2: tst.w   p2_active
+        beq.s   .cr_chk
+        btst    #DIR_RIGHT,p2_dir
+        bne.s   .cr_2ok
+        move.w  p2_state(pc),d0
+        cmpi.w  #PST_JUMP,d0
+        beq.s   .cr_2jv
+        cmpi.w  #PST_JUMPKICK,d0
+        beq.s   .cr_2jv
+        cmpi.w  #PST_HEADBUTT,d0
+        bne.s   .cr_chk
+        tst.w   p2_facing
+        bne.s   .cr_chk
+        bra.s   .cr_2ok
+.cr_2jv:
+        tst.w   p2_vx
+        ble.s   .cr_chk
+.cr_2ok:
+        cmp.w   p2_x(pc),d2
+        bge.s   .cr_chk
+        move.w  p2_x(pc),d2
+.cr_chk:
+        tst.w   d2
+        bmi.w   .sim_nxt
+        move.w  d2,d0
+        subi.w  #130,d0                 ; desired camera X (lead brother around left-third)
+        ; 2P horizontal tether: never scroll past trailing brother's left screen edge!
+        tst.w   p1_active
+        beq.s   .cam_lim_w
+        tst.w   p2_active
+        beq.s   .cam_lim_w
+        move.w  p1_x(pc),d1
+        cmp.w   p2_x(pc),d1
+        ble.s   .cam_tm
+        move.w  p2_x(pc),d1
+.cam_tm:
+        subi.w  #16,d1
+        cmp.w   d1,d0
         ble.s   .cam_lim_w
-        move.w  #MAP_W_PX-PLAY_W,d0
+        move.w  d1,d0
 .cam_lim_w:
+        cmpi.w  #MAP_W_PX-PLAY_W,d0
+        ble.s   .cam_lim_lock
+        move.w  #MAP_W_PX-PLAY_W,d0
+.cam_lim_lock:
         ; Never overshoot next wave lock in a single frame
         move.w  wave_idx(pc),d1
         cmpi.w  #4,d1
@@ -605,6 +781,7 @@ game_run_loop:
 
 .sim_nxt:
         clr.b   p1_btn_edge             ; edge presses fire once per rendered frame (never double-trigger!)
+        clr.b   p2_btn_edge
         cmpi.w  #MODE_PLAY,game_mode
         bne.s   .do_render
         subq.w  #1,sim_ticks
@@ -653,7 +830,7 @@ game_run_loop:
         bsr.w   render_queue_sprite
 .no_wall:
         bsr.w   weapons_draw
-        bsr.w   player_draw
+        bsr.w   player_draw_all
         bsr.w   enemies_draw
         tst.w   spark_timer
         beq.s   .no_sp
@@ -694,7 +871,7 @@ game_run_loop:
         bsr.s   update_debug_block
 
         ; Request atomic VBL buffer flip (programs HW_SCR before VBL -> zero tear!)
-        bsr.w   ste_request_flip
+        jsr     ste_request_flip
         bra.w   .main_lp
 
 .exit_game:
