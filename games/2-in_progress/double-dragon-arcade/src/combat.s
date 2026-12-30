@@ -935,7 +935,7 @@ pu_grab:
         bsr.w   audio_play_sfx_idx
         subi.w  #20,EN_HP(a0)
         addi.l  #250,p1_score
-        move.b  #$ff,hud_dirty_flag
+        bset.b  #0,hud_dirty_flag
         bra.w   pu_done
 .pg_rel:
         bsr.w   release_grabbed
@@ -1182,7 +1182,7 @@ player_check_hit:
 .ch_ncl:
         sub.w   d4,EN_HP(a0)
         addi.l  #50,p1_score
-        move.b  #$ff,hud_dirty_flag
+        bset.b  #0,hud_dirty_flag
         move.w  EN_X(a0),spark_x
         move.w  EN_Y(a0),d0
         subi.w  #38,d0
@@ -1230,7 +1230,7 @@ player_check_hit:
 .ch_ko: ; If partner was hair-grabbing this enemy, release partner cleanly!
         bsr.w   .ch_free_partner
         addi.l  #200,p1_score
-        move.b  #$ff,hud_dirty_flag
+        bset.b  #0,hud_dirty_flag
         moveq   #SFX_DEATH_M,d0
         cmpi.w  #ETYPE_LINDA,EN_TYPE(a0)
         bne.s   .ch_kds
@@ -1326,7 +1326,7 @@ player_check_friendly_fire:
         sub.w   d4,p2_hp
         bpl.s   .ff_hp
         clr.w   p2_hp
-.ff_hp: move.b  #$ff,hud_dirty_flag
+.ff_hp: bset.b  #1,hud_dirty_flag
         move.w  p2_x(pc),spark_x
         move.w  p2_y(pc),d0
         subi.w  #38,d0
@@ -1758,7 +1758,7 @@ weapons_update:
         move.w  #-1,(a2)
         subi.w  #32,EN_HP(a1)
         addi.l  #250,p1_score
-        move.b  #$ff,hud_dirty_flag
+        bset.b  #0,hud_dirty_flag
         move.w  EN_X(a1),spark_x
         move.w  EN_Y(a1),d0
         subi.w  #32,d0
@@ -1861,7 +1861,7 @@ weapons_update:
         move.w  #-1,(a2)
         subi.w  #28,EN_HP(a1)
         addi.l  #150,p1_score
-        move.b  #$ff,hud_dirty_flag
+        bset.b  #0,hud_dirty_flag
         move.w  EN_X(a1),spark_x
         move.w  EN_Y(a1),d0
         subi.w  #34,d0
@@ -2022,7 +2022,7 @@ weapons_update:
         subi.w  #22,p1_hp
         bpl.s   .ek_hp
         clr.w   p1_hp
-.ek_hp: move.b  #$ff,hud_dirty_flag
+.ek_hp: bset.b  #1,hud_dirty_flag
         bsr.w   release_grabbed
         move.w  #-1,p1_pick_slot
         move.w  #3,hitstop_frames
@@ -2099,7 +2099,7 @@ weapon_barrel_hit_p2:
         subi.w  #22,p2_hp
         bpl.s   .wbp_h
         clr.w   p2_hp
-.wbp_h: move.b  #$ff,hud_dirty_flag
+.wbp_h: bset.b  #1,hud_dirty_flag
         tst.w   p2_grab_slot
         bmi.s   .wbp_g
         bsr.w   player_swap_ctx
@@ -2155,7 +2155,7 @@ weapon_knife_hit_p2:
         subi.w  #20,p2_hp
         bpl.s   .wkp_h
         clr.w   p2_hp
-.wkp_h: move.b  #$ff,hud_dirty_flag
+.wkp_h: bset.b  #1,hud_dirty_flag
         tst.w   p2_grab_slot
         bmi.s   .wkp_g
         bsr.w   player_swap_ctx
@@ -2349,8 +2349,28 @@ player_draw:
         bsr.w   render_queue_sprite
         bra.w   .pd_ret
 .pd_lf0:
-        move.w  #SPR_BILLY_LIFT0_R,d1
-        bra.w   .pd_emit
+        move.w  #SPR_BILLY_LIFT0_R,d0
+        add.w   p1_facing(pc),d0
+        or.w    p1_remap(pc),d0
+        move.w  p1_x(pc),d1
+        move.w  p1_y(pc),d2
+        move.w  p1_z(pc),d3
+        bsr.w   render_queue_sprite
+        move.w  #SPR_DRUM_STAND,d0
+        move.w  p1_x(pc),d1
+        tst.w   p1_facing
+        bne.s   .pd_lf0l
+        addi.w  #20,d1
+        bra.s   .pd_lf0q
+.pd_lf0l:
+        subi.w  #20,d1
+.pd_lf0q:
+        move.w  p1_y(pc),d2
+        subq.w  #1,d2                   ; sort behind Billy's gripping arms & hands
+        move.w  p1_z(pc),d3
+        subq.w  #1,d3                   ; keep exact ground draw_y = p1_y - p1_z
+        bsr.w   render_queue_sprite
+        bra.w   .pd_ret
 .pd_pk: cmpi.w  #PST_PICKUP,d0
         bne.s   .pd_ts
         move.w  #SPR_BILLY_CROUCH_R,d1

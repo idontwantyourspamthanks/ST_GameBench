@@ -1143,7 +1143,7 @@ eu_attack:
 .ea_dm: sub.w   d0,p1_hp
         bpl.s   .ea_hp
         clr.w   p1_hp
-.ea_hp: move.b  #$ff,hud_dirty_flag
+.ea_hp: bset.b  #1,hud_dirty_flag
         bsr.w   release_grabbed
         move.w  #-1,p1_pick_slot
         move.w  #3,hitstop_frames
@@ -1324,7 +1324,7 @@ eu_jumpkick:
         subi.w  #16,p1_hp
         bpl.s   .ej_hp
         clr.w   p1_hp
-.ej_hp: move.b  #$ff,hud_dirty_flag
+.ej_hp: bset.b  #1,hud_dirty_flag
         bsr.w   release_grabbed
         move.w  #-1,p1_pick_slot
         move.w  #3,hitstop_frames
@@ -1693,7 +1693,8 @@ ed_lp:  tst.w   EN_ACTIVE(a0)
         moveq   #24,d4
         bra.w   ed_emit_drum
 .rbl0:  move.w  #SPR_ROPER_LIFT0_R,d0
-        bra.w   ed_emit
+        moveq   #20,d4
+        bra.w   ed_emit_stand_drum
 .rb0w:  cmpi.w  #EST_WALK,d5
         bne.s   .rb1
         cmpi.w  #WPN_BARREL,EN_WEAPON(a0)
@@ -1981,7 +1982,8 @@ ed_lp:  tst.w   EN_ACTIVE(a0)
         moveq   #30,d4
         bra.w   ed_emit_drum
 .abl0:  move.w  #SPR_ABOBO_BLK_LIFT0_R,d0
-        bra.w   ed_emit
+        moveq   #22,d4
+        bra.w   ed_emit_stand_drum
 .ab0w:  move.w  #SPR_ABOBO_BLK_WALK0_R,d0
         cmpi.w  #EST_WALK,d5
         beq.s   .ab_wk
@@ -2086,16 +2088,16 @@ ed_emit_ewpn:
         move.w  EN_Z(a0),d3
         addi.w  #28,d3
         bsr.w   render_queue_sprite
-        bra.s   ed_nxt
+        bra.w   ed_nxt
 .ewp_r: cmpi.w  #WPN_BARREL,d4
-        bne.s   ed_nxt
+        bne.w   ed_nxt
         move.w  #SPR_DRUM_ROLL0,d0
         move.w  EN_X(a0),d1
         move.w  EN_Y(a0),d2
         move.w  EN_Z(a0),d3
         addi.w  #68,d3
         bsr.w   render_queue_sprite
-        bra.s   ed_nxt
+        bra.w   ed_nxt
 
 ; Emit enemy body (d0.w) + horizontal oil drum overlay at EN_Z + d4.w
 ed_emit_drum:
@@ -2113,6 +2115,31 @@ ed_emit_drum:
         move.w  EN_Y(a0),d2
         move.w  EN_Z(a0),d3
         add.w   d4,d3
+        bsr.w   render_queue_sprite
+        bra.s   ed_nxt
+
+; Emit enemy body (d0.w) + standing red oil drum overlay in front of hands (EN_X +/- d4.w)
+ed_emit_stand_drum:
+        add.w   EN_FACING(a0),d0
+        cmpi.w  #ETYPE_ROPER,EN_TYPE(a0)
+        bne.s   .ees_nr
+        ori.w   #SPR_REMAP_WROPER,d0
+.ees_nr:
+        move.w  EN_X(a0),d1
+        move.w  EN_Y(a0),d2
+        move.w  EN_Z(a0),d3
+        bsr.w   render_queue_sprite
+        move.w  #SPR_DRUM_STAND,d0
+        move.w  EN_X(a0),d1
+        tst.w   EN_FACING(a0)
+        bne.s   .ees_l
+        add.w   d4,d1
+        bra.s   .ees_q
+.ees_l: sub.w   d4,d1
+.ees_q: move.w  EN_Y(a0),d2
+        subq.w  #1,d2
+        move.w  EN_Z(a0),d3
+        subq.w  #1,d3
         bsr.w   render_queue_sprite
         bra.s   ed_nxt
 

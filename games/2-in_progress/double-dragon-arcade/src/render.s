@@ -45,6 +45,8 @@ render_init_map:
         clr.w   buf_hud_drawn+2
         clr.w   buf_hud_ic
         clr.w   buf_hud_ic+2
+        move.w  #-1,remap_jimmy_id
+        move.w  #-1,remap_wroper_id
         move.w  #3,hud_dirty_mask
         clr.w   cur_use_hud
         clr.w   buf_valid
@@ -726,11 +728,12 @@ draw_sprite_1to1:
         move.l  (a1)+,d0                ; data_off
         lea     (a0,d0.l),a0            ; a0 = data_ptr
 
-        ; Optional 68k bitplane palette remap into spr_remap_ptr (0 overhead when remap=0!)
+        ; Optional 68k bitplane palette remap into 2-slot cache (0 overhead when remap=0!)
         move.w  d4,-(a7)                ; preserve raw spr_id for GO arrow check
+        move.w  d4,d0                   ; pass full raw spr_id as cache tag
         andi.w  #SPR_REMAP_MASK,d4
         beq.s   .ds_nr
-        bsr.s   remap_sprite_planes     ; a0=src -> a0=spr_remap_ptr (preserves d1-d3,d5-d7,a4)
+        bsr.s   remap_sprite_planes     ; a0=src -> a0=cached remap buf (preserves d1-d3,d5-d7,a4)
 .ds_nr: move.w  (a7)+,d4
 
         ; Screen coords relative to camera
@@ -752,24 +755,42 @@ draw_sprite_1to1:
         movem.l (a7)+,d0-d7/a0-a6
         rts
 
-; Lossless 68000 bitplane palette remapper into spr_remap_ptr (3,072 B scratch buffer)
-; In:  a0=src planar data, d4.w=SPR_REMAP_*, d5.w=w_words, d3.w=h_lines
-; Out: a0=spr_remap_ptr (preserves d1-d3, d5-d7, a4)
+; Lossless 68000 bitplane palette remapper with 2-slot cache (Jimmy & White Roper, 3,072 B each)
+; In:  a0=src planar data, d0.w=raw spr_id (cache tag), d4.w=SPR_REMAP_*, d5.w=w_words, d3.w=h_lines
+; Out: a0=cached remap buffer (preserves d1-d3, d5-d7, a4)
 remap_sprite_planes:
         movem.l d0-d7/a1,-(a7)
+        cmpi.w  #SPR_REMAP_JIMMY,d4
+        bne.s   .rm_chk_r
+        cmp.w   remap_jimmy_id(pc),d0
+        beq.w   .rmj_hit                ; cache hit -> ZERO CPU remap work!
         move.w  d5,d7
         mulu.w  d3,d7                   ; total 4-plane word-groups (max 300 in M1)
-        beq.w   .rm_done
-        cmpi.w  #384,d7                 ; guard 3,072 B scratch buffer (384 * 8 B)
-        bls.s   .rm_sz
+        beq.w   .rmj_hit
+        cmpi.w  #384,d7                 ; guard 3,072 B cache buffer (384 * 8 B)
+        bls.s   .rmj_sz
         move.w  #384,d7
-.rm_sz: subq.w  #1,d7
+.rmj_sz:
+        move.w  d0,remap_jimmy_id
+        subq.w  #1,d7
         movea.l spr_remap_ptr(pc),a1
-        cmpi.w  #SPR_REMAP_JIMMY,d4
-        beq.s   .rmj_lp
+        bra.s   .rmj_lp
+.rm_chk_r:
         cmpi.w  #SPR_REMAP_WROPER,d4
-        beq.s   .rmr_lp
-        bra.w   .rm_done
+        bne.w   .rm_pass
+        cmp.w   remap_wroper_id(pc),d0
+        beq.w   .rmr_hit                ; cache hit -> ZERO CPU remap work!
+        move.w  d5,d7
+        mulu.w  d3,d7
+        beq.w   .rmr_hit
+        cmpi.w  #384,d7
+        bls.s   .rmr_sz
+        move.w  #384,d7
+.rmr_sz:
+        move.w  d0,remap_wroper_id
+        subq.w  #1,d7
+        movea.l spr_remap2_ptr(pc),a1
+        bra.s   .rmr_lp
 
 ; REMAP_JIMMY: {8: 7, 12: 10, 13: 9} (exact 16-color bijection verified!)
 .rmj_lp:
@@ -804,11 +825,14 @@ remap_sprite_planes:
         movem.w d0-d3,(a1)
         addq.l  #8,a1
         dbra    d7,.rmj_lp
-        bra.s   .rm_done
+        bra.s   .rmj_hit
 .rmj_z: clr.l   (a1)+
         clr.l   (a1)+
         dbra    d7,.rmj_lp
-        bra.s   .rm_done
+.rmj_hit:
+        movea.l spr_remap_ptr(pc),a0
+        movem.l (a7)+,d0-d7/a1
+        rts
 
 ; REMAP_WROPER: {6: 5, 7: 6, 10: 7, 12: 4, 13: 4} (exact 16-color staged map verified!)
 .rmr_lp:
@@ -849,13 +873,13 @@ remap_sprite_planes:
         movem.w d0-d3,(a1)
         addq.l  #8,a1
         dbra    d7,.rmr_lp
-        bra.s   .rm_done
+        bra.s   .rmr_hit
 .rmr_z: clr.l   (a1)+
         clr.l   (a1)+
         dbra    d7,.rmr_lp
-
-.rm_done:
-        movea.l spr_remap_ptr(pc),a0
+.rmr_hit:
+        movea.l spr_remap2_ptr(pc),a0
+.rm_pass:
         movem.l (a7)+,d0-d7/a1
         rts
 
@@ -1341,6 +1365,12 @@ render_sync_hud_before:
         sne     d7
         andi.w  #1,d7
         move.w  d7,cln_xadd             ; 1 if old_fine_x > 0 else 0
+        move.w  d6,d7
+        andi.w  #15,d7
+        cmpi.w  #8,d7
+        shs     d7
+        andi.w  #1,d7
+        move.w  d7,cln_xadd_h           ; 1 if old_fine_x >= 8 else 0 (half-word tail!)
         asr.w   #4,d6                   ; d6 = old_tx
         move.w  d6,cln_old_tx
         lea     buf_hud_y(pc),a1
@@ -1384,8 +1414,13 @@ render_sync_hud_before:
         moveq   #7,d0
         moveq   #0,d1
         moveq   #4,d2
-        moveq   #16,d3
-        bsr.w   cleanse_hud_rect        ; Top-Mid ("HI 20000" + "TIME 99")
+        moveq   #8,d3
+        bsr.w   cleanse_hud_rect        ; Top-Mid Row 0 ("HI 20000")
+        moveq   #7,d0
+        moveq   #8,d1
+        moveq   #4,d2
+        moveq   #8,d3
+        bsr.w   cleanse_hud_rect_h      ; Top-Mid Row 1 ("TIME 99", half-word tail!)
         moveq   #13,d0
         moveq   #0,d1
         moveq   #1,d2
@@ -1398,29 +1433,31 @@ render_sync_hud_before:
         tst.w   p2_active
         bne.s   .cl_p2w
         tst.l   p2_score
-        beq.s   .cl_p2d
+        bne.s   .cl_p2w
+        bsr.w   cleanse_hud_rect_h      ; Top-Right Row 0 ("0" in 1P, half-word tail!)
+        bra.s   .cl_p2d
 .cl_p2w:
         moveq   #16,d0
         moveq   #3,d2
+        bsr.w   cleanse_hud_rect        ; Top-Right Row 0 (6-digit 2P score, full 3 words!)
 .cl_p2d:
-        bsr.w   cleanse_hud_rect        ; Top-Right Row 0 ("0" in 1P, 6-digit 2P score in 2P!)
         tst.w   cln_has_ic
         beq.s   .cl_bl_face
         moveq   #13,d0
         moveq   #8,d1
         moveq   #6,d2
         moveq   #8,d3
-        bsr.w   cleanse_hud_rect        ; Top-Right Row 1 ("INSERT COIN")
+        bsr.w   cleanse_hud_rect_h      ; Top-Right Row 1 ("INSERT COIN", half-word tail!)
 .cl_bl_face:
         moveq   #0,d0
         move.w  #184,d1
         moveq   #2,d2
         moveq   #16,d3
-        bsr.w   cleanse_hud_rect        ; Bot-Left Face+Lives (also covers col 2 when cln_xadd=1!)
+        bsr.w   cleanse_hud_rect_h      ; Bot-Left Face+Lives (covers col 2 ONLY when cln_xadd_h=1!)
         tst.w   cln_hp_fast
         beq.s   .cl_bl_f
-        tst.w   cln_xadd
-        bne.s   .cl_bm                  ; col 2 already cleansed by Face+xadd, cols 3..5 overwritten by opaque HP bar!
+        tst.w   cln_xadd_h
+        bne.s   .cl_bm                  ; col 2 already cleansed by Face+xadd_h, cols 3..5 overwritten by opaque HP bar!
         moveq   #2,d0
         move.w  #188,d1
         moveq   #1,d2
@@ -1432,9 +1469,9 @@ render_sync_hud_before:
         move.w  #188,d1
         moveq   #4,d2
         moveq   #10,d3
-        tst.w   cln_xadd
+        tst.w   cln_xadd_h
         beq.s   .cl_blh
-        addq.w  #1,d0                   ; col 2 already cleansed by Face+xadd!
+        addq.w  #1,d0                   ; col 2 already cleansed by Face+xadd_h!
         subq.w  #1,d2
 .cl_blh:
         bsr.w   cleanse_hud_rect        ; Bot-Left HP
@@ -1447,11 +1484,11 @@ render_sync_hud_before:
         move.w  #184,d1
         moveq   #2,d2
         moveq   #16,d3
-        bsr.w   cleanse_hud_rect        ; Bot-Right Face+Lives (also covers col 15 when cln_xadd=1!)
+        bsr.w   cleanse_hud_rect_h      ; Bot-Right Face+Lives (covers col 15 ONLY when cln_xadd_h=1!)
         tst.w   cln_hp_fast
         beq.s   .cl_br_f
-        tst.w   cln_xadd
-        bne.s   .cl_end                 ; col 15 already cleansed by Face+xadd, cols 16..18 overwritten by opaque HP bar!
+        tst.w   cln_xadd_h
+        bne.s   .cl_end                 ; col 15 already cleansed by Face+xadd_h, cols 16..18 overwritten by opaque HP bar!
         moveq   #15,d0
         move.w  #188,d1
         moveq   #1,d2
@@ -1463,9 +1500,9 @@ render_sync_hud_before:
         move.w  #188,d1
         moveq   #4,d2
         moveq   #10,d3
-        tst.w   cln_xadd
+        tst.w   cln_xadd_h
         beq.s   .cl_brh
-        addq.w  #1,d0                   ; col 15 already cleansed by Face+xadd!
+        addq.w  #1,d0                   ; col 15 already cleansed by Face+xadd_h!
         subq.w  #1,d2
 .cl_brh:
         bsr.w   cleanse_hud_rect        ; Bot-Right HP
@@ -1476,9 +1513,13 @@ render_sync_hud_before:
         movem.l (a7)+,d0-d5/a0-a3
         rts
 
-; Cleanse w_cols+cln_xadd tile columns x h_lines at (col=d0, sy=d1) from M1_MAP+M1_TILES into a5
+; Cleanse w_cols+cln_xadd (or cln_xadd_h for odd-col half-word tails) from M1_MAP+M1_TILES into a5
+cleanse_hud_rect_h:
+        add.w   cln_xadd_h(pc),d2       ; include extra word ONLY when old_fine_x >= 8
+        bra.s   chr_body
 cleanse_hud_rect:
         add.w   cln_xadd(pc),d2         ; include extra shifted word when old_fine_x > 0
+chr_body:
         moveq   #0,d4
         move.w  cln_old_y(pc),d4
         add.w   d1,d4                   ; world_y = old_cam_y + sy
@@ -1566,6 +1607,7 @@ y_mul_176:
 cln_old_tx: dc.w 0
 cln_old_y:  dc.w 0
 cln_xadd:   dc.w 0
+cln_xadd_h: dc.w 0
 cln_hp_fast: dc.w 0
 cln_has_ic:  dc.w 0
 
@@ -1581,7 +1623,7 @@ render_draw_hud_overlay:
         tst.w   (a0,d1.w)
         bne.w   .ho_ret                 ; already stamped & valid -> 0 Blitter cycles!
 
-        ; Pre-compute fine_x shift parameters ONCE (all HUD chunks are 16-px word-aligned!)
+        ; Pre-compute fine_x shift parameters ONCE (full-word & odd-col half-word tails!)
         moveq   #0,d0
         move.b  back_fine_x(pc),d0
         beq.s   .ho_al
@@ -1593,14 +1635,34 @@ render_draw_hud_overlay:
         move.w  #$ffff,d1
         lsl.w   d2,d1
         move.w  d1,BLT_EM3.w
+        move.w  d1,hud_em3
+        move.b  d0,d2
         ori.w   #$40,d0                 ; NFSR (xcnt = w + 1, n_reads = w)
         move.b  d0,BLT_SKEW.w
+        move.b  d0,hud_skew
         move.w  #1,hud_xadd
+        move.w  #1,hud_xadd_f
+        cmpi.b  #8,d2
+        bhs.s   .ho_hh
+        ; 1 <= fine_x <= 7: odd-column tails (8 trailing zero bits) do NOT spill!
+        move.w  #$ffff,hud_em3_h
+        move.b  d2,hud_skew_h           ; no NFSR!
+        clr.w   hud_xadd_h
+        bra.s   .ho_go
+.ho_hh: move.w  d1,hud_em3_h
+        move.b  d0,hud_skew_h
+        move.w  #1,hud_xadd_h
         bra.s   .ho_go
 .ho_al: move.w  #$ffff,BLT_EM1.w
         move.w  #$ffff,BLT_EM3.w
+        move.w  #$ffff,hud_em3
+        move.w  #$ffff,hud_em3_h
         clr.b   BLT_SKEW.w
+        clr.b   hud_skew
+        clr.b   hud_skew_h
         clr.w   hud_xadd
+        clr.w   hud_xadd_f
+        clr.w   hud_xadd_h
 
 .ho_go:
         move.w  #$ffff,BLT_EM2.w
@@ -1608,6 +1670,7 @@ render_draw_hud_overlay:
         move.w  #8,BLT_DXINC.w          ; hoisted invariant across all HUD chunks!
         movea.l back_disp_addr(pc),a6   ; keep back_disp_addr in a6 across all chunks!
 
+        ; === Group A: Full-word chunks (hud_xadd_f / hud_em3 / hud_skew already loaded) ===
         ; 1. Top-Left: "1P  000000" (word 0, y=0, 5x8, plane 1 ONLY!)
         moveq   #0,d0
         moveq   #0,d1
@@ -1626,6 +1689,73 @@ render_draw_hud_overlay:
         lea     7*2(a4),a4
         bsr.w   hud_blit_white8
 
+        ; 4a. Top-Right Row 0a: "2P" (word 13, y=0, 1x8, plane 1 ONLY!)
+        moveq   #13,d0
+        moveq   #0,d1
+        moveq   #1,d2
+        movea.l hud_buf_ptr(pc),a0
+        lea     13*8(a0),a0
+        movea.l hud_top_mask_ptr(pc),a4
+        lea     13*2(a4),a4
+        bsr.w   hud_blit_white8
+
+        ; 4b-2P. Top-Right Row 0b: 6-digit 2P score (word 16, 3x8, full-word!)
+        tst.w   p2_active
+        bne.s   .ho_p2w
+        tst.l   p2_score
+        beq.s   .ho_blhp
+.ho_p2w:
+        moveq   #16,d0
+        moveq   #0,d1
+        moveq   #3,d2
+        movea.l hud_buf_ptr(pc),a0
+        lea     16*8(a0),a0
+        movea.l hud_top_mask_ptr(pc),a4
+        lea     16*2(a4),a4
+        bsr.w   hud_blit_white8
+
+        ; 6. Bot-Left HP Bar: 64x10 100%-opaque framed blocks (word 2, y=188, 4x10, mask=0!)
+.ho_blhp:
+        moveq   #2,d0
+        move.w  #188,d1
+        moveq   #4,d2
+        moveq   #10,d3
+        moveq   #$0f,d5
+        movea.l hud_bot_ptr(pc),a0
+        lea     4*160+2*8(a0),a0
+        suba.l  a4,a4
+        bsr.w   hud_blit_chunk
+
+        ; 7. Bot-Mid: "CREDIT 1" (word 7, y=190, 4x8, plane 1 ONLY!)
+        moveq   #7,d0
+        move.w  #190,d1
+        moveq   #4,d2
+        movea.l hud_bot_ptr(pc),a0
+        lea     6*160+7*8(a0),a0
+        movea.l hud_bot_mask_ptr(pc),a4
+        lea     6*40+7*2(a4),a4
+        bsr.w   hud_blit_white8
+
+        ; 9. Bot-Right HP Bar: 64x10 100%-opaque framed blocks (word 15, y=188, 4x10, mask=0!)
+        moveq   #15,d0
+        move.w  #188,d1
+        moveq   #4,d2
+        moveq   #10,d3
+        moveq   #$03,d5
+        tst.w   p2_active
+        beq.s   .ho_2p_hp
+        moveq   #$0f,d5
+.ho_2p_hp:
+        movea.l hud_bot_ptr(pc),a0
+        lea     4*160+15*8(a0),a0
+        suba.l  a4,a4
+        bsr.w   hud_blit_chunk
+
+        ; === Group B: Odd-col half-word chunks (skip +1 spill word when 1 <= fine_x <= 7!) ===
+        move.w  hud_em3_h(pc),BLT_EM3.w
+        move.b  hud_skew_h(pc),BLT_SKEW.w
+        move.w  hud_xadd_h(pc),hud_xadd
+
         ; 3. Top-Mid1: "TIME 99" (word 7, y=8, 4x8, planes 0,2,3 only -> gold 8 + cyan 13!)
         moveq   #7,d0
         moveq   #8,d1
@@ -1638,38 +1768,22 @@ render_draw_hud_overlay:
         lea     8*40+7*2(a4),a4
         bsr.w   hud_blit_chunk
 
-        ; 4a. Top-Right Row 0a: "2P" (word 13, y=0, 1x8, plane 1 ONLY!)
-        moveq   #13,d0
-        moveq   #0,d1
-        moveq   #1,d2
-        movea.l hud_buf_ptr(pc),a0
-        lea     13*8(a0),a0
-        movea.l hud_top_mask_ptr(pc),a4
-        lea     13*2(a4),a4
-        bsr.w   hud_blit_white8
-
-        ; 4b. Top-Right Row 0b: "0" (word 18, 1x8) in 1P, 6-digit 2P score (word 16, 3x8) in 2P!
+        ; 4b-1P. Top-Right Row 0b: "0" (word 18, 1x8, half-word tail!)
+        tst.w   p2_active
+        bne.s   .ho_ic_chk
+        tst.l   p2_score
+        bne.s   .ho_ic_chk
         moveq   #18,d0
         moveq   #0,d1
         moveq   #1,d2
         movea.l hud_buf_ptr(pc),a0
-        movea.l hud_top_mask_ptr(pc),a4
-        tst.w   p2_active
-        bne.s   .ho_p2w
-        tst.l   p2_score
-        bne.s   .ho_p2w
         lea     18*8(a0),a0
+        movea.l hud_top_mask_ptr(pc),a4
         lea     18*2(a4),a4
-        bra.s   .ho_p2b
-.ho_p2w:
-        moveq   #16,d0
-        moveq   #3,d2
-        lea     16*8(a0),a0
-        lea     16*2(a4),a4
-.ho_p2b:
         bsr.w   hud_blit_white8
 
         ; 4c. Top-Right Row 1: "INSERT COIN" (skip during play when 2P is active!)
+.ho_ic_chk:
         move.w  back_buf_idx(pc),d0
         add.w   d0,d0
         lea     buf_hud_ic(pc),a0
@@ -1714,27 +1828,6 @@ render_draw_hud_overlay:
         movea.l hud_bot_mask_ptr(pc),a4
         bsr.w   hud_blit_chunk
 
-        ; 6. Bot-Left HP Bar: 64x10 100%-opaque framed blocks (word 2, y=188, 4x10, mask=0!)
-        moveq   #2,d0
-        move.w  #188,d1
-        moveq   #4,d2
-        moveq   #10,d3
-        moveq   #$0f,d5
-        movea.l hud_bot_ptr(pc),a0
-        lea     4*160+2*8(a0),a0
-        suba.l  a4,a4
-        bsr.w   hud_blit_chunk
-
-        ; 7. Bot-Mid: "CREDIT 1" (word 7, y=190, 4x8, plane 1 ONLY!)
-        moveq   #7,d0
-        move.w  #190,d1
-        moveq   #4,d2
-        movea.l hud_bot_ptr(pc),a0
-        lea     6*160+7*8(a0),a0
-        movea.l hud_bot_mask_ptr(pc),a4
-        lea     6*40+7*2(a4),a4
-        bsr.w   hud_blit_white8
-
         ; 8. Bot-Right Face+Lives: [Jimmy 16x16] [0] (word 13, y=184, 2x16, 4 planes)
         moveq   #13,d0
         move.w  #184,d1
@@ -1745,22 +1838,6 @@ render_draw_hud_overlay:
         lea     13*8(a0),a0
         movea.l hud_bot_mask_ptr(pc),a4
         lea     13*2(a4),a4
-        bsr.w   hud_blit_chunk
-
-        ; 9. Bot-Right HP Bar: 64x10 100%-opaque framed blocks (word 15, y=188, 4x10, mask=0!)
-        ; Use all 4 planes ($0f) when 2P is active so blue HP blocks render; $03 when inactive (empty black).
-        moveq   #15,d0
-        move.w  #188,d1
-        moveq   #4,d2
-        moveq   #10,d3
-        moveq   #$03,d5
-        tst.w   p2_active
-        beq.s   .ho_2p_hp
-        moveq   #$0f,d5
-.ho_2p_hp:
-        movea.l hud_bot_ptr(pc),a0
-        lea     4*160+15*8(a0),a0
-        suba.l  a4,a4
         bsr.w   hud_blit_chunk
 
         move.w  back_buf_idx(pc),d0
@@ -2024,11 +2101,16 @@ hud_blit_chunk:
         dbra    d6,.hbc_cp
         rts
 
-hud_em1:  dc.w $ffff
-hud_em3:  dc.w $ffff
-hud_xadd: dc.w 0
-hud_skew: dc.b 0
-          even
+hud_em1:    dc.w $ffff
+hud_em3:    dc.w $ffff
+hud_em3_h:  dc.w $ffff
+hud_xadd:   dc.w 0
+hud_xadd_f: dc.w 0
+hud_xadd_h: dc.w 0
+hud_skew:   dc.b 0
+hud_skew_h: dc.b 0
+hr_dirty_bits: dc.b 0
+            even
 
 ; Draw single 8x8 glyph d0.b at cell (d1.w=col 0..39, d2.w=y 0..8), color d3.w (1..15)
 ; Renders crisp 1-px black drop-shadow (color 1) shifted +1px right/+1px down first so
@@ -2256,11 +2338,32 @@ hud_draw_num_sp:
         movem.l (a7)+,d0-d5/a0
         rts
 
+; Fast IKBD-safe Blitter OP=0 zero-fill for 2,560-byte (320x16 4-plane) HUD strip a0
+; Two 8-line bursts of 640 write-only words = ~0.32 ms/burst (< 0.50 ms IKBD ACIA!)
+hud_blt_clear_strip:
+        move.w  #$ffff,BLT_EM1.w
+        move.w  #$ffff,BLT_EM2.w
+        move.w  #$ffff,BLT_EM3.w
+        move.w  #2,BLT_DXINC.w
+        move.w  #2,BLT_DYINC.w
+        move.b  #2,BLT_HOP.w
+        move.b  #0,BLT_OP.w
+        move.b  #0,BLT_SKEW.w
+        move.l  a0,BLT_DADDR.w
+        move.w  #80,BLT_XCNT.w
+        move.w  #8,BLT_YCNT.w
+        move.b  #$c0,BLT_CTRL.w
+        move.w  #8,BLT_YCNT.w
+        move.b  #$c0,BLT_CTRL.w
+        rts
+
 ; Refresh exact 1987 Arcade Top Score/Timer HUD (0..15) & Bottom Faces/Lives/HP/Credit HUD (184..199)
+; Split dirty flags: bit 0 = Top HUD, bit 1 = Bottom HUD ($ff rebuilds both!)
 hud_refresh:
-        tst.b   hud_dirty_flag
+        move.b  hud_dirty_flag(pc),d0
         beq.w   .hr_done
         clr.b   hud_dirty_flag
+        move.b  d0,hr_dirty_bits
         movem.l d0-d5/a0-a1,-(a7)
         move.w  #160,hud_row_stride
 
@@ -2276,15 +2379,15 @@ hud_refresh:
         move.l  d0,hi_score
 .hr_hiok:
 
+        btst.b  #0,hr_dirty_bits
+        beq.w   .hr_bot
+
         ; === 1. TOP HUD (lines 0..15): exact 1987 arcade layout ===
         ;   Row 0 (y=0): "1P    3630  HI  20000  2P      0"
         ;   Row 1 (y=8): "            TIME 61  INSERT COIN"
         movea.l hud_buf_ptr(pc),a0
         move.l  a0,hud_cur_ptr
-        move.w  #639,d0
-.hr_cl1:
-        clr.l   (a0)+
-        dbra    d0,.hr_cl1
+        bsr.w   hud_blt_clear_strip
 
         ; Row 0: 1P + score, HI + hi_score, 2P + 0 (all crisp white!)
         lea     str_1p(pc),a0
@@ -2349,26 +2452,30 @@ hud_refresh:
         bsr.w   hud_draw_num
 
         cmpi.w  #MODE_CLEAR,game_mode
-        beq.s   .hr_bot                 ; banner displays MISSION 1 CLEAR! cleanly centered
+        beq.s   .hr_top_m               ; banner displays MISSION 1 CLEAR! cleanly centered
         cmpi.w  #MODE_GAMEOVER,game_mode
-        beq.s   .hr_bot                 ; banner displays GAME OVER cleanly centered
+        beq.s   .hr_top_m               ; banner displays GAME OVER cleanly centered
         tst.w   p2_active
-        bne.s   .hr_bot                 ; hide INSERT COIN once Jimmy joins!
+        bne.s   .hr_top_m               ; hide INSERT COIN once Jimmy joins!
         lea     str_insert(pc),a0
         moveq   #26,d1
         moveq   #8,d2
         moveq   #2,d3
         bsr.w   hud_draw_str
+.hr_top_m:
+        movea.l hud_buf_ptr(pc),a0
+        movea.l hud_top_mask_ptr(pc),a1
+        bsr.w   hud_build_strip_mask
 
         ; === 2. BOTTOM HUD (lines 184..199): exact 1987 arcade layout ===
         ;   [Billy 16x16] [1P Lives] [5 framed blocks]  CREDIT  1  [Jimmy 16x16] [0] [5 empty blocks]
 .hr_bot:
+        btst.b  #1,hr_dirty_bits
+        beq.w   .hr_mark
+
         movea.l hud_bot_ptr(pc),a0
         move.l  a0,hud_cur_ptr
-        move.w  #639,d0
-.hr_cl2:
-        clr.l   (a0)+
-        dbra    d0,.hr_cl2
+        bsr.w   hud_blt_clear_strip
 
         ; Left: Billy 16x16 arcade portrait (x=0..15 -> byte offset 0)
         movea.l hud_font_ptr(pc),a0
@@ -2464,13 +2571,11 @@ hud_refresh:
         move.w  #120,d1
         bsr.w   hud_blit_hpbar
 
-        ; Rebuild 1-plane transparent masks for both HUD strips (used every frame by Blitter!)
-        movea.l hud_buf_ptr(pc),a0
-        movea.l hud_top_mask_ptr(pc),a1
-        bsr.w   hud_build_strip_mask
         movea.l hud_bot_ptr(pc),a0
         movea.l hud_bot_mask_ptr(pc),a1
         bsr.w   hud_build_strip_mask
+
+.hr_mark:
         move.w  #3,hud_dirty_mask       ; mark both BUF0 & BUF1 for cached HUD refresh!
 
         movem.l (a7)+,d0-d5/a0-a1

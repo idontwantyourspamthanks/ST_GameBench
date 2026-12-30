@@ -309,6 +309,7 @@ def main() -> None:
     game_mode_sym = syms.get("game_mode")
     end_timer_sym = syms.get("end_timer")
     hud_dirty_sym = syms.get("hud_dirty_flag")
+    hitstop_sym = syms.get("hitstop_frames")
 
     h = Hatari(
         game_dir=GAME,
@@ -469,6 +470,41 @@ def main() -> None:
         assert scroll_dx > 20, f"Expected camera to scroll right, dx={scroll_dx}"
         assert len(ws_rates) >= 2, f"Expected >=2 pre-wave walk speed slices, got {ws_rates}"
         assert min(ws_rates) >= 1.20 and max(ws_rates) <= 1.80, f"Walk speed unstable or off-arcade! px/vbl={ws_rates}"
+
+        # Consecutive-frame scroll stability burst (motion > 0, zero blackout/brightness flashes)
+        from media_checks import analyze_frame_sequence
+        if base_delta is not None and all(v is not None for v in (cam_x_sym, p1_x_sym, wave_act_sym)):
+            write_w(h, base_delta + cam_x_sym, 0)
+            write_w(h, base_delta + p1_x_sym, 88)
+            write_w(h, base_delta + wave_act_sym, 0)
+            time.sleep(0.08)
+        burst_paths: list[Path] = []
+        key_down(h, "Right")
+        try:
+            time.sleep(0.08)
+            for bi in range(1, 7):
+                bp = OUT / f"scroll_burst-{bi}.png"
+                h.shot(str(bp))
+                burst_paths.append(bp)
+                if bi < 6:
+                    time.sleep(0.06)
+        finally:
+            key_up(h, "Right")
+        burst_res = analyze_frame_sequence(
+            burst_paths,
+            playfield_box=(96, 58 + 32, 640, 168 * 2),
+            require_motion=True,
+            require_hud_stable=False,
+            require_no_flash=True,
+        )
+        metrics["scroll_burst"] = burst_res
+        print(f"SCROLL BURST: ok={burst_res['ok']} max_changed={burst_res['max_changed_ratio']} flash={burst_res['flash_frames']} failures={burst_res['failures']}")
+        assert burst_res["ok"], f"Scroll burst stability failed: {burst_res}"
+        if base_delta is not None and all(v is not None for v in (cam_x_sym, p1_x_sym, wave_act_sym)):
+            write_w(h, base_delta + cam_x_sym, 0)
+            write_w(h, base_delta + p1_x_sym, 88)
+            write_w(h, base_delta + wave_act_sym, 0)
+            time.sleep(0.08)
 
         # Street curb clamp: on Screens 1/2 (x<476), holding Up MUST clamp at cobblestone curb (y>=192)
         # while keeping cam_y rock-solid at 56 so bottom HUD never covers the street or baseball bat!
@@ -798,6 +834,8 @@ def main() -> None:
                     t0 = ens[0]
                     s = read_dbg(h, dbg_addr)
                     write_w(h, base_delta + p1_state_sym, PST_IDLE)
+                    if p1_invuln_sym is not None:
+                        write_w(h, base_delta + p1_invuln_sym, 60)
                     write_w(h, base_delta + p1_x_sym, s["p1_x"])
                     write_w(h, base_delta + p1_y_sym, s["p1_y"])
                     if p1_facing_sym is not None:
@@ -1181,7 +1219,7 @@ def main() -> None:
                 for i in range(1, 4):
                     write_w(h, e_addr + i * 48, 0)
                 # Position Linda centered in view and Billy just RIGHT of her facing RIGHT so Back Elbow (Z+X) strikes LEFT into her!
-                write_w(h, e_addr + 4, 580)     # Linda X (20 px left of Billy at 600)
+                write_w(h, e_addr + 4, 584)     # Linda X (16 px left of Billy at 600)
                 write_w(h, e_addr + 6, 212)     # Linda Y
                 write_w(h, e_addr + 8, 0)       # Linda Z
                 write_w(h, e_addr + 18, 1)      # EST_WALK
@@ -1199,8 +1237,7 @@ def main() -> None:
                 h._xdo("keyup", "z", "keyup", "x", "keyup", "c", "keyup", "Left", "keyup", "Right")
                 sfx_before = read_dbg(h, dbg_addr)["sfx_cnt"]
                 if game_paused_sym is not None:
-                    write_w(h, base_delta + game_paused_sym, 0)
-                time.sleep(0.02)
+                    h.debug(f"w {base_delta + game_paused_sym:#x} 0x00 0x00", wait=0.02)
                 h._xdo("keydown", "z", "keydown", "x")
                 time.sleep(0.18)
                 h._xdo("keyup", "x", "keyup", "z")
@@ -1433,6 +1470,36 @@ def main() -> None:
                 assert b_wpn_after == 0, f"Expected barrel cleared after throw, got {b_wpn_after}"
                 assert saw_thrown, "Thrown barrel did not enter WP_ACTIVE==2"
                 assert e0_hp_min < 64, f"Thrown barrel did not hit Williams! hp_min={e0_hp_min}"
+                # Capture f71 standing red oil drum lift overlay (PST_LIFT=16, timer=0)
+                if p1_timer_sym is not None:
+                    if game_paused_sym is not None:
+                        write_w(h, base_delta + game_paused_sym, 1)
+                    if hitstop_sym is not None:
+                        write_w(h, base_delta + hitstop_sym, 25)  # freeze sim ~0.50 s while rendering 50 fps!
+                    write_w(h, base_delta + wave_act_sym, 0)
+                    write_w(h, base_delta + wave_idx_sym, 2)
+                    write_w(h, e_addr + 0, 0)
+                    write_w(h, base_delta + p1_x_sym, 990)
+                    write_w(h, base_delta + p1_y_sym, 212)
+                    write_w(h, base_delta + p1_z_sym, 0)
+                    write_w(h, base_delta + p1_facing_sym, 0)
+                    write_w(h, base_delta + p1_invuln_sym, 0)
+                    write_w(h, base_delta + p1_weapon_sym, 3)  # WPN_BARREL
+                    write_w(h, base_delta + p1_state_sym, 16)  # PST_LIFT
+                    write_w(h, base_delta + p1_timer_sym, 0)
+                    if game_paused_sym is not None:
+                        write_w(h, base_delta + game_paused_sym, 0)
+                    time.sleep(0.15)
+                    h.shot(str(OUT / "08d_billy_lift_f71.png"))
+                    if game_paused_sym is not None:
+                        write_w(h, base_delta + game_paused_sym, 1)
+                    if hitstop_sym is not None:
+                        write_w(h, base_delta + hitstop_sym, 0)
+                    write_w(h, base_delta + p1_state_sym, 0)
+                    write_w(h, base_delta + p1_weapon_sym, 0)
+                    write_w(h, base_delta + p1_timer_sym, 0)
+                    if game_paused_sym is not None:
+                        write_w(h, base_delta + game_paused_sym, 0)
                 write_w(h, base_delta + wave_act_sym, 0)
 
             # 6d. Wave 4 Courtyard Authentic Roster & Knife Throw Test!
@@ -2049,10 +2116,10 @@ def main() -> None:
             write_w(h, base_delta + p2_state_sym, 0)
             write_w(h, base_delta + p2_invuln_sym, 0)
             write_w(h, base_delta + p2_hp_sym, 100)
-            if game_paused_sym is not None:
-                write_w(h, base_delta + game_paused_sym, 0)
             p1_sc0 = read_l_val(p1_score_sym)
             p2_sc0 = read_l_val(p2_score_sym)
+            if game_paused_sym is not None:
+                write_w(h, base_delta + game_paused_sym, 0)
             key_down(h, "z")
             saw_ff_12 = False
             t_ff = time.monotonic() + 1.2
@@ -2063,8 +2130,12 @@ def main() -> None:
                     break
                 time.sleep(0.03)
             key_up(h, "z")
+            if game_paused_sym is not None:
+                write_w(h, base_delta + game_paused_sym, 1)
             p2_hp_after = read_w_val(p2_hp_sym)
             p1_sc1 = read_l_val(p1_score_sym)
+            if game_paused_sym is not None:
+                write_w(h, base_delta + game_paused_sym, 0)
             time.sleep(0.55)
 
             # Friendly Fire reverse: Jimmy -> Billy (Kick 'h', 0 score!)
@@ -2091,6 +2162,8 @@ def main() -> None:
                     break
                 time.sleep(0.03)
             key_up(h, "h")
+            if game_paused_sym is not None:
+                write_w(h, base_delta + game_paused_sym, 1)
             p1_hp_after = read_w_val(p1_hp_sym)
             p2_sc1 = read_l_val(p2_score_sym)
             if not (OUT / "12b_2p_friendly_fire.png").exists():
@@ -2100,8 +2173,6 @@ def main() -> None:
             assert saw_ff_21 and p2_sc1 == p2_sc0, f"Jimmy->Billy friendly fire failed! hp={p1_hp_after} ds={p2_sc1-p2_sc0}"
 
             # 2P Co-Op Brawl capture + 1P KO survival check
-            if game_paused_sym is not None:
-                write_w(h, base_delta + game_paused_sym, 1)
             write_w(h, base_delta + p1_state_sym, 0)
             write_w(h, base_delta + p1_invuln_sym, 0)
             write_w(h, base_delta + p1_hp_sym, 80)
@@ -2110,7 +2181,8 @@ def main() -> None:
             write_w(h, base_delta + p2_hp_sym, 80)
             write_w(h, base_delta + p1_x_sym, 196)
             write_w(h, base_delta + p2_x_sym, 280)
-            # Spawn Williams & Black Roper for live 2P brawl frame
+            # Spawn 4 active enemies (Williams, Black Roper, White Roper, Linda) for worst-case 2P brawl FPS + capture
+            write_w(h, base_delta + wave_act_sym, 1)
             write_w(h, e_addr + 0, 1)
             write_w(h, e_addr + 2, 0)   # Williams
             write_w(h, e_addr + 4, 240)
@@ -2123,16 +2195,41 @@ def main() -> None:
             write_w(h, e_addr + 48 + 6, 224)
             write_w(h, e_addr + 48 + 14, 72)
             write_w(h, e_addr + 48 + 18, 1)
+            write_w(h, e_addr + 96 + 0, 1)
+            write_w(h, e_addr + 96 + 2, 1)   # White Roper
+            write_w(h, e_addr + 96 + 4, 260)
+            write_w(h, e_addr + 96 + 6, 198)
+            write_w(h, e_addr + 96 + 14, 64)
+            write_w(h, e_addr + 96 + 18, 1)
+            write_w(h, e_addr + 144 + 0, 1)
+            write_w(h, e_addr + 144 + 2, 2)  # Linda
+            write_w(h, e_addr + 144 + 4, 340)
+            write_w(h, e_addr + 144 + 6, 206)
+            write_w(h, e_addr + 144 + 14, 56)
+            write_w(h, e_addr + 144 + 18, 1)
             if game_paused_sym is not None:
                 write_w(h, base_delta + game_paused_sym, 0)
             time.sleep(0.35)
             h.shot(str(OUT / "12c_2p_coop_brawl.png"))
+            d_br0 = read_dbg(h, dbg_addr)
+            key_down(h, "z")
+            key_down(h, "f")
+            time.sleep(1.40)
+            key_up(h, "z")
+            key_up(h, "f")
+            d_br1 = read_dbg(h, dbg_addr)
+            fps_2p_brawl = round(50.0 * (d_br1["frame_cnt"] - d_br0["frame_cnt"]) / max(1, d_br1["vbl_cnt"] - d_br0["vbl_cnt"]), 2)
+            print(f"2P BRAWL FPS (2P + 4 enemies): {fps_2p_brawl} (df={d_br1['frame_cnt']-d_br0['frame_cnt']} dv={d_br1['vbl_cnt']-d_br0['vbl_cnt']})")
+            assert fps_2p_brawl >= 18.0, f"2P worst-case brawl FPS too low: {fps_2p_brawl}"
 
             # Surviving-brother check: KO P1 while P2 is active -> NO premature Game Over!
             if game_paused_sym is not None:
                 write_w(h, base_delta + game_paused_sym, 1)
+            write_w(h, base_delta + wave_act_sym, 0)
             write_w(h, e_addr + 0, 0)
             write_w(h, e_addr + 48, 0)
+            write_w(h, e_addr + 96, 0)
+            write_w(h, e_addr + 144, 0)
             write_w(h, base_delta + p1_lives_sym, 0)
             write_w(h, base_delta + p1_hp_sym, 0)
             write_w(h, base_delta + p1_state_sym, 12)   # PST_LYING
@@ -2168,6 +2265,7 @@ def main() -> None:
                 "tether": {"cx0": cx_t0, "cx_solo": cx_t1, "p2_x": p2x_t1, "cx_both": cx_t2},
                 "ff_b2j": saw_ff_12,
                 "ff_j2b": saw_ff_21,
+                "fps_2p_brawl": fps_2p_brawl,
                 "survival_ok": sv_p1 == 0 and sv_mode == MODE_PLAY,
             }
 

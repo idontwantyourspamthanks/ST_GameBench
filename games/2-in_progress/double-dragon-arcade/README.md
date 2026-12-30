@@ -4,9 +4,16 @@ A ground-up native 68000 Atari STE port of the Technos *Double Dragon* arcade ga
 
 The patched ST port in `games/0-abandoned/double-dragon/` is parked as-is; this project reads its arcade assets read-only (`alt/mame/ddragon.zip`) and builds a standalone `DDARCADE.PRG` + `DATA/*.BIN` package.
 
-## Current Stage: Mission 1 Vertical Slice + Phase 1A & 1B Complete
+## Current Stage: Mission 1 Vertical Slice + Phase 1 Complete (1A, 1B, 1C)
 
-Automated checks pass on `build` (`build-9c611b8e8310`) and `m1-slice` (`m1-slice-4b619650f814`) on 1 MB STE (TOS 1.62). Open goals: Phase 1C (further scroll FPS toward 45–50 fps, `f71` drum-lift overlay, live `.wav` audio audit), `missions-2-4`, and `acceptance`; no release/promotion approval yet.
+Automated checks pass on `build` (`build-b807b84880fa`) and `m1-slice` (`m1-slice-4e2e2a7f495f`) on 1 MB STE (TOS 1.62), with live Hatari `.wav` audio verified clean via `tools/media_checks.py wav` and direct listening. **Phase 1 is complete.** Next milestone: Phase 2 (`missions-2-4`: Mission 2 Industrial Factory), then Missions 3–4 and `acceptance`; no release/promotion approval yet.
+
+- **Engine Smoothness, `f71` Drum Lift & Audio Verification (Phase 1C)**:
+  - **126-Byte Even STE DMA Audio Mixer (`src/audio.s`)**: Switched ring slots from odd `125 B` to even `126 B` (`DMA_RING_BYTES = 1008`, `2×126 = 252 > 250.41` samples/PAL VBL — eliminating 3-slot spikes), reused `MIX_CENTER` for half-rate Ch 0..3 pre-mix with fused expand + Ch 4 drum add, added 2× paired Ch 0 loop-wrap, and removed the odd-byte Ch 5 ADPCM phase toggle.
+  - **Split HUD Dirty Flags, Blitter Strip Clear & Half-Word Tail (`src/render.s`)**: Split `hud_dirty_flag` (`bit 0 = top`, `bit 1 = bottom`) so timer/score updates skip rebuilding the Bottom HUD and HP updates skip the Top HUD; replaced 640-long CPU clears with IKBD-safe `OP=0` Blitter bursts (`hud_blt_clear_strip`); added `cln_xadd_h`/`hud_xadd_h` skipping `+1` spill word on the 5 odd-column HUD chunks when `fine_x <= 7`.
+  - **2-Slot 68k Palette-Remap Cache (`spr_remap_ptr` + `spr_remap2_ptr`)**: Cached last remapped Jimmy (`SPR_REMAP_JIMMY`) and White Roper (`SPR_REMAP_WROPER`) frames (`+3 KB` RAM), lifting worst-case 2P + 4-enemy brawl FPS from `15.38` → `19.38–20.62 fps`.
+  - **`f71` Standing Red Oil Drum Lift Overlay (`src/combat.s`, `src/enemy.s`)**: Ticks `0..3` (`PST_LIFT` / `EST_LIFT`) now render `SPR_DRUM_STAND` at `±20 px` (`±22 px` for Abobo) sorted behind gripping arms (`08d_billy_lift_f71.png`).
+  - **Performance**: `fps_idle=48.86`, `fps_scroll=42.02` (`+8.51 fps` from initial Phase 1B `33.51`), `fps_2p_brawl=19.38` (6 simultaneous fighters + weapon + DMA audio on 8 MHz STE), `SCROLL BURST: ok=True` (zero flashes), `HSCROLL spread=0`.
 
 - **2-Player Simultaneous Co-Op (Billy & Jimmy Lee) & Mandatory Arcade Friendly Fire (Phase 1B)**:
   - Live Title 2P start / mid-game drop-in (`2`, ST Joy 0 Fire, JagPad Port B Option) and 1P rejoin, spending credits (starts with `2`, `5` inserts coin up to `9`).
@@ -99,13 +106,13 @@ Automated checks pass on `build` (`build-9c611b8e8310`) and `m1-slice` (`m1-slic
 
 ## Memory Budget (1 MB Atari STE)
 
-- `DDARCADE.PRG`: 63,704 B on disk (`text=35,684`, `data=0`, `bss=2,140`, `sym=26,712`)
+- `DDARCADE.PRG`: 64,984 B on disk (`text=36,552`, `data=0`, `bss=2,140`, `sym=27,090`)
 - `DATA/` (9 files): 606,253 B (592.0 KB on disk, **560.7 KB resident** after freeing temp `TITLE.BIN` & `M1_PAL.BIN`)
   - Resident core: `CORE_SPR.BIN` (304,860 B), `HUD_FONT.BIN` (2,688 B), `ARC_MUS.BIN` (42,659 B), `ARC_SFX.BIN` (29,396 B)
   - Streamed Mission 1 bank: `M1_SPR.BIN` (123,764 B), `M1_TILES.BIN` (67,840 B), `M1_MAP.BIN` (2,950 B), `M1_PAL.BIN` (64 B — freed after copy)
   - Temp: `TITLE.BIN` (32,032 B — freed via GEMDOS `Mfree` after title copy)
-- Runtime buffers (`BUF0`/`BUF1` 272-line, `HUD_BUF`/`HUD_BOT` + masks, `BANNER_BUF`, `SAVE0`/`SAVE1` 24 KB ea., `HUD_SAVE0/1`, `VOL_TBL`, `DMA_RING`, `TITLE_SCR`, `SPR_REMAP_BUF` 3 KB): ~208 KB
-- **Total estimated footprint**: **822,925 B (~803.6 KB, ~220 KB gross headroom before TOS)**
+- Runtime buffers (`BUF0`/`BUF1` 272-line, `HUD_BUF`/`HUD_BOT` + masks, `BANNER_BUF`, `SAVE0`/`SAVE1` 24 KB ea., `HUD_SAVE0/1`, `VOL_TBL`, `DMA_RING`, `TITLE_SCR`, 2× `SPR_REMAP_BUF` 6 KB): ~211 KB
+- **Total estimated footprint**: **823,793 B (~804.5 KB, ~220 KB gross headroom before TOS)**
 
 ## Building & Running
 
@@ -128,22 +135,24 @@ python3 tools/build.py
 ./tools/run_vhd.sh      # Boot latest dist/*_vhd*.zip via ACSI (once packaged)
 ```
 
-## Verified Metrics (`build-9c611b8e8310` / `m1-slice-4b619650f814`)
+## Verified Metrics (`build-b807b84880fa` / `m1-slice-4e2e2a7f495f`)
 
 - Cold boot on 1 MB STE (`TOS_1_62.img`) with dual-bank `CORE_SPR.BIN` + streamed `M1_SPR.BIN` (`mode=0`, `dma_run=1`, `song=0`, `tacr=0`; Mission 1 `song=1`, Boss `song=3`, Clear `song=2`)
-- Full `320×200` Transparent Arcade HUD Overlay verified live (zero black bars, zero Timer B splits)
-- `fps_idle=47.13`, `fps_scroll=36.7`, `HSCROLL spread=0` px
-- Live 68k bitplane palette remapper verified: `JIMMY REMAP: billy=(blue=124,crim=103) -> jimmy=(blue=0,crim=227)` (`09_jimmy_remap.png`), White Roper via `SPR_REMAP_WROPER` (`03c_grab_roper_clean.png`, `07c_wave4_courtyard_grunts.png`), Black Roper base (`03d_grab_rblk_clean.png`), streamed M1 bank Abobos & wall-break (`06_abobo_wall.png`, `07d_wave4_black_abobo.png`)
+- Full `320×200` Transparent Arcade HUD Overlay verified live (zero black bars, zero Timer B splits, split top/bottom dirty flags, odd-column half-word tail fast path)
+- `fps_idle=48.86`, `fps_scroll=42.02`, `fps_2p_brawl=19.38` (2P + 4 active enemies), `SCROLL BURST: ok=True max_changed=0.538077 flash=[]`, `HSCROLL spread=0` px
+- Live 68k bitplane palette remapper + 2-slot cache verified: `JIMMY REMAP: billy=(blue=124,crim=90) -> jimmy=(blue=0,crim=214)` (`09_jimmy_remap.png`), White Roper via `SPR_REMAP_WROPER` (`03c_grab_roper_clean.png`, `12c_2p_coop_brawl.png` with all 6 palettes simultaneously crisp), Black Roper base (`03d_grab_rblk_clean.png`), streamed M1 bank Abobos & wall-break (`06_abobo_wall.png`, `07d_wave4_black_abobo.png`)
 - **2P Co-Op & Friendly Fire verified live**:
   - `2P DROP-IN: active=1 hp=100 lives=2 remap=0x1000 cred=2->1` (`12a_2p_coop_dropin.png`)
-  - `2P TETHER: cam_x 120 -> solo=120 (p2_x=136) -> both=166`
+  - `2P TETHER: cam_x 120 -> solo=120 (p2_x=136) -> both=168`
   - `2P FRIENDLY FIRE: b->j(hit=True,p2_hp=90,ds=0) j->b(hit=True,p1_hp=90,ds=0)` (`12b_2p_friendly_fire.png`)
-  - `2P CO-OP BRAWL` (`12c_2p_coop_brawl.png`) & `2P SURVIVAL: p1_active=0 mode=1`
+  - `2P CO-OP BRAWL` (`12c_2p_coop_brawl.png`, 6 simultaneous fighters) & `2P SURVIVAL: p1_active=0 mode=1`
   - `GRAB/THROW: grabbed=True threw=True assist=True`
-- Enemy attacks verified live: `ground_atk=6`, `jk_triggered=True`, `jk_max_z=35`, `jk_landed=True`
-- Player & enemy weapon pickups verified live: `BAT PICKUP: p1_weapon=1 saw_crouch=True`, `WHIP DISARM: before=2 after=0`, `WHIP PICKUP: billy_wpn=2 linda_post=0`, `ENEMY BAT PICKUP: linda_claimed=False will_crouched=True will_got_bat=True`, `ABOBO BARREL PICKUP: saw_lift=True got_barrel=True threw_barrel=True`
+- Enemy attacks verified live: `ground_atk=4`, `jk_triggered=True`, `jk_max_z=35`, `jk_landed=True`
+- Player & enemy weapon pickups verified live: `BAT PICKUP: p1_weapon=1 saw_crouch=True`, `WHIP DISARM: before=2 after=0`, `WHIP PICKUP: billy_wpn=2 linda_post=0`, `ENEMY BAT PICKUP: linda_claimed=False will_crouched=True will_got_bat=True`, `ABOBO BARREL PICKUP: saw_lift=True got_barrel=True threw_barrel=True`, `f71` standing red oil drum lift overlay (`08d_billy_lift_f71.png`)
 - Stage & mission loop verified live: Opening Garage Shutter + Marian kidnapping cutscene, `BARREL`, `WAVE 3` wall break, `WAVE 4 ROSTER`, `LADDER/ROOF`, `ENEMY CLIMB`, `MISSION CLEAR`, `GAMEOVER RESTART`, and clean `Esc` exit
-- Known polish items (Phase 1C): further scroll-FPS optimization toward `45–50 fps` (including 2P worst-case brawl), `f71` standing-drum lift overlay during ticks `0..3` of `PST_LIFT`/`EST_LIFT`, and live `.wav` audio audit
+- **Live `.wav` Audio Audit (`tools/media_checks.py wav` + direct listening)**:
+  - `m1_city_slums_sfx.wav` (`3.34 s`, `ok: true`, `rms=0.0631`, `peak=0.3618`, `clip=0.0`, `dc=-6.4e-5`, `imbalance=0.0 dB`): clean City Slums bass/melody/drums with coin/pickup chime, punch/kick smacks, and enemy KO scream.
+  - `m1_boss_clear.wav` (`4.00 s`, `ok: true`, `rms=0.0533`, `peak=0.2494`, `clip=0.0`, `dc=2.6e-5`, `imbalance=0.0 dB`): clean Wave 4 Boss Theme transitioning into Mission 1 Clear fanfare with zero crackles, dropouts, or underruns.
 
 ## Next Milestones
 

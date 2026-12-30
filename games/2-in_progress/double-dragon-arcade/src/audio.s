@@ -35,7 +35,7 @@ DMA_END_HI      equ     $ffff890f
 DMA_END_MID     equ     $ffff8911
 DMA_END_LO      equ     $ffff8913
 DMA_MODE        equ     $ffff8921
-DMA_RING_BYTES  equ     1000            ; 8 x 125 B (125 mono samples @ 12,517 Hz = 10 ms)
+DMA_RING_BYTES  equ     1008            ; 8 x 126 B (even, 63 pairs! 2x126=252 > 250.41/VBL -> ZERO 3-slot spikes!)
 
 ; [relocated] VOL_TBL_BASE    equ     $0db000
 ; [relocated] DMA_RING_BASE   equ     $0dc000
@@ -423,19 +423,19 @@ dma_vbl_tick:
 .rd0:   moveq   #0,d0
 .rdok:
         move.w  dma_wr_slot(pc),d1
-        mulu.w  #125,d1
+        mulu.w  #126,d1
         sub.w   d1,d0
         bpl.s   .dpos
         addi.w  #DMA_RING_BYTES,d0
 .dpos:
-        moveq   #2,d6                   ; fill up to 3 x 125B slots/VBL
+        moveq   #2,d6                   ; fill up to 3 x 126B slots/VBL (steady state = 2!)
 .sl_lp:
-        cmpi.w  #125,d0
+        cmpi.w  #126,d0
         blt.s   .vt_done
-        subi.w  #125,d0
+        subi.w  #126,d0
         movem.w d0/d6,-(a7)
         move.w  dma_wr_slot(pc),d1
-        mulu.w  #125,d1
+        mulu.w  #126,d1
         lea     (a5,d1.w),a4
         move.l  a5,-(a7)
         bsr.s   seq_tick_10ms
@@ -594,31 +594,182 @@ seq_tick_10ms:
         rts
 
 ; ============================================================================
-; 6-Channel Direct-to-Ring Mono Mixer: 125 samples @ 12,517 Hz directly into a4
-;   Ch 0: Lead melody (12,517 Hz 1x)
-;   Ch 1: Slap Bass (2x paired)
-;   Ch 2: Harmony / Brass A (2x paired)
-;   Ch 3: Harmony / Brass B (2x paired)
-;   Ch 4: YM2151 FM Drums (12,517 Hz 1x)
-;   Ch 5: Dedicated Arcade ADPCM SFX (w/ bvc saturating clamp!)
+; 6-Channel Direct-to-Ring Mono Mixer: 126 samples @ 12,517 Hz directly into a4
+;   Path A (Ch 0 silent or < C5): mix Ch 0..3 @ 6,258.5 Hz into MIX_CENTER (63 B),
+;     then fused expand + Ch 4 drum add -> a4 (126 B), then Ch 5 SFX clamp.
+;   Path B (Ch 0 active >= C5):   mix Ch 0 @ 12,517 Hz into a4 (126 B), Ch 1..3 @
+;     6,258.5 Hz into MIX_CENTER (63 B), expand-add -> a4, Ch 4 drum, Ch 5 SFX.
 ; ============================================================================
 mix_125_mono:
-        lea     ch_table,a1             ; Ch 0 (Lead, replace)
+        lea     ch_table,a1             ; Ch 0 (Lead)
+        tst.b   CH_ACTIVE(a1)
+        beq.s   .m_path_a
+        cmpi.w  #4,CH_STEP_INT(a1)
+        bge.w   .m_path_b
+
+.m_path_a:
+        lea     MIX_CENTER,a3
+        bsr.w   mix_half_replace        ; Ch 0 -> MIX_CENTER (63 B)
+        lea     ch_table+CH_SIZE,a1
+        lea     MIX_CENTER,a3
+        bsr.w   mix_half_add            ; Ch 1 -> MIX_CENTER (63 B)
+        lea     ch_table+2*CH_SIZE,a1
+        lea     MIX_CENTER,a3
+        bsr.w   mix_half_add            ; Ch 2 -> MIX_CENTER (63 B)
+        lea     ch_table+3*CH_SIZE,a1
+        lea     MIX_CENTER,a3
+        bsr.w   mix_half_add            ; Ch 3 -> MIX_CENTER (63 B)
+
+        ; Fused expand (63 -> 126 B) + optional Ch 4 drum add in ONE pass!
+        lea     ch_table+4*CH_SIZE,a1
+        tst.b   CH_ACTIVE(a1)
+        beq.w   .ma_nodr
+        move.w  CH_POS_INT(a1),d2
+        move.l  CH_SAMP_LEN(a1),d6
+        sub.w   d2,d6
+        cmpi.w  #126,d6
+        blt.s   .ma_dr_tail
+        lea     MIX_CENTER,a0
+        movea.l CH_SAMP_PTR(a1),a2
+        adda.w  d2,a2
         movea.l a4,a3
-        bsr.w   mix_mono_replace
-        lea     ch_table+CH_SIZE,a1     ; Ch 1 (Bass, add)
+        moveq   #8,d7                   ; 9 x 7 = 63 pairs = 126 samples
+.ma_fd:
+        move.b  (a0)+,d0
+        move.b  d0,d1
+        add.b   (a2)+,d0
+        move.b  d0,(a3)+
+        add.b   (a2)+,d1
+        move.b  d1,(a3)+
+        move.b  (a0)+,d0
+        move.b  d0,d1
+        add.b   (a2)+,d0
+        move.b  d0,(a3)+
+        add.b   (a2)+,d1
+        move.b  d1,(a3)+
+        move.b  (a0)+,d0
+        move.b  d0,d1
+        add.b   (a2)+,d0
+        move.b  d0,(a3)+
+        add.b   (a2)+,d1
+        move.b  d1,(a3)+
+        move.b  (a0)+,d0
+        move.b  d0,d1
+        add.b   (a2)+,d0
+        move.b  d0,(a3)+
+        add.b   (a2)+,d1
+        move.b  d1,(a3)+
+        move.b  (a0)+,d0
+        move.b  d0,d1
+        add.b   (a2)+,d0
+        move.b  d0,(a3)+
+        add.b   (a2)+,d1
+        move.b  d1,(a3)+
+        move.b  (a0)+,d0
+        move.b  d0,d1
+        add.b   (a2)+,d0
+        move.b  d0,(a3)+
+        add.b   (a2)+,d1
+        move.b  d1,(a3)+
+        move.b  (a0)+,d0
+        move.b  d0,d1
+        add.b   (a2)+,d0
+        move.b  d0,(a3)+
+        add.b   (a2)+,d1
+        move.b  d1,(a3)+
+        dbra    d7,.ma_fd
+        addi.w  #126,CH_POS_INT(a1)
+        lea     ch_table+5*CH_SIZE,a1
         movea.l a4,a3
-        bsr.w   mix_mono_add
-        lea     ch_table+2*CH_SIZE,a1   ; Ch 2 (Harmony A, add)
-        movea.l a4,a3
-        bsr.w   mix_mono_add
-        lea     ch_table+3*CH_SIZE,a1   ; Ch 3 (Harmony B, add)
-        movea.l a4,a3
-        bsr.w   mix_mono_add
-        lea     ch_table+4*CH_SIZE,a1   ; Ch 4 (FM Drums, fast 1:1 add)
+        bra.w   mix_mono_sfx_clamp
+
+.ma_dr_tail:
+        bsr.s   .expand_63_to_126
+        lea     ch_table+4*CH_SIZE,a1
         movea.l a4,a3
         bsr.w   mix_mono_fast_add
-        lea     ch_table+5*CH_SIZE,a1   ; Ch 5 (Dedicated SFX, fast 1:1 w/ bvc clamp!)
+        lea     ch_table+5*CH_SIZE,a1
+        movea.l a4,a3
+        bra.w   mix_mono_sfx_clamp
+
+.ma_nodr:
+        bsr.s   .expand_63_to_126
+        lea     ch_table+5*CH_SIZE,a1
+        movea.l a4,a3
+        bra.w   mix_mono_sfx_clamp
+
+.expand_63_to_126:
+        lea     MIX_CENTER,a0
+        movea.l a4,a3
+        moveq   #8,d7                   ; 9 x 7 = 63 pairs = 126 samples
+.ex_lp:
+        move.b  (a0)+,d0
+        move.b  d0,(a3)+
+        move.b  d0,(a3)+
+        move.b  (a0)+,d0
+        move.b  d0,(a3)+
+        move.b  d0,(a3)+
+        move.b  (a0)+,d0
+        move.b  d0,(a3)+
+        move.b  d0,(a3)+
+        move.b  (a0)+,d0
+        move.b  d0,(a3)+
+        move.b  d0,(a3)+
+        move.b  (a0)+,d0
+        move.b  d0,(a3)+
+        move.b  d0,(a3)+
+        move.b  (a0)+,d0
+        move.b  d0,(a3)+
+        move.b  d0,(a3)+
+        move.b  (a0)+,d0
+        move.b  d0,(a3)+
+        move.b  d0,(a3)+
+        dbra    d7,.ex_lp
+        rts
+
+.m_path_b:
+        movea.l a4,a3
+        bsr.w   mix_ch0_1x_replace      ; Ch 0 -> a4 (126 B @ 12,517 Hz)
+        lea     ch_table+CH_SIZE,a1
+        lea     MIX_CENTER,a3
+        bsr.w   mix_half_replace        ; Ch 1 -> MIX_CENTER (63 B)
+        lea     ch_table+2*CH_SIZE,a1
+        lea     MIX_CENTER,a3
+        bsr.w   mix_half_add            ; Ch 2 -> MIX_CENTER (63 B)
+        lea     ch_table+3*CH_SIZE,a1
+        lea     MIX_CENTER,a3
+        bsr.w   mix_half_add            ; Ch 3 -> MIX_CENTER (63 B)
+        ; Expand-add MIX_CENTER (63 B) onto a4 (126 B)
+        lea     MIX_CENTER,a0
+        movea.l a4,a3
+        moveq   #8,d7                   ; 9 x 7 = 63 pairs = 126 samples
+.ea_lp:
+        move.b  (a0)+,d0
+        add.b   d0,(a3)+
+        add.b   d0,(a3)+
+        move.b  (a0)+,d0
+        add.b   d0,(a3)+
+        add.b   d0,(a3)+
+        move.b  (a0)+,d0
+        add.b   d0,(a3)+
+        add.b   d0,(a3)+
+        move.b  (a0)+,d0
+        add.b   d0,(a3)+
+        add.b   d0,(a3)+
+        move.b  (a0)+,d0
+        add.b   d0,(a3)+
+        add.b   d0,(a3)+
+        move.b  (a0)+,d0
+        add.b   d0,(a3)+
+        add.b   d0,(a3)+
+        move.b  (a0)+,d0
+        add.b   d0,(a3)+
+        add.b   d0,(a3)+
+        dbra    d7,.ea_lp
+        lea     ch_table+4*CH_SIZE,a1
+        movea.l a4,a3
+        bsr.w   mix_mono_fast_add
+        lea     ch_table+5*CH_SIZE,a1
         movea.l a4,a3
         bra.w   mix_mono_sfx_clamp
 
@@ -641,10 +792,10 @@ get_vol_tbl:
         moveq   #0,d0
         rts
 
-; Ch 0 -> MIX_CENTER (replace, linear byte write)
-mix_mono_replace:
+; Half-rate replace (63 B -> MIX_CENTER, representing 126 samples @ 12,517 Hz!)
+mix_half_replace:
         bsr.s   get_vol_tbl
-        beq.w   .mmr_z
+        beq.w   .mhr_z
         movea.l CH_SAMP_PTR(a1),a0
         move.w  CH_POS_FRAC(a1),d0
         move.w  CH_STEP_FRAC(a1),d1
@@ -655,140 +806,91 @@ mix_mono_replace:
 
         move.w  d3,d6
         addq.w  #1,d6
-        lsl.w   #7,d6                   ; 128 * (step_int + 1) >= 125 * step (saves 50-cyc mulu!)
+        lsl.w   #7,d6                   ; 128 * (step_int + 1) >= 126 * step
         add.w   d2,d6
-        bcs.w   .mmr_sl
+        bcs.w   .mhr_sl
         cmp.w   d5,d6
-        bhs.w   .mmr_sl
+        bhs.w   .mhr_sl
 
-        ; Adaptive sample rate: notes below C5 (step_int < 4, f < 523 Hz -> 6..12+ harmonics < Nyquist)
-        ; use fast 2x paired stepping (saves ~4,500 cyc/VBL!); screaming high leads use full 12.5 kHz 1x!
-        cmpi.w  #4,d3
-        bge.w   .mmr_1x
-        add.w   d1,d1                   ; d1 = 2 * step_frac
-        addx.w  d3,d3                   ; d3 = 2 * step_int
-        moveq   #14,d7                  ; 15 x 4 = 60 pairs + 2 pairs + 1 = 125 samples
-.mmr_2l:
-        move.b  (a0,d2.w),d4
-        move.b  (a2,d4.w),d6
-        move.b  d6,(a3)+
-        move.b  d6,(a3)+
-        add.w   d1,d0
-        addx.w  d3,d2
-        move.b  (a0,d2.w),d4
-        move.b  (a2,d4.w),d6
-        move.b  d6,(a3)+
-        move.b  d6,(a3)+
-        add.w   d1,d0
-        addx.w  d3,d2
-        move.b  (a0,d2.w),d4
-        move.b  (a2,d4.w),d6
-        move.b  d6,(a3)+
-        move.b  d6,(a3)+
-        add.w   d1,d0
-        addx.w  d3,d2
-        move.b  (a0,d2.w),d4
-        move.b  (a2,d4.w),d6
-        move.b  d6,(a3)+
-        move.b  d6,(a3)+
-        add.w   d1,d0
-        addx.w  d3,d2
-        dbra    d7,.mmr_2l
-        move.b  (a0,d2.w),d4
-        move.b  (a2,d4.w),d6
-        move.b  d6,(a3)+
-        move.b  d6,(a3)+
-        add.w   d1,d0
-        addx.w  d3,d2
-        move.b  (a0,d2.w),d4
-        move.b  (a2,d4.w),d6
-        move.b  d6,(a3)+
-        move.b  d6,(a3)+
-        add.w   d1,d0
-        addx.w  d3,d2
-        ; 125th sample (single step)
+        add.w   d1,d1                   ; 2 * step_frac
+        addx.w  d3,d3                   ; 2 * step_int
+        moveq   #8,d7                   ; 9 x 7 = 63 bytes
+.mhr_fl:
         move.b  (a0,d2.w),d4
         move.b  (a2,d4.w),(a3)+
-        move.w  CH_STEP_FRAC(a1),d1
-        move.w  CH_STEP_INT(a1),d3
         add.w   d1,d0
         addx.w  d3,d2
+        move.b  (a0,d2.w),d4
+        move.b  (a2,d4.w),(a3)+
+        add.w   d1,d0
+        addx.w  d3,d2
+        move.b  (a0,d2.w),d4
+        move.b  (a2,d4.w),(a3)+
+        add.w   d1,d0
+        addx.w  d3,d2
+        move.b  (a0,d2.w),d4
+        move.b  (a2,d4.w),(a3)+
+        add.w   d1,d0
+        addx.w  d3,d2
+        move.b  (a0,d2.w),d4
+        move.b  (a2,d4.w),(a3)+
+        add.w   d1,d0
+        addx.w  d3,d2
+        move.b  (a0,d2.w),d4
+        move.b  (a2,d4.w),(a3)+
+        add.w   d1,d0
+        addx.w  d3,d2
+        move.b  (a0,d2.w),d4
+        move.b  (a2,d4.w),(a3)+
+        add.w   d1,d0
+        addx.w  d3,d2
+        dbra    d7,.mhr_fl
         move.w  d0,CH_POS_FRAC(a1)
         move.w  d2,CH_POS_INT(a1)
         rts
-
-.mmr_1x:
-        moveq   #24,d7
-.mmr_fl:
-        move.b  (a0,d2.w),d4
-        move.b  (a2,d4.w),(a3)+
-        add.w   d1,d0
-        addx.w  d3,d2
-        move.b  (a0,d2.w),d4
-        move.b  (a2,d4.w),(a3)+
-        add.w   d1,d0
-        addx.w  d3,d2
-        move.b  (a0,d2.w),d4
-        move.b  (a2,d4.w),(a3)+
-        add.w   d1,d0
-        addx.w  d3,d2
-        move.b  (a0,d2.w),d4
-        move.b  (a2,d4.w),(a3)+
-        add.w   d1,d0
-        addx.w  d3,d2
-        move.b  (a0,d2.w),d4
-        move.b  (a2,d4.w),(a3)+
-        add.w   d1,d0
-        addx.w  d3,d2
-        dbra    d7,.mmr_fl
-        move.w  d0,CH_POS_FRAC(a1)
-        move.w  d2,CH_POS_INT(a1)
+.mhr_z:
+        moveq   #15,d7                  ; 16 longs = 64 bytes
+.mhr_zl:
+        clr.l   (a3)+
+        dbra    d7,.mhr_zl
         rts
-.mmr_z:
-        moveq   #24,d7
-.mmr_zl:
-        clr.b   (a3)+
-        clr.b   (a3)+
-        clr.b   (a3)+
-        clr.b   (a3)+
-        clr.b   (a3)+
-        dbra    d7,.mmr_zl
-        rts
-.mmr_sl:
-        moveq   #124,d7
-.mmr_sp:
+.mhr_sl:
+        add.w   d1,d1
+        addx.w  d3,d3
+        moveq   #62,d7                  ; 63 half-rate steps (2x paired loop-wrap!)
+.mhr_sp:
         cmp.w   d5,d2
-        blo.s   .mmr_ok
+        blo.s   .mhr_ok
         move.l  CH_LOOP_LEN(a1),d6
-        beq.s   .mmr_end
+        beq.s   .mhr_end
         sub.w   d5,d2
         movea.l CH_LOOP_PTR(a1),a0
         move.l  a0,CH_SAMP_PTR(a1)
         move.l  d6,d5
         move.l  d6,CH_SAMP_LEN(a1)
         cmp.w   d5,d2
-        blo.s   .mmr_ok
+        blo.s   .mhr_ok
         moveq   #0,d2
-.mmr_ok:
+.mhr_ok:
         move.b  (a0,d2.w),d4
         move.b  (a2,d4.w),(a3)+
         add.w   d1,d0
         addx.w  d3,d2
-        dbra    d7,.mmr_sp
+        dbra    d7,.mhr_sp
         move.w  d0,CH_POS_FRAC(a1)
         move.w  d2,CH_POS_INT(a1)
         rts
-.mmr_end:
+.mhr_end:
         clr.b   CH_ACTIVE(a1)
-.mmr_rm:
+.mhr_rm:
         clr.b   (a3)+
-        dbra    d7,.mmr_rm
+        dbra    d7,.mhr_rm
         rts
 
-; Ch 1 -> MIX_CENTER (add, exact 2x paired stepping: 62 pairs + 1 = 125!)
-mix_mono_add:
+; Ch 0 high-lead 1x replace (126 B -> a4 @ 12,517 Hz, notes >= C5)
+mix_ch0_1x_replace:
         bsr.w   get_vol_tbl
-        beq.w   .mma_rt
+        beq.w   .mc1_z
         movea.l CH_SAMP_PTR(a1),a0
         move.w  CH_POS_FRAC(a1),d0
         move.w  CH_STEP_FRAC(a1),d1
@@ -799,121 +901,180 @@ mix_mono_add:
 
         move.w  d3,d6
         addq.w  #1,d6
-        lsl.w   #7,d6                   ; 128 * (step_int + 1) >= 125 * step (saves 50-cyc mulu!)
+        lsl.w   #7,d6
         add.w   d2,d6
-        bcs.w   .mma_sl
+        bcs.w   .mc1_sl
         cmp.w   d5,d6
-        bhs.w   .mma_sl
+        bhs.w   .mc1_sl
 
-        add.w   d1,d1                   ; d1 = 2 * step_frac (X = carry)
-        addx.w  d3,d3                   ; d3 = 2 * step_int
-        moveq   #14,d7                  ; 15 x 4 = 60 pairs + 2 pairs + 1 = 125 samples!
-.mma_fl:
+        moveq   #20,d7                  ; 21 x 6 = 126 samples
+.mc1_fl:
         move.b  (a0,d2.w),d4
-        move.b  (a2,d4.w),d6
-        add.b   d6,(a3)+
-        add.b   d6,(a3)+
+        move.b  (a2,d4.w),(a3)+
         add.w   d1,d0
         addx.w  d3,d2
         move.b  (a0,d2.w),d4
-        move.b  (a2,d4.w),d6
-        add.b   d6,(a3)+
-        add.b   d6,(a3)+
+        move.b  (a2,d4.w),(a3)+
         add.w   d1,d0
         addx.w  d3,d2
         move.b  (a0,d2.w),d4
-        move.b  (a2,d4.w),d6
-        add.b   d6,(a3)+
-        add.b   d6,(a3)+
+        move.b  (a2,d4.w),(a3)+
         add.w   d1,d0
         addx.w  d3,d2
         move.b  (a0,d2.w),d4
-        move.b  (a2,d4.w),d6
-        add.b   d6,(a3)+
-        add.b   d6,(a3)+
-        add.w   d1,d0
-        addx.w  d3,d2
-        dbra    d7,.mma_fl
-        ; 2 remaining pairs (120..123)
-        move.b  (a0,d2.w),d4
-        move.b  (a2,d4.w),d6
-        add.b   d6,(a3)+
-        add.b   d6,(a3)+
+        move.b  (a2,d4.w),(a3)+
         add.w   d1,d0
         addx.w  d3,d2
         move.b  (a0,d2.w),d4
-        move.b  (a2,d4.w),d6
-        add.b   d6,(a3)+
-        add.b   d6,(a3)+
+        move.b  (a2,d4.w),(a3)+
         add.w   d1,d0
         addx.w  d3,d2
-        ; 125th sample (single step!)
         move.b  (a0,d2.w),d4
-        move.b  (a2,d4.w),d6
-        add.b   d6,(a3)+
-        move.w  CH_STEP_FRAC(a1),d1
-        move.w  CH_STEP_INT(a1),d3
+        move.b  (a2,d4.w),(a3)+
         add.w   d1,d0
         addx.w  d3,d2
+        dbra    d7,.mc1_fl
         move.w  d0,CH_POS_FRAC(a1)
         move.w  d2,CH_POS_INT(a1)
-.mma_rt:
         rts
-.mma_sl:
-        ; Fast 2x paired loop-wrap path (62 pairs + 1 = 125 samples -> 2x faster on loop boundaries!)
-        add.w   d1,d1                   ; d1 = 2 * step_frac
-        addx.w  d3,d3                   ; d3 = 2 * step_int
-        moveq   #61,d7                  ; 62 pairs (124 samples)
-.mma_sp:
+.mc1_z:
+        moveq   #20,d7                  ; 21 x 6 = 126 bytes
+.mc1_zl:
+        clr.b   (a3)+
+        clr.b   (a3)+
+        clr.b   (a3)+
+        clr.b   (a3)+
+        clr.b   (a3)+
+        clr.b   (a3)+
+        dbra    d7,.mc1_zl
+        rts
+.mc1_sl:
+        moveq   #125,d7                 ; 126 samples
+.mc1_sp:
         cmp.w   d5,d2
-        blo.s   .mma_ok
+        blo.s   .mc1_ok
         move.l  CH_LOOP_LEN(a1),d6
-        beq.s   .mma_end
+        beq.s   .mc1_end
         sub.w   d5,d2
         movea.l CH_LOOP_PTR(a1),a0
         move.l  a0,CH_SAMP_PTR(a1)
         move.l  d6,d5
         move.l  d6,CH_SAMP_LEN(a1)
         cmp.w   d5,d2
-        blo.s   .mma_ok
+        blo.s   .mc1_ok
         moveq   #0,d2
-.mma_ok:
+.mc1_ok:
+        move.b  (a0,d2.w),d4
+        move.b  (a2,d4.w),(a3)+
+        add.w   d1,d0
+        addx.w  d3,d2
+        dbra    d7,.mc1_sp
+        move.w  d0,CH_POS_FRAC(a1)
+        move.w  d2,CH_POS_INT(a1)
+        rts
+.mc1_end:
+        clr.b   CH_ACTIVE(a1)
+.mc1_rm:
+        clr.b   (a3)+
+        dbra    d7,.mc1_rm
+        rts
+
+; Half-rate add (63 B -> MIX_CENTER, representing 126 samples @ 12,517 Hz!)
+mix_half_add:
+        bsr.w   get_vol_tbl
+        beq.w   .mha_rt
+        movea.l CH_SAMP_PTR(a1),a0
+        move.w  CH_POS_FRAC(a1),d0
+        move.w  CH_STEP_FRAC(a1),d1
+        move.w  CH_POS_INT(a1),d2
+        move.w  CH_STEP_INT(a1),d3
+        move.l  CH_SAMP_LEN(a1),d5
+        moveq   #0,d4
+
+        move.w  d3,d6
+        addq.w  #1,d6
+        lsl.w   #7,d6                   ; 128 * (step_int + 1) >= 126 * step
+        add.w   d2,d6
+        bcs.w   .mha_sl
+        cmp.w   d5,d6
+        bhs.w   .mha_sl
+
+        add.w   d1,d1                   ; 2 * step_frac
+        addx.w  d3,d3                   ; 2 * step_int
+        moveq   #8,d7                   ; 9 x 7 = 63 bytes
+.mha_fl:
         move.b  (a0,d2.w),d4
         move.b  (a2,d4.w),d6
         add.b   d6,(a3)+
+        add.w   d1,d0
+        addx.w  d3,d2
+        move.b  (a0,d2.w),d4
+        move.b  (a2,d4.w),d6
         add.b   d6,(a3)+
         add.w   d1,d0
         addx.w  d3,d2
-        dbra    d7,.mma_sp
-        ; 125th sample (single step)
+        move.b  (a0,d2.w),d4
+        move.b  (a2,d4.w),d6
+        add.b   d6,(a3)+
+        add.w   d1,d0
+        addx.w  d3,d2
+        move.b  (a0,d2.w),d4
+        move.b  (a2,d4.w),d6
+        add.b   d6,(a3)+
+        add.w   d1,d0
+        addx.w  d3,d2
+        move.b  (a0,d2.w),d4
+        move.b  (a2,d4.w),d6
+        add.b   d6,(a3)+
+        add.w   d1,d0
+        addx.w  d3,d2
+        move.b  (a0,d2.w),d4
+        move.b  (a2,d4.w),d6
+        add.b   d6,(a3)+
+        add.w   d1,d0
+        addx.w  d3,d2
+        move.b  (a0,d2.w),d4
+        move.b  (a2,d4.w),d6
+        add.b   d6,(a3)+
+        add.w   d1,d0
+        addx.w  d3,d2
+        dbra    d7,.mha_fl
+        move.w  d0,CH_POS_FRAC(a1)
+        move.w  d2,CH_POS_INT(a1)
+.mha_rt:
+        rts
+.mha_sl:
+        add.w   d1,d1
+        addx.w  d3,d3
+        moveq   #62,d7                  ; 63 half-rate steps
+.mha_sp:
         cmp.w   d5,d2
-        blo.s   .mma_l1
+        blo.s   .mha_ok
         move.l  CH_LOOP_LEN(a1),d6
-        beq.s   .mma_end
+        beq.s   .mha_end
         sub.w   d5,d2
         movea.l CH_LOOP_PTR(a1),a0
         move.l  a0,CH_SAMP_PTR(a1)
         move.l  d6,d5
         move.l  d6,CH_SAMP_LEN(a1)
         cmp.w   d5,d2
-        blo.s   .mma_l1
+        blo.s   .mha_ok
         moveq   #0,d2
-.mma_l1:
+.mha_ok:
         move.b  (a0,d2.w),d4
         move.b  (a2,d4.w),d6
         add.b   d6,(a3)+
-        move.w  CH_STEP_FRAC(a1),d1
-        move.w  CH_STEP_INT(a1),d3
         add.w   d1,d0
         addx.w  d3,d2
+        dbra    d7,.mha_sp
         move.w  d0,CH_POS_FRAC(a1)
         move.w  d2,CH_POS_INT(a1)
         rts
-.mma_end:
+.mha_end:
         clr.b   CH_ACTIVE(a1)
         rts
 
-; Ch 4 (FM Drums) -> MIX_CENTER (ultra-fast 1:1 12,517 Hz add)
+; Ch 4 (FM Drums) -> a4 (ultra-fast 1:1 12,517 Hz add, 126 bytes)
 mix_mono_fast_add:
         tst.b   CH_ACTIVE(a1)
         beq.s   .mf_rt
@@ -924,9 +1085,9 @@ mix_mono_fast_add:
         ble.s   .mf_end
         movea.l CH_SAMP_PTR(a1),a0
         adda.w  d2,a0
-        cmpi.w  #125,d6
+        cmpi.w  #126,d6
         blo.s   .mf_sl
-        moveq   #24,d7
+        moveq   #20,d7                  ; 21 x 6 = 126 samples
 .mf_fl:
         move.b  (a0)+,d0
         add.b   d0,(a3)+
@@ -938,8 +1099,10 @@ mix_mono_fast_add:
         add.b   d0,(a3)+
         move.b  (a0)+,d0
         add.b   d0,(a3)+
+        move.b  (a0)+,d0
+        add.b   d0,(a3)+
         dbra    d7,.mf_fl
-        addi.w  #125,CH_POS_INT(a1)
+        addi.w  #126,CH_POS_INT(a1)
 .mf_rt:
         rts
 .mf_sl:
@@ -952,8 +1115,7 @@ mix_mono_fast_add:
         clr.b   CH_ACTIVE(a1)
         rts
 
-; Ch 5 (Dedicated 6,258.5 Hz ADPCM SFX) -> MIX_CENTER (2x paired w/ bvc clamp!)
-; Uses CH_POS_FRAC bit 0 as 0/1 half-sample phase toggle across 125-sample slots.
+; Ch 5 (Dedicated 6,258.5 Hz ADPCM SFX) -> a4 (exact 63 pairs = 126 B w/ bvc clamp!)
 mix_mono_sfx_clamp:
         tst.b   CH_ACTIVE(a1)
         beq.s   .ms_rt
@@ -961,17 +1123,13 @@ mix_mono_sfx_clamp:
         move.l  CH_SAMP_LEN(a1),d5
         move.l  d5,d6
         sub.w   d2,d6
-        ble.w   .ms_end
+        ble.s   .ms_end
         movea.l CH_SAMP_PTR(a1),a0
         adda.w  d2,a0
-        move.w  CH_POS_FRAC(a1),d4
-        andi.w  #1,d4
-        bne.s   .ms_fodd
-        ; Fast path phase 0: need >= 63 source bytes (62 pairs + 1st half of 63rd)
         cmpi.w  #63,d6
-        blo.w   .ms_sl
-        moveq   #61,d7
-.ms_f0l:
+        blo.s   .ms_sl
+        moveq   #62,d7                  ; 63 pairs = 126 bytes
+.ms_fl:
         move.b  (a0)+,d1
         move.b  d1,d0
         add.b   (a3),d0
@@ -984,65 +1142,30 @@ mix_mono_sfx_clamp:
         spl     d1
         eori.b  #$80,d1
 .ms_0b: move.b  d1,(a3)+
-        dbra    d7,.ms_f0l
-        ; 125th sample (1st half of byte [pos+62]; leave pos=pos+62, frac=1)
-        move.b  (a0),d0
-        add.b   (a3),d0
-        bvc.s   .ms_0c
-        spl     d0
-        eori.b  #$80,d0
-.ms_0c: move.b  d0,(a3)+
-        addi.w  #62,CH_POS_INT(a1)
-        move.w  #1,CH_POS_FRAC(a1)
+        dbra    d7,.ms_fl
+        addi.w  #63,CH_POS_INT(a1)
 .ms_rt:
         rts
-.ms_fodd:
-        ; Fast path phase 1: need >= 63 source bytes (2nd half of [pos] + 62 pairs)
-        cmpi.w  #63,d6
-        blo.s   .ms_sl
-        move.b  (a0)+,d0
-        add.b   (a3),d0
-        bvc.s   .ms_1c
-        spl     d0
-        eori.b  #$80,d0
-.ms_1c: move.b  d0,(a3)+
-        moveq   #61,d7
-.ms_f1l:
-        move.b  (a0)+,d1
-        move.b  d1,d0
-        add.b   (a3),d0
-        bvc.s   .ms_1a
-        spl     d0
-        eori.b  #$80,d0
-.ms_1a: move.b  d0,(a3)+
-        add.b   (a3),d1
-        bvc.s   .ms_1b
-        spl     d1
-        eori.b  #$80,d1
-.ms_1b: move.b  d1,(a3)+
-        dbra    d7,.ms_f1l
-        addi.w  #63,CH_POS_INT(a1)
-        clr.w   CH_POS_FRAC(a1)
-        rts
 .ms_sl:
-        moveq   #124,d7
+        moveq   #62,d7
 .ms_lp:
         cmp.w   d5,d2
         bhs.s   .ms_end
-        move.b  (a0),d0
+        move.b  (a0)+,d1
+        move.b  d1,d0
         add.b   (a3),d0
-        bvc.s   .ms_o2
+        bvc.s   .ms_sa
         spl     d0
         eori.b  #$80,d0
-.ms_o2: move.b  d0,(a3)+
-        eori.w  #1,d4
-        bne.s   .ms_nxt
-        addq.l  #1,a0
+.ms_sa: move.b  d0,(a3)+
+        add.b   (a3),d1
+        bvc.s   .ms_sb
+        spl     d1
+        eori.b  #$80,d1
+.ms_sb: move.b  d1,(a3)+
         addq.w  #1,d2
-.ms_nxt:
         dbra    d7,.ms_lp
         move.w  d2,CH_POS_INT(a1)
-        move.w  d4,CH_POS_FRAC(a1)
         rts
 .ms_end:
         clr.b   CH_ACTIVE(a1)

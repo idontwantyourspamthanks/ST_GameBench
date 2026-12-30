@@ -55,7 +55,7 @@ game_start_intro:
         bsr.w   render_draw_hud_overlay
         bsr.w   update_debug_block
         move.w  #1,split_active
-        bsr.w   ste_request_flip
+        jsr     ste_request_flip
         move.w  #1,sim_ticks
         tst.w   audio_ok
         beq.s   .gsi_ret
@@ -377,7 +377,7 @@ game_run_loop:
         bsr.w   render_draw_banner
         bsr.w   render_draw_hud_overlay
         bsr.w   update_debug_block
-        bsr.w   ste_request_flip
+        jsr     ste_request_flip
         bra.w   .main_lp
 
 .restart:
@@ -393,7 +393,7 @@ game_run_loop:
         moveq   #0,d0
         bsr.w   audio_play_song
 .bt_wt: bsr.w   update_debug_block
-        bsr.w   ste_wait_vbl
+        jsr     ste_wait_vbl
         bra.w   .main_lp
 
 .mode_title:
@@ -408,11 +408,11 @@ game_run_loop:
         bne.s   .go_play2p
         btst    #BTN_PUNCH,d1
         bne.s   .go_play2p
-        bsr.w   ste_wait_vbl
+        jsr     ste_wait_vbl
         bra.w   .main_lp
 .go_play:
         bsr.w   game_start_intro
-        bsr.w   ste_wait_vbl
+        jsr     ste_wait_vbl
         bra.w   .main_lp
 .go_play2p:
         bsr.w   game_start_intro
@@ -420,7 +420,7 @@ game_run_loop:
         beq.s   .gp2_w
         subq.w  #1,credits
         bsr.w   player_join_p2
-.gp2_w: bsr.w   ste_wait_vbl
+.gp2_w: jsr     ste_wait_vbl
         bra.w   .main_lp
 
 .mode_intro:
@@ -518,7 +518,7 @@ game_run_loop:
         bsr.w   render_flush_sprites
         bsr.w   render_draw_hud_overlay
         bsr.w   update_debug_block
-        bsr.w   ste_request_flip
+        jsr     ste_request_flip
         bra.w   .main_lp
 
 .mode_play:
@@ -530,7 +530,7 @@ game_run_loop:
         eori.w  #1,game_paused
 .np:    tst.w   game_paused
         beq.s   .not_paused
-        bsr.w   ste_wait_vbl
+        jsr     ste_wait_vbl
         bra.w   .main_lp
 .not_paused:
         ; Live mid-game 2P drop-in ('2' / JagB Option / Joy0 Fire) & 1P rejoin!
@@ -584,7 +584,7 @@ game_run_loop:
         tst.w   mission_time
         beq.s   .t_ok
         subq.w  #1,mission_time
-        move.b  #$ff,hud_dirty_flag
+        bset.b  #0,hud_dirty_flag       ; timer tick only dirties Top HUD!
 .t_ok:
         bsr.w   player_update_all
         bsr.w   wave_update

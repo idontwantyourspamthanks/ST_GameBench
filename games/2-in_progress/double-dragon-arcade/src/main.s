@@ -64,9 +64,12 @@ start:
         move.l  #2048,d0                ; 2000 B DMA ring
         bsr.w   alloc_mem
         move.l  d0,aud_ring_ptr
-        move.l  #3072,d0                ; 68k palette-remap scratch buffer (max sprite = 2,400 B)
+        move.l  #3072,d0                ; 68k palette-remap cache slot 0 (Jimmy)
         bsr.w   alloc_mem
         move.l  d0,spr_remap_ptr
+        move.l  #3072,d0                ; 68k palette-remap cache slot 1 (White Roper)
+        bsr.w   alloc_mem
+        move.l  d0,spr_remap2_ptr
 
         ; Store table pointers for render.s
         move.l  buf0_ptr(pc),buf_ptrs
@@ -421,7 +424,7 @@ top_wait_mid:   dc.b 0
 hud_bot_hmd:    dc.w 0
 hud_bot_lo:     dc.b 0
 tb_bot_blt_busy: dc.b 0
-hud_dirty_flag: dc.b 1
+hud_dirty_flag: dc.b $ff
                 even
 
 buf0_ptr:       dc.l 0
@@ -439,6 +442,9 @@ hud_save0_ptr:  dc.l 0
 hud_save1_ptr:  dc.l 0
 core_spr_ptr:   dc.l 0
 spr_remap_ptr:  dc.l 0
+spr_remap2_ptr: dc.l 0
+remap_jimmy_id: dc.w -1
+remap_wroper_id: dc.w -1
 m1_tiles_ptr:   dc.l 0
 m1_map_ptr:     dc.l 0
 m1_spr_ptr:     dc.l 0
