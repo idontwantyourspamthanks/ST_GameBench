@@ -258,8 +258,8 @@ def main() -> None:
         "dbg_block", "cur_mission", "game_mode", "banner_type", "banner_timer",
         "mission_time", "clear_tally_done", "end_timer", "cam_x", "cam_y",
         "wave_idx", "wave_active", "p1_x", "p1_y", "p1_z", "p1_hp", "p1_state",
-        "p1_weapon", "p1_on_ledge", "p1_elev", "p1_score", "p1_invuln", "p1_lives", "p2_active",
-        "p2_x", "p2_y", "p2_hp", "p2_invuln", "weapons", "enemies",
+        "p1_weapon", "p1_on_ledge", "p1_elev", "p1_climb_type", "p1_score", "p1_invuln", "p1_lives", "p2_active",
+        "p2_x", "p2_y", "p2_hp", "p2_invuln", "weapons", "enemies", "en_elev",
         "game_paused", "hitstop_frames", "credits", "hud_dirty_flag",
     ]
     for k in req:
@@ -535,6 +535,79 @@ def main() -> None:
         metrics["m2_girder3_top"] = {"p1_x": d_g3["p1_x"], "p1_y": d_g3["p1_y"], "elev": elev_g3}
         print(f"M2 GIRDER 3 TOP: {metrics['m2_girder3_top']}")
         assert elev_g3 >= 420, f"Billy did not jump +48px onto Red Girder 3 (Z=420)! elev={elev_g3}"
+
+        # 1i. Enemy walk-off gravity (Black Roper carrying crate walks off concrete block edge -> falls to street!)
+        with paused(h, S):
+            for i in range(4):
+                write_w(h, e0 + i * 48, 0)
+                write_w(h, w0 + i * 16, 0)
+            write_w(h, S("wave_active"), 1)
+            write_w(h, S("cam_x"), 0)
+            write_w(h, S("cam_y"), 344)
+            write_w(h, S("p1_x"), 118)
+            write_w(h, S("p1_y"), 490)
+            write_w(h, S("p1_z"), 0)
+            write_w(h, S("p1_elev"), 0)
+            write_w(h, S("p1_state"), 0)
+            write_w(h, S("p1_invuln"), 200)
+            write_w(h, e0 + 0, 1)
+            write_w(h, e0 + 2, 4)    # ETYPE_ROPER_BLK
+            write_w(h, e0 + 4, 224)  # on concrete block left edge
+            write_w(h, e0 + 6, 432)  # concrete block top (Z=304)
+            write_w(h, e0 + 8, 0)    # EN_Z=0
+            write_w(h, e0 + 12, 0)   # EN_VZ=0
+            write_w(h, e0 + 14, 72)
+            write_w(h, e0 + 18, 1)   # EST_WALK
+            write_w(h, e0 + 20, 1)   # facing left
+            write_w(h, e0 + 28, 200) # cooldown
+            write_w(h, e0 + 36, 5)   # WPN_CRATE
+            write_w(h, e0 + 46, 0)
+            write_w(h, S("en_elev"), 0)
+        time.sleep(1.3)
+        check_tos_crash(h, bd, syms, "step1i_enemy_drop")
+        ed_x = read_w(h, e0 + 4)
+        ed_y = read_w(h, e0 + 6)
+        ed_elev = read_w(h, S("en_elev"))
+        shot_01f = OUT / "01f_m2_enemy_drop.png"
+        h.shot(str(shot_01f))
+        metrics["m2_enemy_drop"] = {"en_x": ed_x, "en_y": ed_y, "en_elev": ed_elev}
+        print(f"M2 ENEMY DROP: {metrics['m2_enemy_drop']}")
+        assert ed_elev == 256 and ed_y >= 464, f"Crate-carrying enemy walked on air! {metrics['m2_enemy_drop']}"
+
+        # 1j. M2 green chain-link fence horizontal scoot (PR_TYPE=2 allows L/R while climbing!)
+        with paused(h, S):
+            for i in range(4):
+                write_w(h, e0 + i * 48, 0)
+            write_w(h, S("wave_active"), 0)
+            write_w(h, S("wave_idx"), 1)
+            write_w(h, S("cam_x"), 0)
+            write_w(h, S("cam_y"), 344)
+            write_w(h, S("p1_x"), 112)
+            write_w(h, S("p1_y"), 464)
+            write_w(h, S("p1_z"), 0)
+            write_w(h, S("p1_elev"), 0)
+            write_w(h, S("p1_weapon"), 0)
+            write_w(h, S("p1_state"), 0)
+            write_w(h, S("p1_invuln"), 0)
+        wait_frames(h, dbg_addr, 2)
+        key_down(h, "Up")
+        time.sleep(0.45)
+        key_up(h, "Up")
+        f_x0 = read_w(h, S("p1_x"))
+        f_st = read_w(h, S("p1_state"))
+        f_ct = read_w(h, S("p1_climb_type"))
+        key_down(h, "Right")
+        time.sleep(0.65)
+        key_up(h, "Right")
+        check_tos_crash(h, bd, syms, "step1j_fence_scoot")
+        f_x1 = read_w(h, S("p1_x"))
+        f_st1 = read_w(h, S("p1_state"))
+        shot_01g = OUT / "01g_m2_fence_scoot.png"
+        h.shot(str(shot_01g))
+        metrics["m2_fence_scoot"] = {"x0": f_x0, "x1": f_x1, "st0": f_st, "st1": f_st1, "ctype": f_ct}
+        print(f"M2 FENCE SCOOT: {metrics['m2_fence_scoot']}")
+        assert f_st == 15 and f_ct == 2, f"Billy did not grab M2 chain-link fence (type 2)! {metrics['m2_fence_scoot']}"
+        assert f_x1 >= f_x0 + 16, f"Billy could not scoot right on M2 fence! {metrics['m2_fence_scoot']}"
 
         # 2. 2D Scroll FPS + 6-frame stability burst on flat Middle Concrete Deck!
         with paused(h, S):

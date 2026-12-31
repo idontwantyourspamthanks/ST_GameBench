@@ -675,3 +675,4 @@ weapons:        ds.b MAX_WEAPONS*WP_SIZE
 door_saved_tiles: ds.w 16
 wall_saved_tiles: ds.w 24
 garage_saved_tiles: ds.w 30
+banner_mask_buf: ds.b 640               ; 1-plane transparent mask for 160x32 arcade text overlay

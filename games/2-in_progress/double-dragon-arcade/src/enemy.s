@@ -351,7 +351,7 @@ wave_update:
 
 wave_cam_locks:    dc.w 160, 440, 560, 960
 m2_wave_cam_locks: dc.w 120, 360, 560, 680
-m3_wave_cam_locks: dc.w 220, 760, 1340, 2120, 2560
+m3_wave_cam_locks: dc.w 120, 460, 800, 1640, 2120, 2560
 
 ; Mission 2 Industrial Factory Wave Director (ROM-authentic 21j-2-3.25 $65b1 + $653d Boss Jeff!)
 wave_update_m2:
@@ -486,7 +486,11 @@ wave_update_m2:
         move.w  #146,d2
         moveq   #0,d3
         bsr.w   enemy_spawn
-        move.w  #1,enemies+EN_ON_LEDGE  ; Jeff starts dramatically on Upper Roof!
+        move.w  #1,enemies+EN_ON_LEDGE  ; Jeff drops cleanly from above onto Upper Roof!
+        move.w  #68,enemies+EN_Z
+        move.w  #2,enemies+EN_VZ
+        move.w  #-1,enemies+EN_VX
+        move.w  #EST_JUMPKICK,enemies+EN_STATE
         move.w  #ETYPE_WILLIAMS,d0
         move.w  cam_x(pc),d1
         subi.w  #20,d1
@@ -524,7 +528,7 @@ wave_update_m2:
 .wm2_ret:
         rts
 
-; Mission 3 Woods, Broken Bridge, Steel Bridge & Cave Wave Director (21j-2-3.25 Waves 9..13!)
+; Mission 3 Woods, Broken Bridge, Steel Bridge & Cave Wave Director (21j-2-3.25 $6564-$669d, $66d2, $560d!)
 wave_update_m3:
         bsr.w   enemies_count_active
         move.w  d0,dbg_enemy_cnt
@@ -532,7 +536,7 @@ wave_update_m3:
         bne.w   .wm3_act
 
         move.w  wave_idx(pc),d0
-        cmpi.w  #5,d0
+        cmpi.w  #6,d0
         bge.w   .wm3_clr
         move.w  d0,d1
         add.w   d1,d1
@@ -544,29 +548,31 @@ wave_update_m3:
         move.w  d2,cam_lock_x
         move.w  #1,wave_active
         cmpi.w  #0,d0
-        beq.s   .m3_w0
+        beq.w   .m3_w0
         cmpi.w  #1,d0
-        beq.s   .m3_w1
+        beq.w   .m3_w1
         cmpi.w  #2,d0
         beq.w   .m3_w2
         cmpi.w  #3,d0
         beq.w   .m3_w3
-        bra.w   .m3_w4
+        cmpi.w  #4,d0
+        beq.w   .m3_w4
+        bra.w   .m3_w5
 
-.m3_w0: ; Wave 0 (Factory Exit / Woods Entry): Williams + Linda (whip) + Williams (+1 Roper 2P)
+.m3_w0: ; Wave 0 ($65db, Forest Start): Williams + 2x Black Roper (+1 Williams 2P)
         move.w  #ETYPE_WILLIAMS,d0
         move.w  cam_x(pc),d1
-        addi.w  #336,d1
+        addi.w  #332,d1
         move.w  #224,d2
         moveq   #0,d3
         bsr.w   enemy_spawn
-        move.w  #ETYPE_LINDA,d0
+        move.w  #ETYPE_ROPER_BLK,d0
         move.w  cam_x(pc),d1
         addi.w  #356,d1
-        move.w  #246,d2
+        move.w  #244,d2
         moveq   #1,d3
         bsr.w   enemy_spawn
-        move.w  #ETYPE_WILLIAMS,d0
+        move.w  #ETYPE_ROPER_BLK,d0
         move.w  cam_x(pc),d1
         subi.w  #20,d1
         move.w  #232,d2
@@ -576,95 +582,102 @@ wave_update_m3:
         beq.s   .m3w0r
         tst.w   p2_active
         beq.s   .m3w0r
-        move.w  #ETYPE_ROPER,d0
+        move.w  #ETYPE_WILLIAMS,d0
         move.w  cam_x(pc),d1
         subi.w  #32,d1
-        move.w  #248,d2
+        move.w  #216,d2
         moveq   #3,d3
         bsr.w   enemy_spawn
 .m3w0r: rts
 
-.m3_w1: ; Wave 1 (Broken Wooden Bridge over River): Roper + 2x Williams (+1 Williams 2P)
-        move.w  #ETYPE_ROPER,d0
+.m3_w1: ; Wave 1 ($65fa, Woods Ridge Ambush): Black Roper + 2x Williams dropping from upper ridge!
+        move.w  #ETYPE_ROPER_BLK,d0
         move.w  cam_x(pc),d1
-        addi.w  #332,d1
-        move.w  #210,d2
+        addi.w  #336,d1
+        move.w  #224,d2
         moveq   #0,d3
         bsr.w   enemy_spawn
         move.w  #ETYPE_WILLIAMS,d0
-        move.w  cam_x(pc),d1
-        subi.w  #20,d1
-        move.w  #218,d2
+        move.w  #560,d1
+        move.w  #204,d2
         moveq   #1,d3
         bsr.w   enemy_spawn
+        move.w  #76,enemies+EN_SIZE+EN_Z
+        move.w  #2,enemies+EN_SIZE+EN_VZ
+        move.w  #0,enemies+EN_SIZE+EN_VX
+        move.w  #EST_JUMPKICK,enemies+EN_SIZE+EN_STATE
         move.w  #ETYPE_WILLIAMS,d0
-        move.w  cam_x(pc),d1
-        addi.w  #352,d1
-        move.w  #224,d2
+        move.w  #651,d1
+        move.w  #208,d2
         moveq   #2,d3
         bsr.w   enemy_spawn
+        move.w  #84,enemies+(EN_SIZE*2)+EN_Z
+        move.w  #2,enemies+(EN_SIZE*2)+EN_VZ
+        move.w  #-1,enemies+(EN_SIZE*2)+EN_VX
+        move.w  #EST_JUMPKICK,enemies+(EN_SIZE*2)+EN_STATE
         tst.w   p1_active
         beq.s   .m3w1r
         tst.w   p2_active
         beq.s   .m3w1r
         move.w  #ETYPE_WILLIAMS,d0
         move.w  cam_x(pc),d1
-        subi.w  #32,d1
-        move.w  #206,d2
+        subi.w  #20,d1
+        move.w  #236,d2
         moveq   #3,d3
         bsr.w   enemy_spawn
 .m3w1r: rts
 
-.m3_w2: ; Wave 2 (Forest Clearing Twin Abobo Ambush!): Green Abobo + Bald Tan Abobo + Williams (+1 Roper 2P)
+.m3_w2: ; Wave 2 ($0ce0 + $6623, Broken Wooden Bridge): Green Abobo + Bald Tan Abobo + Williams (Knife!)
         moveq   #SFX_BOSS_SHOUT,d0
         bsr.w   audio_play_sfx_idx
         move.w  #ETYPE_ABOBO_GRN,d0
         move.w  cam_x(pc),d1
-        addi.w  #330,d1
-        move.w  #220,d2
+        addi.w  #336,d1
+        move.w  #224,d2
         moveq   #0,d3
         bsr.w   enemy_spawn
         move.w  #ETYPE_ABOBO,d0
         move.w  cam_x(pc),d1
-        subi.w  #20,d1
-        move.w  #238,d2
+        subi.w  #24,d1
+        move.w  #232,d2
         moveq   #1,d3
         bsr.w   enemy_spawn
         move.w  #ETYPE_WILLIAMS,d0
         move.w  cam_x(pc),d1
-        addi.w  #350,d1
-        move.w  #246,d2
+        addi.w  #356,d1
+        move.w  #214,d2
         moveq   #2,d3
         bsr.w   enemy_spawn
+        move.w  #WPN_KNIFE,enemies+(EN_SIZE*2)+EN_WEAPON
         tst.w   p1_active
         beq.s   .m3w2r
         tst.w   p2_active
         beq.s   .m3w2r
-        move.w  #ETYPE_ROPER,d0
+        move.w  #ETYPE_WILLIAMS,d0
         move.w  cam_x(pc),d1
         subi.w  #32,d1
-        move.w  #214,d2
+        move.w  #220,d2
         moveq   #3,d3
         bsr.w   enemy_spawn
 .m3w2r: rts
 
-.m3_w3: ; Wave 3 (Steel Suspension Bridge!): 2x Green Abobo + Williams (+1 Black Roper 2P)
-        move.w  #ETYPE_ABOBO_GRN,d0
+.m3_w3: ; Wave 3 ($0fa0 + $664c, Mid-Woods / Pre-Steel Bridge): Twin Bald Tan Abobo + Williams
+        move.w  #ETYPE_ABOBO,d0
         move.w  cam_x(pc),d1
-        addi.w  #328,d1
-        move.w  #316,d2
+        addi.w  #332,d1
+        move.w  #224,d2
         moveq   #0,d3
         bsr.w   enemy_spawn
-        move.w  #ETYPE_ABOBO_GRN,d0
+        move.w  #ETYPE_ABOBO,d0
         move.w  cam_x(pc),d1
-        subi.w  #20,d1
-        move.w  #334,d2
+        addi.w  #358,d1
+        move.w  #242,d2
         moveq   #1,d3
         bsr.w   enemy_spawn
         move.w  #ETYPE_WILLIAMS,d0
         move.w  cam_x(pc),d1
-        addi.w  #352,d1
-        move.w  #306,d2
+        subi.w  #20,d1
+        move.w  #232,d2
         moveq   #2,d3
         bsr.w   enemy_spawn
         tst.w   p1_active
@@ -674,45 +687,82 @@ wave_update_m3:
         move.w  #ETYPE_ROPER_BLK,d0
         move.w  cam_x(pc),d1
         subi.w  #32,d1
-        move.w  #326,d2
+        move.w  #218,d2
         moveq   #3,d3
         bsr.w   enemy_spawn
 .m3w3r: rts
 
-.m3_w4: ; Wave 4 (CAVE ENTRANCE BOSS — Green Abobo + Sub-Boss Jeff + Boss Theme Song 3!)
-        moveq   #3,d0                   ; Song 3 = Boss Theme
-        bsr.w   audio_play_song
-        moveq   #SFX_BOSS_SHOUT,d0
-        bsr.w   audio_play_sfx_idx
-        move.w  #ETYPE_ABOBO_GRN,d0
-        move.w  #2720,d1
-        move.w  #114,d2
+.m3_w4: ; Wave 4 ($666b, Steel Suspension Bridge!): 2x Jeff + Williams (+1 Black Roper 2P)
+        move.w  #ETYPE_JEFF,d0
+        move.w  cam_x(pc),d1
+        addi.w  #332,d1
+        move.w  #316,d2
         moveq   #0,d3
         bsr.w   enemy_spawn
-        move.w  #1,enemies+EN_ON_LEDGE  ; Guarding the dark cave doorway!
         move.w  #ETYPE_JEFF,d0
-        move.w  #2640,d1
-        move.w  #114,d2
-        moveq   #1,d3
-        bsr.w   enemy_spawn
-        move.w  #1,enemies+EN_SIZE+EN_ON_LEDGE
-        move.w  #ETYPE_ROPER,d0
         move.w  cam_x(pc),d1
         subi.w  #20,d1
-        move.w  #320,d2
+        move.w  #332,d2
+        moveq   #1,d3
+        bsr.w   enemy_spawn
+        move.w  #ETYPE_WILLIAMS,d0
+        move.w  cam_x(pc),d1
+        addi.w  #356,d1
+        move.w  #308,d2
         moveq   #2,d3
         bsr.w   enemy_spawn
         tst.w   p1_active
         beq.s   .m3w4r
         tst.w   p2_active
         beq.s   .m3w4r
-        move.w  #ETYPE_WILLIAMS,d0
+        move.w  #ETYPE_ROPER_BLK,d0
         move.w  cam_x(pc),d1
-        addi.w  #300,d1
-        move.w  #330,d2
+        subi.w  #32,d1
+        move.w  #324,d2
         moveq   #3,d3
         bsr.w   enemy_spawn
 .m3w4r: rts
+
+.m3_w5: ; Wave 5 ($666b + $560d, CAVE BOSS): Super Green Abobo (HP 128) + Jeff emerging from stone cave doorway!
+        moveq   #3,d0                   ; Song 3 = Boss Theme
+        bsr.w   audio_play_song
+        moveq   #SFX_BOSS_SHOUT,d0
+        bsr.w   audio_play_sfx_idx
+        move.w  #ETYPE_ABOBO_GRN,d0
+        move.w  #2744,d1
+        move.w  #74,d2
+        moveq   #0,d3
+        bsr.w   enemy_spawn
+        move.w  #128,enemies+EN_HP
+        move.w  #128,enemies+EN_MAX_HP
+        move.w  #1,enemies+EN_ON_LEDGE
+        move.w  #EST_DOOR_EXIT,enemies+EN_STATE
+        move.w  #14,enemies+EN_TIMER
+        move.w  #ETYPE_JEFF,d0
+        move.w  #2684,d1
+        move.w  #74,d2
+        moveq   #1,d3
+        bsr.w   enemy_spawn
+        move.w  #1,enemies+EN_SIZE+EN_ON_LEDGE
+        move.w  #EST_DOOR_EXIT,enemies+EN_SIZE+EN_STATE
+        move.w  #6,enemies+EN_SIZE+EN_TIMER
+        move.w  #ETYPE_WILLIAMS,d0
+        move.w  cam_x(pc),d1
+        subi.w  #20,d1
+        move.w  #320,d2
+        moveq   #2,d3
+        bsr.w   enemy_spawn
+        tst.w   p1_active
+        beq.s   .m3w5r
+        tst.w   p2_active
+        beq.s   .m3w5r
+        move.w  #ETYPE_ROPER_BLK,d0
+        move.w  cam_x(pc),d1
+        subi.w  #32,d1
+        move.w  #328,d2
+        moveq   #3,d3
+        bsr.w   enemy_spawn
+.m3w5r: rts
 
 .wm3_act:
         tst.w   d0
@@ -720,7 +770,7 @@ wave_update_m3:
         clr.w   wave_active
         addq.w  #1,wave_idx
         move.b  #$ff,hud_dirty_flag
-        cmpi.w  #5,wave_idx
+        cmpi.w  #6,wave_idx
         blt.s   .wm3_ret
 .wm3_clr:
         move.w  #MODE_CLEAR,game_mode
@@ -1021,7 +1071,7 @@ eu_climb:
         clr.w   EN_TIMER(a0)
         bra.w   eu_nxt
 
-; Emerging straight south out of doorway (M1 Screen 4 or M2 Middle Deck!)
+; Emerging straight south out of doorway (M1 Screen 4, M2 Middle Deck, or M3 Cave!)
 eu_door_exit:
         addq.w  #1,EN_TIMER(a0)
         cmpi.w  #11,EN_TIMER(a0)        ; wait inside dark doorway while doors swing HALF -> OPEN!
@@ -1032,9 +1082,19 @@ eu_door_exit:
         tst.w   cur_mission
         beq.s   .ede_c
         move.w  #310,d0
+        cmpi.w  #1,cur_mission
+        beq.s   .ede_c
+        move.w  #114,d0                 ; M3 stone cave doorway terrace
 .ede_c: cmp.w   EN_Y(a0),d0
         bgt.w   eu_nxt
-        move.w  #EST_WALK,EN_STATE(a0)
+        lea     en_elev,a3
+        clr.w   (a3,d7.w)
+        lea     en_prev_y,a3
+        clr.w   (a3,d7.w)
+        cmpi.w  #2,cur_mission
+        bne.s   .ede_w
+        move.w  #1,EN_ON_LEDGE(a0)
+.ede_w: move.w  #EST_WALK,EN_STATE(a0)
         clr.w   EN_TIMER(a0)
         bra.w   eu_nxt
 
@@ -1094,6 +1154,13 @@ eu_walk:
         cmpi.w  #ETYPE_ROPER_BLK,d0
         bne.s   .ew_same
 .ew_can_cl1:
+        ; Arcade 21j-1.26 $8d9d-$8daa: never climb holding heavy prop (barrel/crate/boulder)!
+        cmpi.w  #WPN_BARREL,EN_WEAPON(a0)
+        beq.w   .ew_same
+        cmpi.w  #WPN_CRATE,EN_WEAPON(a0)
+        beq.w   .ew_same
+        cmpi.w  #WPN_BOULDER,EN_WEAPON(a0)
+        beq.w   .ew_same
         cmpi.w  #1,cur_mission
         beq.s   .ew_m2lad
         cmpi.w  #2,cur_mission
@@ -1284,11 +1351,22 @@ eu_walk:
         move.w  2(a7),d0
         bra.s   .ew_wb
 .ew_nrv:
+        ; Off-screen walk-in guard: skip walk-off gravity & pit KO until enemy enters [0, map_w_px)!
+        tst.w   d0
+        bmi.s   .ew_gnd
+        cmp.w   map_w_px(pc),d0
+        bge.s   .ew_gnd
         ; Fell below pit_z_min -> pit KO!
         cmp.w   12(a4),d2
         ble.s   .ew_pko
         tst.w   col3d_grounded
-        beq.s   .ew_wb
+        bne.s   .ew_gnd
+        ; Walked off a ledge with EN_Z==0/EN_VZ==0 -> immediately initiate gravity fall (no air-walking!)
+        tst.w   EN_VZ(a0)
+        bne.s   .ew_wb
+        move.w  #-1,EN_VZ(a0)
+        bra.s   .ew_wb
+.ew_gnd:
         clr.w   EN_VZ(a0)
         ; Blocked by a step wall while chasing a higher player -> hop up onto block/girder!
         move.w  col3d_wall(pc),d3
@@ -1323,6 +1401,12 @@ eu_walk:
         cmpi.w  #ETYPE_ROPER_BLK,d0
         bne.w   .ew_wpn
 .ew_can_cl2:
+        cmpi.w  #WPN_BARREL,EN_WEAPON(a0)
+        beq.w   .ew_wpn
+        cmpi.w  #WPN_CRATE,EN_WEAPON(a0)
+        beq.w   .ew_wpn
+        cmpi.w  #WPN_BOULDER,EN_WEAPON(a0)
+        beq.w   .ew_wpn
         cmpi.w  #1,cur_mission
         beq.s   .ew_lc_m2
         cmpi.w  #2,cur_mission

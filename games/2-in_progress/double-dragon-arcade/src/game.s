@@ -520,6 +520,7 @@ game_run_loop:
         addq.w  #1,end_timer
         cmpi.w  #MODE_CLEAR,d0
         bne.w   .es_go
+        bsr.w   clear_autowalk_all
         tst.w   clear_tally_done
         bne.w   .es_ctd
         ; Live arcade time-bonus tally: every 2 ticks decrement TIME, +50 score to active brother(s)!
@@ -542,12 +543,23 @@ game_run_loop:
         bsr.w   audio_play_sfx_idx
         bra.w   .es_nxt
 .es_fin_b:
+        ; Authentic arcade mission clear bonus (21j-4.23 $62a6-$62ba: 3000 / 5000 / 8000!)
+        move.l  #3000,d1
+        cmpi.w  #1,cur_mission
+        beq.s   .es_fb2
+        cmpi.w  #2,cur_mission
+        bne.s   .es_fbgo
+        move.l  #8000,d1
+        bra.s   .es_fbgo
+.es_fb2:
+        move.l  #5000,d1
+.es_fbgo:
         tst.w   p1_active
         beq.s   .es_b2
-        addi.l  #3000,p1_score          ; arcade "BONUS POINT 3000!!"
+        add.l   d1,p1_score
 .es_b2: tst.w   p2_active
         beq.s   .es_bd
-        addi.l  #3000,p2_score
+        add.l   d1,p2_score
 .es_bd: move.w  #1,clear_tally_done
         clr.w   end_timer               ; fresh grace delay before restart/auto-title
         move.b  #$ff,hud_dirty_flag
@@ -571,11 +583,11 @@ game_run_loop:
         bge.w   .back_to_title
         bra.s   .es_nxt
 .cl_m2t:
-        cmpi.w  #180,end_timer
+        cmpi.w  #90,end_timer
         bge.w   .go_mission2
         bra.s   .es_nxt
 .cl_m3t:
-        cmpi.w  #180,end_timer
+        cmpi.w  #90,end_timer
         bge.w   .go_mission3
         bra.s   .es_nxt
 .clear_next:
@@ -1148,7 +1160,7 @@ game_run_loop:
 .no_go_c3:
         cmpi.w  #2,cur_mission
         bne.s   .no_go
-        cmpi.w  #5,wave_idx
+        cmpi.w  #6,wave_idx
         bge.s   .no_go
 .no_go_ok:
         btst    #4,dbg_frame_cnt+3
@@ -1173,13 +1185,82 @@ game_run_loop:
         jsr     render_draw_hud_overlay
 
         ; Mirror state to 'DDARDBG0' debug block for automated inspection
-        bsr.s   update_debug_block
+        bsr.w   update_debug_block
 
         ; Request atomic VBL buffer flip (programs HW_SCR before VBL -> zero tear!)
         jsr     ste_request_flip
         bra.w   .main_lp
 
 .exit_game:
+        rts
+
+; Arcade mission-clear exit auto-walk choreography (21j-1.26 $b2bf-$b340)
+clear_autowalk_all:
+        tst.w   p1_active
+        beq.s   .caw_p2
+        bsr.s   .caw_one
+.caw_p2:
+        tst.w   p2_active
+        beq.s   .caw_ret
+        bsr.w   player_swap_ctx
+        bsr.s   .caw_one
+        bsr.w   player_swap_ctx
+.caw_ret:
+        rts
+.caw_one:
+        clr.w   p1_z
+        clr.w   p1_vz
+        cmpi.w  #1,cur_mission
+        beq.s   .caw_m2
+        cmpi.w  #2,cur_mission
+        beq.s   .caw_m3
+        ; M1: walk right off courtyard toward factory gate
+        move.w  cam_x(pc),d0
+        addi.w  #304,d0
+        cmp.w   p1_x(pc),d0
+        ble.w   .caw_idle
+        clr.w   p1_facing
+        addq.w  #1,p1_x
+        move.w  #PST_WALK,p1_state
+        addq.w  #1,p1_anim
+        rts
+.caw_m2:
+        ; M2: walk right on upper roof toward factory exit
+        cmpi.w  #870,p1_x
+        bge.w   .caw_idle
+        clr.w   p1_facing
+        addq.w  #1,p1_x
+        move.w  #PST_WALK,p1_state
+        addq.w  #1,p1_anim
+        rts
+.caw_m3:
+        ; M3: steer to cave doorway X=2740, then walk north into cave (Y<=78)
+        move.w  p1_x(pc),d0
+        subi.w  #2740,d0
+        cmpi.w  #2,d0
+        bgt.s   .caw_m3l
+        cmpi.w  #-2,d0
+        blt.s   .caw_m3r
+        cmpi.w  #78,p1_y
+        ble.s   .caw_idle
+        subq.w  #1,p1_y
+        move.w  #PST_WALK,p1_state
+        addq.w  #1,p1_anim
+        rts
+.caw_m3l:
+        move.w  #1,p1_facing
+        subq.w  #1,p1_x
+        move.w  #PST_WALK,p1_state
+        addq.w  #1,p1_anim
+        rts
+.caw_m3r:
+        clr.w   p1_facing
+        addq.w  #1,p1_x
+        move.w  #PST_WALK,p1_state
+        addq.w  #1,p1_anim
+        rts
+.caw_idle:
+        move.w  #PST_IDLE,p1_state
         rts
 
 update_debug_block:

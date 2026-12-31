@@ -2764,48 +2764,28 @@ str_over:    dc.b    "GAME OVER - FIRE",0
 str_bn_m1:   dc.b    "MISSION  1",0
 str_bn_m2:   dc.b    "MISSION  2",0
 str_bn_m3:   dc.b    "MISSION  3",0
-str_bn_rdy:  dc.b    "GET READY!",0
-str_bn_bon:  dc.b    "BONUS POINT 3000",0
-str_bn_tbon: dc.b    "TIME BONUS",0
+str_bn_bon:  dc.b    "BONUS POINT",0
+str_bn_b1:   dc.b    "3000!!",0
+str_bn_b2:   dc.b    "5000!!",0
+str_bn_b3:   dc.b    "8000!!",0
 str_bn_go:   dc.b    "GAME  OVER",0
 str_bn_sc:   dc.b    "SCORE",0
-str_bn_prs:  dc.b    "PRESS START/FIRE",0
              even
 
-; Render centered 160x32 opaque framed arcade banner (BANNER_MISSION1 / CLEAR / GAMEOVER)
-; Automatically saves bg onto dstack0/1 so render_restore_dirty restores cleanly next frame!
+; Render centered 160x32 transparent arcade text overlay (21j-4.23 $6263-$62ba)
+; No framed popup box — crisp drop-shadow text floats straight over the live stage!
 render_draw_banner:
         move.w  banner_type(pc),d0
         beq.w   .rdb_ret
         movem.l d0-d5/a0-a1/a4,-(a7)
 
-        ; 1. Clear 2,560 B banner buffer (solid black interior, color 0)
+        ; 1. Clear 2,560 B banner buffer (color 0 = transparent!)
         movea.l banner_buf_ptr(pc),a0
         move.w  #(BANNER_BYTES/4)-1,d1
 .rdb_c: clr.l   (a0)+
         dbra    d1,.rdb_c
 
-        ; 2. Crisp 1-px white border (color 2 -> plane 1 = byte offset +2 in each 8B word group)
-        movea.l banner_buf_ptr(pc),a0
-        moveq   #9,d1
-.rdb_t: move.w  #$ffff,2(a0)            ; top border (y=0)
-        addq.l  #8,a0
-        dbra    d1,.rdb_t
-        movea.l banner_buf_ptr(pc),a0
-        adda.w  #31*80,a0
-        moveq   #9,d1
-.rdb_b: move.w  #$ffff,2(a0)            ; bottom border (y=31)
-        addq.l  #8,a0
-        dbra    d1,.rdb_b
-        movea.l banner_buf_ptr(pc),a0
-        adda.w  #80,a0
-        moveq   #29,d1
-.rdb_s: move.w  #$8000,2(a0)            ; left border
-        move.w  #$0001,74(a0)           ; right border (9*8+2)
-        lea     80(a0),a0
-        dbra    d1,.rdb_s
-
-        ; 3. Draw text using shared 8x8 arcade font with row_stride=80!
+        ; 2. Draw text using shared 8x8 arcade font with row_stride=80 (auto 1-px black drop shadow!)
         move.l  banner_buf_ptr(pc),hud_cur_ptr
         move.w  #80,hud_row_stride
 
@@ -2824,94 +2804,66 @@ render_draw_banner:
         lea     str_bn_m1(pc),a0
 .rdb_mgo:
         moveq   #5,d1
-        moveq   #6,d2
+        moveq   #12,d2
         moveq   #8,d3                   ; gold
-        bsr.w   hud_draw_str
-        lea     str_bn_rdy(pc),a0
-        moveq   #5,d1
-        moveq   #18,d2
-        moveq   #2,d3                   ; white
         bsr.w   hud_draw_str
         bra.w   .rdb_blit
 
 .rdb_cl:
         cmpi.w  #BANNER_CLEAR,d0
         bne.s   .rdb_go
-        lea     str_clear(pc),a0
-        cmpi.w  #1,cur_mission
-        beq.s   .rdb_c2
-        cmpi.w  #2,cur_mission
-        bne.s   .rdb_ct
-        lea     str_clear3(pc),a0
-        bra.s   .rdb_ct
-.rdb_c2:
-        lea     str_clear2(pc),a0
-.rdb_ct:
-        moveq   #2,d1
-        moveq   #3,d2
-        moveq   #14,d3                  ; green
-        bsr.w   hud_draw_str
         lea     str_bn_bon(pc),a0
-        moveq   #2,d1
-        moveq   #12,d2
-        moveq   #8,d3                   ; gold
+        moveq   #4,d1
+        moveq   #4,d2
+        moveq   #8,d3                   ; gold "BONUS POINT"
         bsr.w   hud_draw_str
-        tst.w   clear_tally_done
-        bne.s   .rdb_cp
-        lea     str_bn_tbon(pc),a0
-        moveq   #3,d1
-        moveq   #21,d2
-        moveq   #2,d3
-        bsr.w   hud_draw_str
-        moveq   #0,d0
-        move.w  mission_time(pc),d0
-        moveq   #14,d1
-        moveq   #21,d2
-        moveq   #13,d3                  ; cyan time remaining
-        moveq   #2,d4
-        bsr.w   hud_draw_num
-        bra.s   .rdb_blit
-.rdb_cp:
-        lea     str_bn_prs(pc),a0
-        moveq   #2,d1
-        moveq   #21,d2
-        moveq   #13,d3
+        lea     str_bn_b1(pc),a0        ; M1 = "3000!!"
+        cmpi.w  #1,cur_mission
+        beq.s   .rdb_cb2
+        cmpi.w  #2,cur_mission
+        bne.s   .rdb_cbgo
+        lea     str_bn_b3(pc),a0        ; M3 = "8000!!"
+        bra.s   .rdb_cbgo
+.rdb_cb2:
+        lea     str_bn_b2(pc),a0        ; M2 = "5000!!"
+.rdb_cbgo:
+        moveq   #7,d1
+        moveq   #18,d2
+        moveq   #2,d3                   ; white
         bsr.w   hud_draw_str
         bra.s   .rdb_blit
 
 .rdb_go:
         lea     str_bn_go(pc),a0
         moveq   #5,d1
-        moveq   #3,d2
+        moveq   #4,d2
         moveq   #9,d3                   ; crimson
         bsr.w   hud_draw_str
         lea     str_bn_sc(pc),a0
-        moveq   #4,d1
-        moveq   #12,d2
+        moveq   #2,d1
+        moveq   #18,d2
         moveq   #2,d3
         bsr.w   hud_draw_str
         move.l  p1_score(pc),d0
-        moveq   #10,d1
-        moveq   #12,d2
+        moveq   #9,d1
+        moveq   #18,d2
         moveq   #2,d3
         moveq   #6,d4
         bsr.w   hud_draw_num
-        lea     str_bn_prs(pc),a0
-        moveq   #2,d1
-        moveq   #21,d2
-        moveq   #8,d3
-        bsr.w   hud_draw_str
 
 .rdb_blit:
         move.w  #160,hud_row_stride
+        movea.l banner_buf_ptr(pc),a0
+        lea     banner_mask_buf,a1
+        bsr.w   hud_build_strip_mask    ; 320 word groups (10x32) -> 1-plane transparent mask!
         moveq   #80,d0                  ; centered X on 320px playfield
-        moveq   #76,d1                  ; centered Y on 200px playfield
+        moveq   #72,d1                  ; centered Y on 200px playfield
         moveq   #BANNER_W_WORDS,d2
         moveq   #BANNER_H,d3
         moveq   #BANNER_W_WORDS,d4
         moveq   #$000f,d5
         movea.l banner_buf_ptr(pc),a0
-        suba.l  a4,a4                   ; opaque (ZERO mask pass, <=176 words/slice!)
+        lea     banner_mask_buf,a4      ; transparent blit — only text + drop shadow!
         bsr.w   draw_raw_masked
         movem.l (a7)+,d0-d5/a0-a1/a4
 .rdb_ret:

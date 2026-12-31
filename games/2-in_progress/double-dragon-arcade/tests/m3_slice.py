@@ -454,7 +454,7 @@ def main() -> None:
             for i in range(4):
                 write_w(h, S("weapons") + i * 16, 0)
             write_w(h, S("wave_active"), 0)
-            write_w(h, S("wave_idx"), 2)
+            write_w(h, S("wave_idx"), 3)   # keep bridge jump test clear of Wave 2 (lock 800)
             write_w(h, S("cam_x"), 860)
             write_w(h, S("cam_y"), 96)
             write_w(h, S("p1_x"), 992)
@@ -477,11 +477,12 @@ def main() -> None:
         p1_after_jump = read_w(h, S("p1_x"))
         lives_after_jump = read_w(h, S("p1_lives"))
 
-        # Grounded walk into broken bridge gap -> should trigger player_pit_fall & decrement life!
+        # Grounded walk into broken bridge gap (left bridge ends at x=1002) -> should trigger player_pit_fall & decrement life!
         with paused(h, S):
-            write_w(h, S("p1_x"), 1010)
+            write_w(h, S("p1_x"), 994)
             write_w(h, S("p1_y"), 214)
             write_w(h, S("p1_z"), 0)
+            write_w(h, S("p1_elev"), 0)
             write_w(h, S("p1_state"), 0)
             write_w(h, S("p1_lives"), 3)
             write_b(h, S("hud_dirty_flag"), 0xFF)
@@ -565,7 +566,35 @@ def main() -> None:
         assert e0_gap_act == 0, f"Enemy in broken bridge gap did not get pit-KO'd! active={e0_gap_act}"
         assert e1_hp_after < 80, f"Thrown WPN_BOULDER did not damage enemy! hp={e1_hp_after}"
 
-        # 4. Wave 2 Twin Abobo Ambush (Green Abobo SPR_REMAP_GABOBO vs Bald Tan Abobo!)
+        # 4. Wave 1 Ridge Ambush + Wave 2 Twin Abobo Ambush (Green Abobo vs Bald Tan Abobo!)
+        with paused(h, S):
+            for i in range(4):
+                write_w(h, S("enemies") + i * 48, 0)
+            for i in range(4):
+                write_w(h, S("weapons") + i * 16, 0)
+            write_w(h, S("wave_active"), 0)
+            write_w(h, S("wave_idx"), 1)
+            write_w(h, S("cam_x"), 460)
+            write_w(h, S("cam_y"), 96)
+            write_w(h, S("p1_x"), 520)
+            write_w(h, S("p1_y"), 228)
+            write_w(h, S("p1_z"), 0)
+            write_w(h, S("p1_elev"), 0)
+            write_w(h, S("p1_state"), 0)
+            write_w(h, S("p1_invuln"), 200)
+        dl = time.monotonic() + 2.0
+        while time.monotonic() < dl:
+            check_tos_crash(h, bd, syms, "step4_ridge_wait")
+            if read_dbg(h, dbg_addr)["enemy_cnt"] >= 3:
+                break
+            time.sleep(0.08)
+        time.sleep(0.25)
+        w1_e1_st = read_w(h, e1 + 18)
+        w1_e1_z = read_w(h, e1 + 8)
+        print(f"M3 WAVE 1 RIDGE AMBUSH: cnt={read_dbg(h, dbg_addr)['enemy_cnt']} e1_st={w1_e1_st} e1_z={w1_e1_z}")
+        assert read_dbg(h, dbg_addr)["enemy_cnt"] >= 3, "Wave 1 ridge ambush did not spawn 3 enemies!"
+
+        # Now verify Wave 2 Twin Abobo Ambush (Green Abobo SPR_REMAP_GABOBO vs Bald Tan Abobo!)
         with paused(h, S):
             for i in range(4):
                 write_w(h, S("enemies") + i * 48, 0)
@@ -621,6 +650,30 @@ def main() -> None:
             for i in range(4):
                 write_w(h, S("weapons") + i * 16, 0)
             write_w(h, S("wave_active"), 0)
+            write_w(h, S("wave_idx"), 4)
+            write_w(h, S("credits"), 2)
+            write_w(h, S("cam_x"), 2120)
+            write_w(h, S("cam_y"), 168)
+            write_w(h, S("p1_x"), 2210)
+            write_w(h, S("p1_y"), 320)
+            write_w(h, S("p1_z"), 0)
+            write_w(h, S("p1_state"), 0)
+            write_w(h, S("p1_on_ledge"), 0)
+            write_w(h, S("p1_invuln"), 200)
+        dl = time.monotonic() + 2.0
+        while time.monotonic() < dl:
+            check_tos_crash(h, bd, syms, "step5_w4_jeff_wait")
+            if read_dbg(h, dbg_addr)["enemy_cnt"] >= 3:
+                break
+            time.sleep(0.08)
+        sbr_e0_t = read_w(h, e0 + 2)
+        sbr_e1_t = read_w(h, e1 + 2)
+        print(f"M3 STEEL BRIDGE WAVE 4: e0_type={sbr_e0_t} e1_type={sbr_e1_t}")
+        assert sbr_e0_t == ETYPE_JEFF and sbr_e1_t == ETYPE_JEFF, f"Expected 2x Jeff (6) on steel bridge Wave 4, got {sbr_e0_t},{sbr_e1_t}"
+        with paused(h, S):
+            for i in range(4):
+                write_w(h, S("enemies") + i * 48, 0)
+            write_w(h, S("wave_active"), 1)
             write_w(h, S("wave_idx"), 4)
             write_w(h, S("credits"), 2)
             write_w(h, S("cam_x"), 2120)
@@ -694,6 +747,7 @@ def main() -> None:
             write_w(h, S("p2_active"), 0)
             write_b(h, S("hud_dirty_flag"), 0xFF)
             write_w(h, S("wave_active"), 0)
+            write_w(h, S("wave_idx"), 5)   # keep cliff climb clear of Wave 4!
             write_w(h, S("p1_x"), 2504)
             write_w(h, S("p1_y"), 300)
             write_w(h, S("p1_z"), 0)
@@ -712,19 +766,20 @@ def main() -> None:
         print(f"M3 CLIFF CLIMB: {metrics['cliff_climb']}")
         assert d_lad["p1_y"] < 270, f"Billy did not climb M3 cliff ladder! y={d_lad['p1_y']}"
 
-        # 7. Wave 4 Cave Entrance Boss (ETYPE_ABOBO_GRN + ETYPE_JEFF, Song 3) -> MISSION 3 CLEAR!
+        # 7. Wave 5 Cave Entrance Boss (Super Green Abobo HP=128 + Sub-Boss Jeff emerging from cave doorway, Song 3) -> MISSION 3 CLEAR!
         with paused(h, S):
             for i in range(4):
                 write_w(h, S("enemies") + i * 48, 0)
             for i in range(4):
                 write_w(h, S("weapons") + i * 16, 0)
             write_w(h, S("wave_active"), 0)
-            write_w(h, S("wave_idx"), 4)
+            write_w(h, S("wave_idx"), 5)
             write_w(h, S("cam_x"), 2560)
             write_w(h, S("cam_y"), 60)
             write_w(h, S("p1_x"), 2680)
             write_w(h, S("p1_y"), 114)
             write_w(h, S("p1_z"), 0)
+            write_w(h, S("p1_elev"), 0)
             write_w(h, S("p1_on_ledge"), 1)
             write_w(h, S("p1_state"), 0)
             write_w(h, S("p1_hp"), 100)
@@ -738,7 +793,10 @@ def main() -> None:
             if d_bs["enemy_cnt"] >= 2 and d_bs["dma_song"] == 3:
                 break
             time.sleep(0.1)
-        wait_frames(h, dbg_addr, 4)
+        b0_init_st = read_w(h, e0 + 18)
+        b0_max_hp = read_w(h, e0 + 16)
+        b1_init_st = read_w(h, e1 + 18)
+        time.sleep(1.1)   # let bosses emerge south out of the dark stone cave doorway!
         check_tos_crash(h, bd, syms, "step7_cave_boss")
         b0_type = read_w(h, e0 + 2)
         b1_type = read_w(h, e1 + 2)
@@ -747,12 +805,17 @@ def main() -> None:
         metrics["cave_boss"] = {
             "e0_type": b0_type,
             "e1_type": b1_type,
+            "e0_max_hp": b0_max_hp,
+            "e0_init_st": b0_init_st,
+            "e1_init_st": b1_init_st,
             "song": d_bs["dma_song"],
             "enemy_cnt": d_bs["enemy_cnt"],
         }
         print(f"M3 CAVE BOSS: {metrics['cave_boss']}")
         assert b0_type == ETYPE_ABOBO_GRN, f"Expected Cave Boss Green Abobo (7), got {b0_type}"
+        assert b0_max_hp == 128, f"Expected Super Green Abobo Boss HP=128, got {b0_max_hp}"
         assert b1_type == ETYPE_JEFF, f"Expected Cave Sub-Boss Jeff (6), got {b1_type}"
+        assert b0_init_st == 12 or b1_init_st == 12, f"Expected cave doorway exit (EST_DOOR_EXIT=12), got {b0_init_st},{b1_init_st}"
         assert d_bs["dma_song"] == 3, f"Expected Boss Theme song 3, got {d_bs['dma_song']}"
 
         # Defeat all Wave 4 enemies -> verify "MISSION 3 CLEAR!" & Song 2 fanfare!

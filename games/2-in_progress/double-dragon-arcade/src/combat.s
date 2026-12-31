@@ -487,17 +487,28 @@ pu_idle_walk:
 .mv_cldn:
         ; Climb DOWN trigger (PR_TYPE=15 top-of-ladder strip)
         btst    #DIR_DOWN,d2
-        beq.s   .mv_gnd
+        beq.w   .mv_gnd
         tst.w   col3d_top_climb
-        beq.s   .mv_gnd
+        beq.w   .mv_gnd
         cmpi.w  #WPN_BARREL,p1_weapon
-        beq.s   .mv_gnd
+        beq.w   .mv_gnd
         cmpi.w  #WPN_CRATE,p1_weapon
-        beq.s   .mv_gnd
+        beq.w   .mv_gnd
         cmpi.w  #WPN_BOULDER,p1_weapon
-        beq.s   .mv_gnd
+        beq.w   .mv_gnd
         move.w  p1_elev(pc),p1_climb_top
-        move.w  #1,p1_climb_type
+        moveq   #1,d0                   ; default = ladder
+        cmpi.w  #1,cur_mission
+        bne.s   .mvd_m3
+        cmpi.w  #220,p1_x
+        bge.s   .mvd_t
+        moveq   #2,d0                   ; M2 green chain-link fence (PR_TYPE=2)
+        bra.s   .mvd_t
+.mvd_m3:
+        cmpi.w  #2,cur_mission
+        bne.s   .mvd_t
+        moveq   #3,d0                   ; M3 cliff (PR_TYPE=3)
+.mvd_t: move.w  d0,p1_climb_type
         subq.w  #4,p1_elev
         addq.w  #4,p1_y
         move.w  p1_y(pc),p1_prev_y
@@ -877,7 +888,34 @@ pu_climb:
         clr.w   p1_timer
         bra.w   pu_done
 .pc_nj: move.b  p1_dir(pc),d2
-        btst    #DIR_UP,d2
+        ; Authentic arcade horizontal scoot on M2 fence (type 2) & M3 cliff (type 3)
+        ; (21j-1.26 $8dbb-$8dd0: ladders type 1 lock X; fence/cliff allow L/R!)
+        move.w  p1_climb_type(pc),d0
+        cmpi.w  #2,d0
+        beq.s   .pc_sc_f
+        cmpi.w  #3,d0
+        bne.s   .pc_up
+        move.w  #2484,d3                ; M3 cliff prism $6b82 [2480, 2528)
+        move.w  #2524,d4
+        bra.s   .pc_sc
+.pc_sc_f:
+        move.w  #68,d3                  ; M2 fence prism $5726 [64, 192)
+        move.w  #188,d4
+.pc_sc: btst    #DIR_LEFT,d2
+        beq.s   .pc_scr
+        cmp.w   p1_x(pc),d3
+        bge.s   .pc_up
+        subq.w  #1,p1_x
+        addq.w  #1,p1_anim
+        bra.s   .pc_up
+.pc_scr:
+        btst    #DIR_RIGHT,d2
+        beq.s   .pc_up
+        cmp.w   p1_x(pc),d4
+        ble.s   .pc_up
+        addq.w  #1,p1_x
+        addq.w  #1,p1_anim
+.pc_up: btst    #DIR_UP,d2
         beq.s   .pc_dn
         addq.w  #1,p1_elev
         subq.w  #1,p1_y
@@ -1057,6 +1095,13 @@ player_pit_fall:
         bge.s   .ppf_m3x
         move.w  d1,d0
 .ppf_m3x:
+        ; Keep M3 broken bridge gap respawns (960..1080) safely on the left wooden bridge!
+        cmpi.w  #960,d0
+        blt.s   .ppf_m3s
+        cmpi.w  #1080,d0
+        bgt.s   .ppf_m3s
+        move.w  #970,d0
+.ppf_m3s:
         move.w  d0,p1_x
         move.w  #212,p1_y
         cmpi.w  #1800,d0
