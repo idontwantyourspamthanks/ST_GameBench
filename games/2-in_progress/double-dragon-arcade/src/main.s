@@ -340,6 +340,10 @@ fn_m2_tiles: dc.b "DATA\M2_TILES.BIN",0
 fn_m2_map:   dc.b "DATA\M2_MAP.BIN",0
 fn_m2_spr:   dc.b "DATA\M2_SPR.BIN",0
 fn_m2_pal:   dc.b "DATA\M2_PAL.BIN",0
+fn_m3_tiles: dc.b "DATA\M3_TILES.BIN",0
+fn_m3_map:   dc.b "DATA\M3_MAP.BIN",0
+fn_m3_spr:   dc.b "DATA\M3_SPR.BIN",0
+fn_m3_pal:   dc.b "DATA\M3_PAL.BIN",0
 fn_title:    dc.b "DATA\TITLE.BIN",0
 fn_mus:      dc.b "DATA\ARC_MUS.BIN",0
 fn_sfx:      dc.b "DATA\ARC_SFX.BIN",0
@@ -347,6 +351,7 @@ fn_sfx:      dc.b "DATA\ARC_SFX.BIN",0
 mission_tbl:
         dc.l    fn_tiles,fn_map,fn_spr,fn_pal               ; Mission 0 = Mission 1
         dc.l    fn_m2_tiles,fn_m2_map,fn_m2_spr,fn_m2_pal   ; Mission 1 = Mission 2
+        dc.l    fn_m3_tiles,fn_m3_map,fn_m3_spr,fn_m3_pal   ; Mission 2 = Mission 3
 
 ; Fixed debug block (scanned by tests/m1_slice.py via 'DDARDBG0')
 dbg_block:
@@ -585,6 +590,10 @@ p1_weapon_uses: dc.w 0                  ; +58
 p1_lives:       dc.w 2                  ; +60
 p1_hit_id:      dc.w -1                 ; +62
 p1_score:       dc.l 0                  ; +64
+p1_elev:        dc.w 0                  ; +68 (3D ground elevation Z)
+p1_prev_y:      dc.w 0                  ; +70 (last synced p1_y for auto-infer)
+p1_climb_top:   dc.w 0                  ; +72 (target top Z while climbing)
+p1_climb_type:  dc.w 0                  ; +74 (1=ladder, 2=fence, 3=cliff)
 p1_block_end:
 
 p2_block_start:
@@ -624,6 +633,10 @@ p2_weapon_uses: dc.w 0                  ; +58
 p2_lives:       dc.w 0                  ; +60
 p2_hit_id:      dc.w -1                 ; +62
 p2_score:       dc.l 0                  ; +64
+p2_elev:        dc.w 0                  ; +68
+p2_prev_y:      dc.w 0                  ; +70
+p2_climb_top:   dc.w 0                  ; +72
+p2_climb_type:  dc.w 0                  ; +74
 p2_block_end:
 
 door_anim_timer: dc.w 0
@@ -644,6 +657,8 @@ spark_timer:    dc.w 0
         include "combat.s"
         include "enemy.s"
         include "game.s"
+        include "col3d.s"
+        include "col3d_data.inc"
 
                 bss
 dstack0:        ds.b DIRTY_MAX*12
@@ -652,6 +667,8 @@ hud_dstack0:    ds.b 16*12
 hud_dstack1:    ds.b 16*12
 sprq_buf:       ds.b SPRQ_MAX*8
 enemies:        ds.b MAX_ENEMIES*EN_SIZE
+en_elev:        ds.w MAX_ENEMIES        ; 3D ground elevation Z per enemy slot
+en_prev_y:      ds.w MAX_ENEMIES        ; last synced EN_Y per enemy slot
 en_seek_wpn:    ds.w MAX_ENEMIES        ; target weapons[] slot during AI Mode 3 (-1=none)
 en_target:      ds.w MAX_ENEMIES        ; target player id (0=Billy, 1=Jimmy)
 weapons:        ds.b MAX_WEAPONS*WP_SIZE

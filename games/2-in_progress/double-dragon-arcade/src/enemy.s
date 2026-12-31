@@ -68,6 +68,14 @@ enemy_spawn:
         addi.w  #90,d4
         move.w  d4,EN_AI_TIMER(a0)
         clr.w   EN_ON_LEDGE(a0)
+        movem.l d4/a1,-(a7)
+        move.w  d3,d4
+        add.w   d4,d4
+        lea     en_elev,a1
+        clr.w   (a1,d4.w)
+        lea     en_prev_y,a1
+        clr.w   (a1,d4.w)
+        movem.l (a7)+,d4/a1
         ; Give Linda a whip ONLY if no whip is currently held by Billy/Jimmy or on the ground!
         cmpi.w  #ETYPE_LINDA,d0
         bne.s   .es_hp
@@ -116,8 +124,12 @@ enemy_spawn:
         move.w  #135,d4                 ; Black Mohawk Abobo (Mission 1 Courtyard Boss!)
         bra.s   .hp_st
 .hp5:   cmpi.w  #ETYPE_JEFF,d0
-        bne.s   .hp_st
+        bne.s   .hp6
         move.w  #150,d4                 ; Jeff (Mission 2 Industrial Factory Boss!)
+        bra.s   .hp_st
+.hp6:   cmpi.w  #ETYPE_ABOBO_GRN,d0
+        bne.s   .hp_st
+        move.w  #140,d4                 ; Green Abobo (Mission 3 Woods & Cave Boss!)
 .hp_st: move.w  d4,EN_HP(a0)
         move.w  d4,EN_MAX_HP(a0)
 .es_ret:
@@ -139,10 +151,12 @@ enemies_count_active:
         movem.l (a7)+,d1/a0
         rts
 
-; Mission-dispatched Wave Director (Mission 1 & Mission 2!)
+; Mission-dispatched Wave Director (Mission 1, Mission 2 & Mission 3!)
 wave_update:
-        tst.w   cur_mission
-        bne.w   wave_update_m2
+        cmpi.w  #1,cur_mission
+        beq.w   wave_update_m2
+        cmpi.w  #2,cur_mission
+        beq.w   wave_update_m3
         bsr.s   enemies_count_active
         move.w  d0,dbg_enemy_cnt
         tst.w   wave_active
@@ -337,6 +351,7 @@ wave_update:
 
 wave_cam_locks:    dc.w 160, 440, 560, 960
 m2_wave_cam_locks: dc.w 120, 360, 560, 680
+m3_wave_cam_locks: dc.w 220, 760, 1340, 2120, 2560
 
 ; Mission 2 Industrial Factory Wave Director (ROM-authentic 21j-2-3.25 $65b1 + $653d Boss Jeff!)
 wave_update_m2:
@@ -368,20 +383,20 @@ wave_update_m2:
 .m2_w0: ; Wave 0 (Green Fence & Concrete Block): Linda (whip!) + Black Roper + Williams (+1 Williams 2P)
         move.w  #ETYPE_LINDA,d0
         move.w  cam_x(pc),d1
-        addi.w  #336,d1
-        move.w  #476,d2
+        addi.w  #340,d1
+        move.w  #396,d2
         moveq   #0,d3
         bsr.w   enemy_spawn
         move.w  #ETYPE_ROPER_BLK,d0
         move.w  cam_x(pc),d1
-        addi.w  #356,d1
-        move.w  #510,d2
+        addi.w  #360,d1
+        move.w  #412,d2
         moveq   #1,d3
         bsr.w   enemy_spawn
         move.w  #ETYPE_WILLIAMS,d0
         move.w  cam_x(pc),d1
         subi.w  #20,d1
-        move.w  #494,d2
+        move.w  #492,d2
         moveq   #2,d3
         bsr.w   enemy_spawn
         tst.w   p1_active
@@ -391,7 +406,7 @@ wave_update_m2:
         move.w  #ETYPE_WILLIAMS,d0
         move.w  cam_x(pc),d1
         subi.w  #32,d1
-        move.w  #520,d2
+        move.w  #516,d2
         moveq   #3,d3
         bsr.w   enemy_spawn
 .m2w0r: rts
@@ -468,7 +483,7 @@ wave_update_m2:
         bsr.w   audio_play_sfx_idx
         move.w  #ETYPE_JEFF,d0
         move.w  #844,d1
-        move.w  #166,d2
+        move.w  #146,d2
         moveq   #0,d3
         bsr.w   enemy_spawn
         move.w  #1,enemies+EN_ON_LEDGE  ; Jeff starts dramatically on Upper Roof!
@@ -507,6 +522,215 @@ wave_update_m2:
         moveq   #2,d0                   ; Song 2 = Mission Complete Fanfare!
         bsr.w   audio_play_song
 .wm2_ret:
+        rts
+
+; Mission 3 Woods, Broken Bridge, Steel Bridge & Cave Wave Director (21j-2-3.25 Waves 9..13!)
+wave_update_m3:
+        bsr.w   enemies_count_active
+        move.w  d0,dbg_enemy_cnt
+        tst.w   wave_active
+        bne.w   .wm3_act
+
+        move.w  wave_idx(pc),d0
+        cmpi.w  #5,d0
+        bge.w   .wm3_clr
+        move.w  d0,d1
+        add.w   d1,d1
+        lea     m3_wave_cam_locks(pc),a0
+        move.w  (a0,d1.w),d2
+        cmp.w   cam_x(pc),d2
+        bgt.w   .wm3_ret
+
+        move.w  d2,cam_lock_x
+        move.w  #1,wave_active
+        cmpi.w  #0,d0
+        beq.s   .m3_w0
+        cmpi.w  #1,d0
+        beq.s   .m3_w1
+        cmpi.w  #2,d0
+        beq.w   .m3_w2
+        cmpi.w  #3,d0
+        beq.w   .m3_w3
+        bra.w   .m3_w4
+
+.m3_w0: ; Wave 0 (Factory Exit / Woods Entry): Williams + Linda (whip) + Williams (+1 Roper 2P)
+        move.w  #ETYPE_WILLIAMS,d0
+        move.w  cam_x(pc),d1
+        addi.w  #336,d1
+        move.w  #224,d2
+        moveq   #0,d3
+        bsr.w   enemy_spawn
+        move.w  #ETYPE_LINDA,d0
+        move.w  cam_x(pc),d1
+        addi.w  #356,d1
+        move.w  #246,d2
+        moveq   #1,d3
+        bsr.w   enemy_spawn
+        move.w  #ETYPE_WILLIAMS,d0
+        move.w  cam_x(pc),d1
+        subi.w  #20,d1
+        move.w  #232,d2
+        moveq   #2,d3
+        bsr.w   enemy_spawn
+        tst.w   p1_active
+        beq.s   .m3w0r
+        tst.w   p2_active
+        beq.s   .m3w0r
+        move.w  #ETYPE_ROPER,d0
+        move.w  cam_x(pc),d1
+        subi.w  #32,d1
+        move.w  #248,d2
+        moveq   #3,d3
+        bsr.w   enemy_spawn
+.m3w0r: rts
+
+.m3_w1: ; Wave 1 (Broken Wooden Bridge over River): Roper + 2x Williams (+1 Williams 2P)
+        move.w  #ETYPE_ROPER,d0
+        move.w  cam_x(pc),d1
+        addi.w  #332,d1
+        move.w  #210,d2
+        moveq   #0,d3
+        bsr.w   enemy_spawn
+        move.w  #ETYPE_WILLIAMS,d0
+        move.w  cam_x(pc),d1
+        subi.w  #20,d1
+        move.w  #218,d2
+        moveq   #1,d3
+        bsr.w   enemy_spawn
+        move.w  #ETYPE_WILLIAMS,d0
+        move.w  cam_x(pc),d1
+        addi.w  #352,d1
+        move.w  #224,d2
+        moveq   #2,d3
+        bsr.w   enemy_spawn
+        tst.w   p1_active
+        beq.s   .m3w1r
+        tst.w   p2_active
+        beq.s   .m3w1r
+        move.w  #ETYPE_WILLIAMS,d0
+        move.w  cam_x(pc),d1
+        subi.w  #32,d1
+        move.w  #206,d2
+        moveq   #3,d3
+        bsr.w   enemy_spawn
+.m3w1r: rts
+
+.m3_w2: ; Wave 2 (Forest Clearing Twin Abobo Ambush!): Green Abobo + Bald Tan Abobo + Williams (+1 Roper 2P)
+        moveq   #SFX_BOSS_SHOUT,d0
+        bsr.w   audio_play_sfx_idx
+        move.w  #ETYPE_ABOBO_GRN,d0
+        move.w  cam_x(pc),d1
+        addi.w  #330,d1
+        move.w  #220,d2
+        moveq   #0,d3
+        bsr.w   enemy_spawn
+        move.w  #ETYPE_ABOBO,d0
+        move.w  cam_x(pc),d1
+        subi.w  #20,d1
+        move.w  #238,d2
+        moveq   #1,d3
+        bsr.w   enemy_spawn
+        move.w  #ETYPE_WILLIAMS,d0
+        move.w  cam_x(pc),d1
+        addi.w  #350,d1
+        move.w  #246,d2
+        moveq   #2,d3
+        bsr.w   enemy_spawn
+        tst.w   p1_active
+        beq.s   .m3w2r
+        tst.w   p2_active
+        beq.s   .m3w2r
+        move.w  #ETYPE_ROPER,d0
+        move.w  cam_x(pc),d1
+        subi.w  #32,d1
+        move.w  #214,d2
+        moveq   #3,d3
+        bsr.w   enemy_spawn
+.m3w2r: rts
+
+.m3_w3: ; Wave 3 (Steel Suspension Bridge!): 2x Green Abobo + Williams (+1 Black Roper 2P)
+        move.w  #ETYPE_ABOBO_GRN,d0
+        move.w  cam_x(pc),d1
+        addi.w  #328,d1
+        move.w  #316,d2
+        moveq   #0,d3
+        bsr.w   enemy_spawn
+        move.w  #ETYPE_ABOBO_GRN,d0
+        move.w  cam_x(pc),d1
+        subi.w  #20,d1
+        move.w  #334,d2
+        moveq   #1,d3
+        bsr.w   enemy_spawn
+        move.w  #ETYPE_WILLIAMS,d0
+        move.w  cam_x(pc),d1
+        addi.w  #352,d1
+        move.w  #306,d2
+        moveq   #2,d3
+        bsr.w   enemy_spawn
+        tst.w   p1_active
+        beq.s   .m3w3r
+        tst.w   p2_active
+        beq.s   .m3w3r
+        move.w  #ETYPE_ROPER_BLK,d0
+        move.w  cam_x(pc),d1
+        subi.w  #32,d1
+        move.w  #326,d2
+        moveq   #3,d3
+        bsr.w   enemy_spawn
+.m3w3r: rts
+
+.m3_w4: ; Wave 4 (CAVE ENTRANCE BOSS — Green Abobo + Sub-Boss Jeff + Boss Theme Song 3!)
+        moveq   #3,d0                   ; Song 3 = Boss Theme
+        bsr.w   audio_play_song
+        moveq   #SFX_BOSS_SHOUT,d0
+        bsr.w   audio_play_sfx_idx
+        move.w  #ETYPE_ABOBO_GRN,d0
+        move.w  #2720,d1
+        move.w  #114,d2
+        moveq   #0,d3
+        bsr.w   enemy_spawn
+        move.w  #1,enemies+EN_ON_LEDGE  ; Guarding the dark cave doorway!
+        move.w  #ETYPE_JEFF,d0
+        move.w  #2640,d1
+        move.w  #114,d2
+        moveq   #1,d3
+        bsr.w   enemy_spawn
+        move.w  #1,enemies+EN_SIZE+EN_ON_LEDGE
+        move.w  #ETYPE_ROPER,d0
+        move.w  cam_x(pc),d1
+        subi.w  #20,d1
+        move.w  #320,d2
+        moveq   #2,d3
+        bsr.w   enemy_spawn
+        tst.w   p1_active
+        beq.s   .m3w4r
+        tst.w   p2_active
+        beq.s   .m3w4r
+        move.w  #ETYPE_WILLIAMS,d0
+        move.w  cam_x(pc),d1
+        addi.w  #300,d1
+        move.w  #330,d2
+        moveq   #3,d3
+        bsr.w   enemy_spawn
+.m3w4r: rts
+
+.wm3_act:
+        tst.w   d0
+        bne.s   .wm3_ret
+        clr.w   wave_active
+        addq.w  #1,wave_idx
+        move.b  #$ff,hud_dirty_flag
+        cmpi.w  #5,wave_idx
+        blt.s   .wm3_ret
+.wm3_clr:
+        move.w  #MODE_CLEAR,game_mode
+        move.w  #BANNER_CLEAR,banner_type
+        clr.w   end_timer
+        clr.w   clear_tally_done
+        move.b  #$ff,hud_dirty_flag
+        moveq   #2,d0                   ; Song 2 = Mission Complete Fanfare!
+        bsr.w   audio_play_song
+.wm3_ret:
         rts
 
 ; Exact 1987 arcade enemy weapon scanner (21j-1.26 $b9c0 + 21j-2-3.25_b1 $519c + $526c allow-list!)
@@ -571,10 +795,12 @@ enemies_scan_weapons:
         beq.s   .al_rp
         cmpi.w  #ETYPE_LINDA,d3
         beq.s   .al_ln
-        ; Abobo / Black Abobo: WPN_BARREL / WPN_CRATE only
+        ; Abobo / Black Abobo / Green Abobo: WPN_BARREL / WPN_CRATE / WPN_BOULDER only
         cmpi.w  #WPN_BARREL,d2
         beq.s   .sw_take
         cmpi.w  #WPN_CRATE,d2
+        beq.s   .sw_take
+        cmpi.w  #WPN_BOULDER,d2
         beq.s   .sw_take
         bra.s   .sw_en
 .al_wl: cmpi.w  #WPN_BAT,d2
@@ -587,6 +813,8 @@ enemies_scan_weapons:
 .al_rp: cmpi.w  #WPN_BARREL,d2
         beq.s   .sw_take
         cmpi.w  #WPN_CRATE,d2
+        beq.s   .sw_take
+        cmpi.w  #WPN_BOULDER,d2
         beq.s   .sw_take
         cmpi.w  #WPN_BAT,d2
         beq.s   .sw_take
@@ -771,6 +999,10 @@ eu_climb:
         cmp.w   EN_Y(a0),d0
         blt.w   eu_nxt
         move.w  d0,EN_Y(a0)
+        lea     en_elev,a3
+        clr.w   (a3,d7.w)
+        lea     en_prev_y,a3
+        clr.w   (a3,d7.w)
         move.w  #1,EN_ON_LEDGE(a0)
         move.w  #EST_WALK,EN_STATE(a0)
         clr.w   EN_TIMER(a0)
@@ -780,6 +1012,10 @@ eu_climb:
         cmp.w   EN_Y(a0),d0
         bgt.w   eu_nxt
         move.w  d0,EN_Y(a0)
+        lea     en_elev,a3
+        clr.w   (a3,d7.w)
+        lea     en_prev_y,a3
+        clr.w   (a3,d7.w)
         clr.w   EN_ON_LEDGE(a0)
         move.w  #EST_WALK,EN_STATE(a0)
         clr.w   EN_TIMER(a0)
@@ -832,8 +1068,11 @@ eu_walk:
         cmp.w   p1_on_ledge(pc),d0
         beq.w   .ew_same
         move.w  EN_TYPE(a0),d0
+        cmpi.w  #ETYPE_ABOBO_GRN,d0
+        beq.s   .ew_drop_j
         cmpi.w  #ETYPE_JEFF,d0
         bne.s   .ew_ncj
+.ew_drop_j:
         tst.w   EN_ON_LEDGE(a0)
         beq.s   .ew_ncj
         addq.w  #1,EN_TIMER(a0)
@@ -841,7 +1080,7 @@ eu_walk:
         blo.w   .ew_same
         clr.w   EN_ON_LEDGE(a0)
         clr.w   EN_TIMER(a0)
-        move.w  #M2_LEDGE_EXIT_Y,d0
+        bsr.w   get_ledge_exit_y
         sub.w   EN_Y(a0),d0
         move.w  d0,EN_Z(a0)
         move.w  #M2_LEDGE_EXIT_Y,EN_Y(a0)
@@ -855,8 +1094,10 @@ eu_walk:
         cmpi.w  #ETYPE_ROPER_BLK,d0
         bne.s   .ew_same
 .ew_can_cl1:
-        tst.w   cur_mission
-        bne.s   .ew_m2lad
+        cmpi.w  #1,cur_mission
+        beq.s   .ew_m2lad
+        cmpi.w  #2,cur_mission
+        beq.s   .ew_m3lad
         ; Mission 1: Pick nearest ladder (LAD1_X=523 vs LAD2_X=777, midpoint=650)
         move.w  #LAD1_X,d0
         cmpi.w  #650,EN_X(a0)
@@ -875,6 +1116,13 @@ eu_walk:
         beq.s   .ew_go_mv
         move.w  #172,d1
         bra.s   .ew_go_mv
+.ew_m3lad:
+        move.w  #M3_LAD_X,d0
+        move.w  #302,d1
+        tst.w   EN_ON_LEDGE(a0)
+        beq.s   .ew_go_mv
+        move.w  #150,d1
+        bra.s   .ew_go_mv
 .ew_same:
         ; Target flanking point (Linda w/ whip holds 44 px spacing to exploit reach!)
         moveq   #30,d3
@@ -890,6 +1138,9 @@ eu_walk:
 .ew_r:  add.w   d3,d0
 .ew_t:  move.w  p1_y(pc),d1
 .ew_go_mv:
+        ; Save pre-move EN_X/EN_Y on stack for 3D prism wall/pit revert!
+        move.w  EN_X(a0),-(a7)
+        move.w  EN_Y(a0),-(a7)
         ; Per-archetype 8.8 fixed-point arcade walk speed (slower when carrying heavy oil drum!)
         addq.w  #1,EN_ANIM(a0)
         move.w  EN_TYPE(a0),d4
@@ -897,6 +1148,8 @@ eu_walk:
         cmpi.w  #WPN_BARREL,EN_WEAPON(a0)
         beq.s   .ew_hsp1
         cmpi.w  #WPN_CRATE,EN_WEAPON(a0)
+        beq.s   .ew_hsp1
+        cmpi.w  #WPN_BOULDER,EN_WEAPON(a0)
         bne.s   .ew_spx
 .ew_hsp1:
         move.w  #$00b0,d5
@@ -921,6 +1174,8 @@ eu_walk:
         cmpi.w  #WPN_BARREL,EN_WEAPON(a0)
         beq.s   .ew_hsp2
         cmpi.w  #WPN_CRATE,EN_WEAPON(a0)
+        beq.s   .ew_hsp2
+        cmpi.w  #WPN_BOULDER,EN_WEAPON(a0)
         bne.s   .ew_spy
 .ew_hsp2:
         move.w  #$0078,d5
@@ -949,78 +1204,112 @@ eu_walk:
         bra.s   .ew_chk
 .ew_fl: move.w  #1,EN_FACING(a0)
 .ew_chk:
-        ; Mission 2 conveyor belt push (+1 px right every other tick!)
-        tst.w   cur_mission
-        beq.s   .ew_ncv
-        tst.w   EN_ON_LEDGE(a0)
-        bne.s   .ew_ncv
+        ; Mission 2 conveyor belt push handled by 3D prism PR_TYPE=9 below!
+        ; Clamp via exact arcade 3D prism collision engine (21j-4.23)
+        move.w  (a7)+,d5                ; d5 = old_y
+        move.w  (a7)+,d4                ; d4 = old_x
+        move.w  d6,-(a7)                ; preserve loop counter d6
+        moveq   #3,d7
+        sub.w   d6,d7
+        add.w   d7,d7                   ; d7 = slot*2
+        ; Fast-path: completely stationary grounded enemy on non-conveyor mission skips col3d
+        cmp.w   EN_X(a0),d4
+        bne.s   .ew_col
+        cmp.w   EN_Y(a0),d5
+        bne.s   .ew_col
+        tst.w   EN_Z(a0)
+        bne.s   .ew_col
+        tst.w   EN_VZ(a0)
+        bne.s   .ew_col
+        cmpi.w  #1,cur_mission
+        beq.s   .ew_col
+        lea     en_elev,a3
+        tst.w   (a3,d7.w)
+        beq.s   .ew_col
+        clr.w   col3d_climb_type
+        move.w  (a7)+,d6
+        bra.w   .ew_lad_chk
+.ew_col:
+        move.w  EN_X(a0),-(a7)          ; new_x
+        move.w  EN_Y(a0),-(a7)          ; new_y
+        ; Use old_y for sync when delta is small (walk), keep new_y on teleport!
+        move.w  EN_Y(a0),d1
+        sub.w   d5,d1
+        bpl.s   .ew_sya1
+        neg.w   d1
+.ew_sya1:
+        cmpi.w  #16,d1
+        bgt.s   .ew_sye
+        move.w  d4,EN_X(a0)
+        move.w  d5,EN_Y(a0)
+.ew_sye:
+        jsr     col3d_sync_enemy        ; d0=oldX, d1=oldY_d, d2=Z_abs, a4=hdr
+        move.w  d0,-(a7)                ; save rev_x
+        move.w  d1,-(a7)                ; save rev_yd
+        move.w  4(a7),d1                ; new_y
+        move.w  6(a7),d0                ; new_x
+        lea     en_elev,a3
+        move.w  10(a4),d3               ; C_proj
+        sub.w   d1,d3
+        sub.w   (a3,d7.w),d3            ; new Y_depth
+        move.w  d3,d1
+        ; Apply EN_VZ gravity if airborne
+        move.w  EN_VZ(a0),d3
+        add.w   d3,d2
+        tst.w   EN_Z(a0)
+        bgt.s   .ew_grv
+        tst.w   d3
+        beq.s   .ew_res
+.ew_grv:
         btst    #0,wp_grav_tick+1
-        beq.s   .ew_ncv
-        cmpi.w  #M2_CONV_X0,EN_X(a0)
-        blt.s   .ew_ncv
-        cmpi.w  #M2_CONV_X1,EN_X(a0)
-        bgt.s   .ew_ncv
-        cmpi.w  #M2_CONV_Y0,EN_Y(a0)
-        blt.s   .ew_ncv
-        cmpi.w  #M2_CONV_Y1,EN_Y(a0)
-        bgt.s   .ew_ncv
-        addq.w  #1,EN_X(a0)
-.ew_ncv:
-        ; Clamp to roof ledge bounds OR mission walk polygon
-        tst.w   EN_ON_LEDGE(a0)
-        beq.s   .ew_cst
-        tst.w   cur_mission
-        bne.s   .ew_l_m2
-        cmpi.w  #LEDGE_MIN_X,EN_X(a0)
-        bge.s   .ew_lr
-        move.w  #LEDGE_MIN_X,EN_X(a0)
-.ew_lr: cmpi.w  #LEDGE_MAX_X,EN_X(a0)
-        ble.s   .ew_ly
-        move.w  #LEDGE_MAX_X,EN_X(a0)
-.ew_ly: cmpi.w  #LEDGE_MIN_Y,EN_Y(a0)
-        bge.s   .ew_ly2
-        move.w  #LEDGE_MIN_Y,EN_Y(a0)
-.ew_ly2:
-        cmpi.w  #LEDGE_MAX_Y,EN_Y(a0)
-        ble.w   .ew_lad_chk
-        move.w  #LEDGE_MAX_Y,EN_Y(a0)
+        beq.s   .ew_res
+        subq.w  #1,EN_VZ(a0)
+        move.w  EN_VZ(a0),d3
+.ew_res:
+        jsr     col3d_resolve
+        ; Conveyor belt push (+1 px right every other tick on PR_TYPE=9!)
+        cmpi.w  #9,col3d_floor_type
+        bne.s   .ew_ncv2
+        btst    #0,wp_grav_tick+1
+        beq.s   .ew_ncv2
+        addq.w  #1,d0
+.ew_ncv2:
+        ; Walking AI stays shy of pits/river (triggers 4/5) unless knocked back!
+        cmpi.w  #4,col3d_trig
+        beq.s   .ew_rev
+        cmpi.w  #5,col3d_trig
+        bne.s   .ew_nrv
+.ew_rev:
+        move.w  (a7),d1
+        move.w  2(a7),d0
+        bra.s   .ew_wb
+.ew_nrv:
+        ; Fell below pit_z_min -> pit KO!
+        cmp.w   12(a4),d2
+        ble.s   .ew_pko
+        tst.w   col3d_grounded
+        beq.s   .ew_wb
+        clr.w   EN_VZ(a0)
+        ; Blocked by a step wall while chasing a higher player -> hop up onto block/girder!
+        move.w  col3d_wall(pc),d3
+        andi.w  #5,d3
+        beq.s   .ew_wb
+        lea     en_elev,a3
+        move.w  p1_elev(pc),d3
+        sub.w   (a3,d7.w),d3
+        ble.s   .ew_wb
+        cmpi.w  #56,d3
+        bgt.s   .ew_wb
+        move.w  #7,EN_VZ(a0)
+        addq.w  #7,d2
+.ew_wb:
+        jsr     col3d_writeback_enemy
+        addq.l  #8,a7                   ; pop rev_yd, rev_x, new_y, new_x
+        move.w  (a7)+,d6                ; restore loop counter
         bra.s   .ew_lad_chk
-.ew_l_m2:
-        cmpi.w  #M2_LEDGE_MIN_X,EN_X(a0)
-        bge.s   .ew_l2r
-        move.w  #M2_LEDGE_MIN_X,EN_X(a0)
-.ew_l2r:
-        cmpi.w  #M2_LEDGE_MAX_X,EN_X(a0)
-        ble.s   .ew_l2y
-        move.w  #M2_LEDGE_MAX_X,EN_X(a0)
-.ew_l2y:
-        cmpi.w  #M2_LEDGE_MIN_Y,EN_Y(a0)
-        bge.s   .ew_l2y2
-        move.w  #M2_LEDGE_MIN_Y,EN_Y(a0)
-.ew_l2y2:
-        cmpi.w  #M2_LEDGE_MAX_Y,EN_Y(a0)
-        ble.s   .ew_lad_chk
-        move.w  #M2_LEDGE_MAX_Y,EN_Y(a0)
-        bra.s   .ew_lad_chk
-.ew_cst:
-        move.w  EN_X(a0),d0
-        bsr.w   get_walk_min_y
-        cmp.w   EN_Y(a0),d0
-        ble.s   .ew_cy
-        move.w  d0,EN_Y(a0)
-.ew_cy: move.w  EN_X(a0),d0
-        bsr.w   get_walk_max_y
-        cmp.w   EN_Y(a0),d0
-        bge.s   .ew_pit
-        move.w  d0,EN_Y(a0)
-.ew_pit:
-        ; Mission 2 pit instant KO hazard (middle deck right drop-off!)
-        tst.w   cur_mission
-        beq.s   .ew_lad_chk
-        cmpi.w  #M2_PIT_X,EN_X(a0)
-        blt.s   .ew_lad_chk
-        cmpi.w  #280,EN_Y(a0)
-        blt.s   .ew_lad_chk
+.ew_pko:
+        addq.l  #8,a7
+        move.w  (a7)+,d6
         bsr.w   enemy_pit_ko
         bra.w   eu_nxt
 .ew_lad_chk:
@@ -1034,8 +1323,10 @@ eu_walk:
         cmpi.w  #ETYPE_ROPER_BLK,d0
         bne.w   .ew_wpn
 .ew_can_cl2:
-        tst.w   cur_mission
-        bne.s   .ew_lc_m2
+        cmpi.w  #1,cur_mission
+        beq.s   .ew_lc_m2
+        cmpi.w  #2,cur_mission
+        beq.s   .ew_lc_m3
         move.w  #LAD1_X,d0
         cmpi.w  #650,EN_X(a0)
         blt.s   .ew_lcx
@@ -1043,6 +1334,9 @@ eu_walk:
         bra.s   .ew_lcx
 .ew_lc_m2:
         move.w  #M2_LAD_X,d0
+        bra.s   .ew_lcx
+.ew_lc_m3:
+        move.w  #M3_LAD_X,d0
 .ew_lcx:
         move.w  EN_X(a0),d1
         sub.w   d0,d1
@@ -1053,15 +1347,25 @@ eu_walk:
         bgt.s   .ew_wpn
         tst.w   EN_ON_LEDGE(a0)
         bne.s   .ew_cl_dn
+        tst.w   col3d_climb_type
+        bne.s   .ew_cl_go_pre
         bsr.w   get_ledge_exit_y
-        addq.w  #2,d0
+        addi.w  #12,d0
         cmp.w   EN_Y(a0),d0
         blt.s   .ew_wpn
+.ew_cl_go_pre:
         move.w  EN_X(a0),d1
         move.w  #LAD1_X,d0
-        tst.w   cur_mission
-        beq.s   .ew_cl_m1
+        cmpi.w  #1,cur_mission
+        beq.s   .ew_cl_m2
+        cmpi.w  #2,cur_mission
+        beq.s   .ew_cl_m3
+        bra.s   .ew_cl_m1
+.ew_cl_m2:
         move.w  #M2_LAD_X,d0
+        bra.s   .ew_cl_go
+.ew_cl_m3:
+        move.w  #M3_LAD_X,d0
         bra.s   .ew_cl_go
 .ew_cl_m1:
         cmpi.w  #650,d1
@@ -1086,7 +1390,7 @@ eu_walk:
         lea     weapons,a1
         adda.w  d4,a1
         cmpi.w  #1,WP_ACTIVE(a1)
-        bne.s   .ew_sk_ab
+        bne.w   .ew_sk_ab
         move.w  WP_X(a1),d0
         cmp.w   EN_X(a0),d0
         blt.s   .ew_skfl
@@ -1112,6 +1416,8 @@ eu_walk:
         cmpi.w  #WPN_BARREL,WP_TYPE(a1)
         beq.s   .ew_skhv
         cmpi.w  #WPN_CRATE,WP_TYPE(a1)
+        beq.s   .ew_skhv
+        cmpi.w  #WPN_BOULDER,WP_TYPE(a1)
         bne.s   .ew_sklt
 .ew_skhv:
         ; Heavy oil drum / crate: attach immediately + 12-tick EST_LIFT (arcade $a44f!)
@@ -1148,6 +1454,8 @@ eu_walk:
         cmpi.w  #WPN_BARREL,EN_WEAPON(a0)
         beq.s   .ew_bgo
         cmpi.w  #WPN_CRATE,EN_WEAPON(a0)
+        beq.s   .ew_bgo
+        cmpi.w  #WPN_BOULDER,EN_WEAPON(a0)
         bne.s   .ew_dchk
 .ew_bgo:
         move.w  EN_X(a0),d0
@@ -1174,8 +1482,13 @@ eu_walk:
         bgt.w   eu_nxt
         move.w  #EATK_BARREL,EN_ATK_TYPE(a0)
         cmpi.w  #WPN_CRATE,EN_WEAPON(a0)
-        bne.s   .ew_brs
+        bne.s   .ew_brb
         move.w  #EATK_CRATE,EN_ATK_TYPE(a0)
+        bra.s   .ew_brs
+.ew_brb:
+        cmpi.w  #WPN_BOULDER,EN_WEAPON(a0)
+        bne.s   .ew_brs
+        move.w  #EATK_BOULDER,EN_ATK_TYPE(a0)
 .ew_brs:
         move.w  #EST_WINDUP,EN_STATE(a0)
         clr.w   EN_TIMER(a0)
@@ -1326,6 +1639,8 @@ eu_walk:
         beq.s   .ew_aba
         cmpi.w  #ETYPE_ABOBO_BLK,d4
         beq.s   .ew_aba
+        cmpi.w  #ETYPE_ABOBO_GRN,d4
+        beq.s   .ew_aba
         cmpi.w  #ETYPE_JEFF,d4
         bne.s   .ew_n_jf
         ; Boss Jeff: Punch, Uppercut, Elbow, Headbutt!
@@ -1374,9 +1689,9 @@ eu_walk:
         clr.w   EN_TIMER(a0)
         bra.w   eu_nxt
 
-; Per-archetype 8.8 fixed-point walk speeds: Williams, Roper, Linda, Bald Abobo, Black Roper, Black Abobo, Jeff
-en_spd_x:       dc.w $0100, $00e6, $0120, $00c0, $00f0, $00c0, $0140 ; 1.00, 0.90, 1.125, 0.75, 0.94, 0.75, 1.25 px/VBL
-en_spd_y:       dc.w $00a0, $0090, $00b0, $0080, $0098, $0080, $00b8 ; 0.625, 0.56, 0.69, 0.50, 0.59, 0.50, 0.72 px/VBL
+; Per-archetype 8.8 fixed-point walk speeds: Williams, Roper, Linda, Bald Abobo, Black Roper, Black Abobo, Jeff, Green Abobo
+en_spd_x:       dc.w $0100, $00e6, $0120, $00c0, $00f0, $00c0, $0140, $00c8 ; 1.00, 0.90, 1.125, 0.75, 0.94, 0.75, 1.25, 0.78 px/VBL
+en_spd_y:       dc.w $00a0, $0090, $00b0, $0080, $0098, $0080, $00b8, $0084 ; 0.625, 0.56, 0.69, 0.50, 0.59, 0.50, 0.72, 0.52 px/VBL
 
 eu_windup:
         addq.w  #1,EN_TIMER(a0)
@@ -1384,6 +1699,8 @@ eu_windup:
         cmpi.w  #ETYPE_ABOBO,EN_TYPE(a0)
         beq.s   .ewu_h
         cmpi.w  #ETYPE_ABOBO_BLK,EN_TYPE(a0)
+        beq.s   .ewu_h
+        cmpi.w  #ETYPE_ABOBO_GRN,EN_TYPE(a0)
         beq.s   .ewu_h
         cmpi.w  #EATK_KNIFE,EN_ATK_TYPE(a0)
         bne.s   .ewu_c
@@ -1412,11 +1729,15 @@ eu_windup:
         cmpi.w  #EATK_BARREL,EN_ATK_TYPE(a0)
         beq.s   .ea_bhv
         cmpi.w  #EATK_CRATE,EN_ATK_TYPE(a0)
+        beq.s   .ea_bhv
+        cmpi.w  #EATK_BOULDER,EN_ATK_TYPE(a0)
         bne.s   .ea_nw
 .ea_bhv:
         cmpi.w  #WPN_BARREL,EN_WEAPON(a0)
         beq.s   .ea_bth
         cmpi.w  #WPN_CRATE,EN_WEAPON(a0)
+        beq.s   .ea_bth
+        cmpi.w  #WPN_BOULDER,EN_WEAPON(a0)
         bne.s   .ea_nw
 .ea_bth:
         clr.w   EN_WEAPON(a0)           ; disarm on throw
@@ -1503,6 +1824,8 @@ eu_attack:
 .ea_d2: cmpi.w  #ETYPE_ABOBO,EN_TYPE(a0)
         beq.s   .ea_abd
         cmpi.w  #ETYPE_ABOBO_BLK,EN_TYPE(a0)
+        beq.s   .ea_abd
+        cmpi.w  #ETYPE_ABOBO_GRN,EN_TYPE(a0)
         bne.s   .ea_dm
 .ea_abd:
         moveq   #20,d0                  ; Abobo / Black Abobo punch/kick
@@ -1526,6 +1849,8 @@ eu_attack:
         beq.s   .ea_sh
         cmpi.w  #ETYPE_ABOBO_BLK,EN_TYPE(a0)
         beq.s   .ea_sh
+        cmpi.w  #ETYPE_ABOBO_GRN,EN_TYPE(a0)
+        beq.s   .ea_sh
         cmpi.w  #WPN_WHIP,EN_WEAPON(a0)
         bne.s   .ea_ss
 .ea_sh: moveq   #SFX_HIT_HEAVY,d0
@@ -1542,17 +1867,19 @@ eu_attack:
 .ea_clz:
         move.w  d0,p1_z
         move.w  d1,p1_y
-        bra.s   .ea_kb_air
+        bra.w   .ea_kb_air
 .ea_ncl:
         ; If hit while airborne (PST_JUMP / PST_JUMPKICK / p1_z > 0), ALWAYS knock down with gravity
         ; so Billy arcs smoothly back to p1_z = 0 (never freezes floating in PST_HURT!)
         tst.w   p1_z
-        bgt.s   .ea_kb_air
+        bgt.w   .ea_kb_air
         tst.w   p1_hp
         beq.w   .ea_kb
         cmpi.w  #ETYPE_ABOBO,EN_TYPE(a0)
-        beq.s   .ea_kb
+        beq.w   .ea_kb
         cmpi.w  #ETYPE_ABOBO_BLK,EN_TYPE(a0)
+        beq.w   .ea_kb
+        cmpi.w  #ETYPE_ABOBO_GRN,EN_TYPE(a0)
         beq.s   .ea_kb
         cmpi.w  #WPN_WHIP,EN_WEAPON(a0) ; Linda's whip knocks Billy down cleanly like arcade!
         beq.s   .ea_kb
@@ -1600,6 +1927,8 @@ eu_attack:
         cmpi.w  #ETYPE_ABOBO,EN_TYPE(a0)
         beq.s   .ea_cd_ab
         cmpi.w  #ETYPE_ABOBO_BLK,EN_TYPE(a0)
+        beq.s   .ea_cd_ab
+        cmpi.w  #ETYPE_ABOBO_GRN,EN_TYPE(a0)
         bne.s   .ea_cd1
 .ea_cd_ab:
         moveq   #32,d0
@@ -1817,91 +2146,142 @@ eu_held:
         bra.w   eu_nxt
 
 eu_thrown:
-        move.w  EN_VX(a0),d0
-        add.w   d0,EN_X(a0)
-        move.w  EN_VZ(a0),d0
-        add.w   d0,EN_Z(a0)
+        move.w  d6,-(a7)
+        moveq   #3,d7
+        sub.w   d6,d7
+        add.w   d7,d7
+        jsr     col3d_sync_enemy
+        add.w   EN_VX(a0),d0
+        add.w   EN_VZ(a0),d2
         addq.w  #1,EN_TIMER(a0)
         btst    #0,EN_TIMER+1(a0)
         beq.s   .et_z
         subq.w  #1,EN_VZ(a0)
-.et_z:  tst.w   EN_Z(a0)
+.et_z:  move.w  EN_VZ(a0),d3
+        jsr     col3d_resolve
+        move.w  d2,d4
+        jsr     col3d_writeback_enemy
+        move.w  (a7)+,d6
+        cmpi.w  #4,col3d_trig
+        beq.s   .et_pit
+        cmpi.w  #5,col3d_trig
+        beq.s   .et_pit
+        cmp.w   12(a4),d4
+        ble.s   .et_pit
+        tst.w   col3d_grounded
+        beq.w   eu_nxt
+        tst.w   EN_VZ(a0)
         bgt.w   eu_nxt
         clr.w   EN_Z(a0)
         clr.w   EN_VZ(a0)
-        tst.w   EN_ON_LEDGE(a0)
-        beq.s   .et_pit
-        bsr.w   get_en_on_ledge_x
-        bne.s   .et_lnd
-.et_drp:
-        clr.w   EN_ON_LEDGE(a0)
-        bsr.w   get_ledge_exit_y
-        move.w  d0,d1
-        sub.w   EN_Y(a0),d0
-        move.w  d0,EN_Z(a0)
-        move.w  d1,EN_Y(a0)
-        clr.w   EN_VZ(a0)
-        bra.w   eu_nxt
-.et_pit:
-        tst.w   cur_mission
-        beq.s   .et_lnd
-        cmpi.w  #M2_PIT_X,EN_X(a0)
-        blt.s   .et_lnd
-        cmpi.w  #280,EN_Y(a0)
-        blt.s   .et_lnd
-        bsr.w   enemy_pit_ko
-        bra.w   eu_nxt
-.et_lnd:
         move.w  #EST_LYING,EN_STATE(a0)
         clr.w   EN_TIMER(a0)
         moveq   #SFX_WALL_BREAK,d0
         bsr.w   audio_play_sfx_idx
         bra.w   eu_nxt
+.et_pit:
+        bsr.w   enemy_pit_ko
+        bra.w   eu_nxt
 
 eu_knockback:
-        move.w  EN_VX(a0),d0
-        add.w   d0,EN_X(a0)
-        move.w  EN_VZ(a0),d0
-        add.w   d0,EN_Z(a0)
+        move.w  d6,-(a7)
+        moveq   #3,d7
+        sub.w   d6,d7
+        add.w   d7,d7
+        jsr     col3d_sync_enemy
+        add.w   EN_VX(a0),d0
+        add.w   EN_VZ(a0),d2
         addq.w  #1,EN_TIMER(a0)
         btst    #0,EN_TIMER+1(a0)
         beq.s   .ek_z
         subq.w  #1,EN_VZ(a0)
-.ek_z:  tst.w   EN_Z(a0)
+.ek_z:  move.w  EN_VZ(a0),d3
+        jsr     col3d_resolve
+        move.w  d2,d4
+        jsr     col3d_writeback_enemy
+        move.w  (a7)+,d6
+        cmpi.w  #4,col3d_trig
+        beq.s   .ek_pit
+        cmpi.w  #5,col3d_trig
+        beq.s   .ek_pit
+        cmp.w   12(a4),d4
+        ble.s   .ek_pit
+        tst.w   col3d_grounded
+        beq.w   eu_nxt
+        tst.w   EN_VZ(a0)
         bgt.w   eu_nxt
         clr.w   EN_Z(a0)
         clr.w   EN_VZ(a0)
-        tst.w   EN_ON_LEDGE(a0)
-        beq.s   .ek_pit
-        bsr.w   get_en_on_ledge_x
-        bne.s   .ek_lnd
-.ek_drp:
-        clr.w   EN_ON_LEDGE(a0)
-        bsr.w   get_ledge_exit_y
-        move.w  d0,d1
-        sub.w   EN_Y(a0),d0
-        move.w  d0,EN_Z(a0)
-        move.w  d1,EN_Y(a0)
-        clr.w   EN_VZ(a0)
-        bra.w   eu_nxt
-.ek_pit:
-        tst.w   cur_mission
-        beq.s   .ek_lnd
-        cmpi.w  #M2_PIT_X,EN_X(a0)
-        blt.s   .ek_lnd
-        cmpi.w  #280,EN_Y(a0)
-        blt.s   .ek_lnd
-        bsr.w   enemy_pit_ko
-        bra.w   eu_nxt
-.ek_lnd:
         move.w  #EST_LYING,EN_STATE(a0)
         clr.w   EN_TIMER(a0)
         bra.w   eu_nxt
+.ek_pit:
+        bsr.w   enemy_pit_ko
+        bra.w   eu_nxt
+
+; Mission 2 enemy pit check (cur_mission == 1, EN_ON_LEDGE == 0).
+; Out: d0.w = 1 (Z=0) if in pit, else 0 (Z=1). Clobbers d0.
+check_m2_en_pit:
+        cmpi.w  #M2_PIT_X,EN_X(a0)
+        blt.s   .ce2_st
+        cmpi.w  #280,EN_Y(a0)
+        blt.s   .ce2_st
+        moveq   #1,d0
+        rts
+.ce2_st:
+        cmpi.w  #M2_SPIT_Y,EN_Y(a0)
+        ble.s   .ce2_blk
+        cmpi.w  #420,EN_X(a0)
+        bge.s   .ce2_blk
+        move.w  EN_Y(a0),d0
+        subi.w  #M2_SPIT_Y,d0
+        addi.w  #M2_SPIT_X0,d0
+        cmp.w   EN_X(a0),d0
+        ble.s   .ce2_yes
+.ce2_blk:
+        cmpi.w  #450,EN_Y(a0)
+        blt.s   .ce2_no
+        cmpi.w  #460,EN_Y(a0)
+        bge.s   .ce2_no
+        cmpi.w  #218,EN_X(a0)
+        blt.s   .ce2_no
+        cmpi.w  #328,EN_X(a0)
+        bge.s   .ce2_no
+.ce2_yes:
+        moveq   #1,d0
+        rts
+.ce2_no:
+        moveq   #0,d0
+        rts
+
+; Mission 3 enemy pit check (broken wooden bridge gap OR knocked off steel bridge south edge!)
+; Out: d0=1 if pit KO (Z=0), else d0=0 (Z=1)
+check_m3_en_pit:
+        cmpi.w  #M3_BR_GAP_X0,EN_X(a0)
+        blt.s   .cm3_sbr
+        cmpi.w  #M3_BR_GAP_X1,EN_X(a0)
+        bgt.s   .cm3_sbr
+        moveq   #1,d0
+        rts
+.cm3_sbr:
+        cmpi.w  #M3_SBR_X0,EN_X(a0)
+        blt.s   .cm3_no
+        cmpi.w  #M3_SBR_X1,EN_X(a0)
+        bgt.s   .cm3_no
+        cmpi.w  #M3_SBR_Y1,EN_Y(a0)
+        blt.s   .cm3_no
+        moveq   #1,d0
+        rts
+.cm3_no:
+        moveq   #0,d0
+        rts
 
 ; Check if enemy (a0) X is inside active mission upper ledge -> Z=0 if inside
 get_en_on_ledge_x:
-        tst.w   cur_mission
-        bne.s   .elx_m2
+        cmpi.w  #1,cur_mission
+        beq.s   .elx_m2
+        cmpi.w  #2,cur_mission
+        beq.s   .elx_m3
         cmpi.w  #LEDGE_MIN_X,EN_X(a0)
         blt.s   .elx_no
         cmpi.w  #LEDGE_MAX_X,EN_X(a0)
@@ -1912,6 +2292,13 @@ get_en_on_ledge_x:
         cmpi.w  #M2_LEDGE_MIN_X,EN_X(a0)
         blt.s   .elx_no
         cmpi.w  #M2_LEDGE_MAX_X,EN_X(a0)
+        bgt.s   .elx_no
+        moveq   #1,d0
+        rts
+.elx_m3:
+        cmpi.w  #M3_LEDGE_MIN_X,EN_X(a0)
+        blt.s   .elx_no
+        cmpi.w  #M3_LEDGE_MAX_X,EN_X(a0)
         bgt.s   .elx_no
         moveq   #1,d0
         rts
@@ -2067,7 +2454,7 @@ ed_lp:  tst.w   EN_ACTIVE(a0)
         move.w  EN_X(a0),d1
         move.w  EN_Y(a0),d2
         move.w  EN_Z(a0),d3
-        bsr.w   render_queue_sprite
+        jsr     render_queue_sprite
         bra.w   ed_nxt
 
 .ed_will:
@@ -2187,6 +2574,8 @@ ed_lp:  tst.w   EN_ACTIVE(a0)
         cmpi.w  #WPN_BARREL,EN_WEAPON(a0)
         beq.s   .rb_hv
         cmpi.w  #WPN_CRATE,EN_WEAPON(a0)
+        beq.s   .rb_hv
+        cmpi.w  #WPN_BOULDER,EN_WEAPON(a0)
         bne.s   .rb_nb
 .rb_hv: move.w  EN_ANIM(a0),d0
         lsr.w   #3,d0
@@ -2320,7 +2709,7 @@ ed_lp:  tst.w   EN_ACTIVE(a0)
         move.w  EN_X(a0),d1
         move.w  EN_Y(a0),d2
         move.w  EN_Z(a0),d3
-        bsr.w   render_queue_sprite
+        jsr     render_queue_sprite
         move.w  #SPR_WHIP_WIND_R,d0
         add.w   EN_FACING(a0),d0
         move.w  EN_X(a0),d1
@@ -2332,7 +2721,7 @@ ed_lp:  tst.w   EN_ACTIVE(a0)
 .lww_q: move.w  EN_Y(a0),d2
         move.w  EN_Z(a0),d3
         addi.w  #26,d3
-        bsr.w   render_queue_sprite
+        jsr     render_queue_sprite
         bra.w   ed_nxt
 .lw_wu: move.w  #SPR_LINDA_WHIP0_R,d0
         bra.w   ed_emit
@@ -2349,7 +2738,7 @@ ed_lp:  tst.w   EN_ACTIVE(a0)
         move.w  EN_X(a0),d1
         move.w  EN_Y(a0),d2
         move.w  EN_Z(a0),d3
-        bsr.w   render_queue_sprite
+        jsr     render_queue_sprite
         move.w  #SPR_WHIP_SNAP_R,d0
         add.w   EN_FACING(a0),d0
         move.w  EN_X(a0),d1
@@ -2361,7 +2750,7 @@ ed_lp:  tst.w   EN_ACTIVE(a0)
 .lwf_q: move.w  EN_Y(a0),d2
         move.w  EN_Z(a0),d3
         addi.w  #35,d3
-        bsr.w   render_queue_sprite
+        jsr     render_queue_sprite
         bra.w   ed_nxt
 .lw_bare_atk:
         move.w  #SPR_LINDA_WHIP1_R,d0
@@ -2372,7 +2761,7 @@ ed_lp:  tst.w   EN_ACTIVE(a0)
         move.w  EN_X(a0),d1
         move.w  EN_Y(a0),d2
         move.w  EN_Z(a0),d3
-        bsr.w   render_queue_sprite
+        jsr     render_queue_sprite
         move.w  #SPR_WHIP_ARC_R,d0
         add.w   EN_FACING(a0),d0
         move.w  EN_X(a0),d1
@@ -2384,7 +2773,7 @@ ed_lp:  tst.w   EN_ACTIVE(a0)
 .lwa_q: move.w  EN_Y(a0),d2
         move.w  EN_Z(a0),d3
         addi.w  #29,d3
-        bsr.w   render_queue_sprite
+        jsr     render_queue_sprite
         bra.w   ed_nxt
 .l3:    cmpi.w  #EST_HURT,d5
         beq.s   .l_h
@@ -2406,6 +2795,23 @@ ed_lp:  tst.w   EN_ACTIVE(a0)
 .ed_abobo:
         cmpi.w  #EST_LIFT,d5
         bne.s   .a0w
+        cmpi.w  #2,cur_mission
+        bne.s   .a0_lf_d
+        move.w  EN_TIMER(a0),d0
+        cmpi.w  #4,d0
+        blo.s   .a0_l0
+        cmpi.w  #8,d0
+        blo.s   .a0_l1
+        move.w  #SPR_M3_ABOBO_CARRY0_R,d0
+        moveq   #70,d4
+        bra.w   ed_emit_drum
+.a0_l1: move.w  #SPR_M3_ABOBO_LIFT1_R,d0
+        moveq   #30,d4
+        bra.w   ed_emit_drum
+.a0_l0: move.w  #SPR_M3_ABOBO_LIFT0_R,d0
+        moveq   #22,d4
+        bra.w   ed_emit_stand_drum
+.a0_lf_d:
         move.w  #SPR_ABOBO_SHOVE_R,d0
         moveq   #82,d4
         bra.w   ed_emit_drum
@@ -2414,27 +2820,56 @@ ed_lp:  tst.w   EN_ACTIVE(a0)
         beq.s   .a_wk
         cmpi.w  #EST_WALL_EXIT,d5
         bne.s   .a1
-.a_wk:  move.w  EN_ANIM(a0),d0
+.a_wk:  cmpi.w  #WPN_BARREL,EN_WEAPON(a0)
+        beq.s   .a_wk_h
+        cmpi.w  #WPN_BOULDER,EN_WEAPON(a0)
+        bne.s   .a_wk_n
+.a_wk_h:
+        cmpi.w  #2,cur_mission
+        bne.s   .a_wk_h1
+        move.w  EN_ANIM(a0),d0
+        lsr.w   #3,d0
+        andi.w  #1,d0
+        add.w   d0,d0
+        addi.w  #SPR_M3_ABOBO_CARRY0_R,d0
+        moveq   #82,d4
+        bra.w   ed_emit_drum
+.a_wk_h1:
+        move.w  EN_ANIM(a0),d0
         lsr.w   #3,d0
         andi.w  #3,d0
         add.w   d0,d0
         addi.w  #SPR_ABOBO_WALK0_R,d0
-        cmpi.w  #WPN_BARREL,EN_WEAPON(a0)
-        bne.w   ed_emit
         moveq   #82,d4
         bra.w   ed_emit_drum
+.a_wk_n:
+        move.w  EN_ANIM(a0),d0
+        lsr.w   #3,d0
+        andi.w  #3,d0
+        add.w   d0,d0
+        addi.w  #SPR_ABOBO_WALK0_R,d0
+        bra.w   ed_emit
 .a1:    cmpi.w  #EST_WINDUP,d5
         bne.s   .a2
         cmpi.w  #EATK_BARREL,EN_ATK_TYPE(a0)
+        beq.s   .a1_hv
+        cmpi.w  #EATK_BOULDER,EN_ATK_TYPE(a0)
         bne.s   .a1p
-        move.w  #SPR_ABOBO_SHOVE_R,d0
-        moveq   #82,d4
+.a1_hv: move.w  #SPR_ABOBO_SHOVE_R,d0
+        cmpi.w  #2,cur_mission
+        bne.s   .a1_hq
+        move.w  #SPR_M3_ABOBO_CARRY0_R,d0
+.a1_hq: moveq   #82,d4
         bra.w   ed_emit_drum
 .a1p:   move.w  #SPR_ABOBO_PUNCH0_R,d0
         bra.w   ed_emit
 .a2:    cmpi.w  #EST_ATTACK,d5
         bne.s   .a3
-        move.w  #SPR_ABOBO_PUNCH1_R,d0
+        cmpi.w  #EATK_BOULDER,EN_ATK_TYPE(a0)
+        bne.s   .a2_nb
+        move.w  #SPR_M3_ABOBO_TOSS_R,d0
+        bra.w   ed_emit
+.a2_nb: move.w  #SPR_ABOBO_PUNCH1_R,d0
         cmpi.w  #EATK_SHOVE,EN_ATK_TYPE(a0)
         bne.s   .a2k
         move.w  #SPR_ABOBO_SHOVE_R,d0
@@ -2547,23 +2982,25 @@ ed_emit_ewpn:
         move.w  EN_X(a0),d1
         move.w  EN_Y(a0),d2
         move.w  EN_Z(a0),d3
-        bsr.w   render_queue_sprite
+        jsr     render_queue_sprite
         move.w  EN_WEAPON(a0),d4
         cmpi.w  #WPN_BAT,d4
         bne.s   .ewp_k
-        move.w  #SPR_BAT_GROUND,d0
+        move.w  #SPR_BAT_HOLD_R,d0
+        add.w   EN_FACING(a0),d0        ; +1 for SPR_BAT_HOLD_L when facing left!
         move.w  EN_X(a0),d1
         tst.w   EN_FACING(a0)
         bne.s   .ewp_bl
-        addi.w  #10,d1
+        addi.w  #11,d1
         bra.s   .ewp_by
 .ewp_bl:
-        subi.w  #10,d1
+        subi.w  #11,d1
 .ewp_by:
         move.w  EN_Y(a0),d2
+        addq.w  #1,d2                   ; sort in front of enemy fist
         move.w  EN_Z(a0),d3
-        addi.w  #26,d3
-        bsr.w   render_queue_sprite
+        addi.w  #31,d3                  ; +30 aligns fist gap dead-on enemy fist (-35) + 1 sort bias
+        jsr     render_queue_sprite
         bra.w   ed_nxt
 .ewp_k: cmpi.w  #WPN_KNIFE,d4
         bne.s   .ewp_r
@@ -2580,7 +3017,7 @@ ed_emit_ewpn:
         move.w  EN_Y(a0),d2
         move.w  EN_Z(a0),d3
         addi.w  #28,d3
-        bsr.w   render_queue_sprite
+        jsr     render_queue_sprite
         bra.w   ed_nxt
 .ewp_r: cmpi.w  #WPN_DYNAMITE,d4
         bne.s   .ewp_cr
@@ -2596,12 +3033,17 @@ ed_emit_ewpn:
         move.w  EN_Y(a0),d2
         move.w  EN_Z(a0),d3
         addi.w  #28,d3
-        bsr.w   render_queue_sprite
+        jsr     render_queue_sprite
         bra.w   ed_nxt
 .ewp_cr:
         cmpi.w  #WPN_CRATE,d4
-        bne.s   .ewp_b2
+        bne.s   .ewp_bd
         move.w  #SPR_M2_CRATE_CARRY,d0
+        bra.s   .ewp_ov
+.ewp_bd:
+        cmpi.w  #WPN_BOULDER,d4
+        bne.s   .ewp_b2
+        move.w  #SPR_M3_BOULDER1,d0
         bra.s   .ewp_ov
 .ewp_b2:
         cmpi.w  #WPN_BARREL,d4
@@ -2612,46 +3054,64 @@ ed_emit_ewpn:
         move.w  EN_Y(a0),d2
         move.w  EN_Z(a0),d3
         addi.w  #68,d3
-        bsr.w   render_queue_sprite
+        jsr     render_queue_sprite
         bra.w   ed_nxt
 
-; Emit enemy body (d0.w) + horizontal oil drum/crate overlay at EN_Z + d4.w
+; Emit enemy body (d0.w) + horizontal oil drum/crate/boulder overlay at EN_Z + d4.w
 ed_emit_drum:
         add.w   EN_FACING(a0),d0
         cmpi.w  #ETYPE_ROPER,EN_TYPE(a0)
-        bne.s   .eed_nr
+        bne.s   .eed_ng
         ori.w   #SPR_REMAP_WROPER,d0
+        bra.s   .eed_nr
+.eed_ng:
+        cmpi.w  #ETYPE_ABOBO_GRN,EN_TYPE(a0)
+        bne.s   .eed_nr
+        ori.w   #SPR_REMAP_GABOBO,d0
 .eed_nr:
         move.w  EN_X(a0),d1
         move.w  EN_Y(a0),d2
         move.w  EN_Z(a0),d3
-        bsr.w   render_queue_sprite
+        jsr     render_queue_sprite
         move.w  #SPR_DRUM_ROLL0,d0
         cmpi.w  #WPN_CRATE,EN_WEAPON(a0)
-        bne.s   .eed_d
+        bne.s   .eed_b
         move.w  #SPR_M2_CRATE_CARRY,d0
+        bra.s   .eed_d
+.eed_b: cmpi.w  #WPN_BOULDER,EN_WEAPON(a0)
+        bne.s   .eed_d
+        move.w  #SPR_M3_BOULDER1,d0
 .eed_d: move.w  EN_X(a0),d1
         move.w  EN_Y(a0),d2
         move.w  EN_Z(a0),d3
         add.w   d4,d3
-        bsr.w   render_queue_sprite
-        bra.s   ed_nxt
+        jsr     render_queue_sprite
+        bra.w   ed_nxt
 
-; Emit enemy body (d0.w) + standing red oil drum/crate overlay in front of hands (EN_X +/- d4.w)
+; Emit enemy body (d0.w) + standing red oil drum/crate/boulder overlay in front of hands (EN_X +/- d4.w)
 ed_emit_stand_drum:
         add.w   EN_FACING(a0),d0
         cmpi.w  #ETYPE_ROPER,EN_TYPE(a0)
-        bne.s   .ees_nr
+        bne.s   .ees_ng
         ori.w   #SPR_REMAP_WROPER,d0
+        bra.s   .ees_nr
+.ees_ng:
+        cmpi.w  #ETYPE_ABOBO_GRN,EN_TYPE(a0)
+        bne.s   .ees_nr
+        ori.w   #SPR_REMAP_GABOBO,d0
 .ees_nr:
         move.w  EN_X(a0),d1
         move.w  EN_Y(a0),d2
         move.w  EN_Z(a0),d3
-        bsr.w   render_queue_sprite
+        jsr     render_queue_sprite
         move.w  #SPR_DRUM_STAND,d0
         cmpi.w  #WPN_CRATE,EN_WEAPON(a0)
-        bne.s   .ees_d
+        bne.s   .ees_b
         move.w  #SPR_M2_CRATE_STAND,d0
+        bra.s   .ees_d
+.ees_b: cmpi.w  #WPN_BOULDER,EN_WEAPON(a0)
+        bne.s   .ees_d
+        move.w  #SPR_M3_BOULDER0,d0
 .ees_d: move.w  EN_X(a0),d1
         tst.w   EN_FACING(a0)
         bne.s   .ees_l
@@ -2662,20 +3122,25 @@ ed_emit_stand_drum:
         subq.w  #1,d2
         move.w  EN_Z(a0),d3
         subq.w  #1,d3
-        bsr.w   render_queue_sprite
-        bra.s   ed_nxt
+        jsr     render_queue_sprite
+        bra.w   ed_nxt
 
 ed_emit:
         add.w   EN_FACING(a0),d0
 ed_emit_nf:
         cmpi.w  #ETYPE_ROPER,EN_TYPE(a0)
-        bne.s   .eem_nr
+        bne.s   .eem_ng
         ori.w   #SPR_REMAP_WROPER,d0
+        bra.s   .eem_nr
+.eem_ng:
+        cmpi.w  #ETYPE_ABOBO_GRN,EN_TYPE(a0)
+        bne.s   .eem_nr
+        ori.w   #SPR_REMAP_GABOBO,d0
 .eem_nr:
         move.w  EN_X(a0),d1
         move.w  EN_Y(a0),d2
         move.w  EN_Z(a0),d3
-        bsr.w   render_queue_sprite
+        jsr     render_queue_sprite
 ed_nxt:
         lea     EN_SIZE(a0),a0
         dbra    d6,ed_lp

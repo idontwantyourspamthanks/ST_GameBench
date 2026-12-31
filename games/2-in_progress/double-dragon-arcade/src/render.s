@@ -853,7 +853,7 @@ remap_sprite_planes:
         bra.w   .rmr_lp
 .rm_chk_f:
         cmpi.w  #SPR_REMAP_JEFF,d4
-        bne.w   .rm_pass
+        bne.s   .rm_chk_g
         cmp.w   remap_wroper_id(pc),d0
         beq.w   .rmr_hit                ; shares slot 2 cache (tag includes SPR_REMAP_JEFF!)
         move.w  d5,d7
@@ -866,6 +866,63 @@ remap_sprite_planes:
         move.w  d0,remap_wroper_id
         subq.w  #1,d7
         movea.l spr_remap2_ptr(pc),a1
+        bra.w   .rmf_lp
+.rm_chk_g:
+        cmpi.w  #SPR_REMAP_GABOBO,d4
+        bne.w   .rm_pass
+        cmp.w   remap_wroper_id(pc),d0
+        beq.w   .rmr_hit                ; shares slot 2 cache (tag includes SPR_REMAP_GABOBO!)
+        move.w  d5,d7
+        mulu.w  d3,d7
+        beq.w   .rmr_hit
+        cmpi.w  #384,d7
+        bls.s   .rmg_sz
+        move.w  #384,d7
+.rmg_sz:
+        move.w  d0,remap_wroper_id
+        subq.w  #1,d7
+        movea.l spr_remap2_ptr(pc),a1
+
+; REMAP_GABOBO: {5: 14, 6: 15, 7: 15} (iconic arcade emerald-green Abobo on Bald Tan base!)
+.rmg_lp:
+        movem.w (a0)+,d0-d3
+        move.w  d0,d4
+        or.w    d1,d4
+        or.w    d2,d4
+        or.w    d3,d4
+        beq.s   .rmg_z
+        ; d6 = m_base = ~d3 & d2
+        move.w  d3,d6
+        not.w   d6
+        and.w   d2,d6
+        ; d4 = m_5 = m_base & ~d1 & d0
+        move.w  d1,d4
+        not.w   d4
+        and.w   d6,d4
+        and.w   d0,d4
+        ; d5 = m_6 = m_base & d1 & ~d0
+        move.w  d0,d5
+        not.w   d5
+        and.w   d6,d5
+        and.w   d1,d5
+        ; d6 = m_skin = m_base & (d1 | d0) (preserve d7 loop counter!)
+        move.w  d7,-(a7)
+        move.w  d0,d7
+        or.w    d1,d7
+        and.w   d7,d6
+        move.w  (a7)+,d7
+        eor.w   d6,d3                   ; d3 ^= m_skin (5/6/7 -> 13/14/15 base)
+        eor.w   d4,d1                   ; d1 ^= m_5
+        eor.w   d4,d0                   ; d0 ^= m_5
+        eor.w   d5,d0                   ; d0 ^= m_6
+        movem.w d0-d3,(a1)
+        addq.l  #8,a1
+        dbra    d7,.rmg_lp
+        bra.w   .rmr_hit
+.rmg_z: clr.l   (a1)+
+        clr.l   (a1)+
+        dbra    d7,.rmg_lp
+        bra.w   .rmr_hit
 
 ; REMAP_JEFF: {8: 7, 12: 15, 13: 14} (brown hair, emerald-green vest/pants on Billy base!)
 .rmf_lp:
@@ -2702,9 +2759,11 @@ str_insert:  dc.b    "INSERT COIN",0
 str_credit:  dc.b    "CREDIT",0
 str_clear:   dc.b    "MISSION 1 CLEAR!",0
 str_clear2:  dc.b    "MISSION 2 CLEAR!",0
+str_clear3:  dc.b    "MISSION 3 CLEAR!",0
 str_over:    dc.b    "GAME OVER - FIRE",0
 str_bn_m1:   dc.b    "MISSION  1",0
 str_bn_m2:   dc.b    "MISSION  2",0
+str_bn_m3:   dc.b    "MISSION  3",0
 str_bn_rdy:  dc.b    "GET READY!",0
 str_bn_bon:  dc.b    "BONUS POINT 3000",0
 str_bn_tbon: dc.b    "TIME BONUS",0
@@ -2753,7 +2812,12 @@ render_draw_banner:
         cmpi.w  #BANNER_MISSION1,d0
         beq.s   .rdb_m1
         cmpi.w  #BANNER_MISSION2,d0
+        beq.s   .rdb_m2
+        cmpi.w  #BANNER_MISSION3,d0
         bne.s   .rdb_cl
+        lea     str_bn_m3(pc),a0
+        bra.s   .rdb_mgo
+.rdb_m2:
         lea     str_bn_m2(pc),a0
         bra.s   .rdb_mgo
 .rdb_m1:
@@ -2774,8 +2838,13 @@ render_draw_banner:
         cmpi.w  #BANNER_CLEAR,d0
         bne.s   .rdb_go
         lea     str_clear(pc),a0
-        tst.w   cur_mission
-        beq.s   .rdb_ct
+        cmpi.w  #1,cur_mission
+        beq.s   .rdb_c2
+        cmpi.w  #2,cur_mission
+        bne.s   .rdb_ct
+        lea     str_clear3(pc),a0
+        bra.s   .rdb_ct
+.rdb_c2:
         lea     str_clear2(pc),a0
 .rdb_ct:
         moveq   #2,d1

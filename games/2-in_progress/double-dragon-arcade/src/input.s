@@ -10,6 +10,7 @@
 ;   - STE JagPad Port B: D-pad, C=Punch, B=Jump, A=Kick, Option=Start/Drop-In, Pause=Pause
 ; System:
 ;   - Key '5': Insert Coin (increments credits up to 9)
+;   - Key 'F1': Temp playtest cheat (+1 P1 life up to 9 & full HP)
 ; ============================================================================
 
 ikbd_handler:
@@ -143,8 +144,12 @@ ikbd_handler:
         bset.b  #BTN_START,kbd2_btn
         bra.w   .ik_rd
 .m18:   cmpi.b  #$06,d0                 ; '5' = Insert Coin
-        bne.w   .ik_rd
+        bne.s   .m19
         bset.b  #BTN_COIN,sys_btn
+        bra.w   .ik_rd
+.m19:   cmpi.b  #$3b,d0                 ; 'F1' = Temp P1 cheat (+1 life & full HP)
+        bne.w   .ik_rd
+        bset.b  #BTN_CHEAT_P1,sys_btn
         bra.w   .ik_rd
 
 .ik_rel:
@@ -223,8 +228,12 @@ ikbd_handler:
         bclr.b  #BTN_START,kbd2_btn
         bra.w   .ik_rd
 .r18:   cmpi.b  #$06,d0                 ; '5'
-        bne.w   .ik_rd
+        bne.s   .r19
         bclr.b  #BTN_COIN,sys_btn
+        bra.w   .ik_rd
+.r19:   cmpi.b  #$3b,d0                 ; 'F1'
+        bne.w   .ik_rd
+        bclr.b  #BTN_CHEAT_P1,sys_btn
         bra.w   .ik_rd
 
 .ik_done:
@@ -384,4 +393,20 @@ input_update:
         beq.s   .iu_nc
         moveq   #SFX_PICKUP,d0
         bsr.w   audio_play_sfx_idx
-.iu_nc: rts
+.iu_nc: btst.b  #BTN_CHEAT_P1,sys_btn_edge
+        beq.s   .iu_nch
+        cmpi.w  #9,p1_lives
+        bge.s   .iu_ch1
+        addq.w  #1,p1_lives
+.iu_ch1:
+        tst.w   p1_active
+        beq.s   .iu_ch2
+        move.w  #100,p1_hp
+.iu_ch2:
+        move.b  #$ff,hud_dirty_flag
+        tst.w   audio_ok
+        beq.s   .iu_nch
+        moveq   #SFX_PICKUP,d0
+        bsr.w   audio_play_sfx_idx
+.iu_nch:
+        rts

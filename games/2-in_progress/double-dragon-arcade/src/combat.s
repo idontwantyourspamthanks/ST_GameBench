@@ -38,6 +38,10 @@ player_reset:
         clr.b   p1_tap_dir
         clr.b   p1_prev_dir
         clr.w   p1_on_ledge
+        clr.w   p1_elev
+        clr.w   p1_prev_y
+        clr.w   p1_climb_top
+        clr.w   p1_climb_type
         clr.w   p1_weapon
         clr.w   p1_weapon_uses
         move.b  #$ff,hud_dirty_flag
@@ -79,6 +83,8 @@ player_reset_all:
 
 ; Join Player 2 (Jimmy Lee) live on Title 2P start or mid-game drop-in!
 player_join_p2:
+        move.w  p1_y(pc),d0             ; preserve active mission street/deck Y!
+        move.w  p1_on_ledge(pc),d1
         bsr.w   player_swap_ctx
         bsr.w   player_reset
         move.w  #1,p1_active
@@ -87,17 +93,19 @@ player_join_p2:
         move.w  #100,p1_hp
         move.w  #2,p1_lives
         move.w  #75,p1_invuln           ; brief spawn protection
-        move.w  cam_x(pc),d0
-        addi.w  #64,d0
-        move.w  d0,p1_x
-        move.w  #224,p1_y
-        clr.w   p1_on_ledge
+        move.w  cam_x(pc),d2
+        addi.w  #64,d2
+        move.w  d2,p1_x
+        move.w  d0,p1_y
+        move.w  d1,p1_on_ledge
         bsr.w   player_swap_ctx
         move.b  #$ff,hud_dirty_flag
         rts
 
 ; Rejoin Player 1 (Billy Lee) mid-game if Billy KO'd while Jimmy is fighting!
 player_join_p1:
+        move.w  p2_y(pc),d0             ; preserve active mission street/deck Y!
+        move.w  p2_on_ledge(pc),d1
         bsr.w   player_reset
         move.w  #1,p1_active
         clr.w   p1_id
@@ -105,11 +113,11 @@ player_join_p1:
         move.w  #100,p1_hp
         move.w  #2,p1_lives
         move.w  #75,p1_invuln
-        move.w  cam_x(pc),d0
-        addi.w  #64,d0
-        move.w  d0,p1_x
-        move.w  #216,p1_y
-        clr.w   p1_on_ledge
+        move.w  cam_x(pc),d2
+        addi.w  #64,d2
+        move.w  d2,p1_x
+        move.w  d0,p1_y
+        move.w  d1,p1_on_ledge
         move.b  #$ff,hud_dirty_flag
         rts
 
@@ -202,10 +210,12 @@ pu_idle_walk:
         move.b  p1_btn_held(pc),d3
         move.b  p1_dir(pc),d2
 
-        ; Carrying heavy oil drum or crate? Punch/Kick throws it, no jump/climb/chord/headbutt!
+        ; Carrying heavy oil drum, crate or boulder? Punch/Kick throws it, no jump/climb/chord/headbutt!
         cmpi.w  #WPN_BARREL,p1_weapon
         beq.s   .iw_hvy
         cmpi.w  #WPN_CRATE,p1_weapon
+        beq.s   .iw_hvy
+        cmpi.w  #WPN_BOULDER,p1_weapon
         bne.s   .iw_norm
 .iw_hvy:
         btst    #BTN_PUNCH,d1
@@ -257,12 +267,12 @@ pu_idle_walk:
         move.b  d4,p1_tap_dir
         move.w  #18,p1_tap_timer
 .iw_no_dt:
-        ; Jump? (snappy ~42-px arcade arc, rise immediately on frame 0!)
+        ; Jump? (snappy 56-px arcade arc — clears all +48 px M2 block/girder/box steps!)
         btst    #BTN_JUMP,d1
         beq.s   .iw_np
         move.w  #PST_JUMP,p1_state
-        move.w  #6,p1_vz
-        move.w  #6,p1_z
+        move.w  #7,p1_vz
+        move.w  #7,p1_z
         clr.w   p1_timer
         move.w  #0,p1_vx
         btst    #DIR_RIGHT,d2
@@ -345,6 +355,8 @@ pu_idle_walk:
         cmpi.w  #WPN_BARREL,p1_weapon
         beq.s   .mv_hsp
         cmpi.w  #WPN_CRATE,p1_weapon
+        beq.s   .mv_hsp
+        cmpi.w  #WPN_BOULDER,p1_weapon
         bne.s   .mv_spok
 .mv_hsp:
         move.w  #$0100,d4
@@ -380,24 +392,6 @@ pu_idle_walk:
         moveq   #1,d3
 .mv_y:  btst    #DIR_UP,d2
         beq.s   .mv_d
-        ; Check ladder climb UP from street/deck! (not while carrying barrel or crate)
-        cmpi.w  #WPN_BARREL,p1_weapon
-        beq.s   .mv_up_mv
-        cmpi.w  #WPN_CRATE,p1_weapon
-        beq.s   .mv_up_mv
-        tst.w   p1_on_ledge
-        bne.s   .mv_up_mv
-        bsr.w   get_ledge_exit_y
-        addq.w  #2,d0
-        cmp.w   p1_y(pc),d0
-        blt.s   .mv_up_mv
-        bsr.w   check_near_ladder
-        beq.s   .mv_up_mv
-        move.w  d0,p1_x
-        move.w  #PST_CLIMB,p1_state
-        clr.w   p1_timer
-        bra.w   pu_done
-.mv_up_mv:
         add.w   d5,p1_sub_y             ; 2:1 isometric street ratio
         moveq   #0,d0
         move.b  p1_sub_y(pc),d0
@@ -407,25 +401,6 @@ pu_idle_walk:
         bra.s   .mv_done
 .mv_d:  btst    #DIR_DOWN,d2
         beq.s   .mv_done
-        ; Check ladder climb DOWN from upper roof ledge!
-        cmpi.w  #WPN_BARREL,p1_weapon
-        beq.s   .mv_dn_mv
-        cmpi.w  #WPN_CRATE,p1_weapon
-        beq.s   .mv_dn_mv
-        tst.w   p1_on_ledge
-        beq.s   .mv_dn_mv
-        bsr.w   get_ledge_max_y
-        subq.w  #4,d0
-        cmp.w   p1_y(pc),d0
-        bgt.s   .mv_dn_mv
-        bsr.w   check_near_ladder
-        beq.s   .mv_dn_mv
-        move.w  d0,p1_x
-        clr.w   p1_on_ledge
-        move.w  #PST_CLIMB,p1_state
-        clr.w   p1_timer
-        bra.w   pu_done
-.mv_dn_mv:
         add.w   d5,p1_sub_y
         moveq   #0,d0
         move.b  p1_sub_y(pc),d0
@@ -433,51 +408,106 @@ pu_idle_walk:
         add.w   d0,p1_y
         moveq   #1,d3
 .mv_done:
-        ; Mission 2 conveyor belt push (+1 px right every other tick on the blue belt!)
-        tst.w   cur_mission
-        beq.s   .mv_ncv
-        tst.w   p1_on_ledge
+        ; Fast-path: completely idle grounded player on non-conveyor mission skips col3d
+        tst.w   d3
+        bne.s   .mv_col
+        tst.w   p1_z
+        bne.s   .mv_col
+        tst.w   p1_elev
+        beq.s   .mv_col
+        move.w  p1_y(pc),d0
+        cmp.w   p1_prev_y(pc),d0
+        bne.s   .mv_col
+        cmpi.w  #1,cur_mission
+        bne.w   .set_idle
+.mv_col:
+        ; Exact arcade 3D prism collision (21j-4.23 $41a7-$449a)
+        ; Apply player delta in 3D space (sync using p1_prev_y, then add delta from old p1_y!)
+        move.w  d3,-(a7)
+        move.w  p1_x(pc),d4             ; save desired new p1_x
+        move.w  p1_y(pc),d5             ; save desired new p1_y
+        move.w  p1_prev_y(pc),d0
+        beq.s   .mv_sy0
+        move.w  d5,d1
+        sub.w   d0,d1
+        bpl.s   .mv_sya
+        neg.w   d1
+.mv_sya:
+        cmpi.w  #16,d1                  ; only treat small delta as walking (not teleport/respawn!)
+        bgt.s   .mv_sy0
+        move.w  d0,p1_y
+.mv_sy0:
+        jsr     col3d_sync_player       ; d0=oldX, d1=oldY_depth, d2=Z_abs, a4=hdr
+        move.w  d4,d0                   ; apply new X
+        move.w  10(a4),d1               ; C_proj
+        sub.w   d5,d1
+        sub.w   p1_elev(pc),d1          ; new Y_depth
+        moveq   #0,d3                   ; vz = 0 (walking)
+        jsr     col3d_resolve
+        jsr     col3d_writeback_player
+        move.w  (a7)+,d3
+
+        ; Conveyor belt push (+1 px right every other tick on PR_TYPE=9!)
+        cmpi.w  #9,col3d_floor_type
         bne.s   .mv_ncv
         btst    #0,wp_grav_tick+1
         beq.s   .mv_ncv
-        cmpi.w  #M2_CONV_X0,p1_x
-        blt.s   .mv_ncv
-        cmpi.w  #M2_CONV_X1,p1_x
-        bgt.s   .mv_ncv
-        cmpi.w  #M2_CONV_Y0,p1_y
-        blt.s   .mv_ncv
-        cmpi.w  #M2_CONV_Y1,p1_y
-        bgt.s   .mv_ncv
         addq.w  #1,p1_x
 .mv_ncv:
-        bsr.w   player_clamp_bounds
-        ; Mission 2 pit hazard check (middle deck right drop-off!)
-        tst.w   cur_mission
-        beq.s   .mv_npt
-        tst.w   p1_on_ledge
-        bne.s   .mv_npt
-        cmpi.w  #M2_PIT_X,p1_x
-        blt.s   .mv_npt
-        cmpi.w  #280,p1_y
-        blt.s   .mv_npt
+        ; Pit / river trigger (PR_TYPE=4/5)
+        cmpi.w  #4,col3d_trig
+        beq.s   .mv_pit
+        cmpi.w  #5,col3d_trig
+        bne.s   .mv_clchk
+.mv_pit:
         bsr.w   player_pit_fall
         bra.w   pu_done
-.mv_npt:
-        ; Walk off the upper concrete roof ledge -> smooth drop back to street/deck!
-        tst.w   p1_on_ledge
-        beq.s   .mv_no_drop
-        bsr.w   check_on_ledge_x
-        beq.s   .mv_drop
-        bsr.w   get_ledge_max_y
-        cmp.w   p1_y(pc),d0
-        bge.s   .mv_no_drop
-.mv_drop:
-        clr.w   p1_on_ledge
-        bsr.w   get_ledge_exit_y
-        move.w  d0,d1
-        sub.w   p1_y(pc),d0
-        move.w  d0,p1_z
-        move.w  d1,p1_y
+.mv_clchk:
+        ; Climb UP trigger (ladders=1, M2 fence=2, M3 cliff=3)
+        move.b  p1_dir(pc),d2
+        btst    #DIR_UP,d2
+        beq.s   .mv_cldn
+        tst.w   col3d_climb_type
+        beq.s   .mv_cldn
+        cmpi.w  #WPN_BARREL,p1_weapon
+        beq.s   .mv_cldn
+        cmpi.w  #WPN_CRATE,p1_weapon
+        beq.s   .mv_cldn
+        cmpi.w  #WPN_BOULDER,p1_weapon
+        beq.s   .mv_cldn
+        cmpi.w  #1,col3d_climb_type
+        bne.s   .mv_clns
+        move.w  col3d_climb_x(pc),p1_x
+.mv_clns:
+        move.w  col3d_climb_top(pc),p1_climb_top
+        move.w  col3d_climb_type(pc),p1_climb_type
+        move.w  #PST_CLIMB,p1_state
+        clr.w   p1_timer
+        bra.w   pu_done
+.mv_cldn:
+        ; Climb DOWN trigger (PR_TYPE=15 top-of-ladder strip)
+        btst    #DIR_DOWN,d2
+        beq.s   .mv_gnd
+        tst.w   col3d_top_climb
+        beq.s   .mv_gnd
+        cmpi.w  #WPN_BARREL,p1_weapon
+        beq.s   .mv_gnd
+        cmpi.w  #WPN_CRATE,p1_weapon
+        beq.s   .mv_gnd
+        cmpi.w  #WPN_BOULDER,p1_weapon
+        beq.s   .mv_gnd
+        move.w  p1_elev(pc),p1_climb_top
+        move.w  #1,p1_climb_type
+        subq.w  #4,p1_elev
+        addq.w  #4,p1_y
+        move.w  p1_y(pc),p1_prev_y
+        move.w  #PST_CLIMB,p1_state
+        clr.w   p1_timer
+        bra.w   pu_done
+.mv_gnd:
+        ; Walked off ANY ledge or pit edge -> smooth gravity fall!
+        tst.w   col3d_grounded
+        bne.s   .mv_no_drop
         clr.w   p1_vz
         clr.w   p1_vx
         move.w  #PST_JUMP,p1_state
@@ -492,6 +522,8 @@ pu_idle_walk:
         cmpi.w  #WPN_BARREL,p1_weapon
         beq.w   pu_done
         cmpi.w  #WPN_CRATE,p1_weapon
+        beq.w   pu_done
+        cmpi.w  #WPN_BOULDER,p1_weapon
         beq.w   pu_done
         bsr.w   player_try_grab
         bra.w   pu_done
@@ -571,9 +603,11 @@ player_try_grab:
         move.w  EN_ON_LEDGE(a0),d0
         cmp.w   p1_on_ledge(pc),d0      ; must be on same elevation plane!
         bne.w   .tg_nxt
-        cmpi.w  #ETYPE_ABOBO,EN_TYPE(a0) ; Abobo / Black Abobo / Linda cannot be hair-grabbed!
+        cmpi.w  #ETYPE_ABOBO,EN_TYPE(a0) ; Abobo / Black Abobo / Green Abobo / Linda cannot be hair-grabbed!
         beq.w   .tg_nxt
         cmpi.w  #ETYPE_ABOBO_BLK,EN_TYPE(a0)
+        beq.w   .tg_nxt
+        cmpi.w  #ETYPE_ABOBO_GRN,EN_TYPE(a0)
         beq.w   .tg_nxt
         cmpi.w  #ETYPE_LINDA,EN_TYPE(a0)
         beq.w   .tg_nxt
@@ -719,7 +753,20 @@ pu_headbutt:
         addq.w  #3,p1_x
         bra.s   .ph_cl
 .ph_l:  subq.w  #3,p1_x
-.ph_cl: bsr.w   player_clamp_bounds
+.ph_cl: move.w  d0,-(a7)
+        jsr     col3d_sync_player
+        move.w  p1_x(pc),d0
+        moveq   #0,d3
+        jsr     col3d_resolve
+        jsr     col3d_writeback_player
+        move.w  (a7)+,d0
+        cmpi.w  #4,col3d_trig
+        beq.s   .ph_pit
+        cmpi.w  #5,col3d_trig
+        bne.s   .ph_nl
+.ph_pit:
+        bsr.w   player_pit_fall
+        bra.w   pu_done
 .ph_nl: cmpi.w  #5,d0
         bne.s   .ph_end
         moveq   #36,d0
@@ -788,50 +835,42 @@ pu_jumpkick:
         moveq   #1,d2
         bsr.w   player_check_hit
 jp_phys:
-        move.w  p1_vx(pc),d0
-        add.w   d0,p1_x
-        bsr.w   player_clamp_bounds
-        move.w  p1_vz(pc),d0
-        add.w   d0,p1_z
+        jsr     col3d_sync_player       ; d0=X, d1=Y_depth, d2=Z_abs, a4=hdr
+        add.w   p1_vx(pc),d0
+        add.w   p1_vz(pc),d2
         addq.w  #1,p1_timer
-        ; Gravity every 2nd frame for hangy arcade jump
         btst    #0,p1_timer+1
         beq.s   .jp_chk
         subq.w  #1,p1_vz
 .jp_chk:
-        tst.w   p1_z
+        move.w  p1_vz(pc),d3
+        jsr     col3d_resolve
+        move.w  d2,d4                   ; save Z_abs for pit_z_min test
+        jsr     col3d_writeback_player
+        cmpi.w  #4,col3d_trig
+        beq.s   .jp_pit
+        cmpi.w  #5,col3d_trig
+        beq.s   .jp_pit
+        cmp.w   12(a4),d4               ; Z_abs <= pit_z_min?
+        ble.s   .jp_pit
+        tst.w   col3d_grounded
+        beq.w   pu_done
+        tst.w   p1_vz
         bgt.w   pu_done
         clr.w   p1_z
         clr.w   p1_vz
-        ; If Billy jumped off the sides of the upper ledge, drop cleanly to the street/deck!
-        tst.w   p1_on_ledge
-        beq.s   .jp_land
-        bsr.w   check_on_ledge_x
-        bne.s   .jp_land
-.jp_drop:
-        clr.w   p1_on_ledge
-        bsr.w   get_ledge_exit_y
-        move.w  d0,d1
-        sub.w   p1_y(pc),d0
-        move.w  d0,p1_z
-        move.w  d1,p1_y
-        clr.w   p1_vz
-        bra.w   pu_done
-.jp_land:
         move.w  #PST_IDLE,p1_state
         clr.w   p1_timer
         bra.w   pu_done
+.jp_pit:
+        bsr.w   player_pit_fall
+        bra.w   pu_done
 
-; --- LADDER CLIMB (Mission 1: x=523/777; Mission 2: x=684) ---
+; --- CLIMB (3D arcade ladders, M2 chain-link fence & M3 cliff!) ---
 pu_climb:
         move.b  p1_btn_edge(pc),d1
         btst    #BTN_JUMP,d1
         beq.s   .pc_nj
-        bsr.w   get_ledge_exit_y
-        move.w  d0,d1
-        sub.w   p1_y(pc),d0
-        move.w  d0,p1_z
-        move.w  d1,p1_y
         clr.w   p1_vz
         clr.w   p1_vx
         move.w  #PST_JUMP,p1_state
@@ -840,57 +879,97 @@ pu_climb:
 .pc_nj: move.b  p1_dir(pc),d2
         btst    #DIR_UP,d2
         beq.s   .pc_dn
+        addq.w  #1,p1_elev
         subq.w  #1,p1_y
+        move.w  p1_y(pc),p1_prev_y
         addq.w  #1,p1_anim
-        bsr.w   get_ledge_max_y
-        subq.w  #4,d0
-        cmp.w   p1_y(pc),d0
-        blt.w   pu_done
+        move.w  p1_climb_top(pc),d0
+        cmp.w   p1_elev(pc),d0
+        bgt.w   pu_done
+        move.w  d0,p1_elev
+        subq.w  #6,p1_y                 ; step +6 Y_depth onto top ledge/catwalk
+        move.w  p1_y(pc),p1_prev_y
+        jsr     col3d_get_hdr
+        move.w  p1_elev(pc),d0
+        cmp.w   14(a4),d0
+        blt.s   .pc_nl
         move.w  #1,p1_on_ledge
-        subq.w  #2,d0
-        move.w  d0,p1_y
+        bra.s   .pc_fin
+.pc_nl: clr.w   p1_on_ledge
+.pc_fin:
         move.w  #PST_IDLE,p1_state
         clr.w   p1_timer
         bra.w   pu_done
 .pc_dn: btst    #DIR_DOWN,d2
         beq.w   pu_done
+        subq.w  #1,p1_elev
         addq.w  #1,p1_y
+        move.w  p1_y(pc),p1_prev_y
         addq.w  #1,p1_anim
-        bsr.w   get_ledge_exit_y
-        cmp.w   p1_y(pc),d0
-        bgt.w   pu_done
-        clr.w   p1_on_ledge
-        move.w  d0,p1_y
+        jsr     col3d_sync_player
+        moveq   #0,d3
+        jsr     col3d_resolve
+        cmp.w   12(a4),d2
+        ble.s   .pc_pit
+        tst.w   col3d_grounded
+        beq.w   pu_done
+        jsr     col3d_writeback_player
         move.w  #PST_IDLE,p1_state
         clr.w   p1_timer
+        bra.w   pu_done
+.pc_pit:
+        bsr.w   player_pit_fall
         bra.w   pu_done
 
 ; Mission-aware ledge helpers (preserve d2-d5/a0-a2)
 get_ledge_exit_y:
         move.w  #LEDGE_EXIT_Y,d0
-        tst.w   cur_mission
-        beq.s   .gle_r
+        cmpi.w  #1,cur_mission
+        beq.s   .gle_m2
+        cmpi.w  #2,cur_mission
+        beq.s   .gle_m3
+        rts
+.gle_m2:
         move.w  #M2_LEDGE_EXIT_Y,d0
-.gle_r: rts
+        rts
+.gle_m3:
+        move.w  #M3_LEDGE_EXIT_Y,d0
+        rts
 
 get_ledge_max_y:
         move.w  #LEDGE_MAX_Y,d0
-        tst.w   cur_mission
-        beq.s   .glm_r
+        cmpi.w  #1,cur_mission
+        beq.s   .glm_m2
+        cmpi.w  #2,cur_mission
+        beq.s   .glm_m3
+        rts
+.glm_m2:
         move.w  #M2_LEDGE_MAX_Y,d0
-.glm_r: rts
+        rts
+.glm_m3:
+        move.w  #M3_LEDGE_MAX_Y,d0
+        rts
 
 get_ledge_min_y:
         move.w  #LEDGE_MIN_Y,d0
-        tst.w   cur_mission
-        beq.s   .gln_r
+        cmpi.w  #1,cur_mission
+        beq.s   .gln_m2
+        cmpi.w  #2,cur_mission
+        beq.s   .gln_m3
+        rts
+.gln_m2:
         move.w  #M2_LEDGE_MIN_Y,d0
-.gln_r: rts
+        rts
+.gln_m3:
+        move.w  #M3_LEDGE_MIN_Y,d0
+        rts
 
 ; Check if p1_x is within active mission upper ledge X span -> Z=0 if inside
 check_on_ledge_x:
-        tst.w   cur_mission
-        bne.s   .col_m2
+        cmpi.w  #1,cur_mission
+        beq.s   .col_m2
+        cmpi.w  #2,cur_mission
+        beq.s   .col_m3
         cmpi.w  #LEDGE_MIN_X,p1_x
         blt.s   .col_no
         cmpi.w  #LEDGE_MAX_X,p1_x
@@ -904,14 +983,23 @@ check_on_ledge_x:
         bgt.s   .col_no
         moveq   #1,d0
         rts
+.col_m3:
+        cmpi.w  #M3_LEDGE_MIN_X,p1_x
+        blt.s   .col_no
+        cmpi.w  #M3_LEDGE_MAX_X,p1_x
+        bgt.s   .col_no
+        moveq   #1,d0
+        rts
 .col_no:
         moveq   #0,d0
         rts
 
-; Check if p1_x is within 12 px of an active mission ladder -> d0.w=ladder_x, Z=0 if yes
+; Check if p1_x is within 12..16 px of an active mission ladder -> d0.w=ladder_x, Z=0 if yes
 check_near_ladder:
-        tst.w   cur_mission
-        bne.s   .nl_m2
+        cmpi.w  #1,cur_mission
+        beq.s   .nl_m2
+        cmpi.w  #2,cur_mission
+        beq.s   .nl_m3
         move.w  p1_x(pc),d0
         subi.w  #LAD1_X,d0
         bpl.s   .nl1
@@ -936,27 +1024,73 @@ check_near_ladder:
         bgt.s   .nl_no
         move.w  #M2_LAD_X,d0
         rts
+.nl_m3: move.w  p1_x(pc),d0
+        subi.w  #M3_LAD_X,d0
+        bpl.s   .nl4
+        neg.w   d0
+.nl4:   cmpi.w  #16,d0
+        bgt.s   .nl_no
+        move.w  #M3_LAD_X,d0
+        rts
 .nl_no: moveq   #0,d0
         rts
 
-; Instant pit fall hazard for player on Mission 2 middle deck!
+; Instant pit fall hazard for player (M2 middle deck drop-off, M3 broken bridge/steel bridge!)
 player_pit_fall:
         bsr.w   release_grabbed
         move.w  #-1,p1_pick_slot
         moveq   #SFX_DEATH_M,d0
         bsr.w   audio_play_sfx_idx
         tst.w   p1_lives
-        beq.s   .ppf_go
+        beq.w   .ppf_go
         subq.w  #1,p1_lives
         move.w  #100,p1_hp
         clr.w   p1_weapon
         clr.w   p1_weapon_uses
+        cmpi.w  #2,cur_mission
+        bne.s   .ppf_m2
+        move.w  p1_x(pc),d0
+        subi.w  #48,d0
+        move.w  cam_x(pc),d1
+        addi.w  #32,d1
+        cmp.w   d1,d0
+        bge.s   .ppf_m3x
+        move.w  d1,d0
+.ppf_m3x:
+        move.w  d0,p1_x
+        move.w  #212,p1_y
+        cmpi.w  #1800,d0
+        blt.s   .ppf_st
+        move.w  #316,p1_y
+        bra.s   .ppf_st
+.ppf_m2:
+        cmpi.w  #480,p1_x
+        bge.s   .ppf_m2d
+        move.w  cam_x(pc),d0
+        addi.w  #80,d0
+        cmpi.w  #80,d0
+        bge.s   .ppf_m2x
+        move.w  #80,d0
+.ppf_m2x:
+        cmpi.w  #160,d0
+        ble.s   .ppf_m2s
+        move.w  #160,d0
+.ppf_m2s:
+        move.w  d0,p1_x
+        move.w  #504,p1_y
+        bra.s   .ppf_st
+.ppf_m2d:
         move.w  #740,p1_x
         move.w  #320,p1_y
+.ppf_st:
         clr.w   p1_z
         clr.w   p1_vx
         clr.w   p1_vz
         clr.w   p1_on_ledge
+        clr.w   p1_elev
+        move.w  p1_y(pc),p1_prev_y
+        clr.w   p1_climb_top
+        clr.w   p1_climb_type
         move.w  #PST_IDLE,p1_state
         clr.w   p1_timer
         move.w  #60,p1_invuln
@@ -1122,45 +1256,33 @@ pu_hurt:
         bra.w   pu_done
 
 pu_knockback:
-        move.w  p1_vx(pc),d0
-        add.w   d0,p1_x
-        bsr.w   player_clamp_bounds
-        move.w  p1_vz(pc),d0
-        add.w   d0,p1_z
+        jsr     col3d_sync_player       ; d0=X, d1=Y_depth, d2=Z_abs, a4=hdr
+        add.w   p1_vx(pc),d0
+        add.w   p1_vz(pc),d2
         addq.w  #1,p1_timer
         btst    #0,p1_timer+1
         beq.s   .kb_chk
         subq.w  #1,p1_vz
 .kb_chk:
-        tst.w   p1_z
+        move.w  p1_vz(pc),d3
+        jsr     col3d_resolve
+        move.w  d2,d4
+        jsr     col3d_writeback_player
+        cmpi.w  #4,col3d_trig
+        beq.s   .kb_pit
+        cmpi.w  #5,col3d_trig
+        beq.s   .kb_pit
+        cmp.w   12(a4),d4
+        ble.s   .kb_pit
+        tst.w   col3d_grounded
+        beq.w   pu_done
+        tst.w   p1_vz
         bgt.w   pu_done
         clr.w   p1_z
         clr.w   p1_vz
-        ; Mission 2 pit hazard if knocked off middle deck right edge!
-        tst.w   cur_mission
-        beq.s   .kb_npt
-        tst.w   p1_on_ledge
-        bne.s   .kb_npt
-        cmpi.w  #M2_PIT_X,p1_x
-        blt.s   .kb_npt
-        cmpi.w  #280,p1_y
-        blt.s   .kb_npt
+        bra.s   .kb_lnd
+.kb_pit:
         bsr.w   player_pit_fall
-        bra.w   pu_done
-.kb_npt:
-        ; If knocked off the side of the upper roof ledge, continue falling cleanly to street/deck!
-        tst.w   p1_on_ledge
-        beq.s   .kb_lnd
-        bsr.w   check_on_ledge_x
-        bne.s   .kb_lnd
-.kb_drp:
-        clr.w   p1_on_ledge
-        bsr.w   get_ledge_exit_y
-        move.w  d0,d1
-        sub.w   p1_y(pc),d0
-        move.w  d0,p1_z
-        move.w  d1,p1_y
-        clr.w   p1_vz
         bra.w   pu_done
 .kb_lnd:
         ; Drop held weapon when knocked down!
@@ -1363,10 +1485,12 @@ player_check_hit:
         addq.w  #1,EN_HIT_CNT(a0)
         cmpi.w  #2,EN_HIT_CNT(a0)
         blt.s   .ch_hurt
-        ; Abobo / Black Abobo / Jeff (>50% HP) resists light-hit stun & hair-grab!
+        ; Abobo / Black Abobo / Green Abobo / Jeff (>50% HP) resists light-hit stun & hair-grab!
         cmpi.w  #ETYPE_ABOBO,EN_TYPE(a0)
         beq.s   .ch_hurt
         cmpi.w  #ETYPE_ABOBO_BLK,EN_TYPE(a0)
+        beq.s   .ch_hurt
+        cmpi.w  #ETYPE_ABOBO_GRN,EN_TYPE(a0)
         beq.s   .ch_hurt
         cmpi.w  #ETYPE_JEFF,EN_TYPE(a0)
         bne.s   .ch_jf_ok
@@ -1570,9 +1694,11 @@ enemy_drop_weapon:
         cmpi.w  #WPN_BARREL,d0
         beq.s   .edw_h2
         cmpi.w  #WPN_CRATE,d0
+        beq.s   .edw_h2
+        cmpi.w  #WPN_BOULDER,d0
         bne.s   .edw_sp
 .edw_h2:
-        moveq   #2,d3                   ; oil drum / crate
+        moveq   #2,d3                   ; oil drum / crate / boulder
 .edw_sp:
         bsr.w   weapon_spawn
         movem.l (a7)+,d0-d3
@@ -1595,56 +1721,143 @@ player_clamp_bounds:
         beq.s   .pc_u_st
         bsr.w   get_ledge_min_y
         cmp.w   p1_y(pc),d0
-        ble.s   .pc_ok
+        ble.w   .pc_ok
         move.w  d0,p1_y
-        bra.s   .pc_ok
+        bra.w   .pc_ok
 .pc_u_st:
+        ; Mission 2 lower street explicit bounds + solid concrete block diagonal wall
+        ; (returns early so get_walk_min_y/max_y NEVER teleport Billy vertically!)
+        cmpi.w  #1,cur_mission
+        bne.s   .pc_poly
+        cmpi.w  #460,p1_y
+        blt.s   .pc_poly
+        cmpi.w  #340,p1_x
+        bge.s   .pc_poly
+        cmpi.w  #M2_ST_MIN_Y,p1_y
+        bge.s   .pc_m2y
+        move.w  #M2_ST_MIN_Y,p1_y
+.pc_m2y:
+        cmpi.w  #M2_ST_MAX_Y,p1_y
+        ble.s   .pc_m2w
+        move.w  #M2_ST_MAX_Y,p1_y
+.pc_m2w:
+        cmpi.w  #M2_SPIT_Y,p1_y
+        bgt.s   .pc_ok
+        cmpi.w  #24,p1_z
+        bge.s   .pc_ok
+        move.w  p1_y(pc),d0
+        subi.w  #M2_ST_MIN_Y,d0
+        addi.w  #M2_BLK_WALL_X0,d0
+        cmp.w   p1_x(pc),d0
+        bge.s   .pc_ok
+        move.w  d0,p1_x
+        bra.s   .pc_ok
+.pc_poly:
         move.w  p1_x(pc),d0
-        bsr.s   get_walk_min_y
+        bsr.w   get_walk_min_y
         cmp.w   p1_y(pc),d0
         ble.s   .pc_d
         move.w  d0,p1_y
 .pc_d:  move.w  p1_x(pc),d0
-        bsr.s   get_walk_max_y
+        bsr.w   get_walk_max_y
         cmp.w   p1_y(pc),d0
         bge.s   .pc_ok
         move.w  d0,p1_y
 .pc_ok: rts
 
+; Mission 2 player pit check (cur_mission == 1, p1_on_ledge == 0).
+; Out: d0.w = 1 (Z=0) if in pit, else 0 (Z=1). Clobbers d0.
+check_m2_pl_pit:
+        cmpi.w  #M2_PIT_X,p1_x
+        blt.s   .cp2_st
+        cmpi.w  #280,p1_y
+        blt.s   .cp2_st
+        moveq   #1,d0
+        rts
+.cp2_st:
+        cmpi.w  #M2_SPIT_Y,p1_y
+        ble.s   .cp2_blk
+        cmpi.w  #420,p1_x
+        bge.s   .cp2_blk
+        move.w  p1_y(pc),d0
+        subi.w  #M2_SPIT_Y,d0
+        addi.w  #M2_SPIT_X0,d0
+        cmp.w   p1_x(pc),d0
+        ble.s   .cp2_yes
+.cp2_blk:
+        cmpi.w  #450,p1_y
+        blt.s   .cp2_no
+        cmpi.w  #460,p1_y
+        bge.s   .cp2_no
+        cmpi.w  #218,p1_x
+        blt.s   .cp2_no
+        cmpi.w  #328,p1_x
+        bge.s   .cp2_no
+.cp2_yes:
+        moveq   #1,d0
+        rts
+.cp2_no:
+        moveq   #0,d0
+        rts
+
 ; Piecewise-linear walk polygon lower boundary (world X -> max Y).
-; Mission 1: fixed WALK_MAX_Y (248). Mission 2: follows green fence -> concrete block -> red I-beam ramp -> middle deck!
 get_walk_max_y:
-        tst.w   cur_mission
-        bne.s   .wx_m2
+        cmpi.w  #1,cur_mission
+        beq.s   .wx_m2
+        cmpi.w  #2,cur_mission
+        beq.s   .wx_m3
         move.w  #WALK_MAX_Y,d0
         rts
-.wx_m2: cmpi.w  #192,d0
-        bge.s   .wx_m2a
-        move.w  #536,d0
-        rts
-.wx_m2a:
-        cmpi.w  #280,d0
+.wx_m2: cmpi.w  #300,d0
         bge.s   .wx_m2b
-        move.w  #496,d0
+        move.w  #450,d0                 ; concrete block top deck (+2 px front cliff trigger)
         rts
 .wx_m2b:
         cmpi.w  #512,d0
         bge.s   .wx_m2c
-        subi.w  #280,d0
-        mulu.w  #144,d0
-        divu.w  #232,d0
+        subi.w  #300,d0
+        mulu.w  #100,d0
+        divu.w  #212,d0
         neg.w   d0
-        addi.w  #492,d0                 ; 492 -> 348 climbing red I-beam girders!
+        addi.w  #448,d0                 ; 448 -> 348 climbing red I-beam girders!
         rts
 .wx_m2c:
         move.w  #348,d0                 ; middle concrete factory deck
+        rts
+; Mission 3: Woods trail -> Broken wooden bridge -> Forest -> Canyon ramp -> Steel bridge
+.wx_m3: cmpi.w  #832,d0
+        bge.s   .wx_m3a
+        move.w  #260,d0
+        rts
+.wx_m3a:
+        cmpi.w  #1152,d0
+        bge.s   .wx_m3b
+        move.w  #226,d0                 ; broken wooden bridge over blue river
+        rts
+.wx_m3b:
+        cmpi.w  #1820,d0
+        bge.s   .wx_m3c
+        move.w  #260,d0
+        rts
+.wx_m3c:
+        cmpi.w  #2058,d0
+        bge.s   .wx_m3d
+        subi.w  #1820,d0
+        mulu.w  #84,d0
+        divu.w  #238,d0
+        addi.w  #260,d0                 ; 260 -> 344 descending rocky canyon ramp!
+        rts
+.wx_m3d:
+        move.w  #344,d0                 ; steel suspension bridge & right cliff base
         rts
 
 ; Piecewise-linear walk polygon upper boundary (world X -> min Y).
 ; In: d0.w = world_x | Out: d0.w = min_y (preserves all other registers)
 get_walk_min_y:
-        tst.w   cur_mission
-        bne.s   .wm_m2
+        cmpi.w  #1,cur_mission
+        beq.s   .wm_m2
+        cmpi.w  #2,cur_mission
+        beq.w   .wm_m3
         cmpi.w  #476,d0
         bge.s   .wm0
         move.w  #192,d0
@@ -1681,24 +1894,34 @@ get_walk_min_y:
         ble.s   .wm7
         move.w  #180,d0
 .wm7:   rts
-; Mission 2 Industrial Factory upper walk edge (green fence -> concrete block -> red I-beam ramp -> middle deck)
-.wm_m2: cmpi.w  #192,d0
-        bge.s   .w2_a
-        move.w  #472,d0
-        rts
-.w2_a:  cmpi.w  #280,d0
+; Mission 2 Industrial Factory upper walk edge (concrete block top -> red I-beam ramp -> middle deck)
+.wm_m2: cmpi.w  #300,d0
         bge.s   .w2_b
-        move.w  #444,d0
+        move.w  #416,d0
         rts
 .w2_b:  cmpi.w  #512,d0
         bge.s   .w2_c
-        subi.w  #280,d0
-        mulu.w  #156,d0
-        divu.w  #232,d0
+        subi.w  #300,d0
+        mulu.w  #128,d0
+        divu.w  #212,d0
         neg.w   d0
-        addi.w  #444,d0                 ; 444 -> 288 along red I-beam girders!
+        addi.w  #416,d0                 ; 416 -> 288 along red I-beam girders!
         rts
 .w2_c:  move.w  #288,d0                 ; middle concrete factory deck
+        rts
+; Mission 3: Woods trail -> Canyon ramp -> Steel suspension bridge deck
+.wm_m3: cmpi.w  #1820,d0
+        bge.s   .w3_a
+        move.w  #196,d0
+        rts
+.w3_a:  cmpi.w  #2058,d0
+        bge.s   .w3_b
+        subi.w  #1820,d0
+        mulu.w  #100,d0
+        divu.w  #238,d0
+        addi.w  #196,d0                 ; 196 -> 296 descending rocky canyon ramp!
+        rts
+.w3_b:  move.w  #296,d0                 ; steel suspension bridge & right cliff base
         rts
 
 ; ============================================================================
@@ -1936,7 +2159,12 @@ weapon_enemy_throw_barrel:
         cmpi.w  #EATK_CRATE,EN_ATK_TYPE(a0)
         bne.s   .web_t0
         move.w  #WPN_CRATE,WP_TYPE(a1)
+        bra.s   .web_t1
 .web_t0:
+        cmpi.w  #EATK_BOULDER,EN_ATK_TYPE(a0)
+        bne.s   .web_t1
+        move.w  #WPN_BOULDER,WP_TYPE(a1)
+.web_t1:
         move.w  EN_X(a0),d1
         moveq   #4,d2
         tst.w   EN_FACING(a0)
@@ -1978,6 +2206,8 @@ weapons_update:
         cmpi.w  #WPN_BARREL,WP_TYPE(a0)
         beq.w   .wu_ebr
         cmpi.w  #WPN_CRATE,WP_TYPE(a0)
+        beq.w   .wu_ebr
+        cmpi.w  #WPN_BOULDER,WP_TYPE(a0)
         beq.w   .wu_ebr
         bra.w   .wu_ekn
 .wu_p2: cmpi.w  #WPN_DYNAMITE,WP_TYPE(a0)
@@ -2639,6 +2869,8 @@ weapon_try_pickup:
         cmpi.w  #WPN_BARREL,WP_TYPE(a0)
         beq.s   .wp_hv
         cmpi.w  #WPN_CRATE,WP_TYPE(a0)
+        beq.s   .wp_hv
+        cmpi.w  #WPN_BOULDER,WP_TYPE(a0)
         bne.s   .wp_lt
 .wp_hv: ; Heavy oil drum / wooden crate: immediate attach + 3-frame PST_LIFT (arcade $a44f!)
         clr.w   WP_ACTIVE(a0)
@@ -2702,6 +2934,21 @@ weapons_draw:
         move.w  WP_Z(a0),d3
         bra.w   .wd_xy
 .wd_ncr:
+        cmpi.w  #WPN_BOULDER,WP_TYPE(a0)
+        bne.s   .wd_nbd
+        cmpi.w  #2,WP_ACTIVE(a0)
+        bge.s   .wd_blt
+        move.w  #SPR_M3_BOULDER0,d0
+        moveq   #0,d3
+        bra.w   .wd_xy
+.wd_blt:
+        move.w  WP_X(a0),d0
+        lsr.w   #3,d0
+        andi.w  #3,d0
+        addi.w  #SPR_M3_BOULDER0,d0
+        move.w  WP_Z(a0),d3
+        bra.w   .wd_xy
+.wd_nbd:
         cmpi.w  #WPN_DYNAMITE,WP_TYPE(a0)
         bne.s   .wd_ndy
         cmpi.w  #2,WP_ACTIVE(a0)
@@ -2808,8 +3055,13 @@ player_draw:
         bsr.w   render_queue_sprite
         move.w  #SPR_DRUM_ROLL0,d0
         cmpi.w  #WPN_CRATE,p1_weapon
-        bne.s   .pl_c1
+        bne.s   .pl_c1b
         move.w  #SPR_M2_CRATE_CARRY,d0
+        bra.s   .pl_c1
+.pl_c1b:
+        cmpi.w  #WPN_BOULDER,p1_weapon
+        bne.s   .pl_c1
+        move.w  #SPR_M3_BOULDER1,d0
 .pl_c1: move.w  p1_x(pc),d1
         move.w  p1_y(pc),d2
         move.w  p1_z(pc),d3
@@ -2826,8 +3078,13 @@ player_draw:
         bsr.w   render_queue_sprite
         move.w  #SPR_DRUM_ROLL0,d0
         cmpi.w  #WPN_CRATE,p1_weapon
-        bne.s   .pl_c2
+        bne.s   .pl_c2b
         move.w  #SPR_M2_CRATE_CARRY,d0
+        bra.s   .pl_c2
+.pl_c2b:
+        cmpi.w  #WPN_BOULDER,p1_weapon
+        bne.s   .pl_c2
+        move.w  #SPR_M3_BOULDER1,d0
 .pl_c2: move.w  p1_x(pc),d1
         move.w  p1_y(pc),d2
         move.w  p1_z(pc),d3
@@ -2844,8 +3101,13 @@ player_draw:
         bsr.w   render_queue_sprite
         move.w  #SPR_DRUM_STAND,d0
         cmpi.w  #WPN_CRATE,p1_weapon
-        bne.s   .pl_c3
+        bne.s   .pl_c3b
         move.w  #SPR_M2_CRATE_STAND,d0
+        bra.s   .pl_c3
+.pl_c3b:
+        cmpi.w  #WPN_BOULDER,p1_weapon
+        bne.s   .pl_c3
+        move.w  #SPR_M3_BOULDER0,d0
 .pl_c3: move.w  p1_x(pc),d1
         tst.w   p1_facing
         bne.s   .pd_lf0l
@@ -2877,6 +3139,8 @@ player_draw:
         cmpi.w  #WPN_BARREL,p1_weapon
         beq.s   .pd_wcr
         cmpi.w  #WPN_CRATE,p1_weapon
+        beq.s   .pd_wcr
+        cmpi.w  #WPN_BOULDER,p1_weapon
         bne.s   .pd_wbt
 .pd_wcr:
         addi.w  #SPR_BILLY_CARRY0_R,d1
@@ -3069,16 +3333,18 @@ player_draw:
         cmpi.w  #WPN_BAT,p1_weapon
         bne.s   .pd_idw
         move.w  #SPR_BILLY_BAT_WALK0_R,d1
-        bra.s   .pd_emit
+        bra.w   .pd_emit
 .pd_idw:
         cmpi.w  #WPN_WHIP,p1_weapon
         bne.s   .pd_idb
         move.w  #SPR_BILLY_WHIP_WALK0_R,d1
-        bra.s   .pd_emit
+        bra.w   .pd_emit
 .pd_idb:
         cmpi.w  #WPN_BARREL,p1_weapon
         beq.s   .pd_icr
         cmpi.w  #WPN_CRATE,p1_weapon
+        beq.s   .pd_icr
+        cmpi.w  #WPN_BOULDER,p1_weapon
         bne.s   .pd_emit
 .pd_icr:
         move.w  #SPR_BILLY_CARRY0_R,d1
@@ -3090,11 +3356,15 @@ player_draw:
         move.w  p1_y(pc),d2
         move.w  p1_z(pc),d3
         bsr.w   render_queue_sprite
-        ; Queue horizontal oil drum / wooden crate right on top of Billy's raised hands!
+        ; Queue horizontal oil drum / wooden crate / rock boulder on Billy's raised hands!
         move.w  #SPR_DRUM_ROLL0,d0
         cmpi.w  #WPN_CRATE,p1_weapon
-        bne.s   .peb_d
+        bne.s   .peb_b
         move.w  #SPR_M2_CRATE_CARRY,d0
+        bra.s   .peb_d
+.peb_b: cmpi.w  #WPN_BOULDER,p1_weapon
+        bne.s   .peb_d
+        move.w  #SPR_M3_BOULDER1,d0
 .peb_d: move.w  p1_x(pc),d1
         move.w  p1_y(pc),d2
         move.w  p1_z(pc),d3

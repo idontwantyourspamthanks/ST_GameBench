@@ -1958,7 +1958,7 @@ def main() -> None:
                 write_w(h, base_delta + game_paused_sym, 1)
             write_w(h, base_delta + wave_act_sym, 1)
             write_w(h, base_delta + p1_x_sym, 558)  # step slightly right of ladder top so both fit cleanly
-            write_w(h, base_delta + p1_y_sym, 88)
+            write_w(h, base_delta + p1_y_sym, 72)   # exact M1 arcade roof ledge (Y=320..352, scrY=48..80)
             if p1_invuln_sym is not None:
                 write_w(h, base_delta + p1_invuln_sym, 200)
             write_w(h, e_addr + 0, 1)       # EN_ACTIVE

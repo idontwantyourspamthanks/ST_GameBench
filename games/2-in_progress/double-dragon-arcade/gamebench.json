@@ -16,7 +16,9 @@
         "src/audio.s",
         "src/combat.s",
         "src/enemy.s",
-        "src/game.s"
+        "src/game.s",
+        "src/col3d.s",
+        "src/col3d_data.inc"
       ],
       "tools": [
         "vasmm68k_mot"
@@ -72,6 +74,29 @@
         "tests/m2_slice.py"
       ],
       "timeout": 180
+    },
+    {
+      "id": "m3-slice",
+      "goal": "Verify real M2->M3 streaming transition, woods/bridge/cave scrolling, broken bridge gap jump/pit fall/enemy KO, boulder throw, twin Green+Tan Abobo (SPR_REMAP_GABOBO), steel bridge pit KO + 2P co-op FF, cliff climb, Cave Boss (Green Abobo + Jeff), Mission 3 Clear, and MAME side-by-side contact sheet",
+      "needs": [
+        "build"
+      ],
+      "inputs": [
+        "tests/m3_slice.py",
+        "//tools/media_checks.py",
+        "//tools/stharness.py",
+        "//tos/TOS_1_62.img"
+      ],
+      "tools": [
+        "hatari",
+        "Xvfb",
+        "xdotool"
+      ],
+      "command": [
+        "{python}",
+        "tests/m3_slice.py"
+      ],
+      "timeout": 240
     },
     {
       "id": "missions-2-4",

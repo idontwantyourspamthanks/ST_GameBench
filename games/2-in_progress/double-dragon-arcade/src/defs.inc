@@ -75,6 +75,7 @@ BANNER_MISSION1 equ     1
 BANNER_CLEAR    equ     2
 BANNER_GAMEOVER equ     3
 BANNER_MISSION2 equ     4
+BANNER_MISSION3 equ     5
 
 ; --- Input Bits ---
 DIR_UP          equ     0
@@ -89,8 +90,21 @@ BTN_START       equ     3               ; Space / 1 / Jag Option
 BTN_PAUSE       equ     4               ; P / Jag Pause
 BTN_QUIT        equ     5               ; Esc
 BTN_COIN        equ     6               ; 5 = Insert Coin
+BTN_CHEAT_P1    equ     7               ; F1 = Temp playtest cheat (+1 P1 life & full HP)
 
-PL_BLOCK_LONGS  equ     17              ; 68 bytes per player context block (p1_* / p2_*)
+PL_BLOCK_LONGS  equ     19              ; 76 bytes per player context block (p1_* / p2_*)
+
+; --- Arcade 3D Collision Prism Struct (16 bytes, 21j-4.23 $4780-$77FF) ---
+PR_X0S          equ     0               ; .w (pre-sheared x0)
+PR_X1S          equ     2               ; .w (pre-sheared x0 + dx)
+PR_Y0           equ     4               ; .w (depth min, north/back = +Y)
+PR_Y1           equ     6               ; .w (depth max)
+PR_Z0           equ     8               ; .w (elevation min, up = +Z)
+PR_Z1           equ     10              ; .w (elevation max = walkable top)
+PR_SH           equ     12              ; .b (0: x-y, 1: x+y, 2: x)
+PR_TYPE         equ     13              ; .b (0=solid,1=lad,2=fence,3=cliff,4=pit,5=river,9=conv,10=box,15=top)
+PR_FACES        equ     14              ; .b (bit0=top,1=left,2=back,3=right,4=front,5=bot)
+PR_SIZE         equ     16
 
 ; --- Playable Street Bounds (Mission 1 arcade coordinates) ---
 MAP_W_PX        equ     1280            ; 80 tiles x 16
@@ -130,6 +144,7 @@ WPN_BARREL      equ     3
 WPN_KNIFE       equ     4
 WPN_CRATE       equ     5
 WPN_DYNAMITE    equ     6
+WPN_BOULDER     equ     7
 
 ; --- Mission 1 Ladders & Upper Concrete Roof Ledge ---
 LAD1_X          equ     523
@@ -154,6 +169,30 @@ M2_CONV_Y1      equ     324
 M2_PIT_X        equ     956
 M2_DOOR_X       equ     740
 M2_DOOR_Y       equ     288
+M2_ST_MIN_Y     equ     464
+M2_ST_MAX_Y     equ     536
+M2_BLK_MIN_Y    equ     416
+M2_BLK_MAX_Y    equ     448
+M2_BLK_WALL_X0  equ     186
+M2_SPIT_Y       equ     496
+M2_SPIT_X0      equ     224
+
+; --- Mission 3 Woods, Broken Bridge, Steel Bridge & Cave (192x23 cropped, y_crop=112) ---
+M3_BR_GAP_X0    equ     1018
+M3_BR_GAP_X1    equ     1046
+M3_RIVER_X0     equ     832
+M3_RIVER_X1     equ     1152
+M3_RIVER_Y      equ     228
+M3_SBR_X0       equ     2058
+M3_SBR_X1       equ     2556
+M3_SBR_Y0       equ     296
+M3_SBR_Y1       equ     344
+M3_LAD_X        equ     2504
+M3_LEDGE_MIN_X  equ     2460
+M3_LEDGE_MAX_X  equ     2880
+M3_LEDGE_MIN_Y  equ     124
+M3_LEDGE_MAX_Y  equ     156
+M3_LEDGE_EXIT_Y equ     304
 
 ; --- Ground Weapon / Prop Struct (16 bytes x 4 slots) ---
 WP_ACTIVE       equ     0               ; .w (0=free, 1=pickup, 2=player-thrown, 3=enemy-thrown)
@@ -175,6 +214,7 @@ ETYPE_ABOBO     equ     3
 ETYPE_ROPER_BLK equ     4
 ETYPE_ABOBO_BLK equ     5
 ETYPE_JEFF      equ     6
+ETYPE_ABOBO_GRN equ     7
 
 ; --- Enemy States ---
 EST_IDLE        equ     0
@@ -236,6 +276,7 @@ EATK_DYNAMITE   equ     8
 EATK_CRATE      equ     9
 EATK_ELBOW      equ     10
 EATK_HEADBUTT   equ     11
+EATK_BOULDER    equ     12
 
 ; --- SFX Indices in ARC_SFX.BIN ('DDSX', 0..12 — exact 21j-0-1 $8966 arcade commands!) ---
 SFX_DEATH_M     equ     0               ; cmd $98 (ADP #24): Male death scream ("AARGH!") [prio 1]

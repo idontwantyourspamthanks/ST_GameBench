@@ -54,10 +54,10 @@ game_start_intro:
         move.w  #64,p1_x
         move.w  #178,p1_y
         jsr     render_init_map
-        bsr.w   hud_refresh
+        jsr     hud_refresh
         bsr.w   intro_queue_sprites
-        bsr.w   render_flush_sprites
-        bsr.w   render_draw_hud_overlay
+        jsr     render_flush_sprites
+        jsr     render_draw_hud_overlay
         bsr.w   update_debug_block
         move.w  #1,split_active
         jsr     ste_request_flip
@@ -133,8 +133,8 @@ game_start_mission2:
         bsr.w   weapons_clear_all
         ; Spawn Mission 2 Factory ground props & dynamite!
         moveq   #WPN_CRATE,d0
-        move.w  #232,d1
-        move.w  #464,d2
+        move.w  #248,d1
+        move.w  #434,d2
         moveq   #2,d3
         bsr.w   weapon_spawn
         moveq   #WPN_DYNAMITE,d0
@@ -158,6 +158,8 @@ game_start_mission2:
         clr.w   p1_vz
         clr.w   p1_facing
         clr.w   p1_on_ledge
+        clr.w   p1_elev
+        move.w  p1_y(pc),p1_prev_y
         clr.w   p1_weapon
         clr.w   p1_weapon_uses
         move.w  #-1,p1_grab_slot
@@ -177,6 +179,8 @@ game_start_mission2:
         clr.w   p2_vz
         clr.w   p2_facing
         clr.w   p2_on_ledge
+        clr.w   p2_elev
+        move.w  p2_y(pc),p2_prev_y
         clr.w   p2_weapon
         clr.w   p2_weapon_uses
         move.w  #-1,p2_grab_slot
@@ -190,12 +194,12 @@ game_start_mission2:
         move.w  #BANNER_MISSION2,banner_type
         move.w  #75,banner_timer
         jsr     render_init_map
-        bsr.w   hud_refresh
+        jsr     hud_refresh
         bsr.w   weapons_draw
         bsr.w   player_draw_all
-        bsr.w   render_flush_sprites
-        bsr.w   render_draw_banner
-        bsr.w   render_draw_hud_overlay
+        jsr     render_flush_sprites
+        jsr     render_draw_banner
+        jsr     render_draw_hud_overlay
         bsr.w   update_debug_block
         move.w  #1,split_active
         jsr     ste_request_flip
@@ -205,6 +209,112 @@ game_start_mission2:
         moveq   #4,d0                   ; Song 4 = cmd $07 (Mission 2 - Industrial Factory!)
         bsr.w   audio_play_song
 .gm2_ret:
+        rts
+
+; Stream & enter Mission 3: Woods, Bridge & Cave (frees Mission 2 bank via Mfree!)
+game_start_mission3:
+        clr.w   split_active
+        moveq   #2,d0
+        jsr     mission_load
+        clr.w   cam_x
+        move.w  #96,cam_y               ; frame pine canopy + dirt woods trail cleanly!
+        clr.w   cam_lock_x
+        clr.w   wave_idx
+        clr.w   wave_active
+        clr.w   w4_boss_pending
+        move.w  #99,mission_time
+        move.w  #50,time_tick
+        clr.w   hitstop_frames
+        clr.w   game_paused
+        clr.w   sprq_cnt
+        clr.w   door_anim_timer
+        clr.w   wall_anim_timer
+        clr.w   door_opened
+        clr.w   wall_broken
+        clr.w   garage_closed_rows
+        clr.w   spark_timer
+        clr.w   end_timer
+        clr.w   clear_tally_done
+        bsr.w   enemies_clear_all
+        bsr.w   weapons_clear_all
+        ; Spawn Mission 3 Woods/Bridge/Cave rock boulders & props!
+        moveq   #WPN_BOULDER,d0
+        move.w  #520,d1
+        move.w  #232,d2
+        moveq   #2,d3
+        bsr.w   weapon_spawn
+        moveq   #WPN_BOULDER,d0
+        move.w  #1460,d1
+        move.w  #234,d2
+        moveq   #2,d3
+        bsr.w   weapon_spawn
+        moveq   #WPN_BOULDER,d0
+        move.w  #2240,d1
+        move.w  #320,d2
+        moveq   #2,d3
+        bsr.w   weapon_spawn
+        ; Preserve scores, lives, credits & active flags across missions!
+        tst.w   p1_active
+        beq.s   .gm3_p2
+        move.w  #100,p1_hp
+        move.w  #80,p1_x
+        move.w  #228,p1_y
+        clr.w   p1_z
+        clr.w   p1_vx
+        clr.w   p1_vz
+        clr.w   p1_facing
+        clr.w   p1_on_ledge
+        clr.w   p1_elev
+        move.w  p1_y(pc),p1_prev_y
+        clr.w   p1_weapon
+        clr.w   p1_weapon_uses
+        move.w  #-1,p1_grab_slot
+        move.w  #-1,p1_pick_slot
+        move.w  #PST_IDLE,p1_state
+        clr.w   p1_timer
+        clr.w   p1_anim
+        clr.w   p1_invuln
+.gm3_p2:
+        tst.w   p2_active
+        beq.s   .gm3_init
+        move.w  #100,p2_hp
+        move.w  #112,p2_x
+        move.w  #238,p2_y
+        clr.w   p2_z
+        clr.w   p2_vx
+        clr.w   p2_vz
+        clr.w   p2_facing
+        clr.w   p2_on_ledge
+        clr.w   p2_elev
+        move.w  p2_y(pc),p2_prev_y
+        clr.w   p2_weapon
+        clr.w   p2_weapon_uses
+        move.w  #-1,p2_grab_slot
+        move.w  #-1,p2_pick_slot
+        move.w  #PST_IDLE,p2_state
+        clr.w   p2_timer
+        clr.w   p2_anim
+        clr.w   p2_invuln
+.gm3_init:
+        move.w  #MODE_PLAY,game_mode
+        move.w  #BANNER_MISSION3,banner_type
+        move.w  #75,banner_timer
+        jsr     render_init_map
+        jsr     hud_refresh
+        bsr.w   weapons_draw
+        bsr.w   player_draw_all
+        jsr     render_flush_sprites
+        jsr     render_draw_banner
+        jsr     render_draw_hud_overlay
+        bsr.w   update_debug_block
+        move.w  #1,split_active
+        jsr     ste_request_flip
+        move.w  #1,sim_ticks
+        tst.w   audio_ok
+        beq.s   .gm3_ret
+        moveq   #5,d0                   ; Song 5 = cmd $0a (Mission 3 - Woods & Cave!)
+        bsr.w   audio_play_song
+.gm3_ret:
         rts
 
 ; Queue opening garage/Marian kidnapping cutscene sprites (50 Hz choreographed!)
@@ -446,32 +556,43 @@ game_run_loop:
         bra.w   .es_nxt
 .es_ctd:
         cmpi.w  #30,end_timer
-        blo.s   .es_nxt
+        blo.w   .es_nxt
         move.b  p1_btn_edge(pc),d1
         or.b    p2_btn_edge(pc),d1
         btst    #BTN_START,d1
         bne.s   .clear_next
         btst    #BTN_PUNCH,d1
         bne.s   .clear_next
-        tst.w   cur_mission
-        bne.s   .cl_m2t
-        cmpi.w  #180,end_timer
-        bge.w   .go_mission2
-        bra.s   .es_nxt
-.cl_m2t:
+        cmpi.w  #0,cur_mission
+        beq.s   .cl_m2t
+        cmpi.w  #1,cur_mission
+        beq.s   .cl_m3t
         cmpi.w  #350,end_timer
         bge.w   .back_to_title
         bra.s   .es_nxt
+.cl_m2t:
+        cmpi.w  #180,end_timer
+        bge.w   .go_mission2
+        bra.s   .es_nxt
+.cl_m3t:
+        cmpi.w  #180,end_timer
+        bge.w   .go_mission3
+        bra.s   .es_nxt
 .clear_next:
-        tst.w   cur_mission
+        cmpi.w  #0,cur_mission
         beq.s   .go_mission2
+        cmpi.w  #1,cur_mission
+        beq.s   .go_mission3
         bra.w   .restart
 .go_mission2:
         bsr.w   game_start_mission2
         bra.w   .main_lp
+.go_mission3:
+        bsr.w   game_start_mission3
+        bra.w   .main_lp
 .es_go:
         cmpi.w  #25,end_timer
-        blo.s   .es_nxt
+        blo.w   .es_nxt
         move.b  p1_btn_edge(pc),d1
         or.b    p2_btn_edge(pc),d1
         btst    #BTN_START,d1
@@ -487,7 +608,7 @@ game_run_loop:
         bgt.w   .end_sim
 
         jsr     render_restore_dirty
-        bsr.w   hud_refresh
+        jsr     hud_refresh
         bsr.w   weapons_draw
         bsr.w   player_draw_all
         bsr.w   enemies_draw
@@ -496,8 +617,8 @@ game_run_loop:
         move.w  cam_y(pc),d3
         jsr     render_update_scroll
         jsr     render_flush_sprites
-        bsr.w   render_draw_banner
-        bsr.w   render_draw_hud_overlay
+        jsr     render_draw_banner
+        jsr     render_draw_hud_overlay
         bsr.w   update_debug_block
         jsr     ste_request_flip
         bra.w   .main_lp
@@ -631,14 +752,14 @@ game_run_loop:
 
         ; Render opening cutscene frame at 50 Hz
         jsr     render_restore_dirty
-        bsr.w   hud_refresh
+        jsr     hud_refresh
         bsr.w   intro_queue_sprites
         jsr     render_sync_hud_before
         moveq   #0,d2
         move.w  #CAM_Y_MAX,d3
         jsr     render_update_scroll
         jsr     render_flush_sprites
-        bsr.w   render_draw_hud_overlay
+        jsr     render_draw_hud_overlay
         bsr.w   update_debug_block
         jsr     ste_request_flip
         bra.w   .main_lp
@@ -907,7 +1028,14 @@ game_run_loop:
 .cam_lim_lock:
         ; Never overshoot next wave lock in a single frame
         move.w  wave_idx(pc),d1
-        cmpi.w  #4,d1
+        cmpi.w  #2,cur_mission
+        bne.s   .cl_4
+        cmpi.w  #5,d1
+        bge.s   .cam_diff
+        add.w   d1,d1
+        lea     m3_wave_cam_locks(pc),a0
+        bra.s   .cam_lt
+.cl_4:  cmpi.w  #4,d1
         bge.s   .cam_diff
         add.w   d1,d1
         lea     wave_cam_locks(pc),a0
@@ -939,11 +1067,11 @@ game_run_loop:
 .do_render:
         ; 1. Restore previous sprites on back buffer (keeps cached HUD intact if unchanged!)
         jsr     render_restore_dirty
-        bsr.w   hud_refresh
+        jsr     hud_refresh
 
         ; 2. Queue all sprites for this frame BEFORE deciding whether HUD needs redraw
-        tst.w   cur_mission
-        beq.s   .dr_m1_props
+        cmpi.w  #1,cur_mission
+        bne.s   .dr_nm2
         ; Mission 2 animated elevator lift platform on right yellow shaft (x=964, y=176..348)
         move.w  m2_lift_dir(pc),d0
         add.w   d0,m2_lift_y
@@ -958,7 +1086,10 @@ game_run_loop:
         move.w  m2_lift_y(pc),d2
         moveq   #0,d3
         jsr     render_queue_sprite
-        bra.s   .no_wall
+        bra.w   .no_wall
+.dr_nm2:
+        tst.w   cur_mission
+        bne.w   .no_wall                ; Mission 3 has no M1 door/wall or M2 lift!
 .dr_m1_props:
         tst.w   door_opened
         beq.s   .no_door
@@ -1012,7 +1143,14 @@ game_run_loop:
         tst.w   banner_type
         bne.s   .no_go
         cmpi.w  #4,wave_idx
+        bge.s   .no_go_c3
+        bra.s   .no_go_ok
+.no_go_c3:
+        cmpi.w  #2,cur_mission
+        bne.s   .no_go
+        cmpi.w  #5,wave_idx
         bge.s   .no_go
+.no_go_ok:
         btst    #4,dbg_frame_cnt+3
         beq.s   .no_go
         move.w  #SPR_GO_ARROW,d0
@@ -1031,8 +1169,8 @@ game_run_loop:
         jsr     render_update_scroll
         ; 5. Draw sprites, optional centered banner & re-stamp transparent HUD!
         jsr     render_flush_sprites
-        bsr.w   render_draw_banner
-        bsr.w   render_draw_hud_overlay
+        jsr     render_draw_banner
+        jsr     render_draw_hud_overlay
 
         ; Mirror state to 'DDARDBG0' debug block for automated inspection
         bsr.s   update_debug_block

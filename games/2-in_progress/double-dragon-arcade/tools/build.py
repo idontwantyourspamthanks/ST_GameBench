@@ -28,6 +28,10 @@ REQUIRED_DATA = (
     "M2_MAP.BIN",
     "M2_SPR.BIN",
     "M2_PAL.BIN",
+    "M3_TILES.BIN",
+    "M3_MAP.BIN",
+    "M3_SPR.BIN",
+    "M3_PAL.BIN",
     "HUD_FONT.BIN",
     "M1_PAL.BIN",
     "TITLE.BIN",
@@ -36,9 +40,10 @@ REQUIRED_DATA = (
 )
 
 # Temp files freed via GEMDOS Mfree after copying into resident buffers
-FREED_TEMP_DATA = ("TITLE.BIN", "M1_PAL.BIN", "M2_PAL.BIN")
+FREED_TEMP_DATA = ("TITLE.BIN", "M1_PAL.BIN", "M2_PAL.BIN", "M3_PAL.BIN")
 STREAMED_M1_DATA = ("M1_TILES.BIN", "M1_MAP.BIN", "M1_SPR.BIN")
 STREAMED_M2_DATA = ("M2_TILES.BIN", "M2_MAP.BIN", "M2_SPR.BIN")
+STREAMED_M3_DATA = ("M3_TILES.BIN", "M3_MAP.BIN", "M3_SPR.BIN")
 
 # Fixed runtime buffer allocations in src/main.s (excluding PRG & DATA/)
 RUNTIME_BUFFERS_BYTES = (
@@ -121,6 +126,7 @@ def main() -> None:
     core_resident = 0
     m1_bank = 0
     m2_bank = 0
+    m3_bank = 0
     for name in REQUIRED_DATA:
         p = out_data / name
         assert p.is_file() and p.stat().st_size > 0, f"Missing or empty {p}"
@@ -132,26 +138,31 @@ def main() -> None:
             m1_bank += sz
         elif name in STREAMED_M2_DATA:
             m2_bank += sz
+        elif name in STREAMED_M3_DATA:
+            m3_bank += sz
         else:
             core_resident += sz
 
     prg_ram = tlen + dlen + blen + 0x100 + 0x1000  # basepage + 4 KB stack
     m1_res = core_resident + m1_bank
     m2_res = core_resident + m2_bank
+    m3_res = core_resident + m3_bank
     m1_ram = prg_ram + m1_res + RUNTIME_BUFFERS_BYTES
     m2_ram = prg_ram + m2_res + RUNTIME_BUFFERS_BYTES
+    m3_ram = prg_ram + m3_res + RUNTIME_BUFFERS_BYTES
     print(
         f"Built {prg_path}: {len(prg):,} B "
         f"(text={tlen:,} data={dlen:,} bss={blen:,} sym={slen:,})"
     )
     print(
         f"DATA/ ({len(REQUIRED_DATA)} files): {data_total:,} B "
-        f"({data_total / 1024:.1f} KB on disk | M1 resident={m1_res / 1024:.1f} KB, M2 resident={m2_res / 1024:.1f} KB)"
+        f"({data_total / 1024:.1f} KB on disk | M1={m1_res / 1024:.1f} KB, M2={m2_res / 1024:.1f} KB, M3={m3_res / 1024:.1f} KB)"
     )
     print(
         f"Estimated 1 MB STE RAM footprint: "
-        f"M1={m1_ram:,} B ({m1_ram / 1024:.1f} KB, ~{(1024 * 1024 - m1_ram) / 1024:.0f} KB gross free) | "
-        f"M2={m2_ram:,} B ({m2_ram / 1024:.1f} KB, ~{(1024 * 1024 - m2_ram) / 1024:.0f} KB gross free)"
+        f"M1={m1_ram:,} B ({m1_ram / 1024:.1f} KB, ~{(1024 * 1024 - m1_ram) / 1024:.0f} KB free) | "
+        f"M2={m2_ram:,} B ({m2_ram / 1024:.1f} KB, ~{(1024 * 1024 - m2_ram) / 1024:.0f} KB free) | "
+        f"M3={m3_ram:,} B ({m3_ram / 1024:.1f} KB, ~{(1024 * 1024 - m3_ram) / 1024:.0f} KB free)"
     )
 
 

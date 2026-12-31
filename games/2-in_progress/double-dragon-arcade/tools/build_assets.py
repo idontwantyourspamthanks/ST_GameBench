@@ -118,6 +118,30 @@ M2_PAL_RGB15: list[tuple[int, int, int]] = [
 M2_PAL_STE = pal_to_ste_words(M2_PAL_RGB15)
 M2_PAL_RGB8 = pal_to_rgb8(M2_PAL_RGB15)
 
+# Master Mission 3 12-bit STE Playfield Palette (Woods, Bridge & Cave, preset 7)
+# Keeps all shared CORE_SPR.BIN fighter indices consistent with M1/M2 while tuning
+# earthy olive rock, pine foliage, cobalt river, steel bridge & Green Abobo (14/15)!
+M3_PAL_RGB15: list[tuple[int, int, int]] = [
+    (0, 0, 0),      #  0: transparent / pure black
+    (1, 1, 1),      #  1: near-black outline ($0888)
+    (15, 15, 15),   #  2: pure white
+    (10, 11, 9),    #  3: cool limestone / cliff rock highlight
+    (6, 7, 5),      #  4: olive cliff rock / bridge steel mid
+    (15, 12, 9),    #  5: light skin / plank highlight
+    (12, 9, 5),     #  6: mid skin / dirt / wooden planks
+    (7, 5, 2),      #  7: dark skin / tree bark / dark wood
+    (14, 13, 2),    #  8: blonde hair / gold highlight
+    (14, 2, 1),     #  9: Jimmy crimson / red brick accent
+    (9, 2, 1),      # 10: dark brick / deep red shadow
+    (13, 3, 14),    # 11: vivid purple (Linda!)
+    (2, 5, 14),     # 12: Billy blue / cobalt river
+    (5, 11, 15),    # 13: sky / river highlight / Billy cyan
+    (3, 12, 3),     # 14: bright pine foliage + Green Abobo skin highlight!
+    (1, 6, 2),      # 15: deep forest green / steel bridge + Green Abobo skin shadow!
+]
+M3_PAL_STE = pal_to_ste_words(M3_PAL_RGB15)
+M3_PAL_RGB8 = pal_to_rgb8(M3_PAL_RGB15)
+
 # ============================================================================
 # Per-Character Semantic MAME Index (1..15) -> M1_PAL Index (1..15) Maps
 # ZERO runtime remapping on the 68000! Every fighter gets authentic colors!
@@ -299,6 +323,12 @@ MAP_LIFT_M2 = MAP_DYN_M2
 
 # Mission 2 Conveyor Arrows (char[33] f0, verified vs MAME $f135 -> M2_PAL)
 MAP_CONVEYOR_M2 = MAP_DYN_M2
+
+# Mission 3 Boulder (char[14] f0..f3, rocky brown/tan/olive tones -> M3_PAL)
+MAP_BOULDER_M3 = {
+    0: 0, 1: 1, 2: 7, 3: 6, 4: 4, 5: 5, 6: 3, 7: 4,
+    8: 4, 9: 4, 10: 3, 11: 3, 12: 3, 13: 1, 14: 6, 15: 7,
+}
 
 
 # ============================================================================
@@ -601,6 +631,88 @@ def build_m2_map_and_tiles(rom: eag.MameRom) -> tuple[bytes, bytes, list[list[li
                 for py in range(16)
             ]
             q = _quantize_tile_m2(rgb_2d)
+            map_idx.append(add_tile(q))
+
+    map_bin = bytearray()
+    map_bin.extend(struct.pack(">HHHHHH", map_w, map_h, len(tiles_2d), 0, 0, 0))
+    for tid in map_idx:
+        map_bin.extend(struct.pack(">H", tid))
+    return bytes(tiles_bin), bytes(map_bin), tiles_2d, map_idx, map_w, map_h
+
+
+# ============================================================================
+# Mission 3 Arcade Map & Tiles (21j-1.26 $ea62 row 2 cols 9..20 -> 192 x 23 tiles)
+# ============================================================================
+def _quantize_tile_m3(tile_rgb: list[list[tuple[int, int, int]]]) -> tuple[int, ...]:
+    pal = M3_PAL_RGB8
+    cache: dict[tuple[int, int, int], int] = {}
+    out: list[int] = []
+    for y in range(16):
+        row = tile_rgb[y]
+        for x in range(16):
+            rgb = row[x]
+            if rgb not in cache:
+                r, g, b = rgb
+                if r <= 8 and g <= 8 and b <= 8:
+                    cache[rgb] = 0
+                elif b >= 110 and b > r + 40 and b > g + 35:
+                    cache[rgb] = 12 if b < 200 else 13  # Keep cobalt river vividly blue!
+                elif g >= 110 and g > r + 60 and g > b + 45:
+                    cache[rgb] = 14 if g >= 145 else 15  # Keep vivid pine foliage green (not steel bridge!)
+                else:
+                    best_i = 0
+                    best_d = 1 << 30
+                    for i, (pr, pg, pb) in enumerate(pal):
+                        dr = r - pr
+                        dg = g - pg
+                        db = b - pb
+                        d = 2 * dr * dr + 4 * dg * dg + 3 * db * db
+                        if d < best_d:
+                            best_d = d
+                            best_i = i
+                    cache[rgb] = best_i
+            out.append(cache[rgb])
+    return tuple(out)
+
+
+def build_m3_map_and_tiles(rom: eag.MameRom) -> tuple[bytes, bytes, list[list[list[int]]], list[int], int, int]:
+    """Extract Mission 3 12-col x 2-row Woods/Bridge/Cave canvas (preset 7, cropped y=112..480)."""
+    r1 = rom.rom1
+    m3_lut = r1[0x6C42:0x6C66]
+    cols_r2 = [r1[0x6A62 + 2 * 28 + c] for c in range(9, 21)]
+    m3_top = [m3_lut[v & 0x1F] for v in cols_r2]
+    m3_bot = [m3_lut[(v & 0x1F) - 1] for v in cols_r2]
+    tc = eag.render_mame_canvas(rom, m3_top, preset_idx=7)
+    bc = eag.render_mame_canvas(rom, m3_bot, preset_idx=7)
+    full = tc + bc  # 512 x 3072
+
+    # Crop vertically to playable Woods/Bridge/Cave region y=112..480 (3072x368 = 192x23 tiles)
+    y_crop = 112
+    map_w = 192
+    map_h = 23
+    tile_dict: dict[tuple[int, ...], int] = {}
+    tiles_2d: list[list[list[int]]] = []
+    tiles_bin = bytearray()
+    map_idx: list[int] = []
+
+    def add_tile(flat_q: tuple[int, ...]) -> int:
+        if flat_q in tile_dict:
+            return tile_dict[flat_q]
+        idx = len(tiles_2d)
+        tile_dict[flat_q] = idx
+        grid = [list(flat_q[y * 16 : (y + 1) * 16]) for y in range(16)]
+        tiles_2d.append(grid)
+        tiles_bin.extend(encode_planar_row_groups(grid, 1, 16))
+        return idx
+
+    add_tile(tuple([0] * 256))  # ensure tile 0 is pure black
+    for ty in range(map_h):
+        for tx in range(map_w):
+            rgb_2d = [
+                full[y_crop + ty * 16 + py][tx * 16 : (tx + 1) * 16]
+                for py in range(16)
+            ]
+            q = _quantize_tile_m3(rgb_2d)
             map_idx.append(add_tile(q))
 
     map_bin = bytearray()
@@ -944,11 +1056,12 @@ def pack_sprite_bank(
     return out_bin, syms, dup_mask_bytes, dup_pix_bytes
 
 
-def build_sprites(rom: eag.MameRom) -> tuple[bytes, bytes, bytes, str, list[tuple[str, list[list[int]]]], dict[str, int]]:
-    """Build CORE_SPR.BIN + M1_SPR.BIN + M2_SPR.BIN (deduped R+L + 1-plane masks) and src/sprite_ids.inc."""
+def build_sprites(rom: eag.MameRom) -> tuple[bytes, bytes, bytes, bytes, str, list[tuple[str, list[list[int]]]], dict[str, int]]:
+    """Build CORE_SPR.BIN + M1_SPR.BIN + M2_SPR.BIN + M3_SPR.BIN and src/sprite_ids.inc."""
     core_records: list[tuple[str, int, int, int, int, bytes, bytes, list[list[int]]]] = []
     m1_records: list[tuple[str, int, int, int, int, bytes, bytes, list[list[int]]]] = []
     m2_records: list[tuple[str, int, int, int, int, bytes, bytes, list[list[int]]]] = []
+    m3_records: list[tuple[str, int, int, int, int, bytes, bytes, list[list[int]]]] = []
 
     def add_spr(
         sym: str,
@@ -994,6 +1107,8 @@ def build_sprites(rom: eag.MameRom) -> tuple[bytes, bytes, bytes, str, list[tupl
             m1_records.append(rec)
         elif bank == "m2":
             m2_records.append(rec)
+        elif bank == "m3":
+            m3_records.append(rec)
         else:
             core_records.append(rec)
 
@@ -1054,6 +1169,8 @@ def build_sprites(rom: eag.MameRom) -> tuple[bytes, bytes, bytes, str, list[tupl
     for sym, ch, fr, fl, cmap, mode, bank in (
         ("SPR_WHIP_COIL",  18, 22, False, MAP_WHIP,   "foot",    "core"),  # Exact 30x15 ground whip (crimson handle left!)
         ("SPR_BAT_GROUND", 16,  0, False, MAP_WEAPON, "foot",    "core"),
+        ("SPR_BAT_HOLD_R", 16,  1, False, MAP_WEAPON, "foot",    "core"),
+        ("SPR_BAT_HOLD_L", 16,  1, True,  MAP_WEAPON, "foot",    "core"),
         ("SPR_DOOR_HALF",  25,  0, False, MAP_DOOR,   "door_s4", "m1"),
         ("SPR_DOOR_OPEN",  25,  1, False, MAP_DOOR,   "door_s4", "m1"),
         ("SPR_DRUM_STAND", 12, 12, False, MAP_DRUM,   "foot",    "core"),
@@ -1224,9 +1341,34 @@ def build_sprites(rom: eag.MameRom) -> tuple[bytes, bytes, bytes, str, list[tupl
         mapped_m2 = [[cmap.get(c, 0) for c in row] for row in raw_m2]
         add_spr(sym, mapped_m2, mode, bank="m2")
 
+    # --- Mission 3 Woods/Bridge/Cave Bank (M3_SPR.BIN) ---
+    # Slots $8000..$8017 EXACTLY mirror M1_SPR.BIN Bald Tan Abobo (SPR_ABOBO_*),
+    # so Green Abobo (ETYPE_ABOBO_GRN) reuses them losslessly via SPR_REMAP_GABOBO ($4000)!
+    for rec in m1_records[:24]:
+        m3_records.append(rec)
+    # Abobo heavy boulder lift/carry/toss frames (char[4] f71..f75 -> $8018..$8021)
+    for name, fr in (
+        ("M3_ABOBO_LIFT0",  71),
+        ("M3_ABOBO_LIFT1",  72),
+        ("M3_ABOBO_CARRY0", 73),
+        ("M3_ABOBO_CARRY1", 74),
+        ("M3_ABOBO_TOSS",   75),
+    ):
+        g_r_raw = rom.render_mcu_sprite(4, fr, flip_h=False)
+        g_r = [[MAP_ABOBO.get(c, 0) for c in row] for row in g_r_raw]
+        g_l = [row[::-1] for row in g_r]
+        add_spr(f"SPR_{name}_R", g_r, "foot", bank="m3")
+        add_spr(f"SPR_{name}_L", g_l, "foot", bank="m3")
+    # Rock boulders (char[14] f0..f3 -> $8022..$8025)
+    for fr in range(4):
+        raw_b = rom.render_mcu_sprite(14, fr, flip_h=False)
+        mapped_b = [[MAP_BOULDER_M3.get(c, 0) for c in row] for row in raw_b]
+        add_spr(f"SPR_M3_BOULDER{fr}", mapped_b, "foot" if fr == 0 else "center", bank="m3")
+
     core_bin, core_syms, c_dm, c_dp = pack_sprite_bank(core_records)
     m1_bin, m1_syms, m_dm, m_dp = pack_sprite_bank(m1_records)
     m2_bin, m2_syms, m2_dm, m2_dp = pack_sprite_bank(m2_records)
+    m3_bin, m3_syms, m3_dm, m3_dp = pack_sprite_bank(m3_records)
 
     inc_lines = [
         "; Auto-generated by tools/build_assets.py — do not edit by hand",
@@ -1236,9 +1378,11 @@ def build_sprites(rom: eag.MameRom) -> tuple[bytes, bytes, bytes, str, list[tupl
         "SPR_REMAP_JIMMY  equ     $1000",
         "SPR_REMAP_WROPER equ     $2000",
         "SPR_REMAP_JEFF   equ     $3000",
+        "SPR_REMAP_GABOBO equ     $4000",
         f"SPR_CORE_COUNT   equ     {len(core_records)}",
         f"SPR_M1_COUNT     equ     {len(m1_records)}",
         f"SPR_M2_COUNT     equ     {len(m2_records)}",
+        f"SPR_M3_COUNT     equ     {len(m3_records)}",
         f"SPR_COUNT        equ     {len(core_records) + len(m1_records)}",
         "",
         "; --- CORE_SPR.BIN (resident, bit 15 = 0) ---",
@@ -1251,16 +1395,20 @@ def build_sprites(rom: eag.MameRom) -> tuple[bytes, bytes, bytes, str, list[tupl
     inc_lines.extend(["", "; --- M2_SPR.BIN (streamed Mission 2 bank, bit 15 = 1) ---"])
     for sym, idx in m2_syms:
         inc_lines.append(f"{sym:<22s} equ ${0x8000 + idx:04x}")
+    inc_lines.extend(["", "; --- M3_SPR.BIN (streamed Mission 3 bank, bit 15 = 1; $8000..$8017 = SPR_ABOBO_*) ---"])
+    for sym, idx in m3_syms[24:]:
+        inc_lines.append(f"{sym:<22s} equ ${0x8000 + idx:04x}")
 
     previews = [(r[0], r[7]) for r in core_records] + [(r[0], r[7]) for r in m1_records]
     stats = {
         "core_count": len(core_records),
         "m1_count": len(m1_records),
         "m2_count": len(m2_records),
-        "dup_mask_bytes": c_dm + m_dm + m2_dm,
-        "dup_pix_bytes": c_dp + m_dp + m2_dp,
+        "m3_count": len(m3_records),
+        "dup_mask_bytes": c_dm + m_dm + m2_dm + m3_dm,
+        "dup_pix_bytes": c_dp + m_dp + m2_dp + m3_dp,
     }
-    return core_bin, m1_bin, m2_bin, "\n".join(inc_lines) + "\n", previews, stats
+    return core_bin, m1_bin, m2_bin, m3_bin, "\n".join(inc_lines) + "\n", previews, stats
 
 
 # ============================================================================
@@ -1639,6 +1787,8 @@ NATIVE_VOICE_TO_INST: dict[int, int] = {
     0xDC02: 8,  # City Slums Rock Arp Synth!
     0xDD74: 2,  # M2 Industrial Factory Brass alt
     0xDAFF: 3,  # M2 Industrial Factory Synth Lead
+    0xDC96: 2,  # M3 Woods Brass/Lead harmony
+    0xDA46: 1,  # M3 Woods Bass alt
 }
 
 # Canonical 1987 arcade song slots (verified from 21j-1.26 $80de, $835e, $856b, $86c6, $86d0!)
@@ -1648,6 +1798,7 @@ NATIVE_SONG_DEFS: list[tuple[int, bool, str]] = [
     (11, False, "Mission Complete Fanfare"),                     # cmd $0c ($856b)
     (13, True,  "Boss Theme - Abobo / Jeff"),                    # cmd $0e ($86d0)
     (6,  True,  "Mission 2 - Industrial Factory"),               # cmd $07 ($835e[1])
+    (9,  True,  "Mission 3 - Woods & Cave"),                     # cmd $0a ($835e[2])
 ]
 
 # 13 Arcade ADPCM SFX slots (exact 21j-0-1 $8966 table indices + 21j-1.26 combat dispatch!)
@@ -2085,6 +2236,15 @@ def build_native_arcade_audio(zip_path: Path = MAME_ZIP) -> tuple[bytes, bytes, 
             ch2_evs, ch2_li = _trk(2)
             ch3_evs, ch3_li = _trk(3)
             vs_lead, vs_bass, vs_h1, vs_h2 = 1.06, 0.78, 0.76, 0.76
+        elif s_idx == 9:
+            # cmd $0a (Mission 3 - Woods & Cave):
+            #   ch0=Main Lead (270 notes), ch4=Driving Bass (325 notes), ch1=Harmony 1,
+            #   ch2+ch3=Harmony 2 & Counter, ch5+ch6=Drums!
+            ch0_evs, ch0_li = _trk(0)
+            ch1_evs, ch1_li = _trk(4)
+            ch2_evs, ch2_li = _trk(1)
+            ch3_evs, ch3_li = eaa.overlay_events(_trk(2)[0], _trk(3)[0], song_loop_start, target_ticks)
+            vs_lead, vs_bass, vs_h1, vs_h2 = 1.08, 0.80, 0.74, 0.74
         else:
             # cmd $0e (Boss Theme - Abobo): ch0-2 Brass ($dc27), ch4 Slap Bass ($da6b), ch5 Drums!
             ch0_evs, ch0_li = _trk(0)
@@ -2169,6 +2329,115 @@ def build_native_arcade_audio(zip_path: Path = MAME_ZIP) -> tuple[bytes, bytes, 
     return bytes(mus), bytes(sfx), {"n_inst": n_inst, "n_song": n_song, "sfx_report": sfx_report}
 
 
+def build_col3d_inc(zip_path: Path, out_inc: Path) -> dict[str, int]:
+    """Extract all 179 Technos 1987 3D collision prisms from 21j-4.23 ($4780-$77FF) to src/col3d_data.inc."""
+    with zipfile.ZipFile(zip_path) as z:
+        r4 = z.read("21j-4.23")
+
+    boxes: dict[int, tuple[int, int, int, int, int, int, int, int]] = {}
+    for row in (1, 2, 3):
+        for col in range(64):
+            sub = struct.unpack_from(">H", r4, 0x0780 + row * 128 + col * 2)[0]
+            if sub < 0x4900 or sub >= 0x7800:
+                continue
+            for strip in range(32):
+                lst = struct.unpack_from(">H", r4, (sub - 0x4000) + strip * 2)[0]
+                if lst < 0x4900 or lst >= 0x7800:
+                    continue
+                p = lst - 0x4000
+                while p + 2 <= len(r4):
+                    bptr = struct.unpack_from(">H", r4, p)[0]
+                    if bptr == 0xFFFF:
+                        break
+                    if 0x4900 <= bptr < 0x7800 and bptr not in boxes:
+                        raw = r4[bptr - 0x4000 : bptr - 0x4000 + 11]
+                        x0, y0, yz0, dx, dy, dz, attr, faces = struct.unpack(">HHHBBBBB", raw)
+                        y0s = y0 - 65536 if y0 >= 0x8000 else y0
+                        yz0s = yz0 - 65536 if yz0 >= 0x8000 else yz0
+                        boxes[bptr] = (x0, y0s, yz0s, dx or 256, dy or 256, dz or 256, attr, faces)
+                    p += 2
+
+    missions = [
+        # (name, x_lo, x_hi, num_buckets, c_proj, pit_z_min, roof_z)
+        ("m1", 0,    1280, 10,  768, 120, 340),
+        ("m2", 1280, 2304,  8, 1056, 192, 540),
+        ("m3", 2304, 5376, 24,  656,  80, 290),
+        ("m4", 5376, 7168, 14,  656,  60, 290),
+    ]
+    trig_types = {4, 5, 6, 7, 15}
+
+    lines = [
+        "; Auto-generated by tools/build_assets.py from 21j-4.23 ($4780-$77FF).",
+        "; Technos Japan 1987 arcade 3D collision prisms (16 B/record, pre-sheared).",
+        "",
+        "                even",
+        "col3d_m_hdr:",
+    ]
+    for name, _xl, _xh, nb, c_proj, pit_z, roof_z in missions:
+        lines.append(f"        dc.l    col3d_{name}_prisms,col3d_{name}_bkts")
+        lines.append(f"        dc.w    {nb},{c_proj},{pit_z},{roof_z}")
+    lines.append("")
+
+    stats: dict[str, int] = {}
+    for name, x_lo, x_hi, nb, _c_proj, _pit_z, _roof_z in missions:
+        m_items = [
+            (addr, b)
+            for addr, b in sorted(boxes.items(), key=lambda kv: (kv[1][0], kv[1][2], kv[0]))
+            if x_lo <= b[0] < x_hi
+        ]
+        stats[name] = len(m_items)
+        lines.append(f"; --- {name.upper()}: {len(m_items)} arcade 3D prisms ---")
+        lines.append(f"col3d_{name}_prisms:")
+        spans: list[tuple[int, int, int]] = []  # (ux0, ux1, typ)
+        for idx, (addr, (x0, y0, yz0, dx, dy, dz, attr, faces)) in enumerate(m_items):
+            xl = x0 - x_lo
+            z0 = yz0 - y0
+            sh = (attr >> 6) & 3
+            typ = attr & 0x0F
+            if sh == 0:
+                x0s = xl - y0
+                ux0, ux1 = xl, xl + dx + dy
+            elif sh == 1:
+                x0s = xl + y0
+                ux0, ux1 = xl - dy, xl + dx
+            else:
+                x0s = xl
+                ux0, ux1 = xl, xl + dx
+            x1s = x0s + dx
+            y1 = y0 + dy
+            z1 = z0 + dz
+            spans.append((ux0, ux1, typ))
+            lines.append(
+                f"        dc.w    {x0s},{x1s},{y0},{y1},{z0},{z1}"
+                f"  ; ${addr:04x} idx={idx} xl={xl} sh={sh} t={typ} f={faces:06b}"
+            )
+            lines.append(f"        dc.b    {sh},{typ},{faces},0")
+        lines.append("")
+
+        lines.append(f"col3d_{name}_bkts:")
+        for b in range(nb):
+            lines.append(f"        dc.l    col3d_{name}_b{b}")
+        lines.append("")
+        for b in range(nb):
+            bx0 = b * 128 - 16
+            bx1 = (b + 1) * 128 + 16
+            hit_solid = []
+            hit_trig = []
+            for idx, (ux0, ux1, typ) in enumerate(spans):
+                if ux1 >= bx0 and ux0 <= bx1:
+                    if typ in trig_types:
+                        hit_trig.append(idx * 16)
+                    else:
+                        hit_solid.append(idx * 16)
+            merged = hit_solid + hit_trig + [0xFFFF]
+            vals = ",".join(f"${v:04x}" if v == 0xFFFF else str(v) for v in merged)
+            lines.append(f"col3d_{name}_b{b}: dc.w {vals}")
+        lines.append("")
+
+    out_inc.write_text("\n".join(lines) + "\n")
+    return stats
+
+
 def main() -> None:
     ap = argparse.ArgumentParser(description="Build native 68k Double Dragon Arcade Mission 1 assets")
     ap.add_argument("--preview", type=Path, help="Optional directory to save PNG previews")
@@ -2179,19 +2448,23 @@ def main() -> None:
 
     rom = eag.MameRom(MAME_ZIP)
 
-    # 1. Mission 1 & Mission 2 maps & tiles
+    # 1. Mission 1, Mission 2 & Mission 3 maps & tiles
     tiles_bin, map_bin, tiles_2d, map_idx, map_w = build_m1_map_and_tiles(rom)
     (DATA_DIR / "M1_TILES.BIN").write_bytes(tiles_bin)
     (DATA_DIR / "M1_MAP.BIN").write_bytes(map_bin)
     m2_tiles_bin, m2_map_bin, m2_tiles_2d, _m2_map_idx, m2_map_w, m2_map_h = build_m2_map_and_tiles(rom)
     (DATA_DIR / "M2_TILES.BIN").write_bytes(m2_tiles_bin)
     (DATA_DIR / "M2_MAP.BIN").write_bytes(m2_map_bin)
+    m3_tiles_bin, m3_map_bin, m3_tiles_2d, _m3_map_idx, m3_map_w, m3_map_h = build_m3_map_and_tiles(rom)
+    (DATA_DIR / "M3_TILES.BIN").write_bytes(m3_tiles_bin)
+    (DATA_DIR / "M3_MAP.BIN").write_bytes(m3_map_bin)
 
-    # 2. Pre-baked 1:1 split sprite banks (CORE_SPR.BIN + M1_SPR.BIN + M2_SPR.BIN) + src/sprite_ids.inc
-    core_spr_bin, m1_spr_bin, m2_spr_bin, inc_text, spr_previews, spr_stats = build_sprites(rom)
+    # 2. Pre-baked 1:1 split sprite banks (CORE + M1 + M2 + M3) + src/sprite_ids.inc
+    core_spr_bin, m1_spr_bin, m2_spr_bin, m3_spr_bin, inc_text, spr_previews, spr_stats = build_sprites(rom)
     (DATA_DIR / "CORE_SPR.BIN").write_bytes(core_spr_bin)
     (DATA_DIR / "M1_SPR.BIN").write_bytes(m1_spr_bin)
     (DATA_DIR / "M2_SPR.BIN").write_bytes(m2_spr_bin)
+    (DATA_DIR / "M3_SPR.BIN").write_bytes(m3_spr_bin)
     (SRC_DIR / "sprite_ids.inc").write_text(inc_text)
 
     # 3. HUD font & palettes
@@ -2201,6 +2474,8 @@ def main() -> None:
     (DATA_DIR / "M1_PAL.BIN").write_bytes(pal_bin)
     m2_pal_bin = struct.pack(">16H16H", *HUD_PAL_STE, *M2_PAL_STE)
     (DATA_DIR / "M2_PAL.BIN").write_bytes(m2_pal_bin)
+    m3_pal_bin = struct.pack(">16H16H", *HUD_PAL_STE, *M3_PAL_STE)
+    (DATA_DIR / "M3_PAL.BIN").write_bytes(m3_pal_bin)
 
     # 4. Title screen
     title_bin, title_rgb = build_title_screen(rom)
@@ -2211,20 +2486,28 @@ def main() -> None:
     (DATA_DIR / "ARC_MUS.BIN").write_bytes(arc_mus)
     (DATA_DIR / "ARC_SFX.BIN").write_bytes(arc_sfx)
 
+    # 6. Technos 1987 Arcade 3D Collision Prisms (21j-4.23 -> src/col3d_data.inc)
+    col_stats = build_col3d_inc(MAME_ZIP, SRC_DIR / "col3d_data.inc")
+    print(f"  col3d_data.inc: {sum(col_stats.values())} prisms {col_stats}")
+
     tot = sum(p.stat().st_size for p in DATA_DIR.glob("*.BIN"))
     print(
         f"Built DATA/ ({tot:,} B = {tot/1024:.1f} KB):\n"
         f"  CORE_SPR.BIN : {len(core_spr_bin):7,d} B ({spr_stats['core_count']} resident sprites)\n"
         f"  M1_SPR.BIN   : {len(m1_spr_bin):7,d} B ({spr_stats['m1_count']} streamed M1 sprites)\n"
         f"  M2_SPR.BIN   : {len(m2_spr_bin):7,d} B ({spr_stats['m2_count']} streamed M2 sprites)\n"
+        f"  M3_SPR.BIN   : {len(m3_spr_bin):7,d} B ({spr_stats['m3_count']} streamed M3 sprites)\n"
         f"    (dedup saved: mask={spr_stats['dup_mask_bytes']:,} B, pix={spr_stats['dup_pix_bytes']:,} B)\n"
         f"  M1_TILES.BIN : {len(tiles_bin):7,d} B ({len(tiles_2d)} unique 16x16 tiles)\n"
         f"  M1_MAP.BIN   : {len(map_bin):7,d} B ({map_w}x16 tiles)\n"
         f"  M2_TILES.BIN : {len(m2_tiles_bin):7,d} B ({len(m2_tiles_2d)} unique 16x16 tiles)\n"
         f"  M2_MAP.BIN   : {len(m2_map_bin):7,d} B ({m2_map_w}x{m2_map_h} tiles)\n"
+        f"  M3_TILES.BIN : {len(m3_tiles_bin):7,d} B ({len(m3_tiles_2d)} unique 16x16 tiles)\n"
+        f"  M3_MAP.BIN   : {len(m3_map_bin):7,d} B ({m3_map_w}x{m3_map_h} tiles)\n"
         f"  HUD_FONT.BIN : {len(font_bin):7,d} B\n"
         f"  M1_PAL.BIN   : {len(pal_bin):7,d} B\n"
         f"  M2_PAL.BIN   : {len(m2_pal_bin):7,d} B\n"
+        f"  M3_PAL.BIN   : {len(m3_pal_bin):7,d} B\n"
         f"  TITLE.BIN    : {len(title_bin):7,d} B\n"
         f"  ARC_MUS.BIN  : {len(arc_mus):7,d} B ({aud_stats['n_inst']} insts, {aud_stats['n_song']} songs)\n"
         f"  ARC_SFX.BIN  : {len(arc_sfx):7,d} B ({len(aud_stats['sfx_report'])} verified 0ms-onset SFX)"
