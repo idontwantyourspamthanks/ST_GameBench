@@ -276,3 +276,15 @@ In the save routine at `$2864E` through `$28664`, the four words from A4 offsets
 
 
 Pin text occupies `$C8B40..$C8FFF`, ending immediately before the loop controller. Each of 19 records stores a big-endian word (zero for unused, otherwise one plus the packed floor, row and column), a 16-byte name and a 46-byte note including terminators. Saves containing text have NT in the reserved word at offset 6 and append the records after the original 17,936 bytes. Loading requires the matching game tick. Untitled maps without notes keep their previous file size. No native save data is added.
+
+---
+
+## 11. VBL Mouse `BitBlt` Re-entrancy Fix (`OFF_HOOK_VBL_EXIT`)
+
+- **Symptom:** Horizontal 1-scanline rainbow/orange streaks across the 3D viewport (e.g. `HALL OF CHAMPIONS`, corrupted `'S'`, and stray `16×6` grey rectangle in the left corridor) when moving the mouse on `run_ste.sh` (STE 1 MB). Reproduced live at `L0 (8, 4) S` with `xdotool mousemove_relative` + stepping (**6 / 20 glitched frames** before fix).
+- **Root cause:** DM's VBL (`$00B882`) calls `sub_00d362` (mouse cursor preshift/redraw) in Supervisor mode at IPL 4 whenever the mouse moves, invoking `BitBlt` (`$01311E` -> `map_bitblt_hook`) 4 times (`$00D482`, `$00D5E8`, `$00D61E`, `$00D688`). Because `map_bitblt_hook` used static `bb_*` globals, shared `BLT_MASK_BUF` (`$000C8700`), and `trap #1 #$4D4E` (`SR=$2300`, IPL 3), VBL re-entered and clobbered any interrupted main-thread 3D viewport blit.
+- **Fix (`patches/dmmap.s`):**
+  - Added `OFF_HOOK_VBL_EXIT equ $0E56` (`$00B8A8` on STE, 8 B exact `$526CD436 $302CD436`), byte-verified in `install_hooks`, wrapping all VBL exits (`in_vbl = 1` at `map_vbl_hook`, `in_vbl = 0` at `map_vbl_exit_hook`).
+  - Added `bb_active` and guarded `map_bitblt_hook` entry with `in_vbl`, `blt_busy`, and `bb_active` (routing VBL/re-entrant `BitBlt` calls straight to DM's stack-only re-entrant CPU path `.bb_fb_raw`).
+  - `DMMAP.BIN` = **`28,772 B`** (max `35,328 B`).
+- **Verification:** `0 / 40` glitched frames on STE 1 MB (`1,153` `BitBlt` hits) and Falcon 4 MB (`1,172` `BitBlt` hits) during continuous relative mouse wiggle + stepping; `verify_v2_features.py` ALL PASS; `verify_phase2.py` PASS on `st`, `tt`, `falcon` (`ste` hit pre-existing `b431476e` stale `ftr_ptr <= $0C4000` assertion).

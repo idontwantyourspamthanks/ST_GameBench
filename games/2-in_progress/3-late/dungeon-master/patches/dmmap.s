@@ -121,6 +121,7 @@ OFF_HOOK_VBL    equ     $0C26           ; tst.w -$2bda(a4); beq.b +6
 OFF_VBL_CONT    equ     $0C32           ; tst.w -$2bd6(a4)
 OFF_HOOK_VCOPY  equ     $0DAC           ; movea.l -$2b9e(a4),a0 (12 B sig; ends +$34)
 OFF_VBL_TAIL    equ     $0E38           ; tst.w -$579a(a4)
+OFF_HOOK_VBL_EXIT equ   $0E56           ; addq.w #1,-$2bca(a4); move.w -$2bca(a4),d0 (8 B sig)
 OFF_HOOK_BITBLT equ     $86CC           ; link.w a6,#-6; movem.l d4-d7/a2-a5,-(sp) (8 B sig)
 OFF_HOOK_MOVE   equ     $11EA4          ; clr.w d6; move.b (a0),d6; move.w d6,d0; asr.w #5,d0
 OFF_HOOK_WCLICK equ     $130C6          ; move.w #1,-$8(a6) (wall actuator triggered)
@@ -1079,6 +1080,7 @@ map_event_hook:
 ; Hook 4: map_vbl_hook (A5+$0c26) — atomic dual-screen & parchment palette
 ; ============================================================================
 map_vbl_hook:
+        move.b  #1,in_vbl
         tst.w   map_state
         beq.w   .vbl_normal
         cmpi.w  #2,map_state
@@ -1126,6 +1128,12 @@ map_vbl_hook:
 .vbl_skip:
         movea.l dm_vbl_cont(pc),a0
         jmp     (a0)
+
+map_vbl_exit_hook:
+        clr.b   in_vbl
+        addq.w  #1,-$2BCA(a4)           ; displaced A5+$0E56
+        move.w  -$2BCA(a4),d0           ; displaced A5+$0E5A
+        rts
 
 ; ============================================================================
 ; Map Bitmap & Pin Helpers
@@ -6027,7 +6035,14 @@ map_bitblt_hook:
         link.w  a6,#-6
         movem.l d4-d7/a2-a5,-(sp)
         tst.w   BLT_3D_SAVE
-        beq.w   .bb_fb
+        beq.w   .bb_fb_raw
+        tst.b   in_vbl
+        bne.w   .bb_fb_raw              ; keep VBL mouse BitBlt (sub_00d362) on re-entrant CPU path
+        tst.b   blt_busy
+        bne.w   .bb_fb_raw
+        tst.b   bb_active
+        bne.w   .bb_fb_raw
+        move.b  #1,bb_active
         move.l  12(a6),d0               ; dst_ptr == 0 -> Physbase fallback
         beq.w   .bb_fb
         movea.l d0,a1
@@ -6193,10 +6208,13 @@ map_bitblt_hook:
         move.w  #$4D4E,-(sp)
         trap    #1
         addq.l  #6,sp
+        clr.b   bb_active
         movem.l (sp)+,d4-d7/a2-a5
         unlk    a6
         rts
 .bb_fb:
+        clr.b   bb_active
+.bb_fb_raw:
         movea.l dm_bitblt_cont(pc),a0
         jmp     (a0)
 
@@ -6425,6 +6443,8 @@ cpu_is_020:       dc.b  0
 has_blitter:      dc.b  0
 blt_3d_en:        dc.b  0
 blt_busy:         dc.b  0
+in_vbl:           dc.b  0
+bb_active:        dc.b  0
 vbl_scroll_flag:  dc.b  0
 live_refresh_cnt: dc.b  0
 cust_in_haga:     dc.b  0
@@ -6532,6 +6552,8 @@ install_hooks:
         move.b  blt_3d_en,d0
         move.w  d0,BLT_3D_SAVE
         clr.b   blt_busy
+        clr.b   in_vbl
+        clr.b   bb_active
 
         lea     OFF_VBL_CONT(a2),a0
         move.l  a0,dm_vbl_cont
@@ -6569,6 +6591,12 @@ install_hooks:
         cmpi.l  #$4A6CD426,(a0)
         bne.w   .fail
         cmpi.w  #$6706,4(a0)
+        bne.w   .fail
+
+        lea     OFF_HOOK_VBL_EXIT(a2),a0
+        cmpi.l  #$526CD436,(a0)
+        bne.w   .fail
+        cmpi.l  #$302CD436,4(a0)
         bne.w   .fail
 
         lea     OFF_HOOK_TICK(a2),a0
@@ -6758,6 +6786,11 @@ install_hooks:
         lea     OFF_HOOK_VBL(a2),a0
         move.w  #$4EF9,(a0)+            ; jmp map_vbl_hook.l
         move.l  #map_vbl_hook,(a0)
+
+        lea     OFF_HOOK_VBL_EXIT(a2),a0
+        move.w  #$4EB9,(a0)+            ; jsr map_vbl_exit_hook.l; nop (8 B exact)
+        move.l  #map_vbl_exit_hook,(a0)+
+        move.w  #$4E71,(a0)
 
         lea     OFF_HOOK_TICK(a2),a0
         move.w  #$4EB9,(a0)+            ; jsr map_tick_hook.l; nop
