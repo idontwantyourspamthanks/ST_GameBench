@@ -219,8 +219,9 @@ def main() -> None:
     crypt = build_crypt_of_ashes()
     CUSTOM_DIR.mkdir(parents=True, exist_ok=True)
     out_dun = CUSTOM_DIR / "CRYPT.DUN"
-    out_dun.write_bytes(crypt)
-    print(f"[OK] Wrote {out_dun}")
+    if not out_dun.exists():
+        out_dun.write_bytes(crypt)
+        print(f"[OK] Wrote {out_dun}")
     build_campaign_floppy(crypt)
 
 

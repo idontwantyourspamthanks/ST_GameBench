@@ -1,10 +1,10 @@
 ; ============================================================================
 ; editor/gfx.s — Parchment 320x200 ST-Low 4bpp Graphics & Software Cursor
-; Palette matches patches/dmmap.s:
+; Canvas palette from illustrations.py (picker installs its own inks):
 ;   0=$0653 warm parchment  1=$0542 dot/shadow   2=$0210 dark ink/bar
 ;   3=$0321 mortar/edge     4=$0432 brick dark   5=$0764 floor light
-;   6=$0742 wood door       7=$0520 wood dark    8=$0111 pit/black
-;   9=$0445 stone dark     10=$0667 stone light 11=$0047 tele dark
+;   6=$0742 wood door       7=$0505 violet       8=$0111 pit/black
+;   9=$0040 dark green     10=$0060 leaf green  11=$0047 tele dark
 ;  12=$0067 cyan/mirror    13=$0710 red/danger  14=$0760 gold/sign
 ;  15=$0776 cream text
 ; ============================================================================
@@ -171,6 +171,13 @@ gfx_fill_rect:
 .fr_out:
         movem.l (sp)+,d0-d7/a0-a3
         rts
+
+; One-pixel gold rule at d1. Match the live map bars.
+gfx_bar_rule:
+        moveq   #0,d0
+        move.w  #320,d2
+        moveq   #14,d3
+        ; fall through
 
 ; gfx_draw_hline(d0.w=x, d1.w=y, d2.w=w, d3.w=col)
 gfx_draw_hline:

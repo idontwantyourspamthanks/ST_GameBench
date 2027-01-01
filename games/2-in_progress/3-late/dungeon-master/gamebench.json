@@ -1,5 +1,5 @@
 {
-  "mission": "Add a real-time, spoiler-safe scrollable parchment automap (hover-inspect, Hall of Champions mirror names, pins, pitch-blackness gating, DMMAP.DAT sidecar) to Dungeon Master v1.2 (DMHAGA) across ST, STE, Mega STE, TT030, and Falcon 030.",
+  "mission": "Protect editor work, verify automap navigation and compare CSB combat, saves, puzzles and victory with the supplied ST game.",
   "checks": [
     {
       "id": "sources",
@@ -13,15 +13,624 @@
       ]
     },
     {
-      "id": "baseline",
+      "id": "campaign-manager",
+      "goal": "Name a save slot, verify entrance selection and restore a dungeon without losing the current copy or sidecars",
       "needs": [
         "sources"
       ],
-      "goal": "Establish original gameplay and timing. Add a repeatable route for the mission."
+      "inputs": [
+        "editor",
+        "patches",
+        "assets",
+        "alt/sequel",
+        "alt/amiga",
+        "work/unpacked/runme_unpacked.tos",
+        "//tools/haga_68030.py",
+        "//tools/stharness.py",
+        "//tos/TOS_1_62.img",
+        "tools/build_campaign_disk.py",
+        "tools/build_hd.py",
+        "tools/build_sfx.py",
+        "tools/build_title_art.py",
+        "tools/csb_convert.py",
+        "tools/csb_graphics.py",
+        "tools/dm_dump_map.py",
+        "tools/dm_dungeon_lib.py",
+        "tools/dm_probe.py",
+        "tools/profile_blitter.py",
+        "tools/verify_csb.py",
+        "tools/verify_door_menu.py",
+        "tools/verify_phase_ab.py",
+        "tools/verify_v2_features.py",
+        "tools/audit_csb_objects.py",
+        "tools/verify_csb_capacity.py",
+        "tools/check_csb_data.py",
+        "//tools/media_checks.py",
+        "tools/verify_editor_reuse.py",
+        "tools/verify_csb_record_types.py",
+        "tools/verify_campaign_manager.py"
+      ],
+      "tools": [
+        "hatari",
+        "vasmm68k_mot",
+        "Xvfb",
+        "xdotool",
+        "mkfs.fat",
+        "mcopy",
+        "mtype",
+        "mdir"
+      ],
+      "command": [
+        "{python}",
+        "tools/verify_campaign_manager.py"
+      ],
+      "timeout": 210
+    },
+    {
+      "id": "csb-editor",
+      "goal": "Preserve CSB object references, reject capacity overflows and protect saves and backups",
+      "needs": [
+        "sources"
+      ],
+      "inputs": [
+        "editor",
+        "patches",
+        "assets",
+        "alt/sequel",
+        "alt/amiga",
+        "work/unpacked/runme_unpacked.tos",
+        "//tools/haga_68030.py",
+        "//tools/stharness.py",
+        "//tos/TOS_1_62.img",
+        "tools/build_campaign_disk.py",
+        "tools/build_hd.py",
+        "tools/build_sfx.py",
+        "tools/build_title_art.py",
+        "tools/csb_convert.py",
+        "tools/csb_graphics.py",
+        "tools/dm_dump_map.py",
+        "tools/dm_dungeon_lib.py",
+        "tools/dm_probe.py",
+        "tools/profile_blitter.py",
+        "tools/verify_csb.py",
+        "tools/verify_door_menu.py",
+        "tools/verify_phase_ab.py",
+        "tools/verify_v2_features.py",
+        "tools/audit_csb_objects.py",
+        "tools/verify_csb_capacity.py",
+        "tools/check_csb_data.py",
+        "//tools/media_checks.py"
+      ],
+      "tools": [
+        "hatari",
+        "vasmm68k_mot",
+        "Xvfb",
+        "xdotool"
+      ],
+      "command": [
+        "{python}",
+        "tools/verify_csb.py",
+        "editor"
+      ],
+      "timeout": 420
+    },
+    {
+      "id": "csb-teleport",
+      "goal": "Cross the L0 to L9 portal, edit and search pin notes, return to gameplay and verify notes after a cold load",
+      "needs": [
+        "sources"
+      ],
+      "inputs": [
+        "editor",
+        "patches",
+        "assets",
+        "alt/sequel",
+        "alt/amiga",
+        "work/unpacked/runme_unpacked.tos",
+        "//tools/haga_68030.py",
+        "//tools/stharness.py",
+        "//tos/TOS_1_62.img",
+        "tools/build_campaign_disk.py",
+        "tools/build_hd.py",
+        "tools/build_sfx.py",
+        "tools/build_title_art.py",
+        "tools/csb_convert.py",
+        "tools/csb_graphics.py",
+        "tools/dm_dump_map.py",
+        "tools/dm_dungeon_lib.py",
+        "tools/dm_probe.py",
+        "tools/profile_blitter.py",
+        "tools/verify_csb.py",
+        "tools/verify_door_menu.py",
+        "tools/verify_phase_ab.py",
+        "tools/verify_v2_features.py",
+        "tools/check_csb_data.py",
+        "//tools/media_checks.py"
+      ],
+      "tools": [
+        "hatari",
+        "vasmm68k_mot",
+        "Xvfb",
+        "xdotool"
+      ],
+      "command": [
+        "{python}",
+        "tools/verify_csb.py",
+        "teleport"
+      ],
+      "timeout": 390
+    },
+    {
+      "id": "csb-start",
+      "goal": "Verify CSB event timing, darkness, palette split and empty hands under attack",
+      "needs": [
+        "sources"
+      ],
+      "inputs": [
+        "editor",
+        "patches",
+        "assets",
+        "alt/sequel",
+        "alt/amiga",
+        "work/unpacked/runme_unpacked.tos",
+        "//tools/haga_68030.py",
+        "//tools/stharness.py",
+        "//tos/TOS_1_62.img",
+        "tools/build_campaign_disk.py",
+        "tools/build_hd.py",
+        "tools/build_sfx.py",
+        "tools/build_title_art.py",
+        "tools/csb_convert.py",
+        "tools/csb_graphics.py",
+        "tools/dm_dump_map.py",
+        "tools/dm_dungeon_lib.py",
+        "tools/dm_probe.py",
+        "tools/profile_blitter.py",
+        "tools/verify_csb.py",
+        "tools/verify_door_menu.py",
+        "tools/verify_phase_ab.py",
+        "tools/verify_v2_features.py",
+        "tools/check_csb_data.py",
+        "//tools/media_checks.py"
+      ],
+      "tools": [
+        "hatari",
+        "vasmm68k_mot",
+        "Xvfb",
+        "xdotool",
+        "ffmpeg"
+      ],
+      "command": [
+        "{python}",
+        "tools/verify_csb.py",
+        "start"
+      ],
+      "timeout": 290
+    },
+    {
+      "id": "csb-junction",
+      "goal": "Check all four directional exits at the Junction in a relocated party fixture",
+      "needs": [
+        "sources"
+      ],
+      "inputs": [
+        "editor",
+        "patches",
+        "assets",
+        "alt/sequel",
+        "alt/amiga",
+        "work/unpacked/runme_unpacked.tos",
+        "//tools/haga_68030.py",
+        "//tools/stharness.py",
+        "//tos/TOS_1_62.img",
+        "tools/build_campaign_disk.py",
+        "tools/build_hd.py",
+        "tools/build_sfx.py",
+        "tools/build_title_art.py",
+        "tools/csb_convert.py",
+        "tools/csb_graphics.py",
+        "tools/dm_dump_map.py",
+        "tools/dm_dungeon_lib.py",
+        "tools/dm_probe.py",
+        "tools/profile_blitter.py",
+        "tools/verify_csb.py",
+        "tools/verify_door_menu.py",
+        "tools/verify_phase_ab.py",
+        "tools/verify_v2_features.py",
+        "tools/check_csb_data.py",
+        "//tools/media_checks.py"
+      ],
+      "tools": [
+        "hatari",
+        "vasmm68k_mot",
+        "Xvfb",
+        "xdotool"
+      ],
+      "command": [
+        "{python}",
+        "tools/verify_csb.py",
+        "junction"
+      ],
+      "timeout": 290
+    },
+    {
+      "id": "csb-pit",
+      "goal": "Throw four Corbums into Ful Ya Pit and check the victory flags in a relocated party fixture",
+      "needs": [
+        "sources"
+      ],
+      "inputs": [
+        "editor",
+        "patches",
+        "assets",
+        "alt/sequel",
+        "alt/amiga",
+        "work/unpacked/runme_unpacked.tos",
+        "//tools/haga_68030.py",
+        "//tools/stharness.py",
+        "//tos/TOS_1_62.img",
+        "tools/build_campaign_disk.py",
+        "tools/build_hd.py",
+        "tools/build_sfx.py",
+        "tools/build_title_art.py",
+        "tools/csb_convert.py",
+        "tools/csb_graphics.py",
+        "tools/dm_dump_map.py",
+        "tools/dm_dungeon_lib.py",
+        "tools/dm_probe.py",
+        "tools/profile_blitter.py",
+        "tools/verify_csb.py",
+        "tools/verify_door_menu.py",
+        "tools/verify_phase_ab.py",
+        "tools/verify_v2_features.py",
+        "tools/check_csb_data.py",
+        "//tools/media_checks.py"
+      ],
+      "tools": [
+        "hatari",
+        "vasmm68k_mot",
+        "Xvfb",
+        "xdotool"
+      ],
+      "command": [
+        "{python}",
+        "tools/verify_csb.py",
+        "pit"
+      ],
+      "timeout": 290
+    },
+    {
+      "id": "baseline",
+      "goal": "Match HALK health, active monsters, event order and random state at all 81 ticks from 20 to 100",
+      "needs": [
+        "sources"
+      ],
+      "inputs": [
+        "editor",
+        "patches",
+        "assets",
+        "alt/sequel",
+        "alt/amiga",
+        "work/unpacked/runme_unpacked.tos",
+        "//tools/haga_68030.py",
+        "//tools/stharness.py",
+        "//tos/TOS_1_62.img",
+        "tools/build_campaign_disk.py",
+        "tools/build_hd.py",
+        "tools/build_sfx.py",
+        "tools/build_title_art.py",
+        "tools/csb_convert.py",
+        "tools/csb_graphics.py",
+        "tools/dm_dump_map.py",
+        "tools/dm_dungeon_lib.py",
+        "tools/dm_probe.py",
+        "tools/profile_blitter.py",
+        "tools/verify_csb.py",
+        "tools/verify_door_menu.py",
+        "tools/verify_phase_ab.py",
+        "tools/verify_v2_features.py",
+        "tools/check_csb_data.py",
+        "//tools/media_checks.py",
+        "tools/verify_csb_combat.py",
+        "tools/csb_halk.json"
+      ],
+      "tools": [
+        "hatari",
+        "vasmm68k_mot",
+        "Xvfb",
+        "xdotool"
+      ],
+      "command": [
+        "{python}",
+        "tools/verify_csb_combat.py",
+        "combat"
+      ],
+      "timeout": 390
+    },
+    {
+      "id": "csb-resume",
+      "goal": "Compare combat state saved during an attack with a cold load, then continue both runs",
+      "needs": [
+        "sources"
+      ],
+      "inputs": [
+        "editor",
+        "patches",
+        "assets",
+        "alt/sequel",
+        "alt/amiga",
+        "work/unpacked/runme_unpacked.tos",
+        "//tools/haga_68030.py",
+        "//tools/stharness.py",
+        "//tos/TOS_1_62.img",
+        "tools/build_campaign_disk.py",
+        "tools/build_hd.py",
+        "tools/build_sfx.py",
+        "tools/build_title_art.py",
+        "tools/csb_convert.py",
+        "tools/csb_graphics.py",
+        "tools/dm_dump_map.py",
+        "tools/dm_dungeon_lib.py",
+        "tools/dm_probe.py",
+        "tools/profile_blitter.py",
+        "tools/verify_csb.py",
+        "tools/verify_door_menu.py",
+        "tools/verify_phase_ab.py",
+        "tools/verify_v2_features.py",
+        "tools/check_csb_data.py",
+        "//tools/media_checks.py",
+        "tools/verify_csb_combat.py",
+        "tools/csb_halk.json"
+      ],
+      "tools": [
+        "hatari",
+        "vasmm68k_mot",
+        "Xvfb",
+        "xdotool"
+      ],
+      "command": [
+        "{python}",
+        "tools/verify_csb_combat.py",
+        "resume"
+      ],
+      "timeout": 390
+    },
+    {
+      "id": "csb-corbums",
+      "goal": "Collect a distinct Corbum from each of the four wall faces with an isolated safe approach",
+      "needs": [
+        "sources"
+      ],
+      "inputs": [
+        "editor",
+        "patches",
+        "assets",
+        "alt/sequel",
+        "alt/amiga",
+        "work/unpacked/runme_unpacked.tos",
+        "//tools/haga_68030.py",
+        "//tools/stharness.py",
+        "//tos/TOS_1_62.img",
+        "tools/build_campaign_disk.py",
+        "tools/build_hd.py",
+        "tools/build_sfx.py",
+        "tools/build_title_art.py",
+        "tools/csb_convert.py",
+        "tools/csb_graphics.py",
+        "tools/dm_dump_map.py",
+        "tools/dm_dungeon_lib.py",
+        "tools/dm_probe.py",
+        "tools/profile_blitter.py",
+        "tools/verify_csb.py",
+        "tools/verify_door_menu.py",
+        "tools/verify_phase_ab.py",
+        "tools/verify_v2_features.py",
+        "tools/check_csb_data.py",
+        "//tools/media_checks.py"
+      ],
+      "tools": [
+        "hatari",
+        "vasmm68k_mot",
+        "Xvfb",
+        "xdotool"
+      ],
+      "command": [
+        "{python}",
+        "tools/verify_csb.py",
+        "corbums"
+      ],
+      "timeout": 390
+    },
+    {
+      "id": "csb-encounters",
+      "goal": "Compare sword, axe, repeated fireballs and four champions against Disk 1",
+      "needs": [
+        "sources"
+      ],
+      "inputs": [
+        "editor",
+        "patches",
+        "assets",
+        "alt/sequel",
+        "alt/amiga",
+        "work/unpacked/runme_unpacked.tos",
+        "//tools/haga_68030.py",
+        "//tools/stharness.py",
+        "//tos/TOS_1_62.img",
+        "tools/build_campaign_disk.py",
+        "tools/build_hd.py",
+        "tools/build_sfx.py",
+        "tools/build_title_art.py",
+        "tools/csb_convert.py",
+        "tools/csb_graphics.py",
+        "tools/dm_dump_map.py",
+        "tools/dm_dungeon_lib.py",
+        "tools/dm_probe.py",
+        "tools/profile_blitter.py",
+        "tools/verify_csb.py",
+        "tools/verify_door_menu.py",
+        "tools/verify_phase_ab.py",
+        "tools/verify_v2_features.py",
+        "tools/check_csb_data.py",
+        "//tools/media_checks.py",
+        "tools/verify_csb_combat.py",
+        "tools/csb_halk.json"
+      ],
+      "tools": [
+        "hatari",
+        "vasmm68k_mot",
+        "Xvfb",
+        "xdotool"
+      ],
+      "command": [
+        "{python}",
+        "tools/verify_csb_combat.py",
+        "encounters"
+      ],
+      "timeout": 420
+    },
+    {
+      "id": "csb-paths",
+      "goal": "Walk from the Junction through each path to its first landing on a scratch drive",
+      "needs": [
+        "sources"
+      ],
+      "inputs": [
+        "editor",
+        "patches",
+        "assets",
+        "alt/sequel",
+        "alt/amiga",
+        "work/unpacked/runme_unpacked.tos",
+        "//tools/haga_68030.py",
+        "//tools/stharness.py",
+        "//tos/TOS_1_62.img",
+        "tools/build_campaign_disk.py",
+        "tools/build_hd.py",
+        "tools/build_sfx.py",
+        "tools/build_title_art.py",
+        "tools/csb_convert.py",
+        "tools/csb_graphics.py",
+        "tools/dm_dump_map.py",
+        "tools/dm_dungeon_lib.py",
+        "tools/dm_probe.py",
+        "tools/profile_blitter.py",
+        "tools/verify_csb.py",
+        "tools/verify_door_menu.py",
+        "tools/verify_phase_ab.py",
+        "tools/verify_v2_features.py",
+        "tools/check_csb_data.py",
+        "//tools/media_checks.py"
+      ],
+      "tools": [
+        "hatari",
+        "vasmm68k_mot",
+        "Xvfb",
+        "xdotool"
+      ],
+      "command": [
+        "{python}",
+        "tools/verify_csb.py",
+        "paths"
+      ],
+      "timeout": 420
+    },
+    {
+      "id": "csb-journey",
+      "goal": "Play the opening, save at the Junction, resume into four branches, collect their iron keys and cold load each branch",
+      "needs": [
+        "sources"
+      ],
+      "inputs": [
+        "editor",
+        "patches",
+        "assets",
+        "alt/sequel",
+        "alt/amiga",
+        "work/unpacked/runme_unpacked.tos",
+        "//tools/haga_68030.py",
+        "//tools/stharness.py",
+        "//tos/TOS_1_62.img",
+        "tools/build_campaign_disk.py",
+        "tools/build_hd.py",
+        "tools/build_sfx.py",
+        "tools/build_title_art.py",
+        "tools/csb_convert.py",
+        "tools/csb_graphics.py",
+        "tools/dm_dump_map.py",
+        "tools/dm_dungeon_lib.py",
+        "tools/dm_probe.py",
+        "tools/profile_blitter.py",
+        "tools/verify_csb.py",
+        "tools/verify_door_menu.py",
+        "tools/verify_phase_ab.py",
+        "tools/verify_v2_features.py",
+        "tools/check_csb_data.py",
+        "//tools/media_checks.py",
+        "tools/verify_csb_combat.py",
+        "tools/verify_csb_journey.py"
+      ],
+      "tools": [
+        "hatari",
+        "vasmm68k_mot",
+        "Xvfb",
+        "xdotool"
+      ],
+      "command": [
+        "{python}",
+        "tools/verify_csb_journey.py"
+      ],
+      "timeout": 540
+    },
+    {
+      "id": "csb-pit-resume",
+      "goal": "Save after three Corbums, cold load in the ordinary pack and finish with the fourth throw",
+      "needs": [
+        "sources"
+      ],
+      "inputs": [
+        "editor",
+        "patches",
+        "assets",
+        "alt/sequel",
+        "alt/amiga",
+        "work/unpacked/runme_unpacked.tos",
+        "//tools/haga_68030.py",
+        "//tools/stharness.py",
+        "//tos/TOS_1_62.img",
+        "tools/build_campaign_disk.py",
+        "tools/build_hd.py",
+        "tools/build_sfx.py",
+        "tools/build_title_art.py",
+        "tools/csb_convert.py",
+        "tools/csb_graphics.py",
+        "tools/dm_dump_map.py",
+        "tools/dm_dungeon_lib.py",
+        "tools/dm_probe.py",
+        "tools/profile_blitter.py",
+        "tools/verify_csb.py",
+        "tools/verify_door_menu.py",
+        "tools/verify_phase_ab.py",
+        "tools/verify_v2_features.py",
+        "tools/check_csb_data.py",
+        "//tools/media_checks.py"
+      ],
+      "tools": [
+        "hatari",
+        "vasmm68k_mot",
+        "Xvfb",
+        "xdotool"
+      ],
+      "command": [
+        "{python}",
+        "tools/verify_csb.py",
+        "pit-resume"
+      ],
+      "timeout": 290
     },
     {
       "id": "acceptance",
-      "goal": "Define measurable acceptance checks and manual review criteria."
+      "goal": "Review live route timing and play all four paths continuously, including save and resume on real hardware."
     }
   ]
 }

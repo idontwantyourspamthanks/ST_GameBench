@@ -118,7 +118,8 @@ class Hatari:
                  memsize_kb: int = 1024, files: list[str] | None = None,
                  overlay: Path | None = None, autorun: str = "C:\\RUNME.TOS",
                  flip_reg: str = "($ff8201).b", extra: list[str] | None = None,
-                 sound: bool | int = False, trace_psg: bool | list[str] = False, strict: bool = False):
+                 sound: bool | int = False, trace_psg: bool | list[str] = False, strict: bool = False,
+                 avi_file: str | Path | None = None):
         """game_dir: the game folder (copied to scratch as drive C:).
         files: names inside game_dir to copy (default: everything that isn't scaffolding,
         *.md or *.zip). overlay: a dir copied over the drive afterwards (default
@@ -201,6 +202,9 @@ class Hatari:
             self.state = Path("/tmp/hatari.sav")      # --memstate rejects a missing file
             if autorun:
                 args += ["--auto", autorun]
+        self.avi_file = Path(avi_file).resolve() if avi_file else None
+        if self.avi_file is not None:
+            args += ["--avi-vcodec", "png", "--avi-fps", "50", "--avi-file", str(self.avi_file)]
         args += extra or []
         self.log = open(self.logpath, "w")
         self.proc = subprocess.Popen(args, stdout=self.log, stderr=subprocess.STDOUT, env=self.env)
@@ -387,6 +391,16 @@ class Hatari:
             shutil.copy(p, out)
             return Path(out)
         return p
+
+    def start_recording(self):
+        """Start Hatari AVI/audio recording to self.avi_file (requires avi_file=...)."""
+        self.cmd("hatari-shortcut recanim")
+        time.sleep(0.1)
+
+    def stop_recording(self):
+        """Stop Hatari AVI/audio recording and allow flush."""
+        self.cmd("hatari-shortcut recanim")
+        time.sleep(1.0)
 
     def savemem(self, out: str):
         """Write a memory snapshot to `out` (via the scratch memstate path)."""

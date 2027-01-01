@@ -94,7 +94,15 @@ et_auto_wall_face:
         movem.l (sp)+,d1-d3
         rts
 
-; ---- Delete all entities on (d7=lv, d0=tx, d1=ty) (incl. children of deleted chests) ----
+et_alloc_ent:
+        bsr     alloc_ent
+        tst.w   d0
+        bmi.s   .failed
+        st      ed_dirty
+.failed:
+        rts
+
+; Delete entities at d7=level, d0=x, d1=y.
 et_delete_tile_ents:
         movem.l d0-d4/a0-a1,-(sp)
         move.w  dio_ent_hi,d4
@@ -110,6 +118,7 @@ et_delete_tile_ents:
         bne.s   .dt_nx
         cmp.b   ENT_Y(a0),d1
         bne.s   .dt_nx
+        st      ed_dirty
         clr.b   ENT_USED(a0)
 .dt_nx: adda.w  #ED_ENT_SZ,a0
         addq.w  #1,d3
@@ -136,6 +145,7 @@ et_delete_tile_db:
         bne.s   .dd_nx
         cmp.b   ENT_DB(a0),d2
         bne.s   .dd_nx
+        st      ed_dirty
         clr.b   ENT_USED(a0)
 .dd_nx: adda.w  #ED_ENT_SZ,a0
         dbf     d4,.dd_lp
@@ -255,6 +265,10 @@ modal_text_input:
         bsr     gfx_draw_str
         ; Hint
         lea     s_mt_hint(pc),a0
+        cmpi.w  #2,d7
+        bne.s   .mt_hint
+        lea     s_mt_label(pc),a0
+.mt_hint:
         moveq   #38,d0
         moveq   #110,d1
         moveq   #3,d2
@@ -283,9 +297,9 @@ modal_text_input:
         cmpi.b  #$0D,d6
         beq.w   .mt_accept
         cmpi.b  #$0E,d5                 ; Backspace
-        beq.s   .mt_bs
+        beq.w   .mt_bs
         cmpi.b  #$08,d6
-        beq.s   .mt_bs
+        beq.w   .mt_bs
         ; Fold lowercase to uppercase
         cmpi.b  #'a',d6
         blo.s   .mt_chk
@@ -309,7 +323,12 @@ modal_text_input:
         beq.s   .mt_add
         cmpi.b  #'-',d6
         beq.s   .mt_add
-        tst.w   d7
+        cmpi.w  #2,d7                   ; campaign label, single line
+        bne.s   .mode
+        cmpi.b  #' ',d6
+        beq.s   .mt_add
+        bra.s   .mt_fn
+.mode:  tst.w   d7
         beq.s   .mt_fn
         cmpi.b  #' ',d6
         beq.s   .mt_add
@@ -376,6 +395,22 @@ modal_text_input_s:
         move.w  d0,et_modal_max
         bra.w   modal_text_input
 
+; A modal over the canvas owns the bottom hint until the next editor redraw.
+et_modal_footer:
+        movem.l d0-d4/a0,-(sp)
+        moveq   #0,d0
+        move.w  #189,d1
+        move.w  #320,d2
+        moveq   #11,d3
+        moveq   #2,d4
+        jsr     gfx_fill_rect
+        moveq   #4,d0
+        move.w  #190,d1
+        moveq   #15,d2
+        jsr     gfx_draw_str
+        movem.l (sp)+,d0-d4/a0
+        rts
+
 ; modal_pick_list(a0=title, a1=ptr_array, d0.w=count) -> d0.w (0..count-1 or -1)
 modal_pick_list:
         movem.l d1-d7/a2-a4,-(sp)
@@ -386,12 +421,26 @@ modal_pick_list:
         move.w  mouse_btn,prev_mbtn
         ; Box dimensions: x=64, y=22, w=192, h=22 + count*12
         move.w  d6,d5
-        mulu.w  #12,d5
+        move.w  #35,et_pitch
+        lea     cm_slots,a0
+        cmpa.l  a3,a0
+        beq.s   .pitch
+        move.w  #12,et_pitch
+        lea     rc_labels,a0
+        cmpa.l  a3,a0
+        bne.s   .pitch
+        move.w  #20,et_pitch
+        addq.w  #1,d5
+.pitch: mulu.w  et_pitch,d5
         addi.w  #24,d5
         move.w  d5,et_mp_h
         bsr     cursor_restore
         bsr     .mp_draw
-        bsr     cursor_draw
+        cmpi.w  #20,et_pitch
+        bne.s   .show
+        lea     s_drawer_keys(pc),a0
+        bsr     et_modal_footer
+.show:  bsr     cursor_draw
 .mp_lp: bsr     wait_vbl
         bsr     poll_key
         tst.l   d0
@@ -410,9 +459,9 @@ modal_pick_list:
         cmpi.b  #$1B,d4
         beq.w   .mp_cancel
         cmpi.b  #$48,d3                 ; Up
-        beq.s   .mp_up
+        beq.w   .mp_up
         cmpi.b  #$50,d3                 ; Down
-        beq.s   .mp_dn
+        beq.w   .mp_dn
         cmpi.b  #$1C,d3                 ; Enter
         beq.w   .mp_ok
         cmpi.b  #$0D,d4
@@ -428,7 +477,23 @@ modal_pick_list:
         beq.s   .mp_pick
         addq.w  #1,d0
         bra.s   .mp_hk
-.mp_az: ; Fallback A..J -> 0..9
+.mp_az: ; Never accept an unrelated letter in a destructive prompt.
+        lea     crop_actions(pc),a0
+        cmpa.l  a0,a3
+        beq.w   .mp_m
+        lea     exit_actions(pc),a0
+        cmpa.l  a0,a3
+        beq.w   .mp_m
+        lea     lnch_replace,a0
+        cmpa.l  a0,a3
+        beq.w   .mp_m
+        lea     in_delete_actions(pc),a0
+        cmpa.l  a0,a3
+        beq.w   .mp_m
+        lea     rc_labels,a0
+        cmpa.l  a0,a3
+        beq.w   .mp_m
+        ; Fallback A..J -> 0..9
         cmpi.b  #'A',d4
         blo.w   .mp_m
         cmpi.b  #'J',d4
@@ -463,7 +528,28 @@ modal_pick_list:
         move.w  mouse_y,d0
         cmp.w   cursor_y,d0
         beq.s   .mp_mb
-.mp_mv: bsr     cursor_draw
+.mp_mv:
+        ; Follow the pointer only in Recent. Confirmation defaults must
+        ; never change just because the mouse moved.
+        cmpi.w  #20,et_pitch
+        bne.s   .pointer
+        move.w  mouse_x,d0
+        subi.w  #64,d0
+        cmpi.w  #192,d0
+        bhs.s   .pointer
+        moveq   #0,d0
+        move.w  mouse_y,d0
+        subi.w  #38,d0
+        divu.w  et_pitch,d0
+        cmp.w   d6,d0
+        bhs.s   .pointer
+        cmp.w   d7,d0
+        beq.s   .pointer
+        move.w  d0,d7
+        bsr     cursor_restore
+        bsr     .mp_draw
+.pointer:
+        bsr     cursor_draw
 .mp_mb:
         move.w  mouse_btn,d0
         move.w  prev_mbtn,d1
@@ -479,15 +565,23 @@ modal_pick_list:
         bne.w   .mp_lp
         move.w  mouse_x,d2
         move.w  mouse_y,d3
+        cmpi.w  #35,et_pitch
+        bne.s   .standard
+        subi.w  #40,d2
+        cmpi.w  #240,d2
+        bhs.w   .mp_cancel
+        bra.s   .check_y
+.standard:
         cmpi.w  #64,d2
         blt.w   .mp_cancel
         cmpi.w  #255,d2
         bgt.w   .mp_cancel
+.check_y:
         cmpi.w  #38,d3
         blt.w   .mp_lp
         subi.w  #38,d3
         ext.l   d3
-        divu.w  #12,d3
+        divu.w  et_pitch,d3
         cmp.w   d6,d3
         bge.w   .mp_lp
         move.w  d3,d7
@@ -506,13 +600,15 @@ modal_pick_list:
         moveq   #64,d0
         moveq   #22,d1
         move.w  #192,d2
+        cmpi.w  #35,et_pitch
+        bne.s   .frame
+        moveq   #40,d0
+        move.w  #240,d2
+.frame:
         move.w  et_mp_h,d3
         moveq   #5,d4
         moveq   #2,d5
         bsr     gfx_draw_box
-        moveq   #64,d0
-        moveq   #22,d1
-        move.w  #192,d2
         moveq   #13,d3
         moveq   #2,d4
         bsr     gfx_fill_rect
@@ -522,6 +618,17 @@ modal_pick_list:
         moveq   #15,d2
         bsr     gfx_draw_str
         movem.l (sp),d6-d7
+        cmpi.w  #35,et_pitch
+        bne.s   .ordinary
+        jsr     cm_draw_summaries
+        bra.w   .mp_rd
+.ordinary:
+        lea     rc_labels,a0
+        cmpa.l  a3,a0
+        bne.s   .normal
+        bsr     rc_draw_rows
+        bra.w   .mp_rd
+.normal:
         moveq   #0,d4                   ; row idx
 .mp_rl: cmp.w   d6,d4
         bge.s   .mp_rd
@@ -554,6 +661,8 @@ modal_pick_list:
 
 ; ---- modal_inspect_tile(d7=lv, d0.w=tx, d1.w=ty) ----
 modal_inspect_tile:
+        tst.w   ed_terrain
+        bne.w   cs_inspect
         movem.l d0-d7/a0-a3,-(sp)
         move.w  d0,d4                   ; tx
         move.w  d1,d5                   ; ty
@@ -561,7 +670,7 @@ modal_inspect_tile:
         moveq   #24,d0
         moveq   #24,d1
         move.w  #272,d2
-        move.w  #148,d3
+        move.w  #164,d3
         moveq   #5,d4
         moveq   #2,d5
         bsr     gfx_draw_box
@@ -603,8 +712,12 @@ modal_inspect_tile:
         moveq   #15,d2
         bsr     gfx_draw_str
 
+        lea     in_copy_rows,a0
+        moveq   #7,d0
+.clear: clr.l   (a0)+
+        dbf     d0,.clear
         ; List up to 8 entities on (d7=lv, d4=tx, d5=ty)
-        moveq   #42,d6                  ; y pos
+        moveq   #40,d6                  ; y pos
         moveq   #0,d3                   ; row count
         move.w  dio_ent_hi,d2
         beq.w   .in_none
@@ -621,29 +734,44 @@ modal_inspect_tile:
         cmpi.w  #8,d3
         bge.w   .in_hint
         move.w  d2,-(sp)                ; preserve loop counter across text/draw
+        ; Align each entry with a full-height sprite and alternate paper tones.
+        movem.l d3-d5,-(sp)
+        moveq   #28,d0
+        move.w  d6,d1
+        move.w  #264,d2
+        moveq   #0,d4
+        btst    #0,d3
+        beq.s   .paper
+        moveq   #5,d4
+.paper: moveq   #16,d3
+        bsr     gfx_fill_rect
+        movem.l (sp)+,d3-d5
         lea     et_tmp_str,a1
         btst    #0,ENT_FLAGS(a2)
         beq.s   .in_db
         move.b  #'*',(a1)+              ; inside chest
 .in_db: moveq   #0,d0
         move.b  ENT_DB(a2),d0
-        lea     db_short_names(pc),a0
+        lea     in_categories(pc),a0
         lsl.w   #2,d0
         movea.l (a0,d0.w),a0
         bsr     copy_cstr
-        move.b  #' ',(a1)+
+        lea     et_tmp_str+10,a0
+.pad:   move.b  #' ',(a1)+
+        cmpa.l  a0,a1
+        blo.s   .pad
         ; Extra details for DB2/DB3/DB4
         cmpi.b  #2,ENT_DB(a2)
         bne.s   .in_c3
         move.w  ENT_TXT_IDX(a2),d0
         cmpi.w  #ED_MAX_TXTS,d0
-        bhs.s   .in_drw
+        bhs.w   .in_drw
         mulu.w  #ED_TXT_SZ,d0
         lea     ed_texts,a0
         adda.l  d0,a0
         moveq   #22,d0
         bsr     copy_cstr_max
-        bra.s   .in_drw
+        bra.w   .in_drw
 .in_c3: cmpi.b  #3,ENT_DB(a2)
         bne.s   .in_c4
         move.w  ENT_W2(a2),d0
@@ -652,7 +780,7 @@ modal_inspect_tile:
         bne.s   .in_c3t
         lea     s_in_mir(pc),a0
         bsr     copy_cstr
-        bra.s   .in_drw
+        bra.w   .in_drw
 .in_c3t:
         lea     s_in_tgt(pc),a0
         bsr     copy_cstr
@@ -667,21 +795,46 @@ modal_inspect_tile:
         andi.w  #31,d0
         bsr     fmt_u16_2d
         move.b  #')',(a1)+
-        bra.s   .in_drw
+        bra.w   .in_drw
 .in_c4: cmpi.b  #4,ENT_DB(a2)
-        bne.s   .in_drw
-        lea     s_in_mon(pc),a0
+        blo.s   .in_drw
+        cmpi.b  #10,ENT_DB(a2)
+        bhi.s   .in_drw
+        movem.l d3-d7/a1-a3,-(sp)
+        movea.l a2,a3
+        move.w  d6,d5
+        moveq   #32,d6
+        bsr     eu_mini
+        bsr     eu_object_name
+        movem.l (sp)+,d3-d7/a1-a3
         bsr     copy_cstr
-        move.w  ENT_W4(a2),d0
-        lsr.w   #8,d0
-        bsr     fmt_u16_2d
 .in_drw:
+        clr.b   (a1)                    ; end each row before the previous label tail
         lea     et_tmp_str,a0
-        moveq   #32,d0
+        moveq   #54,d0
         move.w  d6,d1
+        addq.w  #4,d1
         moveq   #2,d2
         bsr     gfx_draw_str
-        addi.w  #12,d6
+        cmpi.b  #4,ENT_DB(a2)
+        blo.s   .no_copy
+        cmpi.b  #10,ENT_DB(a2)
+        bhi.s   .no_copy
+        cmpi.b  #7,ENT_DB(a2)
+        beq.s   .no_copy
+        lea     in_copy_rows,a0
+        move.w  d3,d0
+        lsl.w   #2,d0
+        move.l  a2,(a0,d0.w)
+        move.w  d3,d0
+        addi.b  #'1',d0
+        move.b  d0,et_tmp_str
+        clr.b   et_tmp_str+1
+        lea     et_tmp_str,a0
+        move.w  #280,d0
+        bsr     gfx_draw_str
+.no_copy:
+        addi.w  #16,d6
         addq.w  #1,d3
         move.w  (sp)+,d2
 .in_nx: adda.w  #ED_ENT_SZ,a2
@@ -696,24 +849,87 @@ modal_inspect_tile:
         moveq   #3,d2
         bsr     gfx_draw_str
 .in_hint:
+        move.w  d3,in_row_count
+        moveq   #-1,d7                  ; focused row, tile already enumerated
+        moveq   #1,d6
+        bsr     .step
         lea     s_in_hint(pc),a0
+        tst.w   d7
+        bpl.s   .instruction
+        lea     s_in_locked(pc),a0
+.instruction:
+        moveq   #24,d0
+        move.w  #171,d1
+        move.w  #272,d2
+        moveq   #17,d3
+        move.w  d4,-(sp)
+        moveq   #2,d4
+        bsr     gfx_fill_rect
+        move.w  (sp)+,d4
         moveq   #30,d0
-        move.w  #156,d1
-        moveq   #13,d2
+        move.w  #175,d1
+        moveq   #15,d2
         bsr     gfx_draw_str
+        lea     s_in_keys(pc),a0
+        tst.w   d7
+        bpl.s   .keys
+        lea     s_in_back(pc),a0
+.keys:  bsr     et_modal_footer
         move.w  mouse_btn,prev_mbtn
 .in_wt: bsr     wait_vbl
+        move.w  mouse_x,d0
+        cmp.w   cursor_x,d0
+        bne.s   .track
+        move.w  mouse_y,d0
+        cmp.w   cursor_y,d0
+        beq.s   .draw
+.track: move.w  mouse_x,d0
+        subi.w  #28,d0
+        cmpi.w  #264,d0
+        bhs.s   .draw
+        move.w  mouse_y,d0
+        subi.w  #40,d0
+        lsr.w   #4,d0
+        bsr     .focus
+.draw:  bsr     cursor_draw
         bsr     poll_key
         tst.l   d0
-        beq.s   .in_mk
+        beq.w   .in_mk
         move.b  d0,d6
+        swap    d0
+        cmpi.b  #$48,d0
+        beq.s   .up
+        cmpi.b  #$50,d0
+        beq.s   .down
+        cmpi.b  #$1c,d0
+        bne.s   .other
+        move.w  d7,d0
+        bra.w   .pick_row
+.up:    moveq   #-1,d6
+        bra.s   .move
+.down:  moveq   #1,d6
+.move:  bsr     .step
+        bra.w   .in_wt
+.other: cmpi.b  #27,d6
+        beq.w   .in_cl
         cmpi.b  #'a',d6
         blo.s   .in_ku
         cmpi.b  #'z',d6
         bhi.s   .in_ku
         subi.b  #$20,d6
 .in_ku: cmpi.b  #'D',d6
-        bne.s   .in_cl
+        beq.s   .delete
+        moveq   #0,d0
+        move.b  d6,d0
+        subi.w  #'1',d0
+        bra.s   .pick_row
+.delete:
+        lea     in_delete_title(pc),a0
+        lea     in_delete_actions(pc),a1
+        moveq   #2,d0
+        bsr     modal_pick_list
+        cmpi.w  #1,d0
+        bne.w   .in_cl
         move.w  d4,d0
         move.w  d5,d1
         bsr     et_delete_tile_ents
@@ -724,13 +940,130 @@ modal_inspect_tile:
         move.w  prev_mbtn,d1
         move.w  d0,prev_mbtn
         andi.w  #3,d0
-        beq.s   .in_wt
+        beq.w   .in_wt
         andi.w  #3,d1
-        bne.s   .in_wt
-.in_cl: movem.l (sp)+,d0-d7/a0-a3
+        bne.w   .in_wt
+        cmpi.w  #2,d0
+        bne.s   .in_cl
+        cmpi.w  #28,mouse_x
+        blo.s   .in_cl
+        cmpi.w  #292,mouse_x
+        bhs.s   .in_cl
+        move.w  mouse_y,d0
+        subi.w  #40,d0
+        lsr.w   #4,d0
+        cmpi.w  #8,d0
+        bhs.s   .in_cl
+.pick_row:
+        cmpi.w  #8,d0
+        bhs.w   .in_wt
+        lsl.w   #2,d0
+        lea     in_copy_rows,a0
+        movea.l (a0,d0.w),a0
+        cmpa.l  #0,a0
+        beq.w   .in_wt
+        bsr     rc_copy_ent
+        move.w  #2,rc_armed
+.in_cl: bsr     cursor_restore
+        jsr     pal_restore
+        movem.l (sp)+,d0-d7/a0-a3
         rts
+; Scan once around the visible rows, skipping inscriptions and fixtures.
+.step:  move.w  d7,d0
+        moveq   #7,d1
+.scan:  add.w   d6,d0
+        andi.w  #7,d0
+        bsr.s   .focus
+        cmp.w   d0,d7
+        dbeq    d1,.scan
+        rts
+.focus: cmpi.w  #8,d0
+        bhs.s   .skip
+        cmp.w   d7,d0
+        beq.s   .skip
+        movem.l d0-d6/a0-a3,-(sp)
+        lea     in_copy_rows,a0
+        move.w  d0,d2
+        lsl.w   #2,d2
+        movea.l (a0,d2.w),a3
+        cmpa.l  #0,a3
+        beq.s   .restore
+        bsr     cursor_restore
+        move.w  d0,d6
+        tst.w   d7
+        bmi.s   .first
+        moveq   #0,d4
+        btst    #0,d7
+        beq.s   .old
+        moveq   #5,d4
+.old:   bsr.s   .badge
+.first: move.w  d6,d7
+        moveq   #14,d4
+        bsr.s   .badge
+        bsr     in_portrait
+        move.w  d7,-(sp)
+        bsr     eu_object_name
+        move.w  (sp)+,d7
+        move.w  #190,d0
+        moveq   #26,d1
+        moveq   #104,d2
+        moveq   #9,d3
+        moveq   #2,d4
+        bsr     gfx_fill_rect
+        moveq   #14,d2
+        bsr     gfx_draw_str
+.restore:
+        movem.l (sp)+,d0-d6/a0-a3
+.skip:  rts
+.badge: move.w  d7,d1
+        lsl.w   #4,d1
+        addi.w  #41,d1
+        move.w  #276,d0
+        moveq   #14,d2
+        moveq   #14,d3
+        bsr     gfx_fill_rect
+        move.w  d7,d0
+        addi.b  #'1',d0
+        move.b  d0,et_tmp_str
+        clr.b   et_tmp_str+1
+        lea     et_tmp_str,a0
+        move.w  #280,d0
+        addq.w  #3,d1
+        moveq   #2,d2
+        bra     gfx_draw_str
+
 
 ; ============================================================================
+ ; Keep all eight rows accessible on crowded tiles. Otherwise the selected
+; item gets a large card below the stack without changing row hit targets.
+in_portrait:
+        cmpi.w  #5,in_row_count
+        bhi.s   .out
+        movem.l d0-d7/a0-a3,-(sp)
+        moveq   #29,d0
+        move.w  #125,d1
+        move.w  #262,d2
+        moveq   #42,d3
+        moveq   #0,d4
+        moveq   #2,d5
+        jsr     gfx_draw_box
+        moveq   #0,d7
+        move.b  ENT_DB(a3),d7
+        jsr     pal_colours
+        jsr     pal_group
+        beq.s   .end
+        move.w  d0,d3
+        move.w  d7,d2
+        jsr     eu_type
+        cmp.w   d3,d0
+        bhs.s   .end
+        jsr     pal_card
+        moveq   #48,d0
+        move.w  #130,d1
+        jsr     pal_draw
+.end:   movem.l (sp)+,d0-d7/a0-a3
+.out:   rts
+
 ; Apply Current Tool (eu_tool) at (d7=eu_lvl, d0.w=tx, d1.w=ty)
 ; ============================================================================
 et_apply_tool:
@@ -739,6 +1072,35 @@ et_apply_tool:
         move.w  d0,d4                   ; tx
         move.w  d1,d5                   ; ty
 
+        tst.w   ed_terrain
+        beq.s   .normal
+        cmpi.w  #4,d7
+        bne.s   .check_tile
+        cmp.w   ed_start_x,d0
+        bne.s   .check_tile
+        cmp.w   ed_start_y,d1
+        beq.s   .protected
+.check_tile:
+        bsr     et_tile_ptr
+        move.b  (a0),d2
+        andi.b  #$DF,d2                 ; allow only exact $00 and $20
+        bne.s   .protected
+        cmpi.w  #1,eu_tool
+        bhi.s   .protected
+        move.w  eu_tool,d2
+        lsl.w   #5,d2
+        cmp.b   (a0),d2
+        beq.w   .at_done
+        bsr     cs_paint_begin
+        move.b  d2,(a0)
+        st      ed_dirty
+        clr.b   eu_status_lock
+        bra.w   .at_done
+.protected:
+        lea     terrain_lock(pc),a0
+        bsr     et_set_status
+        bra.w   .at_done
+.normal:
         ; Active 2-step Wire or Teleporter placement?
         move.w  eu_wire_mode,d2
         cmpi.w  #1,d2
@@ -770,12 +1132,14 @@ et_apply_tool:
         bra.w   .at_done
 
 .at_wall:
+        st      ed_dirty
         bsr     et_tile_ptr
         clr.b   (a0)
         clr.b   eu_status_lock
         bra.w   .at_done
 
 .at_floor:
+        st      ed_dirty
         bsr     et_tile_ptr
         move.b  #$20,(a0)
         clr.b   eu_status_lock
@@ -819,6 +1183,7 @@ et_apply_tool:
         andi.w  #3,d2
         move.w  d2,d6
 .ad_set:
+        st      ed_dirty
         move.w  d4,d0
         move.w  d5,d1
         moveq   #0,d2
@@ -851,6 +1216,7 @@ et_apply_tool:
         bra.w   .at_done
 
 .at_stair:
+        st      ed_dirty
         bsr     et_tile_ptr
         move.b  (a0),d0
         lsr.b   #5,d0
@@ -960,6 +1326,7 @@ et_apply_tool:
         bra.w   .at_done
 
 .at_pit:
+        st      ed_dirty
         ; Cycle open($48) -> closed($40) -> invisible($4C)
         bsr     et_tile_ptr
         move.b  (a0),d0
@@ -990,6 +1357,7 @@ et_apply_tool:
         bra.w   .at_done
 
 .at_telep_dst:
+        st      ed_dirty
         ; Create DB1 teleporter on (eu_wire_lvl, eu_wire_x, eu_wire_y) -> (d7, d4, d5)
         move.w  eu_wire_lvl,d7
         move.w  eu_wire_x,d0
@@ -998,7 +1366,7 @@ et_apply_tool:
         bsr     et_delete_tile_db
         bsr     et_tile_ptr
         move.b  #$AC,(a0)               ; TILE_TELE open + haze
-        bsr     alloc_ent
+        bsr     et_alloc_ent
         tst.w   d0
         bmi.s   .td_ex
         move.b  eu_wire_lvl+1,ENT_LVL(a0)
@@ -1019,6 +1387,7 @@ et_apply_tool:
         bra.w   .at_done
 
 .at_false:
+        st      ed_dirty
         bsr     et_tile_ptr
         move.b  (a0),d0
         cmpi.b  #$C0,d0
@@ -1039,6 +1408,7 @@ et_apply_tool:
         bsr     et_set_status
         bra.w   .at_done
 .ast_l0:
+        st      ed_dirty
         cmp.w   ed_start_x,d4
         bne.s   .ast_mv
         cmp.w   ed_start_y,d5
@@ -1085,7 +1455,7 @@ et_apply_tool:
 .at_wire_dst:
         ; Build DB3 actuator on (eu_wire_lvl, eu_wire_x, eu_wire_y) targeting (d4, d5)
         move.w  eu_wire_preset,d6
-        bsr     alloc_ent
+        bsr     et_alloc_ent
         tst.w   d0
         bmi.w   .wd_ex
         movea.l a0,a2
@@ -1165,7 +1535,7 @@ et_apply_tool:
         bsr     modal_text_input_s
         tst.w   d0
         beq.w   .at_done
-        bsr     alloc_ent
+        bsr     et_alloc_ent
         tst.w   d0
         bmi.w   .at_done
         movea.l a0,a2
@@ -1213,7 +1583,7 @@ et_apply_tool:
         bsr     et_auto_wall_face
         move.w  d0,d6                   ; side
         ; Place DB3 Champion Mirror on wall (d4, d5)
-        bsr     alloc_ent
+        bsr     et_alloc_ent
         tst.w   d0
         bmi.w   .at_done
         move.b  d7,ENT_LVL(a0)
@@ -1262,7 +1632,7 @@ et_apply_tool:
 .om_w:  subq.w  #1,d2
 .om_d2:
         ; Place hidden DB2 mirror text on facing floor tile
-        bsr     alloc_ent
+        bsr     et_alloc_ent
         tst.w   d0
         bmi.w   .at_done
         movea.l a0,a2
@@ -1285,7 +1655,7 @@ et_apply_tool:
         bra.w   .at_done
 
 .ob_fnt:
-        bsr     alloc_ent
+        bsr     et_alloc_ent
         tst.w   d0
         bmi.w   .at_done
         move.b  d7,ENT_LVL(a0)
@@ -1312,15 +1682,18 @@ et_apply_tool:
 
 .ob_mon:
         lea     s_mo_title(pc),a0
-        lea     mon_menu(pc),a1
+        lea     mon_tbl(pc),a1
         moveq   #10,d0
-        bsr     modal_pick_list
+        move.w  d1,-(sp)
+        moveq   #4,d1
+        bsr     pal_preset
+        move.w  (sp)+,d1
         tst.w   d0
         bmi.w   .at_done
         lsl.w   #2,d0
         lea     mon_tbl(pc),a1
         adda.w  d0,a1                   ; (mon_type.w, hp.w)
-        bsr     alloc_ent
+        bsr     et_alloc_ent
         tst.w   d0
         bmi.w   .at_done
         move.b  d7,ENT_LVL(a0)
@@ -1338,15 +1711,19 @@ et_apply_tool:
         move.w  d0,ENT_W10(a0)
         move.w  d0,ENT_W12(a0)
         move.w  #$0400,ENT_W14(a0)
+        bsr     rc_offer
         lea     s_st_mon(pc),a0
         bsr     et_set_status
         bra.w   .at_done
 
 .ob_wpn:
         lea     s_wpn_title(pc),a0
-        lea     wpn_menu(pc),a1
+        lea     wpn_tbl(pc),a1
         moveq   #7,d0
-        bsr     modal_pick_list
+        move.w  d1,-(sp)
+        moveq   #5,d1
+        bsr     pal_preset
+        move.w  (sp)+,d1
         tst.w   d0
         bmi.w   .at_done
         add.w   d0,d0
@@ -1357,9 +1734,12 @@ et_apply_tool:
 
 .ob_pot:
         lea     s_pot_title(pc),a0
-        lea     pot_menu(pc),a1
+        lea     pot_tbl(pc),a1
         moveq   #4,d0
-        bsr     modal_pick_list
+        move.w  d1,-(sp)
+        moveq   #8,d1
+        bsr     pal_preset
+        move.w  (sp)+,d1
         tst.w   d0
         bmi.w   .at_done
         add.w   d0,d0
@@ -1370,9 +1750,12 @@ et_apply_tool:
 
 .ob_key:
         lea     s_key_title(pc),a0
-        lea     key_menu(pc),a1
+        lea     key_tbl(pc),a1
         moveq   #4,d0
-        bsr     modal_pick_list
+        move.w  d1,-(sp)
+        moveq   #10,d1
+        bsr     pal_preset
+        move.w  (sp)+,d1
         tst.w   d0
         bmi.w   .at_done
         add.w   d0,d0
@@ -1383,9 +1766,12 @@ et_apply_tool:
 
 .ob_food:
         lea     s_fd_title(pc),a0
-        lea     food_menu(pc),a1
+        lea     food_tbl(pc),a1
         moveq   #6,d0
-        bsr     modal_pick_list
+        move.w  d1,-(sp)
+        moveq   #10,d1
+        bsr     pal_preset
+        move.w  (sp)+,d1
         tst.w   d0
         bmi.w   .at_done
         add.w   d0,d0
@@ -1393,7 +1779,7 @@ et_apply_tool:
         move.w  (a1,d0.w),d6
         moveq   #10,d2
 .ob_item:
-        bsr     alloc_ent
+        bsr     et_alloc_ent
         tst.w   d0
         bmi.w   .at_done
         move.b  d7,ENT_LVL(a0)
@@ -1401,12 +1787,13 @@ et_apply_tool:
         move.b  d5,ENT_Y(a0)
         move.b  d2,ENT_DB(a0)
         move.w  d6,ENT_W2(a0)
+        bsr     rc_offer
         lea     s_st_item(pc),a0
         bsr     et_set_status
-        bra.s   .at_done
+        bra.w   .at_done
 
 .ob_chest:
-        bsr     alloc_ent
+        bsr     et_alloc_ent
         tst.w   d0
         bmi.s   .at_done
         move.w  d0,d6                   ; chest parent idx
@@ -1415,8 +1802,9 @@ et_apply_tool:
         move.b  d5,ENT_Y(a0)
         move.b  #9,ENT_DB(a0)
         move.w  #$FFFE,ENT_W2(a0)
+        bsr     rc_offer
         ; Child 1: VI potion (power=140 -> $0E8C)
-        bsr     alloc_ent
+        bsr     et_alloc_ent
         tst.w   d0
         bmi.s   .oc_msg
         move.b  d7,ENT_LVL(a0)
@@ -1427,7 +1815,7 @@ et_apply_tool:
         move.w  d6,ENT_CHEST_ID(a0)
         move.w  #$0E8C,ENT_W2(a0)
         ; Child 2: Gold coin ($0088)
-        bsr     alloc_ent
+        bsr     et_alloc_ent
         tst.w   d0
         bmi.s   .oc_msg
         move.b  d7,ENT_LVL(a0)
@@ -1453,6 +1841,7 @@ et_add_floor:
         move.w  ed_n_lvl,d0
         cmpi.w  #ED_MAX_LVLS,d0
         bge.w   .af_max
+        st      ed_dirty
         move.w  d0,d1                   ; new idx
         addq.w  #1,d0
         move.w  d0,ed_n_lvl
@@ -1512,23 +1901,47 @@ et_add_floor:
         movem.l (sp)+,d0-d1/a0-a1
         rts
 
-et_cycle_size:
-        movem.l d0-d1/a0-a1,-(sp)
+et_choose_size:
+        movem.l d0-d2/a0-a1,-(sp)
+        lea     size_title(pc),a0
+        lea     size_actions(pc),a1
+        moveq   #3,d0
+        bsr     modal_pick_list
+        tst.w   d0
+        bmi.w   .done
+        lsl.w   #3,d0
+        addi.w  #16,d0
+        move.w  d0,d2
         move.w  eu_lvl,d0
         lea     ed_w,a0
-        move.b  (a0,d0.w),d1
-        cmpi.b  #16,d1
-        bne.s   .cs_24
-        moveq   #24,d1
-        bra.s   .cs_st
-.cs_24: cmpi.b  #24,d1
-        bne.s   .cs_32
-        moveq   #32,d1
-        bra.s   .cs_st
-.cs_32: moveq   #16,d1
-.cs_st: move.b  d1,(a0,d0.w)
+        cmp.b   (a0,d0.w),d2
+        blo.s   .confirm
+        lea     ed_h,a1
+        cmp.b   (a1,d0.w),d2
+        blo.s   .confirm
+        bne.s   .resize
+        cmp.b   (a0,d0.w),d2
+        beq.w   .done
+        bra.s   .resize
+.confirm:
+        ; The first picker restored its cursor but left its larger box.
+        move.w  d2,-(sp)
+        bsr     eu_draw_all
+        move.w  (sp)+,d2
+        lea     crop_title(pc),a0
+        lea     crop_actions(pc),a1
+        moveq   #2,d0
+        bsr     modal_pick_list
+        cmpi.w  #1,d0
+        bne.w   .done
+.resize:
+        st      ed_dirty
+        move.w  eu_lvl,d0
+        lea     ed_w,a0
+        move.b  d2,(a0,d0.w)
         lea     ed_h,a0
-        move.b  d1,(a0,d0.w)
+        move.b  d2,(a0,d0.w)
+        move.w  d2,d1
         ; Clamp cursor & camera
         moveq   #0,d0
         move.b  d1,d0
@@ -1540,6 +1953,7 @@ et_cycle_size:
         bge.s   .cs_cm
         move.w  d0,eu_cur_y
 .cs_cm: bsr     eu_clamp_cam
+        move.w  d2,d1
         lea     et_tmp_str,a1
         lea     s_st_sz(pc),a0
         bsr     copy_cstr
@@ -1553,10 +1967,23 @@ et_cycle_size:
         clr.b   (a1)
         lea     et_tmp_str,a0
         bsr     et_set_status
-        movem.l (sp)+,d0-d1/a0-a1
+.done:  movem.l (sp)+,d0-d2/a0-a1
         rts
 
+        even
+size_actions:   dc.l size_small,size_med,size_big
+crop_actions:   dc.l crop_keep,crop_yes
+size_title:     dc.b "NEW FLOOR SIZE",0
+size_small:     dc.b "1  SMALL    16 X 16",0
+size_med:       dc.b "2  MEDIUM   24 X 24",0
+size_big:       dc.b "3  LARGE    32 X 32",0
+crop_title:     dc.b "CROP OUTER TILES ON SAVE?",0
+crop_keep:      dc.b "C  KEEP CURRENT SIZE",0
+crop_yes:       dc.b "Y  SHRINK FLOOR",0
+        even
+
 et_toggle_dest:
+        st      ed_dirty
         eori.b  #1,ed_cur_is_a
         bsr     et_rebuild_cur_path
         lea     et_tmp_str,a1
@@ -1596,7 +2023,8 @@ et_rename_dest:
 .rn_ap: lea     s_ext_dun(pc),a1
         exg     a0,a1
         bsr     copy_cstr
-.rn_ok: bsr     et_rebuild_cur_path
+.rn_ok: st      ed_dirty
+        bsr     et_rebuild_cur_path
         lea     et_tmp_str,a1
         lea     s_st_dest(pc),a0
         bsr     copy_cstr
@@ -1614,6 +2042,7 @@ et_rename_dest:
         even
 s_mir_stats:    dc.b 10,10,"M",10,"AAFFACIKAABJ",10,"CNDACMCKCNCICK",10,"CACAAAAAAAAAAAAA",0
 s_ext_dun:      dc.b ".DUN",0
+s_mt_label:     dc.b "ENTER SAVE  ESC CANCEL  8 SHOWN AT DOOR",0
 s_mt_hint:      dc.b "ENTER:OK  ESC:CANCEL  /:NEWLINE",0
 s_wp_title:     dc.b "WIRE PRESET (PICK SOURCE)",0
 s_ob_title:     dc.b "PLACE OBJECT / ENTITY",0
@@ -1629,9 +2058,25 @@ s_rn_title:     dc.b "SAVE FILENAME (8.3)",0
 s_in_hdr:       dc.b "TILE (",0
 s_in_mir:       dc.b "CHAMPION MIRROR",0
 s_in_tgt:       dc.b "TGT (",0
-s_in_mon:       dc.b "TYPE ",0
+        even
+in_categories:
+        dc.l    s_db0,s_db1,s_db2,s_db3,in_mon,in_weapon,in_armour,s_db7
+        dc.l    in_potion,s_db9,s_db10,s_dbx,s_dbx,s_dbx,s_dbx,s_dbx
+in_mon: dc.b "MONSTER ",0
+in_weapon: dc.b "WEAPON  ",0
+in_armour: dc.b "ARMOUR  ",0
+in_potion: dc.b "POTION  ",0
 s_in_empty:     dc.b "(NO ENTITIES ON TILE)",0
-s_in_hint:      dc.b "D: DELETE ALL   ANY KEY: CLOSE",0
+s_drawer_keys: dc.b "UP/DOWN SELECT    ENTER CHOOSE    ESC CANCEL",0
+s_in_keys: dc.b "UP/DN SELECT   ENTER COPY   D DELETE ALL   ESC BACK",0
+s_in_back: dc.b "D DELETE ALL    ESC BACK",0
+s_in_locked:    dc.b "NO COPYABLE OBJECTS ON THIS TILE",0
+s_in_hint: dc.b "CLICK OR TYPE THE NUMBER TO COPY",0
+in_delete_title: dc.b "DELETE EVERYTHING ON TILE?",0
+in_back: dc.b "N  KEEP ALL",0
+in_remove: dc.b "Y  DELETE ALL",0
+        even
+in_delete_actions: dc.l in_back,in_remove
 s_erased:       dc.b "TILE ENTITIES CLEARED",0
 s_st_wood:      dc.b "WOOD DOOR PLACED",0
 s_st_grate:     dc.b "PORTCULLIS PLACED",0
@@ -1698,69 +2143,23 @@ obj_menu:
         dc.l    s_ob1,s_ob2,s_ob3,s_ob4,s_ob5,s_ob6,s_ob7,s_ob8,s_ob9,s_ob0
 
 ; Monster sub-menu
-s_mo1:          dc.b "1 SCREAMER",0
-s_mo2:          dc.b "2 MUMMY",0
-s_mo3:          dc.b "3 SKELETON",0
-s_mo4:          dc.b "4 TROLIN",0
-s_mo5:          dc.b "5 PAIN RAT",0
-s_mo6:          dc.b "6 ROCKPILE",0
-s_mo7:          dc.b "7 SCORPION",0
-s_mo8:          dc.b "8 GHOST",0
-s_mo9:          dc.b "9 WORM",0
-s_mo0:          dc.b "0 DRAGON",0
-        even
-mon_menu:
-        dc.l    s_mo1,s_mo2,s_mo3,s_mo4,s_mo5,s_mo6,s_mo7,s_mo8,s_mo9,s_mo0
 mon_tbl:
         dc.w    6,46, 10,80, 12,100, 16,75, 4,120
         dc.w    7,120, 0,180, 14,137, 15,180, 24,400
 
 ; Weapon sub-menu (DB5 w2 = (charges<<10) | id)
-s_wpn1:         dc.b "1 TORCH",0
-s_wpn2:         dc.b "2 DAGGER",0
-s_wpn3:         dc.b "3 SWORD",0
-s_wpn4:         dc.b "4 VORPAL BLADE",0
-s_wpn5:         dc.b "5 AXE",0
-s_wpn6:         dc.b "6 MACE",0
-s_wpn7:         dc.b "7 CLUB",0
-        even
-wpn_menu:
-        dc.l    s_wpn1,s_wpn2,s_wpn3,s_wpn4,s_wpn5,s_wpn6,s_wpn7
 wpn_tbl:
         dc.w    $3C02,8,10,16,18,20,23
 
 ; Potion sub-menu (DB8 w2 = (id<<8) | power)
-s_pot1:         dc.b "1 YA POTION",0
-s_pot2:         dc.b "2 EE POTION",0
-s_pot3:         dc.b "3 VI POTION",0
-s_pot4:         dc.b "4 WATER FLASK",0
-        even
-pot_menu:
-        dc.l    s_pot1,s_pot2,s_pot3,s_pot4
 pot_tbl:
         dc.w    $0C78,$0D78,$0E8C,$0F64
 
 ; Key sub-menu (DB10 w2 = id | $80)
-s_key1:         dc.b "1 IRON KEY",0
-s_key2:         dc.b "2 TURQUOISE KEY",0
-s_key3:         dc.b "3 GOLD KEY",0
-s_key4:         dc.b "4 MASTER KEY",0
-        even
-key_menu:
-        dc.l    s_key1,s_key2,s_key3,s_key4
 key_tbl:
         dc.w    $89,$8D,$91,$98
 
 ; Food/Gear sub-menu (DB10 w2 = id | $80)
-s_fd1:          dc.b "1 APPLE",0
-s_fd2:          dc.b "2 BREAD",0
-s_fd3:          dc.b "3 CHEESE",0
-s_fd4:          dc.b "4 WATERSKIN",0
-s_fd5:          dc.b "5 COMPASS",0
-s_fd6:          dc.b "6 GOLD COIN",0
-        even
-food_menu:
-        dc.l    s_fd1,s_fd2,s_fd3,s_fd4,s_fd5,s_fd6
 food_tbl:
         dc.w    $9D,$9F,$A0,$81,$80,$88
 
@@ -1797,6 +2196,9 @@ db_short_names:
         section bss
         even
 et_modal_max:   ds.w    1
+in_row_count: ds.w 1
+in_copy_rows: ds.l 8
+et_pitch: ds.w 1
 et_mp_h:        ds.w    1
 eu_tool:        ds.w    1
 eu_wire_mode:   ds.w    1               ; 0=none, 1=wire target, 2=telep dst

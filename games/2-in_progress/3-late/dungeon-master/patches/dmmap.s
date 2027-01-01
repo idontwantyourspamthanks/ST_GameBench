@@ -3,7 +3,8 @@
 ; Assembled: vasmm68k_mot -Fbin -m68000 -quiet -o build/hd/FILES/DMMAP.BIN
 ; Staged at: $000BE000 (above DMLA's $0B1D44..$0BDCAC DMGAME.DAT staging buffer!)
 ;
-; Memory map (clean zero gap $0B1D40..$0CFC36 on 1 MB STfm/STE):
+; Memory map (reserve the journal above the graphics and sound banks):
+;   $0B1400  Journal code ends before $0B1D40. HAGA occupies $0CF000 upwards.
 ;   $0B2000  MAP_FB         (320x200 4bpp = 32,000 B, mutually exclusive w/ Save/Load)
 ;   $0B9D00  ROW_STRIP      (21x16 tile row strip, stride 168 B = 2,688 B)
 ;   $0BA800  COL_STRIP      (2x12 tile col strip, stride 16 B = 3,072 B)
@@ -13,11 +14,11 @@
 ;   $0BDFF4  Pointer to ftr_buf (for live hover-text test assertions)
 ;   $0BDFF8  Magic status ('DMMP' ok, 'DMMF' byte-verify mismatch)
 ;   $0BDFFC  Saved DM_TEXT_BASE (a2 == A5 at boot; shifts per TOS/machine!)
-;   $0BE000  DMMAP.BIN code + data (max 24 KB: $0BE000..$0C3FFF)
+;   $0BE000  DMMAP.BIN code + data (resident 24 KB: $0BE000..$0C3FFF)
 ;   $0C4000  MAP_VISITED    (14 * 32 * 4  = 1,792 B)
 ;   $0C4700  MAP_DISCOVERED (14 * 32 * 4  = 1,792 B)
 ;   $0C4E00  MAP_WALL_SEEN  (14 * 32 * 16 = 7,168 B)
-;   $0C6A00  MAP_PINS       (14 * 32 * 16 = 7,168 B, 4-bit nibble 0..4, ends $0C85FF)
+;   $0C6A00  MAP_PINS       (14 * 32 * 16 = 7,168 B, 4-bit nibble 0..8, ends $0C85FF)
 ;
 ; Portability invariant:
 ;   68000-clean code only (movec cacr guarded behind runtime 68020+ check).
@@ -40,6 +41,7 @@ CUST_IO_BUF     equ     $000B1D44       ; DMLA DMGAME.DAT staging buffer (49,000
 CUST_IO_MAX     equ     49000
 DMLA_TRAP1_PRE  equ     $002C0E         ; cmpi.w #$3d,(a0); beq.w $2c44 (8 B exact)
 BLT_3D_SAVE     equ     $000BDFD8       ; u16 1 if 3D Blitter accel enabled (0 on STfm/TT/MSTE)
+SLOT_LABELS     equ     $000BDF80       ; DMN1, 4 x 21 B, ends before BLT_3D_SAVE
 SAVE_SLOT_SAVE  equ     $000BDFE0       ; u16 active_save_slot (0..3 -> SLOT 1..4)
 AUDIO_MODE_SAVE equ     $000BDFE2       ; u16 audio_mode (0=YM, 1=1MB DMA, 2=2MB+ Res DMA)
 LAST_SND_ID     equ     $000BDFE4       ; u8 last_snd_id
@@ -53,6 +55,7 @@ IS_FALCON_SAVE  equ     $000BDFEE       ; u16 1 if _VDO == $00030000
 SFX_RES_BASE    equ     $00100000       ; 2MB+ resident DMSFX.BIN (54 KB)
 SFX_RES_DMA_BUF equ     $00110000       ; 2MB+ stereo DMA playback buffer (32 KB)
 SFX_1M_DMA_BUF  equ     $000C9800       ; 1MB STE stereo DMA playback buffer (15,488 B)
+SFX_1M_BANK     equ     $000A4000       ; above shortened DMLA window, below save staging
 SFX_1M_CACHE    equ     $000CD500       ; 1MB STE on-demand mono SFX cache (7,712 B)
 SFX_1M_HDR      equ     $000C8600       ; 1MB STE resident 180 B DMSFX.BIN header (clean gap)
 BLT_MASK_BUF    equ     $000C8700       ; 512 B 1-plane scratch mask buffer (clean gap)
@@ -79,7 +82,7 @@ OFF_COL_OBJ_IDX equ     -$28D2
 OFF_DUN_HDR     equ     -$28CA
 OFF_LVL_DESCS   equ     -$28C6
 OFF_LOADED_LVL  equ     -$28B6
-OFF_COL_PTRS    equ     -$28B4
+OFF_MAP_DATA    equ     -$28C2          ; contiguous tiles, all levels
 OFF_TEXT_DATA   equ     -$2866
 OFF_ESC29       equ     -$275C          ; 2 B/entry ('a'..'x', '0'..'7')
 OFF_ESC30_PLAIN equ     -$271C          ; 8 B/entry ("?", "!", "THE ", "YOU ")
@@ -126,6 +129,9 @@ OFF_WAIT_VBL_C  equ     $19560          ; $023fb2 on STE (wait pending flip insi
 OFF_CAST_SPELL  equ     $1C5A6          ; CastSpell() ($026ff8 on STE)
 OFF_HOOK_CAST   equ     $1C5C0          ; jsr $24(a5); jsr $23fb2(pc) (8 B inside CastSpell)
 OFF_HOOK_SAVE   equ     $1DF20          ; move.w #1,-$5608(a4) (DMGAME.DAT save succeeded)
+OFF_SQUARE_MOVE equ     $10CE2          ; $1B734, move objects on pit/teleporter activation
+OFF_HOOK_WIN    equ     $10C90          ; $1B6E2, final wall actuator test
+OFF_HOOK_START  equ     $1DFFE          ; DM $28A50, new game only (resume branches to $28A58)
 OFF_HOOK_NEWGM  equ     $1E752          ; jsr $354(a5); jsr $2be(a5) (new game start)
 OFF_HOOK_LOADGM equ     $1E7A6          ; move.w #1,-$5608(a4) (DMGAME.DAT load succeeded)
 OFF_SET_PALETTE equ     $1E858          ; DM palette fade/set routine ($0292aa on STE)
@@ -154,449 +160,57 @@ MAX_FTR_LEN     equ     52
 ; Boot Installer — called via jsr $000BE000.l from DMLA+$01E0 (SR=$2700, a2=A5)
 ; ============================================================================
 dmmap_boot_install:
-        move.w  #2,$04A6.w              ; displaced DMLA+$01E0 instruction
-        movem.l d0-d7/a0-a6,-(sp)
-
-        move.l  a2,DM_BASE_SAVE
-        move.l  #ftr_buf,FTR_PTR_SAVE
-
-        ; Runtime 68020+ detection via index scale factor (never trust $5a0!)
-        moveq   #2,d0
-        lea     .cpu_tbl(pc),a0
-        dc.w    $3030,$0200             ; move.w (a0,d0.w*2),d0
-        move.b  d0,cpu_is_020
-
-        ; Bus-error-guarded Blitter probe (Supervisor SR=$2700): 0=STfm/TT, 1=STE/MSTE/Falcon
-        clr.b   has_blitter
-        clr.w   BLITTER_SAVE
-        move.l  $0008.w,a1
-        movea.l sp,a3
-        move.l  #.blt_berr,$0008.w
-        nop
-        tst.w   $FFFF8A3C.w
-        nop
-        move.b  #1,has_blitter
-        move.w  #1,BLITTER_SAVE
-.blt_berr:
-        movea.l a3,sp
-        move.l  a1,$0008.w
-
-        ; Enable 3D Blitter accel on STE/Falcon; disable on Mega STE (16 KB cache flush penalty!)
-        move.b  has_blitter,blt_3d_en
-        tst.b   has_blitter
-        beq.s   .b3d_done
-        tst.b   cpu_is_020
-        bne.s   .b3d_done
-        move.l  $0008.w,a1
-        movea.l sp,a3
-        move.l  #.mste_berr,$0008.w
-        nop
-        tst.b   $FFFF8E21.w             ; Mega STE cache/CPU reg (bus errors on plain STE)
-        nop
-        clr.b   blt_3d_en               ; Mega STE: keep 16 KB cache warm at 16 MHz
-.mste_berr:
-        movea.l a3,sp
-        move.l  a1,$0008.w
-.b3d_done:
-        moveq   #0,d0
-        move.b  blt_3d_en,d0
-        move.w  d0,BLT_3D_SAVE
-        clr.b   blt_busy
-
-        lea     OFF_VBL_CONT(a2),a0
-        move.l  a0,dm_vbl_cont
-        lea     OFF_VBL_TAIL(a2),a0
-        move.l  a0,dm_vbl_tail
-        lea     OFF_HOOK_VCOPY+$34(a2),a0
-        move.l  a0,dm_vcopy_cont
-        movea.l a2,a0
-        adda.l  #OFF_HOOK_BITBLT+8,a0
-        move.l  a0,dm_bitblt_cont
-        movea.l a2,a0
-        adda.l  #OFF_SET_PALETTE,a0
-        move.l  a0,dm_set_palette
-        movea.l a2,a0
-        adda.l  #OFF_WAIT_VBL_C,a0
-        move.l  a0,dm_wait_vbl_c
-        movea.l a2,a0
-        adda.l  #OFF_ADD_RUNE,a0
-        move.l  a0,dm_add_rune
-        movea.l a2,a0
-        adda.l  #OFF_CAST_SPELL,a0
-        move.l  a0,dm_cast_spell
-        movea.l a2,a0
-        adda.l  #$01CD4,a0              ; DM PlaySample ($00c726 on STE)
-        move.l  a0,dm_play_sample
-
-        move.l  HAGA_BASE_PTR.w,d0
-        beq.w   .fail
-        btst    #0,d0
-        bne.w   .fail
-        move.l  d0,haga_base
-
-        ; All-or-nothing byte verification across all 10 DM hooks + DMLA + HAGA
-        lea     OFF_HOOK_VBL(a2),a0
-        cmpi.l  #$4A6CD426,(a0)
-        bne.w   .fail
-        cmpi.w  #$6706,4(a0)
-        bne.w   .fail
-
-        lea     OFF_HOOK_TICK(a2),a0
-        cmpi.l  #$52ACD43E,(a0)
-        bne.w   .fail
-        cmpi.l  #$202CD43E,4(a0)
-        bne.w   .fail
-
-        lea     OFF_HOOK_KEY(a2),a0
-        cmpi.l  #$2F004EAD,(a0)
-        bne.w   .fail
-        cmpi.l  #$0558588F,4(a0)
-        bne.w   .fail
-
-        lea     OFF_HOOK_EVT(a2),a0
-        cmpi.l  #$4EAD0516,(a0)
-        bne.w   .fail
-        cmpi.l  #$302CD42C,4(a0)
-        bne.w   .fail
-
-        movea.l a2,a0
-        adda.l  #OFF_HOOK_MOVE,a0
-        cmpi.l  #$42461C10,(a0)
-        bne.w   .fail
-        cmpi.l  #$3006EA40,4(a0)
-        bne.w   .fail
-
-        movea.l a2,a0
-        adda.l  #OFF_HOOK_WCLICK,a0
-        cmpi.l  #$3D7C0001,(a0)
-        bne.w   .fail
-        cmpi.w  #$FFF8,4(a0)
-        bne.w   .fail
-
-        movea.l a2,a0
-        adda.l  #OFF_HOOK_CAST,a0
-        cmpi.l  #$4EAD0024,(a0)
-        bne.w   .fail
-        cmpi.l  #$4EBACF9A,4(a0)
-        bne.w   .fail
-
-        movea.l a2,a0
-        adda.l  #OFF_HOOK_SAVE,a0
-        cmpi.l  #$397C0001,(a0)
-        bne.w   .fail
-        cmpi.w  #$A9F8,4(a0)
-        bne.w   .fail
-
-        movea.l a2,a0
-        adda.l  #OFF_HOOK_NEWGM,a0
-        cmpi.l  #$4EAD0354,(a0)
-        bne.w   .fail
-        cmpi.l  #$4EAD02BE,4(a0)
-        bne.w   .fail
-
-        movea.l a2,a0
-        adda.l  #OFF_HOOK_LOADGM,a0
-        cmpi.l  #$397C0001,(a0)
-        bne.w   .fail
-        cmpi.w  #$A9F8,4(a0)
-        bne.w   .fail
-
-        movea.l a2,a0
-        adda.l  #OFF_HOOK_TITLE,a0
-        cmpi.l  #$486CFE98,(a0)
-        bne.w   .fail
-        cmpi.l  #$4EBAF95A,4(a0)
-        bne.w   .fail
-        cmpi.w  #$588F,8(a0)
-        bne.w   .fail
-
-        movea.l a2,a0
-        adda.l  #OFF_HOOK_DOORCLK,a0
-        cmpi.l  #$0C4600CA,(a0)
-        bne.w   .fail
-        cmpi.l  #$66064EAD,4(a0)
-        bne.w   .fail
-        cmpi.l  #$059A6024,8(a0)
-        bne.w   .fail
-
-        movea.l a2,a0
-        adda.l  #OFF_HOOK_DOORESC,a0
-        cmpi.l  #$0C6C0063,(a0)
-        bne.w   .fail
-        cmpi.w  #$D45E,4(a0)
-        bne.w   .fail
-
-        movea.l a2,a0
-        adda.l  #OFF_HOOK_SVDLG_P,a0
-        cmpi.l  #$42674267,(a0)
-        bne.w   .fail
-        cmpi.w  #$4267,4(a0)
-        bne.w   .fail
-
-        movea.l a2,a0
-        adda.l  #OFF_HOOK_SVDLG_C,a0
-        cmpi.l  #$4EBAFDB6,(a0)
-        bne.w   .fail
-        cmpi.l  #$4A406604,4(a0)
-        bne.w   .fail
-
-        movea.l a2,a0
-        adda.l  #$02292,a0              ; QueueSound immediate play ($00cce4)
-        cmpi.l  #$4EAD0612,(a0)
-        bne.w   .fail
-        cmpi.l  #$548F2F00,4(a0)
-        bne.w   .fail
-
-        movea.l a2,a0
-        adda.l  #$022D6,a0              ; QueueSound store ($00cd28)
-        cmpi.l  #$396E0008,(a0)
-        bne.w   .fail
-        cmpi.l  #$A91E3947,4(a0)
-        bne.w   .fail
-
-        movea.l a2,a0
-        adda.l  #$0231A,a0              ; FlushSound play ($00cd6c)
-        cmpi.l  #$4EAD0612,(a0)
-        bne.w   .fail
-        cmpi.l  #$548F2F00,4(a0)
-        bne.w   .fail
-
-        lea     OFF_HOOK_VCOPY(a2),a0   ; VBL 224x136 viewport copy ($00b7fe, 12 B)
-        cmpi.l  #$206CD462,(a0)
-        bne.w   .fail
-        cmpi.l  #$226CD336,4(a0)
-        bne.w   .fail
-        cmpi.l  #$D2FC14A0,8(a0)
-        bne.w   .fail
-
-        movea.l a2,a0
-        adda.l  #OFF_HOOK_BITBLT,a0     ; BitBlt ($01311e, 8 B)
-        cmpi.l  #$4E56FFFA,(a0)
-        bne.w   .fail
-        cmpi.l  #$48E70F3C,4(a0)
-        bne.w   .fail
-
-        cmpi.w  #$4EF9,DMLA_TRAP1_JMP.w
-        bne.w   .fail
-        cmpi.l  #$0C50003D,DMLA_TRAP1_PRE.w
-        bne.w   .fail
-        cmpi.l  #$67000030,DMLA_TRAP1_PRE+4.w
-        bne.w   .fail
-
-        movea.l haga_base(pc),a0
-        cmpi.l  #$46FC2700,$1122(a0)
-        bne.w   .fail
-        cmpi.l  #$6100024A,$1126(a0)
-        bne.w   .fail
-        cmpi.l  #$41EE000E,$1006(a0)
-        bne.w   .fail
-        cmpi.w  #$4850,$100A(a0)
-        bne.w   .fail
-        cmpi.l  #$45FA0012,HAGA_EXIT_LEA(a0)
-        bne.w   .fail
-
-        ; Install all 10 DM hooks relative to live a2 (DM_TEXT_BASE)
-        lea     OFF_HOOK_VBL(a2),a0
-        move.w  #$4EF9,(a0)+            ; jmp map_vbl_hook.l
-        move.l  #map_vbl_hook,(a0)
-
-        lea     OFF_HOOK_TICK(a2),a0
-        move.w  #$4EB9,(a0)+            ; jsr map_tick_hook.l; nop
-        move.l  #map_tick_hook,(a0)+
-        move.w  #$4E71,(a0)
-
-        lea     OFF_HOOK_KEY(a2),a0
-        move.w  #$4EB9,(a0)+            ; jsr map_key_hook.l; nop
-        move.l  #map_key_hook,(a0)+
-        move.w  #$4E71,(a0)
-
-        lea     OFF_HOOK_EVT(a2),a0
-        move.w  #$4EB9,(a0)+            ; jsr map_event_hook.l; nop
-        move.l  #map_event_hook,(a0)+
-        move.w  #$4E71,(a0)
-
-        movea.l a2,a0
-        adda.l  #OFF_HOOK_MOVE,a0
-        move.w  #$4EB9,(a0)+            ; jsr map_move_hook.l; nop
-        move.l  #map_move_hook,(a0)+
-        move.w  #$4E71,(a0)
-
-        movea.l a2,a0
-        adda.l  #OFF_HOOK_WCLICK,a0
-        move.w  #$4EB9,(a0)+            ; jsr map_wall_click_hook.l (6 B exact)
-        move.l  #map_wall_click_hook,(a0)
-
-        movea.l a2,a0
-        adda.l  #OFF_HOOK_CAST,a0
-        move.w  #$4EB9,(a0)+            ; jsr map_castspell_hook.l; nop (8 B exact)
-        move.l  #map_castspell_hook,(a0)+
-        move.w  #$4E71,(a0)
-
-        movea.l a2,a0
-        adda.l  #OFF_HOOK_SAVE,a0
-        move.w  #$4EB9,(a0)+            ; jsr map_savegame_hook.l (6 B exact)
-        move.l  #map_savegame_hook,(a0)
-
-        movea.l a2,a0
-        adda.l  #OFF_HOOK_NEWGM,a0
-        move.w  #$4EB9,(a0)+            ; jsr map_newgame_hook.l; nop (8 B exact)
-        move.l  #map_newgame_hook,(a0)+
-        move.w  #$4E71,(a0)
-
-        movea.l a2,a0
-        adda.l  #OFF_HOOK_LOADGM,a0
-        move.w  #$4EB9,(a0)+            ; jsr map_loadgame_hook.l (6 B exact)
-        move.l  #map_loadgame_hook,(a0)
-
-        movea.l a2,a0
-        adda.l  #OFF_HOOK_TITLE,a0
-        move.w  #$4EB9,(a0)+            ; jsr map_title_credit_hook.l; nop; nop (10 B exact)
-        move.l  #map_title_credit_hook,(a0)+
-        move.w  #$4E71,(a0)+
-        move.w  #$4E71,(a0)
-
-        movea.l a2,a0
-        adda.l  #OFF_HOOK_DOORCLK,a0
-        move.w  #$4EB9,(a0)+            ; jsr map_door_click_hook.l (6 B)
-        move.l  #map_door_click_hook,(a0)+
-        move.w  #$4A40,(a0)+            ; tst.w d0 (2 B)
-        move.w  #$6626,(a0)+            ; bne.s +$26 -> $025366 (2 B)
-        move.w  #$4E71,(a0)             ; nop (2 B)
-
-        movea.l a2,a0
-        adda.l  #OFF_HOOK_DOORESC,a0
-        move.w  #$4EB9,(a0)+            ; jsr map_door_esc_hook.l (6 B exact)
-        move.l  #map_door_esc_hook,(a0)
-
-        movea.l a2,a0
-        adda.l  #OFF_HOOK_SVDLG_P,a0
-        move.w  #$4EB9,(a0)+            ; jsr map_savedlg_pre_hook.l (6 B exact)
-        move.l  #map_savedlg_pre_hook,(a0)
-
-        movea.l a2,a0
-        adda.l  #OFF_HOOK_SVDLG_C,a0
-        move.w  #$4EB9,(a0)+            ; jsr map_savedlg_slot_cycle.l (6 B)
-        move.l  #map_savedlg_slot_cycle,(a0)+
-        move.l  #$6000FFB8,(a0)+        ; bra.w $02853e (4 B)
-        move.w  #$4E71,(a0)             ; nop (2 B)
-
-        ; Audio hooks (QueueSound immediate, QueueSound store, FlushSound)
-        movea.l a2,a0
-        adda.l  #$02292,a0              ; $00cce4 (14 B exact)
-        move.w  #$4EB9,(a0)+
-        move.l  #map_qsnd_imm_hook,(a0)+
-        move.w  #$5C8F,(a0)+            ; addq.l #6,sp
-        move.l  #$4E714E71,(a0)+
-        move.w  #$4E71,(a0)
-
-        movea.l a2,a0
-        adda.l  #$022D6,a0              ; $00cd28 (10 B exact)
-        move.w  #$4EB9,(a0)+
-        move.l  #map_qsnd_store_hook,(a0)+
-        move.l  #$4E714E71,(a0)
-
-        movea.l a2,a0
-        adda.l  #$0231A,a0              ; $00cd6c (14 B exact)
-        move.w  #$4EB9,(a0)+
-        move.l  #map_qsnd_flush_hook,(a0)+
-        move.w  #$5C8F,(a0)+            ; addq.l #6,sp
-        move.l  #$4E714E71,(a0)+
-        move.w  #$4E71,(a0)
-
-        lea     OFF_HOOK_VCOPY(a2),a0   ; VBL 224x136 viewport copy ($00b7fe)
-        move.w  #$4EF9,(a0)+            ; jmp map_vbl_copy_hook.l (6 B)
-        move.l  #map_vbl_copy_hook,(a0)
-
-        movea.l a2,a0
-        adda.l  #OFF_HOOK_BITBLT,a0     ; BitBlt ($01311e)
-        move.w  #$4EF9,(a0)+            ; jmp map_bitblt_hook.l; nop (8 B exact)
-        move.l  #map_bitblt_hook,(a0)+
-        move.w  #$4E71,(a0)
-
-        ; Hook DMLA Trap #1 pre-filter ($2c08) and fallback ($2c3e)
-        move.w  #$4EF9,DMLA_TRAP1_PRE.w
-        move.l  #dmmap_trap1_pre,DMLA_TRAP1_PRE+2.w
-        move.w  #$4E71,DMLA_TRAP1_PRE+6.w
-
-        move.l  DMLA_TRAP1_TGT.w,orig_trap1
-        move.l  #dmmap_trap1_hook,DMLA_TRAP1_TGT.w
-
-        ; Install position-independent Dfree() + path-override + exit stub at HAGA+$3900
-        movea.l haga_base(pc),a0
-        lea     HAGA_STUB_OFF(a0),a1
-        lea     haga_dfree_stub(pc),a3
-        move.w  #((haga_dfree_stub_end-haga_dfree_stub)/2)-1,d0
-.cp_df:
-        move.w  (a3)+,(a1)+
-        dbf     d0,.cp_df
-        move.l  #$610027DC,$1122(a0)    ; bsr.w $3900 (replaces move.w #$2700,sr)
-        ; Hook HAGA+$1006 (lea $e(a6),a0; pea (a0) -> bsr.w haga_path_stub; nop)
-        move.w  #$6100,$1006(a0)
-        move.w  #(HAGA_STUB_OFF+(haga_path_stub-haga_dfree_stub)-$1008),$1008(a0)
-        move.w  #$4E71,$100A(a0)
-        ; Hook HAGA+$192A (lea $193e(pc),a2 -> lea haga_exit_tramp(pc),a2)
-        move.w  #(HAGA_EXIT_TRAMP_OFF-(HAGA_EXIT_LEA+2)),HAGA_EXIT_LEA+2(a0)
-
-        ; Reset runtime state
-        clr.w   map_state
-        clr.w   map_dirty
-        clr.w   hover_dirty
-        clr.w   view_level
-        clr.w   cam_px
-        clr.w   cam_py
-        clr.w   target_px
-        clr.w   target_py
-        clr.w   prev_cam_px
-        clr.w   prev_cam_py
-        clr.w   CAM_PX_SAVE
-        clr.w   CAM_PY_SAVE
-        clr.w   cur_stride
-        clr.w   cursor_drawn
-        clr.w   drag_active
-        clr.w   prev_mouse_btn
-        clr.b   vbl_scroll_flag
-        clr.b   live_refresh_cnt
-        clr.b   cust_in_haga
-        clr.b   imp_ui_pending
-        clr.l   last_spell_len
-        clr.w   active_save_slot
-        clr.w   SAVE_SLOT_SAVE
-        clr.l   LAST_SND_ID
-        move.w  #$FFFF,cached_sfx_id
-        clr.l   lvl_visited_mask
-        bsr     init_stereo_audio_hw
-        bsr     apply_save_slot_paths
-        move.l  #$FFFFFFFF,prev_state_id
-        move.l  #$FFFFFFFF,prev_hover_xy
-        move.l  #$FFFFFFFF,prev_mouse_xy
-
-        ; Flush 68030 I+D caches after patch install
-        tst.b   cpu_is_020
-        beq.s   .no_flush
-        dc.w    $4E7A,$0002             ; movec cacr,d0
-        ori.w   #$0808,d0
-        dc.w    $4E7B,$0002             ; movec d0,cacr
-.no_flush:
-        move.l  #'DMMP',MAGIC_ADDR
-        bra.s   .done
-
-.fail:
+        ; RUNME loads this patch anew on each launch. The install-only
+        ; tail may occupy the exploration and wall bitmaps until it returns.
+        cmpi.l  #'END!',install_tag
+        bne.s   .short
+        bsr     install_hooks
+        bra     clear_map_arrays
+.short: move.w  #2,$04A6.w
         move.l  #'DMMF',MAGIC_ADDR
-.done:
-        movem.l (sp)+,d0-d7/a0-a6
         rts
-
-        even
-.cpu_tbl:
-        dc.w    0,0,1,1
 
 ; ============================================================================
 ; Hook 1: map_tick_hook (A5+$073a) — live dungeon clock & visited tracking
 ; ============================================================================
 map_tick_hook:
+        tst.b   csb_pending
+        beq.s   .ordinary
+        bsr     install_csb_events
+.ordinary:
         addq.l  #1,OFF_GAME_TICK(a4)    ; clock keeps ticking live!
         movem.l d0-d7/a0-a3,-(sp)
 
+        ; CSB on the accelerated 68000 STE only. The original renderer
+        ; often misses a VBL in busy views. Leave the input loop running
+        ; for one extra VBL when measured work approaches its deadline.
+        ; Never delay an overdue tick, sleep, or a nonstandard clock.
+        ; The VBL at $B8A8 increments the counter. A4-$2BCC holds
+        ; the threshold (zero while sleeping). Keep the threshold and
+        ; tick-due flag intact so commands can still end a turn early.
+        tst.b   blt_3d_en
+        beq.s   .paced
+        tst.b   cpu_is_020
+        bne.s   .paced
+        cmpi.w  #10,-$2BCC(a4)
+        bne.s   .paced
+        move.w  -$2BCA(a4),d0
+        cmpi.w  #10,d0
+        bhi.s   .paced
+        cmpi.w  #7,d0
+        blo.s   .paced
+        bhi.s   .busy
+        ; Seven VBLs is the transition band. Apply one correction
+        ; every fourth game tick there, never on cheaper frames.
+        move.w  OFF_GAME_TICK+2(a4),d0
+        andi.w  #3,d0
+        bne.s   .paced
+.busy:  cmpi.l  #'DMCC',CUST_CFG_ADDR
+        bne.s   .paced
+        bsr     is_csb_main_active
+        beq.s   .paced
+        subq.w  #1,-$2BCA(a4)
+.paced:
         tst.w   OFF_GAME_END(a4)
         beq.s   .playing
         cmpi.w  #1,map_state
@@ -660,13 +274,14 @@ map_tick_hook:
         movem.l (sp)+,d3-d7/a0-a3
 .tk_no_imp:
 
-        ; Pitch-blackness gating: do NOT record new tiles when darkness >= 5
-        cmpi.w  #5,d7
-        bge.w   .check_dirty
-
+        ; A floor can be revisited in the UI even if no terrain was seen.
         move.l  lvl_visited_mask,d0
         bset    d4,d0
         move.l  d0,lvl_visited_mask
+
+        ; Pitch-blackness gating: do NOT record new tiles when darkness >= 5
+        cmpi.w  #5,d7
+        bge.w   .check_dirty
 
         move.w  d4,d0
         move.w  d5,d1
@@ -719,6 +334,8 @@ map_tick_hook:
         move.w  #1,map_dirty
         bra.s   .tk_out
 .tk_live:
+        tst.w   overview_on
+        bne.s   .tk_out
         cmpi.w  #1,map_state
         bne.s   .tk_out
         tst.w   drag_active
@@ -991,6 +608,11 @@ map_key_hook:
 .try_open:
         tst.w   OFF_GAME_END(a4)
         bne.s   .pass_through
+        clr.l   floor_views
+        clr.w   overview_on
+        clr.b   jr_on
+        clr.l   pin_menu_pair
+        move.w  #-1,pin_index
         move.w  OFF_PARTY_LVL(a4),view_level
         bsr     center_camera_on_party
         move.w  target_px,cam_px
@@ -1011,6 +633,50 @@ map_key_hook:
         bra.w   .consumed
 
 .state_open:
+        tst.b   jr_on
+        beq.s   .no_journal
+        jsr     JR_BASE+jr_key-jr_image
+        bra.w   .consumed
+.no_journal:
+        tst.l   pin_menu_pair
+        beq.s   .check_menu
+        cmpi.b  #1,d5
+        beq.s   .dismiss
+        moveq   #0,d2
+        move.b  d6,d2
+        subi.w  #'0',d2
+        cmpi.w  #PIN_MAX,d2
+        bhi.w   .consumed
+        bsr     pin_menu_apply
+        bra.w   .consumed
+.dismiss:
+        bsr     pin_menu_close
+        bra.w   .consumed
+.check_menu:
+        cmpi.b  #$24,d5
+        bne.s   .no_j
+        jsr     JR_BASE
+        bra.w   .consumed
+.no_j:
+        cmpi.b  #$18,d5
+        bne.s   .detail
+        bsr     ov_toggle
+        bra.w   .consumed
+.detail:
+        cmpi.b  #$19,d5                ; P at pointer
+        bne.s   .next_pin
+        tst.w   overview_on
+        bne.w   .consumed
+        move.w  OFF_MOUSE_X(a4),d4
+        move.w  OFF_MOUSE_Y(a4),d5
+        bsr     pin_menu_open
+        bra.w   .consumed
+.next_pin:
+        cmpi.b  #$31,d5                 ; N
+        bne.s   .not_pin
+        bsr     next_map_pin
+        bra.w   .consumed
+.not_pin:
         cmpi.b  #$32,d5
         beq.w   .do_close
         cmpi.b  #'m',d6
@@ -1085,19 +751,9 @@ map_key_hook:
 
 .do_close:
         move.w  #2,map_state
-        bra.s   .consumed
+        bra.w   .consumed
 .do_center:
-        move.w  OFF_PARTY_LVL(a4),d0
-        cmp.w   view_level,d0
-        beq.s   .ctr_same
-        move.w  d0,view_level
-        bsr     center_camera_on_party
-        move.w  target_px,cam_px
-        move.w  target_py,cam_py
-        move.w  #1,map_dirty
-        bra.s   .consumed
-.ctr_same:
-        bsr     center_camera_on_party
+        bsr     map_return_to_party
         bra.s   .consumed
 .pan_up:
         subi.w  #16,target_py
@@ -1126,9 +782,53 @@ map_key_hook:
         movem.l (sp)+,d1-d7/a0-a3
         rts
 
+map_return_to_party:
+        bsr     ov_leave
+        move.w  OFF_PARTY_LVL(a4),d0
+        cmp.w   view_level,d0
+        beq.s   .ctr_same
+        bsr     remember_camera
+        move.w  OFF_PARTY_LVL(a4),view_level
+        move.w  #-1,pin_index
+        bsr     center_camera_on_party
+        move.w  target_px,cam_px
+        move.w  target_py,cam_py
+        move.w  #1,map_dirty
+        rts
+.ctr_same:
+        bsr     center_camera_on_party
+        rts
+
 ; ============================================================================
 ; Hook 3: map_event_hook (A5+$07e8) — mouse drag, right-click pin, hover, cursor
 ; ============================================================================
+; Header hit regions indexed by X (d4). Shared by click and footer hint.
+map_header_tab:
+        moveq   #0,d0
+        ; Floor arrows flank the level number. The label itself is inert.
+        cmpi.w  #64,d4
+        blo.s   .out
+        cmpi.w  #80,d4
+        blo.s   .prev
+        cmpi.w  #96,d4
+        blo.s   .out
+        cmpi.w  #112,d4
+        blo.s   .next
+        cmpi.w  #208,d4
+        blo.s   .out
+        addq.w  #1,d0
+        cmpi.w  #246,d4
+        blo.s   .out
+        addq.w  #1,d0
+        cmpi.w  #277,d4
+        blo.s   .out
+        addq.w  #1,d0
+.out:   rts
+.prev:  moveq   #4,d0
+        rts
+.next:  moveq   #5,d0
+        rts
+
 map_event_hook:
         tst.w   map_state
         bne.s   .ev_active
@@ -1156,15 +856,70 @@ map_event_hook:
         move.w  OFF_MOUSE_BTN(a4),d6
         move.w  prev_mouse_btn,d7
         move.w  d6,prev_mouse_btn
-
+        tst.b   jr_on
+        beq.s   .no_journal
+        jsr     JR_BASE+jr_mouse-jr_image
+        bra.w   .ev_pop
+.no_journal:
+        tst.l   pin_menu_pair
+        beq.s   .canvas
+        not.w   d7
+        and.w   d6,d7
+        bne.s   .press
+        bsr     pin_menu_hover
+        bra.w   .chk_cursor_mv
+.press: bsr     pin_menu_click
+        bra.w   .ev_pop
+.canvas:
+        cmpi.w  #MAP_Y0,d5
+        bhs.s   .body
+        btst    #1,d6
+        beq.s   .body
+        btst    #1,d7
+        bne.s   .body
+        cmpi.w  #64,d4
+        bhs.s   .detail
+        bsr     ov_toggle
+        bra.w   .ev_pop
+.body:  tst.w   overview_on
+        beq.s   .detail
+        bsr     ov_event
+        bra.w   .ev_pop
+.detail:
         ; --- Left-button 1:1 drag-to-pan (bit 1 = $02) ---
         btst    #1,d6
         beq.w   .no_left
         btst    #1,d7
-        bne.s   .drag_cont
-        ; Rising edge: start drag if inside map canvas
+        bne.w   .drag_cont
+        ; Header tabs share the keyboard commands. Only the initial press counts.
         cmpi.w  #MAP_Y0,d5
-        blt.w   .chk_right
+        bge.w   .canvas_press
+        bsr     map_header_tab
+        tst.w   d0
+        beq.w   .chk_hover
+        cmpi.w  #2,d0
+        bhs.s   .tab_party
+        bsr     next_map_pin
+        bra.w   .ev_pop
+.tab_party:
+        cmpi.w  #3,d0
+        beq.s   .tab_exit
+        bhi.s   .floor
+        bsr     map_return_to_party
+        bra.w   .ev_pop
+.tab_exit:
+        move.w  #2,map_state
+        bra.w   .ev_pop
+.floor: cmpi.w  #4,d0
+        beq.s   .prev_floor
+        moveq   #1,d0
+        bra.s   .switch
+.prev_floor:
+        moveq   #-1,d0
+.switch:
+        bsr     switch_visited_floor
+        bra.w   .ev_pop
+.canvas_press:
         cmpi.w  #MAP_Y1,d5
         bge.w   .chk_right
         move.w  #1,drag_active
@@ -1176,6 +931,12 @@ map_event_hook:
 .drag_cont:
         tst.w   drag_active
         beq.w   .chk_right
+        ; A drag that returns to its anchor is still a drag.
+        cmp.w   drag_anchor_x,d4
+        bne.s   .moved
+        cmp.w   drag_anchor_y,d5
+        beq.w   .chk_right
+.moved: move.w  #2,drag_active
         move.w  drag_cam_px,d0
         sub.w   d4,d0
         add.w   drag_anchor_x,d0
@@ -1189,7 +950,16 @@ map_event_hook:
         move.w  target_py,cam_py
         bra.w   .chk_right
 .no_left:
+        move.w  drag_active,d0
         clr.w   drag_active
+        subq.w  #1,d0
+        bne.s   .chk_right
+        cmp.w   drag_anchor_x,d4
+        bne.s   .chk_right
+        cmp.w   drag_anchor_y,d5
+        bne.s   .chk_right
+        bsr     pin_menu_open
+        bra.w   .ev_pop
 
         ; --- Right-button pin cycling (bit 0 = $01 rising edge) ---
 .chk_right:
@@ -1197,32 +967,7 @@ map_event_hook:
         beq.s   .chk_hover
         btst    #0,d7
         bne.s   .chk_hover
-        cmpi.w  #MAP_Y0,d5
-        blt.s   .chk_hover
-        cmpi.w  #MAP_Y1,d5
-        bge.s   .chk_hover
-        ; Compute hovered tile (tx, ty) using pixel cam_px / cam_py
-        move.w  d4,d0
-        add.w   cam_px,d0
-        lsr.w   #4,d0                   ; tx
-        cmp.w   cur_lvl_w,d0
-        bhs.s   .chk_hover
-        move.w  d5,d3
-        subi.w  #MAP_Y0,d3
-        add.w   cam_py,d3
-        lsr.w   #4,d3                   ; ty
-        cmp.w   cur_lvl_h,d3
-        bhs.s   .chk_hover
-        ; Only allow pinning visited tiles
-        move.w  d0,-(sp)
-        move.w  d3,-(sp)
-        move.w  view_level,d0
-        move.w  2(sp),d1
-        move.w  (sp),d2
-        lea     MAP_VISITED,a0
-        bsr     test_tile_bit
-        move.w  (sp)+,d2
-        move.w  (sp)+,d1
+        bsr     pin_target
         beq.s   .chk_hover
         move.w  view_level,d0
         bsr     cycle_tile_pin
@@ -1231,6 +976,8 @@ map_event_hook:
 
         ; --- Smooth 50 Hz camera glide toward target_px / target_py ---
 .chk_hover:
+        tst.w   overview_on
+        bne.w   .ev_pop
         tst.b   vbl_scroll_flag
         beq.s   .no_glide
         clr.b   vbl_scroll_flag
@@ -1253,13 +1000,17 @@ map_event_hook:
         swap    d0
         move.w  d5,d1
         cmpi.w  #MAP_Y0,d1
-        blt.s   .hov_oob
+        blt.s   .hov_header
         cmpi.w  #MAP_Y1,d1
         bge.s   .hov_oob
         subi.w  #MAP_Y0,d1
         add.w   cam_py,d1
         lsr.w   #4,d1
         move.w  d1,d0
+        bra.s   .hov_cmp
+.hov_header:
+        bsr     map_header_tab
+        not.l   d0                      ; negative keys cannot alias a tile
         bra.s   .hov_cmp
 .hov_oob:
         move.l  #$FFFFFFFF,d0
@@ -1418,30 +1169,40 @@ set_wall_seen_all:
         ori.b   #$F0,(a0,d0.w)
         rts
 
-; get_tile_pin: d0=lvl, d1=x, d2=y -> d0.w = 0..4
-get_tile_pin:
-        lea     MAP_PINS,a0
-        lsl.w   #8,d0
-        add.w   d0,d0
-        lsl.w   #4,d2
-        add.w   d2,d0
-        move.w  d1,d2
-        lsr.w   #1,d2
-        add.w   d2,d0
-        moveq   #0,d2
-        move.b  (a0,d0.w),d2
-        btst    #0,d1
-        bne.s   .gp_odd
-        andi.w  #$0F,d2
-        move.w  d2,d0
+; Both pin controls require a visited square. Return Z clear, d1=x,d2=y.
+pin_target:
+        cmpi.w  #MAP_Y0,d5
+        blt.s   .reject
+        cmpi.w  #MAP_Y1,d5
+        bge.s   .reject
+        ; Compute hovered tile (tx, ty) using pixel cam_px / cam_py
+        move.w  d4,d0
+        add.w   cam_px,d0
+        lsr.w   #4,d0                   ; tx
+        cmp.w   cur_lvl_w,d0
+        bhs.s   .reject
+        move.w  d5,d3
+        subi.w  #MAP_Y0,d3
+        add.w   cam_py,d3
+        lsr.w   #4,d3                   ; ty
+        cmp.w   cur_lvl_h,d3
+        bhs.s   .reject
+        ; MOVEM preserves the visited bit's Z flag, including at X=0.
+        move.w  d0,d1
+        move.w  d3,d2
+        movem.w d1-d2,-(sp)
+        move.w  view_level,d0
+        lea     MAP_VISITED,a0
+        bsr     test_tile_bit
+        movem.w (sp)+,d1-d2
         rts
-.gp_odd:
-        lsr.w   #4,d2
-        move.w  d2,d0
+.reject:
+        moveq   #0,d0
         rts
 
-; cycle_tile_pin: d0=lvl, d1=x, d2=y -> cycles nibble 0->1->2->3->4->0
-cycle_tile_pin:
+PIN_MAX equ 8
+; Address of packed pair in a0. Even columns use the low nibble.
+pin_pair:
         lea     MAP_PINS,a0
         lsl.w   #8,d0
         add.w   d0,d0
@@ -1450,32 +1211,334 @@ cycle_tile_pin:
         move.w  d1,d2
         lsr.w   #1,d2
         add.w   d2,d0
-        move.b  (a0,d0.w),d2
+        adda.w  d0,a0
+        moveq   #0,d0
+        move.b  (a0),d0
         btst    #0,d1
-        bne.s   .cp_odd
-        move.b  d2,d3
-        andi.b  #$0F,d3
-        addq.b  #1,d3
-        cmpi.b  #5,d3
-        blo.s   .cp_ev_ok
-        moveq   #0,d3
-.cp_ev_ok:
-        andi.b  #$F0,d2
-        or.b    d3,d2
-        move.b  d2,(a0,d0.w)
+        beq.s   .even
+        ror.b   #4,d0
+.even:  rts
+
+; d0=lvl, d1=x, d2=y. Ignore reserved values from imported saves.
+get_tile_pin:
+        bsr.s   pin_pair
+        andi.w  #15,d0
+        cmpi.w  #PIN_MAX,d0
+        bls.s   .ok
+        moveq   #0,d0
+.ok:    rts
+
+cycle_tile_pin:
+        bsr.s   pin_pair
+        move.b  d0,d2
+        andi.b  #15,d2
+        addq.b  #1,d2
+        cmpi.b  #PIN_MAX,d2
+        bls.s   .ok
+        moveq   #0,d2
+.ok:
+pin_write:
+        tst.b   d2
+        bne.s   .keep
+        ; A cleared pin releases its text slot. Preserve the neighbour.
+        movem.l d0-d3/a0-a2,-(sp)
+        suba.l  #MAP_PINS,a0
+        move.w  a0,d0
+        add.w   d0,d0
+        andi.w  #1,d1
+        add.w   d1,d0
+        addq.w  #1,d0
+        bsr     nt_find
+        bne.s   .none
+        clr.w   (a0)
+.none:  movem.l (sp)+,d0-d3/a0-a2
+.keep:
+        andi.b  #$f0,d0
+        or.b    d2,d0
+        btst    #0,d1
+        beq.s   .even
+        rol.b   #4,d0
+.even:  move.b  d0,(a0)
         rts
-.cp_odd:
-        move.b  d2,d3
-        lsr.b   #4,d3
-        addq.b  #1,d3
-        cmpi.b  #5,d3
-        blo.s   .cp_od_ok
-        moveq   #0,d3
-.cp_od_ok:
-        lsl.b   #4,d3
-        andi.b  #$0F,d2
-        or.b    d3,d2
-        move.b  d2,(a0,d0.w)
+
+; Capture the tile on open. Re-read its packed pair on Apply, preserving
+; the adjacent pin even if the pointer is over a different tile.
+pin_menu_open:
+        bsr     pin_target
+        beq.s   .out
+        clr.w   drag_active
+        move.w  d1,pin_menu_x
+        move.w  d2,pin_menu_y
+        move.w  view_level,d0
+        bsr     get_tile_pin
+        move.l  a0,pin_menu_pair
+        move.w  d0,d7
+        bsr     cursor_restore
+        move.w  d7,pin_selected
+        clr.w   pin_hover
+        bsr     pin_menu_draw
+        lea     pin_help(pc),a0
+        lea     ftr_buf,a1
+        bsr     copy_str
+        clr.b   (a1)
+        bsr     draw_footer_bar
+        bra     cursor_draw
+.out:   rts
+pin_help: dc.b "CLICK OR 1-8 TO MARK   0 CLEAR   ESC OR RMB BACK",0
+        even
+
+; d4/d5 pointer -> d2 choice (1..8, Clear=9, Back=10, outside=0).
+pin_menu_hit:
+        moveq   #0,d2
+        move.w  d4,d0
+        subi.w  #64,d0
+        cmpi.w  #192,d0
+        bhs.s   .out
+        move.w  d5,d1
+        subi.w  #60,d1
+        cmpi.w  #100,d1
+        bhs.s   .out
+        move.w  d1,d2
+        divu.w  #20,d2
+        add.w   d2,d2
+        addq.w  #1,d2
+        cmpi.w  #96,d0
+        blo.s   .out
+        addq.w  #1,d2
+.out:   rts
+
+; Only touch the two blank rows of a button when the hover changes.
+; Toggle brown (2) or the selected blue (11) to gold (14) and back.
+pin_menu_hover:
+        bsr.s   pin_menu_hit
+        cmp.w   pin_hover,d2
+        beq.s   .out
+        bsr     cursor_restore
+        move.l  #-1,prev_mouse_xy
+        move.w  pin_hover,d0
+        move.w  d2,pin_hover
+        bsr     pin_feedback
+        bsr.s   .edge
+        move.w  d2,d0
+.edge:  tst.w   d0
+        beq.s   .out
+        moveq   #-1,d3
+        moveq   #0,d6
+        cmp.w   pin_selected,d0
+        bne.s   .brown
+        move.l  #$ffff0000,d3
+        move.l  d3,d6
+.brown: subq.w  #1,d0
+        lea     MAP_FB+60*160+32,a0
+        lsr.w   #1,d0
+        bcc.s   .left
+        lea     48(a0),a0
+.left:  mulu.w  #20*160,d0
+        adda.l  d0,a0
+        moveq   #5,d1
+.loop:  eor.l   d6,(a0)
+        eor.l   d3,4(a0)
+        eor.l   d6,19*160(a0)
+        eor.l   d3,19*160+4(a0)
+        addq.l  #8,a0
+        dbf     d1,.loop
+.out:   rts
+
+pin_menu_click:
+        btst    #0,d7
+        bne.s   pin_menu_close
+        bsr     pin_menu_hit
+        tst.w   d2
+        beq.s   pin_menu_close
+        cmpi.w  #10,d2
+        beq.s   pin_menu_close
+        cmpi.w  #9,d2
+        bne.s   pin_menu_apply
+        moveq   #0,d2
+pin_menu_apply:
+        movea.l pin_menu_pair,a0
+        move.w  pin_menu_x,d1
+        move.b  (a0),d0
+        btst    #0,d1
+        beq.s   .write
+        ror.b   #4,d0
+.write: bsr     pin_write
+pin_menu_close:
+        clr.l   pin_menu_pair
+        move.w  #1,map_dirty
+        rts
+
+; 192 x 120, two 96-pixel buttons per row. Highlight the current pin.
+pin_menu_draw:
+        lea     .title+12(pc),a0
+        move.w  pin_menu_x,d0
+        bsr     fmt_2dec
+        lea     .title+16(pc),a0
+        move.w  pin_menu_y,d0
+        bsr     fmt_2dec
+        lea     .title(pc),a2
+        moveq   #40,d1
+        moveq   #0,d6
+        moveq   #64,d0
+.cell:  lea     MAP_FB,a3
+        move.w  d1,d2
+        mulu.w  #160,d2
+        adda.l  d2,a3
+        move.w  d0,d2
+        lsr.w   #1,d2
+        adda.w  d2,a3
+        moveq   #5,d5
+        move.l  #$0000ffff,d4          ; brown
+        tst.w   d6
+        bne.s   .choice
+        moveq   #11,d5
+        moveq   #-1,d4
+        bra.s   .fill
+.choice:
+        cmp.w   d7,d6
+        bne.s   .fill
+        moveq   #-1,d4
+.fill:  moveq   #19,d3
+.line:  movea.l a3,a1
+        move.w  d5,d2
+.group: move.l  d4,(a1)+
+        clr.l   (a1)+
+        cmp.w   d7,d6
+        bne.s   .ink
+        tst.w   d6
+        beq.s   .ink
+        move.w  #$ffff,-2(a1)          ; blue
+.ink:   dbf     d2,.group
+        lea     160(a3),a3
+        dbf     d3,.line
+        ; Ochre rule below the title, ink gutters between menu cells.
+        ; Retain the first and last scanlines for the reversible hover.
+        tst.w   d6
+        bne.s   .divide
+        lea     -160(a3),a1
+        moveq   #11,d2
+.rule:  move.l  #$0000ffff,(a1)+
+        move.l  #-1,(a1)+
+        dbf     d2,.rule
+        bra.s   .plain
+.divide:
+        lea     -320(a3),a1
+        moveq   #5,d2
+.rule2: move.l  #$ffff0000,(a1)+
+        clr.l   (a1)+
+        dbf     d2,.rule2
+        lea     -19*160+40(a3),a1
+        moveq   #16,d2
+.seam:  ori.w   #1,(a1)
+        andi.w  #$fffe,2(a1)
+        andi.w  #$fffe,6(a1)
+        lea     160(a1),a1
+        dbf     d2,.seam
+        ; Same glyph as the map, on the left of each numbered choice.
+        tst.w   d6
+        beq.s   .plain
+        cmpi.w  #8,d6
+        bhi.s   .plain
+        movem.l d0-d1/a2,-(sp)
+        lea     -18*160(a3),a3
+        move.w  d6,d0
+        move.w  #160,d2
+        bsr     pin_badge
+        movem.l (sp)+,d0-d1/a2
+        addq.w  #8,d0
+.plain: movea.l a2,a0
+        addi.w  #10,d0
+        addq.w  #6,d1
+        bsr     draw_string_c15
+.skip:  tst.b   (a2)+
+        bne.s   .skip
+        subq.w  #6,d1
+        move.w  #160,d0
+        addq.w  #1,d6
+        btst    #0,d6
+        beq.s   .again
+        moveq   #64,d0
+        addi.w  #20,d1
+.again: cmpi.w  #11,d6
+        blo.w   .cell
+        rts
+.title: dc.b "MARK TILE  X00 Y00      LIVE",0
+        dc.b "1  QUESTION",0,"2  KEY",0
+        dc.b "3  STASH",0,"4  DANGER",0
+        dc.b "5  PUZZLE",0,"6  WATER",0
+        dc.b "7  EXIT",0,"8  BOSS",0
+        dc.b "0  CLEAR",0,"ESC  BACK",0
+        even
+
+; Preview both sides of a change. Only pin_menu_apply writes the packed pin.
+pin_feedback:
+        movem.l d0-d2/a0-a2,-(sp)
+        lea     ftr_buf,a1
+        lea     pin_help(pc),a0
+        tst.w   d2
+        beq.s   .print
+        lea     .back(pc),a0
+        cmpi.w  #10,d2
+        beq.s   .print
+        lea     .clear(pc),a0
+        cmpi.w  #9,d2
+        beq.s   .print
+        lea     pin_lbl_ptrs,a2
+        lea     .mark(pc),a0
+        move.w  pin_selected,d1
+        beq.s   .target
+        cmpi.w  #8,d1
+        bhi.s   .target
+        lea     .change(pc),a0
+        bsr     copy_str
+        lsl.w   #2,d1
+        movea.l (a2,d1.w),a0
+        bsr     copy_str
+        lea     .to(pc),a0
+.target:
+        bsr     copy_str
+        lsl.w   #2,d2
+        movea.l (a2,d2.w),a0
+.print: bsr     copy_str
+        clr.b   (a1)
+        bsr     draw_footer_bar
+        movem.l (sp)+,d0-d2/a0-a2
+        rts
+.clear: dc.b "REMOVE MARK FROM THIS TILE",0
+.mark: dc.b "MARK TILE",0
+.change: dc.b "CHANGE",0
+.to: dc.b " TO",0
+.back: dc.b "BACK WITHOUT CHANGING THIS TILE",0
+        even
+
+; d0 = 1..8, a3 = 16px cell, d2 = screen or strip stride.
+; Preserve the two outer pixels on each side for walls and neighbouring tiles.
+pin_badge:
+        subq.w  #1,d0
+        mulu.w  #28,d0
+        lea     pin_glyphs,a2
+        adda.w  d0,a2
+        move.w  d4,-(sp)
+        move.w  (a2)+,d4
+        move.w  (a2)+,d1
+        adda.w  d2,a3
+        adda.w  d2,a3
+        moveq   #11,d3
+.row:   move.w  d4,d0
+        and.w   (a2),d0
+        andi.w  #$c003,(a3)
+        or.w    d0,(a3)
+        move.w  d1,d0
+        and.w   (a2),d0
+        andi.w  #$c003,2(a3)
+        or.w    d0,2(a3)
+        move.w  (a2)+,d0
+        andi.w  #$c003,4(a3)
+        or.w    d0,4(a3)
+        ori.w   #$3ffc,6(a3)
+        adda.w  d2,a3
+        dbf     d3,.row
+        move.w  (sp)+,d4
         rts
 
 ; get_level_info: d0=lvl -> d1=w, d2=h, d3=col_base (clobbers a0,d4,d5)
@@ -1517,10 +1580,13 @@ read_tile_byte:
         bmi.s   .oob
         cmp.w   d2,d4
         bge.s   .oob
-        add.w   d6,d3
-        lsl.w   #2,d3
-        movea.l OFF_COL_PTRS(a4),a0
-        movea.l (a0,d3.w),a0
+        ; get_level_info leaves a0 on this level's descriptor.
+        mulu.w  d2,d6
+        moveq   #0,d0
+        move.w  (a0),d0                 ; unsigned byte offset into MAP_DATA
+        add.l   d0,d6
+        movea.l OFF_MAP_DATA(a4),a0
+        adda.l  d6,a0
         moveq   #0,d0
         move.b  (a0,d4.w),d0
         bra.s   .rtb_done
@@ -1530,13 +1596,26 @@ read_tile_byte:
         movem.l (sp)+,d1-d6/a0
         rts
 
-; read_cur_tile: uses cur_col_base, d4=tx, d5=ty -> d0.b
+set_view_geometry:
+        move.w  view_level,d0
+        bsr     get_level_info
+        move.w  d1,cur_lvl_w
+        move.w  d2,cur_lvl_h
+        move.w  d3,cur_col_base
+        ; -$28B4 is already biased to the loaded level. Browsing another
+        ; floor requires its own base. Only COL_OBJ_IDX is global.
+        moveq   #0,d0
+        move.w  (a0),d0
+        add.l   OFF_MAP_DATA(a4),d0
+        move.l  d0,cur_tiles
+        rts
+
+; read_cur_tile: uses cur_tiles, d4=tx, d5=ty -> d0.b
 read_cur_tile:
-        move.w  cur_col_base,d0
-        add.w   d4,d0
-        lsl.w   #2,d0
-        movea.l OFF_COL_PTRS(a4),a0
-        movea.l (a0,d0.w),a0
+        move.w  d4,d0
+        mulu.w  cur_lvl_h,d0
+        movea.l cur_tiles,a0
+        adda.l  d0,a0
         moveq   #0,d0
         move.b  (a0,d5.w),d0
         rts
@@ -1546,10 +1625,10 @@ get_tile_first_obj:
         movem.l d1-d3/a0-a1,-(sp)
         move.w  cur_col_base,d2
         add.w   d0,d2                   ; col index
-        move.w  d2,d3
-        lsl.w   #2,d3
-        movea.l OFF_COL_PTRS(a4),a0
-        movea.l (a0,d3.w),a0            ; col byte ptr
+        move.w  d0,d3
+        mulu.w  cur_lvl_h,d3
+        movea.l cur_tiles,a0
+        adda.l  d3,a0            ; col byte ptr
         btst    #4,(a0,d1.w)            ; tile has objects?
         beq.s   .gto_none
         ; Read starting OBJ_LIST index from COL_OBJ_IDX[col]
@@ -1738,6 +1817,107 @@ step_cam_axis:
 .sca_done:
         rts
 
+; Remember the pan position for each floor while browsing. On the first
+; visit to a different floor find a mapped square, never the raw terrain.
+remember_camera:
+        move.w  view_level,d0
+        move.l  floor_views,d2
+        bset    d0,d2
+        move.l  d2,floor_views
+        lsl.w   #2,d0
+        lea     floor_cameras,a0
+        move.w  cam_px,(a0,d0.w)
+        move.w  cam_py,2(a0,d0.w)
+        rts
+
+restore_camera:
+        move.w  view_level,d0
+        move.l  floor_views,d2
+        btst    d0,d2
+        beq.s   .first
+        lsl.w   #2,d0
+        lea     floor_cameras,a0
+        move.w  (a0,d0.w),target_px
+        move.w  2(a0,d0.w),target_py
+        bra     clamp_target
+.first: cmp.w   OFF_PARTY_LVL(a4),d0
+        beq     center_camera_on_party
+        moveq   #0,d7
+        bra.s   find_map_tile
+
+; Search one 32x32 bitmap in reading order. d7=1 requires a pin.
+next_map_pin:
+        bsr     ov_leave
+        moveq   #1,d7
+find_map_tile:
+        bsr     set_view_geometry
+        moveq   #-1,d6
+        tst.w   d7
+        beq.s   .start
+        move.w  pin_index,d6
+.start: move.w  #1023,d3
+        lea     MAP_VISITED,a0
+        move.w  view_level,d0
+        lsl.w   #7,d0
+        adda.w  d0,a0
+.loop:  addq.w  #1,d6
+        andi.w  #1023,d6
+        move.w  d6,d0
+        lsr.w   #3,d0
+        btst    d6,(a0,d0.w)
+        beq.s   .skip
+        move.w  d6,d4
+        andi.w  #31,d4
+        move.w  d6,d5
+        lsr.w   #5,d5
+        cmp.w   cur_lvl_w,d4
+        bhs.s   .skip
+        cmp.w   cur_lvl_h,d5
+        bhs.s   .skip
+        tst.w   d7
+        beq.s   .found
+        move.w  view_level,d0
+        move.w  d4,d1
+        move.w  d5,d2
+        move.l  a0,-(sp)
+        bsr     get_tile_pin
+        movea.l (sp)+,a0
+        tst.w   d0
+        bne.s   .found
+.skip:  dbf     d3,.loop
+        tst.w   d7
+        beq     clamp_target
+        lea     no_pins(pc),a0
+        lea     ftr_buf,a1
+        bsr     copy_str
+        clr.b   (a1)
+        bsr     cursor_restore
+        bsr     draw_footer_bar
+        bra     cursor_draw
+.found:
+zoom_to_tile:
+        lsl.w   #4,d4
+        addq.w  #8,d4
+        lsl.w   #4,d5
+        addq.w  #8,d5
+        move.w  d4,target_px
+        subi.w  #160,target_px
+        move.w  d5,target_py
+        subi.w  #88,target_py
+        bsr     clamp_target
+        tst.w   d7
+        beq.s   .done
+        move.w  d6,pin_index
+        sub.w   target_px,d4
+        sub.w   target_py,d5
+        addi.w  #MAP_Y0,d5
+        move.w  d4,OFF_MOUSE_X(a4)
+        move.w  d5,OFF_MOUSE_Y(a4)
+        move.w  target_px,cam_px
+        move.w  target_py,cam_py
+        move.w  #1,map_dirty
+.done:  rts
+
 switch_visited_floor:
         move.l  lvl_visited_mask,d2
         beq.s   .sw_done
@@ -1757,8 +1937,12 @@ switch_visited_floor:
         dbf     d3,.sw_lp
         bra.s   .sw_done
 .sw_hit:
+        cmp.w   view_level,d1
+        beq.s   .sw_done
+        bsr     remember_camera
         move.w  d1,view_level
-        bsr     clamp_target
+        move.w  #-1,pin_index
+        bsr     restore_camera
         move.w  target_px,cam_px
         move.w  target_py,cam_py
         move.w  #1,map_dirty
@@ -1772,15 +1956,46 @@ switch_visited_floor:
 draw_header_bar:
         movem.l d0-d1/a0,-(sp)
         lea     MAP_FB,a0
-        move.w  #11*20-1,d0
+        ; Blue label behind LIVE MAP, brown navigation bar.
+        moveq   #10,d1
+.th_row:
+        moveq   #3,d0
+.badge:
+        move.l  #$FFFFFFFF,(a0)+
+        move.l  #$0000FFFF,(a0)+
+        dbf     d0,.badge
+        ; 64..111 floor control. Two ochre tabs around the level badge.
+        move.l  #$ffffffff,(a0)+
+        clr.l   (a0)+
+        move.l  #$0000ffff,(a0)+
+        clr.l   (a0)+
+        move.l  #$ffffffff,(a0)+
+        clr.l   (a0)+
+        moveq   #5,d0
 .th_lp:
         move.l  #$0000FFFF,(a0)+
         move.l  #$00000000,(a0)+
         dbf     d0,.th_lp
+        ; Navigation tabs, x=208..319. Leave dark gutters at 246 and 277.
+        move.l  #$FFFFFFFF,(a0)+
+        clr.l   (a0)+
+        move.l  #$FFFFFFFF,(a0)+
+        clr.l   (a0)+
+        move.l  #$FC00FE00,(a0)+
+        move.l  #$01FF0000,(a0)+
+        clr.l   (a0)+
+        move.l  #$FFFF0000,(a0)+
+        move.l  #$03FF07FF,(a0)+
+        move.l  #$F8000000,(a0)+
+        move.l  #$FFFFFFFF,(a0)+
+        clr.l   (a0)+
+        move.l  #$FFFFFFFF,(a0)+
+        clr.l   (a0)+
+        dbf     d1,.th_row
         move.w  #20-1,d0
 .th_sep:
-        move.l  #$FFFF0000,(a0)+
-        move.l  #$00000000,(a0)+
+        move.l  #$0000FFFF,(a0)+
+        move.l  #$FFFFFFFF,(a0)+
         dbf     d0,.th_sep
         lea     hdr_buf,a0
         moveq   #4,d0
@@ -1794,8 +2009,8 @@ draw_footer_bar:
         lea     MAP_FB+188*160,a0
         move.w  #20-1,d0
 .tf_sep:
-        move.l  #$FFFF0000,(a0)+
-        move.l  #$00000000,(a0)+
+        move.l  #$0000FFFF,(a0)+
+        move.l  #$FFFFFFFF,(a0)+
         dbf     d0,.tf_sep
         move.w  #11*20-1,d0
 .tf_lp:
@@ -1959,7 +2174,7 @@ render_single_tile:
         dbf     d0,.bt_lp
 
         move.b  cur_tile_flags,d0
-        beq.s   .rst_out
+        beq.s   .do_party               ; heading only on blank parchment
         cmpi.b  #1,d0
         beq.s   .do_wall_edges
         cmpi.b  #2,d0
@@ -1984,12 +2199,9 @@ render_single_tile:
         bsr     get_tile_pin
         tst.w   d0
         beq.s   .do_party
-        subq.w  #1,d0
-        mulu.w  #16*10,d0
-        lea     pin_sprites,a2
-        adda.w  d0,a2
         movea.l cur_tile_dst,a3
-        bsr     blit_masked_16x16
+        move.w  cur_stride,d2
+        bsr     pin_badge
 
 .do_party:
         move.w  OFF_PARTY_LVL(a4),d0
@@ -2550,11 +2762,7 @@ sce_cpu_worker:
 ; map_scroll_delta: incremental 1px scroll from (prev_cam_px, prev_cam_py) -> (cam_px, cam_py)
 map_scroll_delta:
         movem.l d0-d7/a0-a6,-(sp)
-        move.w  view_level,d0
-        bsr     get_level_info
-        move.w  d1,cur_lvl_w
-        move.w  d2,cur_lvl_h
-        move.w  d3,cur_col_base
+        bsr     set_view_geometry
 
         move.w  cam_px,d4
         sub.w   prev_cam_px,d4          ; dx
@@ -2642,11 +2850,7 @@ map_render_canvas:
 
         bsr     draw_header_bar
 
-        move.w  view_level,d0
-        bsr     get_level_info
-        move.w  d1,cur_lvl_w
-        move.w  d2,cur_lvl_h
-        move.w  d3,cur_col_base
+        bsr     set_view_geometry
 
         move.w  cam_px,d4
         lsr.w   #4,d4                   ; tx0
@@ -2877,16 +3081,16 @@ stamp_edge_pip:
 .sep_vert:
         moveq   #7,d4
 .sv_lp:
-        bsr.s   .plot_mask
+        bsr.s   map_plot_mask
         adda.w  d5,a0
         dbf     d4,.sv_lp
         bra.s   .sep_out
 .sep_n:
         ; North edge (top 2 px, x=4..11)
         move.w  #$0FF0,d3
-        bsr.s   .plot_mask
+        bsr.s   map_plot_mask
         adda.w  d5,a0
-        bsr.s   .plot_mask
+        bsr.s   map_plot_mask
         bra.s   .sep_out
 .sep_s:
         ; South edge (bottom 2 px, x=4..11)
@@ -2894,14 +3098,14 @@ stamp_edge_pip:
         mulu.w  #14,d0
         adda.w  d0,a0
         move.w  #$0FF0,d3
-        bsr.s   .plot_mask
+        bsr.s   map_plot_mask
         adda.w  d5,a0
-        bsr.s   .plot_mask
+        bsr.s   map_plot_mask
 .sep_out:
         movem.l (sp)+,d0-d5/a0
         rts
 
-.plot_mask:
+map_plot_mask:
         move.w  d3,d0
         not.w   d0
         and.w   d0,(a0)
@@ -3076,19 +3280,29 @@ cursor_draw:
 build_header_str:
         lea     hdr_buf,a0
         lea     hdr_tmpl,a1
+        move.w  view_level,d0
+        cmp.w   OFF_PARTY_LVL(a4),d0
+        beq.s   .cp
+        lea     hdr_away,a1
 .cp:
         move.b  (a1)+,(a0)+
         bne.s   .cp
         lea     hdr_buf+14,a0
         move.w  view_level,d0
         bsr     fmt_2dec
-        lea     hdr_buf+20,a0
+        move.w  OFF_PARTY_LVL(a4),d0
+        cmp.w   view_level,d0
+        beq.s   .here
+        lea     hdr_buf+26,a0
+        bsr     fmt_2dec
+        bra.s   .light
+.here:  lea     hdr_buf+20,a0
         move.w  OFF_PARTY_X(a4),d0
         bsr     fmt_2dec
-        lea     hdr_buf+25,a0
+        lea     hdr_buf+24,a0
         move.w  OFF_PARTY_Y(a4),d0
         bsr     fmt_2dec
-        lea     hdr_buf+29,a0
+.light: lea     hdr_buf+29,a0
         cmpi.w  #5,OFF_DARKNESS(a4)
         blt.s   .not_dark
         move.b  #'D',(a0)+
@@ -3098,25 +3312,25 @@ build_header_str:
         move.b  #'!',(a0)+
         rts
 .not_dark:
-        move.b  #' ',(a0)+
-        move.b  #' ',(a0)+
-        move.b  #' ',(a0)+
-        move.b  #' ',(a0)+
-        move.b  #' ',(a0)+
+        move.w  OFF_PARTY_DIR(a4),d0
+        andi.w  #3,d0
+        mulu.w  #5,d0
+        lea     .compass(pc),a1
+        adda.w  d0,a1
+        moveq   #4,d0
+.copy:  move.b  (a1)+,(a0)+
+        dbf     d0,.copy
         rts
+.compass: dc.b "NORTHEAST SOUTHWEST "
 
 ; build_hover_str: inspects hovered tile & fills ftr_buf (max 52 chars)
 build_hover_str:
         movem.l d0-d7/a0-a3,-(sp)
-        move.w  view_level,d0
-        bsr     get_level_info
-        move.w  d1,cur_lvl_w
-        move.w  d2,cur_lvl_h
-        move.w  d3,cur_col_base
+        bsr     set_view_geometry
 
         move.w  OFF_MOUSE_Y(a4),d5
         cmpi.w  #MAP_Y0,d5
-        blt.w   .bh_default
+        blt.w   .bh_header
         cmpi.w  #MAP_Y1,d5
         bge.w   .bh_default
         move.w  OFF_MOUSE_X(a4),d4
@@ -3205,7 +3419,7 @@ build_hover_str:
         bsr     copy_str
         move.w  (sp)+,d0
         moveq   #1,d1                   ; is_mirror=1
-        moveq   #34,d7
+        moveq   #27,d7                  ; leave room for longest pin
         bsr     decode_dm_text
         bra.w   .bh_pin
 .bh_fl_pad:
@@ -3291,21 +3505,58 @@ build_hover_str:
         move.w  d4,d1
         move.w  d5,d2
         bsr     get_tile_pin
-        tst.w   d0
-        beq.s   .bh_done
-        subq.w  #1,d0
         lsl.w   #2,d0
-        lea     pin_lbl_ptrs(pc),a0
-        movea.l (a0,d0.w),a0
+        lea     pin_lbl_ptrs(pc),a2
+        adda.w  d0,a2
+        movea.l (a2)+,a0
+        bsr     copy_str
+        ; Long mirror names take priority over the right-click hint.
+        lea     ftr_buf+32,a0
+        cmpa.l  a0,a1
+        bhi.s   .bh_done
+        lea     pin_hint(pc),a0
+        bsr     copy_str
+        movea.l (a2),a0
         bsr     copy_str
 .bh_done:
         clr.b   (a1)
         movem.l (sp)+,d0-d7/a0-a3
         rts
 
+.bh_header:
+        move.w  OFF_MOUSE_X(a4),d4
+        lea     ftr_buf,a1
+        lea     ov_hint(pc),a0
+        cmpi.w  #64,d4
+        blo.w   .hint
+        bsr     map_header_tab
+        tst.w   d0
+        beq.s   .bh_default
+        lea     ftr_buf,a1
+        lea     ftr_pin(pc),a0
+        cmpi.w  #1,d0
+        beq.s   .hint
+        lea     ftr_center(pc),a0
+        cmpi.w  #2,d0
+        beq.s   .hint
+        lea     ftr_exit(pc),a0
+        cmpi.w  #3,d0
+        beq.s   .hint
+        lea     ftr_prev(pc),a0
+        cmpi.w  #4,d0
+        beq.s   .hint
+        lea     ftr_next(pc),a0
+        bra.s   .hint
 .bh_default:
         lea     ftr_buf,a1
         lea     ftr_default(pc),a0
+        cmpi.w  #5,OFF_DARKNESS(a4)
+        blo.s   .hint
+        move.w  view_level,d0
+        cmp.w   OFF_PARTY_LVL(a4),d0
+        bne.s   .hint
+        lea     ftr_dark(pc),a0
+.hint:
         bsr     copy_str
         clr.b   (a1)
         movem.l (sp)+,d0-d7/a0-a3
@@ -4178,6 +4429,30 @@ dmmap_trap1_hook:
         movem.l (sp)+,d1-d7/a0-a6
         rte
 
+; Slot key is 1 + floor*1024 + row*32 + column. Z indicates match.
+; On a miss a2 points to a free slot or is zero.
+NT_BASE equ $c8b40
+NT_COUNT equ 19
+NT_BYTES equ NT_COUNT*64
+nt_find:
+        lea     NT_BASE,a0
+        suba.l  a2,a2
+        moveq   #NT_COUNT-1,d1
+.scan:  cmp.w   (a0),d0
+        beq.s   .done
+        tst.w   (a0)
+        bne.s   .next
+        movea.l a0,a2
+.next:  lea     64(a0),a0
+        dbf     d1,.scan
+        tst.w   d0
+.done:  rts
+nt_clear:
+        lea     NT_BASE,a0
+        move.w  #NT_BYTES/4-1,d0
+.loop:  clr.l   (a0)+
+        dbf     d0,.loop
+        rts
 clear_map_arrays:
         movem.l d0/a0,-(sp)
         lea     MAP_VISITED,a0
@@ -4185,6 +4460,7 @@ clear_map_arrays:
 .cma_lp:
         clr.l   (a0)+
         dbf     d0,.cma_lp
+        bsr     nt_clear
         clr.l   lvl_visited_mask
         move.l  #$FFFFFFFF,prev_state_id
         movem.l (sp)+,d0/a0
@@ -4196,6 +4472,13 @@ fill_dmmap_pblk:
         move.l  #MAP_FB,(a0)
         clr.l   4(a0)
         move.l  #DMMAP_FILE_LEN,8(a0)
+        tst.w   d0
+        beq.s   .extended
+        tst.w   MAP_FB+6
+        beq.s   .base
+.extended:
+        addi.l  #NT_BYTES,8(a0)
+.base:
         move.w  d0,$0C(a0)
         lea     $0E(a0),a1
         lea     dmmap_fname(pc),a2
@@ -4220,6 +4503,20 @@ map_savegame_hook:
 .ms_cp:
         move.l  (a0)+,(a1)+
         dbf     d0,.ms_cp
+        ; Keep the exact legacy sidecar if no pins have text.
+        lea     NT_BASE,a0
+        moveq   #NT_COUNT-1,d0
+.test:  tst.w   (a0)
+        bne.s   .notes
+        lea     64(a0),a0
+        dbf     d0,.test
+        bra.s   .ready
+.notes: move.w  #'NT',MAP_FB+6
+        lea     NT_BASE,a0
+        move.w  #NT_BYTES/4-1,d0
+.copy:  move.l  (a0)+,(a1)+
+        dbf     d0,.copy
+.ready:
         cmpi.l  #'DMCC',CUST_CFG_ADDR
         beq.s   .ms_ovr
         tst.w   active_save_slot
@@ -4239,12 +4536,139 @@ map_savegame_hook:
         movem.l (sp)+,d0-d7/a0-a6
         rts
 
+; ST CSB $1B7F4..$1B80E dispatches wall actuator 18. DM ends
+; the list at 15. Leave the original BNE at $1B6E8 and its flags intact
+; for every ordinary sensor. The equivalent DM end routine is $29C42.
+csb_win_hook:
+        cmpi.w  #18,-6(a6)
+        bne.s   .compare
+        cmpi.l  #'DMCC',CUST_CFG_ADDR
+        bne.s   .compare
+        movem.l d0-d1,-(sp)
+        bsr     is_csb_main_active
+        movem.l (sp)+,d0-d1
+        beq.s   .compare
+        clr.w   -$5608(a4)              ; no restart prompt ($29FCC)
+        move.w  #1,-$2BAA(a4)           ; victory, display champions
+        move.w  #1,-(sp)
+        jsr     $057C(a5)
+        addq.l  #2,sp
+.compare:
+        cmpi.w  #15,-6(a6)
+        rts
+
+; CSB ST v2.0, Utility Disk Make New Adventure -> Game Disk Resume.
+; At GAME LOADED, $3085E..$30867 = level 4, south, y18, x22, one HALK.
+; MINI.DAT's dungeon header instead describes the development entrance.
+; Override before DM loads map graphics. Leave resume and other maps alone.
+map_start_hook:
+        clr.b   csb_pending
+        move.w  d0,OFF_PARTY_DIR(a4)
+        clr.w   OFF_PARTY_LVL(a4)
+        movem.l d0-d1/a0,-(sp)
+        cmpi.l  #'DMCC',CUST_CFG_ADDR
+        bne.s   .done
+        bsr     is_csb_main_active
+        beq.s   .done
+        movea.l OFF_DUN_HDR(a4),a0
+        cmpi.l  #$000D223B,(a0)
+        bne.s   .done
+        cmpi.w  #$0B00,4(a0)           ; text length at +6 grows with edits
+        bne.s   .done
+        cmpi.l  #$0AC007A9,8(a0)       ; fixed MINI entrance and head capacity
+        bne.s   .done
+        st      csb_pending
+        move.w  #4,OFF_PARTY_LVL(a4)
+        move.w  #2,OFF_PARTY_DIR(a4)
+        move.w  #18,OFF_PARTY_Y(a4)
+        move.w  #22,OFF_PARTY_X(a4)
+.done:  movem.l (sp)+,d0-d1/a0
+        rts
+
+; A same-square teleporter rotates a missile by removing and appending
+; it. With two missiles the original $1B78A loop then revisits each
+; forever (CSB L04 3,10). Snapshot the last reference before moving
+; anything. Keep it in this invocation's frame, alongside next at -2.
+square_first:
+        move.w  d6,-(sp)
+        move.w  d7,-(sp)
+        jsr     $240(a5)
+        addq.l  #4,sp
+        move.w  d0,d4
+.scan:  cmpi.w  #$fffe,d0
+        beq.s   .done
+        move.w  d0,-4(a6)
+        move.w  d0,-(sp)
+        jsr     $21c(a5)
+        addq.l  #2,sp
+        bra.s   .scan
+.done:  move.w  d4,d0
+        rts
+square_next:
+        cmp.w   -4(a6),d4
+        beq.s   .last
+        move.w  d4,-(sp)
+        jsr     $21c(a5)
+        addq.l  #2,sp
+        rts
+.last:  moveq   #-2,d0
+        rts
+
+; The converted .DUN has no save timeline. Wait until DM has activated
+; its eight L04 groups. This is before the first time increment, after
+; the new-game pad events were enqueued. Resume never arms this path.
+install_csb_events:
+        clr.b   csb_pending
+        movem.l d0-d1/a0-a1,-(sp)
+        tst.l   OFF_GAME_TICK(a4)
+        bne.w   .done
+        cmpi.w  #8,-$30D0(a4)
+        bne.w   .done
+        cmpi.l  #$000B000B,-$30C4(a4)
+        bne.w   .done
+        cmpi.w  #26,-$30B8(a4)
+        blo.w   .done
+        lea     csb_groups(pc),a0
+        movea.l -$30CC(a4),a1
+        moveq   #7,d0
+.check: move.w  (a0),d1
+        cmp.w   (a1),d1
+        bne.s   .done
+        move.w  8(a0),d1
+        cmp.w   8(a1),d1
+        bne.s   .done
+        lea     16(a0),a0
+        lea     16(a1),a1
+        dbf     d0,.check
+        lea     csb_groups(pc),a0
+        movea.l -$30CC(a4),a1
+        moveq   #31,d0
+.groups: move.l (a0)+,(a1)+
+        dbf     d0,.groups
+        lea     csb_order(pc),a0
+        movea.l -$30C0(a4),a1
+        moveq   #12,d0
+.order: move.l  (a0)+,(a1)+
+        dbf     d0,.order
+        lea     csb_events(pc),a0
+        movea.l -$30BC(a4),a1
+        moveq   #64,d0
+.events: move.l (a0)+,(a1)+
+        dbf     d0,.events
+        move.l  #$001A001A,-$30C4(a4)    ; first unused slot and count
+        move.l  #19,OFF_GAME_TICK(a4)   ; reference $30854
+        move.b  #25,-$31D1(a4)          ; CSB $30243, decremented at DM $B1A4
+.done:  movem.l (sp)+,d0-d1/a0-a1
+        rts
+        include "csb_events.inc"
+
 ; Hook 8: map_newgame_hook (A5+$1E752) — clear map state & optional DMIMPORT.TMP party carry-over
 map_newgame_hook:
         jsr     $0354(a5)               ; displaced instructions FIRST
         jsr     $02BE(a5)
         movem.l d0-d7/a0-a6,-(sp)
         clr.l   last_spell_len
+        bsr     preload_ste_bank
         bsr     clear_map_arrays
         cmpi.l  #'DMCC',CUST_CFG_ADDR
         bne.w   .ng_done
@@ -4307,7 +4731,13 @@ map_newgame_hook:
 .ng_ci:
         move.b  OFF_PARTY_DIR+1(a4),$1C(a3)
         move.b  d4,$1D(a3)
-        move.w  #$FFFF,$30(a3)          ; full redraw bitmask incl. bit 15 (both hands)
+        tst.b   csb_pending
+        beq.s   .positioned
+        addq.b  #2,$1D(a3)             ; south-facing front row ($2F5D5)
+        andi.b  #3,$1D(a3)
+.positioned:
+        andi.w  #$0010,$30(a3)          ; preserve sex, clear transient flags incl. action lock ($08)
+        ori.w   #$FF80,$30(a3)          ; redraw both hands and all champion panels
         lea     $D4(a3),a2
         moveq   #29,d0
 .ng_inv:
@@ -4398,6 +4828,7 @@ map_loadgame_hook:
         move.w  #1,-$5608(a4)           ; displaced instruction
         movem.l d0-d7/a0-a6,-(sp)
         clr.l   last_spell_len
+        bsr     preload_ste_bank
         lea     MAP_FB,a1
         clr.l   (a1)
         clr.l   4(a1)
@@ -4420,15 +4851,20 @@ map_loadgame_hook:
         trap    #1
         addq.l  #6,sp
         lea     MAP_FB,a1
-        cmpi.l  #DMMAP_FILE_LEN,d0
-        bne.s   .lg_clear
+        move.l  d0,d3
+        bsr     nt_clear
+        cmpi.l  #DMMAP_FILE_LEN,d3
+        beq.s   .header
+        cmpi.l  #DMMAP_FILE_LEN+NT_BYTES,d3
+        bne.w   .lg_clear
+.header:
         cmpi.l  #'DMM1',(a1)
-        bne.s   .lg_clear
+        bne.w   .lg_clear
         cmpi.w  #1,4(a1)
-        bne.s   .lg_clear
+        bne.w   .lg_clear
         move.l  OFF_GAME_TICK(a4),d1
         cmp.l   8(a1),d1
-        bne.s   .lg_clear
+        bne.w   .lg_clear
         move.l  12(a1),lvl_visited_mask
         lea     16(a1),a0
         lea     MAP_VISITED,a2
@@ -4436,6 +4872,20 @@ map_loadgame_hook:
 .lg_cp:
         move.l  (a0)+,(a2)+
         dbf     d0,.lg_cp
+        cmpi.l  #DMMAP_FILE_LEN+NT_BYTES,d3
+        bne.s   .loaded
+        cmpi.w  #'NT',MAP_FB+6
+        bne.s   .loaded
+        lea     NT_BASE,a2
+        moveq   #NT_COUNT-1,d1
+.record:
+        moveq   #15,d0
+.nt:    move.l  (a0)+,(a2)+
+        dbf     d0,.nt
+        clr.b   -47(a2)             ; terminate even malformed records
+        clr.b   -1(a2)
+        dbf     d1,.record
+.loaded:
         move.l  #$FFFFFFFF,prev_state_id
         bra.s   .lg_done
 .lg_clear:
@@ -4860,75 +5310,7 @@ door_draw_badge:
         movem.l (sp)+,d0-d7/a0-a2
         rts
 
-; build_slot_path: a0=src NUL-term, d0.w=slot (0..3), a1=dst_buf (64 B)
-; Preserves A4/A5. slot 0: copy verbatim. slot 1..3: insert '1'+slot before '.', stem<=7.
-build_slot_path:
-        movem.l d0-d3/a0-a3,-(sp)
-        tst.w   d0
-        beq.s   .bsp_raw
-        move.w  d0,d3                   ; slot 1..3
-        movea.l a0,a2                   ; stem start
-        suba.l  a3,a3                   ; dot ptr (0 if none)
-        move.l  a0,-(sp)                ; save src base on stack
-.bsp_sc:
-        move.b  (a0),d1
-        beq.s   .bsp_got
-        cmpi.b  #'\',d1
-        beq.s   .bsp_sep
-        cmpi.b  #':',d1
-        beq.s   .bsp_sep
-        cmpi.b  #'.',d1
-        bne.s   .bsp_nx
-        movea.l a0,a3
-        bra.s   .bsp_nx
-.bsp_sep:
-        lea     1(a0),a2
-        suba.l  a3,a3
-.bsp_nx:
-        addq.l  #1,a0
-        bra.s   .bsp_sc
-.bsp_got:
-        movea.l (sp)+,a0                ; restore src start
-        ; Copy directory prefix [a0 .. a2)
-.bsp_dir:
-        cmpa.l  a2,a0
-        bhs.s   .bsp_stem
-        move.b  (a0)+,(a1)+
-        bra.s   .bsp_dir
-.bsp_stem:
-        ; Copy up to 7 chars of stem [a2 .. a3 or NUL)
-        moveq   #0,d2
-.bsp_st:
-        cmpa.l  a3,a0
-        beq.s   .bsp_dig
-        move.b  (a0),d1
-        beq.s   .bsp_dig
-        cmpi.w  #7,d2
-        bge.s   .bsp_sk
-        move.b  d1,(a1)+
-        addq.w  #1,d2
-.bsp_sk:
-        addq.l  #1,a0
-        bra.s   .bsp_st
-.bsp_dig:
-        addi.b  #'1',d3                 ; '2'..'4'
-        move.b  d3,(a1)+
-        ; Copy extension starting from a3 (if present)
-        move.l  a3,d0
-        beq.s   .bsp_end
-.bsp_ext:
-        move.b  (a3)+,(a1)+
-        bne.s   .bsp_ext
-        bra.s   .bsp_out
-.bsp_raw:
-        move.b  (a0)+,(a1)+
-        bne.s   .bsp_raw
-        bra.s   .bsp_out
-.bsp_end:
-        clr.b   (a1)
-.bsp_out:
-        movem.l (sp)+,d0-d3/a0-a3
-        rts
+        include "slot_path.inc"
 
 apply_save_slot_paths:
         movem.l d0/a0-a1,-(sp)
@@ -5020,14 +5402,39 @@ door_draw_slot_pill:
         ; Centered "SLOT N" (6 chars * 6 px = 36 px -> x = 258, y = 172)
         lea     s_slot_pill,a0
         move.w  #258,d0
+        cmpi.l  #'DMN1',SLOT_LABELS
+        bne.s   .caption
+        move.w  active_save_slot,d2
+        mulu.w  #21,d2
+        lea     SLOT_LABELS+4,a1
+        adda.w  d2,a1
+        tst.b   (a1)
+        beq.s   .caption
+        lea     .name(pc),a2
+        move.b  5(a0),(a2)+
+        move.b  #' ',(a2)+
+        moveq   #7,d2
+.char:  move.b  (a1)+,(a2)+
+        beq.s   .named
+        dbf     d2,.char
+        clr.b   (a2)
+.named: lea     .name(pc),a0
+        move.w  #247,d0
+.caption:
         move.w  #172,d1
-        moveq   #3,d4                   ; warm gold/amber text
+        moveq   #15,d4                  ; match the high-contrast dungeon label
         bsr     door_draw_str
         movem.l (sp)+,d0-d7/a0-a2
         rts
 
+.name:  ds.b 12
 ; Check if CUST_CFG_DUN basename is "CSB.DUN" (case-insensitive); returns d0.w=1 if match
 is_csb_main_active:
+        cmpi.w  #$4353,CUST_CFG_ADDR+154 ; renamed CSB copy
+        bne.s   .by_name
+        moveq   #1,d0
+        rts
+.by_name:
         movem.l a0-a1,-(sp)
         lea     CUST_CFG_DUN,a0
         movea.l a0,a1
@@ -5257,12 +5664,64 @@ try_play_pos_dma:
 .gr_ok:
         move.w  d0,dma_gain_l
         move.w  d1,dma_gain_r
-        bsr.s   play_stereo_dma
+        bsr.w   play_stereo_dma
 .tpp_out:
         rts
 
 sfx_dist_tbl:   dc.b 16,15,13,11,9,7,5,3
         even
+
+; On a 1 MB STE, HAGA borrows the interrupt vectors during each disk
+; read. Losing Timer B for several frames exposes the UI palette in the
+; dark viewport. Reserve the tail of the sliding graphics window once,
+; while the entrance is still loading. DMLA $2E8E/$2EA6 use $2F50 as
+; the read length, $2F54..$2F5B as bounds. Never move saves at $B1D44.
+preload_ste_bank:
+        cmpi.w  #1,AUDIO_MODE_SAVE
+        bne.w   .done
+        tst.b   bank_loaded
+        bne.w   .done
+        tst.b   $2F4A.w
+        bne.w   .done
+        cmpi.l  #$81000,$2F4C.w
+        bne.w   .done
+        cmpi.l  #JR_BASE-$81000,$2F50.w
+        bne.w   .done
+        move.l  #SFX_1M_BANK-$81000,$2F50.w
+        move.l  #-1,$2F54.w             ; force next read to refill
+        lea     haga_pblk,a0
+        move.l  #SFX_1M_BANK,(a0)
+        clr.l   4(a0)
+        move.l  #JR_BASE-SFX_1M_BANK,8(a0)
+        clr.w   12(a0)
+        lea     14(a0),a1
+        lea     dmsfx_fname(pc),a2
+.copy:  move.b  (a2)+,(a1)+
+        bne.s   .copy
+        pea     haga_pblk(pc)
+        move.w  #$4D4D,-(sp)
+        trap    #1
+        addq.l  #6,sp
+        cmpi.l  #180,d0
+        blt.s   .fallback
+        lea     SFX_1M_BANK.l,a0
+        cmpi.l  #'DMS1',(a0)+
+        bne.s   .fallback
+        moveq   #21,d1
+.check: move.l  (a0)+,d2
+        move.l  (a0)+,d3
+        cmpi.l  #7744,d3                ; stereo output fits $C9800..$CD4FF
+        bhi.s   .fallback
+        add.l   d3,d2
+        bcs.s   .fallback
+        cmp.l   d0,d2
+        bhi.s   .fallback
+        dbf     d1,.check
+        st      bank_loaded
+        rts
+.fallback:
+        move.l  #JR_BASE-$81000,$2F50.w
+.done:  rts
 
 ; play_stereo_dma: reads dma_snd_id, dma_gain_l, dma_gain_r -> renders & triggers STE DMA
 play_stereo_dma:
@@ -5270,17 +5729,26 @@ play_stereo_dma:
         cmpi.w  #22,d3
         bhs.w   .psd_out
         cmpi.w  #2,AUDIO_MODE_SAVE
-        beq.s   .psd_res
-        ; 1 MB STE on-demand cache via Trap #1 'MM'
+        beq.w   .psd_res
+        tst.b   bank_loaded
+        beq.s   .disk
+        lea     SFX_1M_BANK.l,a0
+        move.w  d3,d0
+        lsl.w   #3,d0
+        move.l  8(a0,d0.w),d2
+        beq.w   .psd_out
+        adda.l  4(a0,d0.w),a0
+        bra.w   .dst_1m
+.disk:  ; On-demand fallback for other DMLA configurations
         lea     SFX_1M_HDR.l,a0
         move.w  d3,d0
         lsl.w   #3,d0
         move.l  4(a0,d0.w),d1           ; offset
         move.l  8(a0,d0.w),d2           ; length
         beq.w   .psd_out
-        cmpi.l  #8192,d2
+        cmpi.l  #7712,d2
         bls.s   .psd_1l
-        move.l  #8192,d2
+        move.l  #7712,d2
 .psd_1l:
         cmp.w   cached_sfx_id,d3
         beq.s   .psd_1hit
@@ -5306,6 +5774,7 @@ play_stereo_dma:
         move.w  d3,cached_sfx_id
 .psd_1hit:
         lea     SFX_1M_CACHE.l,a0       ; mono src
+.dst_1m:
         lea     SFX_1M_DMA_BUF.l,a1     ; stereo dst
         bra.s   .psd_lut
 .psd_res:
@@ -5396,15 +5865,23 @@ dma_trigger_sup:
         even
 map_palette:
         dc.w    $0653,$0542,$0210,$0321,$0432,$0764,$0742,$0520
-        dc.w    $0111,$0445,$0667,$0047,$0067,$0710,$0760,$0776
+        dc.w    $0111,$0737,$0667,$0047,$0067,$0710,$0760,$0776
 
 db_rec_sizes:
         dc.b    4,6,4,8,16,4,4,4,4,8,4,0,0,0,8,4
 dir_dx: dc.b    0,1,0,-1
 dir_dy: dc.b    -1,0,1,0
 
-hdr_tmpl:      dc.b "DUNGEON MAP  L00  X:00 Y:00        M:EXIT",0
-ftr_default:   dc.b "DRAG/ARROWS:PAN  RCLICK:PIN  [ ]:FLR  M:EXIT",0
+hdr_tmpl:      dc.b "LIVE MAP O < L00 > X00 Y00         N:PIN HOME M:EXIT",0
+hdr_away:      dc.b "LIVE MAP O < L00 > PARTY L00       N:PIN HOME M:EXIT",0
+ftr_dark:      dc.b "TOO DARK TO MAP  LIGHT A TORCH OR CAST FUL",0
+no_pins:       dc.b "NO PINS HERE  CLICK A MAPPED TILE TO MARK IT",0
+ftr_pin:       dc.b "N  NEXT PIN ON FLOOR",0
+ftr_center:    dc.b "C  RETURN TO THE PARTY",0
+ftr_exit:      dc.b "M  CLOSE MAP",0
+ftr_prev:      dc.b "[  PREVIOUS VISITED FLOOR",0
+ftr_next:      dc.b "]  NEXT VISITED FLOOR",0
+ftr_default:   dc.b "DRAG PAN  P MARK  J JOURNAL  [ ] FLOOR",0
 dmmap_fname:   dc.b "DMMAP.DAT",0,0,0,0,0
 dmgame_fname:  dc.b "DMGAME.DAT",0
 dmsfx_fname:   dc.b "DMSFX.BIN",0,0,0,0,0
@@ -5471,13 +5948,20 @@ s_wall_sw:     dc.b "WALL SWITCH",0
 s_wall_txt:    dc.b "WALL: ",0
 s_mirror:      dc.b "MIRROR: ",0
 s_stone_wall:  dc.b "STONE WALL",0
+pin_hint:      dc.b "  P:MENU R:",0
+s_clear:       dc.b " CLEAR",0
+s_no_pin:      dc.b 0
 s_pin1:        dc.b " [?]",0
 s_pin2:        dc.b " [KEY]",0
 s_pin3:        dc.b " [STASH]",0
 s_pin4:        dc.b " [DANGER]",0
+s_pin5:        dc.b " [PUZZLE]",0
+s_pin6:        dc.b " [WATER]",0
+s_pin7:        dc.b " [EXIT]",0
+s_pin8:        dc.b " [BOSS]",0
         even
 pin_lbl_ptrs:
-        dc.l    s_pin1,s_pin2,s_pin3,s_pin4
+        dc.l    s_no_pin,s_pin1,s_pin2,s_pin3,s_pin4,s_pin5,s_pin6,s_pin7,s_pin8,s_clear
 
         include "dmmap_assets.inc"
 
@@ -5510,9 +5994,9 @@ map_vbl_copy_hook:
         move.b  #2,$3A(a6)              ; HOP = source
         move.b  #3,$3B(a6)              ; OP  = source
         clr.b   $3D(a6)                 ; SKEW = 0
-        moveq   #16,d0                  ; 17 bursts * 8 rows = 136 rows (<=0.45 ms each)
+        move.w  #135,d0                 ; allow Timer B between scanlines
 .vc_chunk:
-        move.w  #8,$38(a6)              ; YCOUNT = 8
+        move.w  #1,$38(a6)              ; 56 words, under one scanline
         move.b  #$C0,$3C(a6)            ; HOG burst (auto-advances SRC/DST)
         dbf     d0,.vc_chunk
         movea.l (sp)+,a6
@@ -5722,8 +6206,8 @@ bitblt_blt_worker:
         movea.l bb_src,a2
         movea.l bb_dst,a3
         move.w  bb_h,d6                 ; remaining rows
-        move.w  #256,d5
-        divu.w  bb_xcount,d5            ; max_rows = 256 / XCOUNT (<=512 B mask_buf, <=0.38 ms)
+        move.w  #32,d5
+        divu.w  bb_xcount,d5            ; 32 words/pass to bound split latency
         tst.w   d5
         bne.s   .bw_mr
         moveq   #1,d5
@@ -5883,6 +6367,22 @@ dm_cast_spell:    dc.l  0
 dm_play_sample:   dc.l  0
 haga_base:        dc.l  0
 orig_trap1:       dc.l  0
+; Scratch only. The launcher zeroes through $C8FFF before loading this
+; patch. Keep the mask ($C8700..$C88FF) and loop controller ($C9000+) clear.
+cursor_bg       equ $000C8900
+floor_cameras   equ cursor_bg+256
+hdr_buf         equ floor_cameras+56
+ftr_buf         equ hdr_buf+56
+slot_sav_path   equ ftr_buf+64
+slot_map_path   equ slot_sav_path+64
+jr_on:          dc.w 0
+pin_selected:   dc.w 0
+pin_hover:      dc.w 0
+pin_menu_pair:  dc.l 0
+pin_menu_x:     dc.w 0
+pin_menu_y:     dc.w 0
+floor_views:      dc.l  0
+pin_index:        dc.w  -1
 lvl_visited_mask: dc.l  0
 prev_state_id:    dc.l  $FFFFFFFF
 prev_hover_xy:    dc.l  $FFFFFFFF
@@ -5905,6 +6405,7 @@ cur_stride:       dc.w  0
 cur_lvl_w:        dc.w  0
 cur_lvl_h:        dc.w  0
 cur_col_base:     dc.w  0
+cur_tiles:        dc.l  0
 cursor_drawn:     dc.w  0
 cursor_x:         dc.w  0
 cursor_y:         dc.w  0
@@ -5929,8 +6430,6 @@ live_refresh_cnt: dc.b  0
 cust_in_haga:     dc.b  0
 imp_ui_pending:   dc.b  0
         even
-hdr_buf:          ds.b  48
-ftr_buf:          ds.b  64
 cust_dun_len:     dc.l  0
 cust_dun_pos:     dc.l  0
 cust_sav_len:     dc.l  0
@@ -5941,6 +6440,9 @@ door_badge_buf:   ds.b  16
 last_spell_len:   ds.b  4               ; per-champion queued rune count (0..4)
 last_spell_buf:   ds.b  16              ; 4 champs * 4 rune indices (0..5)
 active_save_slot: dc.w  0
+csb_pending:      dc.b  0
+bank_loaded:      dc.b  0
+        even
 cached_sfx_id:    dc.w  $FFFF
 queued_snd_x:     dc.w  0
 queued_snd_y:     dc.w  0
@@ -5949,11 +6451,8 @@ dma_gain_l:       dc.w  0
 dma_gain_r:       dc.w  0
 dma_play_len:     dc.l  0
 dma_play_src:     dc.l  0
-slot_sav_path:    ds.b  64
-slot_map_path:    ds.b  64
 sfx_lut_l:        ds.b  256
 sfx_lut_r:        ds.b  256
-cursor_bg:        ds.b  256
         even
 bb_src:           dc.l  0
 bb_dst:           dc.l  0
@@ -5968,4 +6467,553 @@ bb_em3:           dc.w  0
 bb_trans:         dc.w  0
 bb_skew:          dc.b  0
         even
+        include "map_overview.inc"
+resident_end:
+        ; Evaluate the boundary after vasm has shortened branches.
+        assert  resident_end<=MAP_VISITED
+
+; No hook may refer to this section once the installer returns.
+install_hooks:
+        move.w  #2,$04A6.w              ; displaced DMLA+$01E0 instruction
+        movem.l d0-d7/a0-a6,-(sp)
+
+        ; DMLA sliding window ends just below the save staging area.
+        ; Reserve its tail before the first graphics fill (also on ST).
+        move.l  #JR_BASE-$81000,$2F50.w
+        move.l  #-1,$2F54.w
+        lea     jr_image,a0
+        lea     JR_BASE,a1
+        move.w  #(jr_end-jr_image)/2-1,d0
+.journal:
+        move.w  (a0)+,(a1)+
+        dbf     d0,.journal
+        move.l  a2,DM_BASE_SAVE
+        move.l  #ftr_buf,FTR_PTR_SAVE
+
+        ; Runtime 68020+ detection via index scale factor (never trust $5a0!)
+        moveq   #2,d0
+        lea     .cpu_tbl(pc),a0
+        dc.w    $3030,$0200             ; move.w (a0,d0.w*2),d0
+        move.b  d0,cpu_is_020
+
+        ; Bus-error-guarded Blitter probe (Supervisor SR=$2700): 0=STfm/TT, 1=STE/MSTE/Falcon
+        clr.b   has_blitter
+        clr.w   BLITTER_SAVE
+        move.l  $0008.w,a1
+        movea.l sp,a3
+        move.l  #.blt_berr,$0008.w
+        nop
+        tst.w   $FFFF8A3C.w
+        nop
+        move.b  #1,has_blitter
+        move.w  #1,BLITTER_SAVE
+.blt_berr:
+        movea.l a3,sp
+        move.l  a1,$0008.w
+
+        ; Enable 3D Blitter accel on STE/Falcon; disable on Mega STE (16 KB cache flush penalty!)
+        move.b  has_blitter,blt_3d_en
+        tst.b   has_blitter
+        beq.s   .b3d_done
+        tst.b   cpu_is_020
+        bne.s   .b3d_done
+        move.l  $0008.w,a1
+        movea.l sp,a3
+        move.l  #.mste_berr,$0008.w
+        nop
+        tst.b   $FFFF8E21.w             ; Mega STE cache/CPU reg (bus errors on plain STE)
+        nop
+        clr.b   blt_3d_en               ; Mega STE: keep 16 KB cache warm at 16 MHz
+.mste_berr:
+        movea.l a3,sp
+        move.l  a1,$0008.w
+.b3d_done:
+        moveq   #0,d0
+        move.b  blt_3d_en,d0
+        move.w  d0,BLT_3D_SAVE
+        clr.b   blt_busy
+
+        lea     OFF_VBL_CONT(a2),a0
+        move.l  a0,dm_vbl_cont
+        lea     OFF_VBL_TAIL(a2),a0
+        move.l  a0,dm_vbl_tail
+        lea     OFF_HOOK_VCOPY+$34(a2),a0
+        move.l  a0,dm_vcopy_cont
+        movea.l a2,a0
+        adda.l  #OFF_HOOK_BITBLT+8,a0
+        move.l  a0,dm_bitblt_cont
+        movea.l a2,a0
+        adda.l  #OFF_SET_PALETTE,a0
+        move.l  a0,dm_set_palette
+        movea.l a2,a0
+        adda.l  #OFF_WAIT_VBL_C,a0
+        move.l  a0,dm_wait_vbl_c
+        movea.l a2,a0
+        adda.l  #OFF_ADD_RUNE,a0
+        move.l  a0,dm_add_rune
+        movea.l a2,a0
+        adda.l  #OFF_CAST_SPELL,a0
+        move.l  a0,dm_cast_spell
+        movea.l a2,a0
+        adda.l  #$01CD4,a0              ; DM PlaySample ($00c726 on STE)
+        move.l  a0,dm_play_sample
+
+        move.l  HAGA_BASE_PTR.w,d0
+        beq.w   .fail
+        btst    #0,d0
+        bne.w   .fail
+        move.l  d0,haga_base
+
+        ; All-or-nothing byte verification across all 10 DM hooks + DMLA + HAGA
+        lea     OFF_HOOK_VBL(a2),a0
+        cmpi.l  #$4A6CD426,(a0)
+        bne.w   .fail
+        cmpi.w  #$6706,4(a0)
+        bne.w   .fail
+
+        lea     OFF_HOOK_TICK(a2),a0
+        cmpi.l  #$52ACD43E,(a0)
+        bne.w   .fail
+        cmpi.l  #$202CD43E,4(a0)
+        bne.w   .fail
+
+        lea     OFF_HOOK_KEY(a2),a0
+        cmpi.l  #$2F004EAD,(a0)
+        bne.w   .fail
+        cmpi.l  #$0558588F,4(a0)
+        bne.w   .fail
+
+        lea     OFF_HOOK_EVT(a2),a0
+        cmpi.l  #$4EAD0516,(a0)
+        bne.w   .fail
+        cmpi.l  #$302CD42C,4(a0)
+        bne.w   .fail
+
+        movea.l a2,a0
+        adda.l  #OFF_HOOK_MOVE,a0
+        cmpi.l  #$42461C10,(a0)
+        bne.w   .fail
+        cmpi.l  #$3006EA40,4(a0)
+        bne.w   .fail
+
+        movea.l a2,a0
+        adda.l  #OFF_HOOK_WCLICK,a0
+        cmpi.l  #$3D7C0001,(a0)
+        bne.w   .fail
+        cmpi.w  #$FFF8,4(a0)
+        bne.w   .fail
+
+        movea.l a2,a0
+        adda.l  #OFF_HOOK_CAST,a0
+        cmpi.l  #$4EAD0024,(a0)
+        bne.w   .fail
+        cmpi.l  #$4EBACF9A,4(a0)
+        bne.w   .fail
+
+        movea.l a2,a0
+        adda.l  #OFF_HOOK_SAVE,a0
+        cmpi.l  #$397C0001,(a0)
+        bne.w   .fail
+        cmpi.w  #$A9F8,4(a0)
+        bne.w   .fail
+
+        movea.l a2,a0
+        adda.l  #OFF_SQUARE_MOVE,a0
+        cmpi.l  #$4E56FFFE,(a0)
+        bne.w   .fail
+        cmpi.l  #$3F063F07,$46(a0)
+        bne.w   .fail
+        cmpi.l  #$4EAD0240,$4a(a0)
+        bne.w   .fail
+        cmpi.w  #$588F,$4e(a0)
+        bne.w   .fail
+        cmpi.l  #$3F044EAD,$56(a0)
+        bne.w   .fail
+        cmpi.l  #$021C548F,$5a(a0)
+        bne.w   .fail
+
+        movea.l a2,a0
+        adda.l  #OFF_HOOK_WIN,a0
+        cmpi.l  #$0C6E000F,(a0)
+        bne.w   .fail
+        cmpi.l  #$FFFA662C,4(a0)
+        bne.w   .fail
+
+        movea.l a2,a0
+        adda.l  #OFF_HOOK_START,a0
+        cmpi.l  #$3940D44A,(a0)
+        bne.w   .fail
+        cmpi.l  #$426CD448,4(a0)
+        bne.w   .fail
+
+        movea.l a2,a0
+        adda.l  #OFF_HOOK_NEWGM,a0
+        cmpi.l  #$4EAD0354,(a0)
+        bne.w   .fail
+        cmpi.l  #$4EAD02BE,4(a0)
+        bne.w   .fail
+
+        movea.l a2,a0
+        adda.l  #OFF_HOOK_LOADGM,a0
+        cmpi.l  #$397C0001,(a0)
+        bne.w   .fail
+        cmpi.w  #$A9F8,4(a0)
+        bne.w   .fail
+
+        movea.l a2,a0
+        adda.l  #OFF_HOOK_TITLE,a0
+        cmpi.l  #$486CFE98,(a0)
+        bne.w   .fail
+        cmpi.l  #$4EBAF95A,4(a0)
+        bne.w   .fail
+        cmpi.w  #$588F,8(a0)
+        bne.w   .fail
+
+        movea.l a2,a0
+        adda.l  #OFF_HOOK_DOORCLK,a0
+        cmpi.l  #$0C4600CA,(a0)
+        bne.w   .fail
+        cmpi.l  #$66064EAD,4(a0)
+        bne.w   .fail
+        cmpi.l  #$059A6024,8(a0)
+        bne.w   .fail
+
+        movea.l a2,a0
+        adda.l  #OFF_HOOK_DOORESC,a0
+        cmpi.l  #$0C6C0063,(a0)
+        bne.w   .fail
+        cmpi.w  #$D45E,4(a0)
+        bne.w   .fail
+
+        movea.l a2,a0
+        adda.l  #OFF_HOOK_SVDLG_P,a0
+        cmpi.l  #$42674267,(a0)
+        bne.w   .fail
+        cmpi.w  #$4267,4(a0)
+        bne.w   .fail
+
+        movea.l a2,a0
+        adda.l  #OFF_HOOK_SVDLG_C,a0
+        cmpi.l  #$4EBAFDB6,(a0)
+        bne.w   .fail
+        cmpi.l  #$4A406604,4(a0)
+        bne.w   .fail
+
+        movea.l a2,a0
+        adda.l  #$02292,a0              ; QueueSound immediate play ($00cce4)
+        cmpi.l  #$4EAD0612,(a0)
+        bne.w   .fail
+        cmpi.l  #$548F2F00,4(a0)
+        bne.w   .fail
+
+        movea.l a2,a0
+        adda.l  #$022D6,a0              ; QueueSound store ($00cd28)
+        cmpi.l  #$396E0008,(a0)
+        bne.w   .fail
+        cmpi.l  #$A91E3947,4(a0)
+        bne.w   .fail
+
+        movea.l a2,a0
+        adda.l  #$0231A,a0              ; FlushSound play ($00cd6c)
+        cmpi.l  #$4EAD0612,(a0)
+        bne.w   .fail
+        cmpi.l  #$548F2F00,4(a0)
+        bne.w   .fail
+
+        lea     OFF_HOOK_VCOPY(a2),a0   ; VBL 224x136 viewport copy ($00b7fe, 12 B)
+        cmpi.l  #$206CD462,(a0)
+        bne.w   .fail
+        cmpi.l  #$226CD336,4(a0)
+        bne.w   .fail
+        cmpi.l  #$D2FC14A0,8(a0)
+        bne.w   .fail
+
+        movea.l a2,a0
+        adda.l  #OFF_HOOK_BITBLT,a0     ; BitBlt ($01311e, 8 B)
+        cmpi.l  #$4E56FFFA,(a0)
+        bne.w   .fail
+        cmpi.l  #$48E70F3C,4(a0)
+        bne.w   .fail
+
+        cmpi.w  #$4EF9,DMLA_TRAP1_JMP.w
+        bne.w   .fail
+        cmpi.l  #$0C50003D,DMLA_TRAP1_PRE.w
+        bne.w   .fail
+        cmpi.l  #$67000030,DMLA_TRAP1_PRE+4.w
+        bne.w   .fail
+
+        movea.l haga_base(pc),a0
+        cmpi.l  #$46FC2700,$1122(a0)
+        bne.w   .fail
+        cmpi.l  #$6100024A,$1126(a0)
+        bne.w   .fail
+        cmpi.l  #$41EE000E,$1006(a0)
+        bne.w   .fail
+        cmpi.w  #$4850,$100A(a0)
+        bne.w   .fail
+        cmpi.l  #$45FA0012,HAGA_EXIT_LEA(a0)
+        bne.w   .fail
+
+        ; Install all 10 DM hooks relative to live a2 (DM_TEXT_BASE)
+        lea     OFF_HOOK_VBL(a2),a0
+        move.w  #$4EF9,(a0)+            ; jmp map_vbl_hook.l
+        move.l  #map_vbl_hook,(a0)
+
+        lea     OFF_HOOK_TICK(a2),a0
+        move.w  #$4EB9,(a0)+            ; jsr map_tick_hook.l; nop
+        move.l  #map_tick_hook,(a0)+
+        move.w  #$4E71,(a0)
+
+        lea     OFF_HOOK_KEY(a2),a0
+        move.w  #$4EB9,(a0)+            ; jsr map_key_hook.l; nop
+        move.l  #map_key_hook,(a0)+
+        move.w  #$4E71,(a0)
+
+        ; STE: arm Timer B two scanlines earlier in the black separator
+        ; (rows 30..32). Keep the lower palette boundary at 31+139.
+        ; $B696 VBL and $B594 ISR both write an immediate to TBDR.
+        tst.b   blt_3d_en
+        beq.s   .split_done
+        tst.b   cpu_is_020
+        bne.s   .split_done
+        cmpi.l  #$117C001F,$0C44(a2)
+        bne.s   .split_done
+        cmpi.w  #$0021,$0C48(a2)
+        bne.s   .split_done
+        cmpi.l  #$117C008B,$0B42(a2)
+        bne.s   .split_done
+        cmpi.w  #$0021,$0B46(a2)
+        bne.s   .split_done
+        move.w  #29,$0C46(a2)
+        move.w  #141,$0B44(a2)
+.split_done:
+        lea     OFF_HOOK_EVT(a2),a0
+        move.w  #$4EB9,(a0)+            ; jsr map_event_hook.l; nop
+        move.l  #map_event_hook,(a0)+
+        move.w  #$4E71,(a0)
+
+        movea.l a2,a0
+        adda.l  #OFF_HOOK_MOVE,a0
+        move.w  #$4EB9,(a0)+            ; jsr map_move_hook.l; nop
+        move.l  #map_move_hook,(a0)+
+        move.w  #$4E71,(a0)
+
+        movea.l a2,a0
+        adda.l  #OFF_HOOK_WCLICK,a0
+        move.w  #$4EB9,(a0)+            ; jsr map_wall_click_hook.l (6 B exact)
+        move.l  #map_wall_click_hook,(a0)
+
+        movea.l a2,a0
+        adda.l  #OFF_HOOK_CAST,a0
+        move.w  #$4EB9,(a0)+            ; jsr map_castspell_hook.l; nop (8 B exact)
+        move.l  #map_castspell_hook,(a0)+
+        move.w  #$4E71,(a0)
+
+        movea.l a2,a0
+        adda.l  #OFF_HOOK_SAVE,a0
+        move.w  #$4EB9,(a0)+            ; jsr map_savegame_hook.l (6 B exact)
+        move.l  #map_savegame_hook,(a0)
+
+        movea.l a2,a0
+        adda.l  #OFF_SQUARE_MOVE,a0
+        move.w  #-4,2(a0)               ; extra local for the original tail
+        move.w  #$4EB9,$46(a0)
+        move.l  #square_first,$48(a0)
+        move.l  #$4E714E71,$4c(a0)
+        move.w  #$4EB9,$56(a0)
+        move.l  #square_next,$58(a0)
+        move.w  #$4E71,$5c(a0)
+
+        movea.l a2,a0
+        adda.l  #OFF_HOOK_WIN,a0
+        move.w  #$4EB9,(a0)+
+        move.l  #csb_win_hook,(a0)
+
+        movea.l a2,a0
+        adda.l  #OFF_HOOK_START,a0
+        move.w  #$4EB9,(a0)+
+        move.l  #map_start_hook,(a0)+
+        move.w  #$4E71,(a0)
+
+        movea.l a2,a0
+        adda.l  #OFF_HOOK_NEWGM,a0
+        move.w  #$4EB9,(a0)+            ; jsr map_newgame_hook.l; nop (8 B exact)
+        move.l  #map_newgame_hook,(a0)+
+        move.w  #$4E71,(a0)
+
+        movea.l a2,a0
+        adda.l  #OFF_HOOK_LOADGM,a0
+        move.w  #$4EB9,(a0)+            ; jsr map_loadgame_hook.l (6 B exact)
+        move.l  #map_loadgame_hook,(a0)
+
+        movea.l a2,a0
+        adda.l  #OFF_HOOK_TITLE,a0
+        move.w  #$4EB9,(a0)+            ; jsr map_title_credit_hook.l; nop; nop (10 B exact)
+        move.l  #map_title_credit_hook,(a0)+
+        move.w  #$4E71,(a0)+
+        move.w  #$4E71,(a0)
+
+        movea.l a2,a0
+        adda.l  #OFF_HOOK_DOORCLK,a0
+        move.w  #$4EB9,(a0)+            ; jsr map_door_click_hook.l (6 B)
+        move.l  #map_door_click_hook,(a0)+
+        move.w  #$4A40,(a0)+            ; tst.w d0 (2 B)
+        move.w  #$6626,(a0)+            ; bne.s +$26 -> $025366 (2 B)
+        move.w  #$4E71,(a0)             ; nop (2 B)
+
+        movea.l a2,a0
+        adda.l  #OFF_HOOK_DOORESC,a0
+        move.w  #$4EB9,(a0)+            ; jsr map_door_esc_hook.l (6 B exact)
+        move.l  #map_door_esc_hook,(a0)
+
+        movea.l a2,a0
+        adda.l  #OFF_HOOK_SVDLG_P,a0
+        move.w  #$4EB9,(a0)+            ; jsr map_savedlg_pre_hook.l (6 B exact)
+        move.l  #map_savedlg_pre_hook,(a0)
+
+        movea.l a2,a0
+        adda.l  #OFF_HOOK_SVDLG_C,a0
+        move.w  #$4EB9,(a0)+            ; jsr map_savedlg_slot_cycle.l (6 B)
+        move.l  #map_savedlg_slot_cycle,(a0)+
+        move.l  #$6000FFB8,(a0)+        ; bra.w $02853e (4 B)
+        move.w  #$4E71,(a0)             ; nop (2 B)
+
+        ; Audio hooks (QueueSound immediate, QueueSound store, FlushSound)
+        movea.l a2,a0
+        adda.l  #$02292,a0              ; $00cce4 (14 B exact)
+        move.w  #$4EB9,(a0)+
+        move.l  #map_qsnd_imm_hook,(a0)+
+        move.w  #$5C8F,(a0)+            ; addq.l #6,sp
+        move.l  #$4E714E71,(a0)+
+        move.w  #$4E71,(a0)
+
+        movea.l a2,a0
+        adda.l  #$022D6,a0              ; $00cd28 (10 B exact)
+        move.w  #$4EB9,(a0)+
+        move.l  #map_qsnd_store_hook,(a0)+
+        move.l  #$4E714E71,(a0)
+
+        movea.l a2,a0
+        adda.l  #$0231A,a0              ; $00cd6c (14 B exact)
+        move.w  #$4EB9,(a0)+
+        move.l  #map_qsnd_flush_hook,(a0)+
+        move.w  #$5C8F,(a0)+            ; addq.l #6,sp
+        move.l  #$4E714E71,(a0)+
+        move.w  #$4E71,(a0)
+
+        lea     OFF_HOOK_VCOPY(a2),a0   ; VBL 224x136 viewport copy ($00b7fe)
+        move.w  #$4EF9,(a0)+            ; jmp map_vbl_copy_hook.l (6 B)
+        move.l  #map_vbl_copy_hook,(a0)
+
+        movea.l a2,a0
+        adda.l  #OFF_HOOK_BITBLT,a0     ; BitBlt ($01311e)
+        move.w  #$4EF9,(a0)+            ; jmp map_bitblt_hook.l; nop (8 B exact)
+        move.l  #map_bitblt_hook,(a0)+
+        move.w  #$4E71,(a0)
+
+        ; Hook DMLA Trap #1 pre-filter ($2c08) and fallback ($2c3e)
+        move.w  #$4EF9,DMLA_TRAP1_PRE.w
+        move.l  #dmmap_trap1_pre,DMLA_TRAP1_PRE+2.w
+        move.w  #$4E71,DMLA_TRAP1_PRE+6.w
+
+        move.l  DMLA_TRAP1_TGT.w,orig_trap1
+        move.l  #dmmap_trap1_hook,DMLA_TRAP1_TGT.w
+
+        ; Install position-independent Dfree() + path-override + exit stub at HAGA+$3900
+        movea.l haga_base(pc),a0
+        lea     HAGA_STUB_OFF(a0),a1
+        lea     haga_dfree_stub(pc),a3
+        move.w  #((haga_dfree_stub_end-haga_dfree_stub)/2)-1,d0
+.cp_df:
+        move.w  (a3)+,(a1)+
+        dbf     d0,.cp_df
+        move.l  #$610027DC,$1122(a0)    ; bsr.w $3900 (replaces move.w #$2700,sr)
+        ; Hook HAGA+$1006 (lea $e(a6),a0; pea (a0) -> bsr.w haga_path_stub; nop)
+        move.w  #$6100,$1006(a0)
+        move.w  #(HAGA_STUB_OFF+(haga_path_stub-haga_dfree_stub)-$1008),$1008(a0)
+        move.w  #$4E71,$100A(a0)
+        ; Hook HAGA+$192A (lea $193e(pc),a2 -> lea haga_exit_tramp(pc),a2)
+        move.w  #(HAGA_EXIT_TRAMP_OFF-(HAGA_EXIT_LEA+2)),HAGA_EXIT_LEA+2(a0)
+
+        ; Select the CSB bank before DMLA fills its DRD cache ($2E68).
+        ; The CSB door can enter either Prison or the main adventure.
+        cmpi.l  #'DMCC',CUST_CFG_ADDR
+        bne.s   .bank_done
+        tst.w   CUST_CFG_CSB
+        bne.s   .csb_bank
+        bsr     is_csb_main_active
+        bne.s   .csb_bank
+        lea     CUST_CFG_DUN,a0
+        lea     s_csbpris_dun(pc),a1
+.pr_name:
+        move.b  (a0)+,d0
+        cmp.b   (a1)+,d0
+        bne.s   .bank_done
+        tst.b   d0
+        bne.s   .pr_name
+.csb_bank:
+        cmpi.l  #$44524400,$3092.w
+        bne.s   .bank_done
+        move.l  #$43534400,$3092.w
+.bank_done:
+        ; Reset runtime state
+        clr.w   map_state
+        clr.w   map_dirty
+        clr.w   hover_dirty
+        clr.w   view_level
+        clr.w   cam_px
+        clr.w   cam_py
+        clr.w   target_px
+        clr.w   target_py
+        clr.w   prev_cam_px
+        clr.w   prev_cam_py
+        clr.w   CAM_PX_SAVE
+        clr.w   CAM_PY_SAVE
+        clr.w   cur_stride
+        clr.w   cursor_drawn
+        clr.w   drag_active
+        clr.w   prev_mouse_btn
+        clr.b   vbl_scroll_flag
+        clr.b   live_refresh_cnt
+        clr.b   cust_in_haga
+        clr.b   imp_ui_pending
+        clr.l   last_spell_len
+        clr.w   active_save_slot
+        clr.w   SAVE_SLOT_SAVE
+        clr.l   LAST_SND_ID
+        move.w  #$FFFF,cached_sfx_id
+        clr.l   lvl_visited_mask
+        bsr     init_stereo_audio_hw
+        bsr     apply_save_slot_paths
+        move.l  #$FFFFFFFF,prev_state_id
+        move.l  #$FFFFFFFF,prev_hover_xy
+        move.l  #$FFFFFFFF,prev_mouse_xy
+
+        ; Flush 68030 I+D caches after patch install
+        tst.b   cpu_is_020
+        beq.s   .no_flush
+        dc.w    $4E7A,$0002             ; movec cacr,d0
+        ori.w   #$0808,d0
+        dc.w    $4E7B,$0002             ; movec d0,cacr
+.no_flush:
+        move.l  #'DMMP',MAGIC_ADDR
+        bra.s   .done
+
+.fail:
+        move.l  #'DMMF',MAGIC_ADDR
+.done:
+        movem.l (sp)+,d0-d7/a0-a6
+        rts
+
+        even
+.cpu_tbl:
+        dc.w    0,0,1,1
+
+        include "map_journal.inc"
+        assert  slot_map_path+64<=NT_BASE
+        assert  NT_BASE+NT_BYTES<=$c9000
+        assert  JR_BASE>=SFX_1M_BANK+53652
+        assert  jr_end-jr_image+JR_BASE<=$b1d40
+install_tag: dc.l 'END!'
 dmmap_end:
+        assert  dmmap_end<=MAP_PINS

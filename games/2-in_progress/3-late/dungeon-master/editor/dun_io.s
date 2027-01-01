@@ -36,7 +36,7 @@ dun_text_decode:
         moveq   #0,d4
         cmpi.w  #4,d0
         bhs.s   .td_nxt
-        lea     esc30_tbl(pc),a2
+        lea     esc30_tbl,a2
         lsl.w   #3,d0
         adda.w  d0,a2
 .td_e3: move.b  (a2)+,d2
@@ -50,7 +50,7 @@ dun_text_decode:
         cmpi.w  #29,d4
         bne.s   .td_nor
         moveq   #0,d4
-        lea     esc29_tbl(pc),a2
+        lea     esc29_tbl,a2
         move.b  (a2,d0.w),d2
         beq.s   .td_nxt
         tst.w   d1
@@ -234,15 +234,67 @@ dun_text_encode:
         movem.l (sp)+,d1-d5/a0-a2
         rts
 
+; CSB copies retain the seed, map size, level count, entrance, head
+; capacity and all 11 descriptors. Only text and DB counts can grow.
+; a0 = file, d0.l = length. Returns Z on a complete matching layout.
+csb_layout:
+        movem.l d0-d5/a0-a3,-(sp)
+        cmpi.l  #CSB_FILE_LEN,d0
+        blo.s   .bad
+        cmpi.l  #ED_MAX_DUN_SZ,d0
+        bhi.s   .bad
+        move.l  d0,d5
+        moveq   #0,d0
+        moveq   #0,d1
+        moveq   #5,d2
+        bsr.s   .hash
+        addq.l  #2,a0
+        moveq   #3,d2
+        bsr.s   .hash
+        movea.l a0,a1
+        lea     32(a0),a0
+        move.w  #175,d2
+        bsr.s   .hash
+        cmpi.l  #$3ede36e3,d0
+        bne.s   .bad
+        lea     .minimum(pc),a2
+        lea     db_rec_sizes,a3
+        moveq   #15,d2
+        moveq   #0,d3
+        move.w  -6(a1),d3
+        cmpi.w  #333,d3
+        blo.s   .bad
+        add.l   d3,d3
+        addi.l  #CSB_FILE_LEN-666,d3
+.count: move.w  (a1)+,d4
+        sub.w   (a2)+,d4
+        bcs.s   .bad
+        move.b  (a3)+,d1
+        mulu.w  d1,d4
+        add.l   d4,d3
+        dbf     d2,.count
+        cmp.l   d3,d5
+        bra.s   .out
+.bad:   moveq   #-1,d0
+.out:   movem.l (sp)+,d0-d5/a0-a3
+        rts
+.hash:  rol.l   #5,d0
+        move.b  (a0)+,d1
+        add.l   d1,d0
+        dbf     d2,.hash
+        rts
+.minimum: dc.w 122,324,42,1018,153,97,61,5,46,14,224,0,0,0,0,0
+
 ; ---- Clear Editor Workspace ----
 dun_clear_all:
         movem.l d0/a0,-(sp)
+        clr.w   ed_terrain
         lea     ed_tiles,a0
         move.w  #(ED_MAX_LVLS*1024/4)-1,d0
 .dca_t: clr.l   (a0)+
         dbf     d0,.dca_t
         lea     ed_ents,a0
-        move.w  #(ED_MAX_ENTS*ED_ENT_SZ/4)-1,d0
+        move.w  #(ED_BIG_ENTS*ED_ENT_SZ/4)-1,d0
 .dca_e: clr.l   (a0)+
         dbf     d0,.dca_e
         lea     ed_texts,a0
@@ -258,6 +310,18 @@ dun_clear_all:
 
 ; Allocate entity slot -> d0.w (idx) or -1, a0 = ptr
 alloc_ent:
+        ; The imported terrain index is append-only. No O(n^2) free-slot scan.
+        tst.w   ed_terrain
+        beq.s   .standard
+        move.w  dio_ent_hi,d0
+        cmpi.w  #ED_BIG_ENTS,d0
+        bhs.s   .full
+        lea     ed_ents,a0
+        move.w  d0,d1
+        mulu.w  #ED_ENT_SZ,d1
+        adda.l  d1,a0
+        bra.s   .ae_ok
+.standard:
         lea     ed_ents,a0
         moveq   #0,d0
 .ae_lp: tst.b   ENT_USED(a0)
@@ -266,7 +330,7 @@ alloc_ent:
         addq.w  #1,d0
         cmpi.w  #ED_MAX_ENTS,d0
         blt.s   .ae_lp
-        moveq   #-1,d0
+.full:  moveq   #-1,d0
         rts
 .ae_ok: movem.l d0/a0,-(sp)
         moveq   #(ED_ENT_SZ/4)-1,d1
@@ -310,6 +374,17 @@ dun_load_buf:
         move.l  d0,dio_file_len
         bsr     dun_clear_all
 
+        move.l  dio_file_len,d0
+        movea.l a6,a0
+        bsr     csb_layout
+        bne.s   .ordinary
+        move.w  #1,ed_terrain
+        lea     cs_seen,a0
+        move.w  #4095,d0
+.reset: clr.l   (a0)+
+        dbf     d0,.reset
+        clr.w   cs_heads
+.ordinary:
         ; Parse 44-byte header
         move.w  (a6),ed_seed
         move.w  2(a6),dio_map_sz
@@ -343,6 +418,27 @@ dun_load_buf:
         moveq   #15,d0
 .dl_dc: move.w  (a0)+,(a1)+
         dbf     d0,.dl_dc
+
+        ; The compiler only emits imported records. Never authorize a
+        ; partial workspace, even when the dropped chains are off screen.
+        tst.w   ed_terrain
+        bne.s   .packed
+        cmpi.w  #ED_MAX_TXTS,dio_db_cnt+4
+        bhi.w   .dl_limit
+.packed:
+        lea     dio_db_cnt,a0
+        moveq   #15,d0
+.dl_count:
+        move.w  (a0)+,d1
+        cmpi.w  #ED_MAX_ENTS,d1
+        bhi.w   .dl_limit
+        add.w   d1,dio_ent_cnt
+        tst.w   ed_terrain
+        bne.s   .count_next
+        cmpi.w  #ED_MAX_ENTS,dio_ent_cnt
+        bhi.w   .dl_limit
+.count_next:
+        dbf     d0,.dl_count
 
         ; Parse LEVEL_DESCS (16 B each)
         lea     44(a6),a0
@@ -508,16 +604,24 @@ dun_load_buf:
         add.w   d2,d0
         add.w   d0,d0
         move.w  (a0,d0.w),dio_ci        ; cur obj_list index for col
+        tst.w   ed_terrain
+        beq.s   .column
+        move.w  cs_heads,d0
+        cmp.w   dio_ci,d0
+        bne.w   .dl_err
+.column:
         moveq   #0,d3                   ; y
 .dl_cy: cmp.w   d5,d3
-        bge.s   .dl_cx_nxt
+        bge.w   .dl_cx_nxt
         move.w  d2,d0
         mulu.w  d5,d0
         add.w   d3,d0
         move.b  (a5,d0.w),d1            ; raw tile byte
         move.b  d1,dio_cur_tb
+        tst.w   ed_terrain
+        bne.s   .raw
         andi.b  #$EF,d1                 ; clear obj bit 4 (recomputed on compile)
-        move.w  d7,d0
+.raw:   move.w  d7,d0
         lsl.w   #8,d0
         lsl.w   #2,d0                   ; lv * 1024
         move.w  d2,-(sp)
@@ -528,12 +632,26 @@ dun_load_buf:
         lea     ed_tiles,a0
         move.b  d1,(a0,d0.w)
 
+        tst.w   ed_terrain
+        beq.s   .no_range
+        mulu.w  #4,d0
+        lea     ed_pip_range,a1
+        adda.l  d0,a1
+        move.w  dio_ent_hi,(a1)
+        clr.w   2(a1)
+.no_range:
         btst    #4,dio_cur_tb
-        beq.s   .dl_cy_nxt
+        beq.w   .dl_cy_nxt
+        move.w  dio_ci,d0
+        cmp.w   dio_obj_wc,d0
+        bhs.w   .dl_err
         movea.l dio_obj_ptr,a0
         move.w  dio_ci,d0
         add.w   d0,d0
-        move.w  (a0,d0.w),d0            ; head OID
+        lea     (a0,d0.w),a0
+        move.l  a0,cs_incoming
+        move.w  (a0),d0                 ; head OID
+        addq.w  #1,cs_heads
         addq.w  #1,dio_ci
         movem.l d2-d7/a4-a6,-(sp)
         move.w  d7,d4                   ; lv
@@ -542,8 +660,17 @@ dun_load_buf:
         move.b  dio_cur_tb,d7
         lsr.b   #5,d7                   ; tile type (0=wall)
         moveq   #0,d3                   ; is_chest_child = 0
+        move.l  a1,-(sp)
         bsr     dl_import_chain
+        movea.l (sp)+,a1
         movem.l (sp)+,d2-d7/a4-a6
+        bcs.w   .dl_err
+        tst.w   ed_terrain
+        beq.s   .dl_cy_nxt
+        move.w  dio_ent_hi,d0
+        sub.w   (a1),d0
+        move.w  d0,2(a1)
+        beq.w   .dl_err
 .dl_cy_nxt:
         addq.w  #1,d3
         bra.w   .dl_cy
@@ -560,17 +687,27 @@ dun_load_buf:
         lea     ed_ents,a3
         moveq   #0,d7                   ; parent idx
 .dc_lp: cmp.w   dio_ent_hi,d7
-        bge.s   .dl_ok
+        bge.w   .dl_ok
         tst.b   ENT_USED(a3)
         beq.s   .dc_nxt
-        cmpi.b  #9,ENT_DB(a3)
+        tst.w   ed_terrain
+        beq.s   .chest
+        cmpi.b  #4,ENT_DB(a3)
+        beq.s   .contents
+.chest: cmpi.b  #9,ENT_DB(a3)
         bne.s   .dc_nxt
+.contents:
         move.w  ENT_W2(a3),d0           ; head OID inside chest
         cmpi.w  #$FFFE,d0
         beq.s   .dc_nxt
         cmpi.w  #$FFFF,d0
         beq.s   .dc_nxt
         movem.l d7/a3,-(sp)
+        move.w  d7,d1
+        lsl.w   #2,d1
+        lea     cs_rows,a0
+        move.l  (a0,d1.w),cs_incoming
+        addq.l  #2,cs_incoming
         move.w  d7,dio_parent_idx
         moveq   #0,d4
         move.b  ENT_LVL(a3),d4
@@ -582,12 +719,43 @@ dun_load_buf:
         moveq   #1,d3                   ; is_chest_child = 1
         bsr     dl_import_chain
         movem.l (sp)+,d7/a3
+        bcs.w   .dl_err
 .dc_nxt:
         adda.w  #ED_ENT_SZ,a3
         addq.w  #1,d7
-        bra.s   .dc_lp
+        bra.w   .dc_lp
 
-.dl_ok: moveq   #0,d0
+.dl_limit:
+        moveq   #-2,d0
+        bra.s   .dl_return
+.dl_ok: tst.w   ed_terrain
+        beq.s   .regular_count
+        move.w  cs_heads,d0
+        add.w   d0,d0
+        movea.l dio_obj_ptr,a0
+        adda.w  d0,a0
+.spare: cmpa.l  dio_txt_ptr,a0
+        bhs.s   .start
+        cmpi.w  #$ffff,(a0)+
+        bne.s   .dl_err
+        bra.s   .spare
+.start:
+        ; Display the real new-adventure start, not the MINI.DAT entrance.
+        ; The packed header remains untouched.
+        move.w  #22,ed_start_x
+        move.w  #18,ed_start_y
+        move.w  #2,ed_start_dir
+        moveq   #0,d0
+        bra.s   .dl_return
+.regular_count:
+        move.w  dio_ent_cnt,d0
+        cmp.w   dio_ent_hi,d0
+        bne.s   .dl_err
+        move.w  dio_db_cnt+4,d0
+        cmp.w   dio_txt_cnt,d0
+        bne.s   .dl_err
+        moveq   #0,d0
+.dl_return:
         movem.l (sp)+,d1-d7/a0-a6
         rts
 .dl_err:
@@ -600,7 +768,7 @@ dun_load_buf:
 dl_import_chain:
         move.w  #64,dio_guard
 .ic_lp: subq.w  #1,dio_guard
-        ble.w   .ic_out
+        ble.w   .ic_fail
         cmpi.w  #$FFFE,d0
         beq.w   .ic_out
         cmpi.w  #$FFFF,d0
@@ -640,9 +808,53 @@ dl_import_chain:
         move.l  a0,dio_new_ptr
         movem.l (sp)+,d1-d7/a2
         tst.w   dio_new_ent
-        bmi.w   .ic_out
+        bmi.w   .ic_fail
         movea.l dio_new_ptr,a0
-        move.b  d4,ENT_LVL(a0)
+        tst.w   ed_terrain
+        beq.w   .plain
+        move.w  d1,d0
+        andi.w  #$3fff,d0
+        lea     cs_seen,a1
+        tst.b   (a1,d0.w)
+        bne.w   .ic_fail
+        st      (a1,d0.w)
+        move.w  dio_new_ent,d0
+        lsl.w   #2,d0
+        lea     cs_rows,a1
+        move.l  a2,(a1,d0.w)
+        lea     cs_links,a1
+        move.l  cs_incoming,(a1,d0.w)
+        move.l  a2,cs_incoming
+        cmpi.w  #4,d2
+        bne.s   .scroll
+        ; A floor can only display the species in its graphics list.
+        movea.l dio_tail_ptr,a1
+        move.w  dio_n_mon,d0
+        move.l  d1,-(sp)
+        move.b  4(a2),d1
+        bra.s   .test_mon
+.mon:   cmp.b   (a1)+,d1
+        beq.s   .allowed
+.test_mon:
+        dbf     d0,.mon
+        addq.l  #4,sp
+        bra.w   .ic_fail
+.allowed:
+        move.l  (sp)+,d1
+.scroll:
+        cmpi.w  #7,d2
+        bne.s   .text
+        move.w  2(a2),d0
+        andi.w  #1023,d0
+        cmp.w   dio_db_cnt+4,d0
+        bhs.w   .ic_fail
+.text:  cmpi.w  #2,d2
+        bne.s   .plain
+        move.w  2(a2),d0
+        lsr.w   #3,d0
+        cmp.w   dio_txt_wc,d0
+        bhs.w   .ic_fail
+.plain: move.b  d4,ENT_LVL(a0)
         move.b  d5,ENT_X(a0)
         move.b  d6,ENT_Y(a0)
         move.b  d2,ENT_DB(a0)
@@ -698,13 +910,16 @@ dl_import_chain:
         bra.w   .ic_nxt
 .ic_d2: cmpi.w  #2,d2                   ; DB2 Wall Text -> decode ASCII into ed_texts
         bne.s   .ic_d3
+        ; Only cache as many previews as fit. CSB saves packed DB2.
+        cmpi.w  #ED_MAX_TXTS,dio_txt_cnt
+        bhs.w   .ic_nxt
         movem.l d2-d7/a0,-(sp)
         bsr     alloc_txt
         move.w  d0,dio_tmp_ti
         move.l  a1,dio_tmp_tp
         movem.l (sp)+,d2-d7/a0
         tst.w   dio_tmp_ti
-        bmi.w   .ic_nxt
+        bmi.w   .ic_fail
         move.w  dio_tmp_ti,ENT_TXT_IDX(a0)
         movem.l d0-d7/a0-a1,-(sp)
         move.w  ENT_W2(a0),d0
@@ -748,12 +963,22 @@ dl_import_chain:
         bra.w   .ic_lp
 .ic_pop_out:
         addq.l  #2,sp
+.ic_fail:
+        ori.b   #1,ccr
+        rts
 .ic_out:
+        andi.b  #$fe,ccr
         rts
 
 ; ---- Validate current Editor Dungeon ----
 ; dun_validate() -> d0.w (0=OK, >0=err code), a0=status message
 dun_validate:
+        tst.w   ed_terrain
+        beq.s   .normal
+        lea     s_csb_valid(pc),a0
+        moveq   #0,d0
+        rts
+.normal:
         movem.l d1-d7/a1-a3,-(sp)
         move.w  ed_n_lvl,d0
         beq.w   .dv_nlvl
@@ -915,48 +1140,96 @@ dun_validate:
         bhi.s   .dv_sz_err
 
         moveq   #0,d0
-        lea     s_val_ok(pc),a0
+        lea     s_val_ok,a0
         movem.l (sp)+,d1-d7/a1-a3
         rts
 .dv_nlvl:
         moveq   #1,d0
-        lea     s_val_nlvl(pc),a0
+        lea     s_val_nlvl,a0
         movem.l (sp)+,d1-d7/a1-a3
         rts
 .dv_soob:
         moveq   #2,d0
-        lea     s_val_soob(pc),a0
+        lea     s_val_soob,a0
         movem.l (sp)+,d1-d7/a1-a3
         rts
 .dv_swalk:
         moveq   #3,d0
-        lea     s_val_swalk(pc),a0
+        lea     s_val_swalk,a0
         movem.l (sp)+,d1-d7/a1-a3
         rts
 .dv_st_err:
         moveq   #4,d0
-        lea     s_val_stairs(pc),a0
+        lea     s_val_stairs,a0
         movem.l (sp)+,d1-d7/a1-a3
         rts
 .dv_mir_err:
         moveq   #5,d0
-        lea     s_val_mir(pc),a0
+        lea     s_val_mir,a0
         movem.l (sp)+,d1-d7/a1-a3
         rts
 .dv_cmp_err:
         moveq   #6,d0
-        lea     s_val_cmp(pc),a0
+        lea     s_val_cmp,a0
         movem.l (sp)+,d1-d7/a1-a3
         rts
 .dv_sz_err:
         moveq   #7,d0
-        lea     s_val_sz(pc),a0
+        lea     s_val_sz,a0
         movem.l (sp)+,d1-d7/a1-a3
         rts
 
 ; ---- Auto-Compile Editor Workspace -> Pure Atari ST v1.2 .DUN Binary ----
 ; dun_compile_buf(a0=out_buf) -> d0.l = byte length or <0 on error
+; In terrain mode ed_io_buf retains the exact imported image. Only
+; write editable tiles, never regenerate order-sensitive CSB records.
+csb_store_tiles:
+        movem.l d1-d7/a0-a4,-(sp)
+        movea.l dio_descs_ptr,a1
+        lea     ed_tiles,a2
+        moveq   #0,d7
+.level: movea.l dio_map_ptr,a3
+        adda.w  (a1),a3
+        lea     ed_w,a0
+        moveq   #0,d4
+        move.b  (a0,d7.w),d4
+        subq.w  #1,d4
+        lea     ed_h,a0
+        moveq   #0,d5
+        move.b  (a0,d7.w),d5
+        subq.w  #1,d5
+        movea.l a2,a4
+.col:   move.w  d5,d3
+        movea.l a4,a0
+.row:   move.b  (a0)+,d0
+        cmp.b   (a3),d0
+        beq.s   .same
+        move.b  (a3),d1
+        or.b    d0,d1
+        andi.b  #$DF,d1
+        bne.s   .invalid
+        move.b  d0,(a3)
+.same:  addq.l  #1,a3
+        dbf     d3,.row
+        lea     32(a4),a4
+        dbf     d4,.col
+        lea     1024(a2),a2
+        lea     16(a1),a1
+        addq.w  #1,d7
+        cmp.w   ed_n_lvl,d7
+        blt.s   .level
+        move.l  dio_file_len,d0
+        bra.s   .done
+.invalid:
+        moveq   #-1,d0
+.done:  movem.l (sp)+,d1-d7/a0-a4
+        rts
+s_csb_valid: dc.b "CSB  PACKED OBJECT LINKS CHECKED",0
+        even
+
 dun_compile_buf:
+        tst.w   ed_terrain
+        bne.w   csb_store_tiles
         movem.l d1-d7/a0-a6,-(sp)
         movea.l a0,a6                   ; out base
 
@@ -1606,7 +1879,7 @@ dun_new_template:
         bsr     alloc_txt
         movea.l (sp)+,a0
         move.w  d0,ENT_TXT_IDX(a0)
-        lea     s_tmpl_sign(pc),a0
+        lea     s_tmpl_sign,a0
         bsr     copy_cstr
         ; Torch at (2,3)
         bsr     alloc_ent
@@ -1615,10 +1888,10 @@ dun_new_template:
         move.b  #5,ENT_DB(a0)
         move.w  #$3C02,ENT_W2(a0)       ; torch, 15 charges
         ; Set default name
-        lea     s_tmpl_name(pc),a0
+        lea     s_tmpl_name,a0
         lea     ed_cur_name,a1
         bsr     copy_cstr
-        lea     s_tmpl_path(pc),a0
+        lea     s_tmpl_path,a0
         lea     ed_cur_path,a1
         bsr     copy_cstr
         move.b  #1,ed_has_path

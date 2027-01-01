@@ -34,16 +34,29 @@ si_xor_block:
 ; save_imp_run(d0.b=write_file_flag, d1.b=keep_gear_flag) -> d0.l (0=OK, <0=err)
 ; On OK: fills imp_n_ch, imp_n_items, imp_name_buf; writes FILES\DMIMPORT.TMP if d0.b != 0.
 save_imp_run:
+        lea     s_dmgame_path,a0
+; a0 = complete GEMDOS path. The CSB selector uses the same native save
+; format as the campaign picker, but can select a Prison or DM slot.
+save_imp_path:
+        clr.b   si_preview
+        bra.s   si_open
+; Read-only campaign browser stops once the native importer has validated
+; the party block. Do not touch import settings or walk inventory links.
+save_summary_path:
+        st      si_preview
+si_open:
         movem.l d1-d7/a0-a6,-(sp)
+        tst.b   si_preview
+        bne.s   .read
         move.b  d0,si_do_write
         move.b  d1,si_keep_gear
         clr.w   imp_n_ch
         clr.w   imp_n_items
         clr.b   imp_name_buf
 
-        ; Open & read FILES\DMGAME.DAT into ed_io_buf
+.read:  ; Open selected save into ed_io_buf
         clr.w   -(sp)
-        pea     s_dmgame_path(pc)
+        pea     (a0)
         move.w  #$3D,-(sp)              ; Fopen
         trap    #1
         addq.l  #8,sp
@@ -142,6 +155,8 @@ save_imp_run:
         bsr     si_dec_blk
         bne.w   .si_bad
         move.l  a3,si_champs_ptr
+        tst.b   si_preview
+        bne.w   .si_ok
 
         ; Block 3: q3 (n_q * 10 B)
         moveq   #0,d4
@@ -317,7 +332,7 @@ save_imp_run:
         move.l  a5,d4
         sub.l   a0,d4                   ; byte count
         clr.w   -(sp)
-        pea     s_dmimp_path(pc)
+        pea     s_dmimp_path
         move.w  #$3C,-(sp)              ; Fcreate
         trap    #1
         addq.l  #8,sp
@@ -393,6 +408,7 @@ si_n_ch:        ds.w    1
 si_n_q:         ds.w    1
 si_n_timers:    ds.w    1
 si_n_items:     ds.w    1
+si_preview:     ds.w    1
 si_do_write:    ds.b    1
 si_keep_gear:   ds.b    1
         even

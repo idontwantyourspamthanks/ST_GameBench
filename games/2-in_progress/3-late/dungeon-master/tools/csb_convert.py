@@ -19,6 +19,7 @@ from pathlib import Path
 GAME_DIR = Path(__file__).resolve().parent.parent
 sys.path.insert(0, str(GAME_DIR / "tools"))
 
+import csb_graphics
 import dm_dungeon_lib as dml  # noqa: E402
 
 CSB_ST_D1 = (
@@ -167,6 +168,14 @@ def compact_dungeon(dun: dml.Dungeon) -> tuple[dml.Dungeon, dict[str, int]]:
                 else:
                     nxt = 0xFFFE
             struct.pack_into(">H", rec, 0, remap_oid(nxt))
+            if db_i == 7:
+                # DB7 is not a container. Its low ten bits index DB2,
+                # with the scroll's open bit immediately above them.
+                word, = struct.unpack_from(">H", rec, 2)
+                idx = word & 0x3FF
+                if idx not in remap[2]:
+                    raise ValueError(f"Scroll references absent text {idx}")
+                struct.pack_into(">H", rec, 2, (word & 0xFC00) | remap[2][idx])
             if db_i in (4, 9):
                 c_oid, = struct.unpack_from(">H", rec, 2)
                 while c_oid not in (0xFFFE, 0xFFFF):
@@ -227,6 +236,8 @@ def validate_dun_bytes(raw: bytes, label: str) -> dml.Dungeon:
                 td, ti = (nxt >> 10) & 0xF, nxt & 0x3FF
                 if td >= 11 or ti >= len(dun.dbs[td]):
                     bad += 1
+            if db_i == 7 and (int.from_bytes(r[2:4], "big") & 1023) >= len(dun.dbs[2]):
+                bad += 1
             if db_i in (4, 9):
                 co, = struct.unpack_from(">H", r, 2)
                 if co not in (0xFFFE, 0xFFFF):
@@ -250,7 +261,7 @@ def build_csb_prison_bytes(d1_path: Path = CSB_ST_D1) -> bytes:
     return dec
 
 
-def _parse_mirror_champ(text: str, portrait_rgb: tuple[int, int, int]) -> bytearray:
+def _parse_mirror_champ(text: str, portrait: bytes) -> bytearray:
     """Build an exact 800-byte ($320) DM v1.2 champion struct from CSB mirror text."""
     lines = text.split("\n")
     name = lines[0][:7].encode("ascii", "replace")
@@ -299,37 +310,12 @@ def _parse_mirror_champ(text: str, portrait_rgb: tuple[int, int, int]) -> bytear
         struct.pack_into(">I", ch, 0x5E + s * 6, xp[s])
     for si in range(30):
         struct.pack_into(">H", ch, 0xD4 + si * 2, 0xFFFF)
-    # Draw crisp stylized 32x29 4bpp bust portrait at +$150 (16 B/row * 29 rows = 464 B)
-    bg, tunic, skin = portrait_rgb
-    for y in range(29):
-        row_pix = []
-        for x in range(32):
-            dx = x - 16
-            if (dx * dx) / 49.0 + ((y - 11) * (y - 11)) / 64.0 <= 1.0:
-                col = skin
-            elif y >= 19 and abs(dx) <= 10 + (y - 19) // 2:
-                col = tunic
-            else:
-                col = bg
-            # Subtle border
-            if x in (0, 31) or y in (0, 28):
-                col = 1
-            row_pix.append(col)
-        for grp in range(2):
-            p0 = p1 = p2 = p3 = 0
-            for b in range(16):
-                c = row_pix[grp * 16 + b]
-                bit = 15 - b
-                if c & 1: p0 |= 1 << bit
-                if c & 2: p1 |= 1 << bit
-                if c & 4: p2 |= 1 << bit
-                if c & 8: p3 |= 1 << bit
-            struct.pack_into(">HHHH", ch, 0x150 + y * 16 + grp * 8, p0, p1, p2, p3)
+    ch[0x150:] = portrait
     return ch
 
 
 def build_csb_starter_party_bytes(d1_path: Path = CSB_ST_D1) -> bytes:
-    """Build FILES/CSBPARTY.IMP ('DMIP') with 4 veteran CSB Prison champions + gear."""
+    """Build FILES/CSBPARTY.IMP ('DMIP') with 4 unequipped CSB Prison champions."""
     pris = build_csb_prison_bytes(d1_path)
     dp = dml.Dungeon.parse(pris)
     mirror_texts = []
@@ -341,25 +327,15 @@ def build_csb_starter_party_bytes(d1_path: Path = CSB_ST_D1) -> bytes:
                 mirror_texts.append(t)
         if len(mirror_texts) == 4:
             break
-    pal = [(0, 4, 12), (0, 6, 12), (0, 11, 12), (0, 9, 12)]
-    champs = [_parse_mirror_champ(t, pal[i]) for i, t in enumerate(mirror_texts)]
-    # Starter gear (matches map_newgame_hook 12 B table: ci, slot, db, flags, rec8)
-    # slot 1 = right hand, DB5 weapon (type byte at +0 of payload: Torch=2 w/ charges<<2)
-    items = [
-        (0, 1, 5, 0, struct.pack(">H6x", (dml.DB5_TORCH & 0x7F) | (15 << 10))),   # Torch (15 charges)
-        (0, 0, 5, 0, struct.pack(">H6x", dml.DB5_SWORD & 0x7F)),                  # Sword
-        (1, 1, 5, 0, struct.pack(">H6x", dml.DB5_AXE & 0x7F)),                    # Axe
-        (2, 1, 5, 0, struct.pack(">H6x", dml.DB5_DAGGER & 0x7F)),                 # Dagger
-        (3, 1, 5, 0, struct.pack(">H6x", (dml.DB5_TORCH & 0x7F) | (15 << 10))),   # Torch
-        (0, 2, 10, 0, struct.pack(">H6x", (dml.DB10_WATERSKIN & 0x7F) | 0x80)),   # Waterskin
-        (1, 2, 10, 0, struct.pack(">H6x", (dml.DB10_BREAD & 0x7F) | 0x80)),       # Bread
-    ]
-    out = bytearray(struct.pack(">4sHHHH", b"DMIP", len(champs), 1, len(items), 0))
-    for ch in champs:
-        out.extend(ch)
-    for ci, si, db, fl, rec8 in items:
-        out.extend(struct.pack(">BBBB", ci, si, db, fl) + rec8)
-    return bytes(out)
+    # Prison DB2 entries 0..3 face DB3 mirrors at (3,1), (1,3),
+    # (5,3), (3,5) respectively, with portrait IDs 0,1,2,3.
+    sheet = csb_graphics.records(extract_st_file_s0(d1_path, "GRAPHICS.DAT"))[26]
+    if [t.splitlines()[0] for t in mirror_texts] != ["AIRWING", "AROC", "TALON", "LETA"]:
+        raise ValueError("Unexpected Prison mirror order")
+    champs = [_parse_mirror_champ(t, csb_graphics.portrait(sheet, i))
+              for i, t in enumerate(mirror_texts)]
+    # The Utility Disk strips all carried items when making a new adventure.
+    return struct.pack(">4sHHHH", b"DMIP", len(champs), 0, 0, 0) + b"".join(champs)
 
 
 def build_csb_main_bytes(d2_path: Path = CSB_ST_D2) -> bytes:
@@ -410,12 +386,17 @@ def main() -> None:
     if args.build_csb_pack or args.input is None:
         out_dir = GAME_DIR / "build" / "hd" / "FILES" / "CUSTOM"
         out_dir.mkdir(parents=True, exist_ok=True)
+        # Check both destinations before touching either bundled dungeon.
         pris = build_csb_prison_bytes()
+        main_csb = build_csb_main_bytes()
+        for name, data in (("CSBPRIS.DUN", pris), ("CSB.DUN", main_csb)):
+            target = out_dir / name
+            if target.exists() and target.read_bytes() != data:
+                ap.error(f"Keeping modified {target}. Move it aside before regenerating.")
         (out_dir / "CSBPRIS.DUN").write_bytes(pris)
         dp = dml.Dungeon.parse(pris)
         print(f"Built {out_dir / 'CSBPRIS.DUN'}: {len(pris):,} B ({len(dp.descs)} lvl, start=({dp.start_x},{dp.start_y},{dp.start_dir}))")
 
-        main_csb = build_csb_main_bytes()
         (out_dir / "CSB.DUN").write_bytes(main_csb)
         dm = dml.Dungeon.parse(main_csb)
         print(f"Built {out_dir / 'CSB.DUN'}: {len(main_csb):,} B ({len(dm.descs)} lvl, start=({dm.start_x},{dm.start_y},{dm.start_dir}), DBs={[len(x) for x in dm.dbs[:11]]})")

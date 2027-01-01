@@ -8,7 +8,7 @@ Tests (all sound=True):
        - Press Esc -> returns to Pre-Door Title Selector
        - Select 2. CHAOS STRIKES BACK -> Authentic CSB Door -> door_csb_ste.png
        - Click PRISON (276, 52) -> live CSBPRIS.DUN (0, 9, 0), 2 levels, 0 champs
-       - Fresh boot -> 2. CSB -> click CHAOS (276, 117) -> live CSB.DUN (0, 0, 22), 11 levels, 4 champs
+       - Fresh boot -> 2. CSB -> click CHAOS (276, 117) -> live CSB.DUN (4, 22, 18), 11 levels, 4 champs
        - Fresh boot -> 3. CUSTOM CAMPAIGN -> Campaign Picker -> title_to_campaign_ste.png
          -> Enter (CRYPT.DUN) -> DM Door w/ CRYPT.DUN tag -> door_dm_crypt_ste.png -> live (0, 2, 2)
   2. Cross-machine Title -> DM Door -> Esc -> Title -> CSB Door smoke test:
@@ -182,7 +182,7 @@ def test_ste_full_journey(td: Path) -> None:
     finally:
         h.close()
 
-    # 1b: Fresh boot -> 2. CHAOS STRIKES BACK -> CHAOS -> live CSB.DUN (0, 0, 22), 11 levels, 4 champs
+    # 1b: Fresh boot -> 2. CHAOS STRIKES BACK -> CHAOS -> live CSB.DUN (4, 22, 18), 11 levels, 4 champs
     hd2 = td / "hd_ste_2"
     shutil.copytree(BUILD_HD, hd2)
     h2 = Hatari(game_dir=hd2, snapshot=None, machine="ste", memsize_kb=1024, sound=True,
@@ -199,7 +199,7 @@ def test_ste_full_journey(td: Path) -> None:
         n_lvl = vab.read_bytes(h2, hdr_ptr + 4, 1)[0]
         h2.shot(DUMP_DIR / "door_csb_chaos_ste.png")
         print(f"  [6] CSB CHAOS live: pos={pos_c} n_lvl={n_lvl} n_ch={n_ch}", flush=True)
-        assert pos_c == (0, 0, 22) and n_lvl == 11 and n_ch == 4, f"CHAOS mismatch: {pos_c} lvl={n_lvl} ch={n_ch}"
+        assert pos_c == (4, 22, 18) and n_lvl == 11 and n_ch == 4, f"CHAOS mismatch: {pos_c} lvl={n_lvl} ch={n_ch}"
     finally:
         h2.close()
 

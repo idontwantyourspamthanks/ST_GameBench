@@ -60,7 +60,7 @@ Each game folder has its own `README.md` explaining **why** the patch was made, 
 
 | Game | Summary |
 |---|---|
-| [**Dungeon Master**](games/2-in_progress/3-late/dungeon-master/README.md) | v2.0: automap, `DMEDIT.PRG` editor, directional stereo DMA audio, CSB campaign pack, multi-slot saves, `WASD+Q/E` & Blitter 3D speedup |
+| [**Dungeon Master**](games/2-in_progress/3-late/dungeon-master/README.md) | v2.0 in progress: live automap with an explored-floor overview, compass and searchable named pins with editable notes, `DMEDIT.PRG` editor with illustrated tools and object inspector, keyboard stack selection, recent objects, canvas duplication, side-by-side backup recovery, campaign previews and named slots with location maps and party summaries, visual CSB target selection and eight-step CSB undo, directional stereo DMA audio, CSB campaign and party transfer, multi-slot saves, `WASD+Q/E` & Blitter 3D speedup |
 | [**Flood 030**](games/2-in_progress/3-late/flood-030/README.md) | v0.7: dedicated 68030 edition targeting Atari TT030 and Falcon 030 |
 | [**Gods**](games/2-in_progress/3-late/gods/README.md) | All 4 Copylock traps fixed, 25 fps STE hardware scrolling & Blitter sprites, Amiga Nation 12 & SFX DMA audio |
 | [**Mad Professor Mariarti**](games/2-in_progress/3-late/mad-professor-mariarti/README.md) | v1.1: relocatable GEMDOS STE/Mega STE/Falcon enhancement with plain ST fallback |

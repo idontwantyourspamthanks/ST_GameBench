@@ -11,10 +11,12 @@
 
 ED_MAX_LVLS     equ     14
 ED_MAX_DIM      equ     32
-ED_MAX_ENTS     equ     1024
+ED_MAX_ENTS     equ     1024            ; ordinary rebuilding compiler
+ED_BIG_ENTS     equ     4096            ; CSB packed workspace
+CSB_FILE_LEN    equ     29199
 ED_ENT_SZ       equ     32
 ED_MAX_TXTS     equ     128
-ED_TXT_SZ       equ     96
+ED_TXT_SZ       equ     112
 ED_IO_SZ        equ     49152
 ED_MAX_DUN_SZ   equ     34000
 
@@ -113,7 +115,7 @@ dmedit_main:
 
         ; Runtime 68020+ check (safe on 68000)
         moveq   #2,d0
-        lea     cpu_tbl(pc),a0
+        lea     cpu_tbl,a0
         dc.w    $3030,$0200             ; move.w (a0,d0.w*2),d0
         move.b  d0,cpu_is_020
 
@@ -171,7 +173,8 @@ dmedit_main:
         trap    #14
         lea     12(sp),sp
 .set_pal:
-        pea     ed_palette(pc)
+        jsr     pal_prepare_tiles
+        pea     ed_palette
         move.w  #6,-(sp)                ; Setpalette
         trap    #14
         addq.l  #6,sp
@@ -502,13 +505,23 @@ fmt_u32_dec:
         section text
         include "save_imp.s"
         section text
+        include "campaign.s"
+        section text
         include "launcher.s"
         section text
         include "title_menu.s"
         section text
+        include "csb_objects.s"
+        section text
         include "ed_tools.s"
         section text
+        include "overview.s"
+        include "preview.s"
         include "ed_ui.s"
+        section text
+        include "recent.s"
+        section text
+        include "palette.s"
 
 ; ============================================================================
 ; Initialized Data
@@ -517,13 +530,12 @@ fmt_u32_dec:
         even
 cpu_tbl:
         dc.w    0,0,1,1
-ed_palette:
-        dc.w    $0653,$0542,$0210,$0321,$0432,$0764,$0742,$0520
-        dc.w    $0111,$0445,$0667,$0047,$0067,$0710,$0760,$0776
 db_rec_sizes:
         dc.b    4,6,4,8,16,4,4,4,4,8,4,0,0,0,8,4
         even
         include "../patches/dmmap_assets.inc"
+        even
+pal_groups: include "objects.inc"
 
 ; ============================================================================
 ; BSS Workspace (~150 KB static — zero heap fragmentation!)
@@ -611,7 +623,12 @@ eu_status:      ds.b    64
 ; Large aligned pools
 ed_screen_raw:  ds.b    32256
 ed_tiles:       ds.b    ED_MAX_LVLS*1024
-ed_ents:        ds.b    ED_MAX_ENTS*ED_ENT_SZ
+ed_ents:        ds.b    ED_BIG_ENTS*ED_ENT_SZ
 ed_texts:       ds.b    ED_MAX_TXTS*ED_TXT_SZ
 ed_io_buf:      ds.b    ED_IO_SZ
         even
+
+        even
+ed_terrain:     ds.w    1
+ed_pip_range:   ds.l    ED_MAX_LVLS*1024 ; entity index/count per immutable chain
+csb_probe:      ds.b    ED_MAX_DUN_SZ+1

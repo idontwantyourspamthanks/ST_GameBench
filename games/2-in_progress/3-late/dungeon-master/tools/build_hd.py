@@ -3,7 +3,7 @@
 
 Pipeline:
   1. Copy originals/DMHAGA/ -> build/hd/
-  2. Assemble patches/dmmap.s -> build/hd/FILES/DMMAP.BIN (<= 24 KB)
+  2. Assemble patches/dmmap.s -> build/hd/FILES/DMMAP.BIN (24 KiB resident plus temporary installer)
   3. Apply shared tools/haga_68030.py fixes:
        - D15RF.FIC & D15RH.FIC 68030-clean exception vectors
        - HAGA 68030 PMMU bypass + force_81k (keeps 4MB+ 68000 & 68030 out of $0B2000+)
@@ -20,6 +20,7 @@ import shutil
 import struct
 import subprocess
 import sys
+import hashlib
 import tempfile
 from pathlib import Path
 
@@ -33,7 +34,7 @@ UNPACKED_RUNME = GAME_DIR / "work" / "unpacked" / "runme_unpacked.tos"
 sys.path.insert(0, str(BENCH_DIR / "tools"))
 import haga_68030  # noqa: E402
 
-MAX_DMMAP_SIZE = 24 * 1024  # $0BE000..$0C3FFF (above DMLA's DMGAME.DAT buffer)
+MAX_DMMAP_SIZE = 0xC6A00 - 0xBE000  # installer tail borrows the empty exploration and wall bitmaps
 
 
 def parse_tos_relocs(raw: bytes) -> tuple[int, list[int]]:
@@ -359,9 +360,9 @@ load_dmmap:
         move.w  d0,d7
         bmi.w   .ld_done
 
-        ; Fread(d7, 24576, $000BE000)
+        ; The installer returns to resident code before clearing the borrowed bitmaps.
         pea     $000BE000.l
-        move.l  #24576,-(sp)
+        move.l  #($000C6A00-$000BE000),-(sp)
         move.w  d7,-(sp)
         move.w  #$3F,-(sp)
         trap    #1
@@ -392,6 +393,51 @@ load_dmmap:
         trap    #1
         addq.l  #4,sp
 .ld_no_cfg:
+        ; Optional DMN1 campaign labels. The 88 bytes between the config
+        ; and BLT_3D_SAVE are reserved for this read-only entrance cache.
+        lea     ld_names_default(pc),a0
+        cmpi.l  #'DMCC',$000BDED0.l
+        bne.s   .names_open
+        lea     $000BDF04.l,a0
+        lea     $000B2000.l,a1          ; idle automap screen as path scratch
+        moveq   #47,d0
+.names_stem:
+        move.b  (a0)+,d1
+        beq.s   .names_done
+        move.b  d1,(a1)+
+        cmpi.b  #'.',d1
+        beq.s   .names_ext
+        dbf     d0,.names_stem
+        bra.s   .names_done
+.names_ext:
+        move.b  #'N',(a1)+
+        move.b  #'A',(a1)+
+        move.b  #'M',(a1)+
+        clr.b   (a1)
+        lea     $000B2000.l,a0
+.names_open:
+        clr.w   -(sp)
+        pea     (a0)
+        move.w  #$3d,-(sp)
+        trap    #1
+        addq.l  #8,sp
+        move.w  d0,d7
+        bmi.s   .names_done
+        pea     $000BDF80.l
+        move.l  #88,-(sp)
+        move.w  d7,-(sp)
+        move.w  #$3f,-(sp)
+        trap    #1
+        lea     12(sp),sp
+        cmpi.l  #88,d0
+        beq.s   .names_close
+        clr.l   $000BDF80.l
+.names_close:
+        move.w  d7,-(sp)
+        move.w  #$3e,-(sp)
+        trap    #1
+        addq.l  #4,sp
+.names_done:
 
         ; Detect _SND (bit 1 = DMA sound) & _VDO ($00030000 = Falcon 030) via cookie jar
         clr.w   $000BDFE2.l             ; AUDIO_MODE_SAVE = 0 (YM2149)
@@ -519,6 +565,8 @@ ld_cputbl:
         dc.w    0,0,1,1
 ld_dmmap_name:
         dc.b    "DMMAP.BIN",0
+ld_names_default:
+        dc.b    "DMGAME.NAM",0
 ld_cfg_name:
         dc.b    "DMACTIVE.CFG",0
 ld_sfx_name:
@@ -589,15 +637,25 @@ def patch_dmla(dmla_path: Path) -> None:
     print(f"Patched {dmla_path}: +$01E0 -> jsr $000BE000.l")
 
 
-def main() -> None:
-    # 1. Clean copy from pristine originals/DMHAGA (never modify originals/)
-    if BUILD_HD.exists():
-        shutil.rmtree(BUILD_HD)
-    BUILD_HD.mkdir(parents=True, exist_ok=True)
-    shutil.copytree(ORIG_DIR, BUILD_HD, dirs_exist_ok=True)
+def build(build_hd: Path, previews: Path) -> None:
+    # Refresh program files only. The launcher also uses this as its writable
+    # drive, so deleting the tree here would destroy saves and editor projects.
+    def install_template(name: str, data: bytes) -> None:
+        path = custom_dir / name
+        if not path.exists():
+            path.write_bytes(data)
+        elif (name == "CSB.DUN" and hashlib.sha256(path.read_bytes()).hexdigest()
+              == "8190c18b6c9280242d1a825b29d13fb0c60d8d5cac39510fb5a880d543b942e3"):
+            # Only migrate the exact old bundled image with stale scroll IDs.
+            path.write_bytes(data)
+        elif path.read_bytes() != data:
+            print(f"Keeping existing {path} (differs from bundled template)")
+
+    build_hd.mkdir(parents=True, exist_ok=True)
+    shutil.copytree(ORIG_DIR, build_hd, dirs_exist_ok=True)
 
     # 2. Assemble DMMAP.BIN
-    dmmap_out = BUILD_HD / "FILES" / "DMMAP.BIN"
+    dmmap_out = build_hd / "FILES" / "DMMAP.BIN"
     subprocess.run(
         [
             "vasmm68k_mot", "-Fbin", "-m68000", "-quiet",
@@ -612,8 +670,8 @@ def main() -> None:
     print(f"Assembled {dmmap_out}: {dmmap_sz:,} B (max {MAX_DMMAP_SIZE:,} B)")
 
     # 3. Apply shared 68030 + 4MB HAGA fixes
-    haga_68030.patch_d15_fic(BUILD_HD / "FILES")
-    haga_path = BUILD_HD / "HAGA"
+    haga_68030.patch_d15_fic(build_hd / "FILES")
+    haga_path = build_hd / "HAGA"
     hb = bytearray(haga_path.read_bytes())
     edits = haga_68030.patch_haga_pmmu_bypass(hb, force_81k=True)
     edits.extend(haga_68030.patch_haga_nofade())
@@ -628,59 +686,73 @@ def main() -> None:
     print(f"Patched {haga_path} ({len(edits)} edits: PMMU bypass + force_81k + nofade)")
 
     # 4. Patch RUNME.TOS (unpacked + Falcon ST-Low + DMMAP.BIN loader)
-    patch_runme(BUILD_HD / "RUNME.TOS")
+    patch_runme(build_hd / "RUNME.TOS")
 
     # 5. Patch DMLA+$01E0 -> jsr $000BE000.l
-    patch_dmla(BUILD_HD / "FILES" / "DMLA")
+    patch_dmla(build_hd / "FILES" / "DMLA")
 
     # 6. Assemble standalone DMEDIT.PRG ("Dungeon Architect" launcher + editor)
     editor_dir = GAME_DIR / "editor"
     dmedit_src = editor_dir / "dmedit.s"
     if dmedit_src.is_file():
-        dmedit_out = BUILD_HD / "DMEDIT.PRG"
+        sys.path.insert(0, str(editor_dir))
+        from illustrations import build_cards
+        previews.mkdir(exist_ok=True, parents=True)
+        build_cards(build_hd / "FILES" / "DRD", previews)
+        dmedit_out = build_hd / "DMEDIT.PRG"
         subprocess.run(
             [
                 "vasmm68k_mot", "-Ftos", "-m68000", "-quiet",
                 f"-I{editor_dir}",
+                f"-I{previews}",
                 "-o", str(dmedit_out),
                 str(dmedit_src),
             ],
             check=True,
         )
         print(f"Assembled {dmedit_out}: {dmedit_out.stat().st_size:,} B")
-    custom_dir = BUILD_HD / "FILES" / "CUSTOM"
+    custom_dir = build_hd / "FILES" / "CUSTOM"
     custom_dir.mkdir(parents=True, exist_ok=True)
     # 7. Auto-populate starter campaigns (CRYPT.DUN, CSBPRIS.DUN, CSB.DUN, CSBPARTY.IMP) & DMSFX.BIN
     sys.path.insert(0, str(GAME_DIR / "tools"))
     import build_campaign_disk  # noqa: E402
     import build_sfx  # noqa: E402
     import csb_convert  # noqa: E402
+    import csb_graphics  # noqa: E402
 
     crypt_bytes = build_campaign_disk.build_crypt_of_ashes()
     crypt_out = custom_dir / "CRYPT.DUN"
-    crypt_out.write_bytes(crypt_bytes)
+    install_template(crypt_out.name, crypt_bytes)
     print(f"Populated {crypt_out}: {len(crypt_bytes):,} B")
 
     if csb_convert.CSB_ST_D1.is_file() and csb_convert.CSB_ST_D2.is_file():
         pris_b = csb_convert.build_csb_prison_bytes()
-        (custom_dir / "CSBPRIS.DUN").write_bytes(pris_b)
+        install_template("CSBPRIS.DUN", pris_b)
         csb_b = csb_convert.build_csb_main_bytes()
-        (custom_dir / "CSB.DUN").write_bytes(csb_b)
+        install_template("CSB.DUN", csb_b)
+        bank = csb_graphics.records(csb_convert.extract_st_file_s0(
+            csb_convert.CSB_ST_D1, "GRAPHICS.DAT"))
+        files = build_hd / "FILES"
+        (files / "CSD").write_bytes(csb_graphics.campaign_archive(
+            (files / "DRD").read_bytes(), bank))
         party_b = csb_convert.build_csb_starter_party_bytes()
-        (BUILD_HD / "FILES" / "CSBPARTY.IMP").write_bytes(party_b)
+        (build_hd / "FILES" / "CSBPARTY.IMP").write_bytes(party_b)
         print(f"Populated CSB pack: CSBPRIS.DUN ({len(pris_b):,} B), CSB.DUN ({len(csb_b):,} B), CSBPARTY.IMP ({len(party_b):,} B)")
 
     if build_sfx.AMIGA_ADF.is_file():
         sfx_b = build_sfx.build_dmsfx_bytes()
-        sfx_out = BUILD_HD / "FILES" / "DMSFX.BIN"
+        sfx_out = build_hd / "FILES" / "DMSFX.BIN"
         sfx_out.write_bytes(sfx_b)
         print(f"Populated {sfx_out}: {len(sfx_b):,} B (21 Amiga DM v3.6 stereo-ready PCM samples)")
 
     # 8. Build pre-door TITLE.PI1 & authentic CSBDOOR.PI1
     import build_title_art  # noqa: E402
+    previews.mkdir(exist_ok=True, parents=True)
+    build_title_art.BUILD_FILES = build_hd / "FILES"
+    build_title_art.DUMP_DIR = previews
     build_title_art.build_all()
-    print("[OK] Built build/hd/")
+    print(f"[OK] Built {build_hd}")
 
 
 if __name__ == "__main__":
-    main()
+    build(BUILD_HD, GAME_DIR / "work" / "dumps")

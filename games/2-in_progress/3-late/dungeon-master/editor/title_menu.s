@@ -175,7 +175,7 @@ title_menu_run:
         beq.s   .act_dm
         cmpi.w  #1,d0
         beq.s   .act_csb
-        bra.s   .act_custom
+        bra.w   .act_custom
 
 .act_dm:
         ; Row 0: Original Dungeon Master -> delete FILES\DMACTIVE.CFG -> DM Door
@@ -187,20 +187,79 @@ title_menu_run:
         rts
 
 .act_csb:
-        ; Row 1: Authentic Chaos Strikes Back Door -> write DMACTIVE.CFG (csb_door=1)
+        ; Offer only saves present on the writable drive. A clean first
+        ; launch keeps the original two-key route to the Prison door.
+        lea     csb_sources(pc),a2
+        lea     csb_rows,a3
+        lea     csb_paths,a4
+        move.l  #s_csb_door,(a3)+
+        moveq   #1,d6
+        moveq   #7,d7
+.scan:  clr.w   -(sp)
+        move.l  (a2),-(sp)
+        move.w  #$3d,-(sp)
+        trap    #1
+        addq.l  #8,sp
+        tst.l   d0
+        bmi.s   .skip
+        move.w  d0,-(sp)
+        move.w  #$3e,-(sp)
+        trap    #1
+        addq.l  #4,sp
+        move.l  (a2),(a4)+
+        move.l  4(a2),(a3)+
+        addq.w  #1,d6
+.skip:  addq.l  #8,a2
+        dbf     d7,.scan
+        moveq   #0,d0
+        cmpi.w  #1,d6
+        beq.w   .csb_write
+        bsr     cursor_restore
+        pea     ed_palette
+        move.w  #6,-(sp)
+        trap    #14
+        addq.l  #6,sp
+        moveq   #0,d0
+        bsr     gfx_clear
+        lea     s_csb_help(pc),a0
+        moveq   #34,d0
+        move.w  #170,d1
+        moveq   #2,d2
+        bsr     gfx_draw_str
+        lea     s_csb_choose(pc),a0
+.choose:
+        lea     csb_rows,a1
+        move.w  d6,d0
+        bsr     modal_pick_list
+        tst.w   d0
+        bmi.w   title_menu_run
+        beq.w   .csb_write
+        subq.w  #1,d0
+        lsl.w   #2,d0
+        lea     csb_paths,a0
+        movea.l (a0,d0.w),a0
+        moveq   #1,d0
+        moveq   #0,d1                   ; new adventure strips equipment
+        bsr     save_imp_path
+        lea     s_csb_bad(pc),a0
+        tst.l   d0
+        bmi.s   .choose
+        moveq   #1,d0
+.csb_write:
         lea     s_csb_dun_cfg(pc),a0
         lea     s_csb_sav_cfg(pc),a1
         lea     s_csb_map_cfg(pc),a2
-        moveq   #0,d0                   ; imp=0 (CSBPARTY.IMP auto-loaded on CHAOS)
-        moveq   #1,d1                   ; gear=1
-        moveq   #1,d2                   ; csb_door_mode=1
+        moveq   #0,d1
+        moveq   #1,d2
         bsr     write_dmactive_cfg_ex
+        tst.l   d0
+        bmi.w   title_menu_run
         move.w  #MODE_LAUNCH_DM,app_mode
         rts
 
 .act_custom:
         ; Row 2: Custom Campaign Picker (existing Launcher UI)
-        pea     ed_palette(pc)
+        pea     ed_palette
         move.w  #6,-(sp)                ; restore parchment palette
         trap    #14
         addq.l  #6,sp
@@ -401,3 +460,33 @@ title_sel:      ds.w    1
 title_has_pi1:  ds.b    1
 title_want_quit: ds.b   1
         even
+
+        section data
+        even
+csb_sources:
+        dc.l    s_pr1,s_pr1_label,s_pr2,s_pr2_label,s_pr3,s_pr3_label,s_pr4,s_pr4_label
+        dc.l    s_dmgame_path,s_dm1_label,s_dm2,s_dm2_label,s_dm3,s_dm3_label,s_dm4,s_dm4_label
+s_csb_help:   dc.b "CHOOSE PARTY THEN CHAOS AT THE DOOR. ESC BACK",0
+s_csb_choose: dc.b "NEW ADVENTURE / NO GEAR",0
+s_csb_bad:    dc.b "SAVE UNAVAILABLE - TRY AGAIN",0
+s_csb_door:   dc.b "0 PRISON / RESUME / QUICK",0
+s_pr1: dc.b "FILES\CUSTOM\CSBPRIS.SAV",0
+s_pr1_label: dc.b "1 IMPORT PRISON SLOT 1",0
+s_dm1_label: dc.b "5 IMPORT DM SLOT 1",0
+s_pr2: dc.b "FILES\CUSTOM\CSBPRIS2.SAV",0
+s_dm2: dc.b "FILES\DMGAME2.DAT",0
+s_pr2_label: dc.b "2 IMPORT PRISON SLOT 2",0
+s_dm2_label: dc.b "6 IMPORT DM SLOT 2",0
+s_pr3: dc.b "FILES\CUSTOM\CSBPRIS3.SAV",0
+s_dm3: dc.b "FILES\DMGAME3.DAT",0
+s_pr3_label: dc.b "3 IMPORT PRISON SLOT 3",0
+s_dm3_label: dc.b "7 IMPORT DM SLOT 3",0
+s_pr4: dc.b "FILES\CUSTOM\CSBPRIS4.SAV",0
+s_dm4: dc.b "FILES\DMGAME4.DAT",0
+s_pr4_label: dc.b "4 IMPORT PRISON SLOT 4",0
+s_dm4_label: dc.b "8 IMPORT DM SLOT 4",0
+
+        section bss
+        even
+csb_rows:  ds.l  9
+csb_paths: ds.l  8

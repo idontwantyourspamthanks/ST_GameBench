@@ -362,13 +362,15 @@ def test_csb_campaigns(td: Path) -> None:
             assert n_ch == expect_champs, f"{name}: expected {expect_champs} champs, got {n_ch}"
             if name == "CSB":
                 assert n_lvl == 11, f"CSB expected 11 levels, got {n_lvl}"
-                assert p == (0, 0, 22, 2), f"CSB expected (0,0,22,2), got {p}"
-                # Take a step forward in CSB.DUN & open automap to prove zero crash
-                h.keypress(0x11)
-                time.sleep(0.6)
-                h.keypress(0x32)  # M -> automap
-                time.sleep(2.0)
-                h.shot(DUMP_DIR / "v2_csb_map_ste.png")
+                assert p == (4, 22, 18, 2), f"Wrong CSB adventure start: {p}"
+                assert vab.read_u16(h, a4 - 0x2BAE) == 5
+                h.keypress(0x32)
+                time.sleep(2)
+                image_path = DUMP_DIR / "v2_csb_map_ste.png"
+                h.shot(image_path)
+                from PIL import Image
+                with Image.open(image_path) as image:
+                    assert image.convert("RGB").getpixel((200, 100))[0] > 140, "Map failed to open"
                 h.keypress(0x32)
             else:
                 assert n_lvl == 2 and p == (0, 9, 0, 2), f"CSBPRIS mismatch: n_lvl={n_lvl} p={p}"
