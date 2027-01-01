@@ -1579,44 +1579,53 @@ def main() -> None:
                         break
                     time.sleep(0.03)
                 assert saw_eknife, "Black Roper did not throw knife (WP_ACTIVE=3, WP_TYPE=4)!"
-                # Defeat slot 0 -> verify delayed Black Mohawk Abobo boss spawns + Boss Theme Song 3!
+                # Defeat slot 0 -> verify delayed Black Mohawk Abobo boss spawns naturally & walks onscreen!
                 write_w(h, e_addr, 0)
-                time.sleep(0.45)
+                if p1_state_sym is not None:
+                    write_w(h, base_delta + p1_state_sym, 0)
+                if p1_z_sym is not None:
+                    write_w(h, base_delta + p1_z_sym, 0)
+                if p1_invuln_sym is not None:
+                    write_w(h, base_delta + p1_invuln_sym, 120)
+                if p1_hp_sym is not None:
+                    write_w(h, base_delta + p1_hp_sym, 100)
+                write_w(h, base_delta + p1_x_sym, 1020)
+                write_w(h, base_delta + p1_y_sym, 216)
+                boss_slot = -1
+                boss_x = -1
+                boss_y = -1
+                t_boss = time.monotonic() + 1.5
+                while time.monotonic() < t_boss:
+                    for i in range(4):
+                        ea = e_addr + i * 48
+                        act = struct.unpack(">H", dump_bytes(h, ea, 2, wait=0.04))[0]
+                        etp = struct.unpack(">H", dump_bytes(h, ea + 2, 2, wait=0.04))[0]
+                        if act and etp == 5:
+                            ex = struct.unpack(">H", dump_bytes(h, ea + 4, 2, wait=0.04))[0]
+                            ey = struct.unpack(">H", dump_bytes(h, ea + 6, 2, wait=0.04))[0]
+                            boss_slot = i
+                            boss_x = ex
+                            boss_y = ey
+                            if ex < 1260:
+                                break
+                    if boss_slot >= 0 and boss_x < 1260:
+                        break
+                    time.sleep(0.05)
                 if game_paused_sym is not None:
                     write_w(h, base_delta + game_paused_sym, 1)
-                # Clear any flying knife and restore Billy cleanly so 07d shows the courtyard boss lineup!
+                # Clear any flying knife cleanly so 07d shows the courtyard boss lineup!
                 wraw2 = dump_bytes(h, base_delta + weapons_sym, 64, wait=0.05)
                 if len(wraw2) == 64:
                     ws2 = struct.unpack(">32h", wraw2)
                     for slot in range(4):
                         if ws2[slot * 8] != 0 and ws2[slot * 8 + 1] == 4:
                             write_w(h, base_delta + weapons_sym + slot * 16, 0)
-                if p1_state_sym is not None:
-                    write_w(h, base_delta + p1_state_sym, 0)
-                if p1_z_sym is not None:
-                    write_w(h, base_delta + p1_z_sym, 0)
-                if p1_invuln_sym is not None:
-                    write_w(h, base_delta + p1_invuln_sym, 0)
-                if p1_hp_sym is not None:
-                    write_w(h, base_delta + p1_hp_sym, 100)
-                write_w(h, base_delta + p1_x_sym, 1020)
-                write_w(h, base_delta + p1_y_sym, 216)
                 w4_pend_after = struct.unpack(">H", dump_bytes(h, base_delta + w4_boss_pending_sym, 2, wait=0.08))[0]
-                boss_slot = -1
-                for i in range(4):
-                    ea = e_addr + i * 48
-                    act = struct.unpack(">H", dump_bytes(h, ea, 2, wait=0.06))[0]
-                    etp = struct.unpack(">H", dump_bytes(h, ea + 2, 2, wait=0.06))[0]
-                    if act and etp == 5:
-                        boss_slot = i
-                        write_w(h, ea + 4, 1140)
-                        write_w(h, ea + 6, 218)
-                        write_w(h, ea + 20, 1)
-                        break
-                assert w4_pend_after == 0, f"Expected w4_boss_pending cleared after 1 grunt defeated, got {w4_pend_after}"
-                assert boss_slot >= 0, "Expected ETYPE_ABOBO_BLK(5) to spawn as delayed Wave 4 boss!"
                 if game_paused_sym is not None:
                     write_w(h, base_delta + game_paused_sym, 0)
+                assert w4_pend_after == 0, f"Expected w4_boss_pending cleared after 1 grunt defeated, got {w4_pend_after}"
+                assert boss_slot >= 0, "Expected ETYPE_ABOBO_BLK(5) to spawn as delayed Wave 4 boss!"
+                assert boss_x < 1260, f"Expected Black Abobo to walk onscreen naturally (<1260), got x={boss_x} y={boss_y}!"
                 time.sleep(0.18)
                 s_w4 = read_dbg(h, dbg_addr, wait=0.08)
                 h.shot(str(OUT / "07d_wave4_black_abobo.png"))

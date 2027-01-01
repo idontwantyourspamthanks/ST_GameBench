@@ -560,3 +560,65 @@ col3d_writeback_enemy:
 .cwe_nl:
         clr.w   EN_ON_LEDGE(a0)
         rts
+
+; Check if any solid walkable floor exists underneath (X, Y_depth) with
+; pit_z_min < PR_Z1 <= Z_abs (lets walking AI avoid deadly pit voids while
+; still stepping off elevated blocks/girders onto lower solid decks).
+; In:  d0.w = X, d1.w = Y_depth, d2.w = Z_abs, a4 = hdr
+; Out: d0.w = 1 if safe floor underneath, 0 if deadly pit void
+; Preserves: d1-d7/a0-a4
+col3d_floor_below:
+        movem.l d1-d4/a0-a2,-(a7)
+        move.w  d0,d3                   ; d3 = X
+        asr.w   #7,d0                   ; bucket = X >> 7
+        bpl.s   .cfb_b0
+        moveq   #0,d0
+.cfb_b0:
+        move.w  8(a4),d4                ; num_buckets
+        subq.w  #1,d4
+        cmp.w   d4,d0
+        ble.s   .cfb_b1
+        move.w  d4,d0
+.cfb_b1:
+        lsl.w   #2,d0
+        movea.l 4(a4),a1                ; bucket_tbl
+        movea.l (a1,d0.w),a1            ; bucket word list
+        movea.l 0(a4),a0                ; prism_base
+.cfb_lp:
+        move.w  (a1)+,d0
+        bmi.s   .cfb_no
+        lea     (a0,d0.w),a2
+        btst.b  #0,PR_FACES(a2)         ; walkable top face?
+        beq.s   .cfb_lp
+        cmpi.b  #15,PR_TYPE(a2)         ; ignore top-of-ladder strip
+        beq.s   .cfb_lp
+        move.w  PR_Z1(a2),d4
+        cmp.w   12(a4),d4               ; PR_Z1 > pit_z_min?
+        ble.s   .cfb_lp
+        cmp.w   d2,d4                   ; PR_Z1 <= Z_abs?
+        bgt.s   .cfb_lp
+        cmp.w   PR_Y0(a2),d1            ; Y_depth in [Y0, Y1)?
+        blt.s   .cfb_lp
+        cmp.w   PR_Y1(a2),d1
+        bge.s   .cfb_lp
+        move.w  d3,d0                   ; compute sheared X_s at Y_depth
+        move.b  PR_SH(a2),d4
+        beq.s   .cfb_sh0
+        cmpi.b  #1,d4
+        bne.s   .cfb_sh2
+        add.w   d1,d0                   ; sh=1: X + Y_depth
+        bra.s   .cfb_sh2
+.cfb_sh0:
+        sub.w   d1,d0                   ; sh=0: X - Y_depth
+.cfb_sh2:
+        cmp.w   PR_X0S(a2),d0
+        blt.s   .cfb_lp
+        cmp.w   PR_X1S(a2),d0
+        bge.s   .cfb_lp
+        moveq   #1,d0
+        bra.s   .cfb_ret
+.cfb_no:
+        moveq   #0,d0
+.cfb_ret:
+        movem.l (a7)+,d1-d4/a0-a2
+        rts

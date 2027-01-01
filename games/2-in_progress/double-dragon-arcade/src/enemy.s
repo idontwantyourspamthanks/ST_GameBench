@@ -43,6 +43,10 @@ enemy_spawn:
         move.w  #-1,(a1,d1.w)
         lea     en_target,a1
         clr.w   (a1,d1.w)
+        lea     en_elev,a1
+        clr.w   (a1,d1.w)
+        lea     en_prev_y,a1
+        clr.w   (a1,d1.w)
         movem.l (a7)+,d1/a1
         move.w  d0,EN_TYPE(a0)
         move.w  d1,EN_X(a0)
@@ -68,14 +72,6 @@ enemy_spawn:
         addi.w  #90,d4
         move.w  d4,EN_AI_TIMER(a0)
         clr.w   EN_ON_LEDGE(a0)
-        movem.l d4/a1,-(a7)
-        move.w  d3,d4
-        add.w   d4,d4
-        lea     en_elev,a1
-        clr.w   (a1,d4.w)
-        lea     en_prev_y,a1
-        clr.w   (a1,d4.w)
-        movem.l (a7)+,d4/a1
         ; Give Linda a whip ONLY if no whip is currently held by Billy/Jimmy or on the ground!
         cmpi.w  #ETYPE_LINDA,d0
         bne.s   .es_hp
@@ -281,15 +277,13 @@ wave_update:
 
 .sp_w4: ; WAVE 4 — Authentic Courtyard ($659C + $6592 + delayed $6488 Black Abobo Boss!)
         move.w  #ETYPE_ROPER_BLK,d0
-        move.w  cam_x(pc),d1
-        addi.w  #332,d1
+        move.w  #1264,d1                ; spawn inside valid M1 courtyard prism [1024, 1280)!
         move.w  #216,d2
         moveq   #0,d3
         bsr.w   enemy_spawn
         move.w  #WPN_KNIFE,enemies+EN_WEAPON ; Black Roper enters courtyard carrying a throwable knife!
         move.w  #ETYPE_WILLIAMS,d0
-        move.w  cam_x(pc),d1
-        addi.w  #360,d1
+        move.w  #1272,d1
         move.w  #196,d2
         moveq   #1,d3
         bsr.w   enemy_spawn
@@ -324,8 +318,7 @@ wave_update:
         moveq   #SFX_BOSS_SHOUT,d0
         bsr.w   audio_play_sfx_idx
         move.w  #ETYPE_ABOBO_BLK,d0
-        move.w  cam_x(pc),d1
-        addi.w  #340,d1
+        move.w  #1272,d1                ; spawn inside valid M1 courtyard prism [1024, 1280)!
         move.w  #216,d2
         moveq   #2,d3
         bsr.w   enemy_spawn
@@ -350,7 +343,7 @@ wave_update:
         rts
 
 wave_cam_locks:    dc.w 160, 440, 560, 960
-m2_wave_cam_locks: dc.w 120, 360, 560, 680
+m2_wave_cam_locks: dc.w 120, 360, 560, 620
 m3_wave_cam_locks: dc.w 120, 460, 800, 1640, 2120, 2560
 
 ; Mission 2 Industrial Factory Wave Director (ROM-authentic 21j-2-3.25 $65b1 + $653d Boss Jeff!)
@@ -380,16 +373,16 @@ wave_update_m2:
         beq.w   .m2_w2
         bra.w   .m2_w3
 
-.m2_w0: ; Wave 0 (Green Fence & Concrete Block): Linda (whip!) + Black Roper + Williams (+1 Williams 2P)
-        move.w  #ETYPE_LINDA,d0
-        move.w  cam_x(pc),d1
-        addi.w  #340,d1
-        move.w  #396,d2
+.m2_w0: ; Wave 0 (21j-2-3.25 $65b1 — ZERO Lindas in Wave 0!): White Roper (Dynamite!) + Black Roper + Williams (+1 Williams 2P)
+        move.w  #ETYPE_ROPER,d0
+        move.w  #282,d1
+        move.w  #420,d2
         moveq   #0,d3
         bsr.w   enemy_spawn
+        move.w  #WPN_DYNAMITE,enemies+EN_WEAPON
         move.w  #ETYPE_ROPER_BLK,d0
         move.w  cam_x(pc),d1
-        addi.w  #360,d1
+        addi.w  #356,d1
         move.w  #412,d2
         moveq   #1,d3
         bsr.w   enemy_spawn
@@ -411,26 +404,27 @@ wave_update_m2:
         bsr.w   enemy_spawn
 .m2w0r: rts
 
-.m2_w1: ; Wave 1 (Red Steel I-Beam Girders -> Middle Deck): Williams (Dynamite!) + Black Roper + Linda (+1 Roper 2P)
-        move.w  #ETYPE_WILLIAMS,d0
+.m2_w1: ; Wave 1 (Red Steel I-Beam Girders -> Middle Deck): Black Roper (Bat!) + White Roper + Williams (Dynamite!) (+1 Roper 2P)
+        move.w  #ETYPE_ROPER_BLK,d0
         move.w  cam_x(pc),d1
         addi.w  #320,d1
         move.w  #314,d2
         moveq   #0,d3
         bsr.w   enemy_spawn
-        move.w  #WPN_DYNAMITE,enemies+EN_WEAPON
-        move.w  #ETYPE_ROPER_BLK,d0
+        move.w  #WPN_BAT,enemies+EN_WEAPON
+        move.w  #ETYPE_ROPER,d0
         move.w  cam_x(pc),d1
         addi.w  #348,d1
         move.w  #338,d2
         moveq   #1,d3
         bsr.w   enemy_spawn
-        move.w  #ETYPE_LINDA,d0
+        move.w  #ETYPE_WILLIAMS,d0
         move.w  cam_x(pc),d1
         subi.w  #20,d1
         move.w  #360,d2
         moveq   #2,d3
         bsr.w   enemy_spawn
+        move.w  #WPN_DYNAMITE,enemies+(2*EN_SIZE)+EN_WEAPON
         tst.w   p1_active
         beq.s   .m2w1r
         tst.w   p2_active
@@ -443,27 +437,27 @@ wave_update_m2:
         bsr.w   enemy_spawn
 .m2w1r: rts
 
-.m2_w2: ; Wave 2 (Middle Deck — Doorway + Conveyor + Pit!): Black Roper from door + Williams (Dynamite!) + Linda
-        move.w  #ETYPE_ROPER_BLK,d0
+.m2_w2: ; Wave 2 (Middle Deck Factory Doorway $5c93/$5304!): Linda (Whip!) from door + White Roper + Williams (Dynamite!)
+        move.w  #ETYPE_LINDA,d0
         move.w  #M2_DOOR_X,d1
         move.w  #M2_DOOR_Y,d2
         moveq   #0,d3
         bsr.w   enemy_spawn
         move.w  #EST_DOOR_EXIT,enemies+EN_STATE
         move.w  #12,enemies+EN_TIMER    ; open doorway immediately on M2!
-        move.w  #ETYPE_WILLIAMS,d0
+        move.w  #ETYPE_ROPER,d0
         move.w  cam_x(pc),d1
         addi.w  #324,d1
         move.w  #318,d2
         moveq   #1,d3
         bsr.w   enemy_spawn
-        move.w  #WPN_DYNAMITE,enemies+EN_SIZE+EN_WEAPON
-        move.w  #ETYPE_LINDA,d0
+        move.w  #ETYPE_WILLIAMS,d0
         move.w  cam_x(pc),d1
         subi.w  #20,d1
         move.w  #332,d2
         moveq   #2,d3
         bsr.w   enemy_spawn
+        move.w  #WPN_DYNAMITE,enemies+(2*EN_SIZE)+EN_WEAPON
         tst.w   p1_active
         beq.s   .m2w2r
         tst.w   p2_active
@@ -1351,19 +1345,29 @@ eu_walk:
         move.w  2(a7),d0
         bra.s   .ew_wb
 .ew_nrv:
-        ; Off-screen walk-in guard: skip walk-off gravity & pit KO until enemy enters [0, map_w_px)!
+        ; Off-screen walk-in guard: skip walk-off gravity & pit KO until enemy enters [0, play_w_px)!
         tst.w   d0
         bmi.s   .ew_gnd
-        cmp.w   map_w_px(pc),d0
+        cmp.w   play_w_px(pc),d0
         bge.s   .ew_gnd
         ; Fell below pit_z_min -> pit KO!
         cmp.w   12(a4),d2
         ble.s   .ew_pko
         tst.w   col3d_grounded
         bne.s   .ew_gnd
-        ; Walked off a ledge with EN_Z==0/EN_VZ==0 -> immediately initiate gravity fall (no air-walking!)
+        ; Walked off a ledge with EN_Z==0/EN_VZ==0:
+        ;   - if a solid floor exists underneath (e.g. block -> street), drop cleanly (no air-walking!)
+        ;   - if deadly pit void underneath (no floor > pit_z_min), revert so walking AI never suicides!
         tst.w   EN_VZ(a0)
         bne.s   .ew_wb
+        tst.w   EN_Z(a0)
+        bne.s   .ew_drop
+        move.w  d0,d3
+        jsr     col3d_floor_below
+        tst.w   d0
+        beq.s   .ew_rev
+        move.w  d3,d0
+.ew_drop:
         move.w  #-1,EN_VZ(a0)
         bra.s   .ew_wb
 .ew_gnd:

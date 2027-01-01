@@ -34,10 +34,10 @@ render_parse_map_hdr:
 .rpm_cy:
         move.w  d2,cam_y_max
 
-        ; Populate dynamic ty_mul_w[0..39] (zero mulu in blit_tile_xy & cleanse_hud_rect!)
+        ; Populate dynamic ty_mul_w[0..55] (zero mulu in blit_tile_xy & cleanse_hud_rect!)
         lea     ty_mul_w,a1
         moveq   #0,d2
-        moveq   #39,d3
+        moveq   #55,d3
 .rpm_mw:
         move.w  d2,(a1)+
         add.w   d0,d2
@@ -81,18 +81,21 @@ render_init_map:
         move.l  save1_ptr(pc),save_ptr+4
         move.l  hud_save0_ptr(pc),hud_save_ptr
         move.l  hud_save1_ptr(pc),hud_save_ptr+4
-        clr.w   back_buf_idx
-        clr.w   flip_pend
-        clr.w   flip_req
-        clr.w   flip_armed
         clr.w   wall_dirty_mask
         clr.w   door_dirty_mask
         clr.w   wall_broken
         clr.w   door_opened
         move.b  #$ff,hud_dirty_flag
 
-        ; Draw initial view (cam_x, cam_y) into BUF1 then BUF0
-        ; so back_buf_idx=0 and back_disp_addr points to BUF0 for initial frame!
+        ; Draw initial view ONLY into the current non-displayed back_buf_idx so
+        ; split_active==3 keeps the previous mission's front buffer frozen on screen!
+        ; Frame 2 sees buf_valid[other]==0 and populates the other buffer automatically.
+        cmpi.w  #3,split_active
+        beq.s   .rim_keep_idx
+        clr.w   back_buf_idx
+        clr.w   flip_pend
+        clr.w   flip_req
+        clr.w   flip_armed
         move.w  cam_x(pc),d2
         move.w  cam_y(pc),d3
         move.w  #1,back_buf_idx
@@ -104,6 +107,12 @@ render_init_map:
         move.l  back_disp_addr(pc),front_disp_addr
         move.b  back_fine_x(pc),front_fine_x
         move.b  back_linewid(pc),front_linewid
+        bra.s   .rim_done
+.rim_keep_idx:
+        move.w  cam_x(pc),d2
+        move.w  cam_y(pc),d3
+        bsr.w   render_update_scroll
+.rim_done:
         movem.l (a7)+,d0-d7/a0-a6
         rts
 
@@ -1755,7 +1764,7 @@ chr_body:
         rts
 
 ty_mul_w:
-        dcb.w 40,0                      ; dynamic ty * map_w_tiles (populated in render_parse_map_hdr)
+        dcb.w 56,0                      ; dynamic ty * map_w_tiles (populated in render_parse_map_hdr)
 ty_mul_2816:
         dc.l 0,2816,5632,8448,11264,14080,16896,19712,22528,25344,28160,30976,33792,36608,39424,42240
 y_mul_176:

@@ -175,6 +175,9 @@ vbl_handler:
         move.b  back_linewid(pc),front_linewid
         eori.w  #1,back_buf_idx
         clr.w   flip_pend
+        cmpi.w  #3,split_active         ; atomic transition from frozen old buffer to new mission!
+        bne.s   .vh_disp
+        move.w  #1,split_active
         bra.s   .vh_disp
 
 .vh_chk_late:
@@ -194,8 +197,12 @@ vbl_handler:
         move.w  #1,flip_armed
 
 .vh_disp:
-        tst.w   split_active
-        beq.s   .vh_title
+        move.w  split_active(pc),d0
+        beq.w   .vh_title
+        cmpi.w  #2,d0
+        beq.s   .vh_black
+        cmpi.w  #3,d0
+        beq.s   .vh_freeze
 
         ; Active playfield: apply matching STE HSCROLL/LINEWID + palette during VBL top border
         move.b  front_fine_x(pc),HW_HSCROLL.w
@@ -216,6 +223,33 @@ vbl_handler:
         move.l  (a0)+,(a1)+
         move.l  (a0)+,(a1)+
         move.l  (a0)+,(a1)+
+        bra.w   .vh_poll
+
+.vh_black:
+        ; Clean black transition during mission streaming (ZERO title screen flick!)
+        clr.b   HW_HSCROLL.w
+        clr.b   HW_LINEWID.w
+        clr.w   split_latched
+        lea     HW_PAL.w,a1
+        moveq   #0,d0
+        move.l  d0,(a1)+
+        move.l  d0,(a1)+
+        move.l  d0,(a1)+
+        move.l  d0,(a1)+
+        move.l  d0,(a1)+
+        move.l  d0,(a1)+
+        move.l  d0,(a1)+
+        move.l  d0,(a1)+
+        bra.s   .vh_poll
+
+.vh_freeze:
+        ; Keep previous front buffer & palette frozen during disk streaming (audio keeps playing!)
+        move.b  front_fine_x(pc),HW_HSCROLL.w
+        move.b  front_linewid(pc),HW_LINEWID.w
+        move.l  #tb_end_active,$120.w   ; keep flip_win_closed accurate for atomic ste_request_flip!
+        move.b  #199,MFP_TBDR.w
+        move.b  #8,MFP_TBCR.w
+        clr.w   split_latched
         bra.s   .vh_poll
 
 .vh_title:

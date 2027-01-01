@@ -408,12 +408,14 @@ def _quantize_tile(tile_rgb: list[list[tuple[int, int, int]]]) -> tuple[int, ...
 
 
 def build_m1_map_and_tiles(rom: eag.MameRom) -> tuple[bytes, bytes, list[list[list[int]]], list[int], int]:
-    """Extract Mission 1 screens [1,2,4] (preset 0) + [6,8] (preset 1), quantize, deduplicate, and build wall/door patches."""
+    """Extract Mission 1 screens [1,2,4] (preset 0) + [6,8] (preset 1) + M2 seam screen 21 (preset 3)."""
     c_left = eag.render_mame_canvas(rom, [1, 2, 4], preset_idx=0)
     c_right = eag.render_mame_canvas(rom, [6, 8], preset_idx=1)
-    canvas = [c_left[y] + c_right[y] for y in range(256)]
-    map_w = len(M1_SCREENS) * 16  # 80 tiles = 1280 px
-    map_h = 16                    # 16 tiles = 256 px
+    sc_m2 = rom.rom1[0x6C36 + 1]  # M2 screen 21 (sc 10: green fence factory entrance)
+    c_m2 = eag.render_mame_canvas(rom, [sc_m2], preset_idx=3)
+    canvas = [c_left[y] + c_right[y] + c_m2[y] for y in range(256)]
+    map_w = (len(M1_SCREENS) + 1) * 16  # 96 tiles = 1536 px (includes 256 px M2 seam)
+    map_h = 16                          # 16 tiles = 256 px
 
     tile_dict: dict[tuple[int, ...], int] = {}
     tiles_2d: list[list[list[int]]] = []
@@ -589,25 +591,33 @@ def _quantize_tile_m2(tile_rgb: list[list[tuple[int, int, int]]]) -> tuple[int, 
 
 
 def build_m2_map_and_tiles(rom: eag.MameRom) -> tuple[bytes, bytes, list[list[list[int]]], list[int], int, int]:
-    """Extract Mission 2 2D screen grid from 21j-1.26 $ea62 (cols 5..8, rows 0..2, preset 3)."""
+    """Extract Mission 2 2D screen grid from 21j-1.26 $ea62 (cols 5..9, rows 0..3) + M3 seam screens 41..43."""
     r1 = rom.rom1
     m2_lut = r1[0x6C36:0x6C42]
-    full = [[(0, 0, 0)] * 1024 for _ in range(768)]
-    for row in range(3):
+    m3_lut = r1[0x6C42:0x6C66]
+    full = [[(0, 0, 0)] * 1280 for _ in range(1024)]
+    for row in range(4):
         base = 0x6A62 + row * 28
-        for col in range(4):
+        for col in range(5):
             v = r1[base + 5 + col]
-            sc = m2_lut[v & 0x1F] if (v & 0xE0) == 0x20 else 0
+            if (v & 0xE0) == 0x20:
+                sc = m2_lut[v & 0x1F]
+                preset = 5 if col >= 3 else 3  # 21j-1.26 $ea28: warm-brown bricks on col 8 (screen 28/29/2a)
+            elif (v & 0xE0) == 0x40:
+                sc = m3_lut[v & 0x1F]
+                preset = 7
+            else:
+                continue
             if sc == 0:
                 continue
-            c = eag.render_mame_canvas(rom, [sc], preset_idx=3)
+            c = eag.render_mame_canvas(rom, [sc], preset_idx=preset)
             for y in range(256):
                 full[row * 256 + y][col * 256 : (col + 1) * 256] = c[y]
 
-    # Crop vertically to playable factory region world_y = 224..768 (1024x544 = 64x34 tiles)
+    # Crop vertically to playable factory + M3 elevator landing seam: world_y = 224..960 (1152x736 = 72x46 tiles)
     y_crop = 224
-    map_w = 64
-    map_h = 34
+    map_w = 72
+    map_h = 46
     tile_dict: dict[tuple[int, ...], int] = {}
     tiles_2d: list[list[list[int]]] = []
     tiles_bin = bytearray()

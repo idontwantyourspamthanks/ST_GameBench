@@ -54,6 +54,9 @@ game_start_intro:
         move.w  #64,p1_x
         move.w  #178,p1_y
         jsr     render_init_map
+        move.w  #1280,play_w_px         ; M1 gameplay width excludes M2 transition screen 21!
+        move.w  #56,play_cam_y_max
+        move.w  #1258,walk_max_x
         jsr     hud_refresh
         bsr.w   intro_queue_sprites
         jsr     render_flush_sprites
@@ -105,7 +108,8 @@ game_enter_mission1_play:
 
 ; Stream & enter Mission 2: Industrial Factory (frees Mission 1 bank via Mfree!)
 game_start_mission2:
-        clr.w   split_active
+        move.w  #3,split_active         ; freeze previous front buffer & palette during disk stream!
+        jsr     ste_wait_vbl
         moveq   #1,d0
         jsr     mission_load
         clr.w   cam_x
@@ -127,8 +131,8 @@ game_start_mission2:
         clr.w   spark_timer
         clr.w   end_timer
         clr.w   clear_tally_done
-        move.w  #340,m2_lift_y
-        move.w  #-1,m2_lift_dir
+        move.w  #368,m2_lift_y          ; bottom-center elevator parked flush with deck lip (Y=336)!
+        clr.w   m2_lift_dir
         bsr.w   enemies_clear_all
         bsr.w   weapons_clear_all
         ; Spawn Mission 2 Factory ground props & dynamite!
@@ -194,6 +198,9 @@ game_start_mission2:
         move.w  #BANNER_MISSION2,banner_type
         move.w  #75,banner_timer
         jsr     render_init_map
+        move.w  #1024,play_w_px         ; M2 gameplay limits exclude M3 elevator seam tiles!
+        move.w  #344,play_cam_y_max
+        move.w  #1002,walk_max_x
         jsr     hud_refresh
         bsr.w   weapons_draw
         bsr.w   player_draw_all
@@ -201,8 +208,7 @@ game_start_mission2:
         jsr     render_draw_banner
         jsr     render_draw_hud_overlay
         bsr.w   update_debug_block
-        move.w  #1,split_active
-        jsr     ste_request_flip
+        jsr     ste_request_flip        ; vbl_handler promotes split_active 3->1 atomically on flip!
         move.w  #1,sim_ticks
         tst.w   audio_ok
         beq.s   .gm2_ret
@@ -213,7 +219,8 @@ game_start_mission2:
 
 ; Stream & enter Mission 3: Woods, Bridge & Cave (frees Mission 2 bank via Mfree!)
 game_start_mission3:
-        clr.w   split_active
+        move.w  #3,split_active         ; freeze previous front buffer & palette during disk stream!
+        jsr     ste_wait_vbl
         moveq   #2,d0
         jsr     mission_load
         clr.w   cam_x
@@ -300,6 +307,9 @@ game_start_mission3:
         move.w  #BANNER_MISSION3,banner_type
         move.w  #75,banner_timer
         jsr     render_init_map
+        move.w  #3072,play_w_px
+        move.w  #168,play_cam_y_max
+        move.w  #3050,walk_max_x
         jsr     hud_refresh
         bsr.w   weapons_draw
         bsr.w   player_draw_all
@@ -307,8 +317,7 @@ game_start_mission3:
         jsr     render_draw_banner
         jsr     render_draw_hud_overlay
         bsr.w   update_debug_block
-        move.w  #1,split_active
-        jsr     ste_request_flip
+        jsr     ste_request_flip        ; vbl_handler promotes split_active 3->1 atomically on flip!
         move.w  #1,sim_ticks
         tst.w   audio_ok
         beq.s   .gm3_ret
@@ -572,24 +581,38 @@ game_run_loop:
         move.b  p1_btn_edge(pc),d1
         or.b    p2_btn_edge(pc),d1
         btst    #BTN_START,d1
-        bne.s   .clear_next
+        bne.w   .clear_next
         btst    #BTN_PUNCH,d1
-        bne.s   .clear_next
+        bne.w   .clear_next
         cmpi.w  #0,cur_mission
         beq.s   .cl_m2t
         cmpi.w  #1,cur_mission
         beq.s   .cl_m3t
         cmpi.w  #350,end_timer
         bge.w   .back_to_title
-        bra.s   .es_nxt
+        bra.w   .es_nxt
 .cl_m2t:
-        cmpi.w  #90,end_timer
+        cmpi.w  #1216,cam_x             ; wait for seamless horizontal scroll onto M2 green fence!
         bge.w   .go_mission2
-        bra.s   .es_nxt
+        cmpi.w  #180,end_timer
+        bge.w   .go_mission2
+        bra.w   .es_nxt
 .cl_m3t:
-        cmpi.w  #90,end_timer
+        cmpi.w  #240,end_timer          ; safety timeout after clear tally
         bge.w   .go_mission3
-        bra.s   .es_nxt
+        cmpi.w  #608,m2_lift_y          ; wait for bottom-center elevator descent to M3 woods floor!
+        blt.w   .es_nxt
+        tst.w   p1_active
+        beq.s   .cl_m3p2
+        cmpi.w  #896,p1_x
+        bge.w   .go_mission3
+        bra.w   .es_nxt
+.cl_m3p2:
+        tst.w   p2_active
+        beq.w   .go_mission3
+        cmpi.w  #912,p2_x
+        bge.w   .go_mission3
+        bra.w   .es_nxt
 .clear_next:
         cmpi.w  #0,cur_mission
         beq.s   .go_mission2
@@ -621,6 +644,15 @@ game_run_loop:
 
         jsr     render_restore_dirty
         jsr     hud_refresh
+        cmpi.w  #1,cur_mission
+        bne.s   .es_nlf
+        move.w  #SPR_M2_LIFT,d0
+        move.w  #836,d1                 ; bottom-center elevator rail (X=828..846, center 837)
+        move.w  m2_lift_y(pc),d2
+        subi.w  #12,d2                  ; sort strictly behind actors standing at m2_lift_y - 8!
+        moveq   #-12,d3                 ; draw_y = (m2_lift_y - 12) - (-12) = m2_lift_y
+        jsr     render_queue_sprite
+.es_nlf:
         bsr.w   weapons_draw
         bsr.w   player_draw_all
         bsr.w   enemies_draw
@@ -886,9 +918,9 @@ game_run_loop:
 .vy2_t: subi.w  #124,d0
         bpl.s   .vy2_p
         moveq   #0,d0
-.vy2_p: cmp.w   cam_y_max(pc),d0
+.vy2_p: cmp.w   play_cam_y_max(pc),d0
         ble.w   .vy_le
-        move.w  cam_y_max(pc),d0
+        move.w  play_cam_y_max(pc),d0
         bra.w   .vy_le
 .vy_m1_cam:
         ; 2P: if either brother is on roof/climbing, frame the higher one; else average both Ys.
@@ -947,9 +979,9 @@ game_run_loop:
         bge.s   .vy_ge0
         moveq   #20,d0
 .vy_ge0:
-        cmp.w   cam_y_max(pc),d0
+        cmp.w   play_cam_y_max(pc),d0
         ble.s   .vy_le
-        move.w  cam_y_max(pc),d0
+        move.w  play_cam_y_max(pc),d0
 .vy_le: move.w  cam_y(pc),d1
         sub.w   d1,d0                   ; diff = target_y - cam_y
         beq.s   .vy_done
@@ -968,9 +1000,24 @@ game_run_loop:
 .vy_done:
 
         ; Advance camera smoothly right when unlocked AND an active player moves right!
-        ; 2P tether: clamp target cam_x <= min(p1_x, p2_x) - 16 so trailing brother stays onscreen!
+        ; Exception: during M2 Wave 3 (Boss Jeff), smoothly pan right to 704 so the full
+        ; conveyor, upper roof, and right yellow elevator shaft are visible!
         tst.w   wave_active
+        beq.s   .cr_free
+        cmpi.w  #1,cur_mission
         bne.w   .sim_nxt
+        cmpi.w  #3,wave_idx
+        bne.w   .sim_nxt
+        move.w  play_w_px(pc),d0
+        subi.w  #PLAY_W,d0
+        sub.w   cam_x(pc),d0
+        ble.w   .sim_nxt
+        cmpi.w  #2,d0
+        ble.s   .cr_w3a
+        moveq   #2,d0
+.cr_w3a: add.w  d0,cam_x
+        bra.w   .sim_nxt
+.cr_free:
         move.w  #-1,d2                  ; lead_x (-1 = nobody pushing right)
         tst.w   p1_active
         beq.s   .cr_p2
@@ -1032,7 +1079,7 @@ game_run_loop:
         ble.s   .cam_lim_w
         move.w  d1,d0
 .cam_lim_w:
-        move.w  map_w_px(pc),d1
+        move.w  play_w_px(pc),d1
         subi.w  #PLAY_W,d1
         cmp.w   d1,d0
         ble.s   .cam_lim_lock
@@ -1042,7 +1089,7 @@ game_run_loop:
         move.w  wave_idx(pc),d1
         cmpi.w  #2,cur_mission
         bne.s   .cl_4
-        cmpi.w  #5,d1
+        cmpi.w  #6,d1
         bge.s   .cam_diff
         add.w   d1,d1
         lea     m3_wave_cam_locks(pc),a0
@@ -1084,19 +1131,12 @@ game_run_loop:
         ; 2. Queue all sprites for this frame BEFORE deciding whether HUD needs redraw
         cmpi.w  #1,cur_mission
         bne.s   .dr_nm2
-        ; Mission 2 animated elevator lift platform on right yellow shaft (x=964, y=176..348)
-        move.w  m2_lift_dir(pc),d0
-        add.w   d0,m2_lift_y
-        cmpi.w  #176,m2_lift_y
-        bgt.s   .m2l_b
-        move.w  #1,m2_lift_dir
-.m2l_b: cmpi.w  #348,m2_lift_y
-        blt.s   .m2l_q
-        move.w  #-1,m2_lift_dir
+        ; Mission 2 bottom-center elevator lift parked flush at X=836, y=m2_lift_y
 .m2l_q: move.w  #SPR_M2_LIFT,d0
-        move.w  #964,d1
+        move.w  #836,d1
         move.w  m2_lift_y(pc),d2
-        moveq   #0,d3
+        subi.w  #12,d2                  ; sort strictly behind actors standing on platform!
+        moveq   #-12,d3                 ; draw_y = (m2_lift_y - 12) - (-12) = m2_lift_y
         jsr     render_queue_sprite
         bra.w   .no_wall
 .dr_nm2:
@@ -1196,31 +1236,317 @@ game_run_loop:
 
 ; Arcade mission-clear exit auto-walk choreography (21j-1.26 $b2bf-$b340)
 clear_autowalk_all:
+        clr.w   p1_invuln               ; never stay blink-hidden during clear exit choreography!
+        clr.w   p2_invuln
+        cmpi.w  #1,cur_mission
+        beq.s   .caw_m2_ctrl
+        tst.w   cur_mission
+        bne.s   .caw_p1
+        ; M1->M2 seamless horizontal scroll right to cam_x=1216 (map_w_px - PLAY_W)
+        cmpi.w  #1216,cam_x
+        bge.s   .caw_p1
+        addq.w  #2,cam_x
+        cmpi.w  #1216,cam_x
+        ble.s   .caw_p1
+        move.w  #1216,cam_x
+.caw_p1:
         tst.w   p1_active
         beq.s   .caw_p2
-        bsr.s   .caw_one
+        bsr.w   .caw_one
 .caw_p2:
         tst.w   p2_active
         beq.s   .caw_ret
         bsr.w   player_swap_ctx
-        bsr.s   .caw_one
+        bsr.w   .caw_one
         bsr.w   player_swap_ctx
 .caw_ret:
         rts
+
+; M2->M3 bottom-center elevator lift transition (arcade $4ee3-$4f35, video 06:23):
+; Phase A: pan cam_x->768, walk to (832,360) [P2 (848,360)]
+; Phase B: descend m2_lift_y 368->608 while scrolling cam_y 196->496 to reveal M3 screen 41
+; Phase C: step south to Y=628, walk right to X=900 while panning cam_x 768->832
+.caw_m2_ctrl:
+        cmpi.w  #608,m2_lift_y
+        bge.w   .cm2_stepoff
+        cmpi.w  #368,m2_lift_y
+        bgt.w   .cm2_ride
+        ; Phase A: pan cam_x toward 768
+        move.w  #768,d0
+        sub.w   cam_x(pc),d0
+        beq.s   .cm2_pan_ok
+        bgt.s   .cm2_pan_r
+        cmpi.w  #-2,d0
+        bge.s   .cm2_pan_l
+        moveq   #-2,d0
+.cm2_pan_l:
+        add.w   d0,cam_x
+        bra.s   .cm2_pan_ok
+.cm2_pan_r:
+        cmpi.w  #2,d0
+        ble.s   .cm2_pan_a
+        moveq   #2,d0
+.cm2_pan_a:
+        add.w   d0,cam_x
+.cm2_pan_ok:
+        ; Walk active players to boarding marks (P1: 832,360 | P2: 848,360)
+        moveq   #1,d2                   ; d2 = all_boarded flag
+        tst.w   p1_active
+        beq.w   .cm2_bp2
+        clr.w   p1_z
+        clr.w   p1_vz
+        cmpi.w  #210,p1_y
+        bge.s   .cm2_p1_ny
+        addq.w  #2,p1_y                 ; drop/walk from upper roof down to middle deck
+        move.w  #PST_WALK,p1_state
+        addq.w  #1,p1_anim
+        moveq   #0,d2
+        bra.w   .cm2_bp2
+.cm2_p1_ny:
+        move.w  #832,d0
+        sub.w   p1_x(pc),d0
+        move.w  #360,d1
+        sub.w   p1_y(pc),d1
+        tst.w   d0
+        bne.s   .cm2_p1_mv
+        tst.w   d1
+        beq.s   .cm2_p1_ok
+.cm2_p1_mv:
+        moveq   #0,d2
+        tst.w   d0
+        beq.s   .cm2_p1_my
+        bgt.s   .cm2_p1_mr
+        move.w  #1,p1_facing
+        cmpi.w  #-2,d0
+        bge.s   .cm2_p1_xa
+        moveq   #-2,d0
+.cm2_p1_xa:
+        add.w   d0,p1_x
+        bra.s   .cm2_p1_my
+.cm2_p1_mr:
+        clr.w   p1_facing
+        cmpi.w  #2,d0
+        ble.s   .cm2_p1_xr
+        moveq   #2,d0
+.cm2_p1_xr:
+        add.w   d0,p1_x
+.cm2_p1_my:
+        tst.w   d1
+        beq.s   .cm2_p1_an
+        bgt.s   .cm2_p1_md
+        cmpi.w  #-2,d1
+        bge.s   .cm2_p1_ya
+        moveq   #-2,d1
+.cm2_p1_ya:
+        add.w   d1,p1_y
+        bra.s   .cm2_p1_an
+.cm2_p1_md:
+        cmpi.w  #2,d1
+        ble.s   .cm2_p1_yd
+        moveq   #2,d1
+.cm2_p1_yd:
+        add.w   d1,p1_y
+.cm2_p1_an:
+        move.w  #PST_WALK,p1_state
+        addq.w  #1,p1_anim
+        bra.w   .cm2_bp2
+.cm2_p1_ok:
+        clr.w   p1_facing
+        move.w  #PST_IDLE,p1_state
+.cm2_bp2:
+        tst.w   p2_active
+        beq.w   .cm2_bchk
+        clr.w   p2_z
+        clr.w   p2_vz
+        cmpi.w  #210,p2_y
+        bge.s   .cm2_p2_ny
+        addq.w  #2,p2_y
+        move.w  #PST_WALK,p2_state
+        addq.w  #1,p2_anim
+        moveq   #0,d2
+        bra.w   .cm2_bchk
+.cm2_p2_ny:
+        move.w  #848,d0
+        sub.w   p2_x(pc),d0
+        move.w  #360,d1
+        sub.w   p2_y(pc),d1
+        tst.w   d0
+        bne.s   .cm2_p2_mv
+        tst.w   d1
+        beq.s   .cm2_p2_ok
+.cm2_p2_mv:
+        moveq   #0,d2
+        tst.w   d0
+        beq.s   .cm2_p2_my
+        bgt.s   .cm2_p2_mr
+        move.w  #1,p2_facing
+        cmpi.w  #-2,d0
+        bge.s   .cm2_p2_xa
+        moveq   #-2,d0
+.cm2_p2_xa:
+        add.w   d0,p2_x
+        bra.s   .cm2_p2_my
+.cm2_p2_mr:
+        clr.w   p2_facing
+        cmpi.w  #2,d0
+        ble.s   .cm2_p2_xr
+        moveq   #2,d0
+.cm2_p2_xr:
+        add.w   d0,p2_x
+.cm2_p2_my:
+        tst.w   d1
+        beq.s   .cm2_p2_an
+        bgt.s   .cm2_p2_md
+        cmpi.w  #-2,d1
+        bge.s   .cm2_p2_ya
+        moveq   #-2,d1
+.cm2_p2_ya:
+        add.w   d1,p2_y
+        bra.s   .cm2_p2_an
+.cm2_p2_md:
+        cmpi.w  #2,d1
+        ble.s   .cm2_p2_yd
+        moveq   #2,d1
+.cm2_p2_yd:
+        add.w   d1,p2_y
+.cm2_p2_an:
+        move.w  #PST_WALK,p2_state
+        addq.w  #1,p2_anim
+        bra.w   .cm2_bchk
+.cm2_p2_ok:
+        clr.w   p2_facing
+        move.w  #PST_IDLE,p2_state
+.cm2_bchk:
+        tst.w   d2
+        beq.w   .cm2_ret
+        ; Everyone boarded! Kick off Phase B descent (m2_lift_y > 368 marks ride active).
+.cm2_ride:
+        cmpi.w  #608,m2_lift_y
+        bge.s   .cm2_r_at
+        addq.w  #2,m2_lift_y
+        cmpi.w  #608,m2_lift_y
+        ble.s   .cm2_r_at
+        move.w  #608,m2_lift_y
+.cm2_r_at:
+        move.w  m2_lift_y(pc),d1
+        subq.w  #8,d1
+        tst.w   p1_active
+        beq.s   .cm2_rp2
+        move.w  #832,p1_x
+        move.w  d1,p1_y
+        clr.w   p1_z
+        clr.w   p1_vz
+        move.w  #PST_IDLE,p1_state
+.cm2_rp2:
+        tst.w   p2_active
+        beq.s   .cm2_rcam
+        move.w  #848,p2_x
+        move.w  d1,p2_y
+        clr.w   p2_z
+        clr.w   p2_vz
+        move.w  #PST_IDLE,p2_state
+.cm2_rcam:
+        ; Scroll cam_y smoothly to follow m2_lift_y - 112 (clamped to [196, 496])
+        move.w  m2_lift_y(pc),d0
+        subi.w  #112,d0
+        cmpi.w  #196,d0
+        bge.s   .cm2_cy0
+        move.w  #196,d0
+.cm2_cy0:
+        cmpi.w  #496,d0
+        ble.s   .cm2_cy1
+        move.w  #496,d0
+.cm2_cy1:
+        sub.w   cam_y(pc),d0
+        beq.s   .cm2_ret
+        bgt.s   .cm2_cyi
+        subq.w  #2,cam_y
+.cm2_ret:
+        rts
+.cm2_cyi:
+        cmpi.w  #3,d0
+        ble.s   .cm2_cya
+        moveq   #3,d0
+.cm2_cya:
+        add.w   d0,cam_y
+        rts
+
+.cm2_stepoff:
+        ; Phase C: step south to M3 woods trail (Y=628), then walk right to X=900 (cam_x -> 832)!
+        cmpi.w  #832,cam_x
+        bge.s   .cm2_so_p1
+        addq.w  #2,cam_x
+        cmpi.w  #832,cam_x
+        ble.s   .cm2_so_p1
+        move.w  #832,cam_x
+.cm2_so_p1:
+        tst.w   p1_active
+        beq.s   .cm2_so_p2
+        cmpi.w  #628,p1_y
+        bge.s   .cm2_so_1x
+        addq.w  #2,p1_y
+        move.w  #PST_WALK,p1_state
+        addq.w  #1,p1_anim
+        bra.s   .cm2_so_p2
+.cm2_so_1x:
+        cmpi.w  #900,p1_x
+        bge.s   .cm2_so_1i
+        clr.w   p1_facing
+        addq.w  #2,p1_x
+        move.w  #PST_WALK,p1_state
+        addq.w  #1,p1_anim
+        bra.s   .cm2_so_p2
+.cm2_so_1i:
+        move.w  #PST_IDLE,p1_state
+.cm2_so_p2:
+        tst.w   p2_active
+        beq.s   .cm2_so_r
+        cmpi.w  #628,p2_y
+        bge.s   .cm2_so_2x
+        addq.w  #2,p2_y
+        move.w  #PST_WALK,p2_state
+        addq.w  #1,p2_anim
+        rts
+.cm2_so_2x:
+        cmpi.w  #916,p2_x
+        bge.s   .cm2_so_2i
+        clr.w   p2_facing
+        addq.w  #2,p2_x
+        move.w  #PST_WALK,p2_state
+        addq.w  #1,p2_anim
+        rts
+.cm2_so_2i:
+        move.w  #PST_IDLE,p2_state
+.cm2_so_r:
+        rts
+
 .caw_one:
         clr.w   p1_z
         clr.w   p1_vz
         cmpi.w  #1,cur_mission
         beq.s   .caw_m2
         cmpi.w  #2,cur_mission
-        beq.s   .caw_m3
-        ; M1: walk right off courtyard toward factory gate
-        move.w  cam_x(pc),d0
-        addi.w  #304,d0
-        cmp.w   p1_x(pc),d0
-        ble.w   .caw_idle
+        beq.w   .caw_m3
+        ; M1: steer toward Y=212 and walk right off courtyard into M2 screen 21 (X->1344)
+        move.w  #212,d0
+        sub.w   p1_y(pc),d0
+        beq.s   .caw_m1x
+        bgt.s   .caw_m1d
+        subq.w  #2,p1_y
+        cmpi.w  #212,p1_y
+        bge.s   .caw_m1x
+        move.w  #212,p1_y
+        bra.s   .caw_m1x
+.caw_m1d:
+        addq.w  #2,p1_y
+        cmpi.w  #212,p1_y
+        ble.s   .caw_m1x
+        move.w  #212,p1_y
+.caw_m1x:
+        cmpi.w  #1344,p1_x
+        bge.w   .caw_idle
         clr.w   p1_facing
-        addq.w  #1,p1_x
+        addq.w  #2,p1_x
         move.w  #PST_WALK,p1_state
         addq.w  #1,p1_anim
         rts

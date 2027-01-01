@@ -220,7 +220,7 @@ def render_m2_mame_canvas() -> list[list[tuple[int, int, int]]]:
             sc = m2_lut[v & 0x1F] if (v & 0xE0) == 0x20 else 0
             if sc == 0:
                 continue
-            c = eag.render_mame_canvas(rom, [sc], preset_idx=3)
+            c = eag.render_mame_canvas(rom, [sc], preset_idx=(5 if col >= 3 else 3))
             for y in range(256):
                 full[row * 256 + y][col * 256 : (col + 1) * 256] = c[y]
     return full[224:768]
@@ -260,7 +260,7 @@ def main() -> None:
         "wave_idx", "wave_active", "p1_x", "p1_y", "p1_z", "p1_hp", "p1_state",
         "p1_weapon", "p1_on_ledge", "p1_elev", "p1_climb_type", "p1_score", "p1_invuln", "p1_lives", "p2_active",
         "p2_x", "p2_y", "p2_hp", "p2_invuln", "weapons", "enemies", "en_elev",
-        "game_paused", "hitstop_frames", "credits", "hud_dirty_flag",
+        "game_paused", "hitstop_frames", "credits", "hud_dirty_flag", "m2_lift_y",
     ]
     for k in req:
         assert k in syms, f"Missing PRG symbol: {k}"
@@ -356,6 +356,24 @@ def main() -> None:
         h.shot(str(shot_01))
         m2_c1 = (f1["cam_x"], f1["cam_y"])
         print(f"M2 FENCE START: cam={m2_c1} p1=({f1['p1_x']},{f1['p1_y']}) fps_idle={fps_idle}")
+
+        # 1a. Verify M2 Wave 0 arcade roster (21j-2-3.25 $65b1: ZERO Lindas in M2!)
+        with paused(h, S):
+            for i in range(4):
+                write_w(h, S("enemies") + i * 48, 0)
+            write_w(h, S("wave_active"), 0)
+            write_w(h, S("wave_idx"), 0)
+            write_w(h, S("cam_x"), 120)
+            write_w(h, S("cam_y"), 344)
+        wait_frames(h, dbg_addr, 4)
+        w0_types = []
+        for i in range(4):
+            if read_w(h, S("enemies") + i * 48 + 0) == 1:
+                w0_types.append(read_w(h, S("enemies") + i * 48 + 2))
+        metrics["m2_wave0_types"] = w0_types
+        print(f"M2 WAVE 0 TYPES: {w0_types}")
+        assert ETYPE_LINDA not in w0_types, f"Misplaced Linda spawned in M2 Wave 0! types={w0_types}"
+        assert ETYPE_ROPER in w0_types and ETYPE_ROPER_BLK in w0_types and ETYPE_WILLIAMS in w0_types, f"Unexpected M2 Wave 0 roster: {w0_types}"
 
         # 1b. Concrete Block Solid Wall, Jump-Up, Start Pit Fall (zero teleport!), & Enemy Start Pit KO
         e0 = S("enemies")
@@ -476,6 +494,40 @@ def main() -> None:
         print(f"M2 ENEMY START PIT: {metrics['m2_enemy_start_pit']}")
         assert e0_spit_act == 0, f"Enemy knocked into M2 start pit did not die! active={e0_spit_act}"
         assert score_after_spit - score_before_spit >= 500, f"Expected >=500 score for pit KO, got {score_after_spit - score_before_spit}"
+
+        # Walking AI start pit non-suicide check: Williams at (200, 516) chasing Billy at (310, 480) stays alive!
+        with paused(h, S):
+            for i in range(4):
+                write_w(h, e0 + i * 48, 0)
+            write_w(h, S("cam_x"), 0)
+            write_w(h, S("cam_y"), 344)
+            write_w(h, S("p1_x"), 310)
+            write_w(h, S("p1_y"), 480)
+            write_w(h, S("p1_z"), 0)
+            write_w(h, S("p1_elev"), 0)
+            write_w(h, S("p1_invuln"), 200)
+            write_w(h, e0 + 0, 1)
+            write_w(h, e0 + 2, ETYPE_WILLIAMS)
+            write_w(h, e0 + 4, 200)
+            write_w(h, e0 + 6, 516)
+            write_w(h, e0 + 8, 0)
+            write_w(h, e0 + 10, 0)
+            write_w(h, e0 + 12, 0)
+            write_w(h, e0 + 14, 64)
+            write_w(h, e0 + 18, 1)   # EST_WALK
+            write_w(h, e0 + 20, 0)   # facing right toward pit & Billy
+            write_w(h, e0 + 28, 200) # cooldown so he keeps walking
+            write_w(h, e0 + 36, 0)
+            write_w(h, e0 + 46, 0)
+            write_w(h, S("en_elev"), 0)
+        time.sleep(1.0)
+        check_tos_crash(h, bd, syms, "step1e2_ai_pit_avoid")
+        ai_pit_act = read_w(h, e0 + 0)
+        ai_pit_x = read_w(h, e0 + 4)
+        ai_pit_y = read_w(h, e0 + 6)
+        metrics["m2_ai_pit_avoid"] = {"en_active": ai_pit_act, "en_x": ai_pit_x, "en_y": ai_pit_y}
+        print(f"M2 AI PIT AVOID: {metrics['m2_ai_pit_avoid']}")
+        assert ai_pit_act == 1, f"Walking AI suicided into M2 start pit! {metrics['m2_ai_pit_avoid']}"
 
         # 1f. Red Girder 1 -> Red Girder 2 solid wall (Z=352 -> Z=372, user's screenshot!)
         with paused(h, S):
@@ -730,10 +782,80 @@ def main() -> None:
         assert e0_hp_after < 72, f"Dynamite AoE did not damage nearby enemy! hp={e0_hp_after}"
         write_w(h, S("hitstop_frames"), 0)
 
+        # 3b. Kickable Crate test (arcade $977e/$c085): standing kick launches crate sliding into enemy!
+        with paused(h, S):
+            for i in range(4):
+                write_w(h, S("enemies") + i * 48, 0)
+                write_w(h, S("weapons") + i * 16, 0)
+            write_w(h, S("wave_active"), 1)
+            write_w(h, S("wave_idx"), 2)
+            write_w(h, S("cam_x"), 560)
+            write_w(h, S("cam_y"), 190)
+            write_w(h, S("p1_x"), 640)
+            write_w(h, S("p1_y"), 324)
+            write_w(h, S("p1_z"), 0)
+            write_w(h, S("p1_facing"), 0)
+            write_w(h, S("p1_weapon"), 0)
+            write_w(h, S("p1_state"), 0)
+            write_w(h, S("p1_timer"), 0)
+            write_w(h, S("p1_invuln"), 200)
+            # Resting crate at (664, 324) and enemy waiting at (728, 324) so slide is polled clearly before impact
+            write_w(h, w0 + 2, 5)           # WPN_CRATE
+            write_w(h, w0 + 4, 664)
+            write_w(h, w0 + 6, 324)
+            write_w(h, w0 + 8, 2)
+            write_w(h, w0 + 10, 0)
+            write_w(h, w0 + 12, 0)
+            write_w(h, w0 + 14, 0)
+            write_w(h, w0 + 0, 1)           # WP_ACTIVE = 1 (resting)
+            write_w(h, e0 + 0, 1)
+            write_w(h, e0 + 2, ETYPE_WILLIAMS)
+            write_w(h, e0 + 4, 728)
+            write_w(h, e0 + 6, 324)
+            write_w(h, e0 + 8, 0)
+            write_w(h, e0 + 14, 64)
+            write_w(h, e0 + 18, 1)
+            write_w(h, e0 + 28, 120)
+            write_w(h, e0 + 46, 0)
+        wait_frames(h, dbg_addr, 2)
+        tap(h, "c", hold=0.05)
+        saw_kick_slide = False
+        crate_x0 = 664
+        crate_x_max = 664
+        crate_end_act = 1
+        dl = time.monotonic() + 1.5
+        while time.monotonic() < dl:
+            raw = dump_bytes(h, w0, 8, wait=0.015)
+            if len(raw) == 8:
+                wa, _, wx, _ = struct.unpack(">HHHH", raw)
+                if wa == 6:
+                    saw_kick_slide = True
+                if wx > crate_x_max:
+                    crate_x_max = wx
+                crate_end_act = wa
+                if saw_kick_slide and wa == 1:
+                    break
+            time.sleep(0.01)
+        check_tos_crash(h, bd, syms, "step3b_kick_crate")
+        e0_hp_kick = read_w(h, e0 + 14)
+        metrics["kick_crate"] = {
+            "saw_slide": saw_kick_slide,
+            "x0": crate_x0,
+            "x_max": crate_x_max,
+            "end_act": crate_end_act,
+            "e0_hp_after": e0_hp_kick,
+        }
+        print(f"M2 KICK CRATE: {metrics['kick_crate']}")
+        assert saw_kick_slide, f"Standing kick did not launch crate (WP_ACTIVE=6)! {metrics['kick_crate']}"
+        assert crate_x_max > crate_x0 + 8, f"Kicked crate did not slide right! {metrics['kick_crate']}"
+        assert crate_end_act == 1, f"Kicked crate did not settle back to rest (WP_ACTIVE=1)! {metrics['kick_crate']}"
+        assert e0_hp_kick < 64, f"Kicked crate did not damage enemy! {metrics['kick_crate']}"
+
         # 4. Conveyor Belt Push (Z=464, PR_TYPE=9) & Pit Hazard Instant KO ($58b2, PR_TYPE=4)!
         with paused(h, S):
             write_w(h, S("wave_active"), 1)
-            write_w(h, S("cam_x"), 680)
+            write_w(h, S("wave_idx"), 2)
+            write_w(h, S("cam_x"), 620)
             write_w(h, S("cam_y"), 190)
             write_w(h, S("p1_x"), 836)
             write_w(h, S("p1_y"), 296)
@@ -741,24 +863,42 @@ def main() -> None:
             write_w(h, S("p1_z"), 0)
             write_w(h, S("p1_state"), 0)
             write_w(h, S("p1_invuln"), 200)
-            # Clear weapons, place enemy at middle deck right pit edge ($58b2 xl=904..952, Y=288..304)!
+            # Clear weapons & other slots, place enemy at middle deck right pit edge ($58b2 xl=904..952, Y=288..304)!
             write_w(h, w0 + 0, 0)
+            for i in range(1, 4):
+                write_w(h, S("enemies") + i * 48, 0)
             write_w(h, e0 + 0, 1)
             write_w(h, e0 + 2, ETYPE_WILLIAMS)
             write_w(h, e0 + 4, 900)
             write_w(h, e0 + 6, 314)
-            write_w(h, e0 + 8, 0)   # clear stale EN_Z from dynamite test!
+            write_w(h, e0 + 8, 0)   # clear stale EN_Z from previous test!
             write_w(h, S("en_elev"), 0)  # re-infer elevation cleanly!
             write_w(h, e0 + 14, 64)
             write_w(h, e0 + 10, 4)  # vx=4 knockback into right pit trigger $58b2!
             write_w(h, e0 + 18, 8)  # EST_KNOCKBACK
             write_w(h, e0 + 12, 4)
+            write_w(h, e0 + 22, 0)  # reset EN_TIMER parity
             write_w(h, e0 + 46, 0)
-        p1_x0 = read_w(h, S("p1_x"))
-        time.sleep(0.9)
+            p1_x0 = read_w(h, S("p1_x"))
+            score_before_pit = read_dbg(h, dbg_addr)["p1_score"]
+        pit_ko_seen = False
+        dl = time.monotonic() + 0.9
+        while time.monotonic() < dl:
+            d_pit = read_dbg(h, dbg_addr, wait=0.04)
+            ea = read_w(h, e0 + 0)
+            etp = read_w(h, e0 + 2)
+            if ea == 0 or etp != ETYPE_WILLIAMS or d_pit["p1_score"] >= score_before_pit + 500:
+                pit_ko_seen = True
+                break
+            time.sleep(0.03)
+        rem = dl - time.monotonic()
+        if rem > 0:
+            time.sleep(rem)
         check_tos_crash(h, bd, syms, "step4_conveyor_pit")
         p1_x1 = read_w(h, S("p1_x"))
         e0_act_pit = read_w(h, e0 + 0)
+        e0_type_pit = read_w(h, e0 + 2)
+        score_after_pit = read_dbg(h, dbg_addr)["p1_score"]
         shot_04 = OUT / "04_m2_conveyor_pit.png"
         h.shot(str(shot_04))
         m2_c4 = (read_w(h, S("cam_x")), read_w(h, S("cam_y")))
@@ -767,14 +907,20 @@ def main() -> None:
             "p1_x_after": p1_x1,
             "conveyor_pushed": p1_x1 > p1_x0,
             "e0_active_after_pit": e0_act_pit,
+            "e0_type_after_pit": e0_type_pit,
+            "pit_ko_seen": pit_ko_seen,
+            "score_delta": score_after_pit - score_before_pit,
         }
         print(f"M2 CONVEYOR/PIT: {metrics['conveyor_pit']}")
         assert p1_x1 > p1_x0, f"Conveyor belt did not push player right! {p1_x0} -> {p1_x1}"
-        assert e0_act_pit == 0, f"Enemy past M2_PIT_X did not get pit-KO'd! active={e0_act_pit}"
+        assert pit_ko_seen, f"Enemy past M2_PIT_X did not get pit-KO'd! {metrics['conveyor_pit']}"
 
         # 5. Red Ladder Climb onto Upper Roof!
         with paused(h, S):
+            for i in range(4):
+                write_w(h, S("enemies") + i * 48, 0)
             write_w(h, S("wave_active"), 0)
+            write_w(h, S("wave_idx"), 2)
             write_w(h, S("p1_x"), 684)
             write_w(h, S("p1_y"), 290)
             write_w(h, S("p1_on_ledge"), 0)
@@ -845,7 +991,7 @@ def main() -> None:
             write_w(h, S("p1_invuln"), 200)
             write_w(h, S("p1_on_ledge"), 0)
             write_w(h, S("p1_state"), 0)
-            write_w(h, S("cam_x"), 680)
+            write_w(h, S("cam_x"), 620)
             write_w(h, S("cam_y"), 190)
         dl = time.monotonic() + 3.0
         d_jf = read_dbg(h, dbg_addr)
@@ -887,11 +1033,31 @@ def main() -> None:
             if d_cl["mode"] == MODE_CLEAR and d_cl["dma_song"] == 2:
                 break
             time.sleep(0.1)
-        time.sleep(0.25)
+        # Wait for Billy to board bottom-center elevator lift (X=844) and descend toward M3 woods floor!
+        dl = time.monotonic() + 9.5
+        while time.monotonic() < dl:
+            check_tos_crash(h, bd, syms, "step7_lift_ride")
+            cm_now = read_w(h, S("cur_mission"))
+            ly_now = read_w(h, S("m2_lift_y"))
+            cy_now = read_w(h, S("cam_y"))
+            if cm_now != 1 or (ly_now >= 500 and cy_now >= 380):
+                break
+            time.sleep(0.08)
         check_tos_crash(h, bd, syms, "step7_clear")
         shot_08 = OUT / "08_m2_clear.png"
         h.shot(str(shot_08))
-        metrics["m2_clear"] = {"mode": d_cl["mode"], "song": d_cl["dma_song"], "cur_mission": read_w(h, S("cur_mission"))}
+        d_cl2 = read_dbg(h, dbg_addr)
+        ly_end = read_w(h, S("m2_lift_y"))
+        metrics["m2_clear"] = {
+            "mode": d_cl["mode"],
+            "song": d_cl["dma_song"],
+            "cur_mission": read_w(h, S("cur_mission")),
+            "cam_x": d_cl2["cam_x"],
+            "cam_y": d_cl2["cam_y"],
+            "p1_x": d_cl2["p1_x"],
+            "p1_y": d_cl2["p1_y"],
+            "m2_lift_y": ly_end,
+        }
         print(f"M2 CLEAR: {metrics['m2_clear']}")
         assert d_cl["mode"] == MODE_CLEAR, f"Expected MODE_CLEAR(2), got {d_cl['mode']}"
         assert d_cl["dma_song"] == 2, f"Expected Clear Fanfare song 2, got {d_cl['dma_song']}"

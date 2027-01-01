@@ -467,6 +467,8 @@ map_h_tiles:    dc.w 0
 map_w_px:       dc.w 1280
 map_h_px:       dc.w 256
 cam_y_max:      dc.w 56
+play_w_px:      dc.w 1280
+play_cam_y_max: dc.w 56
 walk_max_x:     dc.w 1258
 m2_lift_y:      dc.w 340
 m2_lift_dir:    dc.w -1

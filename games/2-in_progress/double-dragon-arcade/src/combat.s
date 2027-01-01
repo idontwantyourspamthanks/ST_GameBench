@@ -731,7 +731,11 @@ pu_punch:
 pu_kick:
         addq.w  #1,p1_timer
         move.w  p1_timer(pc),d0
-        cmpi.w  #7,d0
+        cmpi.w  #6,d0
+        bne.s   .pk_h7
+        bsr.w   weapon_try_kick         ; arcade $977e: kick resting crate/drum/boulder sliding forward!
+        bra.w   pu_done
+.pk_h7: cmpi.w  #7,d0
         bne.s   .pk_end
         moveq   #42,d0                  ; longer reach!
         tst.w   p1_kick_combo
@@ -2237,7 +2241,14 @@ weapons_update:
 .wu_lp: move.w  WP_ACTIVE(a0),d0
         cmpi.w  #5,d0
         beq.w   .wu_expl                ; active 5-frame dynamite explosion animation!
-        cmpi.w  #2,d0
+        cmpi.w  #6,d0
+        beq.w   .wu_k1                  ; P1-kicked sliding crate/drum/boulder!
+        cmpi.w  #7,d0
+        bne.s   .wu_c2
+        bsr.w   player_swap_ctx         ; P2-kicked sliding prop: p1_* = Jimmy, p2_* = Billy!
+        move.w  #1,eu_swapped
+        bra.w   .wu_k1
+.wu_c2: cmpi.w  #2,d0
         beq.s   .wu_p2
         cmpi.w  #4,d0
         bne.s   .wu_c3
@@ -2392,6 +2403,121 @@ weapons_update:
         ble.w   .wu_nx
 .wu_del:
         clr.w   WP_ACTIVE(a0)
+        bra.w   .wu_nx
+
+.wu_k1: ; --- Kicked heavy prop (arcade $c085-$c14c: slide 3->2->1 px/tick, hit -> knockdown + rest) ---
+        move.w  WP_USES(a0),d1
+        beq.w   .wk_rst
+        moveq   #3,d0
+        cmpi.w  #11,d1
+        bge.s   .wk_sp
+        moveq   #2,d0
+        cmpi.w  #5,d1
+        bge.s   .wk_sp
+        moveq   #1,d0
+.wk_sp: tst.w   WP_VX(a0)
+        bpl.s   .wk_mv
+        neg.w   d0
+.wk_mv: add.w   d0,WP_X(a0)
+        clr.w   WP_Z(a0)
+        subq.w  #1,WP_USES(a0)
+        ; Check kicked prop vs active street enemies!
+        lea     enemies,a1
+        lea     en_seek_wpn,a2
+        moveq   #MAX_ENEMIES-1,d5
+.wk_lp: tst.w   EN_ACTIVE(a1)
+        beq.w   .wk_nx
+        tst.w   EN_ON_LEDGE(a1)
+        bne.w   .wk_nx
+        move.w  EN_STATE(a1),d0
+        cmpi.w  #EST_WALL_EXIT,d0
+        bne.s   .wk_s1
+        cmpi.w  #184,EN_Y(a1)
+        blt.w   .wk_nx
+        bra.s   .wk_bx
+.wk_s1: cmpi.w  #EST_JUMPKICK,d0
+        beq.s   .wk_bx
+        cmpi.w  #EST_PICKUP,d0
+        beq.s   .wk_bx
+        cmpi.w  #EST_LIFT,d0
+        beq.s   .wk_bx
+        cmpi.w  #EST_THROWN,d0
+        beq.w   .wk_nx
+        cmpi.w  #EST_KNOCKBACK,d0
+        bge.w   .wk_nx
+        cmpi.w  #EST_DOOR_EXIT,d0
+        bne.s   .wk_bx
+        cmpi.w  #184,EN_Y(a1)
+        blt.w   .wk_nx
+.wk_bx: move.w  EN_X(a1),d0
+        sub.w   WP_X(a0),d0
+        bpl.s   .wk_ax
+        neg.w   d0
+.wk_ax: cmpi.w  #24,d0
+        bgt.w   .wk_nx
+        move.w  EN_Y(a1),d1
+        sub.w   WP_Y(a0),d1
+        bpl.s   .wk_ay
+        neg.w   d1
+.wk_ay: cmpi.w  #16,d1
+        bgt.w   .wk_nx
+        ; Kicked prop impact: 20 dmg, +150 pts, knockdown, settle prop back to rest!
+        move.w  #-1,(a2)
+        subi.w  #20,EN_HP(a1)
+        addi.l  #150,p1_score
+        bset.b  #0,hud_dirty_flag
+        move.w  EN_X(a1),spark_x
+        move.w  EN_Y(a1),d0
+        subi.w  #32,d0
+        move.w  d0,spark_y
+        move.w  #6,spark_timer
+        move.w  #3,hitstop_frames
+        move.l  a0,-(a7)
+        movea.l a1,a0
+        bsr.w   enemy_drop_weapon
+        movea.l (a7)+,a0
+        moveq   #SFX_WALL_BREAK,d0
+        tst.w   EN_HP(a1)
+        bgt.s   .wk_sfx
+        moveq   #SFX_DEATH_M,d0
+        cmpi.w  #ETYPE_LINDA,EN_TYPE(a1)
+        bne.s   .wk_sfx
+        moveq   #SFX_DEATH_F,d0
+.wk_sfx:
+        bsr.w   audio_play_sfx_idx
+        move.w  #EST_KNOCKBACK,EN_STATE(a1)
+        clr.w   EN_TIMER(a1)
+        move.w  #6,EN_VZ(a1)
+        move.w  #3,EN_VX(a1)
+        tst.w   WP_VX(a0)
+        bpl.s   .wk_rst
+        neg.w   EN_VX(a1)
+        bra.s   .wk_rst
+.wk_nx: lea     EN_SIZE(a1),a1
+        addq.l  #2,a2
+        dbra    d5,.wk_lp
+        ; Friendly fire vs other brother
+        bsr.w   weapon_barrel_hit_p2
+        ; Despawn at world/screen edge, else settle when WP_USES hits 0
+        move.w  WP_X(a0),d0
+        cmpi.w  #WALK_MIN_X,d0
+        ble.w   .wu_del
+        cmp.w   walk_max_x(pc),d0
+        bge.w   .wu_del
+        move.w  cam_x(pc),d1
+        subi.w  #24,d1
+        cmp.w   d1,d0
+        blt.w   .wu_del
+        addi.w  #PLAY_W+48,d1
+        cmp.w   d1,d0
+        bgt.w   .wu_del
+        tst.w   WP_USES(a0)
+        bne.w   .wu_nx
+.wk_rst:
+        move.w  #1,WP_ACTIVE(a0)
+        move.w  #2,WP_USES(a0)
+        clr.w   WP_VX(a0)
+        clr.w   WP_VZ(a0)
         bra.w   .wu_nx
 
 .wu_pkn:
@@ -2942,6 +3068,69 @@ weapon_try_pickup:
         moveq   #0,d0
         rts
 
+; Standing kick checks resting heavy props (crate/drum/boulder -> WP_ACTIVE=6 P1 / 7 P2)
+weapon_try_kick:
+        movem.l d0-d3/a0,-(a7)
+        lea     weapons,a0
+        moveq   #MAX_WEAPONS-1,d2
+.wtk_lp:
+        cmpi.w  #1,WP_ACTIVE(a0)
+        bne.w   .wtk_nx
+        move.w  WP_TYPE(a0),d0
+        cmpi.w  #WPN_BARREL,d0
+        beq.s   .wtk_rng
+        cmpi.w  #WPN_CRATE,d0
+        beq.s   .wtk_rng
+        cmpi.w  #WPN_BOULDER,d0
+        bne.w   .wtk_nx
+.wtk_rng:
+        move.w  WP_X(a0),d0
+        sub.w   p1_x(pc),d0
+        tst.w   p1_facing
+        beq.s   .wtk_dx
+        neg.w   d0
+.wtk_dx:
+        cmpi.w  #-8,d0
+        blt.w   .wtk_nx
+        cmpi.w  #36,d0
+        bgt.w   .wtk_nx
+        move.w  WP_Y(a0),d1
+        sub.w   p1_y(pc),d1
+        bpl.s   .wtk_ay
+        neg.w   d1
+.wtk_ay:
+        cmpi.w  #16,d1
+        bgt.w   .wtk_nx
+        ; Launch sliding prop forward!
+        move.w  #6,d0
+        tst.w   p1_id
+        beq.s   .wtk_a
+        move.w  #7,d0
+.wtk_a: move.w  d0,WP_ACTIVE(a0)
+        moveq   #3,d0
+        tst.w   p1_facing
+        beq.s   .wtk_vx
+        neg.w   d0
+.wtk_vx:
+        move.w  d0,WP_VX(a0)
+        clr.w   WP_VZ(a0)
+        clr.w   WP_Z(a0)
+        move.w  #18,WP_USES(a0)
+        move.w  WP_X(a0),spark_x
+        move.w  WP_Y(a0),d0
+        subi.w  #16,d0
+        move.w  d0,spark_y
+        move.w  #5,spark_timer
+        moveq   #SFX_HIT_HEAVY,d0
+        bsr.w   audio_play_sfx_idx
+        bra.s   .wtk_done
+.wtk_nx:
+        lea     WP_SIZE(a0),a0
+        dbra    d2,.wtk_lp
+.wtk_done:
+        movem.l (a7)+,d0-d3/a0
+        rts
+
 weapons_draw:
         movem.l d0-d4/a0,-(a7)
         lea     weapons,a0
@@ -2965,8 +3154,11 @@ weapons_draw:
 .wd_nexp:
         cmpi.w  #WPN_CRATE,WP_TYPE(a0)
         bne.s   .wd_ncr
+        cmpi.w  #6,WP_ACTIVE(a0)
+        bge.s   .wd_crs                 ; kicked crate slides upright at Z=0!
         cmpi.w  #2,WP_ACTIVE(a0)
         bge.s   .wd_crt
+.wd_crs:
         move.w  #SPR_M2_CRATE_STAND,d0
         moveq   #0,d3
         bra.w   .wd_xy
